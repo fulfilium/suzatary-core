@@ -2711,3 +2711,60 @@ fn no_source_cuts_utcs_day_off_an_instant() {
         "these cut UTC's day off an instant; use the owner's zone (Zone::day): {cutting:?}"
     );
 }
+
+/// Other sessions of the account can message a session; the fenced ones take none, whatever the
+/// box user's own settings say.
+#[test]
+fn the_fence_refuses_settings_that_take_messages_from_other_sessions() {
+    for (case, line) in [
+        ("accept", "\"crossSessionInbound\": \"accept\","),
+        ("hold", "\"crossSessionInbound\": \"hold\","),
+        ("absent", ""),
+    ] {
+        let scratch = Scratch::new(&format!("inbound-{case}"));
+        let root: &Path = &scratch;
+        std::fs::create_dir_all(root.join(".claude")).expect("dir");
+        std::fs::create_dir_all(root.join("scripts")).expect("dir");
+        let template = std::fs::read_to_string(repo().join(".claude").join("triage-settings.json"))
+            .expect("reads")
+            .replace("\"crossSessionInbound\": \"refuse\",", line);
+        std::fs::write(root.join(".claude").join("triage-settings.json"), template)
+            .expect("writes");
+        for guard in ["edit-guard.sh", "tool-guard.sh"] {
+            suzatary_testkit::copy_program(
+                &repo().join("scripts").join(guard),
+                &root.join("scripts").join(guard),
+            );
+        }
+        let out = Command::new(repo().join("scripts").join("triage-fence.sh"))
+            .arg(root)
+            .output()
+            .expect("runs");
+        assert_eq!(out.status.code(), Some(1), "{case}");
+        assert!(out.stdout.is_empty(), "{case}: nothing to run with");
+    }
+}
+
+/// Every settings file the repository ships for a fenced session refuses other sessions, and
+/// the only file that may take them is the interactive session's.
+#[test]
+fn every_shipped_settings_file_but_the_interactive_one_refuses_other_sessions() {
+    let dir = repo().join(".claude");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(&dir).expect("lists .claude") {
+        let path = entry.expect("entry").path();
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        if !name.ends_with("settings.json") || name == "settings.json" {
+            continue;
+        }
+        let cfg: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("JSON");
+        assert_eq!(cfg["crossSessionInbound"], "refuse", "{name}");
+        seen += 1;
+    }
+    assert_eq!(seen, 2, "the triage and the secretary files");
+}

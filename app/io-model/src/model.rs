@@ -898,6 +898,12 @@ mod tests {
             assert_eq!(after(flag).as_deref(), Some(said), "{built:?}");
         }
         assert!(shipped().stands(), "the repository ships its deny-all");
+        let text = std::fs::read_to_string(shipped().path()).expect("reads");
+        let cfg: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            cfg["crossSessionInbound"], "refuse",
+            "no other session's message reaches a model call"
+        );
     }
 
     #[test]

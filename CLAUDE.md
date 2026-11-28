@@ -247,6 +247,10 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   else, INCLUDING tools that do not exist yet. ⚠️ `permissions.allow` is NOT
   an exclusive allowlist. ⚠️ Never deny `ToolSearch`: the verbs are DEFERRED
   tools loaded through it (→ `toolguard`).
+  The fence closes what the agent can call, and `crossSessionInbound: "refuse"`
+  in `.claude/triage-settings.json` and in the model calls'
+  `.claude/secretary-settings.json` closes what other Claude sessions can say
+  to it.
 - Containment is aimed at the AGENT: it lives in
   `.claude/triage-settings.json`, filled and probed by `scripts/triage-fence.sh`
   and passed with `--strict-mcp-config`, never in `.claude/settings.json`,

@@ -1,5 +1,6 @@
 {
   "claudeMdExcludes": ["**/CLAUDE.md", "**/CLAUDE.local.md"],
+  "crossSessionInbound": "refuse",
   "promptCacheTtl": "1h",
   "permissions": {
     "defaultMode": "dontAsk",

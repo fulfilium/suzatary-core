@@ -40,6 +40,11 @@ case "$settings" in
   *@*_GUARD@*) die "$template holds a placeholder this script does not fill" ;;
 esac
 
+# Other sessions of the account can message a session; the agent reads attacker-controlled mail,
+# so a settings file that does not refuse them is no fence.
+[ "$(printf '%s\n' "$settings" | grep -c '^  "crossSessionInbound": "refuse",\{0,1\}$')" -eq 1 ] \
+  || die "the settings do not set crossSessionInbound to \"refuse\" exactly once"
+
 hook="$(printf '%s\n' "$settings" \
   | sed -n "s#.*\"command\": *\"\\('[^']*/tool-guard.sh' || exit 2\\)\".*#\\1#p")"
 [ "$(printf '%s\n' "$hook" | grep -c .)" -eq 1 ] \
