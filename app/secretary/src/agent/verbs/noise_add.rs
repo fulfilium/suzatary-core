@@ -25,7 +25,8 @@ impl Verb for NoiseAdd {
     const NAME: &'static str = "noise_add";
     const DESCRIPTION: &'static str = "Propose leaving every later message from one sender out of \
         triage. `hash` is the canonical hash of a message `new` lists now; its sender is the one \
-        proposed, never an address you name. Nothing changes until the owner taps the card this \
+        proposed, never an address you name. Call it BEFORE `mark` on that message: `mark` takes it \
+        out of the queue. Nothing changes until the owner taps the card this \
         files. `why` is REQUIRED: one sentence the owner reads first.";
 
     fn run(call: &Call<'_>, args: NoiseAddArgs) -> Result<Value, Refusal> {
@@ -36,7 +37,7 @@ impl Verb for NoiseAdd {
             .ok_or_else(|| {
                 Refusal::not_found(format!(
                     "no message in the triage queue has the hash {}: noise_add takes the hash \
-                     of a message `new` lists",
+                     of a message `new` lists, so call it before you `mark` the message",
                     shown(&args.hash)
                 ))
             })?;
@@ -57,7 +58,7 @@ impl Verb for NoiseAdd {
             "filed": card.to_string(),
             "sender": row.sender,
             "next": "Filed as a card in the owner's Inbox. The sender is still triaged until he \
-                     taps it; mark this message as you would any other.",
+                     taps it; now mark this message as you would any other.",
         }))
     }
 }

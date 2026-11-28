@@ -56,15 +56,15 @@ agent mark [todo_id mistyped] refused 400: todo_id must be a string or null
 agent mark [todo_id garbled] refused 400: a skip decision names no todo, and "?" was given
 agent mark [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent mark [chain mistyped] refused 400: chain must be a string or null
-agent noise_add [valid] refused 404: no message in the triage queue has the hash 'abcdef123456': noise_add takes the hash of a message `new` lists
+agent noise_add [valid] refused 404: no message in the triage queue has the hash 'abcdef123456': noise_add takes the hash of a message `new` lists, so call it before you `mark` the message
 agent noise_add [hash missing] refused 400: hash is required
 agent noise_add [hash null] refused 400: hash is required
 agent noise_add [hash mistyped] refused 400: hash must be a string
-agent noise_add [hash garbled] refused 404: no message in the triage queue has the hash '?': noise_add takes the hash of a message `new` lists
+agent noise_add [hash garbled] refused 404: no message in the triage queue has the hash '?': noise_add takes the hash of a message `new` lists, so call it before you `mark` the message
 agent noise_add [why missing] refused 400: why is required
 agent noise_add [why null] refused 400: why is required
 agent noise_add [why mistyped] refused 400: why must be a string
-agent noise_add [why garbled] refused 404: no message in the triage queue has the hash 'abcdef123456': noise_add takes the hash of a message `new` lists
+agent noise_add [why garbled] refused 404: no message in the triage queue has the hash 'abcdef123456': noise_add takes the hash of a message `new` lists, so call it before you `mark` the message
 agent noise_add [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent noise_add [chain mistyped] refused 400: chain must be a string or null
 agent list_open_todos [valid] answered [{"authored_by":"owner","body":"Book the flight","category":"home","id":"alpha","kind":"todo","priority":"45.00%","spec":{"kind":"flat","value":0.45},"waiting_on":null}]

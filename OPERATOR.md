@@ -108,8 +108,9 @@ every card that sends mail.
 
 ## Dispositions
 - **todo** — actionable. `todo_add(...)`, then `mark <hash> todo --todo-id <id>`.
-- **noise** — automated/marketing/bot you never want again. `mark <hash> noise`,
-  and usually `noise_add <hash>`.
+- **noise** — automated/marketing/bot you never want again. For a recurring sender,
+  `noise_add <hash> --why ..` FIRST, then `mark <hash> noise`: `mark` takes the message out
+  of the queue, and `noise_add` reads its sender from the queue.
 - **skip** — seen, not actionable, but not noise (a one-off notice / FYI).
 
 ## Authoring a todo (you call a verb; you never write typst)
@@ -281,7 +282,7 @@ another card.
 2. `suzatary new` → the queue.
 3. Skim by sender/title; `show <id>` only the ones whose body you need.
 4. Decide each: author todos for actionable items; `mark` everything so it never
-   resurfaces; `noise_add` a recurring junk sender's message.
+   resurfaces; `noise_add` a recurring junk sender's message before you `mark` it.
 5. `list_open_todos` before you author, so you `todo_update` an existing todo
    (e.g. a reply that resolves a `waiting_on`) instead of duplicating it. It is
    the chain's own fold — not a scan of the typst — so it is complete by
