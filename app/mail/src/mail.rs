@@ -22,6 +22,7 @@ pub mod outbox;
 pub mod puller;
 pub mod removal;
 pub mod send;
+pub mod slot;
 pub mod sync_now;
 pub mod sync_report;
 pub mod transport;

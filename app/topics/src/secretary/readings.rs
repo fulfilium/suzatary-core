@@ -33,8 +33,8 @@ use suzatary_inbox::secretary::proposal::{Forward, Proposal, Style};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
-    Cached, Card, CardFile, CodingFile, CodingSession, FileFrom, HeldFrom, HeldIn, ProposedAct,
-    ProposedObject, RememberWords, ReplacedFact,
+    Cached, Card, CardFile, CodingFile, CodingSession, ConsentCard, FileFrom, HeldFrom, HeldIn,
+    ProposedAct, ProposedObject, RememberWords, ReplacedFact,
 };
 use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
@@ -868,18 +868,11 @@ fn remember_on_wire(
 fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> ProposedAct {
     let routine = draws.routine();
     match act {
-        Act::Auth { account } => ProposedAct::Auth {
+        Act::Consent { slot, account } => ProposedAct::Consent(ConsentCard {
+            slot: *slot,
             account: account.as_str().to_owned(),
             sentence: act.sentence(),
-        },
-        Act::AuthSend { account } => ProposedAct::AuthSend {
-            account: account.as_str().to_owned(),
-            sentence: act.sentence(),
-        },
-        Act::AuthCalendar { account } => ProposedAct::AuthCalendar {
-            account: account.as_str().to_owned(),
-            sentence: act.sentence(),
-        },
+        }),
         Act::Secret { name, .. } => card::secret_act(name, routine, draws.model()),
         Act::Web { request, rule } => ProposedAct::Web {
             request: request.kind(),
@@ -1246,5 +1239,37 @@ fn session_on_wire(session: &suzatary_inbox::coding::Session) -> CodingSession {
             id: id.to_string(),
             reason: reason.to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prodrome_data::literal::codec::Literal;
+    use suzatary_mail::mail::address::EmailAddress;
+    use suzatary_mail::mail::slot::Slot;
+
+    /// The card that asks for a slot names that slot, as the wire kind, and its act reads back from
+    /// the store as the same slot: a tap on it asks for that grant and no other.
+    #[test]
+    fn the_card_of_each_consent_asks_for_its_own_slot() {
+        let account = EmailAddress::new("ada@example.test").expect("an address");
+        for slot in Slot::ALL {
+            let act = Act::Consent {
+                slot,
+                account: account.clone(),
+            };
+            let shown = act_on_wire(&act, None, &Undrawn);
+            let ProposedAct::Consent(card) = &shown else {
+                panic!("{slot:?} is not drawn as a consent");
+            };
+            assert_eq!(card.slot, slot);
+            assert_eq!(
+                serde_json::to_value(&shown).expect("serialises")["kind"],
+                slot.kind()
+            );
+            let stored = Act::from_value(&act.to_value()).expect("reads back");
+            assert_eq!(stored, act);
+        }
     }
 }

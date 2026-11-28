@@ -133,3 +133,36 @@ fn no_constructor_of_an_act_is_an_events_or_a_terms() {
     names.dedup();
     assert_eq!(names.len(), SIGNATURES.len(), "no constructor twice");
 }
+
+/// What a shipped store holds of each consent, read by today's code: the constructors and their
+/// one field never change, so a value written before the slot existed still reads.
+#[test]
+fn a_stored_consent_of_each_shipped_kind_reads_as_its_slot() {
+    use suzatary_inbox::secretary::acts::Act;
+    use suzatary_mail::mail::slot::Slot;
+    let words = EventVocabulary::<InboxEvent>::new(&InboxVocabulary);
+    for (stored, slot) in [
+        ("Auth(account='her@example.test')", Slot::Imap),
+        ("AuthSend(account='her@example.test')", Slot::Smtp),
+        ("AuthCalendar(account='her@example.test')", Slot::Calendar),
+    ] {
+        let value = parse_literal(stored, &words).unwrap_or_else(|failed| panic!("{failed}"));
+        let act = Act::from_value(&value).expect("a stored consent");
+        assert!(matches!(&act, Act::Consent { slot: read, .. } if *read == slot));
+        assert_eq!(print_literal(&act.to_value()), stored);
+    }
+}
+
+/// A slot's act is read by the constructor the slot names, so each must be in the stored
+/// vocabulary: a slot declared without its constructor would print and never parse.
+#[test]
+fn every_slot_names_a_stored_constructor() {
+    use suzatary_mail::mail::slot::Slot;
+    for slot in Slot::ALL {
+        assert!(
+            SIGNATURES.contains(&slot.constructor()),
+            "{} is in no stored vocabulary",
+            slot.constructor().0
+        );
+    }
+}

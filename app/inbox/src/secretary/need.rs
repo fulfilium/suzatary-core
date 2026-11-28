@@ -29,9 +29,7 @@ impl Proposal {
                 | Act::DriveRead { .. }
                 | Act::CodingSession { .. }
                 | Act::Device(_)
-                | Act::Auth { .. }
-                | Act::AuthSend { .. }
-                | Act::AuthCalendar { .. }
+                | Act::Consent { .. }
                 | Act::SignIn { .. }
                 | Act::SignInCode { .. }
                 | Act::UnlockStore { .. }

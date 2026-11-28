@@ -40,8 +40,7 @@ impl Template {
         let owed = self.steps.iter().filter(|step| match step {
             StepShape::GoogleClient => !client.is_set(),
             StepShape::Secret { .. }
-            | StepShape::DeviceCode
-            | StepShape::SendingConsent
+            | StepShape::Consent(_)
             | StepShape::AuthCode
             | StepShape::SignIn
             | StepShape::Terminal { .. } => true,
@@ -340,8 +339,7 @@ pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
                 name: SecretName::Link,
                 ..
             }
-            | StepShape::DeviceCode
-            | StepShape::SendingConsent
+            | StepShape::Consent(_)
             | StepShape::GoogleClient
             | StepShape::AuthCode
             | StepShape::SignIn

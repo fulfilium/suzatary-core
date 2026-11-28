@@ -20,6 +20,7 @@ use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_mail::mail::account::Sync;
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_store::store::Prodrome;
 
 /// What the rule reads of a deployment's Google accounts.
@@ -59,12 +60,12 @@ pub fn owed(
                 Sync::MsImap(_) | Sync::Proton(_) => secrets.mail_grants(account).imap,
             })
     };
-    let may_send = |email: &EmailAddress| {
+    let held = |slot: Slot, email: &EmailAddress| {
         declared
             .accounts
             .iter()
             .find(|account| account.email.as_str() == email.as_str())
-            .is_some_and(|account| secrets.mail_grants(account).smtp)
+            .is_some_and(|account| secrets.mail_grants(account).holds(slot))
     };
     let signins = declared
         .connections()
@@ -74,23 +75,27 @@ pub fn owed(
             let unmet = connection.unmet(&Seen {
                 secret: &secret,
                 signed_in: &signed_in,
-                may_send: &may_send,
+                held: &held,
                 checked: Checked::Never,
                 reach: &suzatary_connect::connect::PLAIN,
             });
             // One sign-in card at a time; a sign-in with Google needs the client first.
-            let reads = !unmet
-                .iter()
-                .any(|step| matches!(step, Step::DeviceCode { .. }));
+            let reads = !unmet.iter().any(|step| {
+                matches!(
+                    step,
+                    Step::Consent {
+                        slot: Slot::Imap,
+                        ..
+                    }
+                )
+            });
             let client_first = unmet.contains(&Step::GoogleClient);
             unmet.into_iter().filter(move |step| match step {
-                Step::SendingConsent { .. } => reads,
+                Step::Consent { slot, .. } => *slot == Slot::Imap || reads,
                 Step::AuthCode { .. } => !client_first,
-                Step::Secret { .. }
-                | Step::DeviceCode { .. }
-                | Step::GoogleClient
-                | Step::SignIn
-                | Step::Terminal { .. } => true,
+                Step::Secret { .. } | Step::GoogleClient | Step::SignIn | Step::Terminal { .. } => {
+                    true
+                }
             })
         })
         .filter_map(|step| card(step, google, inbox));
@@ -136,17 +141,11 @@ fn unmet(
                 Held::NotSignedIn => true,
             })
         .then(asked),
-        Proposal::Act(Act::AuthSend { account }) => declared
+        Proposal::Act(Act::Consent { slot, account }) => declared
             .accounts
             .iter()
             .find(|held| held.email.as_str() == account.as_str())
-            .is_some_and(|held| !secrets.mail_grants(held).smtp)
-            .then(asked),
-        Proposal::Act(Act::AuthCalendar { account }) => declared
-            .accounts
-            .iter()
-            .find(|held| held.email.as_str() == account.as_str())
-            .is_some_and(|held| !secrets.mail_grants(held).calendar)
+            .is_some_and(|held| !secrets.mail_grants(held).holds(*slot))
             .then(asked),
         Proposal::Act(Act::Disconnect { connection }) => {
             let (link, card) = pasted(declared, inbox, reasons)?;
@@ -168,7 +167,6 @@ fn unmet(
             | Act::DriveRead { .. }
             | Act::CodingSession { .. }
             | Act::Device(_)
-            | Act::Auth { .. }
             | Act::SignIn { .. }
             | Act::SignInCode { .. }
             | Act::UnlockStore { .. }
@@ -288,21 +286,14 @@ fn capitalised(words: &str) -> String {
 /// The box's card for a connection's unmet `step`.
 fn card(step: Step, google: Google<'_>, inbox: &inbox::Fold) -> Option<Owed> {
     match step {
-        Step::DeviceCode { account } => Some(signing_in(
+        Step::Consent { slot, account } => Some(signing_in(
             inbox,
-            Act::Auth {
+            Act::Consent {
+                slot,
                 account: account.clone(),
             },
             &account,
-            format!("Sign in to {account} so the box can read its mail."),
-        )),
-        Step::SendingConsent { account } => Some(signing_in(
-            inbox,
-            Act::AuthSend {
-                account: account.clone(),
-            },
-            &account,
-            format!("{account} reads its mail and holds no sign-in to send it"),
+            slot.why_asked(&account),
         )),
         Step::AuthCode { account } => Some(signing_in(
             inbox,

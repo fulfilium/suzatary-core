@@ -4,6 +4,7 @@ use super::{Checked, Params, Reach, Run, Seen, Standing};
 use crate::settings::{Help, Words};
 use suzatary_health::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretName {
@@ -17,10 +18,8 @@ pub enum SecretName {
 pub enum StepShape {
     /// A secret, with the template's words on it.
     Secret { name: SecretName, help: Words },
-    /// The account's device-code sign-in, to read its mail.
-    DeviceCode,
-    /// The account's device-code consent to send mail, a grant separate from reading's.
-    SendingConsent,
+    /// The account's device-code consent for one slot, each a grant of its own.
+    Consent(Slot),
     /// The box's one Google Cloud client, made by the owner and pasted into its card.
     GoogleClient,
     /// The account's sign-in with Google, by an authorization code.
@@ -39,10 +38,8 @@ pub enum StepShape {
 pub enum Step {
     /// Paste a secret into a card's write-only field: the value travels only in the tap.
     Secret { name: String, help: Words },
-    /// IMAP only.
-    DeviceCode { account: EmailAddress },
-    /// SMTP only.
-    SendingConsent { account: EmailAddress },
+    /// A device-code consent of the account's, for the slot.
+    Consent { slot: Slot, account: EmailAddress },
     /// Make the Google Cloud client and paste its file into the card.
     GoogleClient,
     /// Google's one grant reads and sends the account's mail.
@@ -63,14 +60,7 @@ impl StepShape {
                 help.label.replace("{label} ", ""),
                 help.text
             ),
-            StepShape::DeviceCode => {
-                "tap the account's sign-in card, open the link it shows and type the code it shows"
-                    .to_owned()
-            }
-            StepShape::SendingConsent => {
-                "tap its second sign-in card the same way, which lets the box send mail from it"
-                    .to_owned()
-            }
+            StepShape::Consent(slot) => slot.step_shape().to_owned(),
             StepShape::GoogleClient => {
                 "make the box's Google Cloud client, once for every Google account: its card \
                  lists each step in the Google Cloud console and takes the file Google gives you"
@@ -116,10 +106,8 @@ impl StepShape {
                 },
                 _ => return None,
             },
-            StepShape::DeviceCode => Step::DeviceCode {
-                account: email?.clone(),
-            },
-            StepShape::SendingConsent => Step::SendingConsent {
+            StepShape::Consent(slot) => Step::Consent {
+                slot,
                 account: email?.clone(),
             },
             StepShape::GoogleClient => Step::GoogleClient,
@@ -156,10 +144,7 @@ impl Step {
     pub fn sentence(&self, reach: &Reach) -> String {
         match self {
             Step::Secret { name, .. } => format!("set {} in its card's field", Help::label(name)),
-            Step::DeviceCode { account } => format!("sign {account} in from its card"),
-            Step::SendingConsent { account } => {
-                format!("sign {account} in to send mail from its card")
-            }
+            Step::Consent { slot, account } => slot.step(account),
             Step::GoogleClient => {
                 "make the box's Google Cloud client and paste its file into its card".to_owned()
             }
@@ -175,10 +160,8 @@ impl Step {
     pub fn standing(&self, seen: &Seen<'_>) -> Standing {
         match (self, seen.checked) {
             (Step::Secret { name, .. }, _) => Standing::of_secret(name, (seen.secret)(name)),
-            (Step::DeviceCode { account }, _) if (seen.signed_in)(account) => Standing::Kept,
-            (Step::DeviceCode { .. }, _) => Standing::missing("its sign-in to read mail"),
-            (Step::SendingConsent { account }, _) if (seen.may_send)(account) => Standing::Kept,
-            (Step::SendingConsent { .. }, _) => Standing::missing("its sign-in to send mail"),
+            (Step::Consent { slot, account }, _) if (seen.held)(*slot, account) => Standing::Kept,
+            (Step::Consent { slot, .. }, _) => Standing::missing(slot.missing()),
             (Step::GoogleClient, _) => [
                 suzatary_google::google::CLIENT_ID,
                 suzatary_google::google::CLIENT_SECRET,

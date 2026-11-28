@@ -22,17 +22,16 @@ use suzatary_health::health::{Health, Healths};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_mail::mail::account::MailAccount;
+use suzatary_mail::mail::slot::Slot as MailSlot;
 use suzatary_services::plugin::Manifest;
 
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Need {
-    /// A mail account's sign-in; no draft stands in for it.
+    /// A mail account's sign-in with Google; no draft stands in for it.
     MailSignIn(String),
-    /// A Microsoft account's consent to send.
-    MailSending(String),
-    /// A Microsoft account's consent to read and edit its calendars.
-    MailCalendars(String),
+    /// A Microsoft account's consent for one slot, each a grant of its own.
+    Consent(MailSlot, String),
     /// The Google client, on the first Google account's line.
     GoogleClient,
     /// A secret, by its stored name, which never leaves.
@@ -65,13 +64,10 @@ impl Asking {
             .filter(|object| object.reading.open())
             .filter_map(|object| {
                 let need = match &object.asked.proposal {
-                    Proposal::Act(Act::AuthSend { account }) => {
-                        Need::MailSending(account.to_string())
+                    Proposal::Act(Act::Consent { slot, account }) => {
+                        Need::Consent(*slot, account.to_string())
                     }
-                    Proposal::Act(Act::AuthCalendar { account }) => {
-                        Need::MailCalendars(account.to_string())
-                    }
-                    Proposal::Act(Act::Auth { account } | Act::GoogleSignIn { account, .. }) => {
+                    Proposal::Act(Act::GoogleSignIn { account, .. }) => {
                         Need::MailSignIn(account.to_string())
                     }
                     Proposal::Act(Act::GoogleClient { .. }) => Need::GoogleClient,
@@ -353,16 +349,16 @@ impl Connected<'_> {
                 .get(email.as_str())
                 .is_some_and(|grants| grants.imap)
         };
-        let may_send = |email: &EmailAddress| {
+        let held = |slot: MailSlot, email: &EmailAddress| {
             self.observed
                 .grants
                 .get(email.as_str())
-                .is_some_and(|grants| grants.smtp)
+                .is_some_and(|grants| grants.holds(slot))
         };
         connection.standing(&connect::Seen {
             secret: &secret,
             signed_in: &signed_in,
-            may_send: &may_send,
+            held: &held,
             checked,
             reach: self.reach,
         })
@@ -566,8 +562,7 @@ impl Overview {
             .filter_map(|need| match need {
                 Need::Secret(name) => Some(name.as_str()),
                 Need::MailSignIn(_)
-                | Need::MailSending(_)
-                | Need::MailCalendars(_)
+                | Need::Consent(..)
                 | Need::GoogleClient
                 | Need::SignIn
                 | Need::SignInCode
@@ -742,12 +737,13 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                             .join(read),
                     ),
                     // Any account's Google calendar signs in through the box's one client.
-                    [Need::GoogleClient].into_iter().chain([
+                    [
+                        Need::GoogleClient,
                         Need::MailSignIn(account.email.to_string()),
-                        Need::MailSending(account.email.to_string()),
-                        Need::MailCalendars(account.email.to_string()),
-                        removal(Group::Mail, account.email.as_str()),
-                    ]),
+                    ]
+                    .into_iter()
+                    .chain(MailSlot::ALL.map(|slot| Need::Consent(slot, account.email.to_string())))
+                    .chain([removal(Group::Mail, account.email.as_str())]),
                 ),
             )
         })

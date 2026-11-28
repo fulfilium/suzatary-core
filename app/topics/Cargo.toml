@@ -42,6 +42,7 @@ nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/n
 [dev-dependencies]
 suzatary-topics = { path = ".", features = ["nothing"] }
 proptest.workspace = true
+suzatary-mail.workspace = true
 
 [lints]
 workspace = true

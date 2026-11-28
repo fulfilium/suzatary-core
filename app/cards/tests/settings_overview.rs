@@ -33,7 +33,8 @@ proptest! {
         };
         let (draft, sign_in) = if draft_first { (0, 1) } else { (1, 0) };
         ask(0, Proposal::Email(Draft { account: email.to_owned(), ..Draft::default() }), draft);
-        ask(1, Proposal::Act(Act::Auth {
+        ask(1, Proposal::Act(Act::Consent {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
             account: suzatary_mail::mail::address::EmailAddress::new(email).expect("an address"),
         }), sign_in);
         let mut world = World {

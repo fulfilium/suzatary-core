@@ -899,7 +899,8 @@ mod tests {
     fn signing_in(asking: &str) -> Asked {
         Asked {
             proposer: Proposer::Secretary,
-            proposal: Proposal::Act(crate::secretary::acts::Act::Auth {
+            proposal: Proposal::Act(crate::secretary::acts::Act::Consent {
+                slot: suzatary_mail::mail::slot::Slot::Imap,
                 account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
                     .expect("a shaped address"),
             }),

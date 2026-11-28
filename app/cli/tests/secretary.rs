@@ -1153,7 +1153,13 @@ fn a_tap_on_an_act_begins_it_once_and_records_what_the_performer_said() {
     assert_eq!(begun.len(), 1, "exactly one act was begun");
     assert_eq!(begun[0].0, id);
     assert_eq!(begun[0].1, 0);
-    assert_eq!(begun[0].2, Act::Auth { account });
+    assert_eq!(
+        begun[0].2,
+        Act::Consent {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
+            account
+        }
+    );
     assert!(recorder.sent().is_empty(), "an act sends no mail");
 }
 

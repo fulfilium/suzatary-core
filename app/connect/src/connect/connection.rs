@@ -228,8 +228,7 @@ impl Connection {
             .filter_map(|step| match step {
                 Step::Secret { name, .. } => Some(name),
                 Step::AuthCode { account } => Some(suzatary_google::google::grant_name(&account)),
-                Step::DeviceCode { .. }
-                | Step::SendingConsent { .. }
+                Step::Consent { .. }
                 | Step::GoogleClient
                 | Step::SignIn
                 | Step::Terminal { .. } => None,

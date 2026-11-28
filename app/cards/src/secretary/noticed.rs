@@ -246,9 +246,7 @@ pub(crate) fn owns(proposal: &Proposal) -> bool {
             | Act::UnlockStore { .. }
             | Act::SignIn { .. }
             | Act::SignInCode { .. }
-            | Act::Auth { .. }
-            | Act::AuthSend { .. }
-            | Act::AuthCalendar { .. }
+            | Act::Consent { .. }
             | Act::GoogleSignIn { .. }
             | Act::GoogleClient { .. }
             | Act::Grant { .. }

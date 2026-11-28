@@ -4,6 +4,7 @@
 use crate::secretary::{acts, changes, proposal};
 use prodrome_data::literal::codec::Constructor;
 use suzatary_held::secretary::{attached, attachment_source};
+use suzatary_mail::mail::slot::Slot;
 use suzatary_record::todo::price;
 
 /// Every constructor of a stored act, with its fields in printed order. None is a term's or an
@@ -30,9 +31,9 @@ pub const SIGNATURES: &[Constructor] = &[
     price::RECUR_PRICE,
     price::PERIODIC_PRICE,
     suzatary_record::record::SUBTODO,
-    acts::AUTH,
-    acts::AUTH_SEND,
-    acts::AUTH_CALENDAR,
+    Slot::Imap.constructor(),
+    Slot::Smtp.constructor(),
+    Slot::Calendar.constructor(),
     acts::SECRET,
     acts::WEB,
     acts::PATCH,

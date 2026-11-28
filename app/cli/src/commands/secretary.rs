@@ -25,7 +25,7 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::state::Ledger;
 use suzatary_io_mail::calendar::Inserted;
 use suzatary_io_mail::google::Grants;
-use suzatary_io_mail::oauth::{Pending, TokenStore};
+use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
 use suzatary_io_sources::drive::ReadOnly;
 use suzatary_io_sources::repos::{Author, Mirrors, Stopped};
 use suzatary_lines::secretary::spoken::Plain;
@@ -545,7 +545,9 @@ fn microsoft_event(
         )) => {
             return Performed::Tried(Tried::Lacks(suzatary_mail::mail::lacking::Lacking::Grant {
                 account: address.clone(),
-                grant: suzatary_mail::mail::lacking::Grant::MicrosoftCalendar,
+                grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                    suzatary_mail::mail::slot::Slot::Calendar,
+                ),
             }));
         }
         Err(failed) => {
@@ -583,14 +585,6 @@ fn ended(inserted: Inserted, account: &EmailAddress, event: &NewEvent) -> Perfor
     }
 }
 
-/// The consent a device-code act asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Slot {
-    Imap,
-    Smtp,
-    Calendar,
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "one value per thing the flow needs, none of them optional"
@@ -606,12 +600,8 @@ fn begin_real(
     act: &Act,
     consent: Consent,
 ) -> Performed {
-    use suzatary_mail::mail::oauth::{Calendar, Imap, Smtp};
-
     let (account, consent_for) = match act {
-        Act::Auth { account } => (account, Slot::Imap),
-        Act::AuthSend { account } => (account, Slot::Smtp),
-        Act::AuthCalendar { account } => (account, Slot::Calendar),
+        Act::Consent { slot, account } => (account, *slot),
         Act::Secret { .. }
         | Act::Web { .. }
         | Act::Patch { .. }
@@ -668,10 +658,42 @@ fn begin_real(
         at: (id, index),
         object,
     };
-    match consent_for {
-        Slot::Imap => flow.begin::<Imap>(tokens, consent, mail_account, account, named),
-        Slot::Smtp => flow.begin::<Smtp>(tokens, consent, mail_account, account, named),
-        Slot::Calendar => flow.begin::<Calendar>(tokens, consent, mail_account, account, named),
+    at_slot(
+        consent_for,
+        Begin {
+            flow,
+            tokens,
+            consent,
+            mail_account,
+            account,
+            named,
+        },
+    )
+}
+
+struct Begin<'a> {
+    flow: Flow<'a>,
+    tokens: &'a TokenStore,
+    consent: Consent,
+    mail_account: &'a account::MailAccount,
+    account: &'a EmailAddress,
+    named: String,
+}
+
+impl AtProtocol for Begin<'_> {
+    type Out = Performed;
+
+    fn at<P: Protocol + Send + 'static>(self) -> Performed
+    where
+        Pending<P>: Send,
+    {
+        self.flow.begin::<P>(
+            self.tokens,
+            self.consent,
+            self.mail_account,
+            self.account,
+            self.named,
+        )
     }
 }
 
@@ -1081,9 +1103,7 @@ fn begin_recording(
     act: &Act,
 ) -> Performed {
     let (account, slot) = match act {
-        Act::Auth { account } => (account, "imap"),
-        Act::AuthSend { account } => (account, "smtp"),
-        Act::AuthCalendar { account } => (account, "calendar"),
+        Act::Consent { slot, account } => (account, slot.name()),
         Act::Secret { .. }
         | Act::Web { .. }
         | Act::Patch { .. }

@@ -137,7 +137,8 @@ fn the_box_s_cards_elsewhere_are_not_the_setup_set_s() {
 }
 
 fn signing_in() -> Proposal {
-    Proposal::Act(suzatary_inbox::secretary::acts::Act::Auth {
+    Proposal::Act(suzatary_inbox::secretary::acts::Act::Consent {
+        slot: suzatary_mail::mail::slot::Slot::Imap,
         account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
             .expect("a shaped address"),
     })

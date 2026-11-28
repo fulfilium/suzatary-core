@@ -6,6 +6,7 @@ use super::{
 };
 use crate::settings::{Page, Words};
 use suzatary_health::health::plugin::PluginName;
+use suzatary_mail::mail::slot::Slot;
 
 const GIT_REMOTE: Template = Template {
     id: TemplateId::GitRemote,
@@ -89,7 +90,10 @@ const MS_IMAP: Template = Template {
     group: Group::Mail,
     title: "a Microsoft 365 or Outlook account",
     table: Table::Account(AccountKind::Microsoft),
-    steps: &[StepShape::DeviceCode, StepShape::SendingConsent],
+    steps: &[
+        StepShape::Consent(Slot::Imap),
+        StepShape::Consent(Slot::Smtp),
+    ],
     check: Check::MailSynced,
 };
 

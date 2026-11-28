@@ -566,9 +566,7 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
             ProposedAct::Email { .. }
             | ProposedAct::Forward { .. }
             | ProposedAct::Changes { .. }
-            | ProposedAct::Auth { .. }
-            | ProposedAct::AuthSend { .. }
-        | ProposedAct::AuthCalendar { .. }
+            | ProposedAct::Consent(_)
             | ProposedAct::Secret { .. }
             | ProposedAct::Web { .. }
             | ProposedAct::Patch { .. }

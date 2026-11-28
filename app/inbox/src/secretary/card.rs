@@ -5,11 +5,12 @@ use crate::secretary::inbox_reading::Reading;
 use crate::secretary::proposal::Style;
 use crate::secretary::responded::{Responded, Tried};
 use crate::wire::inbox::{
-    Asker, Asks, Cached, Card, CardAnswer, CardField, CardFile, CardLink, HeldIn, ProposedAct,
-    Reaches, RememberWords, ReplacedFact, Subject,
+    Asker, Asks, Cached, Card, CardAnswer, CardField, CardFile, CardLink, ConsentCard, HeldIn,
+    ProposedAct, Reaches, RememberWords, ReplacedFact, Subject,
 };
 use suzatary_connect::connect::RoutineId;
 use suzatary_connect::settings::Help;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::memory;
 use suzatary_services::repos::Visibility;
 use suzatary_services::web::WebKind;
@@ -80,42 +81,11 @@ pub fn of(act: &ProposedAct) -> Card {
         ProposedAct::Changes {
             changes, problem, ..
         } => changeset(changes, problem),
-        ProposedAct::Auth { account, sentence } => Card {
-            answers: vec![CardAnswer {
-                done: format!("running: authorising {account}"),
-                asks: Asks::Confirm {
-                    question: question(sentence),
-                    yes: "Yes, run it".to_owned(),
-                },
-                ..answer("run", "Run")
-            }],
-            ..card(
-                "Proposed act",
-                sentence,
-                vec![field("Account", account)],
-                "run",
-            )
-        },
-        ProposedAct::AuthSend { account, sentence } => device_consent(
+        ProposedAct::Consent(ConsentCard {
+            slot,
             account,
             sentence,
-            &Consent {
-                title: "Sign in to send",
-                question: "send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
-                yes: "Yes, sign in to send",
-                done: "to send",
-            },
-        ),
-        ProposedAct::AuthCalendar { account, sentence } => device_consent(
-            account,
-            sentence,
-            &Consent {
-                title: "Sign in for calendars",
-                question: "read and edit its calendars? The box shows a code to enter on Microsoft's page; mail is not touched. An administrator of the account's organisation may have to approve the app first.",
-                yes: "Yes, sign in for calendars",
-                done: "for calendars",
-            },
-        ),
+        }) => consent(*slot, account, sentence),
         ProposedAct::Secret { label, found, link } => {
             secret(label, found.as_deref(), link.as_deref())
         }
@@ -310,28 +280,19 @@ fn calendar_event(account: &str, event: &str, sentence: &str) -> Card {
     }
 }
 
-/// The words of one device-code consent's card.
-struct Consent {
-    title: &'static str,
-    /// Finishes "Sign {account} in to …".
-    question: &'static str,
-    yes: &'static str,
-    /// Finishes "running: authorising {account} …".
-    done: &'static str,
-}
-
-fn device_consent(account: &str, sentence: &str, consent: &Consent) -> Card {
+fn consent(slot: Slot, account: &str, sentence: &str) -> Card {
+    let words = slot.card(account, sentence);
     Card {
         answers: vec![CardAnswer {
-            done: format!("running: authorising {account} {}", consent.done),
+            done: words.done,
             asks: Asks::Confirm {
-                question: format!("Sign {account} in to {}", consent.question),
-                yes: consent.yes.to_owned(),
+                question: words.question,
+                yes: words.yes.to_owned(),
             },
-            ..answer("run", consent.title)
+            ..answer("run", words.button)
         }],
         ..card(
-            consent.title,
+            words.heading,
             sentence,
             vec![field("Account", account)],
             "run",

@@ -5,6 +5,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::address::EmailAddress;
+use super::slot::Slot;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lacking {
@@ -23,20 +24,16 @@ pub enum Grant {
     GoogleCalendar,
     /// Send as the Google account: a sign-in with Google.
     GoogleSend,
-    /// Send as the Microsoft account: its send sign-in, kept apart from its mail's.
-    MicrosoftSend,
-    /// Read and edit the Microsoft account's calendars: its calendar sign-in, kept apart from
-    /// its mail's.
-    MicrosoftCalendar,
+    /// A Microsoft account's device-code consent, kept apart from every other slot's.
+    Microsoft(Slot),
 }
 
 impl Grant {
-    pub const ALL: [Grant; 4] = [
-        Grant::GoogleCalendar,
-        Grant::GoogleSend,
-        Grant::MicrosoftSend,
-        Grant::MicrosoftCalendar,
-    ];
+    pub fn all() -> impl Iterator<Item = Grant> {
+        [Grant::GoogleCalendar, Grant::GoogleSend]
+            .into_iter()
+            .chain(Slot::ALL.map(Grant::Microsoft))
+    }
 
     /// The word its literal begins with.
     #[must_use]
@@ -44,15 +41,15 @@ impl Grant {
         match self {
             Grant::GoogleCalendar => "google-calendar",
             Grant::GoogleSend => "google-send",
-            Grant::MicrosoftSend => "microsoft-send",
-            Grant::MicrosoftCalendar => "microsoft-calendar",
+            Grant::Microsoft(slot) => slot.lack_word(),
         }
     }
 
     const fn lets(self) -> &'static str {
         match self {
-            Grant::GoogleCalendar | Grant::MicrosoftCalendar => "write its calendar",
-            Grant::GoogleSend | Grant::MicrosoftSend => "send its mail",
+            Grant::GoogleCalendar => "write its calendar",
+            Grant::GoogleSend => "send its mail",
+            Grant::Microsoft(slot) => slot.lets(),
         }
     }
 
@@ -61,12 +58,7 @@ impl Grant {
         match self {
             Grant::GoogleCalendar => "press Allow on Google's page, and the box adds the event",
             Grant::GoogleSend => "press Allow on Google's page, then tap Try again to send",
-            Grant::MicrosoftSend => {
-                "enter the code it shows on Microsoft's page, then tap Try again"
-            }
-            Grant::MicrosoftCalendar => {
-                "enter the code it shows on Microsoft's page, then tap Try again to add the event"
-            }
+            Grant::Microsoft(slot) => slot.then(),
         }
     }
 }
@@ -123,8 +115,9 @@ impl FromStr for Lacking {
         }
         let refused = || NotALack(text.to_owned());
         let (word, account) = text.split_once(':').ok_or_else(refused)?;
-        let grant =
-            suzatary_base::words::of_word(Grant::ALL, Grant::as_str, word).ok_or_else(refused)?;
+        let grant = Grant::all()
+            .find(|grant| grant.as_str() == word)
+            .ok_or_else(refused)?;
         let account = EmailAddress::new(account).map_err(|_| refused())?;
         Ok(Lacking::Grant { account, grant })
     }
@@ -150,8 +143,7 @@ mod tests {
     #[test]
     fn a_lack_reads_back_from_its_literal() {
         let account = EmailAddress::new("ada@example.test").expect("an address");
-        let every = Grant::ALL
-            .into_iter()
+        let every = Grant::all()
             .map(|grant| Lacking::Grant {
                 account: account.clone(),
                 grant,
@@ -173,6 +165,31 @@ mod tests {
             "google-client:ada@example.test",
         ] {
             assert!(bad.parse::<Lacking>().is_err(), "{bad:?}");
+        }
+    }
+
+    /// A lack stored before the slots existed still reads: its words and its form are shipped.
+    #[test]
+    fn a_stored_lack_of_each_shipped_grant_reads() {
+        let account = EmailAddress::new("ada@example.test").expect("an address");
+        for (stored, grant) in [
+            ("google-calendar:ada@example.test", Grant::GoogleCalendar),
+            ("google-send:ada@example.test", Grant::GoogleSend),
+            (
+                "microsoft-send:ada@example.test",
+                Grant::Microsoft(Slot::Smtp),
+            ),
+            (
+                "microsoft-calendar:ada@example.test",
+                Grant::Microsoft(Slot::Calendar),
+            ),
+        ] {
+            let lack = Lacking::Grant {
+                account: account.clone(),
+                grant,
+            };
+            assert_eq!(stored.parse::<Lacking>(), Ok(lack.clone()));
+            assert_eq!(lack.to_string(), stored);
         }
     }
 }

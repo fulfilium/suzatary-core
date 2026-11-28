@@ -234,7 +234,7 @@ proptest! {
             connection.standing(&Seen {
                 secret: &secret,
                 signed_in: &|_: &EmailAddress| signed_in,
-                may_send: &|_: &EmailAddress| signed_in,
+                held: &|_, _: &EmailAddress| signed_in,
                 checked: Checked::of(health),
                 reach: &PLAIN,
             })
@@ -298,7 +298,7 @@ fn a_microsoft_account_signed_in_for_mail_owes_no_calendar_card() {
     let seen = Seen {
         secret: &|_: &str| SecretState::Set,
         signed_in: &|_: &EmailAddress| true,
-        may_send: &|_: &EmailAddress| true,
+        held: &|_, _: &EmailAddress| true,
         checked: Checked::Once,
         reach: &PLAIN,
     };

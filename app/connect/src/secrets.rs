@@ -4,6 +4,7 @@
 use crate::settings::Settable;
 use suzatary_google::google::Held;
 use suzatary_mail::mail::account::{MailAccount, Sync};
+use suzatary_mail::mail::slot::Slot;
 
 /// One account's OAuth consents: Microsoft's IMAP, SMTP and calendar grants sit in separate
 /// slots, so a leaked IMAP token cannot send and neither mail token reaches a calendar.
@@ -14,6 +15,18 @@ pub struct MailGrants {
     pub smtp: bool,
     /// The calendar slot, a Microsoft account's consent to read and edit its calendars.
     pub calendar: bool,
+}
+
+impl MailGrants {
+    /// Whether the account holds `slot`'s consent.
+    #[must_use]
+    pub const fn holds(self, slot: Slot) -> bool {
+        match slot {
+            Slot::Imap => self.imap,
+            Slot::Smtp => self.smtp,
+            Slot::Calendar => self.calendar,
+        }
+    }
 }
 
 /// Where one mail account's credential lives, so an account whose grant this box does not hold is

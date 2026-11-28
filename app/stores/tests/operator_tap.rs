@@ -8,6 +8,7 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::performs;
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_signatures::signatures::ActHeaders;
 use suzatary_signatures::signatures::Seat;
 use suzatary_signatures::signatures::Tap;
@@ -70,15 +71,21 @@ fn every_kind() -> Vec<Proposal> {
 /// complete because the match names every arm.
 fn sends(proposal: &Proposal) -> bool {
     match proposal {
-        Proposal::Email(_) | Proposal::Forward(_) | Proposal::Act(Act::AuthSend { .. }) => true,
+        Proposal::Email(_)
+        | Proposal::Forward(_)
+        | Proposal::Act(Act::Consent {
+            slot: Slot::Smtp, ..
+        }) => true,
         // Gmail's grant to read is `gmail.modify`, which sends too.
         Proposal::Act(Act::GoogleSignIn { scopes, .. }) => scopes.contains(Scope::Mail),
         Proposal::Changes(_)
         | Proposal::Remember { .. }
         | Proposal::Decide(_)
         | Proposal::Act(
-            Act::Auth { .. }
-            | Act::AuthCalendar { .. }
+            Act::Consent {
+                slot: Slot::Imap | Slot::Calendar,
+                ..
+            }
             | Act::Secret { .. }
             | Act::Web { .. }
             | Act::Patch { .. }

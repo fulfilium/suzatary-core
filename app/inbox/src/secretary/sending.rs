@@ -25,15 +25,13 @@ impl Sending {
                 Sending::SendsNothing
             }
             Proposal::Act(act) => match act {
-                // The SMTP grant is sending's own consent, separate from reading's.
-                Act::AuthSend { .. } => Sending::Sends,
+                Act::Consent { slot, .. } if slot.sends() => Sending::Sends,
                 Act::GoogleSignIn { scopes, .. } => scopes
                     .iter()
                     .map(Sending::granting)
                     .max()
                     .unwrap_or(Sending::SendsNothing),
-                Act::Auth { .. }
-                | Act::AuthCalendar { .. }
+                Act::Consent { .. }
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::Patch { .. }

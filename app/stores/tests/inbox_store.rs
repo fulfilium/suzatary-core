@@ -47,7 +47,8 @@ fn at(minute: u32) -> Datetime {
 fn signing_in(asking: &str) -> Asked {
     Asked {
         proposer: Proposer::Secretary,
-        proposal: Proposal::Act(Act::Auth {
+        proposal: Proposal::Act(Act::Consent {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
             account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
                 .expect("a shaped address"),
         }),
@@ -219,10 +220,13 @@ fn two_answers_apart_are_a_conflict_of_two() {
     );
     assert_eq!(object.reading.shown(), Some(&conflict.first));
     assert!(!object.reading.performs(), "a conflict performs nothing");
-    let card = card::of(&suzatary_inbox::wire::inbox::ProposedAct::Auth {
-        account: "ada@example.com".to_owned(),
-        sentence: "Sign in".to_owned(),
-    });
+    let card = card::of(&suzatary_inbox::wire::inbox::ProposedAct::Consent(
+        suzatary_inbox::wire::inbox::ConsentCard {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
+            account: "ada@example.com".to_owned(),
+            sentence: "Sign in".to_owned(),
+        },
+    ));
     assert!(!card.answers.is_empty());
     assert!(
         card::at(card, &object.reading, &object.id)

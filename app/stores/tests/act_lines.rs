@@ -93,7 +93,8 @@ fn with_one_started(store: &InMemory) -> ConversationId {
     tapped(
         store,
         &id,
-        Act::Auth {
+        Act::Consent {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
             account: EmailAddress::new("ada@example.com").expect("a shaped address"),
         },
         Performed::Tried(Tried::Running {
@@ -177,7 +178,8 @@ fn a_store_with_no_standing_started_is_untouched() {
     tapped(
         &store,
         &acted_id,
-        Act::Auth {
+        Act::Consent {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
             account: EmailAddress::new("ada@example.com").expect("a shaped address"),
         },
         Performed::Done(Done::Acted {

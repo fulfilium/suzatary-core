@@ -18,6 +18,7 @@ use suzatary_health::health::{Failure, Remedy};
 use suzatary_health::health::{Health, Healths, Instant, Reading};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_mail::mail::slot::Slot;
 
 /// How long a calendar may hold nothing, before today and after it, before it is offered for
 /// removal.
@@ -124,7 +125,8 @@ impl Failing {
         let Params::Microsoft { email, .. } = self.connection.params() else {
             return None;
         };
-        (self.connection.id() == TemplateId::MsImap).then(|| Act::AuthCalendar {
+        (self.connection.id() == TemplateId::MsImap).then(|| Act::Consent {
+            slot: Slot::Calendar,
             account: email.clone(),
         })
     }
@@ -133,16 +135,21 @@ impl Failing {
     fn signs_in(&self, step: Step) -> Option<Act> {
         let calendars = matches!(self.source, SourceKey::GoogleCalendar(_));
         match step {
-            Step::DeviceCode { account } if !calendars => Some(Act::Auth { account }),
+            Step::Consent {
+                slot: Slot::Imap,
+                account,
+            } if !calendars => Some(Act::Consent {
+                slot: Slot::Imap,
+                account,
+            }),
             // A revoked grant, or one a client in Testing ended after 7 days, holds no part any
             // more (Google forgets the whole grant), so the consent asks for all.
             Step::AuthCode { account } => Some(Act::GoogleSignIn {
                 account,
                 scopes: suzatary_google::google::Scopes::all(),
             }),
-            Step::DeviceCode { .. }
+            Step::Consent { .. }
             | Step::Secret { .. }
-            | Step::SendingConsent { .. }
             | Step::GoogleClient
             | Step::SignIn
             | Step::Terminal { .. } => None,

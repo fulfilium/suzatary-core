@@ -157,6 +157,17 @@ pub enum Cached {
     Mail,
 }
 
+/// A device-code consent as a card shows it. Its `kind` is the slot's, so the wire names each
+/// consent as it always did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ConsentCard {
+    #[serde(rename = "kind")]
+    pub slot: suzatary_mail::mail::slot::Slot,
+    /// Verbatim.
+    pub account: String,
+    pub sentence: String,
+}
+
 /// A tagged union; each act's `sentence` is `Act::sentence`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -192,23 +203,6 @@ pub enum ProposedAct {
         changes: Vec<ProposedObject>,
         /// Why an act would no longer build, `""` while it would.
         problem: String,
-    },
-    Auth {
-        /// Verbatim.
-        account: String,
-        sentence: String,
-    },
-    #[serde(rename = "auth_send")]
-    AuthSend {
-        /// Verbatim.
-        account: String,
-        sentence: String,
-    },
-    #[serde(rename = "auth_calendar")]
-    AuthCalendar {
-        /// Verbatim.
-        account: String,
-        sentence: String,
     },
     /// No value field: the card's own password field sends it in the tap's body.
     Secret {
@@ -366,6 +360,8 @@ pub enum ProposedAct {
         supersedes: Vec<String>,
         sentence: String,
     },
+    #[serde(untagged)]
+    Consent(ConsentCard),
 }
 
 /// The card names them and the memory's text store keeps them.

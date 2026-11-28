@@ -530,9 +530,7 @@ fn kind(row: &ProposalRow) -> Kind {
         ProposedAct::Email { .. }
         | ProposedAct::Forward { .. }
         | ProposedAct::Changes { .. }
-        | ProposedAct::Auth { .. }
-        | ProposedAct::AuthSend { .. }
-        | ProposedAct::AuthCalendar { .. }
+        | ProposedAct::Consent(_)
         | ProposedAct::Web { .. }
         | ProposedAct::Patch { .. }
         | ProposedAct::Drive { .. }

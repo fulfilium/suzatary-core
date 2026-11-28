@@ -733,9 +733,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 answer.plain()?;
                 Prepared::CalendarEvent { act, account }
             }
-            Act::Auth { .. }
-            | Act::AuthSend { .. }
-            | Act::AuthCalendar { .. }
+            Act::Consent { .. }
             | Act::Patch { .. }
             | Act::CodingSession { .. }
             | Act::SignIn { .. }
@@ -1025,13 +1023,11 @@ pub fn fix(
                 Performed::Done(_) => None,
             }
         }
-        Fix::GoogleSignIn { .. } | Fix::MicrosoftSend { .. } | Fix::MicrosoftCalendar { .. } => {
+        Fix::GoogleSignIn { .. } | Fix::Consent { .. } => {
             let answered = Tapped { now }.fire(caps.secretary.inbox, fixing, tap, |_| {
                 Ok(match &fix {
                     Fix::GoogleSignIn { account, scopes } => begin(account, scopes),
-                    Fix::MicrosoftSend { .. }
-                    | Fix::MicrosoftCalendar { .. }
-                    | Fix::GoogleClient { .. } => effectors.performer.begin(
+                    Fix::Consent { .. } | Fix::GoogleClient { .. } => effectors.performer.begin(
                         &at.asked.asked.conversation,
                         at.asked.asked.index,
                         fixing,
@@ -1502,9 +1498,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
         .filter_map(|standing| match &standing.object.asked.proposal {
             Proposal::Act(Act::Device(enrolment)) => Some(enrolment),
             Proposal::Act(
-                Act::Auth { .. }
-                | Act::AuthSend { .. }
-                | Act::AuthCalendar { .. }
+                Act::Consent { .. }
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::Patch { .. }
@@ -1764,10 +1758,18 @@ fn calendar_account(
         });
     };
     match (provider, &declared.sync) {
-        (Provider::Microsoft, Sync::MsImap(_)) if secrets.mail_grants(declared).calendar => Ok(()),
+        (Provider::Microsoft, Sync::MsImap(_))
+            if secrets
+                .mail_grants(declared)
+                .holds(suzatary_mail::mail::slot::Slot::Calendar) =>
+        {
+            Ok(())
+        }
         (Provider::Microsoft, Sync::MsImap(_)) => Err(Tried::Lacks(Lacking::Grant {
             account: account.clone(),
-            grant: suzatary_mail::mail::lacking::Grant::MicrosoftCalendar,
+            grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                suzatary_mail::mail::slot::Slot::Calendar,
+            ),
         })),
         (Provider::Microsoft, Sync::Google | Sync::Gmail | Sync::Proton(_)) => {
             Err(Tried::Refused {

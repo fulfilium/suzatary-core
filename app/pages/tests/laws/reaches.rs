@@ -52,10 +52,11 @@ fn act() -> impl Strategy<Value = ProposedAct> {
                 style: suzatary_inbox::secretary::proposal::Style::Inline,
                 held: Vec::new(),
             }),
-        1 => account.prop_map(|account| ProposedAct::Auth {
+        1 => account.prop_map(|account| ProposedAct::Consent(suzatary_inbox::wire::inbox::ConsentCard {
+            slot: suzatary_mail::mail::slot::Slot::Imap,
             account: account.to_owned(),
             sentence: "sign in".to_owned(),
-        }),
+        })),
         1 => Just(ProposedAct::Grant {
             plugin: "ics".to_owned(),
             origin: "https://cal.example.test".to_owned(),

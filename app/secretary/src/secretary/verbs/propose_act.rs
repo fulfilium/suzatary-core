@@ -16,6 +16,7 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::verb::Caught;
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::memory;
 
 /// Propose an act the box performs on a tap.
@@ -119,7 +120,7 @@ impl Verb for ProposeAct {
         let object = answer.as_object_mut().expect("an object literal");
         object.insert("act".to_owned(), json!(act.kind()));
         let field = match act {
-            Act::Auth { account } | Act::AuthCalendar { account } => {
+            Act::Consent { slot, account } if !slot.sends() => {
                 Some(("account", account.as_str().to_owned()))
             }
             Act::Secret { name, .. } => Some(("name", name.clone())),
@@ -132,7 +133,7 @@ impl Verb for ProposeAct {
             Act::CalendarEvent { event, .. } => Some(("event", event.sentence())),
             Act::Retract { node } => Some(("node", node.as_str().to_owned())),
             // The box's own, never this verb's.
-            Act::AuthSend { .. }
+            Act::Consent { .. }
             | Act::SignIn { .. }
             | Act::SignInCode { .. }
             | Act::UnlockStore { .. }
@@ -153,27 +154,11 @@ impl Verb for ProposeAct {
 }
 
 fn other(call: &Call<'_>, args: &ProposeActArgs, reasons: &Reasons) -> Result<Act, Refusal> {
+    // A slot that sends is the box's own card, never this verb's.
+    if let Some(slot) = Slot::of_kind(&args.act).filter(|slot| !slot.sends()) {
+        return consent(call, args, slot);
+    }
     Ok(match args.act.as_str() {
-        "auth" | "auth_calendar" => {
-            let account_text = args.account.read()?.as_deref().ok_or_else(|| {
-                Refusal::bad_request(format!("account is required for act=\"{}\"", args.act))
-            })?;
-            let account = EmailAddress::new(account_text)
-                .map_err(|_| Refusal::bad_request("account must be an email address"))?;
-            let roster = call.caps.mail.accounts();
-            if !roster.iter().any(|known| known == account.as_str()) {
-                return Err(Refusal::bad_request(format!(
-                    "account must be one of this deployment's accounts ({}), got {}",
-                    roster.join(", "),
-                    shown(account.as_str())
-                )));
-            }
-            if args.act == "auth" {
-                Act::Auth { account }
-            } else {
-                Act::AuthCalendar { account }
-            }
-        }
         "secret" => {
             // A name its own card asks for (the Google client, a sign-in with Google)
             // is no Secret card's.
@@ -206,6 +191,24 @@ fn other(call: &Call<'_>, args: &ProposeActArgs, reasons: &Reasons) -> Result<Ac
             )));
         }
     })
+}
+
+/// The owner's consent for `slot`, for an account of this deployment.
+fn consent(call: &Call<'_>, args: &ProposeActArgs, slot: Slot) -> Result<Act, Refusal> {
+    let account_text = args.account.read()?.as_deref().ok_or_else(|| {
+        Refusal::bad_request(format!("account is required for act=\"{}\"", args.act))
+    })?;
+    let account = EmailAddress::new(account_text)
+        .map_err(|_| Refusal::bad_request("account must be an email address"))?;
+    let roster = call.caps.mail.accounts();
+    if !roster.iter().any(|known| known == account.as_str()) {
+        return Err(Refusal::bad_request(format!(
+            "account must be one of this deployment's accounts ({}), got {}",
+            roster.join(", "),
+            shown(account.as_str())
+        )));
+    }
+    Ok(Act::Consent { slot, account })
 }
 
 /// An event for an account's own calendar at one provider; the tap checks that the box holds the

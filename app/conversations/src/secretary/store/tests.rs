@@ -98,7 +98,8 @@ fn now() -> Datetime {
 }
 
 fn act() -> suzatary_inbox::secretary::acts::Act {
-    suzatary_inbox::secretary::acts::Act::Auth {
+    suzatary_inbox::secretary::acts::Act::Consent {
+        slot: suzatary_mail::mail::slot::Slot::Imap,
         account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
             .expect("a shaped address"),
     }

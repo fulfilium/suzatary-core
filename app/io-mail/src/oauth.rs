@@ -22,6 +22,7 @@ use suzatary_mail::mail::oauth::{
     Polled, Protocol, Silent, Smtp, device_request, poll_request, read_device_code, read_poll,
     read_silent, refresh_request,
 };
+use suzatary_mail::mail::slot::Slot;
 use suzatary_os::present::Present as _;
 
 /// Long enough for a slow tenant, short enough that a hung endpoint cannot stall the caller.
@@ -334,6 +335,24 @@ impl TokenStore {
             .collect();
         slots.sort_unstable();
         Ok(slots)
+    }
+}
+
+/// What to do at the protocol a slot names.
+pub trait AtProtocol {
+    type Out;
+
+    fn at<P: Protocol + Send + 'static>(self) -> Self::Out
+    where
+        Pending<P>: Send;
+}
+
+/// Runs `then` at the protocol of `slot`: the one place a slot becomes a protocol.
+pub fn at_slot<T: AtProtocol>(slot: Slot, then: T) -> T::Out {
+    match slot {
+        Slot::Imap => then.at::<Imap>(),
+        Slot::Smtp => then.at::<Smtp>(),
+        Slot::Calendar => then.at::<Calendar>(),
     }
 }
 
@@ -841,5 +860,24 @@ mod tests {
             .expect("an answer")
             .required()
             .expect_err("the refusal")
+    }
+
+    /// A slot's consent is granted under that slot's name in the token store and no other: the
+    /// protocol a slot runs at keeps the slot's own name.
+    #[test]
+    fn each_slot_runs_at_the_protocol_that_keeps_its_name() {
+        struct Named;
+        impl AtProtocol for Named {
+            type Out = &'static str;
+            fn at<P: Protocol + Send + 'static>(self) -> &'static str
+            where
+                Pending<P>: Send,
+            {
+                P::SLOT
+            }
+        }
+        for slot in Slot::ALL {
+            assert_eq!(at_slot(slot, Named), slot.name());
+        }
     }
 }

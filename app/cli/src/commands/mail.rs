@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use suzatary_io_local::state::Ledger;
 use suzatary_io_mail::google::Grants;
 use suzatary_mail::mail::lacking::Grant;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_triage::mail::verbs::NoiseAdded;
 
 use anyhow::{Context as _, bail};
@@ -20,13 +21,13 @@ use suzatary_io_mail::corpus::Operator;
 use suzatary_io_mail::imap::{IMAP_HOST, IMAP_PORT, Outlook};
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
-use suzatary_io_mail::oauth::TokenStore;
+use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
 use suzatary_mail::mail::idle;
 use suzatary_mail::mail::imap::Session as _;
 use suzatary_mail::mail::mailbox::Query;
-use suzatary_mail::mail::oauth::{Calendar, Consent, DeviceCode, Imap, Smtp};
+use suzatary_mail::mail::oauth::{Consent, DeviceCode, Imap, OauthError, Protocol, Smtp};
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_triage::mail::corpus::Corpus as _;
@@ -289,6 +290,26 @@ pub fn auth(path: &Path, args: &AuthArgs) -> anyhow::Result<()> {
     }
 }
 
+struct Authorise<'a> {
+    store: &'a TokenStore,
+    consent: &'a Consent,
+    account: &'a MailAccount,
+    announce: &'a mut dyn FnMut(&DeviceCode),
+    wait: &'a dyn Fn(std::time::Duration),
+}
+
+impl AtProtocol for Authorise<'_> {
+    type Out = Result<(), OauthError>;
+
+    fn at<P: Protocol + Send + 'static>(self) -> Self::Out
+    where
+        Pending<P>: Send,
+    {
+        self.store
+            .authorise::<P>(self.consent, self.account, self.announce, self.wait)
+    }
+}
+
 /// The device-code flow; the only caller of `Consent::given_at_a_terminal`, and it
 /// refuses without a terminal because an unwatched device flow hangs until the code expires.
 fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()> {
@@ -321,12 +342,19 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
     };
     let wait = |how_long: std::time::Duration| std::thread::sleep(how_long);
 
-    match scope {
-        "imap" => store.authorise::<Imap>(&consent, account, &mut announce, &wait)?,
-        "smtp" => store.authorise::<Smtp>(&consent, account, &mut announce, &wait)?,
-        "calendar" => store.authorise::<Calendar>(&consent, account, &mut announce, &wait)?,
-        other => bail!("--scope is imap, smtp or calendar, got {other:?}"),
-    }
+    let Some(slot) = Slot::ALL.into_iter().find(|slot| slot.name() == scope) else {
+        bail!("--scope is imap, smtp or calendar, got {scope:?}");
+    };
+    at_slot(
+        slot,
+        Authorise {
+            store: &store,
+            consent: &consent,
+            account,
+            announce: &mut announce,
+            wait: &wait,
+        },
+    )?;
     emit(&serde_json::json!({
         "authorised": account.email,
         "scope": scope,
@@ -431,7 +459,7 @@ pub fn deliver(
                 .map_err(|_| {
                     SendError::Ungranted(suzatary_mail::mail::lacking::Lacking::Grant {
                         account: account.email.address().clone(),
-                        grant: Grant::MicrosoftSend,
+                        grant: Grant::Microsoft(Slot::Smtp),
                     })
                 })?;
             suzatary_io_mail::smtp::Microsoft {

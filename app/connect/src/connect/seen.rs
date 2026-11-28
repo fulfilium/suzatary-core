@@ -3,14 +3,15 @@
 use crate::secrets::SecretState;
 use suzatary_health::health::Health;
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 
 /// The observations a connection's steps read.
 pub struct Seen<'a> {
     pub secret: &'a dyn Fn(&str) -> SecretState,
-    /// Whether the account holds its sign-in to read mail.
+    /// Whether the account holds its sign-in with Google.
     pub signed_in: &'a dyn Fn(&EmailAddress) -> bool,
-    /// Whether the account holds its consent to send mail, a grant separate from reading's.
-    pub may_send: &'a dyn Fn(&EmailAddress) -> bool,
+    /// Whether the account holds a slot's device-code consent, each a grant of its own.
+    pub held: &'a dyn Fn(Slot, &EmailAddress) -> bool,
     pub checked: Checked,
     pub reach: &'a super::Reach,
 }

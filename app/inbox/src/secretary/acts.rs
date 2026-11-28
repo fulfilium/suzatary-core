@@ -1,8 +1,7 @@
 //! An act the box performs itself when the owner taps its proposal.
 //!
-//! `Auth` has no `scope` field on purpose: its tap mints the IMAP grant alone, and sending's
-//! consent is `AuthSend`, a card only the box files, kept in the SMTP slot apart from the IMAP
-//! one, so a leaked read token still cannot send. Calendars have `AuthCalendar`, a third slot.
+//! A consent names its slot and has no `scope` field on purpose: each slot of the token store is a
+//! grant of its own, so a leaked read token still cannot send.
 
 use prodrome_data::literal::{ProdromeError, Value};
 use serde::{Deserialize, Serialize};
@@ -16,30 +15,13 @@ use suzatary_connect::connect::Connection;
 use suzatary_connect::settings::Help;
 use suzatary_google::calendar::{NewEvent, Provider};
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Act {
-    /// Authorise a Microsoft account for mail sync through the device-code flow, IMAP only.
-    Auth {
-        /// The account to authorise.
-        account: EmailAddress,
-    },
-    /// Authorise a Microsoft account to send mail through the device-code flow, SMTP only.
-    #[serde(rename = "auth_send")]
-    AuthSend {
-        /// The account to authorise.
-        account: EmailAddress,
-    },
-    /// Authorise a Microsoft account to read and edit its calendars through Graph, by the
-    /// device-code flow in a slot of its own.
-    #[serde(rename = "auth_calendar")]
-    AuthCalendar {
-        /// The account to authorise.
-        account: EmailAddress,
-    },
     /// No `value` field on purpose: the value travels only in the tap's body, never stored.
     Secret {
         /// The secret's name as declared when asked; the tap mints it against the names
@@ -164,6 +146,15 @@ pub enum Act {
     Restore {
         card: suzatary_base::reference::ProposalRef,
     },
+    /// Authorise a Microsoft account for one slot of the token store, by the device-code flow.
+    /// A slot is a grant of its own: reading, sending and calendars never share a token.
+    #[serde(untagged)]
+    Consent {
+        #[serde(rename = "kind")]
+        slot: Slot,
+        /// The account to authorise.
+        account: EmailAddress,
+    },
 }
 
 impl Act {
@@ -171,9 +162,7 @@ impl Act {
     #[must_use]
     pub const fn kind(&self) -> &'static str {
         match self {
-            Act::Auth { .. } => "auth",
-            Act::AuthSend { .. } => "auth_send",
-            Act::AuthCalendar { .. } => "auth_calendar",
+            Act::Consent { slot, .. } => slot.kind(),
             Act::Secret { .. } => "secret",
             Act::Web { .. } => "web",
             Act::Patch { .. } => "patch",
@@ -201,9 +190,7 @@ impl Act {
     #[must_use]
     pub fn sentence(&self) -> String {
         match self {
-            Act::Auth { account } => format!("authorise {account} to sync mail (IMAP)"),
-            Act::AuthSend { account } => format!("authorise {account} to send mail (SMTP)"),
-            Act::AuthCalendar { account } => format!("authorise {account} for calendars (Graph)"),
+            Act::Consent { slot, account } => slot.sentence(account),
             Act::Secret { name, why } => format!("store {} ({why})", Help::label(name)),
             Act::Web { request, .. } => request.sentence(),
             Act::Patch {
@@ -325,9 +312,6 @@ pub fn folder_of(path: &DrivePath) -> DrivePath {
     path.parent().unwrap_or_else(DrivePath::root)
 }
 
-pub const AUTH: Constructor = ("Auth", &["account"]);
-pub const AUTH_SEND: Constructor = ("AuthSend", &["account"]);
-pub const AUTH_CALENDAR: Constructor = ("AuthCalendar", &["account"]);
 pub const SECRET: Constructor = ("Secret", &["name", "why"]);
 pub const WEB: Constructor = ("Web", &["request", "rule"]);
 pub const PATCH: Constructor = ("Patch", &["repo", "visibility", "base", "patch", "message"]);
@@ -362,23 +346,18 @@ fn event_in(account: &EmailAddress, provider: Provider, event: &NewEvent) -> Str
 }
 
 /// A consent act, which has one field, the account it signs in.
-fn consent_of(value: &Value) -> Result<Act, ProdromeError> {
-    let (constructor, act): (Constructor, fn(EmailAddress) -> Act) = match arm(value)? {
-        "Auth" => (AUTH, |account| Act::Auth { account }),
-        "AuthSend" => (AUTH_SEND, |account| Act::AuthSend { account }),
-        "AuthCalendar" => (AUTH_CALENDAR, |account| Act::AuthCalendar { account }),
-        other => return Err(no_arm("Act", other)),
-    };
-    Ok(act(Fields::of(value, constructor)?.get("account")?))
+fn consent_of(value: &Value, slot: Slot) -> Result<Act, ProdromeError> {
+    Ok(Act::Consent {
+        slot,
+        account: Fields::of(value, slot.constructor())?.get("account")?,
+    })
 }
 
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Act {
     fn to_value(&self) -> Value {
         match self {
-            Act::Auth { account } => record(AUTH, vec![account.to_value()]),
-            Act::AuthSend { account } => record(AUTH_SEND, vec![account.to_value()]),
-            Act::AuthCalendar { account } => record(AUTH_CALENDAR, vec![account.to_value()]),
+            Act::Consent { slot, account } => record(slot.constructor(), vec![account.to_value()]),
             Act::Secret { name, why } => record(SECRET, vec![name.to_value(), why.to_value()]),
             Act::Web { request, rule } => record(WEB, vec![request.to_value(), rule.to_value()]),
             Act::Patch {
@@ -458,8 +437,11 @@ impl Literal for Act {
     }
 
     fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        Ok(match arm(value)? {
-            "Auth" | "AuthSend" | "AuthCalendar" => consent_of(value)?,
+        let name = arm(value)?;
+        if let Some(slot) = Slot::of_constructor(name) {
+            return consent_of(value, slot);
+        }
+        Ok(match name {
             "Secret" => {
                 let fields = Fields::of(value, SECRET)?;
                 Act::Secret {
@@ -631,48 +613,45 @@ mod tests {
     use suzatary_mail::mail::address::EmailAddress;
 
     fn auth() -> Act {
-        Act::Auth {
+        Act::Consent {
+            slot: Slot::Imap,
             account: EmailAddress::new("ada@example.com").expect("a shaped address"),
         }
     }
 
-    /// Sending's consent is an act of its own, naming SMTP, and prints and reads back as one;
-    /// reading's still names IMAP alone.
+    /// Each slot's consent prints as the constructor a shipped store holds, and reads back.
     #[test]
-    fn sending_is_its_own_act_and_names_smtp() {
-        let send = Act::AuthSend {
-            account: EmailAddress::new("ada@example.com").expect("a shaped address"),
-        };
-        assert_eq!(
-            send.sentence(),
-            "authorise ada@example.com to send mail (SMTP)"
-        );
-        assert_eq!(
-            prodrome_data::literal::print_literal(&send.to_value()),
-            "AuthSend(account='ada@example.com')"
-        );
-        assert_eq!(Act::from_value(&send.to_value()).as_ref(), Ok(&send));
-        assert_ne!(Act::from_value(&auth().to_value()).as_ref(), Ok(&send));
-    }
-
-    #[test]
-    fn the_calendar_consent_is_its_own_act_and_names_graph() {
-        let calendar = Act::AuthCalendar {
-            account: EmailAddress::new("ada@example.com").expect("a shaped address"),
-        };
-        assert_eq!(
-            calendar.sentence(),
-            "authorise ada@example.com for calendars (Graph)"
-        );
-        assert_eq!(
-            prodrome_data::literal::print_literal(&calendar.to_value()),
-            "AuthCalendar(account='ada@example.com')"
-        );
-        assert_eq!(
-            Act::from_value(&calendar.to_value()).as_ref(),
-            Ok(&calendar)
-        );
-        assert_ne!(Act::from_value(&auth().to_value()).as_ref(), Ok(&calendar));
+    fn each_consent_prints_under_its_shipped_constructor() {
+        let account = EmailAddress::new("ada@example.com").expect("a shaped address");
+        for (slot, printed, sentence) in [
+            (
+                Slot::Imap,
+                "Auth(account='ada@example.com')",
+                "authorise ada@example.com to sync mail (IMAP)",
+            ),
+            (
+                Slot::Smtp,
+                "AuthSend(account='ada@example.com')",
+                "authorise ada@example.com to send mail (SMTP)",
+            ),
+            (
+                Slot::Calendar,
+                "AuthCalendar(account='ada@example.com')",
+                "authorise ada@example.com for calendars (Graph)",
+            ),
+        ] {
+            let act = Act::Consent {
+                slot,
+                account: account.clone(),
+            };
+            assert_eq!(act.sentence(), sentence);
+            assert_eq!(act.kind(), slot.kind());
+            assert_eq!(
+                prodrome_data::literal::print_literal(&act.to_value()),
+                printed
+            );
+            assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
+        }
     }
 
     #[test]
