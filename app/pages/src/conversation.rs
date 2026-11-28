@@ -20,11 +20,12 @@ use viewtree::kit::{Reading, para};
 use viewtree::{Key, Node, Program, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
-use crate::card::{self, Cards, Drawn, Placed, Titles};
+use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
 use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
 use crate::composer::{self, Composer};
 use crate::intents::{Intents, Shown};
+use crate::named::{Names, Titles};
 use crate::part::Who;
 use crate::places::Place;
 use crate::refused;
@@ -1440,7 +1441,13 @@ fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
     view! { Div "turnerase" [parts] }
 }
 
-fn turn(m: &Model, t: &TurnRow, reply: bool, tucked: Option<Node<Msg>>) -> Node<Msg> {
+fn turn(
+    m: &Model,
+    names: Names<'_>,
+    t: &TurnRow,
+    reply: bool,
+    tucked: Option<Node<Msg>>,
+) -> Node<Msg> {
     let class = format!(
         "turn turn-{}{}{}",
         Who::of(&t.who).name(),
@@ -1462,7 +1469,7 @@ fn turn(m: &Model, t: &TurnRow, reply: bool, tucked: Option<Node<Msg>>) -> Node<
         (Some(g), _) => {
             view! { Div "turntext turngone" {Data("gone") => gone_why(g)} [t.text.as_str()] }
         }
-        (None, Some(blocks)) => answer::blocks(&t.text, blocks, Msg::Copy),
+        (None, Some(blocks)) => answer::blocks(&t.text, blocks, names, Msg::Copy),
         (None, None) => prose(
             crate::part::Tag::Div,
             "turntext",
@@ -1494,7 +1501,7 @@ fn turn(m: &Model, t: &TurnRow, reply: bool, tucked: Option<Node<Msg>>) -> Node<
         }).collect::<Vec<_>>()] }
     });
     let refs = (!references.is_empty()).then(|| {
-        view! { Div "turnrefs" [references.iter().map(|r| crate::places::reference(r, "reflink turnref", r.to_string())).collect::<Vec<_>>()] }
+        view! { Div "turnrefs" [references.iter().map(|r| crate::named::link(r, "reflink turnref", names)).collect::<Vec<_>>()] }
     });
     let replies = reply
         && t.gone.is_none()
@@ -1615,6 +1622,7 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
 
 /// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.
 fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, Node<Msg>)> {
+    let names = Names::of(&m.titles, Some((&p.id, &p.proposals)));
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
     let reply = writes(m);
     let opening = s.opening.and_then(at);
@@ -1623,18 +1631,18 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, N
     let earlier: Vec<&TurnRow> = s.earlier.iter().filter_map(|i| at(*i)).collect();
     let mut parts: Vec<(String, Node<Msg>)> = Vec::new();
     if let Some(o) = opening.filter(|t| !silent(t)) {
-        parts.push(("opening".to_owned(), turn(m, o, reply, None)));
+        parts.push(("opening".to_owned(), turn(m, names, o, reply, None)));
     }
     if !earlier.is_empty() {
         parts.push(("earlier".to_owned(), view! { Details "roundfold earlierattempt" [
             view! { Summary "roundfoldsummary" ["Earlier attempt"] },
-            view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| turn(m, t, false, None)).collect::<Vec<_>>()] },
+            view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, false, None)).collect::<Vec<_>>()] },
         ] }));
     }
     let calls = fold_line(&trace, opening, answer).map(|(label, refused_any)| {
         view! { Details "roundfold" [
             view! { Summary "roundfoldsummary" [label, refused_any.then(|| view! { Span "roundfoldrefused" ["refused"] })] },
-            view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| turn(m, t, reply, None)).collect::<Vec<_>>()] },
+            view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, reply, None)).collect::<Vec<_>>()] },
         ] }
     });
     let refused_any = fold_line(&trace, opening, answer).is_some_and(|(_, r)| r);
@@ -1653,7 +1661,7 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, N
         }
     }
     if let Some(a) = answer.filter(|t| !silent(t)) {
-        parts.push(("answer".to_owned(), turn(m, a, reply, tucked)));
+        parts.push(("answer".to_owned(), turn(m, names, a, reply, tucked)));
     }
     for index in &s.proposals {
         if let Some(row) = p.proposals.iter().find(|c| c.index == *index) {
@@ -1663,7 +1671,7 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, N
                 placed: Placed::Conversation,
                 reach: &m.context.reach,
                 intents: &m.intents,
-                titles: &m.titles,
+                names,
                 opened: false,
             };
             parts.push((

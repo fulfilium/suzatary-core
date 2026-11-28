@@ -6,15 +6,16 @@ import reading from "../algebra/reading"
 import onscreen, { store } from "../app/store"
 
 export namespace onScreen {
-  export type Titles = ReadonlyMap<string, string>
+  export type Titled = { readonly title: string; readonly state: Entry["state"] }
+  export type Titles = ReadonlyMap<string, Titled>
 
   const titlesOf = (entries: readonly Entry[]): Titles =>
-    new Map(entries.flatMap((e): [string, string][] => {
-      const t = ((e.authored?.body ?? "").split("\n")[0] ?? "").replace(/[#*_\\[\]]/g, "").trim()
-      return t === "" ? [] : [[e.todo, t]]
+    new Map(entries.flatMap((e): [string, Titled][] => {
+      const title = ((e.authored?.body ?? "").split("\n")[0] ?? "").replace(/[#*_\\[\]]/g, "").trim()
+      return title === "" ? [] : [[e.todo, { title, state: e.state }]]
     }))
 
-  const same = (a: Titles, b: Titles): boolean => a.size === b.size && [...a].every(([k, t]) => b.get(k) === t)
+  const same = (a: Titles, b: Titles): boolean => a.size === b.size && [...a].every(([k, t]) => b.get(k)?.title === t.title && b.get(k)?.state === t.state)
 
   export const titles: reading.Reading<Titles> = reading.settled(
     reading.map(reading.held(() => onscreen.entries(store.state()), heard => store.subscribe(() => heard())), titlesOf),

@@ -617,7 +617,7 @@ impl Model {
     }
 }
 
-static NO_TITLES: card::Titles = card::Titles::new();
+static NO_TITLES: crate::named::Titles = crate::named::Titles::new();
 
 /// A link's card and the grant its origin needs, when both stand, as one card holding the other.
 fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
@@ -642,7 +642,7 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         placed: Placed::Settings,
         reach: &m.context.reach,
         intents: &m.intents,
-        titles: &NO_TITLES,
+        names: crate::named::Names::of(&NO_TITLES, None),
         opened: false,
     };
     cards

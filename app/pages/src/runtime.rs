@@ -575,7 +575,7 @@ pub struct LocalAnswers {
     #[ts(type = "unknown")]
     kept: serde_json::Value,
     intents: crate::intents::Intents,
-    titles: crate::card::Titles,
+    titles: crate::named::Titles,
     draft: crate::composer::Read,
     #[ts(type = "unknown")]
     ui: serde_json::Value,

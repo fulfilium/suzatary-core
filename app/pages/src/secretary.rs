@@ -831,7 +831,7 @@ fn round((r, when, writes): &(Printed<StreamRound>, String, bool)) -> Node<Msg> 
     };
     let answer = r.answer.as_ref().map(|a| match &a.who {
         Speaker::Model { blocks } if !blocks.is_empty() => {
-            answer::blocks(&a.text, blocks, Msg::Copy)
+            answer::blocks(&a.text, blocks, crate::named::Names::NOTHING, Msg::Copy)
         }
         Speaker::Model { .. }
         | Speaker::Person { .. }

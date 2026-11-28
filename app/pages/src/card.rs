@@ -3,10 +3,9 @@
 
 use crate::part::Tag;
 use std::collections::BTreeMap;
-use suzatary_base::topic_target::Target;
 
 use serde::{Deserialize, Serialize};
-use suzatary_base::reference::{Reference, TodoRef};
+use suzatary_base::reference::Reference;
 use suzatary_inbox::wire::inbox::{
     Asker, Asks, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom, FixThen,
     ProposedAct, ProposedObject, Reaches, Subject,
@@ -24,6 +23,7 @@ use viewtree::{Node, view};
 use crate::chrome::{Chips, link, prose};
 use crate::digest;
 use crate::intents::{Intents, Shown};
+use crate::named::Names;
 use crate::places::Place;
 use crate::runtime::{
     Act, Answer, Answering, Asked, Local, Outcome, Reach, Register, Said, Secret, Untrusted,
@@ -276,26 +276,6 @@ pub(crate) const fn is_setup(a: &Asker) -> bool {
     }
 }
 
-pub(crate) type Titles = BTreeMap<String, String>;
-
-#[must_use]
-pub(crate) fn spoken(r: &Reference, titles: &Titles) -> String {
-    match r {
-        Reference::Global(_) => r.to_string(),
-        Reference::Todo(TodoRef { id, .. }) => titles
-            .get(id.as_str())
-            .cloned()
-            .unwrap_or_else(|| "a todo".to_owned()),
-        Reference::Mail { .. } => "a message".to_owned(),
-        Reference::Thread { .. } => "a thread".to_owned(),
-        Reference::Briefing { date } => format!("the briefing of {}", date.format("%Y-%m-%d")),
-        Reference::Proposal(_) => "an earlier card".to_owned(),
-        Reference::Batch { .. } => "a held batch".to_owned(),
-        Reference::Target(Target::Round { .. }) => "a round".to_owned(),
-        Reference::Target(Target::Note { .. }) => "a note".to_owned(),
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Placed<'a> {
     Conversation,
@@ -311,7 +291,7 @@ pub(crate) struct Drawn<'a> {
     pub(crate) placed: Placed<'a>,
     pub(crate) reach: &'a Reach,
     pub(crate) intents: &'a Intents,
-    pub(crate) titles: &'a Titles,
+    pub(crate) names: Names<'a>,
     pub(crate) opened: bool,
 }
 
@@ -696,9 +676,9 @@ fn file_row(f: &CardFile) -> Node<Ev> {
     ] }
 }
 
-fn source(text: &str, titles: &Titles) -> Node<Ev> {
+fn source(text: &str, names: Names<'_>) -> Node<Ev> {
     match text.parse::<Reference>() {
-        Ok(r) => crate::places::reference(&r, "reflink proposalsource", spoken(&r, titles)),
+        Ok(r) => crate::named::link(&r, "reflink proposalsource", names),
         Err(_) => viewtree::node::text(text),
     }
 }
@@ -1054,7 +1034,7 @@ fn details(d: Drawn<'_>, ui: &Ui, carried: usize) -> Node<Ev> {
         view! { Summary ["Details"] },
         view! { Div "proposalsources" [
             view! { Span "proposallabel" ["Because of"] },
-            row.sources.iter().map(|s| source(&s.to_string(), d.titles)).collect::<Vec<_>>(),
+            row.sources.iter().map(|s| source(&s.to_string(), d.names)).collect::<Vec<_>>(),
         ] },
         card.fields.iter().map(|f| view! { Div "proposalfield" [
             view! { Span "proposallabel" [f.label.as_str()] },

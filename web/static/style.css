@@ -3738,7 +3738,21 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-small);
   color: var(--primary);
   text-decoration: none;
-  word-break: break-all;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+/* A long title is cut here, never by the model. */
+.reflabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.refstate {
+  flex: none;
+  opacity: 0.7;
 }
 
 .reflink:hover,

@@ -41,12 +41,12 @@ const entry = (todo: string, body: string): Entry => ({
 
 test("a cold link reads no titles, then the todos' titles once the fold arrives, and is woken for it", () => {
   store.dispatch({ type: "Reset" })
-  const titles = (): ReadonlyMap<string, string> => lo.withDefault(onScreen.titles.now(), new Map())
+  const titles = (): onScreen.Titles => lo.withDefault(onScreen.titles.now(), new Map())
   assert.equal(titles().size, 0)
   let woken = 0
   const stop = onScreen.titles.hear(() => (woken += 1))
   store.dispatch({ type: "Cached", fold: { at: "2026-09-02T12:00:00", fetchedAt: 0, entries: [entry("file-permit", "Renew the *permit*\nby Friday")] } })
-  assert.equal(titles().get("file-permit"), "Renew the permit")
+  assert.deepEqual(titles().get("file-permit"), { title: "Renew the permit", state: "open" })
   assert.ok(woken > 0, "the page reading the titles is told they moved")
   const was = onScreen.titles.now()
   store.dispatch({ type: "Stale" })

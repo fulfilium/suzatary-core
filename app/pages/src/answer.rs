@@ -11,6 +11,7 @@ use viewtree::Attr::{AriaLabel, Class, Open, Title, Type};
 use viewtree::{Node, view};
 
 use crate::chrome::rich_block;
+use crate::named::Names;
 
 /// Copies words or Typst, never markup.
 pub(crate) fn copy<M: Clone>(label: &str, class: &'static str, m: M) -> Node<M> {
@@ -20,6 +21,7 @@ pub(crate) fn copy<M: Clone>(label: &str, class: &'static str, m: M) -> Node<M> 
 pub(crate) fn blocks<M: Clone>(
     text: &str,
     blocks: &[BlockRow],
+    names: Names<'_>,
     copied: impl Fn(String) -> M,
 ) -> Node<M> {
     let found = mentions(text);
@@ -28,7 +30,7 @@ pub(crate) fn blocks<M: Clone>(
             rich_block(b.html.as_deref(), &b.source, b.kind),
             copy("Copy", "copyblock", copied(b.plain.clone())),
         ] }).collect::<Vec<_>>(),
-        (!found.is_empty()).then(|| view! { Div "turnrefs" [found.iter().map(|r| crate::places::reference(r, "reflink turnref", r.to_string())).collect::<Vec<_>>()] }),
+        (!found.is_empty()).then(|| view! { Div "turnrefs" [found.iter().map(|r| crate::named::link(r, "reflink turnref", names)).collect::<Vec<_>>()] }),
     ] }
 }
 

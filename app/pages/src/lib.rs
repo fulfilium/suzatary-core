@@ -29,6 +29,7 @@ pub mod mailrow;
 mod measure;
 pub mod memory;
 pub mod message;
+mod named;
 pub mod needsyou;
 pub mod part;
 pub mod places;

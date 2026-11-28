@@ -3,8 +3,6 @@
 
 use suzatary_base::reference::Reference;
 use suzatary_base::topic_target::Target;
-use viewtree::Attr::{Class, Href};
-use viewtree::{Node, view};
 
 use crate::runtime::{component, search};
 
@@ -206,7 +204,7 @@ impl Question<'_> {
 /// Where a reference links: a todo's route drops the chain; a proposal, round or note goes to its
 /// conversation, a batch to the Inbox. A todo named by its genesis links nowhere: the tab holds no
 /// store's genesis, so it cannot tell which store, if any, holds that todo.
-fn linked(r: &Reference) -> Option<String> {
+pub(crate) fn linked(r: &Reference) -> Option<String> {
     match r {
         Reference::Todo(todo) => Some(Place::Todo(todo.id.as_str()).href()),
         Reference::Global(_) => None,
@@ -230,15 +228,6 @@ pub(crate) fn page_of(reference: &str) -> Option<String> {
         .ok()
         .as_ref()
         .and_then(linked)
-}
-
-/// `r` as a link of `class` reading `label`, or `label` as text where it links nowhere.
-pub(crate) fn reference<M>(r: &Reference, class: &str, label: String) -> Node<M> {
-    let class = format!("{class} ref-{}", r.scheme());
-    match linked(r) {
-        Some(href) => view! { A {Class => class, Href => href} [label] },
-        None => view! { Span {Class => class} [label] },
-    }
 }
 
 #[cfg(test)]

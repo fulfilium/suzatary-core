@@ -98,7 +98,7 @@ impl Briefing {
                     at: None,
                 };
                 vec![
-                    crate::answer::blocks(text, blocks, Msg::Copy),
+                    crate::answer::blocks(text, blocks, crate::named::Names::NOTHING, Msg::Copy),
                     crate::answer::more(crate::answer::copies(text, blocks, Msg::Copy), false)
                         .unwrap_or_else(|| viewtree::node::text("")),
                     view! { P "legend" [link("", reply, "Reply in the conversation"), ", where its proposals are."] },

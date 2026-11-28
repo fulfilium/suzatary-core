@@ -10,9 +10,10 @@ use viewtree::kit::{Reading, para};
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
-use crate::card::{self, Cards, Drawn, Placed, Titles};
+use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::intents::Intents;
+use crate::named::{Names, Titles};
 use crate::places::Place;
 use crate::runtime::{self, Context, Listening, Local, Never, Slot, read, watch};
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
@@ -346,7 +347,7 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                 placed,
                 reach: &m.context.reach,
                 intents: &m.intents,
-                titles: &m.titles,
+                names: Names::of(&m.titles, None),
                 opened,
             };
             m.cards.view(drawn, unpriced, Vec::new(), Msg::Card)
