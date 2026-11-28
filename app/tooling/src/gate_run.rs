@@ -167,6 +167,55 @@ impl Train {
         Ok(logs.join(format!("{}-{tree}.log", half.name())))
     }
 
+    /// The whole logs of the runners' red jobs of the tree, as `KeepLog` filed them.
+    pub(crate) fn job_logs(&self, commit: &Oid) -> Result<Vec<PathBuf>, Error> {
+        let log = self.log(Half::Tree, commit)?;
+        let (dir, stem) = (log.parent().map(PathBuf::from), log.file_stem());
+        let (Some(dir), Some(stem)) = (dir, stem) else {
+            return Ok(Vec::new());
+        };
+        let prefix = format!("{}.job-", stem.to_string_lossy());
+        let mut found: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map_err(|source| Error::Io {
+                path: dir.clone(),
+                source,
+            })?
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| {
+                path.file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with(&prefix))
+            })
+            .collect();
+        found.sort();
+        Ok(found)
+    }
+
+    /// The failing lines of the runners' red jobs: a file of their own, so that the box's own
+    /// steps' output in the tree half's log is not among them.
+    pub(crate) fn jobs_log(&self, commit: &Oid) -> Result<PathBuf, Error> {
+        Ok(self.log(Half::Tree, commit)?.with_extension("jobs"))
+    }
+
+    /// `text` at the end of the red jobs' lines, where the report reads them.
+    fn append_log(&self, commit: &Oid, text: &str) -> Result<(), Error> {
+        let path = match &self.logs {
+            Logs::Check(path) => path.clone(),
+            Logs::ByTree => self.jobs_log(commit)?,
+        };
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .and_then(|mut log| std::io::Write::write_all(&mut log, text.as_bytes()))
+            .map_err(|source| Error::Io { path, source })
+    }
+
+    /// The file of a red job's whole log, beside the tree half's.
+    fn job_log(&self, commit: &Oid, job: &RedJob) -> Result<PathBuf, Error> {
+        let log = self.log(Half::Tree, commit)?;
+        Ok(log.with_extension(format!("job-{}.log", job.id)))
+    }
+
     /// Every gate's rows, as a land reads them; the nightly asks of full gates' alone.
     pub(crate) fn reading(&self, half: Half, commit: &Oid) -> Result<Reading, Error> {
         let seen = match &self.depth {
@@ -358,17 +407,17 @@ impl Train {
                 self.table.write(half, scope, &tree, &row)?;
             }
             (Effect::Write(..), None) => {}
-            (Effect::AppendLog(text), _) => {
-                let path = match &self.logs {
-                    Logs::Check(path) => path.clone(),
-                    Logs::ByTree => self.log(Half::Tree, commit)?,
-                };
-                std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&path)
-                    .and_then(|mut log| std::io::Write::write_all(&mut log, text.as_bytes()))
-                    .map_err(|source| Error::Io { path, source })?;
+            (Effect::AppendLog(text), _) => self.append_log(commit, &text)?,
+            (Effect::KeepLog(job, log), _) => {
+                let path = self.job_log(commit, &job)?;
+                std::fs::write(&path, log).map_err(|source| Error::Io {
+                    path: path.clone(),
+                    source,
+                })?;
+                // A `check` posts its log on a pull request, which names no path of the box.
+                if let Logs::ByTree = self.logs {
+                    self.append_log(commit, &format!("(whole log: {})\n", path.display()))?;
+                }
             }
             (Effect::RemoveWorktree, _) => self.worktree_close(),
             (Effect::Cancel(runs), _) => self.cancel(&runs),
@@ -498,10 +547,21 @@ impl Train {
                 format!("{runs}/{}/jobs?per_page=100", run.id),
                 r#".jobs[] | select(any((.steps // [])[]; .name == "red" and .conclusion == "failure")) | "\(.id) \(.name)""#,
             ),
-            Ask::Log(job) => (format!("repos/{repo}/actions/jobs/{}/logs", job.id), ""),
+            Ask::Cancel(run) => (format!("{runs}/{}/cancel", run.id), ""),
+            // `gh run view` reads the log through the path gh keeps for a job; it gives one only
+            // once the whole run has ended.
+            Ask::Log(run, job) => {
+                let mut cmd = self.gh();
+                cmd.args(["run", "view", &run.id.to_string(), "--repo", repo]);
+                cmd.args(["--job", &job.id.to_string(), "--log"]);
+                return Ok(cmd);
+            }
         };
         let mut cmd = self.gh();
         cmd.args(["api", &path]);
+        if let Ask::Cancel(_) = ask {
+            cmd.args(["-X", "POST"]);
+        }
         if !jq.is_empty() {
             cmd.args(["--jq", jq]);
         }
@@ -557,7 +617,8 @@ impl Train {
                 let jobs = lines().map(job).collect::<Option<Vec<_>>>();
                 return Msg::Polled(Answer::Jobs(jobs.filter(|_| ok)));
             }
-            Job::Ask(Ask::Log(_)) => {
+            Job::Ask(Ask::Cancel(_)) => return Msg::Polled(Answer::Cancelled),
+            Job::Ask(Ask::Log(..)) => {
                 let log = out.lines().flat_map(|line| [untimed(line), "\n"]).collect();
                 return Msg::Polled(Answer::Log(ok.then_some(log)));
             }
@@ -732,8 +793,13 @@ fn github_repo(url: &str) -> Option<String> {
     }
 }
 
-/// A log line without the timestamp GitHub puts before it (`2026-10-20T10:00:00.1234567Z `).
+/// A line of `gh run view --log` without its job and step (`job<TAB>step<TAB>`) and without the
+/// timestamp GitHub puts before it (`2026-10-20T10:00:00.1234567Z `).
 fn untimed(line: &str) -> &str {
+    let line = match line.splitn(3, '\t').collect::<Vec<_>>()[..] {
+        [_, _, rest] => rest,
+        _ => line,
+    };
     let stamp = |s: &str| {
         s.len() > 11
             && s.bytes().enumerate().all(|(at, b)| match at {

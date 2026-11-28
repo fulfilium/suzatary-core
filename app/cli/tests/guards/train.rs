@@ -31,6 +31,27 @@ if [ "$1 $2" = "workflow run" ]; then
   [ "$GH_CACHE" != unanswered ] || exit 124
   exit 0
 fi
+if [ "$1 $2 $6" = "run view --job" ]; then
+  echo "run view $3 $7" >>"$here/github.log"
+  [ "$GH_LOG" != down ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+  stamped() { sed 's/^/gate\tRun gate\t2026-10-20T10:00:00.1234567Z /'; }
+  case "$7" in
+    7) stamped <"$(ls -t "$here"/runs/*.log | head -n 1)" ;;
+    9)
+      printf '%b\n' '##[group]Run nix develop .#triage -c scripts/merge-gate.sh --no-live --steps "$STEPS"' \
+        '==> e2e (quiet lane)' '\033[32m✔ list: a row (12ms)\033[39m' '\033[31m✖ destinations: the inbox opens (240100ms)\033[39m' \
+        '  Error: waited 240000ms for the inbox' '    last: it stayed false' '      at TestContext.<anonymous> (file:///b.mjs:1:1)' \
+        '##[error]Process completed with exit code 1.' | stamped ;;
+    8)
+      printf '%s\n' '##[group]Run nix develop .#triage -c scripts/merge-gate.sh --no-live --steps "$STEPS"' \
+        '==> clippy: FAILED (101)   42s' 'error[E0308]: mismatched types' \
+        "==> the failing steps' last lines" '--- clippy' 'error[E0308]: mismatched types' \
+        'size: rust 1 characters, 1 lines' 'free after the gate: 9G' '##[group]Run exit 1' \
+        '##[error]Process completed with exit code 1.' | stamped ;;
+    *) exit 64 ;;
+  esac
+  exit 0
+fi
 if [ "$1 $2" = "run view" ]; then
   sha="${5#pub-}"
   case "$(cat "$here/dispatched/$sha" 2>/dev/null)" in
@@ -86,25 +107,15 @@ if [ "$1" = api ]; then
         [ -f "$f" ] && [ "$(cat "$f")" = running ] && id "f$(basename "$f" | cut -c1-11)" && echo
       done
       exit 0 ;;
-    repos/*/actions/runs/*/cancel) ;;
+    repos/*/actions/runs/*/cancel)
+      run="${2#*/runs/}" && run="$(cat "$here/runs/id-${run%%/*}")"
+      [ ! -f "$here/runs/$run" ] || ! grep -q '^in_progress' "$here/runs/$run" || echo "completed cancelled" >"$here/runs/$run" ;;
     repos/*/actions/runs/*/jobs*)
       run="${2#*/runs/}" && run="$(cat "$here/runs/id-${run%%/*}")"
       [ ! -e "$here/runs/$run.red" ] || echo "7 gate (tests)"
       [ ! -e "$here/runs/$run.checks" ] || echo "8 gate (checks)"
       [ ! -e "$here/runs/$run.e2e" ] || echo "9 gate (e2e-1)" ;;
     repos/*/actions/runs/*) cat "$here/runs/$(cat "$here/runs/id-${2##*/}")" ;;
-    repos/*/actions/jobs/7/logs) sed 's/^/2026-10-20T10:00:00.1234567Z /' "$(ls -t "$here"/runs/*.log | head -n 1)" ;;
-    repos/*/actions/jobs/9/logs)
-      printf '%b\n' '##[group]Run nix develop .#triage -c scripts/merge-gate.sh --no-live --steps "$STEPS"' \
-        '==> e2e (quiet lane)' '\033[32m✔ list: a row (12ms)\033[39m' '\033[31m✖ destinations: the inbox opens (240100ms)\033[39m' \
-        '  Error: waited 240000ms for the inbox' '    last: it stayed false' '      at TestContext.<anonymous> (file:///b.mjs:1:1)' \
-        '##[error]Process completed with exit code 1.' | sed 's/^/2026-10-20T10:00:00.1234567Z /' ;;
-    repos/*/actions/jobs/8/logs)
-      printf '%s\n' '##[group]Run nix develop .#triage -c scripts/merge-gate.sh --no-live --steps "$STEPS"' \
-        '==> clippy: FAILED (101)   42s' 'error[E0308]: mismatched types' \
-        "==> the failing steps' last lines" '--- clippy' 'error[E0308]: mismatched types' \
-        'size: rust 1 characters, 1 lines' 'free after the gate: 9G' '##[group]Run exit 1' \
-        '##[error]Process completed with exit code 1.' | sed 's/^/2026-10-20T10:00:00.1234567Z /' ;;
     *) exit 64 ;;
   esac
   exit 0
@@ -124,6 +135,7 @@ esac
 const GATE: &str = r#"#!/bin/sh
 env >"$TRAIN_PROBES.env"
 echo "$*" >>"$TRAIN_PROBES.args"
+[ -z "$GATE_NOISE" ] || echo "box noise: $1 ran its lanes"
 [ -z "$SUZATARY_GATE_BUILDS" ] || echo "$* $SUZATARY_GATE_BUILDS" >>"$TRAIN_PROBES.cached"
 case "$GATE_LEAVE" in
   group) sleep 600 >/dev/null 2>&1 & echo $! >>"$TRAIN_PROBES.left" ;;
@@ -157,6 +169,7 @@ test -e "$bad" || exit 0
   mkdir -p "$SUZATARY_GATE_EVIDENCE/stub-$(git rev-parse HEAD | cut -c1-12)"
   printf '\033[31m✖ pages: a *starred* #scene (12ms)\033[39m\n  Error: the page said something\n' >&2
 }
+[ -z "$GATE_SCENE" ] || printf '\033[31m✖ pages: a red scene (12ms)\033[39m\n  Error: a quoted page\n' >&2
 printf 'stub             FAILED (1)\n==> the failing steps'"'"' last lines\n--- stub\n%s is in the tree\n' "$bad" >&2
 exit 1
 "#;
@@ -4431,6 +4444,70 @@ fn train_nightly_red_files_one_todo_naming_the_failing_steps() {
     assert_eq!(Train::nightly_todos(&data).len(), 1, "filed once");
 }
 
+/// A nightly whose tool cannot read a red half's log ends non-zero and says so, and files no todo
+/// that names only the half.
+#[test]
+fn train_nightly_report_stops_when_a_log_cannot_be_read() {
+    let t = Train::new("nightly-unreadable");
+    let data = t.scratch.join("data");
+    std::fs::create_dir_all(&data).expect("a data root");
+    let instance = a_release_deployment(&data);
+    let env = release_env(&instance);
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let file = std::fs::read_to_string(&instance).expect("the instance");
+    std::fs::write(&instance, file.replace("[upkeep]\nchain = \"ops\"\n", "")).expect("rewritten");
+    t.master_moves(&[("broken", "x\n")]);
+    assert!(!t.train_with(&["nightly"], &env).status.success());
+    std::fs::write(&instance, file).expect("the upkeep chain is back");
+    let tree = t.git(&["rev-parse", "origin/master^{tree}"]);
+    let log = t.work().join(format!(".git/train/logs/tree-{tree}.log"));
+    std::fs::remove_file(&log).expect("the half's log");
+    std::fs::create_dir(&log).expect("a directory where the log was");
+    let master = t.origin_master();
+    let out = t.train_with(&["nightly-report", &master, "tree"], &env);
+    let stderr = text(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("could not be read"), "{stderr}");
+    assert!(
+        Train::nightly_todos(&data).is_empty(),
+        "no todo names only the half"
+    );
+}
+
+/// A nightly whose tree half went red on the runners files a todo that names the failed step and
+/// the red scene, read from the runners' job and not from the box's log, and never the assertion.
+#[test]
+fn train_nightly_red_runner_job_names_its_step_and_scene() {
+    let t = Train::new("nightly-red-job");
+    t.on_github();
+    let data = t.scratch.join("data");
+    std::fs::create_dir_all(&data).expect("a data root");
+    let env = release_env(&a_release_deployment(&data));
+    let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    env.push(("GATE_SCENE", "1"));
+    t.master_moves(&[("broken", "x\n")]);
+    let out = t.train_with(&["nightly"], &env);
+    assert!(!out.status.success(), "a red night fails");
+    let tree = t.git(&["rev-parse", "--short=8", "origin/master^{tree}"]);
+    assert!(
+        text(&out.stderr).contains(&format!("filed todo:ops/nightly{tree} for stub")),
+        "{}",
+        text(&out.stderr)
+    );
+    let detail = Train::nightly_todos(&data)
+        .values()
+        .cloned()
+        .collect::<String>();
+    assert!(
+        detail.contains("`pages: a red scene`") && !detail.contains("a quoted page"),
+        "the todo names the red scene and not its assertion: {detail}"
+    );
+    assert!(
+        detail.contains(".jobs"),
+        "and the file of the jobs' lines: {detail}"
+    );
+}
+
 /// With no `[upkeep]`, a red night files nothing anywhere, says so, and still fails.
 #[test]
 fn train_nightly_files_nothing_without_an_upkeep_chain() {
@@ -4519,6 +4596,54 @@ fn train_nightly_waits_for_a_running_train() {
     assert_eq!(t.full_runs().len(), 2);
 }
 
+/// A remote gate's report holds the failing lines of what is red and nothing of the box's own
+/// steps' output beside them: a red runner job after box steps that printed, and a red box step
+/// that stopped the gate before anything reached the runners.
+#[test]
+fn train_gate_github_report_holds_failing_lines_alone() {
+    for (file, said, ran_remote) in [
+        ("broken", "broken is in the tree", true),
+        ("broken-box", "broken-box is in the tree", false),
+    ] {
+        let t = Train::new("github-box-noise");
+        t.on_github();
+        t.pr(1, "the first", &[(file, "x\n")]);
+        assert!(t.train(&["build", "1"]).status.success());
+        let gating = t
+            .command(&["gate", "--remote", "github"], &[("GATE_NOISE", "1")])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("train.sh starts");
+        let red = ends_within_two_minutes(&t, gating);
+        let stderr = text(&red.stderr);
+        assert!(!red.status.success(), "{stderr}");
+        let report = &stderr[stderr.find("tree half: failed").expect("the report")..];
+        assert!(report.contains(said), "{file}: {report}");
+        assert!(!report.contains("box noise"), "{file}: {report}");
+        assert_eq!(
+            t.github_calls()
+                .iter()
+                .any(|call| call.contains("/actions/runs")),
+            ran_remote,
+            "{file}: {:?}",
+            t.github_calls()
+        );
+        let logs = t.work().join(".git/train/logs");
+        let noisy = std::fs::read_dir(&logs)
+            .expect("the logs directory")
+            .filter_map(Result::ok)
+            .any(|f| {
+                f.path().extension().is_some_and(|e| e == "log")
+                    && std::fs::read_to_string(f.path()).is_ok_and(|log| log.contains("box noise"))
+            });
+        assert!(
+            noisy,
+            "{file}: the box's output is in its log, as the test needs"
+        );
+    }
+}
+
 /// A red job whose gate printed no "failing steps' last lines" block (an e2e job stopped before its
 /// summary) is reported by its failed scenes and the lines under them, its colours removed, so the
 /// operator never fetches the job's log.
@@ -4545,6 +4670,41 @@ fn train_gate_github_reports_a_red_scene_without_a_block() {
             && !report.contains("TestContext")
             && !report.contains('\u{1b}'),
         "the report names the failed scene and why: {report}"
+    );
+    let whole = report
+        .lines()
+        .find_map(|line| line.strip_prefix("(whole log: ")?.strip_suffix(')'))
+        .expect("the report says where the whole log is");
+    let whole = std::fs::read_to_string(whole).expect("the whole log is kept");
+    assert!(
+        whole.contains("TestContext") && whole.contains("\u{1b}[31m"),
+        "the whole log is kept as GitHub gave it: {whole}"
+    );
+}
+
+/// A red run whose job log cannot be fetched is still red, and the report says that the log could
+/// not be read.
+#[test]
+fn train_gate_github_red_says_a_log_could_not_be_read() {
+    let t = Train::new("github-log-down");
+    t.on_github();
+    t.pr(1, "the first", &[("a.txt", "a\n")]);
+    assert!(t.train(&["build", "1"]).status.success());
+    let gating = t
+        .command(
+            &["gate", "--remote", "github"],
+            &[("GH_RUN", "e2e-red"), ("GH_LOG", "down")],
+        )
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("train.sh starts");
+    let red = ends_within_two_minutes(&t, gating);
+    let stderr = text(&red.stderr);
+    assert!(!red.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("tree half: failed") && stderr.contains("its log could not be read"),
+        "{stderr}"
     );
 }
 

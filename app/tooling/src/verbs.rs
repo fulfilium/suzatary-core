@@ -6,10 +6,12 @@ use crate::data::Data;
 use crate::gate_branch::GateBranch;
 use crate::gate_run::{Depth, HOLDER, Kept, Logs, Ran, TRAIN_READS, Train, said};
 use crate::gating::{OnRed, Plan, Push};
+use crate::job_log::Red;
 use crate::lock::Holder;
 use crate::oid::Oid;
 use crate::outcome::Check;
 use crate::{Ended, Error, Half, LandOrder, Outcome, Reading, git, process};
+use std::path::PathBuf;
 use std::process::Command;
 
 impl Train {
@@ -107,6 +109,23 @@ impl Train {
             .ok_or_else(|| said("there is no train; scripts/train.sh build <pr>... first."))
     }
 
+    /// The red jobs' file of a gate's own tree, emptied before a gate writes it.
+    fn forget_jobs(&self, commit: &Oid) -> Result<(), Error> {
+        let files = self
+            .job_logs(commit)?
+            .into_iter()
+            .chain([self.jobs_log(commit)?]);
+        for path in files {
+            match std::fs::remove_file(&path) {
+                Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(Error::Io { path, source });
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// `gate [--full] [--remote github]`: both halves of the train, and the report.
     pub fn gate(&mut self, full: bool, remote: bool) -> Result<u8, Error> {
         self.begin("gate", if full { Kept::Full } else { Kept::Selective })?;
@@ -115,9 +134,46 @@ impl Train {
             self.repo()?;
             self.sweep()?;
         }
+        self.forget_jobs(&commit)?;
         let plan = self.plan(&commit, &Half::BOTH, remote.then_some("gate/"), OnRed::Stop)?;
         self.run(plan)?;
         self.report(&commit)
+    }
+
+    /// What a red half's logs say: the box's log of the half, then, for the tree half, each red
+    /// runner job's whole log, and the lines the watch showed of them.
+    pub fn red(&self, half: Half, commit: &Oid) -> Result<Red, Error> {
+        let mut red = Red::of(&read_or_empty(&self.log(half, commit)?)?);
+        if half == Half::Tree {
+            for path in self.job_logs(commit)? {
+                let names = Red::of(&read_or_empty(&path)?);
+                red.then(Red {
+                    shown: Vec::new(),
+                    ..names
+                });
+            }
+            let jobs = read_or_empty(&self.jobs_log(commit)?)?;
+            red.shown.extend(jobs.lines().map(str::to_owned));
+        }
+        Ok(red)
+    }
+
+    /// The files that hold what a red half's logs say, named from the checkout: its log, and for
+    /// the tree half the runners' jobs' lines and whole logs where there are any.
+    pub fn red_logs(&self, half: Half, commit: &Oid) -> Result<Vec<String>, Error> {
+        let mut files = vec![self.log(half, commit)?];
+        if half == Half::Tree {
+            let jobs = self.jobs_log(commit)?;
+            files.extend(jobs.exists().then_some(jobs));
+            files.extend(self.job_logs(commit)?);
+        }
+        let named = |path: PathBuf| {
+            path.strip_prefix(&self.root)
+                .unwrap_or(&path)
+                .display()
+                .to_string()
+        };
+        Ok(files.into_iter().map(named).collect())
     }
 
     /// Each half's reading and a red one's failing lines; the train's verdict.
@@ -126,9 +182,10 @@ impl Train {
         for (half, reading) in Half::BOTH.into_iter().zip(&mut readings) {
             *reading = self.reading(half, commit)?;
             eprintln!("train: {} half: {reading}", half.name());
-            let log = std::fs::read_to_string(self.log(half, commit)?).unwrap_or_default();
-            if *reading == Reading::Agreed(Outcome::Red) && !log.is_empty() {
-                eprint!("{}", failing_lines(&log));
+            if *reading == Reading::Agreed(Outcome::Red) {
+                for line in self.red(half, commit)?.shown {
+                    eprintln!("{line}");
+                }
             }
         }
         let logs = self.state.join("logs");
@@ -273,6 +330,7 @@ impl Train {
     pub fn nightly(&mut self) -> Result<u8, Error> {
         self.begin("nightly", Kept::Nightly)?;
         let commit = git::commit("origin/master")?;
+        self.forget_jobs(&commit)?;
         let prefix = self.repo.is_some().then_some("gate/nightly-");
         let plan = self.plan(&commit, &Half::BOTH, prefix, OnRed::GoOn)?;
         self.run(plan)?;
@@ -448,8 +506,7 @@ fn verdict(what: &str, tree: Ended, url: &str, log: &str) -> String {
     match tree {
         Ended::Judged(Outcome::Green) => format!("{what} is green on GitHub's runners: {url}"),
         Ended::Judged(Outcome::Red) => {
-            let lines = failing_lines(log);
-            format!("{what} is red on GitHub's runners: {url}\n\n```\n{lines}```")
+            format!("{what} is red on GitHub's runners: {url}\n\n```\n{log}```")
         }
         Ended::Refused(Check::Leak) => {
             format!("{what} did not pass the leak guard on the box: {nothing}")
@@ -488,79 +545,14 @@ fn prs_of(commit: &Oid) -> Vec<String> {
         .collect()
 }
 
-/// A line without its colours (`ESC [ <digits and ;> m`).
-fn uncoloured(line: &str) -> String {
-    let mut out = String::new();
-    let mut rest = line;
-    while let Some(at) = rest.find("\x1b[") {
-        out.push_str(&rest[..at]);
-        let tail = &rest[at + 2..];
-        let tail = tail.trim_start_matches(|c: char| c.is_ascii_digit() || c == ';');
-        rest = tail.strip_prefix('m').unwrap_or(tail);
+/// A file's text, or nothing where there is no such file; any other failure is the read's.
+fn read_or_empty(path: &std::path::Path) -> Result<String, Error> {
+    match std::fs::read_to_string(path) {
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(source) => Err(Error::Io {
+            path: path.to_owned(),
+            source,
+        }),
+        Ok(text) => Ok(text),
     }
-    out + rest
-}
-
-/// Per `--- job` section of a log: the gate's failing-steps block, else its last twenty error
-/// lines, each once, uncoloured.
-#[must_use]
-pub(crate) fn failing_lines(log: &str) -> String {
-    let mut out = String::new();
-    let (mut block, mut inside, mut under) = (false, false, 0);
-    let mut errors: Vec<String> = Vec::new();
-    let flush = |block: bool, errors: &mut Vec<String>, out: &mut String| {
-        if !block {
-            for line in &errors[errors.len().saturating_sub(20)..] {
-                out.push_str(line);
-                out.push('\n');
-            }
-        }
-        errors.clear();
-    };
-    let keep = |line: String, errors: &mut Vec<String>| {
-        if !errors.contains(&line) {
-            errors.push(line);
-        }
-    };
-    for line in log.lines().map(uncoloured) {
-        let header = line.starts_with("--- job ");
-        if header || line == "==> the failing steps' last lines" {
-            if header {
-                flush(block, &mut errors, &mut out);
-            }
-            (block, inside, under) = (!header, !header, 0);
-        } else if inside
-            && ["size: ", "free after the gate: ", "##["]
-                .iter()
-                .any(|p| line.starts_with(p))
-        {
-            inside = false;
-        }
-        if header || inside {
-            out.push_str(&line);
-            out.push('\n');
-        } else if line.contains('✖') || line.contains("not ok") {
-            keep(line, &mut errors);
-            under = 6;
-        } else if under > 0
-            && ["Error", "waited", "last:"]
-                .iter()
-                .any(|w| line.contains(w))
-        {
-            keep(line, &mut errors);
-            under -= 1;
-        } else {
-            if under > 0 && !line.starts_with(char::is_whitespace) {
-                under = 0;
-            }
-            if ["FAILED", "panicked"].iter().any(|w| line.contains(w))
-                || line.starts_with("error")
-                || line.starts_with("##[error]")
-            {
-                keep(line, &mut errors);
-            }
-        }
-    }
-    flush(block, &mut errors, &mut out);
-    out
 }

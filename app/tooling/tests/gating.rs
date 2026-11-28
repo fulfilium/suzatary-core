@@ -134,7 +134,8 @@ fn end_of(half: Half, job: &Job, pick: u8, lost: bool) -> Msg {
             1 => Some(Vec::new()),
             _ => Some(vec![red()]),
         })),
-        Job::Ask(Ask::Log(_)) => polled(Answer::Log(
+        Job::Ask(Ask::Cancel(_)) => polled(Answer::Cancelled),
+        Job::Ask(Ask::Log(..)) => polled(Answer::Log(
             pick.is_multiple_of(2).then(|| "a line\n".into()),
         )),
     }

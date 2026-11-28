@@ -4,7 +4,7 @@
 use crate::gate_branch::GateBranch;
 use crate::oid::Oid;
 use crate::outcome::Check;
-use crate::watch::{Answer, Ask, Next, RunRef, Watch};
+use crate::watch::{Answer, Ask, Next, RedJob, RunRef, Watch};
 use crate::{Ended, Half, Outcome};
 use rustix::process::Signal;
 
@@ -242,7 +242,8 @@ pub fn unread(half: Half, job: &Job) -> Msg {
                 Ask::Find(_) => Answer::Run(None),
                 Ask::Status(_) => Answer::Status(None),
                 Ask::Jobs(_) => Answer::Jobs(None),
-                Ask::Log(_) => Answer::Log(None),
+                Ask::Cancel(_) => Answer::Cancelled,
+                Ask::Log(..) => Answer::Log(None),
             });
         }
     };
@@ -266,6 +267,8 @@ pub enum Effect {
     Wake(Alarm),
     Write(Half, Outcome),
     AppendLog(String),
+    /// A red job's whole log, kept in the train's logs directory.
+    KeepLog(RedJob, String),
     RemoveWorktree,
     /// Every unfinished run of the gate branch, and of its commit's publication, cancelled.
     Cancel(Runs),

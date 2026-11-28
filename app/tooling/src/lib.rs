@@ -19,6 +19,7 @@ pub mod gating;
 pub mod git;
 pub mod half;
 pub mod instant;
+mod job_log;
 pub mod known;
 pub mod land_order;
 pub mod leak_check;

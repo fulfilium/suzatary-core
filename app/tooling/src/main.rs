@@ -3,7 +3,7 @@
 
 use std::process::ExitCode;
 use suzatary_tooling::admitted::Terminal;
-use suzatary_tooling::command::{Command, Of};
+use suzatary_tooling::command::{Command, Of, Says};
 use suzatary_tooling::core_rows::{CORE_MASTER, Core};
 
 use suzatary_tooling::gate::Gate;
@@ -105,6 +105,19 @@ fn run(command: Command) -> Result<u8, Error> {
         Command::Gate { full, remote } => Train::new(table()?)?.gate(full, remote),
         Command::Bisect { remote } => Train::new(table()?)?.bisect(remote),
         Command::Nightly => Train::new(table()?)?.nightly(),
+        Command::Failing { half, commit, says } => {
+            let (train, commit) = (Train::new(table()?)?, git::commit(&commit)?);
+            let lines = match says {
+                Says::Lines => train.red(half, &commit)?.shown,
+                Says::Steps => train.red(half, &commit)?.steps,
+                Says::Scenes => train.red(half, &commit)?.scenes,
+                Says::Logs => train.red_logs(half, &commit)?,
+            };
+            for line in lines {
+                println!("{line}");
+            }
+            Ok(0)
+        }
         Command::Check { pr } => Train::new(table()?)?.check(pr),
         Command::Locked { verb, command } => Train::new(table()?)?.locked(&verb, &command),
         Command::Context { repo, act } => suzatary_tooling::context::run(&repo, &act)

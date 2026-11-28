@@ -16,8 +16,19 @@ pub(crate) const USAGE: &str = "usage: train table read <commit> [--half tree|li
        train bisect [--remote github]
        train nightly
        train check <pr>
+       train failing <half> <commit> [--steps | --scenes | --logs]
        train locked <verb> -- <command>...
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
+
+/// What `failing` prints of a red half.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Says {
+    Lines,
+    Steps,
+    Scenes,
+    /// The files that hold them.
+    Logs,
+}
 
 /// One verb of the tool, its arguments parsed.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -73,6 +84,12 @@ pub enum Command {
         remote: bool,
     },
     Nightly,
+    /// What a red half's logs say, on stdout: the lines to show, or the names, one to a line.
+    Failing {
+        half: Half,
+        commit: String,
+        says: Says,
+    },
     Check {
         pr: u32,
     },
@@ -135,6 +152,17 @@ impl Command {
                 remote: remote(rest)?,
             }),
             ["nightly"] => Ok(Command::Nightly),
+            ["failing", half, commit, ref rest @ ..] => Ok(Command::Failing {
+                half: Half::parse(half)?,
+                commit: commit.to_owned(),
+                says: match rest {
+                    [] => Says::Lines,
+                    ["--steps"] => Says::Steps,
+                    ["--scenes"] => Says::Scenes,
+                    ["--logs"] => Says::Logs,
+                    _ => return Err(usage("unknown arguments")),
+                },
+            }),
             ["check", n] => match n.parse() {
                 Ok(pr) if !n.starts_with(['0', '+']) => Ok(Command::Check { pr }),
                 _ => Err(usage(&format!("\"{n}\" is not a pull request number"))),

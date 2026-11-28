@@ -425,16 +425,22 @@ prs_of() { pr_of "$1" && trailer_of "$1" Carries | tr ' ' '\n' | sed '/^$/d'; }
 # The failing steps of <commit>'s red halves, from the gate's summary rows, filed once per tree on
 # the instance's [upkeep] chain, or on none when it names none.
 report_nightly() {
-  local commit="$1" h v steps=() logs=() scenes=() step detail id upkeep
+  local commit="$1" h v steps=() logs=() scenes=() step detail id upkeep out
   shift
   for h in "${halves[@]}"; do reading v "$commit" --half "$h" --full; say "$h half: $v"; done
   (($#)) || { say "the nightly gate passed origin/master ${commit:0:12}"; return 0; }
   for h; do
-    logs+=(".git/train/logs/${h}-$(git rev-parse "$commit^{tree}").log")
-    mapfile -t -O "${#steps[@]}" steps < <(sed -n 's/^\([a-z][a-z0-9-]*\) \{1,\}FAILED.*/\1/p' "$(log_of "$h" "$commit")" | awk '!seen[$0]++')
-    # Each red scene's name (`<file>: <scene>`), never its assertion, which can quote the page.
-    mapfile -t -O "${#scenes[@]}" scenes < <(sed -E 's/\x1b\[[0-9;]*m//g' "$(log_of "$h" "$commit")" |
-      sed -nE 's/^[[:space:]]*✖ ([a-z]+: .+) \([0-9.]+ms\)$/\1/p' | tr -d '`' | awk '!seen[$0]++')
+    # The tool's words, of the whole logs: its files, the steps with a `FAILED` row and the red
+    # scenes (`<file>: <scene>`), never an assertion, which can quote the page.
+    out="$("$tool" failing "$h" "$commit" --logs)" \
+      || die "the logs of the $h half could not be listed (above): no todo names this night's red."
+    [[ -z "$out" ]] || mapfile -t -O "${#logs[@]}" logs <<<"$out"
+    out="$("$tool" failing "$h" "$commit" --steps)" \
+      || die "the failed steps of the $h half could not be read (above): no todo names this night's red."
+    [[ -z "$out" ]] || mapfile -t -O "${#steps[@]}" steps <<<"$out"
+    out="$("$tool" failing "$h" "$commit" --scenes)" \
+      || die "the red scenes of the $h half could not be read (above): no todo names this night's red."
+    [[ -z "$out" ]] || mapfile -t -O "${#scenes[@]}" scenes <<<"$out"
   done
   ((${#steps[@]})) || steps=("$@")
   detail="The gate's logs are in ${logs[*]}."

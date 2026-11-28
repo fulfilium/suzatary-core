@@ -2,6 +2,7 @@
 //! the gate's `step`.
 
 use crate::gating::Effect;
+use crate::job_log;
 use crate::oid::Oid;
 use crate::{Ended, Outcome};
 
@@ -32,7 +33,10 @@ pub enum Ask {
     Find(Oid),
     Status(RunRef),
     Jobs(RunRef),
-    Log(RedJob),
+    /// Ends a run that has a red job and other jobs still going.
+    Cancel(RunRef),
+    /// A red job's whole log, which GitHub gives once the run has ended.
+    Log(RunRef, RedJob),
 }
 
 /// What a call answered, `None` where it failed. Parsed at the edge, from `gh`'s output.
@@ -41,6 +45,8 @@ pub enum Answer {
     Run(Option<RunRef>),
     Status(Option<RunStatus>),
     Jobs(Option<Vec<RedJob>>),
+    /// The cancel was asked; whether it was heard no longer matters, the status says.
+    Cancelled,
     Log(Option<String>),
 }
 
@@ -65,7 +71,19 @@ pub enum Watch {
         misses: u8,
         polls: u32,
     },
+    /// A job is red and the run still goes: the run is cancelled, so that its logs can be read.
+    Cancelling {
+        run: RunRef,
+        red: Vec<RedJob>,
+    },
+    /// The cancel was asked; the run's status is read until it ends, `waits` times at most.
+    Ending {
+        run: RunRef,
+        red: Vec<RedJob>,
+        waits: u8,
+    },
     Reading {
+        run: RunRef,
         left: Vec<RedJob>,
     },
 }
@@ -86,9 +104,10 @@ impl Watch {
     pub fn ask(&self, pushed: &Oid) -> Ask {
         match self {
             Watch::Finding { .. } => Ask::Find(pushed.clone()),
-            Watch::Watching { run, .. } => Ask::Status(run.clone()),
+            Watch::Watching { run, .. } | Watch::Ending { run, .. } => Ask::Status(run.clone()),
             Watch::Jobs { run, .. } => Ask::Jobs(run.clone()),
-            Watch::Reading { left } => Ask::Log(left[0].clone()),
+            Watch::Cancelling { run, .. } => Ask::Cancel(run.clone()),
+            Watch::Reading { run, left } => Ask::Log(run.clone(), left[0].clone()),
         }
     }
 
@@ -128,9 +147,29 @@ impl Watch {
                     polls,
                 })
             }
-            (Watch::Jobs { .. }, Answer::Jobs(Some(red))) if !red.is_empty() => {
-                Next::Ask(Watch::Reading { left: red })
+            (
+                Watch::Jobs {
+                    run,
+                    status: RunStatus::Completed(_),
+                    ..
+                },
+                Answer::Jobs(Some(red)),
+            ) if !red.is_empty() => Next::Ask(Watch::Reading { run, left: red }),
+            (Watch::Jobs { run, .. }, Answer::Jobs(Some(red))) if !red.is_empty() => {
+                Next::Ask(Watch::Cancelling { run, red })
             }
+            (Watch::Cancelling { run, red }, _) => Next::Wait(Watch::Ending { run, red, waits: 0 }),
+            (Watch::Ending { run, red, waits }, answer) => match answer {
+                Answer::Status(Some(RunStatus::Completed(_))) => {
+                    Next::Ask(Watch::Reading { run, left: red })
+                }
+                _ if waits + 1 < MISSES => Next::Wait(Watch::Ending {
+                    run,
+                    red,
+                    waits: waits + 1,
+                }),
+                _ => Next::Ask(Watch::Reading { run, left: red }),
+            },
             (
                 Watch::Jobs {
                     run, status, polls, ..
@@ -158,21 +197,32 @@ impl Watch {
                 },
                 _,
             ) => again(run, misses + 1, polls, limit, "unreachable", short, fx),
-            (Watch::Reading { mut left }, answer) => {
-                let job = left.remove(0);
-                let log = match answer {
-                    Answer::Log(Some(log)) => log,
-                    _ => "(its log could not be read)\n".into(),
-                };
-                fx.push(Effect::Say(format!("red: {}", job.name)));
-                fx.push(Effect::AppendLog(format!("--- job {}\n{log}", job.name)));
-                if left.is_empty() {
-                    Next::Ended(Ended::Judged(Outcome::Red))
-                } else {
-                    Next::Ask(Watch::Reading { left })
-                }
-            }
+            (Watch::Reading { run, left }, answer) => read(run, left, answer, fx),
         }
+    }
+}
+
+/// A red job's log, said and filed; the next job's, or the run's end.
+fn read(run: RunRef, mut left: Vec<RedJob>, answer: Answer, fx: &mut Vec<Effect>) -> Next {
+    let job = left.remove(0);
+    fx.push(Effect::Say(format!("red: {}", job.name)));
+    if let Answer::Log(Some(log)) = answer {
+        let lines = job_log::failing_lines(&log).join("\n");
+        fx.push(Effect::AppendLog(format!(
+            "--- job {}\n{lines}\n",
+            job.name
+        )));
+        fx.push(Effect::KeepLog(job, log));
+    } else {
+        fx.push(Effect::AppendLog(format!(
+            "--- job {}\n(its log could not be read: gh's words are above; the run is at {})\n",
+            job.name, run.url
+        )));
+    }
+    if left.is_empty() {
+        Next::Ended(Ended::Judged(Outcome::Red))
+    } else {
+        Next::Ask(Watch::Reading { run, left })
     }
 }
 
