@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('a009e9534bc6777d928e1629ed74c33a4b30d73b6f6c0f56332470bb7e62da66',), event=Governs(decision='nodefensiveguards', at=datetime(2026, 11, 28, 17, 41, 43, 52621), actor='assistant', areas=('app', 'scripts', 'web')))

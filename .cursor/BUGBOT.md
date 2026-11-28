@@ -67,6 +67,14 @@ This project does not want these, so never ask for them: compatibility with
 an older version of its own code, a check for a state that the types exclude,
 a comment that tells the history of the code.
 
+The crate is the context, and not the function (AGENTS.md, rule 10). A
+function inside a crate can rely on how that crate calls it. The boundaries
+are the crate's public interface and input from outside (a person, a file,
+the network, a stored byte). A finding must name the path that reaches it:
+a caller that exists, or such an input. Do not report a case that no caller
+produces. Do not ask for a function to be robust to uses that its crate
+does not have. "A later caller could" is not a finding.
+
 For each finding, write: the reviewer who raised it, one sentence that says
 what is wrong, the concrete input or sequence of events that makes it fail,
 and how sure you are. Report at most eight findings, the most serious first.

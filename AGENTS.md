@@ -341,6 +341,25 @@ Do not check again what a type already guarantees. Do not catch an error that yo
 handle. Pass it up as a typed error value. The security fences in `CLAUDE.md` ("Containment")
 are separate layers on purpose. This rule does not apply to them.
 
+The crate is the context, and not the function. A reader holds one crate whole (a unit of
+`context.toml`), so a function inside a crate can rely on how that crate calls it. Before you
+write a check, read the callers in the crate. If none of them produces the case, write no check,
+and do not make the function handle uses that the crate does not have.
+
+A crate is a library. Make its public interface general where you can, so that a program other
+than this one could use it. That interface is the boundary: there the types carry what a caller
+in another crate must respect, and input from outside (a person, a file, the network, a stored
+byte) is parsed once (rule 2).
+
+A function's signature is its contract: the types say what it takes and what it gives, and the
+name says its job. Where a piece must be modular, make it a function with a precise signature
+and a plain name, and trust the signature in place of a check. None of this is a reason to
+write a narrow function: a function does one job well, is general and composes (rule 7), and
+takes data, not a closure, where the power of a function is not needed (rule 5).
+
+In a review, a finding names the caller or the outside input that reaches the case. "A later
+caller could" is not a finding.
+
 Do not keep old names, aliases or a second API for old callers. Rename and delete freely, and
 update every caller in the same series of commits. When the format of stored data changes,
 follow these steps:
