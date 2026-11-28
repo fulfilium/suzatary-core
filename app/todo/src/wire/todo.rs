@@ -161,7 +161,7 @@ pub struct Authored {
 }
 
 /// The `From` matches `Outcome` with no wildcard, so a new binding fails the build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum EntryState {
     Open,

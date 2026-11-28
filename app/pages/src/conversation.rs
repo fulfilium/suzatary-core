@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::Frame;
-use suzatary_base::reference::Reference;
+use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
 use suzatary_lines::secretary::skew::Skew;
 use suzatary_memory::secretary::erasure::Erasure;
@@ -25,7 +25,7 @@ use crate::chats;
 use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
 use crate::composer::{self, Composer};
 use crate::intents::{Intents, Shown};
-use crate::named::{Names, Titles};
+use crate::named::{Known, Names};
 use crate::part::Who;
 use crate::places::Place;
 use crate::refused;
@@ -71,6 +71,7 @@ pub enum Hold {
     Card(card::Key),
     Intents,
     Titles,
+    Subject(String),
     Draft,
     Scroll,
 }
@@ -310,7 +311,7 @@ pub struct Model {
     composer: Composer,
     cards: Cards,
     intents: Intents,
-    titles: Titles,
+    known: Known,
     erasing: Option<usize>,
     renaming: Option<String>,
     sent: Option<String>,
@@ -482,7 +483,7 @@ impl Program for Conversation {
             composer,
             cards: Cards::default(),
             intents: Intents::default(),
-            titles: Titles::new(),
+            known: Known::default(),
             erasing: None,
             renaming: None,
             sent: None,
@@ -555,7 +556,6 @@ impl Program for Conversation {
                 ),
             ),
             watch(Hold::Intents, Local::Intents),
-            watch(Hold::Titles, Local::Titles),
             watch(Hold::Scroll, Local::Scroll),
             watch(Hold::Draft, m.composer.watching()),
         ]
@@ -563,6 +563,7 @@ impl Program for Conversation {
         .chain(rendered)
         .chain(cards)
         .chain(slices)
+        .chain(Known::listening(&mentioned(m), Hold::Titles, Hold::Subject))
         .collect()
     }
 
@@ -884,9 +885,15 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => {
-            if let Reading::Val { v } = read(reading) {
-                m.titles = v;
-            }
+            m.known.hear_titles(reading);
+            Vec::new()
+        }
+        Input::Held {
+            ask: Hold::Subject(of),
+            reading,
+            ..
+        } => {
+            m.known.hear_subject(&of, reading);
             Vec::new()
         }
         Input::Held {
@@ -1072,6 +1079,22 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     }
     effects.extend(drawn(m));
     effects
+}
+
+/// The references the window's turns name in words and in their lists, each once.
+fn mentioned(m: &Model) -> Vec<Reference> {
+    let Held::Loaded { grouped, .. } = &m.held else {
+        return Vec::new();
+    };
+    crate::named::once(grouped.payload.turns.iter().flat_map(|t| {
+        let listed: &[Reference] = match &t.who {
+            Speaker::Person { references, .. }
+            | Speaker::Act { references }
+            | Speaker::Box { references } => references,
+            Speaker::Model { .. } | Speaker::Verb { .. } => &[],
+        };
+        mentions(&t.text).into_iter().chain(listed.iter().cloned())
+    }))
 }
 
 fn rounds_held(m: &Model) -> usize {
@@ -1474,7 +1497,7 @@ fn turn(
             crate::part::Tag::Div,
             "turntext",
             &t.text,
-            Some(crate::part::Who::of(&t.who)),
+            Some((crate::part::Who::of(&t.who), names)),
             Chips::Conversation(&m.id),
         ),
     };
@@ -1622,7 +1645,7 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
 
 /// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.
 fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, Node<Msg>)> {
-    let names = Names::of(&m.titles, Some((&p.id, &p.proposals)));
+    let names = m.known.names(Some((&p.id, &p.proposals)));
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
     let reply = writes(m);
     let opening = s.opening.and_then(at);

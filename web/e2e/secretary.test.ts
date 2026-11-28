@@ -1287,3 +1287,21 @@ app.scene("a question whose page closed just after Send with no other tab open i
   await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(bubbles(said)), 1, "asked once, drawn once");
 });
+
+/** What each todo reference drawn under an answer reads as: its words, and what follows them. */
+const NAMED = `JSON.stringify([...document.querySelectorAll(".turnrefs a.ref-todo, .turnrefs span.ref-todo")].map((a) => [a.getAttribute("href"), a.querySelector(".reflabel").textContent, a.querySelector(".refstate")?.textContent ?? ""]))`;
+
+app.scene("the brief and the stream read a todo reference as its title, a done one says so, and one not held keeps its text", async () => {
+  const title = (body: string): string => body.split("\n")[0] ?? "";
+  const expected = [
+    [`#/todo/${cast.world.todos.checklist.id}`, title(cast.world.todos.checklist.body), ""],
+    [`#/todo/${cast.world.todos.resolved.id}`, title(cast.world.todos.resolved.body), ", done"],
+    ["#/todo/unheld", "todo:life/unheld", ""],
+  ];
+  for (const [at, rows] of [["#/briefings/today", ".briefingpage .turnrefs a"], ["#/secretary", ".streamround .turnrefs a"]] as const) {
+    await app.page.navigate(`${PROPOSED_BASE}/${at}`);
+    await app.page.waitFor(`document.querySelectorAll("${rows}").length >= 3`, { timeout: 20000 });
+    await app.page.waitFor(`${NAMED}.includes(${JSON.stringify(JSON.stringify(expected[0]?.[1]).slice(1, -1))})`, { timeout: 20000 });
+    assert.deepEqual(JSON.parse(await app.page.evaluate<string>(NAMED)), expected, `${at} names what it holds and keeps the text of what it does not`);
+  }
+});

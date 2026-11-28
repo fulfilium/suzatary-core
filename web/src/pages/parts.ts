@@ -141,7 +141,7 @@ export namespace parts {
         return richOrText(p.html, p.text, p.kind === null ? { class: p.class } : { class: p.class, "data-kind": p.kind })
       // A stranger's or a model's words: text nodes and built links only; a held value's placeholder becomes its chip.
       case "Prose": {
-        const node = el(p.tag, { class: p.class }, ...(p.who === null ? [p.text] : textWithReferences(p.text, p.who)))
+        const node = el(p.tag, { class: p.class }, ...(p.who === null ? [p.text] : textWithReferences(p.text, p.who, p.labels)))
         return p.held ? heldvalue.within(node, revealHeld(p.conversation)) : node
       }
       case "Todos":

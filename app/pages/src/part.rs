@@ -31,6 +31,7 @@ pub enum Part {
         class: String,
         text: String,
         who: Option<Who>,
+        labels: Vec<crate::named::Label>,
         held: bool,
         conversation: Option<String>,
     },

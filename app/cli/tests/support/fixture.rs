@@ -333,8 +333,13 @@ fn write_notice(cur: &Path, notice: &cast::Notice) -> anyhow::Result<()> {
 const HELD_WHY: &str =
     "This one adds a todo and completes it in one breath, so it is yours to say.";
 
-/// What the fixture's brief answers.
-const BRIEF_ANSWER: &str = "Nothing is due today, and nothing waits on you.";
+/// What the fixture's brief answers: one todo still open, one done, and one the box does not hold.
+fn brief_answer() -> String {
+    format!(
+        "Nothing is due today, and nothing waits on you. todo:life/{} stands, todo:life/{} is done, and todo:life/unheld is not on this list.",
+        CAST.todos.checklist.id, CAST.todos.resolved.id
+    )
+}
 
 /// What the fixture's sweep round answers.
 const SWEEP_ANSWER: &str = "Nothing in the later mail says an open todo is done, so I proposed \
@@ -414,7 +419,7 @@ fn a_review(root: &Path) -> anyhow::Result<()> {
     crate::commands::secretary::scripted_brief(
         &read,
         "Brief",
-        Scripted::answering(&[("", serde_json::json!({ "say": BRIEF_ANSWER }).to_string())]),
+        Scripted::answering(&[("", serde_json::json!({ "say": brief_answer() }).to_string())]),
     )
 }
 

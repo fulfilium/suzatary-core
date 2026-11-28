@@ -2,11 +2,13 @@
 
 use serde::Deserialize;
 use suzatary_api::wire::{BriefingDay, BriefingPayload};
+use suzatary_base::reference::{Reference, mentions};
 use ts_rs::TS;
 use viewtree::kit::para;
 use viewtree::{Node, view};
 
 use crate::chrome::{link, mark, rich};
+use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{Msg, View, json};
 use crate::runtime::Answer;
@@ -63,17 +65,27 @@ impl View for Briefing {
         }
     }
 
-    fn body(a: &At, _: &[Offset], d: &Day) -> Vec<Node<Msg>> {
-        let mut out = Self::day(a, d);
+    fn body(a: &At, _: &[Offset], names: Names<'_>, d: &Day) -> Vec<Node<Msg>> {
+        let mut out = Self::day(a, names, d);
         out.push(
             view! { P "legend" [link("earlierbriefings", Place::Briefings, "Earlier briefings")] },
         );
         out
     }
+
+    fn mentions(d: &Day) -> Vec<Reference> {
+        match d {
+            Day::Written(BriefingPayload {
+                day: BriefingDay::Brief { text, .. },
+                ..
+            }) => mentions(text),
+            Day::Written(_) | Day::None => Vec::new(),
+        }
+    }
 }
 
 impl Briefing {
-    fn day(a: &At, d: &Day) -> Vec<Node<Msg>> {
+    fn day(a: &At, names: Names<'_>, d: &Day) -> Vec<Node<Msg>> {
         let Day::Written(p) = d else {
             return vec![para(
                 "legend",
@@ -98,7 +110,7 @@ impl Briefing {
                     at: None,
                 };
                 vec![
-                    crate::answer::blocks(text, blocks, crate::named::Names::NOTHING, Msg::Copy),
+                    crate::answer::blocks(text, blocks, names, Msg::Copy),
                     crate::answer::more(crate::answer::copies(text, blocks, Msg::Copy), false)
                         .unwrap_or_else(|| viewtree::node::text("")),
                     view! { P "legend" [link("", reply, "Reply in the conversation"), ", where its proposals are."] },
@@ -148,7 +160,17 @@ mod tests {
         };
         assert_eq!(Briefing::title(&today, None), "Today");
         assert_eq!(Briefing::title(&other, None), "2026-09-04");
-        let words = |a: &At| format!("{:?}", Briefing::body(a, &[], &Day::None));
+        let words = |a: &At| {
+            format!(
+                "{:?}",
+                Briefing::body(
+                    a,
+                    &[],
+                    crate::named::Known::default().names(None),
+                    &Day::None
+                )
+            )
+        };
         assert!(words(&today).contains("yet today"));
         assert!(words(&other).contains("for this day"));
     }

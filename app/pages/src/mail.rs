@@ -14,7 +14,7 @@ use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, mark};
-use crate::mailrow::{account, arrived, decided, folder, held, sender, subject, todo};
+use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{
     self, Body, Context, Effect, Gate, Held, Input, Listening, Never, Slot, answered, hold, read,
@@ -247,6 +247,7 @@ impl Program for Mail {
 }
 
 fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
+    let mut keeps = Vec::new();
     match input {
         Input::Context(c) => m.flags.context = c,
         Input::Held {
@@ -259,6 +260,7 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
                 // The pages after were read after another first page, so they go.
                 m.after.clear();
                 m.more = More::after(v.messages.len());
+                keeps = kept(&v.messages);
             }
             m.first = first;
         }
@@ -283,6 +285,7 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
         } => match answered::<InboxPayload>(answer) {
             Ok(page) => {
                 m.more = More::after(page.messages.len());
+                keeps = kept(&page.messages);
                 m.after.extend(page.messages);
                 if let Reading::Val { v } = &mut m.first.reading {
                     v.accounts = page.accounts;
@@ -301,7 +304,15 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             }
         }
     }
-    Vec::new()
+    keeps
+}
+
+/// The subjects of the rows this page has read, kept for every page that names a message.
+fn kept(rows: &[MailRow]) -> Vec<Effect<Ask>> {
+    rows.iter()
+        .filter_map(remembered)
+        .map(|(r, words)| crate::named::keep_subject(&r, &words))
+        .collect()
 }
 
 fn what(w: &MailWatch) -> String {

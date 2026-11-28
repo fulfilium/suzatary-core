@@ -158,11 +158,16 @@ export function hrefOf(reference: Reference): string | null {
 }
 
 /** Labelled with the text form, so a reader learns the spelling by seeing it; a card names it in words instead. */
-export function anchor(reference: Reference, className = "reflink", label = print(reference)): HTMLElement {
+export function anchor(reference: Reference, className = "reflink", named: Named = { words: print(reference), state: null }): HTMLElement {
   const href = hrefOf(reference);
   const cls = `${className} ref-${reference.kind === "global" ? "todo" : reference.kind}`;
-  return href === null ? el("span", { class: cls }, label) : el("a", { class: cls, href }, label);
+  // The words are a text child: whatever they hold, they never decide where the link goes.
+  const inner = [el("span", { class: "reflabel" }, named.words), ...(named.state === null ? [] : [el("span", { class: "refstate" }, named.state)])];
+  return href === null ? el("span", { class: cls }, ...inner) : el("a", { class: cls, href }, ...inner);
 }
+
+/** What a reference reads as: a title and where the todo stands, `state` null while it is open. */
+export type Named = { readonly words: string; readonly state: string | null };
 
 export const parsed = (texts: readonly string[]): Reference[] =>
   texts.flatMap((text) => {
@@ -241,9 +246,16 @@ function proseWithUrls(text: string, linkify: boolean): Node[] {
   );
 }
 
-/** `who` is required on purpose, so every call site names whose words these are before a URL is linked. */
-export function textWithReferences(text: string, who: TurnRow["who"]): Node[] {
+/**
+ * `who` is required on purpose, so every call site names whose words these are before a URL is linked.
+ * `labels` are what the page holds of the references in `text`, by their text form; the rest keep it.
+ */
+export function textWithReferences(text: string, who: TurnRow["who"], labels: readonly Labelled[] = []): Node[] {
+  const named = new Map(labels.map((l) => [l.reference, { words: l.words, state: l.state }]));
   return tokenise(text).flatMap((token) =>
-    "text" in token ? proseWithUrls(token.text, who === "act" || who === "box") : [anchor(token.reference)],
+    "text" in token ? proseWithUrls(token.text, who === "act" || who === "box") : [anchor(token.reference, "reflink", named.get(print(token.reference)))],
   );
 }
+
+/** One entry of a `Prose` part's labels. */
+export type Labelled = { readonly reference: string; readonly words: string; readonly state: string | null };

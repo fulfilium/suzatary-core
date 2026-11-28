@@ -5,6 +5,7 @@ use crate::part::Tag;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use suzatary_base::conversation_id::DEFAULT;
+use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
 use suzatary_topics::secretary::topics::topic::Topic;
 use suzatary_topics::wire::topics::Speaker;
@@ -26,6 +27,7 @@ use crate::chats::{self, Search, Searching};
 use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, pie, prose};
 use crate::composer::{self, Composer};
 use crate::conversation::Spoken;
+use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::runtime::{
@@ -45,7 +47,7 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "SecretaryHold")]
 pub enum Hold {
     Stream,
@@ -54,6 +56,8 @@ pub enum Hold {
     Draft,
     /// The newest page of rounds, whatever the filter: where a question sent under topics is found.
     Placed,
+    Titles,
+    Subject(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -121,17 +125,54 @@ impl From<Dressed<Streamed>> for StreamRead {
 /// draws a round it drew before by comparing one number (`viewtree::node::lazy`).
 #[derive(Debug, Clone)]
 pub(crate) struct Stream {
-    rounds: Vec<Printed<StreamRound>>,
+    rounds: Vec<Round>,
     total: usize,
+}
+
+/// A round printed once, as it is read, and the references it draws in words.
+#[derive(Debug, Clone)]
+struct Round {
+    printed: Printed<StreamRound>,
+    names: Vec<Reference>,
+}
+
+impl std::ops::Deref for Round {
+    type Target = StreamRound;
+    fn deref(&self) -> &StreamRound {
+        &self.printed
+    }
 }
 
 impl From<StreamPayload> for Stream {
     fn from(p: StreamPayload) -> Self {
         Self {
-            rounds: p.rounds.into_iter().map(Printed::new).collect(),
+            rounds: p
+                .rounds
+                .into_iter()
+                .map(|r| Round {
+                    names: named_in(&r),
+                    printed: Printed::new(r),
+                })
+                .collect(),
             total: p.total,
         }
     }
+}
+
+/// The references a round draws in words: its opening's and a model's answer's.
+fn named_in(r: &StreamRound) -> Vec<Reference> {
+    let answer = r.answer.as_ref().map_or_else(Vec::new, |a| match &a.who {
+        Speaker::Model { blocks } if !blocks.is_empty() => mentions(&a.text),
+        Speaker::Model { .. }
+        | Speaker::Person { .. }
+        | Speaker::Verb { .. }
+        | Speaker::Act { .. }
+        | Speaker::Box { .. } => Vec::new(),
+    });
+    mentions(&r.opening.text)
+        .into_iter()
+        .chain(answer)
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,6 +219,7 @@ pub struct Model {
     composer: Composer,
     /// The questions sent under topics whose rounds the reading does not hold yet.
     tagging: Vec<Tagging>,
+    known: Known,
     now: i64,
 }
 
@@ -268,6 +310,7 @@ impl Program for Secretary {
             search: Searching::default(),
             composer: Composer::of(DEFAULT.as_str(), &[]),
             tagging: Vec::new(),
+            known: Known::default(),
             now: flags.now,
         };
         (m, Vec::new())
@@ -303,6 +346,11 @@ impl Program for Secretary {
         ]
         .into_iter()
         .flatten()
+        .chain(Known::listening(
+            &shown_mentions(m),
+            Hold::Titles,
+            Hold::Subject,
+        ))
         .collect()
     }
 
@@ -503,6 +551,22 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             Vec::new()
         }
         Input::Held {
+            ask: Hold::Titles,
+            reading,
+            ..
+        } => {
+            m.known.hear_titles(reading);
+            Vec::new()
+        }
+        Input::Held {
+            ask: Hold::Subject(of),
+            reading,
+            ..
+        } => {
+            m.known.hear_subject(&of, reading);
+            Vec::new()
+        }
+        Input::Held {
             ask: Hold::Stream,
             reading,
             ..
@@ -607,6 +671,19 @@ fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     drawn(m)
 }
 
+/// What the rounds drawn name, each reference once.
+fn shown_mentions(m: &Model) -> Vec<Reference> {
+    let Reading::Val { v } = &m.stream else {
+        return Vec::new();
+    };
+    let rounds = &v.stream.rounds;
+    crate::named::once(
+        rounds[rounds.len().saturating_sub(m.shown.shown())..]
+            .iter()
+            .flat_map(|r| r.names.iter().cloned()),
+    )
+}
+
 fn rounds(m: &Model) -> usize {
     match &m.stream {
         Reading::Val { v } => v.stream.rounds.len(),
@@ -705,6 +782,7 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
         Reading::Val { v } => (&v.stream, &v.bar.topics),
     };
     let today = today(m);
+    let from = s.rounds.len().saturating_sub(m.shown.shown());
     let nothing = if m.chosen.is_empty() {
         "Nothing asked yet.".to_owned()
     } else {
@@ -714,9 +792,9 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
         Some(topic_bar(bar, &m.chosen, writes(m))),
         said(s, &m.chosen),
         (s.total == 0).then(|| chrome::empty(&nothing)),
-        Some(view! { Div "streamrounds" => s.rounds[s.rounds.len().saturating_sub(m.shown.shown())..].iter().map(|r| {
+        Some(view! { Div "streamrounds" => s.rounds[from..].iter().map(|r| {
             let when = recent(&m.context.offsets, &r.opening.at, today);
-            (r.target.clone(), lazy(round, (r.clone(), when, writes(m))))
+            (r.target.clone(), lazy(round, (r.printed.clone(), when, writes(m), m.known.within(&r.names))))
         }) }),
         sheet(m, bar),
     ]
@@ -793,7 +871,7 @@ fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
     ] })
 }
 
-fn round((r, when, writes): &(Printed<StreamRound>, String, bool)) -> Node<Msg> {
+fn round((r, when, writes, known): &(Printed<StreamRound>, String, bool, Known)) -> Node<Msg> {
     let writes = *writes;
     let meta = |class: &'static str, name: &str| {
         view! { P {Class => class} [
@@ -806,7 +884,7 @@ fn round((r, when, writes): &(Printed<StreamRound>, String, bool)) -> Node<Msg> 
             Tag::Div,
             class,
             &r.opening.text,
-            Some(crate::part::Who::of(&r.opening.who)),
+            Some((crate::part::Who::of(&r.opening.who), known.names(None))),
             Chips::None,
         )
     };
@@ -825,13 +903,13 @@ fn round((r, when, writes): &(Printed<StreamRound>, String, bool)) -> Node<Msg> 
         RoundAsked::Box { title } => (
             vec![meta("streammeta streamtitle", title)],
             Some(
-                view! { Details "streamprompt" [view! { Summary ["What the box asked"] }, prose(Tag::Div, "turntext", &r.opening.text, Some(crate::part::Who::of(&r.opening.who)), Chips::None)] },
+                view! { Details "streamprompt" [view! { Summary ["What the box asked"] }, prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)] },
             ),
         ),
     };
     let answer = r.answer.as_ref().map(|a| match &a.who {
         Speaker::Model { blocks } if !blocks.is_empty() => {
-            answer::blocks(&a.text, blocks, crate::named::Names::NOTHING, Msg::Copy)
+            answer::blocks(&a.text, blocks, known.names(None), Msg::Copy)
         }
         Speaker::Model { .. }
         | Speaker::Person { .. }

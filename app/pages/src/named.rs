@@ -1,16 +1,18 @@
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
-use suzatary_base::reference::Reference;
+use serde::{Deserialize, Serialize};
+use suzatary_base::reference::{Reference, mentions};
 use suzatary_todo::wire::todo::EntryState;
 use suzatary_topics::wire::topics::ProposalRow;
 use ts_rs::TS;
+use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
 use crate::places::linked;
+use crate::runtime::{Answer, Effect, Listens, Local, Register, read, watch};
 
 /// A todo as the tab's fold holds it, by todo id.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, TS)]
 pub(crate) struct Titled {
     pub(crate) title: String,
     #[ts(type = "\"open\" | \"completed\" | \"cancelled\"")]
@@ -20,25 +22,141 @@ pub(crate) struct Titled {
 /// The todos the host holds. The reading is the host's, so a page opens no read per reference.
 pub(crate) type Titles = BTreeMap<String, Titled>;
 
-/// What a page holds that can name a reference: the host's todos and the cards on the page.
+/// The subjects of the mail this tab has read, by the reference's text (`mail:<hash>`,
+/// `thread:<id>`). The mail pages keep them in the tab's own register as they read.
+pub(crate) type Subjects = BTreeMap<String, String>;
+
+/// What a page holds that can name a reference: the host's todos, the mail subjects the tab has
+/// read and the cards on the page.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Names<'a> {
     todos: &'a Titles,
+    subjects: &'a Subjects,
     /// One conversation's cards, as its page holds them.
     cards: Option<(&'a str, &'a [ProposalRow])>,
 }
 
-static NOTHING_T: Titles = Titles::new();
+static NOTHING_S: Subjects = Subjects::new();
 
 impl<'a> Names<'a> {
-    pub(crate) const NOTHING: Names<'static> = Names {
-        todos: &NOTHING_T,
-        cards: None,
-    };
-
     #[must_use]
     pub(crate) const fn of(todos: &'a Titles, cards: Option<(&'a str, &'a [ProposalRow])>) -> Self {
-        Names { todos, cards }
+        Names {
+            todos,
+            subjects: &NOTHING_S,
+            cards,
+        }
+    }
+}
+
+/// `refs`, each reference once and in order.
+#[must_use]
+pub(crate) fn once(refs: impl Iterator<Item = Reference>) -> Vec<Reference> {
+    let mut refs: Vec<Reference> = refs.collect();
+    refs.sort();
+    refs.dedup();
+    refs
+}
+
+/// The key of the tab register that keeps the subject of a mail or a thread.
+#[must_use]
+pub(crate) fn subject_key(r: &Reference) -> String {
+    format!("subject/{r}")
+}
+
+/// A mail subject a page has read, kept for every page that names the message.
+#[must_use]
+pub(crate) fn keep_subject<A>(r: &Reference, subject: &str) -> Effect<A> {
+    Effect::Keep {
+        register: Register::Ui {
+            key: subject_key(r),
+        },
+        value: serde_json::Value::String(subject.to_owned()),
+    }
+}
+
+/// What a page has heard of names. Which of it a page asks for follows from the references its
+/// model draws (`listening`), so a page that names nothing opens no reading.
+#[derive(Debug, Clone, Default, Hash)]
+pub(crate) struct Known {
+    titles: Titles,
+    subjects: Subjects,
+}
+
+impl Known {
+    #[must_use]
+    pub(crate) fn names<'a>(&'a self, cards: Option<(&'a str, &'a [ProposalRow])>) -> Names<'a> {
+        Names {
+            todos: &self.titles,
+            subjects: &self.subjects,
+            cards,
+        }
+    }
+
+    /// Only what `refs` read as, so a round that draws them is drawn again when one of them moves.
+    #[must_use]
+    pub(crate) fn within(&self, refs: &[Reference]) -> Known {
+        let mut kept = Known::default();
+        for r in refs {
+            match r {
+                Reference::Todo(todo) => {
+                    if let Some(t) = self.titles.get(todo.id.as_str()) {
+                        kept.titles.insert(todo.id.as_str().to_owned(), t.clone());
+                    }
+                }
+                Reference::Mail { .. } | Reference::Thread { .. } => {
+                    if let Some(s) = self.subjects.get(&r.to_string()) {
+                        kept.subjects.insert(r.to_string(), s.clone());
+                    }
+                }
+                Reference::Global(_)
+                | Reference::Proposal(_)
+                | Reference::Briefing { .. }
+                | Reference::Batch { .. }
+                | Reference::Target(_) => {}
+            }
+        }
+        kept
+    }
+
+    pub(crate) fn hear_titles(&mut self, reading: Reading<Answer>) {
+        if let Reading::Val { v } = read(reading) {
+            self.titles = v;
+        }
+    }
+
+    /// `of` is the reference's text, as `Hold::Subject` holds it.
+    pub(crate) fn hear_subject(&mut self, of: &str, reading: Reading<Answer>) {
+        if let Reading::Val { v } = read::<Option<String>>(reading) {
+            match v {
+                Some(subject) => self.subjects.insert(of.to_owned(), subject),
+                None => self.subjects.remove(of),
+            };
+        }
+    }
+
+    /// The titles when `refs` holds a todo, and each mail or thread's subject.
+    pub(crate) fn listening<H, A, S>(
+        refs: &[Reference],
+        titles: H,
+        subject: impl Fn(String) -> H,
+    ) -> Vec<Listens<H, A, S>> {
+        let todos = refs
+            .iter()
+            .any(|r| matches!(r, Reference::Todo(_)))
+            .then(|| watch(titles, Local::Titles));
+        let mail = refs
+            .iter()
+            .filter(|r| matches!(r, Reference::Mail { .. } | Reference::Thread { .. }))
+            .map(|r| {
+                watch(
+                    subject(r.to_string()),
+                    Local::Ui {
+                        key: subject_key(r),
+                    },
+                )
+            });
+        todos.into_iter().chain(mail).collect()
     }
 }
 
@@ -78,9 +196,11 @@ impl<'a> Named<'a> {
                     .flatten()
                     .map(|row| titled(row.card.title.as_str(), Standing::Open))
             }),
+            Reference::Mail { .. } | Reference::Thread { .. } => held
+                .subjects
+                .get(&r.to_string())
+                .map(|subject| titled(subject.as_str(), Standing::Open)),
             Reference::Global(_)
-            | Reference::Mail { .. }
-            | Reference::Thread { .. }
             | Reference::Briefing { .. }
             | Reference::Batch { .. }
             | Reference::Target(_) => None,
@@ -91,22 +211,59 @@ impl<'a> Named<'a> {
     }
 }
 
+impl Named<'_> {
+    /// The words a reference reads as, and what follows them where the todo is not open.
+    fn parts(&self) -> (&str, Option<&'static str>) {
+        match self {
+            Named::Titled { words, standing } => (
+                words,
+                match standing {
+                    Standing::Open => None,
+                    Standing::Done => Some(", done"),
+                    Standing::Cancelled => Some(", cancelled"),
+                },
+            ),
+            Named::NotHeld { text } => (text, None),
+        }
+    }
+}
+
+/// What the page holds of a reference in a turn's words (`refs.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Label {
+    reference: String,
+    words: String,
+    state: Option<String>,
+}
+
+/// The labels of the references `text` mentions that `held` can name.
+#[must_use]
+pub(crate) fn labels(text: &str, held: Names<'_>) -> Vec<Label> {
+    mentions(text)
+        .iter()
+        .filter_map(|r| {
+            let named = Named::of(r, held);
+            match named {
+                Named::Titled { .. } => {
+                    let (words, state) = named.parts();
+                    Some(Label {
+                        reference: r.to_string(),
+                        words: words.to_owned(),
+                        state: state.map(str::to_owned),
+                    })
+                }
+                Named::NotHeld { .. } => None,
+            }
+        })
+        .collect()
+}
+
 /// `r` as a link of `class` to its own place, reading as what it names. The words are text, never
 /// markup, and never decide where the link goes.
 #[must_use]
 pub(crate) fn link<M>(r: &Reference, class: &str, held: Names<'_>) -> Node<M> {
     let named = Named::of(r, held);
-    let (label, state): (String, Option<&str>) = match &named {
-        Named::Titled { words, standing } => (
-            (*words).to_owned(),
-            match standing {
-                Standing::Open => None,
-                Standing::Done => Some(", done"),
-                Standing::Cancelled => Some(", cancelled"),
-            },
-        ),
-        Named::NotHeld { text } => (text.clone(), None),
-    };
+    let (label, state) = named.parts();
     let class = format!("{class} ref-{}", r.scheme());
     let inner: Vec<Node<M>> = vec![
         view! { Span "reflabel" [label] },
@@ -155,12 +312,35 @@ mod tests {
         );
     }
 
+    /// A message reads as the subject the tab kept for it, and a label is words only: a subject
+    /// that spells another reference neither moves the link nor becomes one.
+    #[test]
+    fn a_mail_reads_as_its_subject_and_a_label_is_words() {
+        let r: Reference = "mail:0a1b2c3d".parse().expect("a reference");
+        let mut known = Known::default();
+        known.hear_subject(
+            "mail:0a1b2c3d",
+            Reading::Val {
+                v: Answer::Done {
+                    body: crate::runtime::Text::printed(&"<i>todo:life/y</i>"),
+                },
+            },
+        );
+        let text = "see mail:0a1b2c3d and mail:ffffff";
+        let found = labels(text, known.names(None));
+        assert_eq!(found.len(), 1, "only the held one is labelled: {found:?}");
+        assert_eq!(found[0].reference, r.to_string());
+        assert_eq!(found[0].words, "<i>todo:life/y</i>");
+        let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
+        assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
+    }
+
     /// A reference to what the page does not hold reads as its own text.
     #[test]
     fn what_is_not_held_reads_as_its_text() {
         let r: Reference = "todo:life/z".parse().expect("a reference");
         assert_eq!(
-            Named::of(&r, Names::NOTHING),
+            Named::of(&r, Known::default().names(None)),
             Named::NotHeld {
                 text: "todo:life/z".to_owned()
             }

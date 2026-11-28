@@ -6,6 +6,7 @@ use ts_rs::TS;
 use viewtree::{Node, view};
 
 use crate::chrome::{link, rich};
+use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{Msg, View, json};
 use crate::runtime::Answer;
@@ -48,7 +49,7 @@ impl View for Calendar {
         })
     }
 
-    fn body(_: &At, _: &[Offset], p: &CalendarPayload) -> Vec<Node<Msg>> {
+    fn body(_: &At, _: &[Offset], _: Names<'_>, p: &CalendarPayload) -> Vec<Node<Msg>> {
         let week = |n| {
             link(
                 "",

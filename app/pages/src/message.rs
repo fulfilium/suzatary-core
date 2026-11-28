@@ -2,13 +2,15 @@
 
 use serde::Deserialize;
 use suzatary_api::wire::MailPage;
+use suzatary_base::reference::Reference;
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Href, Title};
 use viewtree::kit::para;
 use viewtree::{Node, view};
 
 use crate::chrome::{Shape, mark};
-use crate::mailrow::{account, body, decided, folder, onward, subject};
+use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
+use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{Msg, View, json};
 use crate::runtime::Answer;
@@ -80,10 +82,17 @@ impl View for Message {
         })
     }
 
-    fn body(a: &At, offsets: &[Offset], v: &Read) -> Vec<Node<Msg>> {
+    fn body(a: &At, offsets: &[Offset], _: Names<'_>, v: &Read) -> Vec<Node<Msg>> {
         match v {
             Read::Found(p) => found(a, offsets, p),
             Read::Gone(said) => gone(&a.id, said),
+        }
+    }
+
+    fn subjects(v: &Read) -> Vec<(Reference, String)> {
+        match v {
+            Read::Found(p) => remembered(&p.message.row).into_iter().collect(),
+            Read::Gone(_) => Vec::new(),
         }
     }
 }

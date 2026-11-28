@@ -1,6 +1,7 @@
 //! What every mail page says of a message. Every string here came out of mail and is set as text;
 //! a body is the host's part (`mailbody`), which draws a held value's chip in it.
 
+use suzatary_base::reference::{MailHash, Reference};
 use suzatary_mail::mail::{Disposed, MailRow};
 use viewtree::Attr::{Class, Href};
 use viewtree::{Node, view};
@@ -28,6 +29,15 @@ pub(crate) fn subject(row: &MailRow) -> &str {
     } else {
         &row.subject
     }
+}
+
+/// The reference of a message and its subject, as a page that reads the row keeps them for every
+/// page that names the message. A row with no subject names nothing.
+#[must_use]
+pub(crate) fn remembered(row: &MailRow) -> Option<(Reference, String)> {
+    let words = row.subject.trim();
+    let hash = MailHash::new(row.hash.as_str()).ok()?;
+    (!words.is_empty()).then(|| (Reference::Mail { hash }, words.to_owned()))
 }
 
 /// The whole address stays on the row's `title`.
@@ -98,4 +108,30 @@ pub(crate) fn held<M>(row: &MailRow) -> Vec<Node<M>> {
         .iter()
         .map(|k| chip(&format!("names a held {}", k.name()), "kind"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(hash: &str, subject: &str) -> MailRow {
+        serde_json::from_value(
+            serde_json::json!({"hash": hash, "id": "i", "sender": "ada@example.test",
+            "subject": subject, "date": "", "container": "inbox", "account": "",
+            "disposition": {"kind": "undecided"}, "held": []}),
+        )
+        .expect("a row")
+    }
+
+    /// Only a message with a subject and a hash a reference can spell is kept for others to name.
+    #[test]
+    fn a_row_is_kept_by_its_reference_and_trimmed_subject() {
+        let kept = remembered(&row("0a1b2c3d", "  Hello  "));
+        assert_eq!(
+            kept.map(|(r, words)| (r.to_string(), words)),
+            Some(("mail:0a1b2c3d".to_owned(), "Hello".to_owned()))
+        );
+        assert!(remembered(&row("0a1b2c3d", "  ")).is_none());
+        assert!(remembered(&row("h0", "Hello")).is_none());
+    }
 }

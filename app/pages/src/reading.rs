@@ -4,11 +4,13 @@
 use std::marker::PhantomData;
 
 use serde::{Deserialize, Serialize};
+use suzatary_base::reference::Reference;
 use ts_rs::TS;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program};
 
 use crate::chrome::{self, Chrome, Masthead, Shape};
+use crate::named::{Known, Names};
 use crate::places::Place;
 use crate::runtime::{
     self, Answer, Behind, Context, Effect, Input, Listening, Never, Slot, answered, hold,
@@ -34,15 +36,27 @@ pub trait View {
     fn legend(_: &Self::At, _: &[Offset], _: Option<&Self::Of>) -> Option<String> {
         None
     }
-    fn body(f: &Self::At, offsets: &[Offset], v: &Self::Of) -> Vec<Node<Msg>>;
+    fn body(f: &Self::At, offsets: &[Offset], names: Names<'_>, v: &Self::Of) -> Vec<Node<Msg>>;
+    /// What `body` names in words.
+    #[must_use]
+    fn mentions(_: &Self::Of) -> Vec<Reference> {
+        Vec::new()
+    }
+    /// The subjects this page has read, kept for pages that name them.
+    #[must_use]
+    fn subjects(_: &Self::Of) -> Vec<(Reference, String)> {
+        Vec::new()
+    }
 }
 
 pub type Ask = Never;
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "OneHold")]
 pub enum Hold {
     Page,
+    Titles,
+    Subject(String),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -61,6 +75,7 @@ pub struct Model<V: View> {
     at: V::At,
     reading: Reading<V::Of>,
     behind: Option<Behind>,
+    known: Known,
 }
 
 #[derive(Debug, Clone)]
@@ -88,12 +103,20 @@ impl<V: View> Program for One<V> {
             at,
             reading: Reading::Loading,
             behind: None,
+            known: Known::default(),
         };
         (m, Vec::new())
     }
 
     fn subscriptions(m: &Model<V>) -> Listening<Hold, Never> {
-        [hold(Hold::Page, V::path(&m.at))].into_iter().collect()
+        let mentions = match &m.reading {
+            Reading::Val { v } => V::mentions(v),
+            Reading::Loading | Reading::Error { .. } => Vec::new(),
+        };
+        [hold(Hold::Page, V::path(&m.at))]
+            .into_iter()
+            .chain(Known::listening(&mentions, Hold::Titles, Hold::Subject))
+            .collect()
     }
 
     fn update(m: &mut Model<V>, msg: Msg) -> Vec<Self::Effect> {
@@ -114,7 +137,24 @@ impl<V: View> Program for One<V> {
                         },
                     };
                     m.behind = behind;
+                    return match &m.reading {
+                        Reading::Val { v } => V::subjects(v)
+                            .iter()
+                            .map(|(r, subject)| crate::named::keep_subject(r, subject))
+                            .collect(),
+                        Reading::Loading | Reading::Error { .. } => Vec::new(),
+                    };
                 }
+                Input::Held {
+                    ask: Hold::Titles,
+                    reading,
+                    ..
+                } => m.known.hear_titles(reading),
+                Input::Held {
+                    ask: Hold::Subject(of),
+                    reading,
+                    ..
+                } => m.known.hear_subject(&of, reading),
                 Input::Answered { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
@@ -159,7 +199,8 @@ impl<V: View> Program for One<V> {
         chrome::page(
             c,
             status,
-            held.map(|v| V::body(f, offsets, v)).unwrap_or_default(),
+            held.map(|v| V::body(f, offsets, m.known.names(None), v))
+                .unwrap_or_default(),
         )
     }
 }
@@ -167,4 +208,62 @@ impl<V: View> Program for One<V> {
 /// The default reading of a `View`; fails when the box refused or answered in another shape.
 pub(crate) fn json<T: serde::de::DeserializeOwned>(a: Answer) -> Result<T, String> {
     answered(a)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::briefing::{At, Briefing, TODAY};
+    use crate::runtime::{Answer, Gate, Keys, Local, Opens, Reach, Text};
+    use viewtree::Runtime;
+
+    fn held(ask: Hold, body: &serde_json::Value) -> Msg {
+        Msg::Host(Box::new(Input::Held {
+            ask,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(body),
+                },
+            },
+            behind: None,
+        }))
+    }
+
+    /// A brief that names a mail asks the tab for that mail's subject alone, and reads as it once
+    /// the tab has it.
+    #[test]
+    fn a_brief_asks_for_the_subject_of_the_mail_it_names_and_reads_as_it() {
+        let context = Context {
+            gate: Gate::Writes,
+            reach: Reach::Writes,
+            offsets: Vec::new(),
+            keys: Keys::Touch,
+            opens: Opens::Over,
+            categories: Vec::new(),
+            clock: None,
+        };
+        let (mut rt, _) = Runtime::<One<Briefing>>::start(Opened {
+            context,
+            at: At {
+                date: TODAY.to_owned(),
+            },
+        });
+        let brief = serde_json::json!({"date": "2026-11-28", "day": {"kind": "brief",
+            "conversation": "c", "turn": 1, "text": "see mail:0a1b2c3d", "blocks": []}});
+        rt.send(held(Hold::Page, &brief));
+        let named = "mail:0a1b2c3d".to_owned();
+        let watching = rt.active().get(&Slot::Held(Hold::Subject(named.clone())));
+        assert!(
+            matches!(watching, Some(runtime::Sub::Watch { local: Local::Ui { key } }) if key == "subject/mail:0a1b2c3d"),
+            "{watching:?}"
+        );
+        assert!(rt.active().get(&Slot::Held(Hold::Titles)).is_none());
+        rt.send(held(
+            Hold::Subject(named),
+            &serde_json::json!("<b>Hello</b>"),
+        ));
+        let drawn = format!("{:?}", <One<Briefing> as Program>::view(rt.model()));
+        assert!(drawn.contains("<b>Hello</b>"), "{drawn}");
+        assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
+    }
 }

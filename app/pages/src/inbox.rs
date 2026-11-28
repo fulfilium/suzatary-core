@@ -13,7 +13,7 @@ use viewtree::{Node, Program, view};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::intents::Intents;
-use crate::named::{Names, Titles};
+use crate::named::Known;
 use crate::places::Place;
 use crate::runtime::{self, Context, Listening, Local, Never, Slot, read, watch};
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
@@ -36,6 +36,7 @@ pub enum Hold {
     Card(card::Key),
     Intents,
     Titles,
+    Subject(String),
 }
 
 pub type Ask = card::Asking;
@@ -65,7 +66,7 @@ pub struct Model {
     readings: Readings,
     cards: Cards,
     intents: Intents,
-    titles: Titles,
+    known: Known,
     today: chrono::NaiveDate,
     setup: bool,
     settled: bool,
@@ -99,7 +100,7 @@ impl Program for Inbox {
             readings,
             cards: Cards::default(),
             intents: Intents::default(),
-            titles: Titles::new(),
+            known: Known::default(),
             today,
             setup: false,
             settled: false,
@@ -114,6 +115,10 @@ impl Program for Inbox {
 
     fn subscriptions(m: &Model) -> Listening<Hold, Never> {
         let rows = m.readings.rows();
+        let sources = crate::named::once(rows.iter().flat_map(|r| match r {
+            Row::Card(_, _, row) => row.sources.clone(),
+            Row::Unresolved(_) => Vec::new(),
+        }));
         let cards = card::listening(
             rows.iter().filter_map(|r| match r {
                 Row::Card(_, c, row) => Some((c.id, *row)),
@@ -121,14 +126,12 @@ impl Program for Inbox {
             }),
             Hold::Card,
         );
-        [
-            watch(Hold::Intents, Local::Intents),
-            watch(Hold::Titles, Local::Titles),
-        ]
-        .into_iter()
-        .chain(m.readings.listening(Hold::Rows))
-        .chain(cards)
-        .collect()
+        [watch(Hold::Intents, Local::Intents)]
+            .into_iter()
+            .chain(m.readings.listening(Hold::Rows))
+            .chain(cards)
+            .chain(Known::listening(&sources, Hold::Titles, Hold::Subject))
+            .collect()
     }
 
     fn update(m: &mut Model, msg: Msg) -> Vec<Effect> {
@@ -156,9 +159,11 @@ impl Program for Inbox {
                         Vec::new()
                     }
                     Hold::Titles => {
-                        if let Reading::Val { v } = read(reading) {
-                            m.titles = v;
-                        }
+                        m.known.hear_titles(reading);
+                        Vec::new()
+                    }
+                    Hold::Subject(of) => {
+                        m.known.hear_subject(&of, reading);
                         Vec::new()
                     }
                 },
@@ -347,7 +352,7 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                 placed,
                 reach: &m.context.reach,
                 intents: &m.intents,
-                names: Names::of(&m.titles, None),
+                names: m.known.names(None),
                 opened,
             };
             m.cards.view(drawn, unpriced, Vec::new(), Msg::Card)

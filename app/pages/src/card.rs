@@ -1126,7 +1126,7 @@ fn view(d: Drawn<'_>, ui: &Ui, key: &Key) -> (Vec<(viewtree::Attr, String)>, Par
         revises,
         row.announced
             .as_deref()
-            .map(|a| prose(Tag::P, "proposalannounced", a, Some(crate::part::Who::Box), Chips::None)),
+            .map(|a| prose(Tag::P, "proposalannounced", a, Some((crate::part::Who::Box, d.names)), Chips::None)),
         (!card.sentence.is_empty()).then(|| para("proposalbody", card.sentence.as_str())),
         overview,
         card.link.as_ref().and_then(|l| match l {

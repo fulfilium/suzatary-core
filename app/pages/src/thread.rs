@@ -2,13 +2,15 @@
 
 use serde::Deserialize;
 use suzatary_api::wire::{MailPage, ThreadPayload};
+use suzatary_base::reference::{Reference, ThreadId};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Href, Open};
 use viewtree::kit::para;
 use viewtree::{Node, view};
 
 use crate::chrome::mark;
-use crate::mailrow::{account, arrived, body, decided, sender, subject, todo};
+use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
+use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{Msg, View, json};
 use crate::runtime::Answer;
@@ -63,12 +65,29 @@ impl View for Thread {
         }))
     }
 
-    fn body(_: &At, offsets: &[Offset], v: &ThreadPayload) -> Vec<Node<Msg>> {
+    fn body(_: &At, offsets: &[Offset], _: Names<'_>, v: &ThreadPayload) -> Vec<Node<Msg>> {
         let n = v.messages.len();
         v.messages
             .iter()
             .enumerate()
             .map(|(i, p)| block(offsets, p, i + 1 == n))
+            .collect()
+    }
+
+    fn subjects(v: &ThreadPayload) -> Vec<(Reference, String)> {
+        let whole = v
+            .messages
+            .first()
+            .and_then(|p| remembered(&p.message.row))
+            .and_then(|(_, words)| {
+                ThreadId::new(v.thread.as_str())
+                    .ok()
+                    .map(|id| (Reference::Thread { id }, words))
+            });
+        v.messages
+            .iter()
+            .filter_map(|p| remembered(&p.message.row))
+            .chain(whole)
             .collect()
     }
 }

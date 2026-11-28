@@ -5,6 +5,7 @@ use viewtree::kit::Reading;
 use viewtree::node::Child;
 use viewtree::{Node, view};
 
+use crate::named::Names;
 use crate::part::{Mark, Part, Tag, Who, part};
 use crate::places::Place;
 use crate::runtime::Behind;
@@ -268,12 +269,14 @@ pub(crate) enum Chips<'a> {
     Conversation(&'a str),
 }
 
+/// `who` says whose words these are, and so that their references are linked, reading as what
+/// `names` holds of them.
 #[must_use]
 pub(crate) fn prose<M>(
     tag: Tag,
     class: &str,
     text: &str,
-    who: Option<Who>,
+    who: Option<(Who, Names<'_>)>,
     chips: Chips<'_>,
 ) -> Node<M> {
     let (held, conversation) = match chips {
@@ -285,7 +288,8 @@ pub(crate) fn prose<M>(
         tag,
         class: class.to_owned(),
         text: text.to_owned(),
-        who,
+        labels: who.map_or_else(Vec::new, |(_, names)| crate::named::labels(text, names)),
+        who: who.map(|(who, _)| who),
         held,
         conversation,
     };
