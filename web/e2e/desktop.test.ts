@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, MIDDLE, suite, WIDE, WRITE_BASE } from "./harness";
+import { BASE, DESKTOP, MIDDLE, SETTLED, suite, WIDE, WRITE_BASE } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -20,6 +20,16 @@ const box = (selector: string): Promise<Box> =>
   app.page.evaluate<Box>(
     `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
   );
+
+/** The panel's Hide button once its header is drawn: the header fills when the conversation has loaded, and the button moves with it. */
+const hidePlace = async (): Promise<{ at: Box; header: string }> => {
+  await app.page.waitFor(`(document.querySelector("#view > .tile .frameheader")?.textContent ?? "") !== ""`);
+  await app.page.evaluate(SETTLED);
+  return {
+    at: await box("#view > .tile .hidesecretary"),
+    header: await app.page.evaluate<string>(`document.querySelector("#view > .tile .frameheader").textContent`),
+  };
+};
 
 app.scene("More opens a sheet whose links are visible and take a press", async () => {
   await app.open(BASE);
@@ -91,13 +101,14 @@ app.scene("the secretary's doors keep their places, a hidden secretary stands in
   await app.page.waitFor(`document.querySelector("#view > .tile .panelbody") !== null && document.querySelector("#beside").hidden`);
   assert.ok((await box(".tile:has(.panelbody)")).width > 0, "an open secretary has its tile");
   assert.equal(await app.page.evaluate<string | null>(`document.querySelector("#view > .tile .panelbody").getAttribute("aria-label")`), "Secretary", "a named region");
-  const hide = await box("#view > .tile .hidesecretary");
+  const hide = await hidePlace();
   await app.page.click("#view > .tile .hidesecretary");
   await app.page.waitFor(`!document.querySelector("#beside").hidden && document.querySelector("#view .panelbody") === null`);
   assert.deepEqual(await box("#beside"), door, "the door is where it was");
   await app.page.click("#beside");
   await app.page.waitFor(`document.querySelector("#view > .tile .panelbody") !== null`);
-  assert.deepEqual(await box("#view > .tile .hidesecretary"), hide, "and its Hide where it was");
+  const again = await hidePlace();
+  assert.deepEqual(again.at, hide.at, `and its Hide where it was: first read under "${hide.header}", then under "${again.header}"`);
   await app.page.click("#view > .tile .hidesecretary");
   await app.page.waitFor(`document.querySelector("#view .panelbody") === null`);
   // A page about one thing: its door is the header's too, where it was.

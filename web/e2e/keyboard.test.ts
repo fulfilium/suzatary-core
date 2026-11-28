@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, suite, WRITE_BASE } from "./harness";
+import { BASE, SETTLED, suite, WRITE_BASE } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail, counsel } = cast.world;
@@ -19,21 +19,34 @@ const app = await suite("keyboard");
 const cursor = (): Promise<string | null> =>
   app.page.evaluate<string | null>(`document.activeElement?.getAttribute("data-key") ?? null`);
 
+/** What holds the focus, as a red run names it. */
+const seen = (): Promise<string> =>
+  app.page.evaluate<string>(`(() => { const a = document.activeElement; return a === null ? "nothing" : (a.getAttribute("data-key") ?? a.className) || a.tagName })()`);
+
 /** The page focuses the cursor once it has drawn the move, so a move is waited for, never read at once. */
-const arrives = (key: string): Promise<void> =>
-  app.page.waitFor(`document.activeElement?.getAttribute("data-key") === ${JSON.stringify(key)}`);
+const focusReaches = async (step: string, holds: string): Promise<void> => {
+  try {
+    await app.page.waitFor(`(a => ${holds})(document.activeElement)`);
+  } catch (error) {
+    throw new Error(`${step}: the focus never reached it, and stood on ${await seen()} (${String(error)})`);
+  }
+};
+const arrives = (step: string, key: string): Promise<void> =>
+  focusReaches(step, `a?.getAttribute("data-key") === ${JSON.stringify(key)}`);
 
 app.scene("j and k move the cursor down and up the list, group heads and lines alike", async () => {
   await app.open(BASE);
   await app.page.press("j");
   // From nowhere, the first group's head.
-  await arrives("c:work");
+  await arrives("j from nowhere", "c:work");
   await app.page.press("j");
-  await arrives(`c:work/t:${todos.urgent.id}`);
+  await arrives("j down to the first line", `c:work/t:${todos.urgent.id}`);
   await app.page.press("k");
-  await arrives("c:work");
+  await arrives("k back to the head", "c:work");
   await app.page.press("k");
-  assert.equal(await cursor(), "c:work", "k at the top stays at the top rather than wrapping");
+  // A wrap would land a task after the press, so the page is let go still before the cursor is read.
+  await app.page.evaluate(SETTLED);
+  assert.equal(await cursor(), "c:work", `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
 });
 
 // `a` opens the secretary from Todos, and only a writer's page draws a compose box to land in, so its case is
@@ -43,11 +56,11 @@ app.scene("slash puts the caret in the search field, and the field then owns the
     await app.open(base);
     const before = await app.page.evaluate<string>(`window.location.hash`);
     await app.page.press("/");
-    assert.equal(await app.page.evaluate<string | null>(`document.activeElement?.className ?? null`), "search");
+    await focusReaches(`/ on ${base}`, `a?.className === "search"`);
     // The negative property, live: a key in a field is its letter, not a move or a verb.
     await app.page.press(key);
-    assert.equal(await app.page.evaluate<string>(`document.querySelector(".search").value`), key);
-    assert.equal(await app.page.evaluate<string>(`window.location.hash`), before, key);
+    assert.equal(await app.page.evaluate<string>(`document.querySelector(".search").value`), key, `${key} typed into the field, focus on ${await seen()}`);
+    assert.equal(await app.page.evaluate<string>(`window.location.hash`), before, `${key} in the field moved the page`);
     await app.page.press("Escape");
     // Cleared, because the search is part of the remembered filter and the scenes below share this profile.
     await app.page.evaluate(`(() => {
