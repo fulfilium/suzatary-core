@@ -152,6 +152,8 @@ mod this_box;
 mod todos;
 #[path = "typeset.rs"]
 mod typeset;
+#[path = "verify_pins.rs"]
+mod verify_pins;
 #[path = "warm_erase.rs"]
 mod warm_erase;
 #[path = "web.rs"]

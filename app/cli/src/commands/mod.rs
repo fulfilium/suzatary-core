@@ -28,6 +28,7 @@ pub mod mcp;
 pub mod migrate_ignores;
 pub mod notify;
 pub mod outbound;
+pub(crate) mod pins;
 pub mod plugin;
 pub mod prodrome;
 pub mod ran;

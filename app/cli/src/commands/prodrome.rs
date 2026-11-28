@@ -46,6 +46,10 @@ pub enum Action {
         /// push records by itself where `verify` finds them stale.
         #[arg(long, value_enum, default_value_t = record::Opened::Every)]
         opened: record::Opened,
+        /// Record instead each chain's pin beside the instance file (`pins.toml`), which `verify
+        /// --pins` holds it to: written only where every chain holds its present pin.
+        #[arg(long, conflicts_with_all = ["store", "opened"])]
+        pins: bool,
     },
     /// For door 2: write what door 1 reads of each object file (`door::Reading`) beside it as
     /// `<object>.texts`, and print each object one of whose markup fields does not draw.
@@ -69,7 +73,14 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Action::Draw(drawing) => picture::run(drawing),
         Action::Pages(paging) => pages::run(paging),
         Action::Texts { objects } => texts(objects),
-        Action::Record { store, opened } => record::run(path, store, *opened),
+        Action::Record { pins: true, .. } => {
+            super::pins::record(&crate::instance::Instance::open(path)?)
+        }
+        Action::Record {
+            store,
+            opened,
+            pins: false,
+        } => record::run(path, store, *opened),
     }
 }
 

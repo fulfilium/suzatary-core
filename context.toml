@@ -412,7 +412,7 @@ scripts = ["scripts/plugin-sync.sh"]
 name = "cli"
 path = "app/cli"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "todo", "tooling", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "todo", "tooling", "topics", "triage"]
 scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"]
 
 [[unit]]

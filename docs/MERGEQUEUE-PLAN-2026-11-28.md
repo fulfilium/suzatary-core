@@ -358,11 +358,13 @@ the queue, made by a person, and the box's next poll judges the master it produc
 
 ### 8.3 How the queue's groups map to the box
 
-Set build concurrency to 5, group size to 1 (each entry is its own group, stacked on the ones
-ahead), and "Only merge non-failing pull requests" to **No**. Then a green head merges everything
-ahead of it. The box judges the deepest group first. If it is green, it posts on it, and the queue
-merges up to it. If it is red, the box judges the groups in `bisect`'s order, so `bisect.rs`
-stays, aimed at groups. The tree half runs on every group on the runners, and with 14 jobs a
+Set the group sizes that section 10 measured: a minimum of 3 entries, a maximum of 5, a wait of
+2 minutes, and 5 groups built at once. With a group size of 1, each head needed its own status
+(10, fact 3), so the group size of 1 that this section first proposed is replaced. With groups of
+that size, one `success` on the deepest head merges the whole group, so the box judges one head
+per green train. A `failure` on the deepest head stalls the group and ejects nothing (10, fact
+4). So on a red train the box judges the entries in `bisect`'s order and posts a status on every
+head, and `bisect.rs` stays, aimed at queue heads. The tree half runs on every group on the runners, and with 14 jobs a
 group, about one group at a time fits the free pool. The status check timeout must exceed L plus
 one poll. When the box is down, the queue times out and ejects. It does not merge without the
 live half.
@@ -487,7 +489,7 @@ the push. B is dominated. A is an interim stage only if C's cut-over must wait.
 
 **Stages**, each one pull request, each reversible until the last:
 
-1. **The experiment** (no code here, section below).
+1. **The experiment** (no code here, section below; run, section 10).
 2. **`suzatary verify --pins`**: the pins of `live.rs` as a verb. It lands and deploys
    (`deployedverbs`). Revert: the test target stays until stage 3.
 3. **The live half calls the verb**. `live.rs`, its `[[test]]` and the `[ -f ]` branches go.
@@ -525,3 +527,34 @@ four things for about an hour of work, with nothing of core changed:
 If the first one fails, C needs a check run, which an app can post just as well (the app already
 exists). If the second one fails, the box must judge every group, and C's red-train time becomes
 n·L. Then C is still the better design for what it deletes, and it is no faster.
+
+The experiment was run on 2026-11-28, and section 10 gives what it measured. A polled REST
+status satisfied the queue (10, fact 1). A green deepest head merged the entries ahead of it only
+with groups of three or more (fact 3). A red entry was removed, and the tail rebuilt, only after
+the machine posted on every head (fact 4). A stack moved as a unit (fact 6), and a direct push
+was refused (fact 5).
+
+## 10. The experiment, run on 2026-11-28
+
+On a scratch public repository of the same organisation:
+
+1. A commit status `live`, posted with the REST API by a machine that only polls, satisfies the
+   queue. The same status is also required on a pull request's head before the pull request may
+   enter the queue.
+2. The ruleset that worked, all of it set through the API: `merge_queue` with
+   `grouping_strategy: HEADGREEN`, `min_entries_to_merge: 3`, `max_entries_to_merge: 5`,
+   `min_entries_to_merge_wait_minutes: 2`, `max_entries_to_build: 5` and
+   `check_response_timeout_minutes: 10`; `required_status_checks` with the context `live`; and an
+   empty bypass list.
+3. With groups of that size, ONE `success` on the deepest queue head merged the whole group of
+   three, 32 seconds later. So the box judges one head per green train. With a group size of 1 it
+   did not: each head needed its own status. These sizes replace section 8.3's "group size to 1".
+4. A `failure` on the deepest head stalled the group for over three minutes, with no ejection.
+   When the machine then posted a status on every head, the queue merged the green entry ahead,
+   removed the red entry at the moment the entry ahead merged, and rebuilt and merged the entry
+   behind. So a red train still needs the box's bisect, posted as one status per entry.
+5. A direct push to the branch was refused with "Changes must be made through the merge queue".
+6. A native stack of two (`gh stack`) entered and left the queue as a unit, as two merge commits
+   in the same second.
+7. A pull request is enqueued with the GraphQL mutation `enqueuePullRequest`. `gh pr merge
+   --auto` is refused unless auto-merge is enabled.

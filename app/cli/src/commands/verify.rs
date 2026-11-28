@@ -26,6 +26,11 @@ pub struct Args {
     /// whole's husk, and no key opens a word of it, now or later.
     #[arg(long, conflicts_with = "store")]
     husked: Option<std::path::PathBuf>,
+    /// Check instead each chain against SPEC §9 and the pins beside the instance file
+    /// (`pins.toml`): its objects' stored format, its DAG, every pinned head still read, and
+    /// every todo priced in [0, 1].
+    #[arg(long, conflicts_with_all = ["store", "husked"])]
+    pins: bool,
     #[command(flatten)]
     store: StoreAt,
 }
@@ -41,9 +46,10 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 &BTreeMap::from([(what, dir.to_owned())]),
             )
         },
-        |instance| match &args.husked {
-            Some(was) => husked(&instance, was),
-            None => every_store(&instance),
+        |instance| match (&args.husked, args.pins) {
+            (_, true) => super::pins::check(&instance),
+            (Some(was), false) => husked(&instance, was),
+            (None, false) => every_store(&instance),
         },
     )
 }
