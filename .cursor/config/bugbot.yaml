@@ -1,0 +1,23 @@
+# Cursor Bugbot's settings for this repository, read from the base branch.
+# Its instructions are `.cursor/BUGBOT.md`.
+version: 1
+
+triggers:
+  # A coding session cannot mark its pull request ready, so its finished
+  # round is still a draft.
+  drafts: true
+  frequency: everyPush
+
+review:
+  effort: high
+  incremental: true
+
+# The train reads `Completes:` and the release lines from a pull request's
+# description, so no program rewrites the description.
+prSummary:
+  mode: disabled
+
+# A branch reaches master only through the train, and only its author pushes
+# to it.
+autofix:
+  mode: disabled
