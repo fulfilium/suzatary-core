@@ -3,7 +3,9 @@
 //! this parser and `web/src/shell/route.ts`'s both read to the same print (`web/test/laws.test.ts`).
 
 use proptest::prelude::*;
-use suzatary_pages::desk::{Area, Desk, Drawing, Scroller, share};
+use suzatary_pages::desk::{Area, Drawing, Model, Scroller, share};
+
+use super::desk::Host;
 use suzatary_pages::route::Route;
 use tiles::{Address, Home, Policy, Px, Viewport};
 
@@ -21,7 +23,7 @@ fn end(r: &Route) -> Route {
 }
 
 /// The leaves the desk's tree holds.
-fn leaves(desk: &Desk) -> usize {
+fn leaves(desk: &Model) -> usize {
     desk.tiles()
         .root()
         .parts()
@@ -107,7 +109,7 @@ fn every_variant_is_drawn() {
 }
 
 /// A route's print, the same print cut or extended, or a string of its own.
-fn hash() -> impl Strategy<Value = String> {
+pub(super) fn hash() -> impl Strategy<Value = String> {
     prop_oneof![
         route().prop_map(|r| r.href()),
         (route(), word()).prop_map(|(r, w)| format!("{}{w}", r.href())),
@@ -117,7 +119,7 @@ fn hash() -> impl Strategy<Value = String> {
 }
 
 /// Any room, down to nothing tall: height takes no tile away.
-fn viewport() -> impl Strategy<Value = Viewport> {
+pub(super) fn viewport() -> impl Strategy<Value = Viewport> {
     (200u32..2400, 0u32..1600).prop_map(|(w, h)| Viewport { w: Px(w), h: Px(h) })
 }
 
@@ -203,7 +205,7 @@ proptest! {
     #[test]
     fn a_bare_hash_is_its_own_address(h in hash().prop_filter("bare", |h| bare(h))) {
         let r = Route::parse(&h);
-        let mut desk = Desk::new().expect("the destinations are a home");
+        let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         prop_assert_eq!(desk.tiles().focused().page(), &r);
         prop_assert_eq!(tiles::print(desk.tiles()), r.print());
@@ -215,14 +217,14 @@ proptest! {
     #[test]
     fn a_page_opened_from_its_workspaces_home_is_its_bare_hash(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
         let r = Route::parse(&h);
-        let mut desk = Desk::new().expect("the destinations are a home");
+        let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&end(&r).href());
         let home = desk.drawing(at).tiles[0].key;
         desk.open(u32::try_from(home).expect("a small key"), &r.href());
-        let mut cold = Desk::new().expect("the destinations are a home");
+        let mut cold = Model::new().expect("the destinations are a home");
         cold.go(&r.href());
         prop_assert_eq!(desk.address(), r.href());
-        let pages = |d: &Desk| d.tiles().root().focus.tree.leaves().into_iter().map(|l| l.page().clone()).collect::<Vec<_>>();
+        let pages = |d: &Model| d.tiles().root().focus.tree.leaves().into_iter().map(|l| l.page().clone()).collect::<Vec<_>>();
         prop_assert_eq!(pages(&desk), pages(&cold));
     }
 
@@ -241,7 +243,7 @@ proptest! {
     #[test]
     fn a_bare_hash_draws_its_home_and_its_page(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
         let r = Route::parse(&h);
-        let mut desk = Desk::new().expect("the destinations are a home");
+        let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         let d = desk.drawing(at);
         // Every leaf of the tree is drawn or behind, once.
@@ -289,14 +291,14 @@ proptest! {
     /// it, which is Back.
     #[test]
     fn an_open_reads_back_from_its_address(first in hash(), opens in prop::collection::vec((any::<prop::sample::Index>(), link()), 1..6), at in viewport(), other in viewport()) {
-        let mut desk = Desk::new().expect("the destinations are a home");
+        let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&first);
         for (i, h) in opens {
             let key = pick(&desk, at, i);
             let (was, drawn) = (desk.address(), placed(&desk, at));
             desk.open(key, &h);
             let address = desk.address();
-            let mut cold = Desk::new().expect("the destinations are a home");
+            let mut cold = Model::new().expect("the destinations are a home");
             cold.go(&address);
             prop_assert_eq!(cold.address(), address.clone());
             for room in [at, other] {
@@ -307,7 +309,7 @@ proptest! {
                 let behind = |d: &Drawing| d.behind.iter().map(|b| b.href.clone()).collect::<Vec<_>>();
                 prop_assert_eq!(behind(&cold.drawing(room)), behind(&d));
             }
-            let mut back = Desk::new().expect("the destinations are a home");
+            let mut back = Model::new().expect("the destinations are a home");
             back.go(&address);
             back.go(&was);
             prop_assert_eq!(placed(&back, at), drawn);
@@ -319,7 +321,7 @@ proptest! {
     /// changes nothing.
     #[test]
     fn a_resize_holds_the_stop_asked(first in hash(), opens in prop::collection::vec((any::<prop::sample::Index>(), link()), 0..5), resizes in prop::collection::vec((viewport(), any::<prop::sample::Index>(), any::<prop::sample::Index>()), 1..8)) {
-        let mut desk = Desk::new().expect("the destinations are a home");
+        let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&first);
         for (i, h) in opens {
             let at = Viewport { w: Px(1920), h: Px(900) };
@@ -346,7 +348,7 @@ proptest! {
 }
 
 /// A page a link opens: any hash, or often one of the pages that stand beside one another.
-fn link() -> impl Strategy<Value = String> {
+pub(super) fn link() -> impl Strategy<Value = String> {
     prop_oneof![
         1 => hash(),
         2 => prop::sample::select(vec!["#/todo/a", "#/todo/b", "#/mail/m", "#/mail/thread/t", "#/secretary/c", "#/briefings/2026-01-02", "#/inbox"]).prop_map(str::to_owned),
@@ -358,7 +360,7 @@ fn small(key: u64) -> u32 {
     u32::try_from(key).expect("a test's keys are small")
 }
 
-fn pick(desk: &Desk, at: Viewport, i: prop::sample::Index) -> u32 {
+fn pick(desk: &Model, at: Viewport, i: prop::sample::Index) -> u32 {
     let keys = keys(&desk.drawing(at));
     small(keys[i.index(keys.len())].0)
 }
@@ -368,7 +370,7 @@ fn keys(d: &Drawing) -> Vec<(u64, String)> {
 }
 
 /// What a person sees of a drawing: each tile's page and rectangle, and the scroller.
-fn placed(desk: &Desk, at: Viewport) -> (Scroller, Vec<(String, Area)>) {
+fn placed(desk: &Model, at: Viewport) -> (Scroller, Vec<(String, Area)>) {
     let d = desk.drawing(at);
     (
         d.scroll,

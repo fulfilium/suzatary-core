@@ -43,8 +43,8 @@ export namespace app {
   export type Link = { type: "Quiet" } | { type: "Connected" } | { type: "Named"; heads: heads.Heads } | { type: "Off" }
 
   export type Event =
-    | { type: "Went"; to: Address }
-    | { type: "Replaced"; to: Address }
+    | { type: "Push"; to: Address }
+    | { type: "Replace"; to: Address }
     | { type: "Moved"; at: number; to: Address }
     | { type: "Kept"; kept: routelog.Kept }
     | { type: "Pinned"; chain: string }
@@ -141,9 +141,9 @@ export namespace app {
 
   export const step = (a: App, e: Event): App => {
     switch (e.type) {
-      case "Went":
+      case "Push":
         return via(a, placed(a, routelog.go(a.log, forwardedAddress(e.to))), false)
-      case "Replaced":
+      case "Replace":
         return via(a, placed(a, routelog.replace(a.log, forwardedAddress(e.to))), false)
       case "Moved":
         return via(a, placed(a, routelog.to(a.log, e.at, forwardedAddress(e.to))), true)

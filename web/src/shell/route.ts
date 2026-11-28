@@ -207,16 +207,6 @@ export const bare = (route: Route): Address => ({ route, tree: "" });
 
 export const hrefOfAddress = (a: Address): string => (a.tree === "" ? hrefOf(a.route) : `${hrefOf(a.route)}~${a.tree}`);
 
-// A tree's print starts with its axis, `|` or `-`. A hash whose text after its last `~` does not is a route alone; one
-// whose text does is a tree, damaged or not, which the desk reads (a damaged one as its head's page) and prints back.
-const NODE = /^[|-]/;
-
-export function parseAddress(hash: string): Address {
-  const cut = hash.lastIndexOf("~");
-  const tree = cut === -1 ? "" : hash.slice(cut + 1);
-  return cut !== -1 && NODE.test(tree) ? { route: parseRoute(hash.slice(0, cut)), tree } : bare(parseRoute(hash));
-}
-
 export const forwardedAddress = (a: Address): Address => {
   const route = forwarded(a.route);
   return route === a.route ? a : { route, tree: a.tree };

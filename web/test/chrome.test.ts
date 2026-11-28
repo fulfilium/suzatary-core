@@ -14,7 +14,7 @@ import { bare } from "../src/shell/route"
 
 const event = (r: Rng): app.Event =>
   r.pick<() => app.Event>([
-    () => ({ type: "Went", to: bare(route(r)) }),
+    () => ({ type: "Push", to: bare(route(r)) }),
     () => ({ type: "Pinned", chain: r.pick(["life", "suzatary"]) }),
     () => ({ type: "Met", me: r.pick<login.Met>([{ type: "Box" }, { type: "Reads", login: "reader@example.invalid" }, { type: "Writes", login: "ada@example.invalid", actor: "ada" }]), served: r.pick([[], ["life"], ["life", "suzatary"]]), categories: [], zone: time.UTC }),
     () => ({ type: "Waiting", waiting: { count: r.int(5), unplaced: {} } }),
@@ -68,7 +68,7 @@ test("a part is painted only when its value moved", () => {
   const loaded: onscreen.Fold = { type: "Shown", entries: [], at: "t", by: { type: "Cached", fetchedAt: 0 } }
   paint(chrome.of(a, fold))
   paint(chrome.of(app.step(a, { type: "Waiting", waiting: { count: 0, unplaced: {} } }), fold))
-  paint(chrome.of(app.step(a, { type: "Went", to: bare({ type: "conversation", id: "default", refs: [] }) }), { ...fold, door: { type: "None" }, workspace: { type: "secretary", refs: [], topics: [] } }))
+  paint(chrome.of(app.step(a, { type: "Push", to: bare({ type: "conversation", id: "default", refs: [] }) }), { ...fold, door: { type: "None" }, workspace: { type: "secretary", refs: [], topics: [] } }))
   paint(chrome.of(a, { ...fold, fold: loaded }))
   paint(chrome.of(a, { ...fold, fold: loaded, excluded: excluded.left([{ name: "a1", why: "not held", resting: [] }]) }))
   assert.deepEqual(painted, ["nav", "beside", "live", "stale", "excluded", "signing", "build", "nav", "beside", "nav", "beside", "stale", "excluded"])

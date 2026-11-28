@@ -4,7 +4,9 @@
 
 use proptest::prelude::*;
 use proptest::sample::Index;
-use suzatary_pages::desk::{Desk, Dock, Pinned, share};
+use suzatary_pages::desk::{Dock, Model, Pinned, share};
+
+use super::desk::Host;
 use suzatary_pages::route::{Kind, Route};
 use tiles::{Act, Dir, Leaf, Node, Page, Pin, Px, Tiles, Tree, Viewport};
 
@@ -15,7 +17,7 @@ enum Say {
     Held(String),
 }
 
-fn tell(desk: &mut Desk, s: &Say) {
+fn tell(desk: &mut Model, s: &Say) {
     desk.dock(match s {
         Say::Absent => Dock::Absent,
         Say::Held(about) => Dock::Held {
@@ -132,7 +134,7 @@ fn made() -> impl Strategy<Value = Made> {
 
 fn typed() -> impl Strategy<Value = String> {
     prop::collection::vec(made(), 0..8).prop_map(|acts| {
-        let desk = Desk::new().expect("the destinations are a home");
+        let desk = Model::new().expect("the destinations are a home");
         let t = acts.into_iter().fold(desk.tiles().clone(), |t, m| {
             let a = match m {
                 Made::Open(h) => return tiles::follow(t, Route::parse(&h)),
@@ -258,7 +260,7 @@ const WIDE: Viewport = Viewport {
 
 /// The dividers between two of a person's pages on a room that draws every tile: their pages
 /// either side, and the weights of their shares.
-fn dividers(desk: &Desk) -> Vec<(String, String, [u32; 2])> {
+fn dividers(desk: &Model) -> Vec<(String, String, [u32; 2])> {
     let d = desk.drawing(WIDE);
     let href = |k: u64| {
         d.tiles
@@ -285,7 +287,7 @@ type Seen = (
     Vec<(String, String, [u32; 2])>,
 );
 
-fn seen(desk: &Desk) -> Seen {
+fn seen(desk: &Model) -> Seen {
     let t = desk.tiles();
     let r = released(t);
     let pages = r
@@ -308,7 +310,7 @@ fn key(l: &Leaf<Route>) -> u32 {
     u32::try_from(l.id().key()).expect("a run's keys are small")
 }
 
-fn keys_of(desk: &Desk, before: &str, after: &str) -> Option<(u32, u32)> {
+fn keys_of(desk: &Model, before: &str, after: &str) -> Option<(u32, u32)> {
     let d = desk.drawing(WIDE);
     let k = |h: &str| d.tiles.iter().find(|t| t.href == h).map(|t| t.key);
     let line = d
@@ -337,7 +339,7 @@ fn every(t: &Tiles<Route>) -> Vec<&Leaf<Route>> {
 
 /// The free leaf before the secretary in `said`, at its place among `bare`'s free leaves: what a
 /// focus on the secretary is in the world without it, where that world holds none.
-fn before_aside(said: &Tiles<Route>, bare: &Desk) -> Option<String> {
+fn before_aside(said: &Tiles<Route>, bare: &Model) -> Option<String> {
     // Where the world without the say holds a secretary of the person's own, the act is the same.
     if let Some(own) = pinned(bare.tiles()) {
         return Some(focused_on(bare.tiles(), own.id()));
@@ -350,7 +352,7 @@ fn before_aside(said: &Tiles<Route>, bare: &Desk) -> Option<String> {
 }
 
 /// The address a focused secretary drawn alone is hidden to, where it is.
-fn hidden(desk: &Desk) -> Option<String> {
+fn hidden(desk: &Model) -> Option<String> {
     match (
         desk.tiles().focused().page().pin(),
         desk.drawing(ROOMS[0]).pinned,
@@ -422,7 +424,7 @@ fn rows(t: &Tiles<Route>, reached: &[Vec<Kind>]) -> Vec<Row> {
 }
 
 /// A crumb of `said`'s drawing at the room at `w` taken, and the same page focused in `bare`.
-fn crumb(said: &mut Desk, bare: &mut Desk, i: Index, w: Index) {
+fn crumb(said: &mut Model, bare: &mut Model, i: Index, w: Index) {
     let room = ROOMS[w.index(ROOMS.len())];
     let crumbs: Vec<_> = said
         .drawing(room)
@@ -454,7 +456,7 @@ fn crumb(said: &mut Desk, bare: &mut Desk, i: Index, w: Index) {
 }
 
 /// The divider between two of the person's pages, the one at `i`, set in both worlds.
-fn resize(said: &mut Desk, bare: &mut Desk, i: Index, weights: [u32; 2]) {
+fn resize(said: &mut Model, bare: &mut Model, i: Index, weights: [u32; 2]) {
     let lines = dividers(bare);
     if lines.is_empty() {
         return;
@@ -470,7 +472,7 @@ fn resize(said: &mut Desk, bare: &mut Desk, i: Index, weights: [u32; 2]) {
 }
 
 /// The divider beside the secretary set, in the world that holds it alone.
-fn resize_aside(said: &mut Desk, weights: [u32; 2]) -> Shares {
+fn resize_aside(said: &mut Model, weights: [u32; 2]) -> Shares {
     let d = said.drawing(WIDE);
     let aside = |k: u64| {
         d.tiles
@@ -501,8 +503,8 @@ fn resize_aside(said: &mut Desk, weights: [u32; 2]) -> Shares {
 
 /// One step in both worlds: `said` with the say, `bare` with none.
 fn both(
-    said: &mut Desk,
-    bare: &mut Desk,
+    said: &mut Model,
+    bare: &mut Model,
     history: &mut Vec<(String, String)>,
     step: &Step,
 ) -> Shares {
@@ -624,8 +626,8 @@ fn the_secretary_is_erased_by_its_absence() {
     let result = runner.run(
         &(typed(), prop::collection::vec(step(), 1..14)),
         |(first, steps)| {
-            let mut said = Desk::new().expect("the destinations are a home");
-            let mut bare = Desk::new().expect("the destinations are a home");
+            let mut said = Model::new().expect("the destinations are a home");
+            let mut bare = Model::new().expect("the destinations are a home");
             let mut say = Say::Absent;
             // The rows of shares a resize beside the secretary set, by their free kinds.
             let mut reached: Vec<Vec<Kind>> = Vec::new();
@@ -671,7 +673,7 @@ fn the_secretary_is_erased_by_its_absence() {
                 }
                 prop_assert_eq!(a, b, "after {:?}", s);
                 prop_assert!(said.tiles().check().is_ok());
-                let mut cold = Desk::new().expect("the destinations are a home");
+                let mut cold = Model::new().expect("the destinations are a home");
                 tell(&mut cold, &say);
                 cold.go(&said.address());
                 prop_assert_eq!(
@@ -699,7 +701,7 @@ fn a_bare_secretary_hides_to_the_page_it_is_about() {
         ("#/aside/mail%3Aabcdef12", "#/mail", "#/mail/abcdef12"),
         ("#/aside", "#/", "#/"),
     ] {
-        let mut desk = Desk::new().expect("the destinations are a home");
+        let mut desk = Model::new().expect("the destinations are a home");
         desk.go(bare);
         assert_eq!(desk.workspace(), workspace, "{bare}: its workspace");
         assert_eq!(desk.address(), bare, "{bare}: read and printed back");

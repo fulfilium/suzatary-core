@@ -60,6 +60,10 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::typstlist::Flags>();
     d.visit::<suzatary_pages::desk::Drawing>();
     d.visit::<suzatary_pages::desk::Dock>();
+    d.visit::<suzatary_pages::desk::Opening>();
+    d.visit::<suzatary_pages::desk::Said>();
+    d.visit::<viewtree::Navigate<String>>();
+    d.visit::<viewtree::Requested<String, suzatary_pages::desk::Origin>>();
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );

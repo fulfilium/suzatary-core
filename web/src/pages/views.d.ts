@@ -4,7 +4,7 @@
 /** Once per tab. */
 export default function init(init: { module_or_path: Response | BufferSource | WebAssembly.Module }): Promise<unknown>;
 
-/** A page as `viewtree::export!` makes it. */
+/** A page as `viewtree::export_element!` makes it. */
 declare class Page {
   /** Throws when the JSON does not read as the page's flags. */
   constructor(flags: string);
@@ -48,23 +48,11 @@ export class TodosPage extends Page {}
 /** The list drawn by Typst (`app/pages/src/typstlist.rs`). */
 export class TypstPage extends Page {}
 
-/** The tiles of the app's pages (`app/pages/src/desk.rs`): the tree, its acts, its address, and its drawing. */
-export class Desk {
-  /** Throws where the bar's destinations are not a well-formed home. */
-  constructor();
-  /** An address, read unless it is the desk's own print. */
-  go(address: string): void;
-  /** The tree's print, `#` first. */
-  address(): string;
-  /** The focused workspace's home, `#` first. */
-  workspace(): string;
-  /** The page `href` names, opened from the tile `key`. */
-  open(key: number, href: string): void;
-  /** JSON of `Dock`, the shell's say on the secretary beside the pages; throws on a say that does not read. */
-  dock(dock: string): void;
-  /** The divider between the tiles `before` and `after` to the shares of weights `a` and `b`, 1 to 3. */
-  resize(before: number, after: number, a: number, b: number): void;
-  /** JSON of `Drawing`, for a viewport in pixels at the 16px root. */
-  drawing(w: number, h: number): string;
-  free(): void;
+/** The tiles of the app's pages (`app/pages/src/desk.rs`), the one application, as `viewtree::export_application!` makes
+ * it: its flags are `DeskFlags`, its inputs `DeskSaid`, its effects `Navigate`s. */
+export class Desk extends Page {
+  /** JSON of the address, `#` first: it moved, by any cause. */
+  changed(url: string): Uint8Array;
+  /** JSON of `Requested`: a link followed or an open asked. */
+  requested(request: string): Uint8Array;
 }

@@ -1,7 +1,7 @@
 // A page that is a Rust program (`app/pages`): its patches painted, and every effect of the runtime's sum
 // (`app/pages/src/runtime.rs`) performed here, the same for each page. Nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, Answer, Basis as CoreBasis, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, NeedsYouFlags, Nothing, Reading, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, Keyed } from "../wire/generated/pages"
+import type { Act, ActName, Slot, Sub, Answer, Basis as CoreBasis, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Reading, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, Keyed } from "../wire/generated/pages"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import d from "../wire/decoder"
@@ -18,7 +18,7 @@ import drain from "./drain"
 import subscribed from "./subscribed"
 import frame from "../view/frame"
 import address from "../shell/address"
-import { parseAddress, parseRoute } from "../shell/route"
+import { parseRoute } from "../shell/route"
 import run from "../painter/run"
 import scroll from "../painter/scroll"
 import soon from "../painter/soon"
@@ -78,22 +78,14 @@ export namespace program {
   const same = (w: Who, was: Who): boolean => w.me === was.me && app.sameReach(w.reach, was.reach)
 
   export type Shown = "Drawn" | "Hidden"
-  // Where a page stands: a page in a tile opens from its tile and is let go by its host, any other (`OVER`) reads the
-  // address alone, is always drawn and is let go by nobody; `go`'s "Went" is a new entry of the history, "Replaced" the
-  // one the reader is at.
+  // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its requests of the
+  // application, a page to go to and to be let go.
   export type Placed = {
     readonly opens: () => Opens
     readonly shown: () => Shown
     readonly hear: (moved: () => void) => () => void
-    readonly go: (href: string, how: "Went" | "Replaced") => void
+    readonly request: (to: Navigate<string>) => void
     readonly release: () => void
-  }
-  const OVER: Placed = {
-    opens: () => "Over",
-    shown: () => "Drawn",
-    hear: () => () => {},
-    go: (href, how) => (how === "Went" ? address.went(parseAddress(href)) : address.replaced(parseAddress(href))),
-    release: () => {},
   }
 
   const context = (placed: Placed): Context => {
@@ -217,14 +209,14 @@ export namespace program {
 
   // The scroll box is the document's, or one the page draws itself, found once drawn; `lane` is the shell's behind the page;
   // `layer` is where it draws what it marks as the window's (`painter.create`).
-  export type Around = { readonly box?: () => Element; readonly lane?: lanes.Lane; readonly placed?: Placed; readonly layer?: HTMLElement }
+  export type Around = { readonly box?: () => Element; readonly lane?: lanes.Lane; readonly placed: Placed; readonly layer?: HTMLElement }
   const page_ = (): Element => document.scrollingElement ?? document.documentElement
 
   // Only the module is awaited: the page draws when the caller calls what this returns.
-  export const mount = async <P extends Page>(page: P, args: Args[P], around: Around = {}): Promise<Draw> => {
+  export const mount = async <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => {
     const box = around.box ?? page_
     const lane = around.lane ?? lanes.FIRST
-    const placed = around.placed ?? OVER
+    const placed = around.placed
     const layer = around.layer ?? null
     const glue = await module()
     return root => {
@@ -384,11 +376,11 @@ export namespace program {
           case "Copy":
             return void navigator.clipboard.writeText(e.text).then(() => toast("Copied"), (x: unknown) => toast(lo.reason(x)))
           case "Go":
-            return placed.go(e.href, "Went")
+            return placed.request({ type: "Push", url: e.href })
           case "Leave":
             return address.leave(e.href)
           case "Replace":
-            return placed.go(e.href, "Replaced")
+            return placed.request({ type: "Replace", url: e.href })
           case "Back":
             return address.back(parseRoute(e.fallback))
           case "Toast":

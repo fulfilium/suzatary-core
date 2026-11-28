@@ -12,8 +12,8 @@ const ADA = login.of({ login: "ada@example.invalid", actor: "ada" })
 
 // One generator per arm, keyed by the tag: an arm with no generator here is a type error.
 const arms: { [K in app.Event["type"]]: (r: Rng) => Extract<app.Event, { type: K }> } = {
-  Went: r => ({ type: "Went", to: address(r) }),
-  Replaced: r => ({ type: "Replaced", to: address(r) }),
+  Push: r => ({ type: "Push", to: address(r) }),
+  Replace: r => ({ type: "Replace", to: address(r) }),
   Moved: r => ({ type: "Moved", at: r.int(4), to: address(r) }),
   Kept: r => ({ type: "Kept", kept: { scroll: r.int(900), focus: r.pick(["", "row/a", "row/b"]) } }),
   Pinned: r => ({ type: "Pinned", chain: r.pick(CHAINS) }),
@@ -78,7 +78,7 @@ test("law: said twice is said once — every arm is idempotent, and a repeat ret
   })
 })
 
-const PLACES = ["Went", "Replaced", "Moved", "Kept"] as const
+const PLACES = ["Push", "Replace", "Moved", "Kept"] as const
 
 test("law: a place never moves the chain, a new place closes the sheet, and only the route register's arms move the log", () => {
   forAll(300, r => {
@@ -94,7 +94,7 @@ test("law: only a route change or More moves the sheet, so an answer landing aft
   forAll(300, r => {
     const open = app.step(walk(r), { type: "More", open: true })
     for (const tag of TAGS.filter(t => !(PLACES as readonly string[]).includes(t) && t !== "More")) assert.equal(app.step(open, arms[tag](r)).more, true, tag)
-    assert.equal(app.step(open, { type: "Went", to: app.address(open) }).more, true, "the same route is not a change")
+    assert.equal(app.step(open, { type: "Push", to: app.address(open) }).more, true, "the same route is not a change")
     assert.equal(app.step(open, arms.Kept(r)).more, true, "keeping what the view had is not a change")
   })
 })
@@ -146,7 +146,7 @@ test("who writes and the build's line are App's, read through its derived values
 test("law: a place is read again exactly when the log's pointer moved to it, and gone to afresh otherwise", () => {
   forAll(300, r => {
     const a = walk(r)
-    const there = app.step(a, { type: "Went", to: address(r) })
+    const there = app.step(a, { type: "Push", to: address(r) })
     if (there.log !== a.log) assert.equal(there.again, false)
     const back = app.step(there, { type: "Moved", at: there.log.at - 1, to: there.log.entries[there.log.at - 1]?.address ?? address(r) })
     if (back.log !== there.log) assert.equal(back.again, true)

@@ -1,12 +1,24 @@
-// The only module that writes `location` or `history`: every entry carries its place in the log, so the browser's own
-// back and forward move the log's pointer, and the hash it shows is always an address's print.
+// The only module that writes `location` or `history`, and the only one that reads an address's text: every entry
+// carries its place in the log, so the browser's own back and forward move the log's pointer, and the hash it shows is
+// always an address's print. A link followed or an open asked outside every tile is the application's request.
 
 import app from "../app/app"
 import routelog from "./routelog"
 import kept from "../view/kept"
-import { type Address, type Route, bare, hrefOfAddress, parseAddress } from "./route"
+import type { Navigate } from "../wire/generated/pages"
+import { type Address, type Route, bare, hrefOfAddress, parseRoute } from "./route"
 
 export namespace address {
+  // A tree's print starts with its axis, `|` or `-`. A hash whose text after its last `~` does not is a route alone; one
+  // whose text does is a tree, damaged or not, which the desk reads (a damaged one as its head's page) and prints back.
+  const NODE = /^[|-]/
+
+  export const parse = (hash: string): Address => {
+    const cut = hash.lastIndexOf("~")
+    const tree = cut === -1 ? "" : hash.slice(cut + 1)
+    return cut !== -1 && NODE.test(tree) ? { route: parseRoute(hash.slice(0, cut)), tree } : bare(parseRoute(hash))
+  }
+
   const markOf = (state: unknown): number | null => {
     const at = typeof state === "object" && state !== null && "at" in state ? state.at : undefined
     return typeof at === "number" && Number.isInteger(at) && at >= 0 ? at : null
@@ -22,28 +34,43 @@ export namespace address {
   }
 
   // To `to`, as a new entry of the history.
-  export const went = (to: Address): void => {
+  const pushed = (to: Address): void => {
     const was = app.now().log
     keep()
-    app.dispatch({ type: "Went", to })
+    app.dispatch({ type: "Push", to })
     if (app.now().log.at !== was.at) mark(true)
   }
 
   // To `to`, in the place of the entry the reader is at.
-  export const replaced = (to: Address): void => {
-    app.dispatch({ type: "Replaced", to })
+  const replaced = (to: Address): void => {
+    app.dispatch({ type: "Replace", to })
     mark(false)
   }
 
+  // A move the application asked for, or the shell's own.
+  export const navigate = (to: Navigate<string>): void => (to.type === "Push" ? pushed(parse(to.url)) : replaced(parse(to.url)))
+
   // To a page's own address, its workspace's tiles read from it.
-  export const go = (route: Route): void => went(bare(route))
-  export const replace = (route: Route): void => replaced(bare(route))
+  export const go = (route: Route): void => pushed(bare(route))
 
   // Back within the log; a place opened cold has nothing behind it, so back is the fallback, in its stead.
   export const back = (fallback: Route): void => {
-    if (!routelog.canBack(app.now().log)) return replace(fallback)
+    if (!routelog.canBack(app.now().log)) return replaced(bare(fallback))
     keep()
     window.history.back()
+  }
+
+  // To `href`, the place the reader came from: Back where the log's entry before is that place, else in its stead.
+  // Resolves once the address has moved, Back's when the browser says it moved.
+  export const close = (href: string): Promise<void> => {
+    const to = parse(href)
+    const log = app.now().log
+    const previous = log.entries[log.at - 1]?.address
+    if (previous === undefined || !routelog.same(previous, to)) return Promise.resolve(replaced(to))
+    const moved = new Promise<void>(done => window.addEventListener("popstate", () => done(), { once: true }))
+    keep()
+    window.history.back()
+    return moved
   }
 
   // A document load, so the box answers the path (a consent it sends on); what the page keeps is kept first, for the way back.
@@ -54,13 +81,13 @@ export namespace address {
 
   // The browser moved (its back or forward, a hash typed or set): the log reads the entry it moved to.
   const moved = (state: unknown): void => {
-    const to = parseAddress(window.location.hash)
+    const to = parse(window.location.hash)
     const at = markOf(state)
     if (at === null) {
       // An entry with no mark naming where the reader is (the hash set to the place it already shows) is marked.
       if (routelog.same(to, app.address(app.now()))) return mark(false)
       keep()
-      app.dispatch({ type: "Went", to })
+      app.dispatch({ type: "Push", to })
       return mark(false)
     }
     if (at === app.now().log.at && routelog.same(to, app.address(app.now()))) return
@@ -80,7 +107,7 @@ export namespace address {
   }
 
   // A part of a page that opens a page and is no link (a card) asks for it with this event, from its own element: the
-  // tile that holds it opens the page from itself, as for a link, and outside every tile it is the address.
+  // tile that holds it asks for the page from itself, as for a link, and outside every tile the document asks.
   const OPEN = "suzatary:open"
   export const open = (from: Element, href: string): void =>
     void from.dispatchEvent(new CustomEvent<string>(OPEN, { bubbles: true, cancelable: true, detail: href }))
@@ -91,22 +118,20 @@ export namespace address {
       if (href !== null) heard(href, e)
     })
 
-  // A link outside every tile (the bar, the brand) is a write of the address register.
-  const clicked = (e: MouseEvent): void => {
-    const href = followed(e)
-    if (href === null) return
-    e.preventDefault()
-    went(parseAddress(href))
-  }
-
-  // The first place is the address the tab was opened at: a deep link is an address printed.
-  export const install = (): Address => {
+  // The first place is the address the tab was opened at: a deep link is an address printed. A link followed or an open
+  // asked outside every tile (the bar, a crumb) is handed to `requested` as a new entry.
+  export const install = (requested: (to: Navigate<string>) => void): Address => {
     window.history.scrollRestoration = "manual"
-    const first = parseAddress(window.location.hash)
+    const first = parse(window.location.hash)
     window.addEventListener("popstate", e => moved(e.state))
     window.addEventListener("hashchange", () => moved(window.history.state))
-    document.addEventListener("click", clicked)
-    hearOpens(document, href => went(parseAddress(href)))
+    document.addEventListener("click", e => {
+      const href = followed(e)
+      if (href === null) return
+      e.preventDefault()
+      requested({ type: "Push", url: href })
+    })
+    hearOpens(document, href => requested({ type: "Push", url: href }))
     return first
   }
 

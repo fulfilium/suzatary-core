@@ -1,11 +1,9 @@
 //! The app's tiles: the bar's destinations as the root's workspaces and a page's route as a
-//! leaf, arranged for the room the tiles stand in and printed for the host
-//! (`web/src/shell/tiles.ts`), which draws what this answers and decides nothing.
+//! leaf, arranged for the room the tiles stand in and drawn by the host
+//! (`web/src/shell/tiles.ts`), which decides nothing.
 //!
-//! The desk holds the tree. An open from a tile and a resize at a divider are acts on it; any
-//! other address (Back, a typed hash, the bar) is read with `tiles::parse`. The address is the
-//! tree's print, a bare hash wherever the tree is a workspace's home or a home with one page
-//! opened from it.
+//! The desk is the app's one `viewtree::Application`. The address is the tree's print, a bare
+//! hash wherever the tree is a workspace's home or a home with one page opened from it.
 //!
 //! The secretary beside a page is the pinned leaf `Route::Aside`, which the shell holds or lets go
 //! by its `Dock` say (`web/src/chat/aside.ts`), never by the width, through the module's `Hold`
@@ -18,17 +16,171 @@ use tiles::{
     Rect, RootRow, Share, Tiles, Tree, Unfit, Viewport,
 };
 use ts_rs::TS;
+use viewtree::{Application, Navigate, Program, Requested};
 
 use crate::measure;
 use crate::route::{Kind, Route};
-use crate::runtime::Opens;
+use crate::runtime::{Never, Opens};
 
-pub struct Desk {
+pub struct Desk;
+
+pub struct Model {
     tiles: Tiles<Route>,
     /// The shares set at dividers in this tab, each row a resize left, drawn on every node whose
     /// children are of its kinds. The address does not carry them.
     resized: Vec<Resized>,
     dock: Dock,
+    room: Viewport,
+}
+
+#[derive(Debug, Clone)]
+pub enum Msg {
+    Changed(String),
+    Requested(Requested<String, Origin>),
+    Said(Said),
+}
+
+/// What the host tells the desk beside the address.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "DeskSaid")]
+pub enum Said {
+    Dock {
+        dock: Dock,
+    },
+    /// The divider between the tiles `before` and `after` set to the shares of these weights, 1
+    /// to 3; any other weight changes nothing.
+    Resize {
+        #[ts(type = "number")]
+        before: u64,
+        #[ts(type = "number")]
+        after: u64,
+        shares: [u32; 2],
+    },
+    /// The room's `w` and `h` in pixels at the 16px root.
+    Room {
+        w: u32,
+        h: u32,
+    },
+}
+
+/// Where a request came from: the tile `key`, or outside every tile (the bar, a crumb).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "DeskOrigin")]
+pub enum Origin {
+    Tile {
+        #[ts(type = "number")]
+        key: u64,
+    },
+    Outside,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(rename = "DeskFlags")]
+pub struct Opening {
+    pub url: String,
+    pub w: u32,
+    pub h: u32,
+    pub dock: Dock,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "Opening")]
+pub struct Flags {
+    model: Model,
+    url: String,
+}
+
+impl TryFrom<Opening> for Flags {
+    type Error = String;
+
+    /// Refused where the destinations are not a well-formed home.
+    fn try_from(o: Opening) -> Result<Flags, String> {
+        let mut model = Model::new().map_err(|e| format!("{e:?}"))?;
+        model.dock = o.dock;
+        model.room = Viewport {
+            w: Px(o.w),
+            h: Px(o.h),
+        };
+        Ok(Flags { model, url: o.url })
+    }
+}
+
+impl Program for Desk {
+    type Model = Model;
+    type Msg = Msg;
+    type Effect = Navigate<String>;
+    type Flags = Flags;
+    type Slot = Never;
+    type Sub = Never;
+
+    fn init(f: Flags) -> (Model, Vec<Navigate<String>>) {
+        let Flags { mut model, url } = f;
+        let moved = model.changed(&url);
+        (model, moved)
+    }
+
+    fn update(m: &mut Model, msg: Msg) -> Vec<Navigate<String>> {
+        match msg {
+            Msg::Changed(url) => m.changed(&url),
+            Msg::Requested(r) => vec![m.requested(r)],
+            Msg::Said(Said::Dock { dock }) => {
+                m.dock = dock;
+                m.settle();
+                Vec::new()
+            }
+            Msg::Said(Said::Resize {
+                before,
+                after,
+                shares: [b, a],
+            }) => {
+                if let (Some(b), Some(a)) = (share(b), share(a)) {
+                    m.reshare(before, after, [b, a]);
+                }
+                Vec::new()
+            }
+            Msg::Said(Said::Room { w, h }) => {
+                m.room = Viewport { w: Px(w), h: Px(h) };
+                Vec::new()
+            }
+        }
+    }
+
+    /// One part, the whole drawing: the host matches its live tiles to the drawing's leaves
+    /// itself, since every address read mints fresh ids.
+    fn view(m: &Model) -> viewtree::Node<Msg> {
+        viewtree::node::foreign(
+            "tiles",
+            "desk",
+            serde_json::to_string(&m.drawing(m.room))
+                .expect("a drawing's fields are strings, numbers and lists"),
+        )
+    }
+}
+
+impl Application for Desk {
+    type Url = String;
+    type Origin = Origin;
+
+    fn url_changed(url: String) -> Msg {
+        Msg::Changed(url)
+    }
+
+    fn url_requested(request: Requested<String, Origin>) -> Msg {
+        Msg::Requested(request)
+    }
+}
+
+impl viewtree::host::Hosted for Desk {
+    type Input = Said;
+    fn input(said: Said) -> Msg {
+        Msg::Said(said)
+    }
+    type Reply = Never;
+    fn reply(reply: Never, _: Vec<u8>) -> Msg {
+        match reply {}
+    }
 }
 
 /// A row of shares a resize left, keyed by the kinds of the node's free children, so the
@@ -69,6 +221,9 @@ pub struct Drawing {
     pub rows: Vec<Crumbs>,
     pub dividers: Vec<Line>,
     pub pinned: Pinned,
+    /// The focused workspace, as the bar's link to it, `#` first: the bar lights it before any page
+    /// of it has drawn.
+    pub workspace: String,
 }
 
 /// Where the focused workspace's pinned leaf stands, with the address a door to it or from it
@@ -84,6 +239,8 @@ pub enum Pinned {
         key: u64,
         href: String,
         without: String,
+        /// The route `without` has the focus on, `#` first.
+        under: String,
     },
     /// Behind the drawn tiles; `to` is the address of the tree focused on it.
     Behind {
@@ -176,7 +333,7 @@ pub struct Line {
 }
 
 /// A place a divider snaps to: its start along its axis in the room's frame, and the weights, 1
-/// to 3, of the shares either side of it there, which `Desk::resize` takes back.
+/// to 3, of the shares either side of it there, which a `Said::Resize` takes back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub struct Notch {
     pub at: u32,
@@ -217,13 +374,13 @@ pub fn measures() -> Measures {
     }
 }
 
-impl Desk {
+impl Model {
     /// The root: the bar's destinations, never side by side, each its home page alone.
     ///
     /// # Errors
     ///
     /// `Unfit` where the destinations are not a well-formed home.
-    pub fn new() -> Result<Desk, Unfit> {
+    pub fn new() -> Result<Model, Unfit> {
         let part = |r: Route| Part::new(Share::ONE, Tree::Leaf(r));
         let [first, rest @ ..] = Route::destinations();
         let home = Node::new(
@@ -233,44 +390,65 @@ impl Desk {
             rest.into_iter().map(part).collect(),
             0,
         );
-        Tiles::new(home, Policy::default()).map(|tiles| Desk {
+        Tiles::new(home, Policy::default()).map(|tiles| Model {
             tiles,
             resized: Vec::new(),
             dock: Dock::Absent,
+            room: Viewport { w: Px(0), h: Px(0) },
         })
     }
 
-    /// The address moved: its tree, read against these tiles, unless it is the address of the
-    /// tree the desk holds, whose tiles then stay as they are.
-    pub fn go(&mut self, address: &str) {
-        if address != self.address() {
-            let bare = address.strip_prefix('#').unwrap_or(address);
-            self.tiles = tiles::parse(bare, &self.tiles);
+    /// The address moved: the desk's print in its place where the desk reads it otherwise than
+    /// it was written (a tree it cannot read).
+    fn changed(&mut self, url: &str) -> Vec<Navigate<String>> {
+        self.tiles = self.read(url);
+        let printed = self.address();
+        if printed == url {
+            Vec::new()
+        } else {
+            vec![Navigate::Replace { url: printed }]
         }
-        self.settle();
     }
 
-    /// The shell's say on the secretary beside the pages, applied at once and after every act.
-    pub fn dock(&mut self, dock: Dock) {
-        self.dock = dock;
-        self.settle();
-    }
-
-    /// The tree made to hold what the say says: the secretary held at the focused workspace's end
-    /// or let go, and let go from every other workspace; one that has the focus is the person's
-    /// and stays.
-    fn settle(&mut self) {
-        let act = match &self.dock {
-            Dock::Absent => Act::Release,
-            Dock::Held { about } => Act::Hold(Route::Aside {
-                about: about.clone(),
-            }),
+    /// The tree an address reads against these tiles, unless it is the address of the tree the
+    /// desk holds, whose tiles then stay as they are.
+    fn read(&self, url: &str) -> Tiles<Route> {
+        let tiles = if url == self.address() {
+            self.tiles.clone()
+        } else {
+            tiles::parse(url.strip_prefix('#').unwrap_or(url), &self.tiles)
         };
-        self.tiles = tiles::act(self.tiles.clone(), act);
+        settled(tiles, &self.dock)
     }
 
-    /// The focused workspace, as the bar's link to it, `#` first: the bar lights it at the act,
-    /// before any page of it has drawn.
+    /// The address a request names, as the entry it asked for: a page opened from its drawn tile
+    /// by the layout's one rule. A workspace's home is that workspace, and so is a page opened
+    /// from a tile no longer drawn and the secretary, which stands beside its page and no other.
+    fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
+        let Requested { from, to } = r;
+        to.map(|href| {
+            let page = Route::parse(&href);
+            let leaf = match from {
+                Origin::Tile { key } => self.leaf(key),
+                Origin::Outside => None,
+            };
+            match (from, leaf) {
+                (Origin::Tile { .. }, Some(id))
+                    if page.home() != page && page.kind() != Kind::Aside =>
+                {
+                    let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
+                    address(&settled(tiles::follow(focused, page), &self.dock))
+                }
+                (Origin::Tile { .. }, Some(_) | None) => address(&self.read(&page.href())),
+                (Origin::Outside, _) => address(&self.read(&href)),
+            }
+        })
+    }
+
+    fn settle(&mut self) {
+        self.tiles = settled(self.tiles.clone(), &self.dock);
+    }
+
     #[must_use]
     pub fn workspace(&self) -> String {
         self.tiles.workspace().href()
@@ -280,27 +458,11 @@ impl Desk {
     /// focus: the shell holds it, and the address names what a person opened.
     #[must_use]
     pub fn address(&self) -> String {
-        Desk::print(&tiles::act(self.tiles.clone(), Act::Release))
+        address(&self.tiles)
     }
 
     fn print(tiles: &Tiles<Route>) -> String {
         format!("#{}", tiles::print(tiles))
-    }
-
-    /// A link followed in the tile `key`: the page `href` names opens from that tile, by the
-    /// layout's one rule. A workspace's home, as the bar's own links, is that workspace, and so is
-    /// any page opened from a tile no longer drawn; so is the secretary, which stands beside the
-    /// page it is about and no other.
-    pub fn open(&mut self, key: u32, href: &str) {
-        let page = Route::parse(href);
-        match self.leaf(key) {
-            Some(id) if page.home() != page && page.kind() != Kind::Aside => {
-                let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
-                self.tiles = tiles::follow(focused, page);
-            }
-            Some(_) | None => return self.go(&page.href()),
-        }
-        self.settle();
     }
 
     /// The divider between the tiles `before` and `after` set to `shares`: the two children
@@ -308,7 +470,7 @@ impl Desk {
     /// that leaves is what the desk keeps, for every node whose free children are of those kinds,
     /// so a later resize of another divider of the row starts from the row as it stands, no pair
     /// set apart from its row undoes another, and the secretary coming or going keeps them.
-    pub fn resize(&mut self, before: u32, after: u32, shares: [Share; 2]) {
+    fn reshare(&mut self, before: u64, after: u64, shares: [Share; 2]) {
         let (Some(b), Some(a)) = (self.leaf(before), self.leaf(after)) else {
             return;
         };
@@ -340,13 +502,13 @@ impl Desk {
         &self.tiles
     }
 
-    fn leaf(&self, key: u32) -> Option<Id> {
+    fn leaf(&self, key: u64) -> Option<Id> {
         self.tiles
             .root()
             .parts()
             .flat_map(|p| p.tree.leaves())
             .map(tiles::Leaf::id)
-            .find(|id| id.key() == u64::from(key))
+            .find(|id| id.key() == key)
     }
 
     /// The tree with the rows of shares set in this tab.
@@ -372,7 +534,7 @@ impl Desk {
         let focused = tiles::act(self.tiles.clone(), Act::Focus(c.to));
         Crumb {
             href: c.page.href(),
-            to: Desk::print(&tiles::act(focused, Act::Release)),
+            to: address(&focused),
             at: match c.at {
                 At::Before => Stands::Before,
                 At::Drawn => Stands::Drawn,
@@ -388,21 +550,27 @@ impl Desk {
             return Pinned::None;
         };
         let focused = self.tiles.focused().id() == pin.id();
-        let drawn_ = |without: String| Pinned::Drawn {
+        let drawn_ = |without: String, under: &Route| Pinned::Drawn {
             key: pin.id().key(),
             href: pin.page().href(),
             without,
+            under: under.href(),
         };
         match (drawn.contains(&pin.id()), focused, leaves.len()) {
-            (true, true, 1) => drawn_(
-                pin.page()
+            (true, true, 1) => {
+                let under = pin
+                    .page()
                     .subject()
-                    .map_or_else(|| self.workspace(), |p| p.href()),
-            ),
-            (true, true, _) => drawn_(Desk::print(&tiles::act(self.tiles.clone(), Act::Close))),
-            (true, false, _) => drawn_(self.address()),
+                    .unwrap_or_else(|| self.tiles.workspace());
+                drawn_(under.href(), &under)
+            }
+            (true, true, _) => {
+                let closed = tiles::act(self.tiles.clone(), Act::Close);
+                drawn_(Model::print(&closed), closed.focused().page())
+            }
+            (true, false, _) => drawn_(self.address(), self.tiles.focused().page()),
             (false, _, _) => Pinned::Behind {
-                to: Desk::print(&tiles::act(self.tiles.clone(), Act::Focus(pin.id()))),
+                to: Model::print(&tiles::act(self.tiles.clone(), Act::Focus(pin.id()))),
             },
         }
     }
@@ -448,6 +616,7 @@ impl Desk {
             behind,
             keep: Route::destinations().len() - 1 + usize::from(shown.policy().most().get()),
             pinned: self.pinned(&drawn),
+            workspace: self.workspace(),
             tiles: tiles
                 .into_iter()
                 .map(|t| Drawn {
@@ -507,64 +676,22 @@ impl Desk {
     }
 }
 
-/// The desk as the browser holds it: `drawing` answers JSON of `Drawing`.
-#[cfg(target_arch = "wasm32")]
-mod host {
-    use tiles::{Px, Viewport};
-    use wasm_bindgen::prelude::wasm_bindgen;
+/// The tree's print, `#` first, without the secretary beside the pages unless it has the focus.
+fn address(tiles: &Tiles<Route>) -> String {
+    Model::print(&tiles::act(tiles.clone(), Act::Release))
+}
 
-    #[wasm_bindgen(js_name = Desk)]
-    pub struct Host {
-        desk: super::Desk,
-    }
-
-    #[wasm_bindgen(js_class = Desk)]
-    impl Host {
-        #[wasm_bindgen(constructor)]
-        pub fn new() -> Result<Host, wasm_bindgen::JsError> {
-            super::Desk::new()
-                .map(|desk| Host { desk })
-                .map_err(|e| wasm_bindgen::JsError::new(&format!("{e:?}")))
-        }
-
-        pub fn go(&mut self, address: &str) {
-            self.desk.go(address);
-        }
-
-        pub fn address(&self) -> String {
-            self.desk.address()
-        }
-
-        pub fn workspace(&self) -> String {
-            self.desk.workspace()
-        }
-
-        pub fn open(&mut self, key: u32, href: &str) {
-            self.desk.open(key, href);
-        }
-
-        /// `dock` JSON of `Dock`.
-        pub fn dock(&mut self, dock: &str) -> Result<(), wasm_bindgen::JsError> {
-            let dock = serde_json::from_str(dock).map_err(|e| {
-                wasm_bindgen::JsError::new(&format!("a say that does not read: {e}"))
-            })?;
-            self.desk.dock(dock);
-            Ok(())
-        }
-
-        /// `before` and `after` the shares' weights, 1 to 3; any other weight changes nothing.
-        pub fn resize(&mut self, from: u32, to: u32, before: u32, after: u32) {
-            if let (Some(b), Some(a)) = (super::share(before), super::share(after)) {
-                self.desk.resize(from, to, [b, a]);
-            }
-        }
-
-        /// The room's `w` and `h` in pixels at the 16px root.
-        pub fn drawing(&self, w: u32, h: u32) -> Result<String, wasm_bindgen::JsError> {
-            serde_json::to_string(&self.desk.drawing(Viewport { w: Px(w), h: Px(h) }))
-                .map_err(|e| wasm_bindgen::JsError::new(&e.to_string()))
-        }
-    }
+/// The tree made to hold what the say says: the secretary held at the focused workspace's end or
+/// let go, and let go from every other workspace; one that has the focus is the person's and
+/// stays.
+fn settled(tiles: Tiles<Route>, dock: &Dock) -> Tiles<Route> {
+    let act = match dock {
+        Dock::Absent => Act::Release,
+        Dock::Held { about } => Act::Hold(Route::Aside {
+            about: about.clone(),
+        }),
+    };
+    tiles::act(tiles, act)
 }
 
 /// A node's free children by the kind of the leaf each shows, their shares, and the share of the

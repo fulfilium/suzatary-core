@@ -2,7 +2,8 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import routelog from "../src/shell/routelog"
-import { hrefOf, hrefOfAddress, parseAddress, parseRoute } from "../src/shell/route"
+import { hrefOf, hrefOfAddress, parseRoute } from "../src/shell/route"
+import shellAddress from "../src/shell/address"
 import { address, forAll, route, type Rng } from "./gen"
 
 const kept = (r: Rng): routelog.Kept => ({ scroll: r.int(2000), focus: r.pick(["", "row/a", "group/home"]) })
@@ -19,7 +20,7 @@ test("law: a route printed and read back is the same route, and the log holds ad
     const x = route(r)
     assert.deepEqual(parseRoute(hrefOf(x)), x)
     const a = address(r)
-    if (a.tree !== "") assert.deepEqual(parseAddress(hrefOfAddress(a)), a, "a tree after a route reads back as it was written")
+    if (a.tree !== "") assert.deepEqual(shellAddress.parse(hrefOfAddress(a)), a, "a tree after a route reads back as it was written")
     const l = routelog.go(walk(r), a)
     assert.equal(hrefOfAddress(routelog.address(l)), hrefOfAddress(a))
   }))

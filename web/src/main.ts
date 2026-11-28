@@ -32,7 +32,7 @@ import talk from "./chat/talk";
 import tiles from "./shell/tiles";
 import pages from "./pages/table";
 import frame from "./view/frame";
-import { type Route, hrefOf, hrefOfAddress, parseAddress, parseRoute } from "./shell/route";
+import { type Route, hrefOf, hrefOfAddress, parseRoute } from "./shell/route";
 import tokens from "./view/tokens";
 import address from "./shell/address";
 import routelog from "./shell/routelog";
@@ -62,7 +62,6 @@ import page from "./shell/page";
 // Drawn before anything reads a host by its id.
 await page.draw(import.meta.url);
 
-const desk = once.of(async () => new (await program.module()).Desk()).get;
 const presses = ui.cell(registers.presses);
 // The window's chrome, as every wide rule of `style.css` reads it: an input of the say, never a rule that hides a door.
 const wide = window.matchMedia(`(min-width: ${tokens.measure.wide / 16}rem)`);
@@ -74,9 +73,9 @@ const heardTalk = (about: string): secretary.Heard => (heard?.about === about ? 
 let named: { readonly for: string; readonly about: string } | null = null;
 const namedFor = (route: Route): string | null => (named !== null && named.for === hrefOf(route) ? named.about : null);
 const said = (route: Route): secretary.Said => secretary.of(route, chromeNow(), app.now().chain, presses.get(), heardTalk, namedFor(route));
-const host = tiles.install(byId("view"), byId("layers"), desk, {
+const host = tiles.install(byId("view"), byId("layers"), program.module, {
   moved: () => paint(chrome.of(app.now(), seen())),
-  said: () => JSON.stringify(said(app.route(app.now())).dock),
+  said: () => said(app.route(app.now())).dock,
   release: (key) => void hide(key),
 });
 
@@ -135,7 +134,7 @@ const show = async (): Promise<void> => {
   presses.set(door.shows);
   listen(false);
   const p = await host.dock();
-  if (p.type === "Behind") address.went(parseAddress(p.to));
+  if (p.type === "Behind") address.navigate({ type: "Push", url: p.to });
   await focusAfter("Secretary");
 };
 byId("beside").addEventListener("click", () => void show());
@@ -147,21 +146,11 @@ const hide = async (key: number): Promise<void> => {
   const c = host.committed();
   if (c === null || c.pinned.type !== "Drawn" || c.pinned.key !== key) return;
   const leaf = parseRoute(c.pinned.href);
-  const behind = parseAddress(c.pinned.without);
   if (leaf.type !== "aside") return;
-  presses.set(secretary.hidden(leaf.about, behind.route, app.now().chain, presses.get()));
+  presses.set(secretary.hidden(leaf.about, parseRoute(c.pinned.under), app.now().chain, presses.get()));
   listen(false);
   if (c.here.route.type !== "aside") await host.dock();
-  else {
-    const log = app.now().log;
-    const previous = log.entries[log.at - 1]?.address;
-    if (previous !== undefined && routelog.same(previous, behind)) {
-      // Back is the browser's: its move starts when the browser says it moved.
-      const moved = new Promise<void>((done) => window.addEventListener("popstate", () => done(), { once: true }));
-      address.back(behind.route);
-      await moved;
-    } else address.replaced(behind);
-  }
+  else await address.close(c.pinned.without);
   await focusAfter("Door");
 };
 
@@ -421,7 +410,7 @@ sweep.run(sweep.local, ui.tab);
 setPaletteOpener(openPalette);
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
-app.dispatch({ type: "Replaced", to: address.install() });
+app.dispatch({ type: "Replace", to: address.install(host.request) });
 address.settle();
 if (app.now().chain !== loaded.chain) forgetChainReplica();
 // Before the first route, so the first paint is the last fold seen, in the right colours.
@@ -456,7 +445,7 @@ storesync.hearWorker({
 });
 void device.persist().catch(() => {});
 // Started once the screen has drawn and the tab is idle, so its first draw (and compiling its module) is not the screen's.
-void frame.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage", {}, { box: () => byId("needsyou"), lane: "Shell" }).then(draw => draw(byId("needsyou")))));
+void frame.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage", {}, { box: () => byId("needsyou"), lane: "Shell", placed: host.over }).then(draw => draw(byId("needsyou")))));
 app.tab.subscribe(draw);
 // These move without App, so each redraws the chrome.
 store.subscribe(() => paint(chrome.of(app.now(), seen())));

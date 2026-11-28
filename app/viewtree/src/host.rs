@@ -1,9 +1,11 @@
 //! A program as a host page drives it: flags and inputs as JSON, events by id, patches as bytes,
-//! effects as JSON. [`export!`](crate::export) makes it a wasm-bindgen class.
+//! effects as JSON. [`export_element!`](crate::export_element) makes it a wasm-bindgen class,
+//! and [`export_application!`](crate::export_application) one that also hears the address.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::application::{Application, Requested};
 use crate::node::On;
 use crate::program::{Frame, Program, Runtime};
 use crate::subpatch::SubPatch;
@@ -103,11 +105,54 @@ impl<P: Hosted> Host<P> {
     }
 }
 
-/// A wasm-bindgen class `$class` over `$program`: `new(flags)`, `first()` (the first paint),
-/// `input(json)`, `reply(json, text)`, `event(id, on, words)`, `fresh()`, `effects()`, `subs()`, and the static `rehearsal()`.
-/// Needs `wasm-bindgen`.
+impl<P: Hosted + Application<Url: DeserializeOwned, Origin: DeserializeOwned>> Host<P> {
+    /// The address moved, by any cause; a bad address steps nothing.
+    pub fn changed(&mut self, url: &str) -> Result<Vec<u8>, String> {
+        let url = serde_json::from_str(url).map_err(|e| format!("url: {e}"))?;
+        let frame = self.runtime.send(P::url_changed(url));
+        Ok(self.took(frame))
+    }
+
+    /// A link followed or an open asked; a bad request steps nothing.
+    pub fn requested(&mut self, request: &str) -> Result<Vec<u8>, String> {
+        let request: Requested<P::Url, P::Origin> =
+            serde_json::from_str(request).map_err(|e| format!("request: {e}"))?;
+        let frame = self.runtime.send(P::url_requested(request));
+        Ok(self.took(frame))
+    }
+}
+
+/// The class of [`export_element!`](crate::export_element) over the application `$program`,
+/// with `changed(url)` and `requested(json)`.
 #[macro_export]
-macro_rules! export {
+macro_rules! export_application {
+    ($class:ident = $program:ty) => {
+        $crate::export_element!($class = $program);
+
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        impl $class {
+            /// JSON of the application's `Url`.
+            pub fn changed(&mut self, url: &str) -> Result<Vec<u8>, wasm_bindgen::JsError> {
+                self.host
+                    .changed(url)
+                    .map_err(|e| wasm_bindgen::JsError::new(&e))
+            }
+
+            /// JSON of a `Requested`.
+            pub fn requested(&mut self, request: &str) -> Result<Vec<u8>, wasm_bindgen::JsError> {
+                self.host
+                    .requested(request)
+                    .map_err(|e| wasm_bindgen::JsError::new(&e))
+            }
+        }
+    };
+}
+
+/// A wasm-bindgen class `$class` over the element `$program`: `new(flags)`, `first()` (the first
+/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words)`, `fresh()`, `effects()`,
+/// `subs()`, and the static `rehearsal()`. Needs `wasm-bindgen`.
+#[macro_export]
+macro_rules! export_element {
     ($class:ident = $program:ty) => {
         #[wasm_bindgen::prelude::wasm_bindgen]
         pub struct $class {
