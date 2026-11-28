@@ -281,8 +281,7 @@ body {
 
 header,
 main,
-footer,
-.toast {
+footer {
   max-width: 74rem;
   margin: 0 auto;
 }
@@ -476,18 +475,50 @@ header::before {
   }
 }
 
-/* The notice is the window's: in the flow under the header at a page's top, and over the header's line once the page
-   scrolls, so it is in view however far a page scrolls and never changes the header's height. */
+/* The notice stands over the foot of the window and takes no room: above a phone's tab bar and its home indicator, and
+   above the composer of the page that made it. A notice reads that page's span (`--toast-*`, view/toast.ts): a
+   tile's left and width, and its foot or its composer's top where that is higher than the window's. */
 .toast {
-  position: sticky;
-  top: 0;
+  --toast-foot: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
+  position: fixed;
+  left: calc(var(--toast-left, 0px) + var(--s-2));
+  width: calc(var(--toast-width, 100%) - 2 * var(--s-2));
+  bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
+  box-sizing: border-box;
   z-index: 21;
-  margin-top: var(--s-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--primary);
   border-radius: var(--r-sm);
   background: var(--sheet);
   font-size: var(--t-small);
+}
+
+/* Over a tile's foot it takes no tap but its own button's. */
+.toast {
+  pointer-events: none;
+}
+
+.toastact {
+  pointer-events: auto;
+}
+
+.toast:has(.toastact) {
+  padding-block: 0;
+}
+
+.toastact {
+  min-height: var(--tap);
+  min-width: var(--tap);
+}
+
+@media (min-width: 62rem) {
+  .toast {
+    --toast-foot: calc(var(--s-4) + env(safe-area-inset-bottom));
+  }
 }
 
 [hidden] {
@@ -1712,6 +1743,10 @@ dl.facts dd {
 
   .picker.open {
     transform: none;
+  }
+
+  body:has(#view .picker) .toast {
+    --toast-foot: calc(var(--tabbar) + var(--dock) + env(safe-area-inset-bottom) + var(--s-2));
   }
 
   /* Tiles under a phone's bar end above the add sheet's docked handle, which is the window's. */
@@ -6449,7 +6484,6 @@ h1[tabindex="-1"]:focus {
   header,
   main,
   footer,
-  .toast,
   .stalebar,
   .syncbar,
   .excludedbar,

@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, doneFromList, openInPlace, openTodo, reveal, row, suite } from "./harness";
+import { BASE, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
 import tokens from "../src/view/tokens";
@@ -340,22 +340,62 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   await app.resize(PHONE);
 });
 
-app.scene("the notice of a write made from a scrolled list is in view, with its Undo", async () => {
+// The place in the document of every row above `id`, so a notice that moved the content would show, whatever the scroll does.
+const ROWS_ABOVE = (id: string): string =>
+  `(() => { const at = document.querySelector('.tree .row[data-todo="${id}"], .rowopen[data-todo="${id}"]'); const top = at ? at.getBoundingClientRect().top : Infinity; return Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().top < top).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
+const TOAST_UP = `document.getElementById("toast")?.hidden === false && document.querySelector("#toast .toastact") !== null`;
+
+async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void> {
+  const before = await app.page.evaluate<Record<string, number>>(ROWS_ABOVE(id));
+  assert.ok(Object.keys(before).length > 0, "rows stand above the tapped one");
+  await tap();
+  await app.page.waitFor(TOAST_UP, { timeout: 15000 });
+  const after = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY]))`);
+  for (const [todo, y] of Object.entries(before)) assert.equal(after[todo], y, `the row ${todo} moved from ${y} to ${after[todo]} when the notice appeared`);
+}
+
+app.scene("the notice of a write made from a scrolled list stands in view above the tab bar, with its Undo, and moves no row", async () => {
   await app.resize(PHONE);
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Notice me from below", "home");
   // Short enough that the list scrolls the document whatever the writer's chain holds by now.
   await app.resize([PHONE[0], 360]);
-  await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await openInPlace(app.page, id);
+  await app.page.evaluate(`document.querySelector('.rowopen[data-todo="${id}"]').scrollIntoView({ block: "start" })`);
   await app.page.evaluate(SETTLED);
   assert.ok((await app.page.evaluate<number>(`window.scrollY`)) > 0, "the list scrolls the document");
-  await doneFromList(app.page, id);
-  await app.page.waitFor(`document.getElementById("toast")?.hidden === false && document.querySelector("#toast .toastact") !== null`, { timeout: 15000 });
-  const r = await app.page.evaluate<{ top: number; bottom: number }>(`(() => { const r = document.getElementById("toast").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`);
-  assert.ok(r.top >= 0 && r.bottom <= 360, `the notice stands at ${r.top} to ${r.bottom}, out of the window`);
+  await app.page.waitFor(`document.querySelector('.rowopen[data-todo="${id}"] .act-done') !== null`, { timeout: 8000 });
+  await rowsAboveHold(id, () => app.page.click(`.rowopen[data-todo="${id}"] .act-done`));
+  const r = await app.page.evaluate<{ top: number; bottom: number; bar: number; act: number; role: string | null }>(
+    `(() => { const r = document.getElementById("toast").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bar: document.getElementById("tabbar").getBoundingClientRect().top, act: document.querySelector("#toast .toastact").getBoundingClientRect().height, role: document.getElementById("toast").getAttribute("role") }; })()`,
+  );
+  assert.ok(r.top >= 0 && r.bottom <= r.bar, `the notice stands at ${r.top} to ${r.bottom}, not above the bar at ${r.bar}`);
+  assert.ok(r.act >= 44, `the Undo is ${r.act} px tall`);
+  assert.equal(r.role, "status");
   assert.ok((await app.page.evaluate<number>(`window.scrollY`)) > 0, "the page stays where it was scrolled");
   await app.resize(PHONE);
 });
+
+app.scene("at 1440 px the notice of a write made in a tile stands at the foot of that tile, within its span", async () => {
+  await app.resize([1440, 500]);
+  await app.open(WRITE_BASE);
+  const id = await addTodo(app.page, "Notice me in my tile", "home");
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+  await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`, { timeout: 20000 });
+  await app.page.click(".tile .todoview .act-done");
+  await app.page.waitFor(TOAST_UP, { timeout: 15000 });
+  const r = await app.page.evaluate<{ left: number; right: number; bottom: number; tileLeft: number; tileRight: number; tileBottom: number; act: number }>(
+    `(() => { const t = document.getElementById("toast").getBoundingClientRect(); const w = document.querySelector(".todoview").closest(".tile").getBoundingClientRect(); return { left: t.left, right: t.right, bottom: t.bottom, tileLeft: w.left, tileRight: w.right, tileBottom: Math.min(w.bottom, innerHeight), act: document.querySelector("#toast .toastact").getBoundingClientRect().height }; })()`,
+  );
+  assert.ok(r.left >= r.tileLeft - 1 && r.right <= r.tileRight + 1, `the notice spans ${r.left} to ${r.right}, outside its tile ${r.tileLeft} to ${r.tileRight}`);
+  assert.ok(r.bottom <= r.tileBottom && r.bottom > r.tileBottom - 100, `the notice ends at ${r.bottom}, the tile at ${r.tileBottom}`);
+  assert.ok(r.act >= 44, `the Undo is ${r.act} px tall`);
+  await app.resize(PHONE);
+});
+
+// The notice's box and the tile's (the one holding `inside`), as the window sees them.
+const NOTICE_IN = (inside: string): string =>
+  `(() => { const t = document.getElementById("toast").getBoundingClientRect(); const w = document.querySelector("${inside}").closest(".tile").getBoundingClientRect(); const c = document.querySelector("${inside} .compose")?.getBoundingClientRect(); return { top: t.top, bottom: t.bottom, tileBottom: Math.min(w.bottom, innerHeight), composerTop: c ? c.top : null }; })()`;
 
 // Printed as a table: a todo opened from the list, then a message opened from that todo.
 app.scene("at 390 to 1,920 px, with the secretary hidden and open, the tiles obey the law; their widths are printed", async () => {
@@ -1263,5 +1303,27 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${composer}").value`), "is the card renewed", "the draft stays");
   await app.page.click("#view > .tile .panelbody .composesend");
   await app.page.waitFor(headed(`About ${about}`), { timeout: 20000 });
+  await app.resize(PHONE);
+});
+
+// Last in the file: the refused question stays in the secretary's conversation, which earlier scenes read.
+app.scene("at 1440 px a notice stands at the foot of the todo's tile beside the secretary, and clear of the secretary's composer", async () => {
+  await app.resize([1440, 800]);
+  await app.open(WRITE_BASE, `#/todo/${todos.flat.id}`);
+  await panelOpen(true);
+  await app.page.waitFor(`${todoDrawn} && document.querySelectorAll("#view > .tile").length >= 2`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`, { timeout: 20000 });
+  await app.page.click(".tile .todoview .act-done");
+  await app.page.waitFor(TOAST_UP, { timeout: 15000 });
+  const todo = await app.page.evaluate<{ bottom: number; tileBottom: number }>(NOTICE_IN(".todoview"));
+  const gap = todo.tileBottom - todo.bottom;
+  assert.ok(gap >= 0 && gap <= 24, `the notice ends ${gap} px above its tile's foot`);
+  await app.page.refuseRequests(["/objects"], "this device is not trusted to write");
+  await app.page.type(".composebox", "a question the box will refuse");
+  await app.page.click(".composesend");
+  await app.page.waitFor(`document.getElementById("toast")?.hidden === false && document.getElementById("toast").textContent.includes("not trusted")`, { timeout: 15000 });
+  const chat = await app.page.evaluate<{ top: number; bottom: number; composerTop: number | null }>(NOTICE_IN(".panelbody"));
+  assert.ok(chat.composerTop !== null && chat.bottom <= chat.composerTop, `the notice ends at ${chat.bottom}, under the composer at ${chat.composerTop}`);
+  await app.page.resumeRequests();
   await app.resize(PHONE);
 });

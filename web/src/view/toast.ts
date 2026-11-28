@@ -1,5 +1,6 @@
-// One line at the top: the answer to a person's act (a refusal in the server's words, an Undo within `undo.ts`'s
-// window), or an aside about what moved without them.
+// One line over the foot of where the person is: the answer to their act (a refusal in the server's words, an Undo
+// within `undo.ts`'s window), or an aside about what moved without them. It is fixed, so it moves no content: above the
+// tab bar on a phone, at the foot of the tile that made it, else of the window (`.toast` in style.css).
 
 import { byId, el } from "./dom";
 import { UNDO_WINDOW_MS, undoStillLive } from "../todo/undo";
@@ -16,7 +17,7 @@ export interface ToastAction {
 // notice is shown at once.
 export namespace notice {
   export type Notice =
-    | { readonly type: "Act"; readonly message: string; readonly action?: ToastAction }
+    | { readonly type: "Act"; readonly message: string; readonly action?: ToastAction; readonly within?: Element }
     | { readonly type: "Aside"; readonly message: string };
   export type Act = Extract<Notice, { type: "Act" }>;
 
@@ -78,21 +79,39 @@ function drawn(n: notice.Notice): (string | HTMLElement)[] {
   return [n.message, button];
 }
 
+// The tile's span of the window, and how far its foot stands above the window's, as the properties `.toast` reads; the
+// window's own when there is none. A composer in the page of the notice lifts it clear of that composer.
+function anchored(box: HTMLElement, n: notice.Notice): void {
+  const within = n.type === "Act" && n.within?.isConnected === true ? n.within : null;
+  const tile = within?.getBoundingClientRect() ?? null;
+  // A notice no tile claimed (a refusal heard by the drain) clears the composer of the tile the person is working in.
+  const page = within ?? document.activeElement?.closest(".tile") ?? document.querySelector("#view:not(.tiled)");
+  const composer = page?.querySelector(".compose")?.getBoundingClientRect() ?? null;
+  const end = tile === null && composer === null ? null : Math.max(tile === null ? 0 : window.innerHeight - tile.bottom, composer === null ? 0 : window.innerHeight - composer.top);
+  const props: Record<string, string | null> = {
+    "--toast-left": tile && `${Math.max(tile.left, 0)}px`,
+    "--toast-width": tile && `${Math.min(tile.right, window.innerWidth) - Math.max(tile.left, 0)}px`,
+    "--toast-end": end === null ? null : `${end}px`,
+  };
+  for (const [name, value] of Object.entries(props)) value === null ? box.style.removeProperty(name) : box.style.setProperty(name, value);
+}
+
 // Redrawn only when the notice changes, so a button stays the one the person sees.
 function settle(e: notice.Event): void {
   const was = notice.shown(state);
   state = notice.step(state, e);
   const now = notice.shown(state);
   const box = byId("toast");
-  if (now !== was && now !== null) box.replaceChildren(...drawn(now));
+  if (now !== was && now !== null) (anchored(box, now), box.replaceChildren(...drawn(now)));
   box.hidden = now === null;
   window.clearTimeout(clearing);
   if (state.type !== "Hidden") clearing = window.setTimeout(() => settle({ type: "Ended", at: time.now() }), Math.max(0, state.until - time.now()));
 }
 
-/** The answer to what the person just did. */
-export function toast(message: string, action?: ToastAction): void {
-  settle({ type: "Offered", notice: action === undefined ? { type: "Act", message } : { type: "Act", message, action }, at: time.now() });
+/** The answer to what the person just did, in the tile `within` when it came from one. */
+export function toast(message: string, action?: ToastAction, within?: Element): void {
+  const act: notice.Act = { type: "Act", message, ...(action === undefined ? {} : { action }), ...(within === undefined ? {} : { within }) };
+  settle({ type: "Offered", notice: act, at: time.now() });
 }
 
 /** What moved without the person. */

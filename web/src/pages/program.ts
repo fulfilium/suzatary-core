@@ -374,7 +374,7 @@ export namespace program {
           case "Scroll":
             return e.to.type === "Keep" ? undefined : scroll.move(box(), root, e.to)
           case "Copy":
-            return void navigator.clipboard.writeText(e.text).then(() => toast("Copied"), (x: unknown) => toast(lo.reason(x)))
+            return void navigator.clipboard.writeText(e.text).then(() => toast("Copied", undefined, root), (x: unknown) => toast(lo.reason(x), undefined, root))
           case "Go":
             return placed.request({ type: "Push", url: e.href })
           case "Leave":
@@ -384,11 +384,11 @@ export namespace program {
           case "Back":
             return address.back(parseRoute(e.fallback))
           case "Toast":
-            return void toast(e.words)
+            return void toast(e.words, undefined, root)
           case "Offer":
             lived("Offered")
             setTimeout(() => lived("Expired"), UNDO_WINDOW_MS)
-            return void toast(e.words, { label: e.label, onClick: () => answered(e.ask)(done(null)) })
+            return void toast(e.words, { label: e.label, onClick: () => answered(e.ask)(done(null)) }, root)
           case "Core":
             return void settled(core(e.question, lane)).then(answered(e.ask))
           case "Reset":
