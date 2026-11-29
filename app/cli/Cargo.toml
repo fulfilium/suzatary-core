@@ -112,20 +112,13 @@ rustix = { version = "1", features = ["process"] }
 default = []
 fixture = ["suzatary-secretary/fixture", "suzatary-io-access/fixture", "suzatary-server/fixture", "dep:prodrome_tags"]
 
-# THE TWO TEST TARGETS THAT ARE NOT ABOUT THIS CRATE. `tests/guards.rs` live-fires the
+# THE TEST TARGET THAT IS NOT ABOUT THIS CRATE. `tests/guards.rs` live-fires the
 # repository's containment scripts with `git` against throwaway repositories, which a build
 # sandbox (`appSrc` is `app/`) cannot hold. `test = false` keeps it out of `cargo test` and
 # `nix flake check`; the merge gate and CI run it by name.
 [[test]]
 name = "guards"
 path = "tests/guards.rs"
-test = false
-
-# AND THE LIVE CHAIN'S PINS, BY THE SAME RULE: `tests/live.rs` is SPEC §9 against the
-# deployment's own `events/`, which the sandbox does not hold; the gate's live half names it.
-[[test]]
-name = "live"
-path = "tests/live.rs"
 test = false
 
 # `suzatary plugin sync` over a loopback feed, against the reference plugins the flake builds

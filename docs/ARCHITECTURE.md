@@ -169,7 +169,7 @@ change is wrong, not the mechanism.
 
 - A todo's history is one fulfillment function, a `Piecewise` derived by `flatten`. A later
   event never changes how an earlier moment reads. Held by the Prodrome's laws and
-  `app/cli/tests/live.rs`.
+  `suzatary verify --pins`, which the merge gate's live half runs over each chain.
 - Order is causal and time is data: ancestry alone decides what a write supersedes. Two
   concurrent writes to one register are a conflict, shown whole, never a winner. Held by
   `prodrome_core::fold` and its laws.
@@ -180,7 +180,7 @@ change is wrong, not the mechanism.
 - The inbox's phase only climbs, and `inbox::submit` under `submit.lock` is the only door that
   performs a proposal. Held by `app/stores/tests/inbox.rs` and `inbox_schema.rs`.
 - Every stored format is frozen once shipped; evolution adds kinds. Held by the stored
-  vocabulary snapshots under `app/secretary/tests/` and `live.rs`.
+  vocabulary snapshots under `app/secretary/tests/` and `suzatary verify --pins`.
 
 **Authority**
 

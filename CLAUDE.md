@@ -8,8 +8,8 @@ in the app; manual `SECRETARY.md`), trusted to
 author as `assistant` and still unable to send. This file is the constitution:
 the rules a session obeys on every turn. [`AGENTS.md`](AGENTS.md) is the style
 guide for the Rust, the TypeScript, the comments and the written English. The
-private history, verbatim, is the CLAUDE history file in `docs/` (private
-repository only): grep it before assuming something was never tried.
+private history, verbatim, lives in the deployment's data repository,
+`docs/CLAUDE-history.md`: grep it before assuming something was never tried.
 
 **The project's memory**: each rule's history is a decision in `memory/`, named
 by `(→ id)`; AGENTS.md's "The project's memory" says how to read and propose one.
@@ -121,8 +121,10 @@ confirm. Everything below derives from this.
   recurring-but-never-done items (a standing feedback request) aren't either.
 - **One evaluator prices**: the Prodrome's Rust core. Its conformance vectors
   are FROZEN: a disagreement is a finding, never a file to refresh. Here,
-  `app/cli/tests/live.rs` pins this box's chain: its stored format, its DAG
-  and its prices (→ `oneevaluator`).
+  `suzatary verify --pins` holds each chain to its pin in `pins.toml` beside
+  the instance file: its stored format, its DAG, its pinned heads and its
+  prices; the merge gate's live half runs the candidate's verb (→
+  `oneevaluator`).
 - Typst only DRAWS a fulfillment the core wrote in: the number on a page, in a
   block and in a briefing is one `prodrome_core::view::entries` call, and
   `suzatary todos open` prices with the same function. There is no PDF (→

@@ -418,16 +418,12 @@ scene_later=(app/pages app/viewtree app/tiles)
 # shellcheck disable=SC2329
 cargo_app() { cargo "$1" --manifest-path app/Cargo.toml "${@:2}"; }
 
-# The live pins exist only in the private repository, and cargo refuses a `--test` it cannot find.
-live_pins=()
-if [ -f app/cli/tests/live.rs ]; then live_pins=(--test live); fi
-
 # `--all-targets` leaves out the `test = false` targets, and beside it cargo drops a `--test
 # <name>`, so they are linted in a second run, by name.
 # shellcheck disable=SC2329
 clippy_all() {
   cargo_app clippy -q --workspace --all-targets "$@" -- -D warnings &&
-    cargo_app clippy -q --workspace "${live_pins[@]}" --test guards --test script-guards --test fence --test plugin "$@" -- -D warnings
+    cargo_app clippy -q --workspace --test guards --test script-guards --test fence --test plugin "$@" -- -D warnings
 }
 
 lane=check
@@ -612,17 +608,23 @@ live_reads=(CLAUDE.md app/Cargo.toml app/Cargo.lock app/wit app/address app/base
   app/store app/signatures app/todo app/plan app/held app/memory app/mail app/health app/triage
   app/services app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml app/plugin-ics/ics.schema
   app/plugin-fence/Cargo.toml app/wasm/Cargo.toml app/cli/Cargo.toml app/cli/src
-  app/cli/tests/common app/cli/tests/this_box.rs app/cli/tests/all.rs app/cli/tests/live.rs
+  app/cli/tests/common app/cli/tests/this_box.rs app/cli/tests/all.rs
   app/testkit app/script-guards/Cargo.toml app/viewtree/Cargo.toml app/tiles/Cargo.toml app/pages/Cargo.toml app/tooling tokens.typ
   web/static/tokens.css
   web/static/style.css)
 for module in "${live_modules[@]}"; do live_reads+=("app/cli/tests/$module.rs"); done
 live_only="only:$(IFS=,; echo "${live_reads[*]}")"
+# The live half's instance file, exported to the command; a step with none skips, naming the path.
+# shellcheck disable=SC2329
+on_instance() (
+  instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
+  [[ -f "$instance" ]] || { echo "skipped: no instance file at $instance"; exit 0; }
+  SUZATARY_INSTANCE="$instance" "$@"
+)
 # Lanes of their own, not `heavy`: their test runs overlap, and cargo's lock lets one compile at a time.
-if ((${#live_pins[@]})); then
-  lane=live-pins
-  step live live            $live_only stores cargo_app test -q --workspace --test live
-fi
+lane=live-pins
+# The tree's own binary, not the deployed one, holds each chain to its pin (`pins.toml`).
+step live live            $live_only stores on_instance cargo_app run -q --bin suzatary -- verify --pins
 lane=live-all
 step live live-all        $live_only stores cargo_app test -q --workspace --test all -- "${live_modules[@]/%/::}"
 lane=live-guards
@@ -666,22 +668,18 @@ step live deploy-build    unkept runners  public_tree
 # Dry: it commits nothing and reaches no remote.
 # shellcheck disable=SC2329
 push_dry() (
-  instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
-  [[ -f "$instance" ]] || { echo "push-dry: skipped: no instance file at $instance"; exit 0; }
-  SUZATARY_INSTANCE="$instance" SUZATARY_BIN="${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}" \
+  SUZATARY_BIN="${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}" \
       scripts/safe-push.sh --dry
 )
-step live push-dry        unkept stores  push_dry
+step live push-dry        unkept stores  on_instance push_dry
 # As a publish checks it, the deployed app the matcher, so no leaking tree lands and none weakens it.
 # shellcheck disable=SC2329
 public_check() (
-  instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
-  [[ -f "$instance" ]] || { echo "public-check: skipped: no instance file at $instance"; exit 0; }
   bin="$(scripts/app-bin.sh --deployed)/bin/suzatary" || exit
-  SUZATARY_INSTANCE="$instance" SUZATARY_BIN="$bin" \
+  SUZATARY_BIN="$bin" \
     scripts/public-tree.sh --check --strict "${SUZATARY_DEPLOY_TREE:?deploy-build made no tree}"
 )
-step live public-check    unkept stores  public_check
+step live public-check    unkept stores  on_instance public_check
 
 # In the order they take the machine: the one with the most work behind it in its lane first.
 heavy build web-inputs public-tree clippy clippy-fixture doc web-live deploy-build

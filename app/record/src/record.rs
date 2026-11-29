@@ -5,7 +5,7 @@
 //! The stored bytes are frozen here: the name and fields of [`Record`]'s
 //! [`codec::Record::CONSTRUCTOR`] are what an object's name is a hash of, so a field added to a
 //! shipped constructor would rename every stored object. Evolution is a new constructor, never a
-//! new field; `app/cli/tests/live.rs` is the guard.
+//! new field; `suzatary verify --pins` is the guard on a deployment's stored objects.
 
 use prodrome_data::event::Name;
 use prodrome_data::literal::codec::{self, Constructor, Literal};

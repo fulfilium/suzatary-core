@@ -253,6 +253,37 @@ fn merge_gate_live_half_runs_the_push_dry() {
     );
 }
 
+/// The live half holds each chain to its pin with the tree's own binary, so a candidate that
+/// would misread a deployment's chains is red before it deploys; no test target holds the pins.
+#[test]
+fn merge_gate_live_half_runs_the_candidates_verify_pins() {
+    let steps = steps();
+    let pins = steps
+        .iter()
+        .find(|s| s.name == "live")
+        .expect("the gate has the pins' step");
+    assert_eq!(pins.half, "live");
+    assert_eq!(
+        pins.command.trim(),
+        "on_instance cargo_app run -q --bin suzatary -- verify --pins",
+        "the candidate's verb, run as cargo builds the tree"
+    );
+    for step in &steps {
+        let words: Vec<&str> = step.command.split_whitespace().collect();
+        assert!(
+            !words.windows(2).any(|w| w == ["--test", "live"]),
+            "{} runs a test target named live",
+            step.name
+        );
+    }
+    let manifest =
+        std::fs::read_to_string(repo().join("app/cli/Cargo.toml")).expect("the cli's manifest");
+    assert!(
+        !manifest.contains("name = \"live\""),
+        "app/cli/Cargo.toml declares a test target named live"
+    );
+}
+
 /// The live half reads the owner's data tree, which no name of the tree covers, so none of its
 /// steps is kept but the live pins and modules and the web's live run, kept by the code they read.
 #[test]
@@ -977,19 +1008,20 @@ fn merge_gate_member_sources_reach_only_what_their_units_read() {
     );
 }
 
-/// The live pins and modules are kept by `live_reads`, so it holds everything they compile and
-/// read of the tree.
+/// The pins' verb and the live modules are kept by `live_reads`, so it holds everything they
+/// compile and read of the tree.
 #[test]
 #[allow(clippy::too_many_lines)]
 fn merge_gate_live_reads_cover_what_the_live_tests_compile() {
-    // The public tree holds no live pins, and its gate no `live` step.
     let live = steps()
         .into_iter()
         .find(|s| s.name == "live-all")
         .expect("the live modules' step");
-    if let Some(pins) = steps().into_iter().find(|s| s.name == "live") {
-        assert_eq!(pins.reads, live.reads, "one list");
-    }
+    let pins = steps()
+        .into_iter()
+        .find(|s| s.name == "live")
+        .expect("the pins' step");
+    assert_eq!(pins.reads, live.reads, "one list");
     let covered = |path: &str| live.reads_path(path);
     let mut missing = Vec::new();
     let mut need = |path: String| {
@@ -1060,14 +1092,12 @@ fn merge_gate_live_reads_cover_what_the_live_tests_compile() {
             }
         }
     }
-    need("app/cli/tests/live.rs".to_owned());
     need("app/cli/tests/all.rs".to_owned());
     let all = std::fs::read_to_string(repo().join("app/cli/tests/all.rs")).unwrap_or_default();
     if all.lines().any(|line| line.trim() == "mod common;") {
         need("app/cli/tests/common".to_owned());
     }
     for target in [
-        "live.rs",
         "accounts.rs",
         "context_headroom.rs",
         "live_blocks.rs",
@@ -1841,11 +1871,9 @@ fn merge_gate_every_script_run_by_path_is_executable() {
 /// a private file's path whole, which the leak guard would read as a link to it.
 const PRIVATE_HISTORY: &[(&str, &str)] = &[
     ("docs", "reports"),
-    ("docs", "CLAUDE-history.md"),
     ("", "CHANGELOG.md"),
     ("", "changelog.d"),
     ("", ".gitattributes"),
-    ("app/cli/tests", "live.rs"),
 ];
 
 fn private_path((dir, name): (&str, &str)) -> String {

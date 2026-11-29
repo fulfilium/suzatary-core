@@ -235,7 +235,6 @@ fn public_tree_guard_finds_each_leak_and_never_prints_it() {
         ),
     )
     .expect("clean.txt writes");
-    let private = repo().join(concat!("docs/", "CLAUDE-history.md"));
     std::fs::write(
         tree.join("leaks.txt"),
         concat!(
@@ -259,8 +258,6 @@ fn public_tree_guard_finds_each_leak_and_never_prints_it() {
             "// words term\n",
             "zzshortcake is another word, and zzshort_x holds the term\n",
             "a (zzshort) mention\n",
-            "see docs/",
-            "CLAUDE-history.md\n",
         ),
     )
     .expect("leaks.txt writes");
@@ -278,19 +275,11 @@ fn public_tree_guard_finds_each_leak_and_never_prints_it() {
     let named = |hits: &[&str]| -> std::collections::BTreeSet<String> {
         hits.iter().map(|&hit| hit.to_owned()).collect()
     };
-    // The link rule names a file of the private history this checkout holds; a public tree
-    // holds none, so there it has nothing to find.
-    let link: &[&str] = if private.exists() {
-        &["leaks.txt:16"]
-    } else {
-        &[]
-    };
-
     let instance = data.join("instance.toml");
     let all = public_tree(&[Path::new("--check"), &tree], Some(&instance));
     let printed = format!("{}{}", String::from_utf8_lossy(&all.stdout), stderr(&all));
     assert!(!all.status.success(), "leaks were found: {printed}");
-    let mut expected = named(&[
+    let expected = named(&[
         "leaks.txt:2",
         "leaks.txt:3",
         "leaks.txt:4",
@@ -309,7 +298,6 @@ fn public_tree_guard_finds_each_leak_and_never_prints_it() {
         "binary.bin:0",
         "link:0",
     ]);
-    expected.extend(named(link));
     assert_eq!(set(&all), expected, "each leak, and only the leaks");
     for said in [
         "leaks.txt:7 names a term of the lists",
@@ -354,7 +342,7 @@ fn public_tree_guard_finds_each_leak_and_never_prints_it() {
 
     let nowhere = scratch.join("no-instance.toml");
     let bare = public_tree(&[Path::new("--check"), &tree], Some(&nowhere));
-    let mut expected = named(&[
+    let expected = named(&[
         "leaks.txt:2",
         "leaks.txt:5",
         "leaks.txt:6",
@@ -365,7 +353,6 @@ fn public_tree_guard_finds_each_leak_and_never_prints_it() {
         "image.png:0",
         "binary.bin:0",
     ]);
-    expected.extend(named(link));
     assert_eq!(
         set(&bare),
         expected,

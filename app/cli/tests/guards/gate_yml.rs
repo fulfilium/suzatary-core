@@ -127,8 +127,7 @@ fn gate_yml_and_the_box_run_every_tree_step() {
     }
 }
 
-/// `LIVE_EARLY` and `LIVE_AFTER` may hold `live` beyond `--list`, since a public tree (no pins)
-/// does not declare it.
+/// `LIVE_EARLY` and `LIVE_AFTER` hold each live step once and nothing else.
 #[test]
 fn train_runs_every_live_step_once_in_two_runs() {
     let live: BTreeSet<String> = steps()
@@ -139,16 +138,8 @@ fn train_runs_every_live_step_once_in_two_runs() {
     let runs = train_lists(&["LIVE_EARLY", "LIVE_AFTER"]);
     let named: Vec<String> = runs.iter().flat_map(|(_, s)| s.clone()).collect();
     let held: BTreeSet<String> = named.iter().cloned().collect();
-    assert!(
-        held.is_superset(&live),
-        "the two runs hold every live step: {held:?}"
-    );
+    assert_eq!(held, live, "the two runs hold the live steps");
     assert_eq!(named.len(), held.len(), "each once: {named:?}");
-    let beyond: Vec<&String> = held.difference(&live).collect();
-    assert!(
-        beyond.iter().all(|name| *name == "live"),
-        "only the live pins' step may be beyond --list: {beyond:?}"
-    );
 }
 
 /// A nightly's branch (the tool's `Train::nightly`, `verbs.rs`) runs every lane --nightly.

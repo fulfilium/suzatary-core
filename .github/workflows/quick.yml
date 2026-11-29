@@ -88,11 +88,9 @@ jobs:
       # The `test = false` targets by name, since `--all-targets` leaves them out.
       - id: compile
         name: Clippy (pedantic, warnings denied, every target, fixture feature)
-        # A public tree holds no live pins (`.gitattributes`).
         run: |
-          live=$([ -f app/cli/tests/live.rs ] && echo --test live || true)
           cargo clippy --manifest-path app/Cargo.toml --workspace --all-targets \
-            $live --test guards --test script-guards --test fence --test plugin \
+            --test guards --test script-guards --test fence --test plugin \
             --features suzatary/fixture -- -D warnings
 
       - name: Docs (no broken or private links)

@@ -25,7 +25,7 @@ pub use holds::Holds;
 pub use says::Says;
 pub(crate) use surface::TriageSurface;
 pub use surface::{TriageCall, TriageVerb, tools};
-// Public so `app/cli/tests/live.rs` can weigh the answers on the live manuals.
+// Public so `app/cli/tests/context_headroom.rs` can weigh the answers on the real manuals.
 pub use reads::{CONTEXT_CAP, CONTEXT_HEADROOM, context, manual};
 
 use suzatary_base::refusal::{Refusal, shown};
