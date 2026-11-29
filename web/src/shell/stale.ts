@@ -35,7 +35,7 @@ export namespace stale {
   // failed retry says nothing more.
   export const install = (bar: HTMLElement, retry: () => Promise<unknown>): ((b: Banner) => void) => {
     const message = el("span", { class: "stalewhat" });
-    bar.replaceChildren(message, act.view({ label: "Retry", cls: "staleretry", run: () => act.again(retry()), failed: () => {} }));
+    bar.replaceChildren(message, act.view({ label: "Retry", cls: "staleretry", run: () => retry(), failed: () => {} }));
     return b => {
       bar.hidden = b.type === "Hidden";
       if (b.type === "Shown") message.replaceChildren(said(b.why));

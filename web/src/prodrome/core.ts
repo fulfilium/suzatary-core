@@ -10,6 +10,7 @@ import type {
   ProvenanceRow,
   SearchPayload,
   SkeletonNode,
+  SkeletonScope,
   StreamPayload,
   TopicsPayload,
   SpecNode,
@@ -22,10 +23,9 @@ import payload from "../wire/generated/payload";
 import text from "../wire/text";
 import content from "./content";
 import excluded from "./excluded";
-import type lines from "./lines";
 import type { Unsent, UnsentRead } from "../wire/generated/pages";
 
-/** Hand-written, since `tsc` cannot wait for the generated `prodrome.d.ts`; names are the Rust ones. */
+/** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
   Todos: new (objects: string) => Todos;
   Proposals: new () => Proposals;
@@ -743,10 +743,14 @@ export const talksOf = (lines: Lines, id: string, about: string): boolean => lin
 
 export const searchOf = (lines: Lines, q: string, whole: boolean): SearchPayload => checked("search", lines.search(q, whole), payload.SearchPayload);
 
-export const lackingIn = (held: Lines, scope: lines.Scope): readonly SkeletonNode[] =>
+export const WHOLE_SCOPE: SkeletonScope = { type: "Whole" };
+export const TITLES_SCOPE: SkeletonScope = { type: "Titles" };
+export const conversationScope = (id: string): SkeletonScope => ({ type: "Conversations", ids: [id] });
+
+export const lackingIn = (held: Lines, scope: SkeletonScope): readonly SkeletonNode[] =>
   checked("lacking", held.lacking(JSON.stringify(scope)), arr(payload.SkeletonNode));
 
-export const lacksIn = (held: Lines, scope: lines.Scope): { readonly nodes: number; readonly lines: number } =>
+export const lacksIn = (held: Lines, scope: SkeletonScope): { readonly nodes: number; readonly lines: number } =>
   checked("lacks", held.lacks(JSON.stringify(scope)), obj<{ nodes: number; lines: number }>({ nodes: num, lines: num }));
 
 /** Every dead key held, with the blocks its words fed: what a purge forgets. */

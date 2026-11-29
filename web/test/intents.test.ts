@@ -72,15 +72,6 @@ test("law: settling retracts exactly what the history holds, for good, and commu
     assert.deepEqual(seen(intents.settle(intents.join(a, b), holds)), seen(intents.join(intents.settle(a, holds), intents.settle(b, holds))))
   }))
 
-test("law: what a card shows is the history's once it holds the act, and the intent's until then", () =>
-  forAll(300, r => {
-    const t = history(r)
-    const k = r.pick(KEYS)
-    assert.deepEqual(intents.shown(t, k, true), { type: "Absent" })
-    const s = intents.shown(t, k, false)
-    assert.equal(s.type === "Absent", !intents.isIn(t, k))
-  }))
-
 test("law: a lost answer leaves the intent in view; the next sync subsumes it, or asking again is one more ask", () =>
   forAll(200, r => {
     const k = r.pick(KEYS)
@@ -89,16 +80,15 @@ test("law: a lost answer leaves the intent in view; the next sync subsumes it, o
     const asks = asked.asked.get(k)?.asks ?? 0
     const lost = intents.step(asked, { type: "Answered", key: k, asks, answer: { type: "Lost", e: "the network blinked" } })
     if (asked.asked.get(k)?.answer !== null) return
-    assert.deepEqual(intents.shown(lost, k, false), { type: "Failed", e: "the network blinked", lost: true })
+    assert.equal(intents.isIn(lost, k), true)
     if (r.bool()) {
       const synced = intents.settle(lost, a => a.name === k)
-      assert.deepEqual(intents.shown(synced, k, false), { type: "Absent" })
+      assert.equal(intents.isIn(synced, k), false)
       assert.equal(intents.wants(synced, k), false, "nothing the history holds is asked again")
     } else {
       assert.equal(intents.wants(lost, k), true)
       const again = intents.step(lost, { type: "Asked", key: k, act: { name: k } })
       assert.equal(again.asked.get(k)?.asks, asks + 1)
-      assert.deepEqual(intents.shown(again, k, false), { type: "Pending" })
       assert.equal(intents.step(again, { type: "Asked", key: k, act: { name: k } }), again, "a double tap is one ask")
       const late = intents.step(again, { type: "Answered", key: k, asks, answer: { type: "Taken" } })
       assert.equal(late, again, "an answer to an earlier ask lands nowhere")

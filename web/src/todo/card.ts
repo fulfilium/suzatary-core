@@ -6,10 +6,9 @@ import { actButton } from "./acts";
 import app from "../app/app";
 import act from "../view/act";
 import type { Acted } from "./acts";
-import type { Entry, Fulfillment, Neighbour } from "../wire/generated/wire";
+import type { Entry, Fulfillment } from "../wire/generated/wire";
 import { describeConflicts } from "./conflicts";
 import { el } from "../view/dom";
-import { chevronIcon } from "../view/icons";
 import { ageLabel, chip, dayOf, worded } from "../view/format";
 import pie from "../view/pie";
 import keyed from "../algebra/keyed";
@@ -147,23 +146,6 @@ export function todoCard(entry: Entry, options: CardOptions = {}): HTMLElement {
     open(entry.todo);
   });
   return card;
-}
-
-/** A todo named by another todo, in one line: a real `<a>`, since nothing inside it is pressed. */
-export function neighbourRow(neighbour: Neighbour): HTMLElement {
-  return el(
-    "a",
-    {
-      class: "linkrow",
-      "data-todo": neighbour.todo,
-      href: hrefOf({ type: "todo", id: neighbour.todo }),
-    },
-    pieOr(neighbour.value, 14),
-    el("code", { class: "linkid" }, neighbour.todo),
-    chip(neighbour.state, isOpen(neighbour) ? "" : "done"),
-    neighbour.unconfirmed ? chip("unconfirmed", "prov") : null,
-    chevronIcon(),
-  );
 }
 
 /**

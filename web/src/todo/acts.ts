@@ -94,5 +94,5 @@ export const actButton = (name: ActionName, todo: string, acted: Acted, extra = 
   act.view({
     label: [VERBS[name].icon(), VERBS[name].label],
     cls: `act act-${name} ${extra}`.trim(),
-    run: () => act.again(perform(name, todo, acted, note())),
+    run: () => perform(name, todo, acted, note()),
   });

@@ -9,12 +9,11 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/prodrome/core"
 import { storeOf } from "./held"
-import { conversationOf, lackingIn, listOfLines, objectsOf, planOf, searchOf } from "../src/prodrome/core"
-import lines from "../src/prodrome/lines"
+import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listOfLines, objectsOf, planOf, searchOf } from "../src/prodrome/core"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
-import { sha256Hex } from "../src/prodrome/verify"
-import type { SkeletonNode, SkeletonPayload } from "../src/wire/generated/wire"
+import { sha256Hex } from "../src/prodrome/hash"
+import type { SkeletonNode, SkeletonPayload, SkeletonScope } from "../src/wire/generated/wire"
 import { forAll, forAllAsync, type Rng } from "./gen"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
@@ -86,7 +85,7 @@ const landed = (held: Lines, nodes: readonly SkeletonNode[], keys: Readonly<Reco
 }
 
 // Every answer the worker's lines holding `objects` give about `scope`, or the refusal they give instead.
-const read = (objects: readonly Named[], scope: Extract<lines.Scope, { readonly type: "Whole" | "Conversations" }>): string => {
+const read = (objects: readonly Named[], scope: Extract<SkeletonScope, { readonly type: "Whole" | "Conversations" }>): string => {
   const held = new core.Lines()
   const proposals = storeOf(new core.Proposals(), inbox)
   try {
@@ -104,7 +103,7 @@ const read = (objects: readonly Named[], scope: Extract<lines.Scope, { readonly 
 }
 
 // The stream's scope, the drawn rounds' objects, is the Rust's law (`held_lines.rs`), since only the core chooses it.
-const scopes = [lines.WHOLE, ...ids.map(lines.one), lines.one("never-opened"), { type: "Conversations", ids } satisfies lines.Scope].flatMap(s =>
+const scopes = [WHOLE_SCOPE, ...ids.map(conversationScope), conversationScope("never-opened"), { type: "Conversations", ids } satisfies SkeletonScope].flatMap(s =>
   s.type === "Whole" || s.type === "Conversations" ? [s] : [],
 )
 

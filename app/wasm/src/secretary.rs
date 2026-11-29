@@ -18,6 +18,7 @@ use suzatary_lines::secretary::held_replica::HeldReplica;
 use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
+use suzatary_lines::wire::lines::SkeletonScope;
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_topics::secretary::readings::{self, DEFAULT_TURN_WINDOW, Dress, Window};
@@ -449,35 +450,25 @@ impl Lines {
     }
 }
 
-#[derive(serde::Deserialize)]
-#[serde(tag = "type")]
-enum Spelled {
-    Titles,
-    Whole,
-    Conversations { ids: Vec<String> },
-    Objects { names: Vec<String> },
-    Naming { keys: Vec<String> },
-}
-
 fn scope_of(text: &str) -> Result<Scope, JsError> {
-    let spelled: Spelled =
+    let spelled: SkeletonScope =
         serde_json::from_str(text).map_err(|e| refused(format!("scope: {e}")))?;
     let fail = |e: String| refused(format!("scope: {e}"));
     Ok(match spelled {
-        Spelled::Titles => Scope::Titles,
-        Spelled::Whole => Scope::Nodes(Nodes::Whole),
-        Spelled::Conversations { ids } => Scope::Nodes(Nodes::Conversations(
+        SkeletonScope::Titles => Scope::Titles,
+        SkeletonScope::Whole => Scope::Nodes(Nodes::Whole),
+        SkeletonScope::Conversations { ids } => Scope::Nodes(Nodes::Conversations(
             ids.into_iter()
                 .map(|id| ConversationId::new(id).map_err(|e| fail(e.to_string())))
                 .collect::<Result<_, _>>()?,
         )),
-        Spelled::Objects { names } => Scope::Nodes(Nodes::Objects(
+        SkeletonScope::Objects { names } => Scope::Nodes(Nodes::Objects(
             names
                 .into_iter()
                 .map(|name| Hash::new(name).map_err(|e| fail(e.to_string())))
                 .collect::<Result<_, _>>()?,
         )),
-        Spelled::Naming { keys } => Scope::Nodes(Nodes::Naming(
+        SkeletonScope::Naming { keys } => Scope::Nodes(Nodes::Naming(
             keys.into_iter()
                 .map(|key| KeyName::new(key).map_err(|e| fail(e.to_string())))
                 .collect::<Result<_, _>>()?,

@@ -756,7 +756,7 @@ fn fold_answer(payload: &suzatary_api::wire::FoldPayload) -> FoldAnswer {
 #[derive(Serialize)]
 struct ChainAnswer {
     verify: Vec<String>,
-    /// Not compared with `verify.ts`'s heads-first walk, which may pick another valid order.
+    /// `web/test/wasm.test.ts` compares it as a set: the core may pick another valid order.
     order: Vec<String>,
 }
 

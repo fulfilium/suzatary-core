@@ -70,7 +70,7 @@ export namespace curve {
 
   // "Fulfillment 62% now, watch; problem in about 30 hours": the value, its state now, and the next
   // threshold the value would cross for the worse (or, from Problem, the next it would cross for the better).
-  export const label = (d: Drawn): string => {
+  const label = (d: Drawn): string => {
     const s = d.ahead
     const [now] = s
     const rest = `for the next ${span(d.window.to - d.window.now)}`
@@ -120,7 +120,7 @@ export namespace curve {
     ps.length < 2 ? null : svg("path", { class: `curveline ${cls}`, d: path(win, ps), stroke: `url(#${GRADIENT})` })
 
   // The owner's day in the reader's locale, short ("Sep 13"): five of them share a phone's width.
-  export const dayOf = (t: number, zone: time.Zone): string =>
+  const dayOf = (t: number, zone: time.Zone): string =>
     new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${time.date(zone, t * 1000)}T12:00:00Z`))
 
   const pct = (f: number): string => `${(f * 100).toFixed(3)}%`

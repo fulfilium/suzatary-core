@@ -49,18 +49,6 @@ test("law: 0.5 is the first Watch and 0.7 the first Fine", () => {
   assert.deepEqual(fulfillment.stateOf(1), fulfillment.fine)
 })
 
-test("law: worst is a monoid with fine as its identity", () => {
-  const states = [fulfillment.problem, fulfillment.watch, fulfillment.fine]
-  forAll(200, (r) => {
-    const [a, b, c] = [r.pick(states), r.pick(states), r.pick(states)]
-    assert.deepEqual(fulfillment.worst(a, fulfillment.fine), a)
-    assert.deepEqual(fulfillment.worst(fulfillment.fine, a), a)
-    assert.deepEqual(fulfillment.worst(fulfillment.worst(a, b), c), fulfillment.worst(a, fulfillment.worst(b, c)))
-    assert.deepEqual(fulfillment.worst(a, b, c), fulfillment.worst(fulfillment.worst(a, b), c))
-  })
-  assert.deepEqual(fulfillment.worst(), fulfillment.fine)
-})
-
 test("law: at each of the scale's stops the colour is that stop's, the ends included", () => {
   for (const s of tokens.fulfillment) assert.deepEqual(fulfillment.lch(s.at), s.colour)
   assert.deepEqual(tokens.fulfillment.map(s => s.at), [0, 0.33, 0.58, 0.78, 1])

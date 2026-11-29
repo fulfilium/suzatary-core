@@ -9,7 +9,7 @@ import lo from "../algebra/lo"
 import { CONTENT } from "./objects"
 import phases from "./phases"
 import { measure } from "../app/perf"
-import { sha256Hex } from "./verify"
+import { sha256Hex } from "./hash"
 
 export namespace content {
   // Who asks, first to last: a conversation a page opens, the whole store behind it, or a prefetch ahead of any page.

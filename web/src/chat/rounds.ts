@@ -7,7 +7,6 @@
  */
 
 import type { ProposalRow, TurnRow } from "../wire/generated/wire";
-import time from "../app/time";
 
 export interface Placed {
   readonly turn: TurnRow;
@@ -82,62 +81,4 @@ export function rounds(turns: readonly TurnRow[], proposals: readonly ProposalRo
     return byKey;
   }, new Map<number, readonly ProposalRow[]>());
   return built.map((round) => ({ ...round, proposals: placed.get(round.key) ?? [] }));
-}
-
-/** A verb sorted into what a reader recognises; one outside the four families prints as itself, never an invented bucket. */
-export function verbFamily(verb: string): string {
-  if (verb === "search" || verb === "show" || verb === "thread") return "mail";
-  if (
-    verb === "todo_show" ||
-    verb === "list_open_todos" ||
-    verb === "todo_add" ||
-    verb === "todo_update"
-  ) {
-    return "todos";
-  }
-  if (verb === "context" || verb === "briefing" || verb === "briefing_delta") {
-    return "notes";
-  }
-  if (verb.startsWith("propose_")) return "proposals";
-  return verb;
-}
-
-/** `refused` travels apart from the label so the page marks it without parsing the sentence. */
-export interface Fold {
-  readonly label: string;
-  readonly refused: boolean;
-}
-
-/** `41 s`, `2 min`, `2 min 5 s`. */
-function elapsed(seconds: number): string {
-  if (seconds < 60) return `${Math.round(seconds)} s`;
-  const minutes = Math.floor(seconds / 60);
-  const rest = Math.round(seconds - minutes * 60);
-  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
-}
-
-/** `null` when nothing was checked, so no fold is drawn at all. */
-export function foldOf(round: Round): Fold | null {
-  if (round.trace.length === 0) return null;
-  const counts = new Map<string, number>();
-  let refused = false;
-  for (const placed of round.trace) {
-    if (placed.turn.who !== "verb") continue;
-    if (placed.turn.outcome.is === "refused") refused = true;
-    const family = verbFamily(placed.turn.verb);
-    counts.set(family, (counts.get(family) ?? 0) + 1);
-  }
-  if (counts.size === 0) return null;
-  const parts = [...counts.entries()].map(([family, count]) => `${family} (${count})`);
-  let label = `Checked ${parts.join(", ")}`;
-  const openedAt = round.opening?.turn.at ?? round.trace[0]?.turn.at ?? "";
-  const closedAt = round.answer?.turn.at ?? "";
-  if (openedAt !== "" && closedAt !== "") {
-    const start = time.ms(openedAt);
-    const end = time.ms(closedAt);
-    if (start !== null && end !== null && end >= start) {
-      label += ` · ${elapsed((end - start) / 1000)}`;
-    }
-  }
-  return { label, refused };
 }

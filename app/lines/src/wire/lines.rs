@@ -60,6 +60,22 @@ pub struct SkeletonNode {
     pub header: NodeHeader,
 }
 
+/// What a reading reads of the skeleton, as the tab's worker names it to the core.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type")]
+pub enum SkeletonScope {
+    /// The conversations' rows, with the words held.
+    Titles,
+    /// The whole store.
+    Whole,
+    /// These conversations, each with every node its lines rest on.
+    Conversations { ids: Vec<String> },
+    /// These nodes, and nothing they rest on.
+    Objects { names: Vec<String> },
+    /// Each conversation a line naming one of these keys is in.
+    Naming { keys: Vec<String> },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "node", rename_all = "lowercase")]
 pub enum NodeHeader {

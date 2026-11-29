@@ -9,8 +9,6 @@ export interface Mounted {
   readonly destroy: () => void
 }
 
-export const inert: Mounted = { destroy: () => {} }
-
 // A page with its code loaded, drawn in one synchronous step.
 export type Draw = (root: HTMLElement) => Mounted
 

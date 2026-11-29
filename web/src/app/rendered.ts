@@ -107,7 +107,7 @@ export namespace rendered {
     return answered.map(a => a?.html ?? null)
   }
 
-  // The database earlier builds kept blocks in, deleted at the worker's start.
+  // The database earlier builds kept blocks in: nothing opens it, and a wipe deletes it.
   export const DB = "suzatary-rendered"
 
   const isRow = (v: unknown): v is Row =>

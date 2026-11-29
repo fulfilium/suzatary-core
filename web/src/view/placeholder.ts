@@ -9,19 +9,16 @@ export namespace placeholder {
     | { readonly type: "Lines" }
     | { readonly type: "Rows" }
     | { readonly type: "Cards" }
-    | { readonly type: "Turns" }
 
   export const LINES: Shape = { type: "Lines" }
   export const ROWS: Shape = { type: "Rows" }
   export const CARDS: Shape = { type: "Cards" }
-  export const TURNS: Shape = { type: "Turns" }
 
-  export const fold = <R>(s: Shape, on: { lines: () => R; rows: () => R; cards: () => R; turns: () => R }): R => {
+  export const fold = <R>(s: Shape, on: { lines: () => R; rows: () => R; cards: () => R }): R => {
     switch (s.type) {
       case "Lines": return on.lines()
       case "Rows": return on.rows()
       case "Cards": return on.cards()
-      case "Turns": return on.turns()
     }
   }
 
@@ -34,13 +31,9 @@ export namespace placeholder {
       lines: () => bars(5),
       rows: () => each(5, "phrow", 2),
       cards: () => each(3, "phcard", 3),
-      turns: () => each(4, "phturn", 2),
     })
 
   export const view = (s: Shape): HTMLElement =>
     el("div", { class: `placeholder ph-${s.type.toLowerCase()}`, role: "status", "aria-label": "Loading" }, loadmark.view(), parts(s))
-
-  // The mark alone, beside a control waiting on the box, shown at once: the person pressed it, so the wait is theirs.
-  export const inline = (): HTMLElement => el("span", { class: "placeholder phinline", role: "status", "aria-label": "Waiting" }, loadmark.view())
 }
 export default placeholder

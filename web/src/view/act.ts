@@ -7,22 +7,15 @@ import { toast } from "./toast"
 import lo from "../algebra/lo"
 
 export namespace act {
-  // `Spent` keeps the button disabled until the page redraws.
-  export type Outcome = { readonly type: "Again" } | { readonly type: "Spent" }
-
   export type T = {
     readonly label: Child
     readonly cls: string
-    readonly run: () => Promise<Outcome>
+    readonly run: () => Promise<unknown>
     readonly aria?: string
     readonly failed?: (e: unknown) => void
   }
 
   export type Gate = { readonly type: "Writes" } | { readonly type: "Reads" }
-
-  export const AGAIN: Outcome = { type: "Again" }
-  export const SPENT: Outcome = { type: "Spent" }
-  export const again = (p: Promise<unknown>): Promise<Outcome> => p.then(() => AGAIN)
 
   export const gate = (writes: boolean = app.writes(app.now())): Gate => (writes ? { type: "Writes" } : { type: "Reads" })
   export const offered = <A>(g: Gate, acts: () => A, otherwise: A): A => (g.type === "Writes" ? acts() : otherwise)
@@ -36,7 +29,7 @@ export namespace act {
       if (b.hasAttribute("disabled")) return
       b.setAttribute("disabled", "")
       void a.run().then(
-        o => (o.type === "Again" ? b.removeAttribute("disabled") : undefined),
+        () => b.removeAttribute("disabled"),
         (x: unknown) => (b.removeAttribute("disabled"), (a.failed ?? (e => toast(lo.reason(e))))(x)),
       )
     })

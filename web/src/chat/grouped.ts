@@ -2,7 +2,7 @@
 // holds one answer, never a join of several: it asks for every turn it holds, back to its first (`covering`), so its
 // rounds are always the rounds of the turns it holds, however long a round runs.
 
-import type { ConversationPayload, ProposalRow, TurnRow } from "../wire/generated/wire"
+import type { ConversationPayload } from "../wire/generated/wire"
 import time from "../app/time"
 import { dayLabel, dayOf } from "./days"
 import { type Round, rounds } from "./rounds"
@@ -27,9 +27,6 @@ export namespace grouped {
   }
 
   export type Window = ConversationPayload & { readonly rounds: readonly Shape[] }
-
-  // How many turns the core's window holds when it is asked for none (its `DEFAULT_TURN_WINDOW`).
-  export const WINDOW = 60
 
   // A window as the page asks for it: the core's, and the first turn it must reach back to.
   export type Asked = CoreWindow & { readonly from?: number }
@@ -67,27 +64,6 @@ export namespace grouped {
       }
     })
     return { ...p, rounds: shapes }
-  }
-
-  export const resolve = (s: Shape, turns: ReadonlyMap<number, TurnRow>, cards: ReadonlyMap<number, ProposalRow>): Round => {
-    const placed = (index: number) => {
-      const turn = turns.get(index)
-      return turn === undefined ? [] : [{ turn, index }]
-    }
-    const one = (index: number | null) => (index === null ? null : (placed(index)[0] ?? null))
-    return {
-      key: s.key,
-      startIndex: s.startIndex,
-      endIndex: s.endIndex,
-      opening: one(s.opening),
-      trace: s.trace.flatMap(placed),
-      answer: one(s.answer),
-      proposals: s.proposals.flatMap(i => {
-        const c = cards.get(i)
-        return c === undefined ? [] : [c]
-      }),
-      earlier: s.earlier.flatMap(placed),
-    }
   }
 }
 export default grouped

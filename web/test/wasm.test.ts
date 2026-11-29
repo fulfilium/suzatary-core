@@ -24,7 +24,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 import type { Core, CoreEnv, Todos } from "../src/prodrome/core";
-import { found } from "../src/prodrome/verify";
+import wire from "../src/wire/generated/payload";
+import type { Found } from "../src/wire/generated/wire";
 import signer from "../src/prodrome/signer";
 import {
   linked,
@@ -66,6 +67,23 @@ function vectors<T>(name: string): T {
 }
 
 // §2/§3: the hashes, exactly.
+
+const found = {
+  problems: (f: Found): readonly string[] => (f.type === "Reached" ? [] : f.problems),
+};
+
+/** The chain `app/server/tests/web_vectors.rs` writes beside the verdict the Rust gives it. Never regenerated here. */
+test("the chain vector: the core's verdict is the Rust's own verify", () => {
+  const file = (name: string): string => readFileSync(`app/api/tests/web/${name}`, "utf8");
+  const decoded = wire.ChainPayload(JSON.parse(file("chain.json")));
+  if (decoded.type !== "Val") throw new Error(`chain.json does not decode: ${decoded.type === "Error" ? decoded.e : ""}`);
+  const wants = JSON.parse(file("chain.answer.json")) as { readonly verify: readonly string[]; readonly order: readonly string[] };
+
+  const verdict = verifyObjects(core, decoded.v.links.map((l) => ({ hash: l.hash, literal: l.literal })));
+  assert.deepEqual(found.problems(verdict.found), wants.verify, "the same objects, the same fsck findings");
+  assert.equal(verdict.found.type, wants.verify.length === 0 ? "Reached" : "Unreached");
+  assert.deepEqual(new Set(verdict.linearisation), new Set(wants.order), "the core orders every object the chain holds");
+});
 
 /** The live store's objects, as `/api/chain` would hand them over, read off `events/objects/` rather than out of a copy
  * of it, so this is a claim about the bytes on this disk. The whole store: hundreds of sha256s cost milliseconds. It

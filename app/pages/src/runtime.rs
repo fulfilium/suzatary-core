@@ -283,7 +283,7 @@ pub(crate) enum Core {
     },
 }
 
-/// A line a page asks the tab to seal, as `web/src/prodrome/lines.ts` names it.
+/// A line a page asks the tab to seal, as `Lines.seal` of the core reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Sealing {

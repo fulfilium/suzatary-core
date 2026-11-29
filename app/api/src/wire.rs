@@ -17,7 +17,9 @@ use ts_rs::{Dependency, TS, TypeVisitor};
 
 use suzatary_base::wire::base::ErrorPayload;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Overview};
-use suzatary_lines::wire::lines::{Content, ObjectsPayload, ReceiptPayload, SkeletonPayload};
+use suzatary_lines::wire::lines::{
+    Content, ObjectsPayload, ReceiptPayload, SkeletonPayload, SkeletonScope,
+};
 use suzatary_signatures::wire::signatures::{DevicePayload, FailedChain, Registering};
 use suzatary_stores::stores;
 use suzatary_todo::wire::todo::{Entry, FieldChange, Link, Neighbour, TreeNode};
@@ -986,7 +988,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<suzatary_inbox::secretary::phase::Phase>();
 }
 
-/// What a page sends, decoded by the box alone.
+/// What a tab sends, decoded by the box or by the core in the tab.
 fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<Authoring>();
     visit.visit::<WrittenName>();
@@ -1000,6 +1002,7 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<Registering>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
+    visit.visit::<SkeletonScope>();
 }
 
 #[derive(Default)]

@@ -20,13 +20,6 @@ export namespace intents {
     | { readonly type: "Answered"; readonly key: string; readonly asks: number; readonly answer: Answer }
     | { readonly type: "Subsumed"; readonly key: string }
 
-  // What a card draws of one intent: nothing (none, or the history holds it), waiting, taken and not yet read back, or failed.
-  export type Shown =
-    | { readonly type: "Absent" }
-    | { readonly type: "Pending" }
-    | { readonly type: "Taken" }
-    | { readonly type: "Failed"; readonly e: string; readonly lost: boolean }
-
   export const EMPTY: T<never> = { asked: new Map(), retracted: new Set() }
 
   // The canonical print: keys sorted at every level, so two equal acts are one key however they were spelled.
@@ -81,21 +74,5 @@ export namespace intents {
     [...t.asked].reduce((u, [k, v]) => (isIn(u, k) && holds(v.act) ? step(u, { type: "Subsumed", key: k }) : u), t)
 
   export const pending = <A>(t: T<A>): readonly A[] => [...t.asked].filter(([k]) => !t.retracted.has(k)).map(([, v]) => v.act)
-
-  // The history first: an intent it holds is drawn by the history alone.
-  export const shown = <A>(t: T<A>, k: string, holds: boolean): Shown => {
-    const a = t.asked.get(k)
-    return a === undefined || holds || t.retracted.has(k) ? { type: "Absent" }
-      : a.answer === null ? { type: "Pending" }
-      : a.answer.type === "Taken" ? { type: "Taken" }
-      : { type: "Failed", e: a.answer.e, lost: a.answer.type === "Lost" }
-  }
-
-  // What a card draws of the intents about it: the first still open, else nothing.
-  export const about = <A>(t: T<A>, matches: (a: A) => boolean, holds: (a: A) => boolean): Shown =>
-    [...t.asked].filter(([, v]) => matches(v.act)).map(([k, v]) => shown(t, k, holds(v.act))).find(s => s.type !== "Absent") ?? { type: "Absent" }
-
-  export const fold = <R>(s: Shown, on: { readonly [K in Shown["type"]]: (s: Extract<Shown, { type: K }>) => R }): R =>
-    s.type === "Absent" ? on.Absent(s) : s.type === "Pending" ? on.Pending(s) : s.type === "Taken" ? on.Taken(s) : on.Failed(s)
 }
 export default intents

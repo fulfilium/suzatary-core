@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, Authoring, AuthoredPayload, BlockRender, BriefingPayload, BriefingsPayload, CalendarPayload, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, FoldPayload, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, TodoPayload, UpdateTodo, Uploaded, Uploading, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, Authoring, AuthoredPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, FoldPayload, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -12,10 +12,6 @@ const onChain = (route: string, chain?: string): string =>
 
 export const fold = (chain?: string): Promise<FoldPayload> => http.get(onChain("fold", chain), payload.FoldPayload);
 
-export const todo = (id: string): Promise<TodoPayload> =>
-  http.get(onChain(`todo/${encodeURIComponent(id)}`), payload.TodoPayload);
-
-
 /** `actor: null` is a viewer, who gets no act buttons. */
 export const me = (): Promise<MePayload> => http.get(onChain("me"), payload.MePayload);
 
@@ -25,8 +21,6 @@ export const about = (): Promise<AboutPayload> => http.get("/api/about", payload
 const author = (body: Authoring): Promise<AuthoredPayload> => http.act(onChain("author"), body, payload.AuthoredPayload);
 
 export const authorConfirm = (todo: string, note = ""): Promise<AuthoredPayload> => author({ confirm: { todo, note } });
-/** Only the fields the caller sets travel; the rest stay as the box reads them. */
-export const authorUpdate = (edit: UpdateTodo, note = ""): Promise<AuthoredPayload> => author({ update: { ...edit, note } });
 // Undo asks the box: undoing an edit needs the whole stream's folds, which the wasm lacks.
 export const authorUndo = (todo: string): Promise<AuthoredPayload> => author({ undo: todo });
 export const authorRedo = (todo: string): Promise<AuthoredPayload> => author({ redo: todo });
@@ -40,15 +34,6 @@ const paged = (account: string, before: string): string =>
 /** A notmuch query, passed through; `before` is the oldest row shown, "" for the newest. */
 export const mailSearch = (q: string, account: string, limit: number, before = ""): Promise<MailSearchPayload> =>
   http.get(`/api/mail/search?q=${encodeURIComponent(q)}&limit=${limit}${paged(account, before)}`, payload.MailSearchPayload);
-
-export const briefings = (): Promise<BriefingsPayload> => http.get("/api/briefings", payload.BriefingsPayload);
-
-export const briefing = (date: string): Promise<BriefingPayload> =>
-  http.get(`/api/briefings/${encodeURIComponent(date)}`, payload.BriefingPayload);
-export const calendar = (date: string): Promise<CalendarPayload> =>
-  http.get(`/api/calendar/${encodeURIComponent(date)}`, payload.CalendarPayload);
-
-
 
 // Not under `app.apiBase`: a conversation reads every chain and the mail, so it is no chain's.
 
@@ -71,10 +56,6 @@ export const block = (id: string, sha: string): Promise<BlockRender> =>
 
 export const blockBySource = async (id: string, source: string): Promise<BlockRender> =>
   block(id, [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)))].map((b) => b.toString(16).padStart(2, "0")).join(""));
-
-/** Base64, since the write gate takes JSON only; a `say` then names the id. */
-export const upload = (base64: string, name: string, keepPrivate = false): Promise<Uploaded> =>
-  http.act("/api/secretary/attachments", { file: base64, name, private: keepPrivate } satisfies Uploading, payload.Uploaded);
 
 /** A send answers in seconds; past this the card asks the box what happened. */
 export const TAP_BOUND = 30_000;

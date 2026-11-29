@@ -2,7 +2,7 @@
 // and keeps each move it answers on the device as its frame (`replicalog`), holding no node, key or head of its own.
 
 import type { Lines } from "./core"
-import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, wholeOf } from "./core"
+import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf } from "./core"
 import content from "./content"
 import replicasync from "./replicasync"
 import copies from "./copies"
@@ -11,7 +11,6 @@ import type heads from "./heads"
 import keep from "./keep"
 import ownlines from "./ownlines"
 import d from "../wire/decoder"
-import lines from "./lines"
 import { CONTENT } from "./objects"
 import phases from "./phases"
 import pieces from "./pieces"
@@ -26,7 +25,7 @@ import time from "../app/time"
 import { measure } from "../app/perf"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
-import type { SkeletonNode, SkeletonPayload } from "../wire/generated/wire"
+import type { SkeletonNode, SkeletonPayload, SkeletonScope } from "../wire/generated/wire"
 
 export namespace linesync {
   // Which conversations a move touched, or all of them after a reset or a later epoch.
@@ -48,11 +47,11 @@ export namespace linesync {
     // Whether the device keeps an earlier build's copy of the lines aside.
     readonly earlier: () => Promise<boolean>
     // `read` once every line `scope` reads is held; the scope is asked again after each fetch.
-    readonly over: <A>(scope: () => lines.Scope, read: () => A) => Promise<A>
+    readonly over: <A>(scope: () => SkeletonScope, read: () => A) => Promise<A>
     // Every line `scope` reads asked for as `over` asks; settles once what the device keeps of them is held, the rest
     // coming from the box behind it, each answer said to have come (`Effects.came`). A fetch that fails is asked again
     // after a wait that doubles, as a pull is.
-    readonly asked: (scope: () => lines.Scope) => Promise<void>
+    readonly asked: (scope: () => SkeletonScope) => Promise<void>
     // Whether a pull of the skeleton has ended whole since the lines were last started over: until then the skeleton
     // may not name every conversation.
     readonly whole: () => boolean
@@ -62,7 +61,7 @@ export namespace linesync {
     // Whether a page is shown: a prefetch waits while none is, and a page hidden may be closed, so the log is compacted.
     readonly shown: (on: boolean) => Promise<void>
     // How many lines `scope` reads that the skeleton names and the device does not hold.
-    readonly lacking: (scope: lines.Scope) => number
+    readonly lacking: (scope: SkeletonScope) => number
     // Which blocks the device may keep, decided against every frame on it (`rendered.Admit`).
     readonly admit: rendered.Admit
     // A move of what this tab wrote, its `delta` the device's record of those own lines, kept under the device's lock:
@@ -151,7 +150,7 @@ export namespace linesync {
     const prefetch = serial.of(async (): Promise<void> => {
       await firstRead
       if (!idb.available()) return
-      const titles = titlesOwed ? lackingIn(held, lines.TITLES) : []
+      const titles = titlesOwed ? lackingIn(held, TITLES_SCOPE) : []
       await fetching("Ahead", titles)
         .then(() => {
           titlesOwed = false
@@ -532,7 +531,7 @@ export namespace linesync {
     // The scopes `asked` is fetching behind its answer, each once at a time; one whose fetch failed is asked again
     // after `wait`, which doubles to a minute.
     const asking = new Set<string>()
-    const behind = (scope: () => lines.Scope, wait: number): void => {
+    const behind = (scope: () => SkeletonScope, wait: number): void => {
       const key = JSON.stringify(scope())
       if (asking.has(key)) return
       asking.add(key)
@@ -545,9 +544,9 @@ export namespace linesync {
       )
     }
     // A conversation's lines, or the stream's, go first; the rows and a search's whole store behind them.
-    const laneOf = (scope: lines.Scope): content.Lane => (scope.type === "Whole" || scope.type === "Titles" ? "Behind" : "First")
+    const laneOf = (scope: SkeletonScope): content.Lane => (scope.type === "Whole" || scope.type === "Titles" ? "Behind" : "First")
 
-    const over = async <A>(scope: () => lines.Scope, read: () => A): Promise<A> => {
+    const over = async <A>(scope: () => SkeletonScope, read: () => A): Promise<A> => {
       const lane = laneOf(scope())
       try {
         for (;;) {

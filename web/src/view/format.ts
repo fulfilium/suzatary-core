@@ -5,7 +5,7 @@ import { el } from "./dom";
 import time from "../app/time";
 
 /** `chrome::pct`, verbatim. */
-export function pct(value: number | null | undefined): string {
+function pct(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
@@ -26,13 +26,8 @@ export function chip(label: string, kind: ChipKind = ""): HTMLElement {
   return el("span", { class: kind === "" ? "chip" : `chip ${kind}` }, label);
 }
 
-/** An instant a person reads: `2026-09-04T11:32:07` → `2026-09-04 11:32:07`. */
-export function iso(value: string): string {
-  return value.replace("T", " ");
-}
-
 /** The leading `YYYY-MM-DD` of a written DAY, "" for "": a string cut, so a day stays the day it names. An instant's day is `dayOf`'s. */
-export function day(value: string): string {
+function day(value: string): string {
   return value.slice(0, 10);
 }
 
@@ -40,19 +35,6 @@ export function day(value: string): string {
 export function dayOf(at: string, zone: time.Zone): string {
   const t = time.ms(at);
   return t === null ? at : time.date(zone, t);
-}
-
-/**
- * A recent instant as a list reads it, on the owner's clock, against the owner's `today`: its minute today,
- * `yesterday`, else its day. "" for ""; a value that will not parse is handed back as it came.
- */
-export function recent(date: string, today: string, zone: time.Zone): string {
-  if (date === "") return "";
-  const at = time.ms(date);
-  if (at === null) return date;
-  const d = time.date(zone, at);
-  const days = time.daysBetween(d, today);
-  return days === 0 ? time.minute(zone, at).slice(11) : days === 1 ? "yesterday" : d;
 }
 
 /** An instant for a sentence, `11:32 on 2026-09-04` on the owner's clock; zero is a moment nobody recorded, not 1970. */

@@ -4791,14 +4791,7 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-small);
 }
 
-/* A diff's overview stays in view; its rows open on demand (web/src/view/disclosure.ts). */
-.diffsummary {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2h);
-  padding: var(--s-2) 0;
-}
-
+/* A diff's overview stays in view; its rows open on demand. */
 .diffoverview {
   flex: 1;
   min-width: 0;
@@ -4821,19 +4814,6 @@ h1[tabindex="-1"]:focus {
 /* What a hold rests on, said in the overview, so it is never only behind the toggle. */
 .diffflag {
   color: var(--primary);
-}
-
-.diffbtn {
-  flex: none;
-  min-height: 2.25rem;
-  padding: 0 var(--s-3h);
-  border-radius: var(--r-pill);
-  font-size: var(--t-small);
-}
-
-.diffbtn[aria-expanded="true"] {
-  color: var(--primary);
-  background: var(--tint);
 }
 
 

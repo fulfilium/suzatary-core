@@ -39,7 +39,6 @@ import routelog from "./shell/routelog";
 import kept from "./view/kept";
 import ui from "./app/ui";
 import registers from "./app/registers";
-import sweep from "./app/sweep";
 import device from "./app/device";
 import newbuild from "./app/newbuild";
 import stale from "./shell/stale";
@@ -404,8 +403,6 @@ http.signWith(async () => {
 pushtoken.install(reportPushToken);
 installKeyboard();
 ui.install();
-// A replaced draft key moves in; the rest go.
-sweep.run(sweep.local, ui.tab);
 // The palette reads the keyboard's target, so the keyboard cannot import it back.
 setPaletteOpener(openPalette);
 // The first route may pin another chain than the remembered one the replica was loaded with.

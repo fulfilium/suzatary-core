@@ -28,9 +28,6 @@ export namespace fulfillment {
 
   export const rank = (s: State): number => fold(s, { Problem: 0, Watch: 1, Fine: 2 })
 
-  // The worse of two: a monoid with `fine` as its identity.
-  export const worst = (...xs: State[]): State => xs.reduce((a, b) => (rank(b) < rank(a) ? b : a), fine)
-
   // The owner's scale as Typst samples it: linear in each OKLCH channel between the two stops either side of `v`,
   // and the end stop's colour at or past either end.
   export const lch = (v: number): tokens.Oklch => {

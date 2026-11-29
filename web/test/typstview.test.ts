@@ -11,7 +11,6 @@ import { pathToFileURL } from "node:url"
 import type { Core } from "../src/prodrome/core"
 import memo from "../src/algebra/memo"
 import compiler from "../src/typst/compiler"
-import intent from "../src/typst/intent"
 import viewstate from "../src/typst/state"
 import viewtree from "../src/typst/tree"
 import fulfillment from "../src/todo/fulfillment"
@@ -89,13 +88,6 @@ test("rows are least fulfilled first, a row with no number last", () => {
   const order = [...html.matchAll(/data-intent="open (todo:life\/[a-z])"/g)].map(m => m[1])
   assert.deepEqual(order, ["todo:life/a", "todo:life/b", "todo:life/c"])
 })
-
-test("every control a compiled page declares is an intent the shell parses", () =>
-  forAll(40, r => {
-    const es = r.array(1 + r.int(10), () => entry(r))
-    const html = compile(viewstate.of(core, held(es, es[0]?.todo ?? "")))
-    for (const m of html.matchAll(/data-intent="([^"]*)"/g)) assert.notEqual(intent.parse(m[1] ?? ""), null, m[1])
-  }))
 
 const markup = (source: string): viewstate.Text => ({ type: "Markup", source })
 const opened = (title: viewstate.Text, detail: viewstate.Text = viewstate.prose("")): viewstate.State => {

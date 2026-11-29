@@ -17,7 +17,6 @@ import progress from "./progress"
 import copies from "./copies"
 import stores from "./stores"
 import type topics from "./topics"
-import type sealing from "./lines"
 import type time from "../app/time"
 import type grouped from "../chat/grouped"
 import app from "../app/app"
@@ -108,7 +107,7 @@ export namespace storesync {
   // `line` sealed by the worker as this tab's actor, read at once and handed to the box: its name and conversation,
   // answered once the box holds a line that begins a conversation, and at once for a rename. A refusal is thrown in
   // the box's words.
-  export const seal = async (line: sealing.Sealing, at: string): Promise<sealing.Sealed> => {
+  export const seal = async (line: storeset.Line, at: string): Promise<storeset.Told> => {
     const actor = app.actor(app.now())
     if (actor === null) throw new Error("this device only reads, so it writes no line")
     const start = performance.now()

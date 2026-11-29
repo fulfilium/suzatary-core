@@ -4,7 +4,6 @@
  * later slice or placing is counted in the phase it belongs to.
  */
 
-import marks from "../src/chat/marks";
 import type { Page } from "./cdp";
 
 export const QUIET_MS = 1500;
@@ -16,8 +15,9 @@ export const OBSERVE = `(() => {
     .observe({ type: "longtask", buffered: true })
 })()`;
 
-// When the latest conversation's window was placed, or -1 before any.
-export const placed = `(performance.getEntriesByName(${JSON.stringify(marks.PLACED)}).at(-1)?.startTime ?? -1)`;
+// The mark `app/pages/src/conversation.rs` leaves when a conversation's window is placed, as a page expression: its time, or -1 before any.
+export const PLACED = "transcript:placed";
+export const placed = `(performance.getEntriesByName(${JSON.stringify(PLACED)}).at(-1)?.startTime ?? -1)`;
 
 // A round of the generated conversations, drawn in the stream.
 export const BULK = `document.querySelectorAll('.streamround .streammeta a[href*="bulk-"]').length > 0`;

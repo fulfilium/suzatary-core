@@ -10,10 +10,9 @@
 import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 
-import marks from "../src/chat/marks"
 import type { TraceEvent } from "./cdp"
 import { PHONE, STEP_MS, suite, trustThisDevice } from "./harness"
-import { BULK, OBSERVE as LONG, placed, settle as settled } from "./longtasks"
+import { BULK, OBSERVE as LONG, PLACED, placed, settle as settled } from "./longtasks"
 import { mapped } from "./sourcemap"
 import { layoutsOf, measured, pageThread, threadKey } from "./trace"
 
@@ -130,7 +129,7 @@ const order = (events: readonly Ev[]): readonly Ran[] => {
   const layouts = new Map(layoutsOf(thread).map((l) => [l.at, l]))
   const begin = openedAt(events)
   const steps = measured(events, "painter:step")
-  const placedAt = events.filter((e) => e.name === marks.PLACED).map((e) => e.ts)
+  const placedAt = events.filter((e) => e.name === PLACED).map((e) => e.ts)
   const tasks = thread.filter((e) => e.name === "RunTask" && e.ts >= begin).sort((a, b) => a.ts - b.ts)
   return tasks.flatMap((t): Ran[] => {
     const [t0, t1] = [t.ts, t.ts + (t.dur ?? 0)]
@@ -363,7 +362,7 @@ const largestOf = async (events: readonly Ev[]): Promise<Largest | null> => {
   if (layout === null) return null
   const roots = ((layout.args?.endData?.["layoutRoots"] ?? []) as readonly { readonly nodeId?: number }[]).flatMap((r) => (r.nodeId === undefined ? [] : [r.nodeId]))
   const stack = await Promise.all(((layout.args?.beginData?.["stackTrace"] ?? []) as readonly CallFrame[]).slice(0, 6).map(where))
-  const placedAt = Math.max(begin, ...events.filter((e) => e.name === marks.PLACED && e.ts <= layout.ts).map((e) => e.ts))
+  const placedAt = Math.max(begin, ...events.filter((e) => e.name === PLACED && e.ts <= layout.ts).map((e) => e.ts))
   const installs = new Map(events.filter((e) => e.name === "TimerInstall").map((e) => [String(e.args?.data?.["timerId"]), e.args?.data ?? {}]))
   const tasks = complete.filter((e) => e.name === "RunTask" && e.ts >= placedAt && e.ts <= layout.ts).sort((a, b) => a.ts - b.ts)
   const between = await Promise.all(

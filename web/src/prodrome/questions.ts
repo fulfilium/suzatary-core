@@ -9,12 +9,13 @@ import type {
   InboxProposalsPayload,
   MemoryPayload,
   SearchPayload,
+  SkeletonScope,
   SpecNode,
   TurnRow,
 } from "../wire/generated/wire"
 import type { Dressed, Streamed, UnsentRead, WindowAbout, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, Chains, Core, CoreEnv, CoreFold, Linker, CorePlaced, Beside, CoreSpot, Order, Standing, Todos, Window } from "./core"
-import { grow } from "./core"
+import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope, grow } from "./core"
 import {
   barOf,
   chosenOf,
@@ -44,12 +45,10 @@ import type topics from "./topics"
 import excluded from "./excluded"
 import type heads from "./heads"
 import lanes from "./lanes"
-import lines from "./lines"
 import phases from "./phases"
 import storeset from "./storeset"
 import type stores from "./stores"
 import lo from "../algebra/lo"
-import idb from "../app/idb"
 import last from "../algebra/last"
 import thirty from "../todo/thirty"
 import grouped from "../chat/grouped"
@@ -171,7 +170,7 @@ export namespace questions {
     // A refusal fails in the box's words.
     Topic: { q: { readonly write: topics.Write; readonly at: string; readonly actor: string }; a: null }
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
-    Line: { q: { readonly line: lines.Sealing; readonly at: string; readonly actor: string }; a: lines.Sealed }
+    Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Refused: { q: Readonly<Record<never, never>>; a: string }
     // The copies this device keeps from before the last change of form: the stores it writes and the chains, by name.
@@ -270,8 +269,7 @@ export namespace questions {
 
     const held = new core.Lines()
     // The rendered blocks the device keeps, read and written here alone, of the functions this build keeps blocks of, as
-    // the lines admit them. The database a build before them kept blocks in goes.
-    if (idb.available()) indexedDB.deleteDatabase(rendered.DB)
+    // the lines admit them.
     let admit: rendered.Admit | null = null
     const blocks = rendered.device(functionsOf(core), {
       admits: (ks, s) => (admit === null ? Promise.resolve("Behind") : admit.admits(ks, s)),
@@ -282,20 +280,20 @@ export namespace questions {
     admit = sync.admit
     const proposals = stores.proposals
     // A reading that failed while some of its lines are not on this device failed for want of them.
-    const notHere = (scope: lines.Scope, e: unknown): NotHere => {
+    const notHere = (scope: SkeletonScope, e: unknown): NotHere => {
       const lacked = sync.lacking(scope)
       if (lacked === 0) throw e
       return { type: "NotHere", lines: lacked, why: lo.reason(e) }
     }
     const ready = (scope: storeset.Scope, turn: Turn): Promise<void> => stores.ready(scope).then(turn)
-    const scoped = <A>(turn: Turn, scope: () => lines.Scope, read: () => A, stores: storeset.Scope = "All"): Promise<Whole<A>> =>
+    const scoped = <A>(turn: Turn, scope: () => SkeletonScope, read: () => A, stores: storeset.Scope = "All"): Promise<Whole<A>> =>
       ready(stores, turn)
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
         .catch((e: unknown): Whole<A> => notHere(scope(), e))
     // The conversations whose rows the last list drew with their words.
     let drawn: ReadonlySet<string> = new Set()
     // Read once what the device keeps of `scope` is held, never waiting on the box.
-    const local = <A>(turn: Turn, scope: lines.Scope, read: () => A): Promise<A> =>
+    const local = <A>(turn: Turn, scope: SkeletonScope, read: () => A): Promise<A> =>
       ready("All", turn)
         .then(() => sync.asked(() => scope))
         .then(turn)
@@ -444,13 +442,13 @@ export namespace questions {
             return text.object({ payload: read.text, held: text.printed(heldNames()) })
           })
         case "Conversations":
-          return local(turn, lines.TITLES, () => listOfLines(held, proposals())).then(async (now): Promise<ConversationsPayload> => {
+          return local(turn, TITLES_SCOPE, () => listOfLines(held, proposals())).then(async (now): Promise<ConversationsPayload> => {
             // A row once drawn with its words keeps them: where a new line it reads is not here yet, the answer waits
             // for that row's own lines (or for their fetch to fail), and for no other row's.
             let read = now
             for (let asked = ""; ; ) {
               const fell = new Set(read.conversations.flatMap(c => (c.words.held !== "read" && drawn.has(c.id) ? [c.id] : [])))
-              const need = fell.size === 0 ? [] : lackingIn(held, lines.TITLES).filter(n => n.header.node === "line" && fell.has(n.header.conversation))
+              const need = fell.size === 0 ? [] : lackingIn(held, TITLES_SCOPE).filter(n => n.header.node === "line" && fell.has(n.header.conversation))
               const names = need.map(n => n.hash).join(",")
               if (need.length === 0 || names === asked) break
               asked = names
@@ -467,8 +465,8 @@ export namespace questions {
           })
         case "Conversation": {
           const { id, window, memory } = q
-          return conversation(id, turn, () => sync.over(() => lines.one(id), (): One => ({ type: "Held", payload: conversationOf(held, proposals(), id, window, memory) })))
-            .catch((e: unknown): One => notHere(lines.one(id), e))
+          return conversation(id, turn, () => sync.over(() => conversationScope(id), (): One => ({ type: "Held", payload: conversationOf(held, proposals(), id, window, memory) })))
+            .catch((e: unknown): One => notHere(conversationScope(id), e))
         }
         case "Talk": {
           const { id, about } = q
@@ -476,7 +474,7 @@ export namespace questions {
             .get()
             .then(turn)
             .then((): "Quiet" | "Talking" =>
-              sync.holds(id) && sync.lacking(lines.one(id)) === 0 && talksOf(held, id, about) ? "Talking" : "Quiet",
+              sync.holds(id) && sync.lacking(conversationScope(id)) === 0 && talksOf(held, id, about) ? "Talking" : "Quiet",
             )
         }
         case "Window": {
@@ -490,7 +488,7 @@ export namespace questions {
             const said: WindowAbout = about === undefined || talksOf(held, id, about) ? "Asked" : sync.whole() ? "Quiet" : "Unheard"
             return { said, payload: grouped.of(grouped.covering(said === "Asked" ? window : whole, read), zone) }
           }
-          return conversation(id, turn, () => sync.over(() => lines.one(id), windowed))
+          return conversation(id, turn, () => sync.over(() => conversationScope(id), windowed))
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
               const { said, payload } = w
@@ -505,10 +503,10 @@ export namespace questions {
                 receipts: receiptsOf(payload),
               }
             })
-            .catch((e: unknown): Grouped => notHere(lines.one(id), e))
+            .catch((e: unknown): Grouped => notHere(conversationScope(id), e))
         }
         case "Search":
-          return local(turn, lines.WHOLE, () => searchOf(held, q.q, sync.whole()))
+          return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
         // Asked after a reading, so it says at least what that reading left out.
         case "Left":
           return excluded.join(excludedOf(proposals()), linesLeft(held))

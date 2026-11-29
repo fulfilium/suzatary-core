@@ -45,11 +45,8 @@ export namespace asks {
   // `null` for a conversation the tab does not hold.
   export type Reading = (conversation: string) => ConversationPayload | null
 
-  export const signature = (p: ProposalRow): string =>
+  const signature = (p: ProposalRow): string =>
     `${p.state}:${p.tries}:${p.coding?.state ?? ""}`
-
-  export const about = (conversation: string, index: number) => (a: Ask): boolean =>
-    a.type === "Answer" && a.at.conversation === conversation && a.at.index === index
 
   const moved = (at: Proposal, row: ProposalRow | undefined): boolean => row !== undefined && signature(row) !== at.from
 

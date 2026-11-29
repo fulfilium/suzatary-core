@@ -1,4 +1,4 @@
-// The system's marks: the capsule rule, the diamond, and the callout the rule outlines.
+// The system's marks: the capsule rule and the diamond.
 
 import type { Child } from "./dom"
 import { el, svg } from "./dom"
@@ -16,8 +16,5 @@ export namespace marks {
   export const head = (...kids: Child[]): HTMLElement => el("div", { class: "pagehead" }, ...kids, rule())
 
   export const diamond = (): HTMLElement => el("span", { class: "diamond", "aria-hidden": "true" })
-
-  export const callout = (title: Child, ...body: Child[]): HTMLElement =>
-    el("section", { class: "callout" }, outline(), el("h2", { class: "callouttitle" }, title), ...body)
 }
 export default marks

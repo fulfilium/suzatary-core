@@ -1,12 +1,11 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import type { Core, Lines, ObjectStore, Proposals, TopicReading, TopicStore } from "./core"
+import type { Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "./heads"
 import ownlines from "./ownlines"
 import linesync from "./linesync"
-import type sealing from "./lines"
 import type progress from "./progress"
 import replicalog from "./replicalog"
 import replicasync from "./replicasync"
@@ -19,6 +18,7 @@ import once from "../algebra/once"
 import type rendered from "../app/rendered"
 import storereads from "../wire/storereads"
 import type { StorePayload } from "../wire/generated/wire"
+import type { Act, Sealing } from "../wire/generated/pages"
 import { measure } from "../app/perf"
 import d from "../wire/decoder"
 
@@ -33,6 +33,11 @@ export namespace storeset {
     | { readonly type: "Refused"; readonly why: string }
 
   export type Scope = "Inbox" | "All"
+
+  // A line this tab seals: a page's, or a rename, which the shell asks.
+  export type Line = Sealing | Extract<Act, { readonly type: "Rename" }>
+  // What a seal tells the page of it: its name, and its conversation, a new one's the id of its opening line.
+  export type Told = Pick<Sealed, "name" | "conversation">
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "All"]
 
@@ -56,7 +61,7 @@ export namespace storeset {
     // `w` written into its store as `actor` and signed, settled before the box hears of it; a refusal arrives as a move.
     readonly write: (w: topics.Write, at: string, actor: string) => Promise<void>
     // `line` sealed as `actor`'s and signed, kept and read at once, handed over behind the answer.
-    readonly seal: (line: sealing.Sealing, at: string, actor: string) => Promise<sealing.Sealed>
+    readonly seal: (line: Line, at: string, actor: string) => Promise<Told>
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
     // Each own line refused for good, with words, of a topic the box refused (`[Waiting]`).
@@ -250,7 +255,7 @@ export namespace storeset {
     // Sealed in the worker, so the first seal's compiling of the scrub's patterns is off the page's thread. A rename, a
     // question, a stop, an `Again` and a topic begun with its question are answered at once and handed over behind the
     // answer. A setup is answered once the box holds it, since what a page does next (the setup's note) is the box's.
-    const seal = async (line: sealing.Sealing, at: string, actor: string): Promise<sealing.Sealed> => {
+    const seal = async (line: Line, at: string, actor: string): Promise<Told> => {
       const start = performance.now()
       // Each part of a seal timed on its own (`seal:*`), so a slow Send says which part it waited on.
       const part = async <A>(name: string, f: () => Promise<A>): Promise<A> => {
@@ -273,7 +278,7 @@ export namespace storeset {
       // again, once, outside the lock. Anything else is the seal's own failure, never tried again: after the core sealed,
       // a second try would seal a second line. A signature that fails is no failure of the seal: the line is kept
       // unsigned, and the hand-over signs it.
-      type Attempt = { readonly type: "Sealed"; readonly sealed: sealing.Sealed } | { readonly type: "Unheld"; readonly why: string }
+      type Attempt = { readonly type: "Sealed"; readonly sealed: Told } | { readonly type: "Unheld"; readonly why: string }
       const sealOnce = (): Promise<Attempt> => {
         const asked = performance.now()
         return ownlines.device(ownlines.LOCK, async (): Promise<Attempt> => {
