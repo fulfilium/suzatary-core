@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('a1e4b202dde7599dd596c92786c11dcb24d6b762d4a507321f88c77623094356',), event=Governs(decision='noticefixedoverwindow', at=datetime(2026, 11, 29, 16, 17, 34, 407756), actor='assistant', areas=('web/e2e/tiles.test.ts', 'web/src/view/toast.ts', 'web/static/style.css')))

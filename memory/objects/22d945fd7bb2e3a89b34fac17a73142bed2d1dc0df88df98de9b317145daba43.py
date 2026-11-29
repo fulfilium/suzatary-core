@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('aae1973134e86c9f604dd9bda6ab11ebcc49712fb33aae058f210d24e49029d9',), event=Governs(decision='sourcesstayequal', at=datetime(2026, 11, 29, 16, 17, 34, 219824), actor='assistant', areas=('app/pages/src', 'app/pages/src/runtime.rs', 'web/src/pages/subscribed.ts')))
