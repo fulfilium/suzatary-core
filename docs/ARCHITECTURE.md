@@ -219,5 +219,5 @@ change is wrong, not the mechanism.
 - A unit's USE stays within `budget.use`, or the unit is listed in `budget.over_use`.
   Held by `app/cli/tests/guards/context.rs`.
 - A branch reaches master only through a green `scripts/merge-gate.sh` run and the train.
-- An `app/` or `web/` change moves an entry of `CHANGELOG.md`'s `## [Unreleased]`. Held by the
-  gate's `changelog` step.
+- An `app/` or `web/` change adds a fragment, `changelog.d/<branch>.md`, that the release cut
+  folds. Held by the gate's `changelog` step, which reads the tree with the cut's own code.

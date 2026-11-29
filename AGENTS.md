@@ -459,8 +459,9 @@ names the roadmap commit it was cut from.
 
 Write your changelog entry as a new file, `changelog.d/<branch>.md` (the branch's `/` as `-`):
 Keep a Changelog `### <kind>` headings, each over `- ` entries. The gate's `changelog` step
-refuses an `app/` or `web/` change that adds none, and any other edit of `CHANGELOG.md`. The
-release folds the fragments into its section and deletes them.
+reads the tree with the release cut's own code (`suzatary release dry-cut`), and refuses an `app/`
+or `web/` change that adds no fragment, and any other edit of `CHANGELOG.md`. The release folds
+the fragments into its section and deletes them.
 
 When your pull request finishes a task, say so on its own line of the description:
 

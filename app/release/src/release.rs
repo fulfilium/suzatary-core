@@ -10,6 +10,7 @@
 //! step and writes the tag, the changelog and `app/release.toml` from its one answer; no crate
 //! compiles that file, so a release moves no compiled input.
 
+mod changelog;
 mod cut;
 mod fragment;
 mod plan;
@@ -17,6 +18,7 @@ mod reading;
 mod released;
 mod version;
 
+pub use changelog::{Changelog, ChangelogError};
 pub use cut::Cut;
 pub use fragment::{Fragment, FragmentError, Kind};
 pub use plan::{Plan, PlanError, Release};

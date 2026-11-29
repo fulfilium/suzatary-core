@@ -417,6 +417,12 @@ scene_later=(app/pages app/viewtree app/tiles)
 # clippy-driver instead of cargo.
 # shellcheck disable=SC2329
 cargo_app() { cargo "$1" --manifest-path app/Cargo.toml "${@:2}"; }
+# The tree's own binary run with these arguments, built once for every step that runs it, with the
+# workspace's features (as app-build.sh builds the fixture).
+# shellcheck disable=SC2329
+tree_app() {
+  cargo_app build -q --workspace --bin suzatary && "${CARGO_TARGET_DIR:-$root/app/target}/debug/suzatary" "$@"
+}
 
 # `--all-targets` leaves out the `test = false` targets, and beside it cargo drops a `--test
 # <name>`, so they are linted in a second run, by name.
@@ -561,18 +567,12 @@ step tree release-free    $rust nothing   scripts/release-free.sh
 deployed_shape() { scripts/deployed-shape.sh "${cached[@]}"; }
 step tree deployed-shape  unkept runners  deployed_shape
 lane=history
-# Unkept: its answer is a function of origin/master, not of the tree; without it, it passes.
+# Unkept: what it reads beside the tree is a function of origin/master; without it, that part passes.
 # shellcheck disable=SC2329
 changelog_entry() {
-  local base head=HEAD added app rev
-  # Every fragment, read by the cut's app (train.sh's resolve_app).
-  app="$({ rev="$(git rev-parse -q --verify origin/master)" &&
-    { SUZATARY_APP_REV="$rev" scripts/app-bin.sh || scripts/app-bin.sh --deployed; }; } 2>/dev/null)/bin/suzatary" || true
-  if ! "$app" release fragments --help >/dev/null 2>&1; then
-    echo "changelog: no app of origin/master reads fragments"
-  elif ! "$app" release fragments --tree .; then
-    return 1
-  fi
+  local base head=HEAD added
+  # The tree read by the release cut's own code: what it refuses, a cut refuses.
+  tree_app release dry-cut --tree . || return 1
   base="$(git merge-base HEAD origin/master 2>/dev/null)" ||
     { echo "changelog: skipped: no origin/master to compare with"; return 0; }
   # On master (the nightly), the range is the train since the release before HEAD.
@@ -624,7 +624,7 @@ on_instance() (
 # Lanes of their own, not `heavy`: their test runs overlap, and cargo's lock lets one compile at a time.
 lane=live-pins
 # The tree's own binary, not the deployed one, holds each chain to its pin (`pins.toml`).
-step live live            $live_only stores on_instance cargo_app run -q --bin suzatary -- verify --pins
+step live live            $live_only stores on_instance tree_app verify --pins
 lane=live-all
 step live live-all        $live_only stores cargo_app test -q --workspace --test all -- "${live_modules[@]/%/::}"
 lane=live-guards

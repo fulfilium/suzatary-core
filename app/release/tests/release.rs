@@ -14,11 +14,17 @@ use proptest::prelude::*;
 use std::collections::BTreeMap;
 use suzatary_record::record::TodoEvent;
 use suzatary_release::release::{
-    Completed, Completes, Counted, Fragment, Lot, Plan, Reading, Release, Released, Version,
+    Changelog, Completed, Completes, Counted, Fragment, Lot, Plan, Reading, Release, Released,
+    Version,
 };
 
 const OWNER: &str = "owner";
 const AGENT: &str = "triage";
+
+/// A changelog a test spells, which must read.
+fn parsed(text: &str) -> Changelog {
+    Changelog::parse(text).expect("a changelog")
+}
 
 fn day(n: i64) -> Datetime {
     let start = Datetime::new(2026, 9, 1, 12, 0, 0, 0).expect("a real instant");
@@ -391,11 +397,10 @@ fn a_release_prints_and_parses_as_itself() {
     let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 14).expect("a day");
     assert_eq!(
         cut.changelog(
-            "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-10-01\n",
+            &parsed("# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-10-01\n"),
             &fragments,
             day,
-        )
-        .expect("closes"),
+        ),
         format!(
             "# Changelog\n\n## [Unreleased]\n\n## [{version}] - 2026-10-14\n\n{}\n{}\n\n### Added\n- a\n  more of a\n\n### Fixed\n- b\n\n## [1.0.0] - 2026-10-01\n",
             "- Completes `calendarlinks`: calendar \"links\"",
@@ -441,14 +446,12 @@ fn an_unreleased_version_folds_into_the_first_release() {
     let changelog = "## [Unreleased]\n\n## [1.10.0] - 2026-10-12\n\nWhy.\n\n### Added\n- a\n\n## [0.17.0] - 2026-09-29\n";
     let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 14).expect("a day");
     assert_eq!(
-        cut.changelog(changelog, &Fragment::default(), day)
-            .expect("closes"),
+        cut.changelog(&parsed(changelog), &Fragment::default(), day),
         "## [Unreleased]\n\n## [1.9.0] - 2026-10-14\n\nWhy.\n\n### Added\n- a\n\n## [0.17.0] - 2026-09-29\n"
     );
     let entries = "## [Unreleased]\n\n### Fixed\n- b\n\n## [1.10.0] - 2026-10-12\n\nWhy.\n";
     assert_eq!(
-        cut.changelog(entries, &Fragment::default(), day)
-            .expect("closes"),
+        cut.changelog(&parsed(entries), &Fragment::default(), day),
         "## [Unreleased]\n\n## [1.9.0] - 2026-10-14\n\n### Fixed\n- b\n\nWhy.\n",
         "one blank line where the folded heading stood"
     );

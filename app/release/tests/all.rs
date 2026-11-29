@@ -4,6 +4,8 @@
 //! target of its own in `Cargo.toml`, does not run, and `suites.rs` in the
 //! cli's tests fails when one is missing.
 
+#[path = "changelog.rs"]
+mod changelog;
 #[path = "fragment.rs"]
 mod fragment;
 #[path = "release.rs"]

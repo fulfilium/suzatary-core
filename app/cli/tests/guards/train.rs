@@ -189,7 +189,8 @@ fi
 mkdir -p "$1" && git archive "$2" | tar -x -C "$1" && rm -rf "$1/private"
 "#;
 
-const CHANGELOG: &str = "# Changelog\n\n## [Unreleased]\n\n## [0.1.0]\n\n- the first release\n";
+const CHANGELOG: &str =
+    "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n- the first release\n";
 /// A lockfile cargo reads for a one-package workspace with no dependency.
 const LOCK: &str = "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.0.0\"\n";
 

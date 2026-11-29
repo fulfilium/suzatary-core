@@ -723,24 +723,38 @@ fn the_release_is_read_from_the_file_beside_the_binary() {
     );
 }
 
-/// `release fragments`, the merge gate's `changelog` step, reads `changelog.d/` as a cut does,
-/// with no instance or chain, and refuses what the cut refuses, naming the file.
+/// `release dry-cut`, the merge gate's `changelog` step, reads the tree as a cut does, with no
+/// instance or chain, and refuses what the cut refuses, naming the file; it also wants the
+/// release file's version to be the changelog's newest.
 #[test]
-fn fragments_are_read_as_a_cut_reads_them() {
-    let root = common::scratch("release-fragments");
+fn a_dry_cut_reads_the_tree_as_a_cut_reads_it() {
+    let root = common::scratch("release-dry-cut");
     let tree = a_checkout(&root);
     let tree_arg = tree.to_string_lossy().into_owned();
     let nowhere = root.join("no-instance.toml");
-    let read = suzatary(&nowhere, &["release", "fragments", "--tree", &tree_arg]);
+    let dry = || suzatary(&nowhere, &["release", "dry-cut", "--tree", &tree_arg]);
+    let read = dry();
     assert!(
         read.status.success(),
         "{}",
         String::from_utf8_lossy(&read.stderr)
     );
-    assert!(String::from_utf8_lossy(&read.stdout).starts_with("2 fragment(s)"));
+    assert!(
+        String::from_utf8_lossy(&read.stdout).contains("closes at 1.3.0, and 2 fragment(s)"),
+        "{}",
+        String::from_utf8_lossy(&read.stdout)
+    );
+    std::fs::write(tree.join("app/release.toml"), "version = \"1.4.0\"\n").expect("a release");
+    let ahead = dry();
+    let said = String::from_utf8_lossy(&ahead.stderr);
+    assert!(
+        !ahead.status.success() && said.contains("declares 1.4.0"),
+        "{said}"
+    );
+    std::fs::write(tree.join("app/release.toml"), "version = \"1.3.0\"\n").expect("a release");
 
     std::fs::write(tree.join("changelog.d/c-bare.md"), "- under no kind\n").expect("a fragment");
-    let refused = suzatary(&nowhere, &["release", "fragments", "--tree", &tree_arg]);
+    let refused = dry();
     let said = String::from_utf8_lossy(&refused.stderr);
     assert!(
         !refused.status.success() && said.contains("c-bare.md"),

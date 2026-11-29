@@ -17,7 +17,7 @@ use suzatary_base::escape::markup_text;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::record::Node;
 use suzatary_release::release::{
-    Completed, Completes, Cut, Fragment, Plan, Reading, Released, Version, binding,
+    Changelog, Completed, Completes, Cut, Fragment, Plan, Reading, Released, Version, binding,
 };
 use suzatary_store::store::Prodrome;
 
@@ -123,8 +123,10 @@ pub enum Action {
     /// Print the directory of the mounted plan store, the clone a land commits to; nothing where
     /// no mount holds a plan, so a deployment without one cuts no release.
     Store,
-    /// Read the checkout's `changelog.d/` as a cut does: the merge gate's `changelog` step.
-    Fragments {
+    /// Read the checkout as a cut reads it and write nothing: its changelog, its fragments and
+    /// its release file, whose version must be the changelog's newest. The merge gate's
+    /// `changelog` step.
+    DryCut {
         /// The checkout to read.
         #[arg(long, default_value = ".")]
         tree: PathBuf,
@@ -134,7 +136,7 @@ pub enum Action {
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     let now = SystemClock.now();
     match &args.action {
-        Action::Fragments { tree } => read_fragments(tree),
+        Action::DryCut { tree } => dry_cut(tree),
         Action::Read { json, store } => {
             let source = match store {
                 Some(dir) => Source::at(dir, now)?,
@@ -578,9 +580,11 @@ fn released(files: &Files) -> anyhow::Result<Released> {
         .with_context(|| format!("reading {}", files.released.display()))
 }
 
-/// The fragments in `dir` (`changelog.d/`), folded in the order of their names, and their paths.
-fn fragments(dir: &Path) -> anyhow::Result<(Vec<PathBuf>, Fragment)> {
-    let mut paths: Vec<PathBuf> = match std::fs::read_dir(dir) {
+/// What a cut reads of a tree: its changelog, and its fragments (`changelog.d/`) folded in the
+/// order of their names, with their paths.
+fn read_tree(files: &Files) -> anyhow::Result<(Changelog, Vec<PathBuf>, Fragment)> {
+    let changelog = Changelog::parse(&readable(&files.changelog)?)?;
+    let mut paths: Vec<PathBuf> = match std::fs::read_dir(&files.fragments) {
         Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         listed => listed?
             .map(|e| e.map(|e| e.path()))
@@ -598,12 +602,25 @@ fn fragments(dir: &Path) -> anyhow::Result<(Vec<PathBuf>, Fragment)> {
             Fragment::parse(&readable(path)?).with_context(|| path.display().to_string())?;
         folded = folded.append(fragment);
     }
-    Ok((paths, folded))
+    Ok((changelog, paths, folded))
 }
 
-fn read_fragments(tree: &Path) -> anyhow::Result<()> {
-    let (paths, _) = fragments(&Files::of(tree).fragments)?;
-    println!("{} fragment(s) read as a cut reads them", paths.len());
+fn dry_cut(tree: &Path) -> anyhow::Result<()> {
+    let files = Files::of(tree);
+    let (changelog, paths, _) = read_tree(&files)?;
+    let declared = released(&files)?.version;
+    anyhow::ensure!(
+        changelog.newest() == Some(declared),
+        "{} declares {declared}, and CHANGELOG.md's newest release is {}",
+        files.released.display(),
+        changelog
+            .newest()
+            .map_or_else(|| "none".to_owned(), |v| v.to_string())
+    );
+    println!(
+        "CHANGELOG.md closes at {declared}, and {} fragment(s) fold, as a cut reads them",
+        paths.len()
+    );
     Ok(())
 }
 
@@ -648,9 +665,11 @@ fn cut(source: &Source, asked: &Asked<'_>) -> anyhow::Result<()> {
     let now = source.now;
     let day = chrono::NaiveDate::from_ymd_opt(now.year(), now.month(), now.day())
         .context("the clock's day")?;
-    let (paths, folded) = fragments(&files.fragments)?;
-    let changelog = release.changelog(&readable(&files.changelog)?, &folded, day)?;
-    write(&files.changelog, &changelog)?;
+    let (changelog, paths, folded) = read_tree(&files)?;
+    write(
+        &files.changelog,
+        &release.changelog(&changelog, &folded, day),
+    )?;
     for path in &paths {
         std::fs::remove_file(path).with_context(|| format!("removing {}", path.display()))?;
     }

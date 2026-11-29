@@ -8,6 +8,7 @@ use super::{Scratch, binary, repo};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use suzatary_release::release::{Changelog, Fragment, Kind};
 
 /// A test source finds the owner's data tree through the instance file's variable, `this_box` or
 /// the web tests' live-chain variables; a file with no test of its own is a helper, read where its
@@ -265,8 +266,8 @@ fn merge_gate_live_half_runs_the_candidates_verify_pins() {
     assert_eq!(pins.half, "live");
     assert_eq!(
         pins.command.trim(),
-        "on_instance cargo_app run -q --bin suzatary -- verify --pins",
-        "the candidate's verb, run as cargo builds the tree"
+        "on_instance tree_app verify --pins",
+        "the candidate's verb, run from the tree's own binary"
     );
     for step in &steps {
         let words: Vec<&str> = step.command.split_whitespace().collect();
@@ -1589,11 +1590,18 @@ fn merge_gate_the_generated_wire_imports_only_the_wire() {
     }
 }
 
-/// A scratch repository for the changelog step: `master` at a base commit holding `app/x` and a
-/// changelog, with `origin/master` there.
+/// A scratch repository for the changelog step: `master` at a base commit holding `app/x`, a
+/// changelog and its release file, with `origin/master` there.
 struct ChangelogRepo(Scratch);
 
+/// What the changelog step printed, and whether it passed.
+struct Said {
+    passed: bool,
+    out: String,
+}
+
 const OLD_CHANGELOG: &str = "# C\n\n## [Unreleased]\n\n## [1.0.0] - 2026-10-01\n\n- old\n";
+const UNRELEASED: &str = "## [Unreleased]";
 const NEW_CHANGELOG: &str = "# C\n\n## [Unreleased]\n\n## [1.1.0] - 2026-10-14\n\n- new\n\n## [1.0.0] - 2026-10-01\n\n- old\n";
 
 impl ChangelogRepo {
@@ -1602,7 +1610,11 @@ impl ChangelogRepo {
         repo.git(&["init", "-q", "-b", "master"]);
         repo.commit(
             "base",
-            &[("CHANGELOG.md", OLD_CHANGELOG), ("app/x", "0\n")],
+            &[
+                ("CHANGELOG.md", OLD_CHANGELOG),
+                ("app/release.toml", "version = \"1.0.0\"\n"),
+                ("app/x", "0\n"),
+            ],
             &[],
         );
         repo.publish();
@@ -1642,11 +1654,14 @@ impl ChangelogRepo {
         self.git(&["commit", "-q", "--allow-empty", "-m", message]);
     }
 
-    /// A release commit: it writes `changelog` and folds `fragments`.
+    /// A release commit: it writes `changelog` and the release file, and folds `fragments`.
     fn release(&self, version: &str, changelog: &str, fragments: &[&str]) {
         self.commit(
             &format!("release: {version}\n\nRelease: {version}"),
-            &[("CHANGELOG.md", changelog)],
+            &[
+                ("CHANGELOG.md", changelog),
+                ("app/release.toml", &format!("version = \"{version}\"\n")),
+            ],
             fragments,
         );
     }
@@ -1657,17 +1672,29 @@ impl ChangelogRepo {
     }
 
     fn step(&self) -> bool {
-        Command::new("bash")
+        self.said().passed
+    }
+
+    /// The step, with this tree's binary as the tree's app.
+    fn said(&self) -> Said {
+        let out = Command::new("bash")
             .arg("-c")
             .arg(format!(
-                "set -euo pipefail; source <(sed -n '/^changelog_entry()/,/^}}/p' {}); changelog_entry",
+                "set -euo pipefail; tree_app() {{ '{}' \"$@\"; }}; source <(sed -n '/^changelog_entry()/,/^}}/p' {}); changelog_entry",
+                binary::path(),
                 repo().join("scripts/merge-gate.sh").display()
             ))
             .current_dir(&*self.0)
             .output()
-            .expect("bash runs")
-            .status
-            .success()
+            .expect("bash runs");
+        Said {
+            passed: out.status.success(),
+            out: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        }
     }
 }
 
@@ -1694,59 +1721,66 @@ fn the_changelog_step_wants_a_fragment_beside_a_change() {
     );
 }
 
-/// This tree's own fragments, read by this tree's binary as a cut reads them: where a fragment is
-/// written, the gate's step has no app to read it with, and a train's cut removes it first.
+/// The step reads the tree with the release cut's own code, whatever changed: a fragment the cut
+/// refuses fails it with the cut's words, even with no `app/` or `web/` change, and a fragment of
+/// each kind passes.
 #[test]
-fn this_tree_s_fragments_are_read_as_a_cut_reads_them() {
-    let out = Command::new(binary::path())
-        .args(["release", "fragments", "--tree"])
-        .arg(repo())
-        .output()
-        .expect("the binary runs");
-    assert!(
-        out.status.success(),
-        "a fragment a release cut would refuse:\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+fn the_changelog_step_reads_the_tree_as_the_cut_does() {
+    let kinds = Kind::ALL
+        .map(|kind| format!("### {}\n- one {}\n", kind.word(), kind.word()))
+        .join("\n");
+    let green = ChangelogRepo::new("gate-changelog-kinds");
+    green.commit("every kind", &[("changelog.d/one.md", &kinds)], &[]);
+    let said = green.said();
+    assert!(said.passed, "a fragment of every kind: {}", said.out);
+    // An entry above the first heading, as a pull request's fragment once held it.
+    let refused = [
+        "- Completes `ada`: an entry.\n\n### Fixed\n- a fix.\n",
+        "\n",
+        "### Improved\n- a word\n",
+    ];
+    for (n, text) in refused.into_iter().enumerate() {
+        let repo = ChangelogRepo::new(&format!("gate-changelog-refused-{n}"));
+        repo.commit("a fragment", &[("changelog.d/two.md", text)], &[]);
+        let cut = Fragment::parse(text)
+            .expect_err("the cut refuses it")
+            .to_string();
+        let said = repo.said();
+        assert!(
+            !said.passed && said.out.contains("changelog.d/two.md") && said.out.contains(&cut),
+            "{text:?}: the step says what the cut says, {cut:?}: {}",
+            said.out
+        );
+    }
 }
 
-/// Every fragment is read by origin/master's app as the release cut reads it, whatever changed:
-/// one under no `### <kind>` heading fails the step, even with no `app/` or `web/` change.
+/// The changelog is read whole: its releases fall from the version the release file declares.
 #[test]
-fn the_changelog_step_reads_every_fragment_as_the_cut_does() {
-    let repo = ChangelogRepo::new("gate-changelog-parse");
-    let app = repo.0.join("app-out");
-    std::fs::create_dir_all(app.join("bin")).expect("a bin dir");
-    let real = std::fs::canonicalize(binary::path()).expect("the binary");
-    std::os::unix::fs::symlink(real, app.join("bin/suzatary")).expect("the app");
+fn the_changelog_step_reads_the_changelog_whole() {
+    let repo = ChangelogRepo::new("gate-changelog-whole");
     repo.commit(
-        "the cut's app, as scripts/app-bin.sh prints it",
-        &[(
-            "scripts/app-bin.sh",
-            &format!("#!/bin/sh\necho '{}'\n", app.display()),
-        )],
+        "a release file ahead of the changelog",
+        &[("app/release.toml", "version = \"1.1.0\"\n")],
         &[],
     );
-    std::fs::set_permissions(
-        repo.0.join("scripts/app-bin.sh"),
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .expect("executable");
-    repo.commit(
-        "a fragment",
-        &[("changelog.d/one.md", "### Fixed\n- one\n")],
-        &[],
-    );
-    assert!(repo.step(), "a fragment the cut reads");
-    repo.commit(
-        "a bare fragment",
-        &[("changelog.d/two.md", "- under no kind\n")],
-        &[],
-    );
+    let said = repo.said();
     assert!(
-        !repo.step(),
-        "a fragment the cut refuses, with no app/ change"
+        !said.passed && said.out.contains("declares 1.1.0"),
+        "{}",
+        said.out
     );
+    let unordered =
+        "# C\n\n## [Unreleased]\n\n## [1.0.0] - 2026-10-01\n\n## [1.1.0] - 2026-09-01\n";
+    repo.commit(
+        "an unordered changelog",
+        &[("CHANGELOG.md", unordered)],
+        &[],
+    );
+    let said = repo.said();
+    let cut = Changelog::parse(unordered)
+        .expect_err("the cut refuses it")
+        .to_string();
+    assert!(!said.passed && said.out.contains(&cut), "{}", said.out);
 }
 
 #[test]
@@ -1772,7 +1806,10 @@ fn the_changelog_step_refuses_a_non_release_edit_of_the_changelog() {
         &[
             ("app/x", "4\n"),
             ("changelog.d/four.md", "### Fixed\n- four\n"),
-            ("CHANGELOG.md", "# C\n\n## [Unreleased]\n\n- four\n"),
+            (
+                "CHANGELOG.md",
+                &OLD_CHANGELOG.replace(UNRELEASED, "## [Unreleased]\n\n- four"),
+            ),
         ],
         &[],
     );
@@ -1798,7 +1835,10 @@ fn the_changelog_step_on_master_reads_the_train_since_the_last_release() {
     assert!(repo.step(), "master's newest release writes CHANGELOG.md");
     repo.commit(
         "an entry in the changelog",
-        &[("CHANGELOG.md", "# C\n\n## [Unreleased]\n\n- by hand\n")],
+        &[(
+            "CHANGELOG.md",
+            &NEW_CHANGELOG.replace(UNRELEASED, "## [Unreleased]\n\n- by hand"),
+        )],
         &[],
     );
     repo.publish();
@@ -1920,33 +1960,65 @@ fn functions(source: &str) -> Vec<(String, bool, String)> {
     found
 }
 
-/// Whether a function's body reads beyond the public tree: this deployment, a path of the private
-/// history, or this checkout itself (git run in it, or a walk of its directories).
-fn reads_beyond_the_public_tree(body: &str) -> bool {
-    let deployment = body.contains("this_box::")
-        || body.split("public_tree(").skip(1).any(|call| {
-            call.split(';')
-                .next()
-                .is_some_and(|c| c.contains(", None)"))
-        });
-    let private = PRIVATE_HISTORY.iter().any(|&(dir, name)| {
-        body.contains(&format!("\"{}\"", private_path((dir, name))))
-            || body.contains(&format!("\"{name}\""))
+/// What a function's body reads that the public tree does not give it the same: this deployment
+/// (`this_box`, or the box's instance handed to the projection), the box's own shell, a path the
+/// projection writes otherwise, or this checkout's history (git run in it, naming a commit range or
+/// its configuration). A walk of the tree and `git ls-files` read the tree, which both trees hold.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Beyond {
+    Deployment,
+    Shell,
+    Projection,
+    /// Git run in this checkout: beyond the tree only with [`Beyond::History`].
+    Git,
+    /// A word that asks git for history or configuration.
+    History,
+}
+
+fn reads_of(body: &str) -> BTreeSet<Beyond> {
+    // Code that names the module, not a literal that searches for its name.
+    let this_box = body
+        .match_indices("this_box::")
+        .any(|(i, _)| !body[..i].ends_with('"'));
+    let instance = body.split("public_tree(").skip(1).any(|call| {
+        call.split(';')
+            .next()
+            .is_some_and(|c| c.contains(", None)"))
     });
+    let projection = PRIVATE_HISTORY
+        .iter()
+        .any(|&p| body.contains(&format!("repo().join(\"{}\")", private_path(p))));
     let git = body.contains("Command::new(\"git\")")
         && (body.contains(".arg(repo())") || body.contains("current_dir(repo())"));
-    let walk = ["read_dir(", "files_under(", "walk("]
+    let history = ["merge-base", "log", "rev-list", "config", "origin/master"]
         .iter()
-        .any(|w| body.contains(w))
-        && body.contains("repo()");
+        .any(|word| body.contains(&format!("\"{word}\"")));
     // The box's own `.#triage`, asked with nothing else on PATH: what the train runs in here.
     let shell = body.contains("\"--ignore-environment\"");
-    deployment || private || git || walk || shell
+    [
+        (this_box || instance, Beyond::Deployment),
+        (shell, Beyond::Shell),
+        (projection, Beyond::Projection),
+        (git, Beyond::Git),
+        (history, Beyond::History),
+    ]
+    .into_iter()
+    .filter_map(|(read, what)| read.then_some(what))
+    .collect()
+}
+
+/// Whether what a test reads, with the helpers it calls, gives the public tree another verdict.
+fn reads_beyond_the_public_tree(reads: &BTreeSet<Beyond>) -> bool {
+    reads.iter().any(|read| match read {
+        Beyond::Deployment | Beyond::Shell | Beyond::Projection => true,
+        Beyond::Git => reads.contains(&Beyond::History),
+        Beyond::History => reads.contains(&Beyond::Git),
+    })
 }
 
 /// The live half runs on the box exactly the guards whose verdict the public tree cannot give,
-/// those reading this deployment, the private history or this checkout, directly or through a
-/// helper, and `app/cli/tests/guards/on-the-box.txt` is the list this reading defines.
+/// those whose reads, with their helpers', are beyond it ([`Beyond`]); every other guard is the
+/// tree half's, and `app/cli/tests/guards/on-the-box.txt` is the list this reading defines.
 #[test]
 fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
     if let Ok(attributes) = std::fs::read_to_string(repo().join(".gitattributes")) {
@@ -1983,21 +2055,26 @@ fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
         let shared = functions(&root);
         for (module, source) in &files {
             let own = functions(source);
-            let helpers: Vec<&str> = own
+            let helpers: Vec<(&str, BTreeSet<Beyond>)> = own
                 .iter()
                 .chain(&shared)
-                .filter(|(_, test, body)| !test && reads_beyond_the_public_tree(body))
-                .map(|(name, _, _)| name.as_str())
+                .filter(|(_, test, _)| !test)
+                .map(|(name, _, body)| (name.as_str(), reads_of(body)))
+                .filter(|(_, reads)| !reads.is_empty())
                 .collect();
-            for (name, test, body) in &own {
-                let calls = helpers.iter().any(|h| {
-                    h != name
-                        && body.match_indices(&format!("{h}(")).any(|(i, _)| {
+            for (name, _, body) in own.iter().filter(|(_, test, _)| *test) {
+                let mut reads = reads_of(body);
+                for (helper, more) in &helpers {
+                    let calls = helper != name
+                        && body.match_indices(&format!("{helper}(")).any(|(i, _)| {
                             !body[..i]
                                 .ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.')
-                        })
-                });
-                if *test && (reads_beyond_the_public_tree(body) || calls) {
+                        });
+                    if calls {
+                        reads.extend(more);
+                    }
+                }
+                if reads_beyond_the_public_tree(&reads) {
                     beyond.insert(format!("{module}{name}"));
                 }
             }
