@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('67806ebee2c70bb8e222dfb30f5e9f2fdcdba92236cd6d7d60c8e7d386f25760',), event=Governs(decision='oneevaluator', at=datetime(2026, 11, 29, 17, 41, 8, 44230), actor='assistant', areas=('app/cli', 'app/todo', 'app/wasm')))
