@@ -3,13 +3,13 @@
 version: 1
 
 triggers:
-  # A coding session cannot mark its pull request ready, so its finished
-  # round is still a draft.
-  drafts: true
-  frequency: everyPush
+  # Each review is billed: one for each pull request, of a request that is
+  # ready. A later round is asked for with the comment `bugbot run`.
+  drafts: false
+  frequency: oncePerPr
 
 review:
-  effort: high
+  effort: default
   incremental: true
 
 # The train reads `Completes:` and the release lines from a pull request's
