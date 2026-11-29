@@ -167,7 +167,7 @@ export const holdRow = <A>(rows: Rows<A>, name: string, value: A): Promise<lo.Se
  * The row as `step` leaves it, in one read-write transaction, so what another tab joined in meanwhile stays: the one way
  * a row gives up part of itself, a purge's. A row that is not there, or does not read, is left as it is.
  */
-export const alterRow = <A>(rows: Rows<A>, name: string, step: (a: A) => A): Promise<lo.Settled<null>> =>
+export const alterRow = <A>(rows: Pick<Rows<A>, "parse" | "print">, name: string, step: (a: A) => A): Promise<lo.Settled<null>> =>
   idb
     .within(DB, "readwrite", async (store) => {
       const raw: unknown = await idb.done(store.get(keyFor(name)))

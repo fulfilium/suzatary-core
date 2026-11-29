@@ -4,12 +4,18 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { createRequire } from "node:module"
 
 import type { Rows } from "../src/prodrome/objects"
 import { alterRow, heldRow, heldRows, holdRow } from "../src/prodrome/objects"
 import door from "../src/app/idb"
 import ownlines from "../src/prodrome/ownlines"
+import type { Core } from "../src/prodrome/core"
 import { forAllAsync } from "./gen"
+
+const built = process.env["SUZATARY_PRODROME_WASM"]
+if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
+const join = (createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core).own_lines_join
 
 // IndexedDB as far as `objects.ts` reaches into it: one database of named stores, each request answered on a later
 // turn, a transaction committing once its last request has answered.
@@ -196,7 +202,7 @@ test("law: no own line is dropped, and each holds its furthest answer, whatever 
       }),
     )
     for (const move of moves) {
-      assert.equal((await ownlines.keep(move)).type, "Val")
+      assert.equal((await ownlines.keep(join, move)).type, "Val")
       // A reload, which reopens the device, between some moves.
       if (r.bool(0.3)) door.reset()
     }
@@ -210,6 +216,23 @@ test("law: no own line is dropped, and each holds its furthest answer, whatever 
   })
 })
 
+// Two answers the old join ranked equal and `writes::Answer` does not: the row is the same in either order.
+test("two tabs keeping two answers to one line in either order keep the same row", async () => {
+  const line = (answer: unknown) => [{ literal: "Titled(… both)", keys: {}, answer }]
+  for (const [a, b] of [
+    [{ Refused: { kind: "Trust", reason: "a key" } }, { Refused: { kind: "Later", reason: "a rule" } }],
+    [{ Refused: { kind: "Final", reason: "never" } }, "LetGo"],
+  ] as const) {
+    const rows = []
+    for (const order of [[a, b], [b, a]]) {
+      Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+      for (const answer of order) assert.equal((await ownlines.keep(join, line(answer))).type, "Val")
+      rows.push(await ownlines.kept())
+    }
+    assert.deepEqual(rows[0], rows[1])
+  }
+})
+
 test("a device from version 8 keeps this tab's own lines through the upgrade", async () => {
   const own = { records: [{ literal: "Opened(…)", keys: { [name("1")]: name("2") }, answer: "Unsent" }] }
   for (const from of [8, 11, 12, 13]) {
@@ -221,7 +244,7 @@ test("a device from version 8 keeps this tab's own lines through the upgrade", a
 test("a load lets go of exactly the own records the core names, and two tabs acting on one refusal act once", async () => {
   Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
   const records = ANSWERS.map((answer, n) => ({ literal: `Titled(… ${n})`, keys: {}, answer }))
-  assert.equal((await ownlines.keep(records)).type, "Val")
+  assert.equal((await ownlines.keep(join, records)).type, "Val")
   const answers = async (): Promise<unknown> => {
     const kept = await ownlines.kept()
     return kept.type === "Val" ? kept.v.map(r => r.answer) : kept
@@ -236,7 +259,7 @@ test("a load lets go of exactly the own records the core names, and two tabs act
 test("a load keeps a taken own line whose keys the landed rows do not hold yet", async () => {
   Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
   const records = ANSWERS.map((answer, n) => ({ literal: `Titled(… ${n})`, keys: {}, answer }))
-  assert.equal((await ownlines.keep(records)).type, "Val")
+  assert.equal((await ownlines.keep(join, records)).type, "Val")
   assert.equal((await ownlines.settled(new Set())).type, "Val")
   const kept = await ownlines.kept()
   assert.deepEqual(kept.type === "Val" ? kept.v.map(r => r.answer) : kept, [ANSWERS[0], ANSWERS[1], ANSWERS[2], "Taken"])
@@ -249,8 +272,8 @@ test("the other tabs are woken only when a keep moved the row", async () => {
   listener.onmessage = () => heard.push(1)
   try {
     const records = [{ literal: "Titled(… once)", keys: {}, answer: { Refused: { kind: "Trust", reason: "a key" } } }]
-    assert.equal((await ownlines.keep(records)).type, "Val")
-    assert.equal((await ownlines.keep(records)).type, "Val")
+    assert.equal((await ownlines.keep(join, records)).type, "Val")
+    assert.equal((await ownlines.keep(join, records)).type, "Val")
     await new Promise(done => setTimeout(done, 50))
     assert.equal(heard.length, 1, "the same records kept again wake no tab")
   } finally {
@@ -304,15 +327,15 @@ const tab = (log: string[] = []) => {
 
 test("law: a line one tab keeps between another tab's landing and its settle is never orphaned", async () => {
   Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
-  const parent = { literal: "Said(… refused)", keys: {}, answer: NEVER }
-  assert.equal((await ownlines.keep([parent])).type, "Val")
+  const parent = { literal: name("3"), keys: {}, answer: NEVER }
+  assert.equal((await ownlines.keep(join, [parent])).type, "Val")
   assert.equal((await ownlines.acted([parent.literal])).type, "Val")
   // The first tab landed, holding the refused record and the act.
   const first = tab()
   assert.equal((await ownlines.read(first.core)).type, "Val")
   // The second keeps a line resting on it, under the device's lock.
   const child = { literal: "Said(… over it)", keys: { [parent.literal]: "" }, answer: "Unsent" }
-  assert.equal((await ownlines.device(ownlines.LOCK, () => ownlines.keep([child]))).type, "Val")
+  assert.equal((await ownlines.device(ownlines.LOCK, () => ownlines.keep(join, [child]))).type, "Val")
   assert.ok(first.core.releasable(new Set()).free.has(parent.literal), "deciding on what it held, the first would let it go")
   // The first settles: the row read into its core, then decided.
   assert.deepEqual((await ownlines.settle(first.core, async () => {})).cleanup, null)
@@ -323,7 +346,7 @@ test("law: a line one tab keeps between another tab's landing and its settle is 
 test("a settle reads the records and the acts before it decides, and answers its reading after the removal", async () => {
   Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
   const refused = { literal: "Said(… dismissed)", keys: {}, answer: NEVER }
-  assert.equal((await ownlines.keep([refused])).type, "Val")
+  assert.equal((await ownlines.keep(join, [refused])).type, "Val")
   assert.equal((await ownlines.acted([refused.literal])).type, "Val")
   const log: string[] = []
   const settled = await ownlines.settle(tab(log).core, async () => void log.push("content kept"))
@@ -347,7 +370,7 @@ test("two rows read in one transaction say each what a read of it alone says", a
 test("a settle whose cleanup fails answers its reading all the same, and why the cleanup failed", async () => {
   Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
   const refused = { literal: "Said(… dismissed)", keys: {}, answer: NEVER }
-  assert.equal((await ownlines.keep([refused])).type, "Val")
+  assert.equal((await ownlines.keep(join, [refused])).type, "Val")
   assert.equal((await ownlines.acted([refused.literal])).type, "Val")
   const settled = await ownlines.settle(tab().core, () => Promise.reject(new Error("the device is full")))
   assert.deepEqual(settled.reading, { type: "Val", v: { taken: { acted: 1 }, acts: null } }, "the reading, published")
@@ -361,7 +384,7 @@ test("a settle whose cleanup fails answers its reading all the same, and why the
 test("a settle keeps the names it lets go as refused as acted on, and writes nothing where it lets nothing go", async () => {
   Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
   const wordless = { literal: "Opened(… untitled)", keys: {}, answer: NEVER }
-  assert.equal((await ownlines.keep([wordless])).type, "Val")
+  assert.equal((await ownlines.keep(join, [wordless])).type, "Val")
   const telling = tab()
   const core: ownlines.Core<{ readonly acted: number }> = { ...telling.core, releasable: () => ({ free: new Set([wordless.literal]), refused: ["9".repeat(64)] }) }
   assert.deepEqual((await ownlines.settle(core, async () => {})).cleanup, null)

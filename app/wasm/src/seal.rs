@@ -20,13 +20,13 @@ use suzatary_lines::secretary::held_replica::{AskedAgain, Moved, NotSealed, Ques
 use suzatary_lines::secretary::object_stores;
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::wire::lines::{NodeHeader, ReceiptPayload};
-use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::receipt;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Own, Refusal};
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::{Step, hashes};
+use crate::own_row::Record;
 use crate::secretary::Lines;
 use crate::{json, refused};
 
@@ -152,13 +152,6 @@ fn titled(title: &str) -> Result<Option<Title>, JsError> {
 struct Filed {
     attachment: suzatary_held::attachment::Attachment,
     name: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Record {
-    literal: String,
-    keys: BTreeMap<KeyName, String>,
-    answer: Answer,
 }
 
 /// A line sealed, tagged `type: "Sealed"`. Free it once read.

@@ -95,7 +95,7 @@ export namespace linesync {
     return { once, done }
   }
 
-  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form): T => {
+  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join): T => {
     // The lines hold this tab's own lines too: an earlier build's copy is kept aside.
     const log = replicalog.of(NAME, CONTENT, "OwnWrites")
     const told = (why: string | null): void => fx.told(`row/${KEPT}`, copies.unread(NAME, why))
@@ -382,7 +382,7 @@ export namespace linesync {
       })
       const records = read.flatMap(r => r.records)
       if (idb.available() && records.length > 0) {
-        const kept = await ownlines.keep(records)
+        const kept = await ownlines.keep(join, records)
         if (kept.type === "Error") fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines were not kept on this device (${kept.e}); a reload forgets them`))
       }
       for (const r of read) moved(r.said)

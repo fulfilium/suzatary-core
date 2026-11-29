@@ -14,6 +14,7 @@ mod lifecycle;
 mod line_rows;
 mod memo;
 mod object_rows;
+mod own_row;
 mod prose;
 mod rendering;
 mod seal;

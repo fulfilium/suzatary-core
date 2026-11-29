@@ -5415,6 +5415,7 @@ dependencies = [
  "prodrome-term",
  "prodrome-todo",
  "prodrome-wasm-exports",
+ "proptest",
  "serde",
  "serde_json",
  "suzatary-api",
