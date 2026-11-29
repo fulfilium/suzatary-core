@@ -1,22 +1,11 @@
 // Presentation only, in `suzatary_pages::chrome`'s vocabulary, so both consumers say a number the same way.
 
-import type { Fulfillment } from "../wire/generated/wire";
 import { el } from "./dom";
 import time from "../app/time";
-
-/** `chrome::pct`, verbatim. */
-function pct(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : `${(value * 100).toFixed(1)}%`;
-}
 
 /** A value as its whole percent, for a pie's hover title: `0.129` → `13%`. */
 export function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
-}
-
-/** A row's reading in words: its percentage, "unpriced" for `∅`, "does not link" where its price cannot be read. */
-export function worded(value: Fulfillment | null): string {
-  return value === null ? "does not link" : value === "absent" ? "unpriced" : pct(value);
 }
 
 /** Every modifier `style.css` gives `.chip`, closed so a class the stylesheet lacks is a compile error. */
@@ -24,11 +13,6 @@ export type ChipKind = "" | "prov" | "ok" | "cat" | "kind" | "done" | "queuedmar
 
 export function chip(label: string, kind: ChipKind = ""): HTMLElement {
   return el("span", { class: kind === "" ? "chip" : `chip ${kind}` }, label);
-}
-
-/** The leading `YYYY-MM-DD` of a written DAY, "" for "": a string cut, so a day stays the day it names. An instant's day is `dayOf`'s. */
-function day(value: string): string {
-  return value.slice(0, 10);
 }
 
 /** The owner's day an instant falls on, `YYYY-MM-DD`; "" for "", and a string that names no instant as it came. */
@@ -44,20 +28,3 @@ export function when(ms: number, zone: time.Zone): string {
   return `${hm ?? ""} on ${d ?? ""}`;
 }
 
-/**
- * How old, in the coarsest unit that still says something: `today`, `3d`, `2w`, `4mo`, `2y`.
- * "" with no `created` and for a future date: a wrong device clock is a stated limit, and "in -3d" is worse than nothing.
- * A bare day is the owner's day; an instant is placed on the owner's clock first.
- */
-export function ageLabel(created: string, nowMs: number, zone: time.Zone): string {
-  const t = created.length === 10 ? null : time.ms(created);
-  const born = t === null ? day(created) : time.date(zone, t);
-  const days = time.daysBetween(born, time.date(zone, nowMs));
-  if (days === null || days < 0) return "";
-  if (days === 0) return "today";
-  if (days === 1) return "1d";
-  if (days < 14) return `${days}d`;
-  if (days < 60) return `${Math.floor(days / 7)}w`;
-  if (days < 365) return `${Math.floor(days / 30)}mo`;
-  return `${Math.floor(days / 365)}y`;
-}

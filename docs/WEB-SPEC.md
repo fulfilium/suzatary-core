@@ -17,11 +17,9 @@ a sentence here.
 - **The address**: `Route` (`web/src/shell/route.ts`), resolved against the
   width into a `Screen` (`web/src/shell/layout.ts`); `pages.table`
   (`web/src/pages/table.ts`) mounts one page per screen.
-- **A page drawn in TypeScript**: a `frame.Page` (`web/src/view/frame.ts`) over
-  one `source.Source` (`web/src/algebra/source.ts`). What it asks the box is
-  `asked` (`web/src/app/asked.ts`); it loads nothing itself.
-- **A page drawn in Rust**: a `viewtree::Program` (`app/pages/`), painted by
-  `web/src/painter/painter.ts` and run by `web/src/pages/program.ts`.
+- **A page**: a `viewtree::Program` (`app/pages/`), painted by
+  `web/src/painter/painter.ts` and run by `web/src/pages/program.ts`. No page
+  is drawn in TypeScript.
 - **What the tab holds**: replicas of the box's objects, the chains' and the
   stores' (`app/store/src/replica/`), read and moved by the core in its worker
   (`web/src/prodrome/questions.ts`); the page asks and holds none.

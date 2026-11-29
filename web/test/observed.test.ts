@@ -14,7 +14,7 @@ import table from "../src/algebra/table"
 import onscreen from "../src/app/store"
 import time from "../src/app/time"
 import fulfillment from "../src/todo/fulfillment"
-import viewstate from "../src/typst/state"
+import type { TypstRow, TypstState } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"
 import { forAll } from "./gen"
 
@@ -36,7 +36,6 @@ if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM
 const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as { links: { hash: string; literal: string }[]; untrusted: string[] }
 const none = new core.Chains()
-const reads: viewstate.Reads = { prose: m => core.prose(m) ?? undefined }
 const named = memo.tabulatedNamer((own, kids) => core.memo_name(own, kids), table.of(table.lru(8192)))
 const T0 = "2026-09-02T12:00:00"
 
@@ -50,13 +49,17 @@ const folded = (at: string) => {
 // The list as drawn: each node's own bytes around its children's, so equal bytes are an equal page.
 const page = memo.pointwise<viewtree.Part, string>("page", (p, rs) => `<${p.own}>${rs.join("")}</>`)
 const drawn = (s: ReturnType<typeof folded>, cache: table.Table<string>) => {
-  const state = viewstate.of(reads, { entries: s.entries, at: s.at, chain: "life", open: "", writes: true })
+  // The open rows as the view is handed them, each titled by its id: what moves a row here is its whole percent alone.
+  const rows = s.entries.flatMap((e): TypstRow[] =>
+    e.state === "open" ? [{ ref: `todo:life/${e.todo}`, title: { type: "Prose", text: e.todo }, category: "", value: typeof e.value === "number" ? e.value : null, unconfirmed: e.unconfirmed, complete: true }] : [],
+  )
+  const state: TypstState = { schema: "suzatary.view/1", at: s.at, chain: "life", rows, open: { type: "None" } }
   const tree = viewtree.of(state, named)
   const [out, report] = memo.fold(page, tree, cache)
-  const rows = new Map<memo.Name, string>()
-  const walk = (t: viewtree.Tree): void => (t.v.node.type === "Row" ? void rows.set(t.name, t.v.node.row.ref) : undefined, t.kids.forEach(walk))
+  const refs = new Map<memo.Name, string>()
+  const walk = (t: viewtree.Tree): void => (t.v.node.type === "Row" ? void refs.set(t.name, t.v.node.row.ref) : undefined, t.kids.forEach(walk))
   walk(tree)
-  return { out, state, computedRows: memo.names(report, "Computed").flatMap(n => rows.get(n) ?? []) }
+  return { out, state, computedRows: memo.names(report, "Computed").flatMap(n => refs.get(n) ?? []) }
 }
 
 test("between two observed changes the drawn list is the same bytes whatever the clock says, and computes nothing", () => {
@@ -81,7 +84,7 @@ test("at an observed change exactly the rows whose whole percent moved compute a
   for (let i = 0; i < 6 && s.next !== null; i++) {
     const then = folded(s.next.at)
     const now = drawn(then, cache)
-    const value = (st: viewstate.State) => new Map(st.rows.map(x => [x.ref, x.value]))
+    const value = (st: TypstState) => new Map(st.rows.map(x => [x.ref, x.value]))
     const [a, b] = [value(was.state), value(now.state)]
     const moved = [...b.keys()].filter(k => a.get(k) !== b.get(k)).sort()
     if (s.next.exact) assert.ok(moved.length > 0, `something moved at ${s.next.at}`)

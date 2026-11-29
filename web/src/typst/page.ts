@@ -10,7 +10,6 @@ import table from "../algebra/table"
 import lo from "../algebra/lo"
 import { el } from "../view/dom"
 import placeholder from "../view/placeholder"
-import type frame from "../view/frame"
 import { checked } from "../rich"
 import compiler from "./compiler"
 import draw from "./draw"
@@ -85,9 +84,11 @@ export namespace typstpage {
     performance.measure("typst:draw", { start: t0, end: t3, detail: { page: v.page, tree: t1 - t0, fold: t2 - t1, place: t3 - t2, compiled, placed, ...report(t, r, v.part) } })
   }
 
-  // The view, an island of a frame page: handed every value, drawn once the tab's Typst is here, the latest value
-  // then; a node that fails to compile is said in its place.
-  export const island = <S, A>(v: View<S, A>, cls: string): frame.Island<S> & { readonly node: HTMLElement } => {
+  // A view kept in a part: mounted once, handed every value, and its listener let go when the part is.
+  export type Island<S> = { readonly node: HTMLElement; readonly update: (s: S) => void; readonly destroy: () => void }
+
+  // Drawn once the tab's Typst is here, the latest value then; a node that fails to compile is said in its place.
+  export const island = <S, A>(v: View<S, A>, cls: string): Island<S> => {
     const loading = placeholder.view(placeholder.ROWS)
     const host = el("div", { class: cls }, loading)
     let latest: { readonly s: S } | null = null

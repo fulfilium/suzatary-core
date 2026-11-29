@@ -1,19 +1,23 @@
 //! One message: its body as text (mail is never markup here), its links, headers and todos.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use suzatary_api::wire::MailPage;
-use suzatary_base::reference::Reference;
+use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
-use viewtree::Attr::{Class, Data, Href, Title};
-use viewtree::kit::para;
-use viewtree::{Node, view};
+use viewtree::Attr::{Class, Data, Disabled, Href, Title, Type};
+use viewtree::kit::{Reading, para};
+use viewtree::{Node, Program, view};
 
-use crate::chrome::{Shape, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, Width, mark};
+use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
-use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View, json};
-use crate::runtime::Answer;
+use crate::reading::Opened;
+use crate::runtime::{
+    self, Answer, Behind, Context, Effect, Gate, Input, Listening, Local, Never, Slot, answered,
+    hold, read, watch,
+};
+use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
 use crate::zone::{Offset, minute};
 
 /// Its notmuch id or a prefix of its hash.
@@ -21,79 +25,228 @@ use crate::zone::{Offset, minute};
 #[ts(rename = "MessageAt")]
 pub struct At {
     pub id: String,
+    pub chain: String,
 }
+
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "MessageHold")]
+pub enum Hold {
+    Page,
+    Fold,
+}
+
+pub type Ask = Asked;
 
 /// A 404 is a fact about the maildir (its account removed with its mail, or never synced), drawn
 /// as `Gone`, never a Retry.
 #[derive(Debug, Clone)]
-pub enum Read {
+pub(crate) enum Read {
     Found(Box<MailPage>),
     Gone(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct Model {
+    context: Context,
+    at: At,
+    reading: Reading<Read>,
+    behind: Option<Behind>,
+    fold: Option<Folded>,
+    running: std::collections::BTreeSet<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Msg {
+    Host(Box<Input<Hold, Ask>>),
+    Back,
+    Retry,
+    Done(String),
 }
 
 #[derive(Debug)]
 pub enum Message {}
 
-impl View for Message {
-    type At = At;
-    type Of = Read;
-    const CLASS: &'static str = "mailmessage";
-    const SHAPE: Shape = Shape::Lines;
+type Fx = Effect<Ask>;
 
-    fn path(a: &At) -> String {
-        Question::Message(&a.id).path()
+fn read_page(a: Answer) -> Result<Read, String> {
+    match a {
+        Answer::Refused { status: 404, words } => Ok(Read::Gone(words)),
+        Answer::Refused { words, .. } => Err(words),
+        Answer::Done { body } => answered(Answer::Done { body }).map(|p| Read::Found(Box::new(p))),
     }
+}
 
-    fn back(_: &At) -> Option<(&'static str, Place<'_>)> {
-        Some((
-            "Mail",
-            Place::Mail {
-                query: "",
-                account: "",
-            },
-        ))
-    }
-
-    fn read(a: Answer) -> Result<Read, String> {
-        match a {
-            Answer::Refused { status: 404, words } => Ok(Read::Gone(words)),
-            Answer::Refused { words, .. } => Err(words),
-            Answer::Done { body } => json(Answer::Done { body }).map(|p| Read::Found(Box::new(p))),
-        }
-    }
-
-    fn title(_: &At, v: Option<&Read>) -> String {
-        match v {
-            Some(Read::Found(p)) => subject(&p.message.row).to_owned(),
-            Some(Read::Gone(_)) | None => "Message".to_owned(),
-        }
-    }
-
-    fn legend(_: &At, offsets: &[Offset], v: Option<&Read>) -> Option<String> {
-        Some(match v {
-            Some(Read::Found(p)) => {
-                let row = &p.message.row;
-                match row.date.map(|d| minute(offsets, &d.isoformat())) {
-                    Some(at) if !at.is_empty() => format!("{} · {at}", row.sender),
-                    Some(_) | None => row.sender.clone(),
-                }
-            }
-            Some(Read::Gone(_)) | None => String::new(),
+/// The todos a message names, in the box's order, each as the tab's fold holds it where the fold
+/// holds it: an act this tab took shows before the box hears of it. A decision is no todo: it is
+/// the Inbox's.
+#[must_use]
+pub(crate) fn shown<'a>(named: &'a [Entry], fold: Option<&'a Folded>) -> Vec<&'a Entry> {
+    named
+        .iter()
+        .map(|e| fold.and_then(|f| f.entry(&e.todo)).unwrap_or(e))
+        .filter(|e| {
+            !e.authored
+                .as_ref()
+                .is_some_and(|a| a.block == Block::Decision)
         })
-    }
+        .collect()
+}
 
-    fn body(a: &At, offsets: &[Offset], _: Names<'_>, v: &Read) -> Vec<Node<Msg>> {
-        match v {
-            Read::Found(p) => found(a, offsets, p),
-            Read::Gone(said) => gone(&a.id, said),
+impl Model {
+    /// The row a card of this page draws for `todo`.
+    fn entry(&self, todo: &str) -> Option<&Entry> {
+        match &self.reading {
+            Reading::Val { v: Read::Found(p) } => shown(&p.todos, self.fold.as_ref())
+                .into_iter()
+                .find(|e| e.todo == todo),
+            Reading::Val { v: Read::Gone(_) } | Reading::Loading | Reading::Error { .. } => None,
         }
     }
+}
 
-    fn subjects(v: &Read) -> Vec<(Reference, String)> {
-        match v {
-            Read::Found(p) => remembered(&p.message.row).into_iter().collect(),
-            Read::Gone(_) => Vec::new(),
+impl Program for Message {
+    type Model = Model;
+    type Msg = Msg;
+    type Effect = Fx;
+    type Flags = Opened<At>;
+    type Slot = Slot<Hold, Never>;
+    type Sub = runtime::Sub;
+
+    fn init(Opened { context, at }: Opened<At>) -> (Model, Vec<Fx>) {
+        let m = Model {
+            context,
+            at,
+            reading: Reading::Loading,
+            behind: None,
+            fold: None,
+            running: std::collections::BTreeSet::new(),
+        };
+        (m, Vec::new())
+    }
+
+    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+        [
+            hold(Hold::Page, Question::Message(&m.at.id).path()),
+            watch(Hold::Fold, Local::Fold),
+        ]
+        .into_iter()
+        .collect()
+    }
+
+    fn update(m: &mut Model, msg: Msg) -> Vec<Fx> {
+        match msg {
+            Msg::Host(input) => match *input {
+                Input::Context(c) => m.context = c,
+                Input::Held {
+                    ask: Hold::Page,
+                    reading,
+                    behind,
+                } => {
+                    m.reading = match reading {
+                        Reading::Loading => Reading::Loading,
+                        Reading::Error { e } => Reading::Error { e },
+                        Reading::Val { v } => match read_page(v) {
+                            Ok(v) => Reading::Val { v },
+                            Err(e) => Reading::Error { e },
+                        },
+                    };
+                    m.behind = behind;
+                    return match &m.reading {
+                        Reading::Val { v: Read::Found(p) } => remembered(&p.message.row)
+                            .iter()
+                            .map(|(r, subject)| crate::named::keep_subject(r, subject))
+                            .collect(),
+                        Reading::Val { v: Read::Gone(_) }
+                        | Reading::Loading
+                        | Reading::Error { .. } => Vec::new(),
+                    };
+                }
+                Input::Held {
+                    ask: Hold::Fold,
+                    reading,
+                    ..
+                } => {
+                    if let Reading::Val { v } = read::<Option<Folded>>(reading) {
+                        m.fold = v;
+                    }
+                }
+                Input::Answered { ask, answer } => {
+                    // Done is sealed in this tab, so its first answer is its last.
+                    if let Asked::Act { todo, .. } = &ask {
+                        m.running.remove(todo);
+                    }
+                    return ask.answered(&m.at.chain, answer);
+                }
+                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
+                    match ask {}
+                }
+            },
+            Msg::Back => {
+                return vec![Effect::Back {
+                    fallback: Place::Mail {
+                        query: "",
+                        account: "",
+                    }
+                    .href(),
+                }];
+            }
+            Msg::Retry => {
+                return vec![Effect::Again {
+                    path: Question::Message(&m.at.id).path(),
+                }];
+            }
+            Msg::Done(todo) => {
+                let Some(verb) = m.entry(&todo).filter(|e| is_open(e)).map(finish) else {
+                    return Vec::new();
+                };
+                if m.context.gate != Gate::Writes || !m.running.insert(todo.clone()) {
+                    return Vec::new();
+                }
+                return vec![Asked::begin(&m.at.chain, &todo, Acting::Verb(verb))];
+            }
         }
+        Vec::new()
+    }
+
+    fn view(m: &Model) -> Node<Msg> {
+        let held = match &m.reading {
+            Reading::Val { v } => Some(v),
+            Reading::Loading | Reading::Error { .. } => None,
+        };
+        let offsets = &m.context.offsets;
+        let c = Chrome {
+            class: "mailmessage",
+            title: match held {
+                Some(Read::Found(p)) => subject(&p.message.row).to_owned(),
+                Some(Read::Gone(_)) | None => "Message".to_owned(),
+            },
+            masthead: Masthead::Page,
+            width: Width::Column,
+            back: Some(("Mail", Msg::Back)),
+            legend: Some(legend(offsets, held)),
+            now: Vec::new(),
+            shape: Shape::Lines,
+        };
+        let status = chrome::status(&m.reading, m.behind.as_ref(), offsets, Msg::Retry);
+        let body = match held {
+            Some(Read::Found(p)) => found(m, p),
+            Some(Read::Gone(said)) => gone(&m.at.id, said),
+            None => Vec::new(),
+        };
+        chrome::page(c, status, body)
+    }
+}
+
+fn legend(offsets: &[Offset], v: Option<&Read>) -> String {
+    match v {
+        Some(Read::Found(p)) => {
+            let row = &p.message.row;
+            match row.date.map(|d| minute(offsets, &d.isoformat())) {
+                Some(at) if !at.is_empty() => format!("{} · {at}", row.sender),
+                Some(_) | None => row.sender.clone(),
+            }
+        }
+        Some(Read::Gone(_)) | None => String::new(),
     }
 }
 
@@ -115,7 +268,29 @@ fn gone(id: &str, said: &str) -> Vec<Node<Msg>> {
     ]
 }
 
-fn found(a: &At, _: &[Offset], p: &MailPage) -> Vec<Node<Msg>> {
+/// A todo the message names: its title opens it, its chips, what it waits on, and Done while it
+/// is open and this login writes. A closed one dims and stays.
+fn card(m: &Model, e: &Entry) -> (String, Node<Msg>) {
+    let id = e.todo.as_str();
+    let waiting = e
+        .authored
+        .as_ref()
+        .map(|a| a.waiting_on.as_str())
+        .filter(|w| !w.is_empty());
+    let done = (m.context.gate == Gate::Writes && is_open(e)).then(|| {
+        let v = finish(e);
+        view! { Button {Type => "button", Class => format!("{} cardact", v.class()), Disabled => m.running.contains(id)} @click(Msg::Done(id.to_owned())) [v.label()] }
+    });
+    let node = view! { Article {Class => if is_open(e) { "card" } else { "card resolved" }, Data("todo") => id.to_owned()} [
+        view! { A "cardopen" {Href => Place::Todo(id).href()} [todoparts::mark(e.value), todoparts::title(Some(e), id)] },
+        chips(e),
+        waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [todoparts::preview(w)] }] }),
+        done.map(|b| view! { Div "cardfoot" [b] }),
+    ] };
+    (id.to_owned(), node)
+}
+
+fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
     let message = &p.message;
     let row = &message.row;
     let thread = (!message.thread.is_empty()).then(|| {
@@ -137,36 +312,31 @@ fn found(a: &At, _: &[Offset], p: &MailPage) -> Vec<Node<Msg>> {
             .collect();
         view! { Div [view! { H2 [format!("Links ({})", message.links.len())] }, view! { Ul "maillinks" [items] }] }
     });
-    let n = p.todos.len();
-    let said = if n == 0 {
+    let todos = shown(&p.todos, m.fold.as_ref());
+    let said = if todos.is_empty() {
         "No todo on the chain names this message as its source."
     } else {
         "Every todo whose latest record names this message. The numbers are today's."
     };
-    // A print of entries, whose maps are keyed by strings, does not fail.
     let cut = message.truncated.then(|| {
         para(
             "legend",
             "Cut at 200 KB — the rest is in the maildir, not on this page.",
         )
     });
+    let cards: Vec<(String, Node<Msg>)> = todos.iter().map(|e| card(m, e)).collect();
     [
         // The reference the secretary beside this page talks about: its row's hash, the text a
         // round carries, whatever id the address named it by (`chat/aside.ts`).
         Some(
-            view! { Div "mailchips" {Data("about") => format!("mail:{}", row.hash), Data("for") => Place::Message(&a.id).href()} [account(row), folder(row), decided(row), thread] },
+            view! { Div "mailchips" {Data("about") => format!("mail:{}", row.hash), Data("for") => Place::Message(&m.at.id).href()} [account(row), folder(row), decided(row), thread] },
         ),
         Some(body(&message.body)),
         cut,
         links,
-        Some(view! { H2 [format!("Todos from this mail ({n})")] }),
+        Some(view! { H2 [format!("Todos from this mail ({})", todos.len())] }),
         Some(para("legend", said)),
-        Some(crate::part::part(
-            &row.hash,
-            &crate::part::Part::Todos {
-                entries: p.todos.clone(),
-            },
-        )),
+        (!cards.is_empty()).then(|| view! { Div "cards" => cards }),
         Some(headers(p)),
     ]
     .into_iter()

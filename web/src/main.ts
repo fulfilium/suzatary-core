@@ -31,7 +31,6 @@ import secretary from "./chat/aside";
 import talk from "./chat/talk";
 import tiles from "./shell/tiles";
 import pages from "./pages/table";
-import frame from "./view/frame";
 import { type Route, hrefOf, hrefOfAddress, parseRoute } from "./shell/route";
 import tokens from "./view/tokens";
 import address from "./shell/address";
@@ -341,7 +340,7 @@ let drawn: app.App | null = null;
 // The first reading of the owner's zone loads its rules, a long task on a phone, so it waits for an idle thread.
 const idle = (f: () => void): void => void ("requestIdleCallback" in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 1000));
 // The shell's own reads wait until a page has drawn and the thread is idle.
-shellAsksAfter(frame.firstDrawn.then(() => new Promise<void>((done) => idle(done))));
+shellAsksAfter(program.firstDrawn.then(() => new Promise<void>((done) => idle(done))));
 foldWhere(() => (pages.folds[app.route(app.now()).type] === "Shown" ? "Page" : "Shell"));
 
 function draw(a: app.App): void {
@@ -442,7 +441,7 @@ storesync.hearWorker({
 });
 void device.persist().catch(() => {});
 // Started once the screen has drawn and the tab is idle, so its first draw (and compiling its module) is not the screen's.
-void frame.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage", {}, { box: () => byId("needsyou"), lane: "Shell", placed: host.over }).then(draw => draw(byId("needsyou")))));
+void program.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage", {}, { box: () => byId("needsyou"), lane: "Shell", placed: host.over }).then(draw => draw(byId("needsyou")))));
 app.tab.subscribe(draw);
 // These move without App, so each redraws the chrome.
 store.subscribe(() => paint(chrome.of(app.now(), seen())));

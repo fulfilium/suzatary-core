@@ -282,14 +282,20 @@ fn mail_fixture(root: &Path, muted: bool) -> anyhow::Result<Option<PathBuf>> {
 
 /// One synthetic message, filed as already delivered and seen.
 fn write_seed_message(cur: &Path, mail: &cast::Mail) -> anyhow::Result<()> {
+    let path = cur.join(format!("{}:2,S", mail.msgid));
+    std::fs::write(path, seed_text(mail))
+        .with_context(|| format!("writing the fixture's seed message {}", mail.msgid))
+}
+
+/// A seed message's bytes, which its canonical hash is read from.
+fn seed_text(mail: &cast::Mail) -> String {
     let cast::Mail {
         from,
         subject,
         msgid,
         body,
     } = mail;
-    let path = cur.join(format!("{msgid}:2,S"));
-    let text = format!(
+    format!(
         "Message-Id: <{msgid}>\r\n\
          From: {}\r\n\
          To: {}\r\n\
@@ -299,9 +305,7 @@ fn write_seed_message(cur: &Path, mail: &cast::Mail) -> anyhow::Result<()> {
          \r\n\
          {body}\r\n",
         from.email, CAST.owner.email,
-    );
-    std::fs::write(path, text)
-        .with_context(|| format!("writing the fixture's seed message {msgid}"))
+    )
 }
 
 /// The notice: its text and its PDF, built by the same MIME builder a send uses.
@@ -1055,7 +1059,7 @@ fn agents_todo(
             mail.from.email,
             mail.subject,
             made_at,
-            "e2e-message-hash",
+            &suzatary_io_mail::mailbox::dedup::canonical_hash(seed_text(mail).as_bytes()),
             "",
             "",
         )),

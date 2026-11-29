@@ -11,7 +11,7 @@ import { checked } from "../src/rich";
 import compiler from "../src/typst/compiler";
 import draw from "../src/typst/draw";
 import place from "../src/typst/place";
-import type viewstate from "../src/typst/state";
+import type { TypstState } from "../src/wire/generated/pages";
 import viewtree from "../src/typst/tree";
 
 type Glue = typeof import("../src/typst/typst.js");
@@ -27,7 +27,7 @@ export type Redraw = {
   readonly placed: place.Counts;
 };
 
-export type Drawer = { readonly draw: (s: viewstate.State) => Redraw; readonly host: HTMLElement; readonly done: () => void };
+export type Drawer = { readonly draw: (s: TypstState) => Redraw; readonly host: HTMLElement; readonly done: () => void };
 
 // A drawer with an empty cache and a host of its own, appended to the page so placement lays out as the page's does.
 export const drawer = (glue: Glue, core: Core, files: compiler.Files, main: string): Drawer => {

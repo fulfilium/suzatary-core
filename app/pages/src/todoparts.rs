@@ -211,6 +211,19 @@ pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
     ] }
 }
 
+/// Its title: the box's block once the row carries the HTML, so one reading draws one list; else
+/// its words, or the id with no record.
+#[must_use]
+pub(crate) fn title<M>(e: Option<&Entry>, id: &str) -> Node<M> {
+    match e.and_then(|e| e.authored.as_ref().map(|a| (e, a))) {
+        Some((e, a)) if !e.unconfirmed && a.rich.body.is_some() => {
+            view! { Span "rowtitle" [a.rich.keys.body.as_deref().map(|k| viewtree::node::block(k, headline(e)))] }
+        }
+        Some((e, _)) => view! { Span "rowtitle assource" [headline(e)] },
+        None => view! { Span "rowtitle" [id] },
+    }
+}
+
 /// A trusted actor's markup as the box's block under `key`; with no key, its source as text.
 #[must_use]
 pub(crate) fn markup<M>(class: &str, key: Option<&str>, source: &str) -> Node<M> {
@@ -319,6 +332,60 @@ pub(crate) fn came<A>(
             })
             | Err(e) => Came::Refused(e),
         },
+    }
+}
+
+/// An act on a todo at its phase, and the Undo offered after it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "TodoAsk")]
+pub enum Asked {
+    Act {
+        todo: String,
+        acting: Acting,
+        phase: Phase,
+    },
+    Undo {
+        todo: String,
+    },
+}
+
+impl Asked {
+    /// The first step of `acting` on `todo`.
+    pub(crate) fn begin(chain: &str, todo: &str, acting: Acting) -> Effect<Asked> {
+        begin(chain, todo, acting, String::new(), |phase| Asked::Act {
+            todo: todo.to_owned(),
+            acting,
+            phase,
+        })
+    }
+
+    /// What follows the box's `answer` to this ask.
+    pub(crate) fn answered(
+        self,
+        chain: &str,
+        answer: crate::runtime::Answer,
+    ) -> Vec<Effect<Asked>> {
+        match self {
+            Asked::Undo { todo } => vec![Asked::begin(chain, &todo, Acting::Undo)],
+            Asked::Act {
+                todo,
+                acting,
+                phase,
+            } => {
+                let next = |phase| Asked::Act {
+                    todo: todo.clone(),
+                    acting,
+                    phase,
+                };
+                match came(chain, phase, answer, next) {
+                    Came::Seals(seals) => seals,
+                    Came::Taken => said(acting, Asked::Undo { todo }),
+                    Came::Already => Vec::new(),
+                    Came::Refused(words) => vec![Effect::Toast { words }],
+                }
+            }
+        }
     }
 }
 

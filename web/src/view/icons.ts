@@ -33,13 +33,6 @@ export const checkIcon = (): SVGSVGElement => icon("M4.5 12.5l5 5 10-11");
 /** A cross: cancel — dropped, not finished. */
 export const crossIcon = (): SVGSVGElement => icon("M6 6l12 12", "M18 6L6 18");
 
-/** An arrow curving back: reopen. */
-export const undoIcon = (): SVGSVGElement => icon("M4 9h9.5a5.5 5.5 0 0 1 0 11H8", "M8 4.5L3.5 9 8 13.5");
-
-/** A tick inside a shield: confirm — a trusted hand on provisional content. */
-export const confirmIcon = (): SVGSVGElement =>
-  icon("M12 3.2l7 2.6v6.1c0 4.2-2.9 7.2-7 8.9-4.1-1.7-7-4.7-7-8.9V5.8z", "M8.6 11.8l2.5 2.5 4.4-4.8");
-
 export const plusIcon = (): SVGSVGElement => icon("M12 5v14", "M5 12h14");
 
 export const clipIcon = (): SVGSVGElement =>

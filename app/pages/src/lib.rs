@@ -46,6 +46,7 @@ pub mod todo;
 pub mod todoparts;
 pub mod todos;
 pub mod typstlist;
+pub mod unknown;
 pub mod waiting;
 pub mod zone;
 
@@ -80,7 +81,9 @@ hosted!(
     conversations::Conversations,
     needsyou::NeedsYou = "needsyou.json",
     todo::Todo,
-    typstlist::Typst
+    typstlist::Typst,
+    message::Message,
+    unknown::Unknown
 );
 
 impl viewtree::host::Hosted for todos::Todos {
@@ -134,7 +137,7 @@ viewtree::export_element!(SettingsPage = settings::Settings);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(MailPage = mail::Mail);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(MessagePage = reading::One<message::Message>);
+viewtree::export_element!(MessagePage = message::Message);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ThreadPage = reading::One<thread::Thread>);
 #[cfg(target_arch = "wasm32")]
@@ -165,5 +168,7 @@ viewtree::export_element!(DraftPage = draft::Draft);
 viewtree::export_element!(ConversationsPage = conversations::Conversations);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(NeedsYouPage = needsyou::NeedsYou);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_element!(UnknownPage = unknown::Unknown);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_application!(Desk = desk::Desk);

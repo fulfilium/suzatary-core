@@ -74,10 +74,3 @@ export function richOrText(rich: string | null, source: string, attrs: Record<st
   return box;
 }
 
-/** The same, inline, so a card's clamped body keeps the line-clamp's box model. */
-export function richOrTextInline(rich: string | null, source: string, className: string): HTMLElement {
-  const box = el("span", { class: `${className} ${rich === null ? "assource" : "rich"}` });
-  if (rich === null) box.textContent = source;
-  else box.appendChild(parse(rich));
-  return box;
-}

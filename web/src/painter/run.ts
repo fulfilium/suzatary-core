@@ -46,10 +46,13 @@ export namespace run {
     layer: HTMLElement | null = null,
     // Whether the page is in the document; out of it, nothing is measured, since every box there is empty.
     drawn: () => boolean = () => true,
+    // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
+    // event), and the subscription patches it sent.
+    painted: (input: I | null, patched: readonly Patched[]) => void = () => {},
   ): T<I> => {
     let live = true
-    const inputs = mailbox.of<I>(input => void step(named(input), () => deliver(page, input)))
-    const step = (name: string, patches: () => Uint8Array | undefined): boolean =>
+    const inputs = mailbox.of<I>(input => void step(named(input), () => deliver(page, input), input))
+    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null): boolean =>
       inputs.turn(() => {
         if (!live) return false
         const t0 = performance.now()
@@ -67,6 +70,7 @@ export namespace run {
         const patched = parse<Patched>(page.subs())
         patched.forEach(p => subscribe(p, send))
         measure("page:subs", s0, { patches: patched.length })
+        painted(input, patched)
         measure("painter:step", t0, { step: name, bytes: bytes.length, effects: effects.length, wasm })
         for (const e of effects) handle(e, send)
         return true

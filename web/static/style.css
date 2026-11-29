@@ -756,11 +756,10 @@ a.chipbtn,
 
 /* --- the todo card -------------------------------------------------------- */
 
-/* The whole card is the link (web/src/todo/card.ts). It is `role="link"` and not an
-   `<a>` because it contains buttons, so the affordance has to be drawn rather
-   than inherited: a pointer, a lift on hover, a press state, and a focus ring
-   the keyboard can find. */
+/* The whole card is the link (`message.rs`): its title's `<a>` covers the card,
+   and its act stands above that cover. */
 .card {
+  position: relative;
   background: var(--sheet);
   border: 2px solid var(--line);
   border-radius: var(--r-card);
@@ -797,6 +796,25 @@ a.chipbtn,
   opacity: 1;
 }
 
+.cardopen {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-3) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cardopen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cardfoot .act {
+  position: relative;
+}
+
 .cardmeta {
   display: flex;
   flex-wrap: wrap;
@@ -816,53 +834,6 @@ a.chipbtn,
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
-}
-
-/* HOW LONG THIS HAS BEEN OWED, pushed to the row's right end. Quiet — it is
-   context for the number, not a second number. */
-.cardage {
-  margin-left: auto;
-  flex: none;
-  font-size: var(--t-tiny);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
-}
-
-.cardbody {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: var(--s-2) var(--s-3h) var(--s-2h);
-  text-align: left;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-/* The body is text now, not a control: expanding the source is its own small
-   button in the footer, so the biggest target on the card belongs to the card. */
-.cardbody {
-  cursor: inherit;
-}
-
-.clamp {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.full {
-  display: block;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: var(--f-mono);
-  font-size: var(--t-small);
-  line-height: 1.5;
 }
 
 /* The padding is horizontal only: `overflow: hidden` clips at the PADDING edge,
@@ -891,23 +862,6 @@ a.chipbtn,
   justify-content: flex-end;
   gap: var(--s-2);
   padding: 0 var(--s-3h) var(--s-3);
-}
-
-/* The one control on a card that is not an act: it swaps the clamped line for
-   the typst source the chain stores. Quiet, because it is not what the card is
-   for — the card is for opening the todo. */
-.srcbtn {
-  flex: none;
-  min-height: 2.25rem;
-  padding: 0 var(--s-3h);
-  border-radius: var(--r-pill);
-  font-size: var(--t-small);
-  font-style: italic;
-}
-
-.srcbtn[aria-expanded="true"] {
-  color: var(--primary);
-  background: var(--tint);
 }
 
 .cardid {
@@ -997,26 +951,6 @@ a.chipbtn,
   background: var(--sheet);
   color: inherit;
   font: inherit;
-}
-
-.divider {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-2);
-  margin: var(--s-6) 0 var(--s-1h);
-  padding-top: var(--s-2h);
-  border-top: 1px solid var(--rule);
-  font: 600 var(--t-tiny) / 1.4 var(--f-sans);
-  color: var(--ink-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.dividernote {
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 /* --- the filter bar ------------------------------------------------------- */
@@ -2132,17 +2066,12 @@ body:has(#view.tiled) {
   color: var(--ink-muted);
 }
 
-/* A CARD IS A PREVIEW: its rendering is one run of inline text that
-   `-webkit-line-clamp` cuts at three lines, which block margins would spend on air. */
-/* NOT `.cardbody .rich { display: inline }`: on a card the rich block IS the
-   `.clamp` element, and an `inline` here would outrank `.clamp`'s
-   `-webkit-box` (0,2,0 beats 0,1,0) and silently unclamp every card. Only the
-   CHILDREN are flattened. */
+/* What a card waits on is one run of inline text that `-webkit-line-clamp`
+   cuts at two lines, which block margins would spend on air. */
 .waiting .rich {
   display: inline;
 }
 
-.cardbody .rich :is(p, li, h1, h2, h3, h4, blockquote, pre, dt, dd),
 .waiting .rich :is(p, li, h1, h2, h3, h4, blockquote, pre, dt, dd) {
   display: inline;
   margin: 0;
@@ -2154,7 +2083,6 @@ body:has(#view.tiled) {
   white-space: normal;
 }
 
-.cardbody .rich :is(ul, ol, dl),
 .waiting .rich :is(ul, ol, dl) {
   display: inline;
   margin: 0;
@@ -2162,14 +2090,12 @@ body:has(#view.tiled) {
   list-style: none;
 }
 
-.cardbody .rich :is(p, li)::after,
 .waiting .rich :is(p, li)::after {
   content: " ";
 }
 
-/* A link inside a card would compete with the card's own tap target, and the
-   whole card IS the link. It stays readable and stops being clickable. */
-.cardbody .rich a,
+/* A link inside a card would compete with the card's own link, which covers it.
+   It stays readable and stops being clickable. */
 .waiting .rich a {
   color: inherit;
   text-decoration: none;
@@ -2626,7 +2552,7 @@ kbd {
 }
 
 /* The keyboard cursor is the focus ring, made unmissable on a card. */
-.card:focus-visible {
+.card:has(> .cardopen:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-color: var(--primary);
@@ -2894,8 +2820,7 @@ h1[tabindex="-1"]:focus {
   line-height: 1.35;
 }
 
-/* The raw typst source, behind the "Source" disclosure on the detail page —
-   the same monospace treatment a card's expanded source gets (`.full`). */
+/* The raw typst source, behind the "Source" disclosure on the detail page. */
 .briefingsource {
   display: block;
   white-space: pre-wrap;

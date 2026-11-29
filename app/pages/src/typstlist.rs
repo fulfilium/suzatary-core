@@ -13,9 +13,13 @@ use crate::held::Folded;
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{
-    self, Answer, Context, Effect, Gate, Input, Listening, Local, Never, Opens, Slot, read, watch,
+    self, Context, Effect, Gate, Input, Listening, Local, Never, Opens, Slot, read, watch,
 };
-use crate::todoparts::{Acting, Came, Phase, begin, came, finish, said};
+use crate::todoparts::{Acting, Asked, finish, is_open, preview};
+use crate::todos::{Filter, Worth};
+use crate::zone::ms;
+use suzatary_base::escape::{Escaped, unescape_markup};
+use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::kit::Reading;
 
 #[derive(Debug, Clone, Deserialize, TS)]
@@ -33,20 +37,7 @@ pub enum Hold {
     Route,
 }
 
-/// What the page asks once: an act, at its phase, and the Undo beside it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TypstAsk")]
-pub enum Ask {
-    Act {
-        todo: String,
-        acting: Acting,
-        phase: Phase,
-    },
-    Undo {
-        todo: String,
-    },
-}
+pub type Ask = Asked;
 
 /// What a control in the view may ask: a verb, one space, a todo's reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +64,142 @@ impl Intent {
     }
 }
 
+/// What the view reads, printed into its compile: today's open rows, most urgent first, and the
+/// todo open in place. A field keeps its name for life; a change of meaning is a new name.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(rename = "TypstState")]
+pub(crate) struct State {
+    #[ts(type = "\"suzatary.view/1\"")]
+    schema: &'static str,
+    at: String,
+    chain: String,
+    rows: Vec<Row>,
+    open: Opened,
+}
+
+/// A text the view prints verbatim, or a trusted actor's confirmed markup it evaluates: markup
+/// only where the box rendered it, so an untrusted or unrendered text cannot become one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "TypstText")]
+pub(crate) enum Text {
+    Prose { text: String },
+    Markup { source: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(rename = "TypstRow")]
+pub(crate) struct Row {
+    #[serde(rename = "ref")]
+    #[ts(rename = "ref")]
+    reference: String,
+    title: Text,
+    category: String,
+    /// The whole percent the fold holds, none for `∅` or a value that does not link.
+    value: Option<f64>,
+    unconfirmed: bool,
+    /// Whether the complete intent applies now: open, and this login writes.
+    complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "TypstOpened")]
+pub(crate) enum Opened {
+    None,
+    Todo {
+        row: Row,
+        created: String,
+        detail: Text,
+        why: Vec<Text>,
+    },
+}
+
+/// Escaped prose reads back into the prose it was; a person's markup is markup only where the
+/// box rendered it, kept byte for byte, since collapsing its whitespace could change it.
+fn text(markup: &str, rendered: Option<&String>) -> Text {
+    match (unescape_markup(&Escaped::from_chain(markup)).ok(), rendered) {
+        (None, Some(_)) => Text::Markup {
+            source: markup.to_owned(),
+        },
+        (prose, _) => Text::Prose {
+            text: preview(prose.as_deref().unwrap_or(markup)),
+        },
+    }
+}
+
+fn row(chain: &str, writes: bool, e: &Entry) -> Row {
+    let a = e.authored.as_ref();
+    let body = a.map_or("", |a| a.body.as_str());
+    Row {
+        reference: format!("todo:{chain}/{}", e.todo),
+        title: if preview(body).is_empty() {
+            Text::Prose {
+                text: e.todo.clone(),
+            }
+        } else {
+            text(body, a.and_then(|a| a.rich.body.as_ref()))
+        },
+        category: a.map(|a| a.category.clone()).unwrap_or_default(),
+        value: match e.value {
+            Some(Fulfillment::Number(v)) => Some(v),
+            Some(Fulfillment::Absent(_)) | None => None,
+        },
+        unconfirmed: e.unconfirmed,
+        complete: writes && is_open(e),
+    }
+}
+
+/// The rows the list shows by default (`todos::Filter`), ordered as the list page orders its
+/// lines (`todos::Worth`), ties by reference so a redraw never shuffles.
+#[must_use]
+pub(crate) fn shown(f: &Folded) -> Vec<&Entry> {
+    let filter = Filter::default();
+    let now = ms(&f.at).unwrap_or_default();
+    let mut rows: Vec<&Entry> = f.entries.iter().filter(|e| filter.takes(e, now)).collect();
+    rows.sort_by(|a, b| {
+        Worth::of(a.value)
+            .by_urgency(&Worth::of(b.value))
+            .then_with(|| a.todo.cmp(&b.todo))
+    });
+    rows
+}
+
+#[must_use]
+pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State {
+    let opened = f.entry(open).map_or(Opened::None, |e| {
+        let a = e.authored.as_ref();
+        Opened::Todo {
+            row: row(chain, writes, e),
+            created: a.map(|a| a.created.clone()).unwrap_or_default(),
+            detail: text(
+                a.map_or("", |a| a.detail.as_str()),
+                a.and_then(|a| a.rich.detail.as_ref()),
+            ),
+            why: a
+                .map(|a| a.rationale.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .map(|l| {
+                    preview(&unescape_markup(&Escaped::from_chain(l)).unwrap_or_else(|_| l.clone()))
+                })
+                .filter(|l| !l.is_empty())
+                .map(|text| Text::Prose { text })
+                .collect(),
+        }
+    });
+    State {
+        schema: "suzatary.view/1",
+        at: f.at.clone(),
+        chain: chain.to_owned(),
+        rows: shown(f)
+            .into_iter()
+            .map(|e| row(chain, writes, e))
+            .collect(),
+        open: opened,
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Model {
     context: Context,
@@ -92,16 +219,6 @@ pub enum Msg {
 pub enum Typst {}
 
 type Fx = Effect<Ask>;
-
-impl Model {
-    fn act(&self, todo: &str, acting: Acting) -> Fx {
-        begin(&self.chain, todo, acting, String::new(), |phase| Ask::Act {
-            todo: todo.to_owned(),
-            acting,
-            phase,
-        })
-    }
-}
 
 impl Program for Typst {
     type Model = Model;
@@ -157,7 +274,7 @@ impl Program for Typst {
                         };
                     }
                 }
-                Input::Answered { ask, answer } => return answered(m, ask, answer),
+                Input::Answered { ask, answer } => return ask.answered(&m.chain, answer),
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
                 }
@@ -176,7 +293,7 @@ impl Program for Typst {
                     let entry = m.fold.as_ref().and_then(|f| f.entry(&id));
                     return match entry {
                         Some(e) if m.context.gate == Gate::Writes => {
-                            vec![m.act(&id, Acting::Verb(finish(e)))]
+                            vec![Asked::begin(&m.chain, &id, Acting::Verb(finish(e)))]
                         }
                         Some(_) => Vec::new(),
                         None => vec![Effect::Toast {
@@ -206,11 +323,7 @@ impl Program for Typst {
             None => chrome::Status::Waiting,
         };
         let state = m.fold.as_ref().map(|f| crate::part::Part::TypstView {
-            entries: f.entries.clone(),
-            at: f.at.clone(),
-            chain: m.chain.clone(),
-            open: m.open.clone(),
-            writes: m.context.gate == Gate::Writes,
+            state: state(f, &m.chain, &m.open, m.context.gate == Gate::Writes),
         });
         let body = state
             .map(|s| view! { Div "typstview" @intent(Msg::Intent) [crate::part::part(&m.chain, &s)] })
@@ -220,25 +333,134 @@ impl Program for Typst {
     }
 }
 
-fn answered(m: &mut Model, ask: Ask, answer: Answer) -> Vec<Fx> {
-    match ask {
-        Ask::Undo { todo } => vec![m.act(&todo, Acting::Undo)],
-        Ask::Act {
-            todo,
-            acting,
-            phase,
-        } => {
-            let next = |phase| Ask::Act {
-                todo: todo.clone(),
-                acting,
-                phase,
-            };
-            match came::<Ask>(&m.chain, phase, answer, next) {
-                Came::Seals(seals) => seals,
-                Came::Taken => said(acting, Ask::Undo { todo }),
-                Came::Already => Vec::new(),
-                Came::Refused(words) => vec![Effect::Toast { words }],
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use serde_json::{Value, json};
+
+    fn entry() -> impl Strategy<Value = Value> {
+        (
+            0u8..12,
+            prop::sample::select(vec![
+                json!(0.3),
+                json!(0.31),
+                json!(0.6),
+                json!(1.0),
+                json!("absent"),
+                Value::Null,
+            ]),
+            prop::sample::select(vec!["open", "completed", "cancelled"]),
+        )
+            .prop_map(|(n, value, state)| {
+                json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
+                    "value": value, "recurring": false, "unconfirmed": false, "conflicts": {},
+                    "authored": null, "candidates": [], "stream": []})
+            })
+    }
+
+    /// A row with a record whose body is plain words, a person's markup, escaped prose or
+    /// hostile text, rendered by the box or not.
+    fn authored() -> impl Strategy<Value = Value> {
+        (
+            0u8..6,
+            prop::sample::select(vec![
+                "File the *permit*",
+                "\\#strong\\[x\\] \\<script\\>",
+                "#strong[x] <script>alert(1)</script> #link(\"javascript:alert(1)\")[go]",
+                "plain words",
+                "  spaced   out ",
+                "",
+            ]),
+            any::<bool>(),
+            prop::sample::select(vec!["open", "completed"]),
+        )
+            .prop_map(|(n, body, rendered, state)| {
+                let none = json!({"body": null, "detail": null, "rationale": null, "waiting_on": null});
+                let mut rich = none.clone();
+                rich["body"] = if rendered { json!("<p>r</p>") } else { Value::Null };
+                rich["keys"] = none;
+                json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
+                    "value": 0.5, "recurring": false, "unconfirmed": false, "conflicts": {},
+                    "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
+                        "body": body, "text": body, "detail": "", "category": "home", "waiting_on": "",
+                        "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
+                    "candidates": [], "stream": []})
+            })
+    }
+
+    fn fold(entries: &[Value]) -> Folded {
+        serde_json::from_value(json!({"entries": entries, "at": "2026-09-04T12:00:00"}))
+            .expect("a fold reads")
+    }
+
+    proptest! {
+        /// Law (the Typst list's order rests on it): the order is the list page's urgency, then the
+        /// reference, a total order, so the rows are one sequence whatever order the fold holds.
+        #[test]
+        fn the_rows_are_in_the_list_pages_order_whatever_the_folds(
+            entries in proptest::collection::vec(entry(), 0..10).prop_shuffle(),
+        ) {
+            let f = fold(&entries);
+            let mut reversed = entries;
+            reversed.reverse();
+            let g = fold(&reversed);
+            prop_assert_eq!(shown_ids(&f), shown_ids(&g));
+            for w in shown(&f).windows(2) {
+                let (a, b) = (Worth::of(w[0].value), Worth::of(w[1].value));
+                prop_assert_ne!(a.by_urgency(&b), std::cmp::Ordering::Greater);
+                if a.by_urgency(&b) == std::cmp::Ordering::Equal {
+                    prop_assert!(w[0].todo <= w[1].todo);
+                }
             }
         }
+
+        /// Law (the closed world rests on it): a title is markup only where the box rendered it and
+        /// it is not escaped prose, kept byte for byte; and nothing completes for a reader.
+        #[test]
+        fn a_title_is_markup_only_where_the_box_rendered_it(
+            entries in proptest::collection::vec(authored(), 1..8),
+            writes: bool,
+        ) {
+            let named = entries.into_iter().enumerate().map(|(i, mut e)| {
+                e["todo"] = json!(format!("t{i}"));
+                e
+            });
+            let f = fold(&named.collect::<Vec<_>>());
+            let open = f.entries.first().map(|e| e.todo.clone()).unwrap_or_default();
+            let s = state(&f, "life", &open, writes);
+            for r in &s.rows {
+                let e = f.entries.iter().find(|e| format!("todo:life/{}", e.todo) == r.reference).expect("a row is a fold's");
+                let a = e.authored.as_ref().expect("every generated row has a record");
+                match &r.title {
+                    Text::Markup { source } => {
+                        prop_assert_eq!(source, &a.body);
+                        prop_assert!(a.rich.body.is_some());
+                        prop_assert!(unescape_markup(&Escaped::from_chain(&a.body)).is_err());
+                    }
+                    Text::Prose { .. } => {}
+                }
+                prop_assert!(writes || !r.complete);
+            }
+            if let Opened::Todo { row, .. } = &s.open {
+                prop_assert!(writes || !row.complete);
+            }
+        }
+
+        /// Law: the filter is idempotent: the rows it keeps of what it kept are the same rows.
+        #[test]
+        fn the_filter_keeps_what_it_kept(entries in proptest::collection::vec(entry(), 0..10)) {
+            let f = fold(&entries);
+            let kept: Vec<Value> = shown(&f)
+                .iter()
+                .map(|e| serde_json::to_value(e).expect("an entry prints"))
+                .collect();
+            let again = fold(&kept);
+            prop_assert_eq!(shown_ids(&again), shown_ids(&f));
+        }
+    }
+
+    fn shown_ids(f: &Folded) -> Vec<&str> {
+        shown(f).iter().map(|e| e.todo.as_str()).collect()
     }
 }

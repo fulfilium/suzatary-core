@@ -41,6 +41,8 @@ export class ConversationPage extends Page {}
 export class ConversationsPage extends Page {}
 export class DraftPage extends Page {}
 export class NeedsYouPage extends Page {}
+/** An address nothing is routed at (`app/pages/src/unknown.rs`). */
+export class UnknownPage extends Page {}
 /** A todo's page (`app/pages/src/todo.rs`). */
 export class TodoPage extends Page {}
 /** The list (`app/pages/src/todos.rs`). */

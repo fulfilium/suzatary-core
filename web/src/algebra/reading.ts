@@ -27,10 +27,6 @@ export namespace reading {
     return a => (seen !== null && Object.is(seen.a, a) ? seen.b : (seen = { a, b: f(a) }).b)
   }
 
-  export const constant = <V>(v: V): Reading<V> => {
-    const l = lo.val(v)
-    return { now: () => l, hear: () => nothing, again: nothing, behind: none }
-  }
 
   export const held = <V>(now: () => V, hear: (moved: () => void) => () => void): Reading<V> => {
     const val = last((v: V) => lo.val(v))

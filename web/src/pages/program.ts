@@ -1,7 +1,7 @@
 // A page that is a Rust program (`app/pages`): its patches painted, and every effect of the runtime's sum
 // (`app/pages/src/runtime.rs`) performed here, the same for each page. Nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, Answer, Basis as CoreBasis, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Reading, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, Keyed } from "../wire/generated/pages"
+import type { Act, ActName, Slot, Sub, Answer, Basis as CoreBasis, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed } from "../wire/generated/pages"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import d from "../wire/decoder"
@@ -16,7 +16,6 @@ import { toast } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
 import drain from "./drain"
 import subscribed from "./subscribed"
-import frame from "../view/frame"
 import address from "../shell/address"
 import { parseRoute } from "../shell/route"
 import run from "../painter/run"
@@ -43,6 +42,11 @@ import { measure } from "../app/perf"
 import text from "../wire/text"
 
 export namespace program {
+  // Settles once a program first paints what it read, or why it could not; for a program that reads nothing, at its first
+  // patch. What the shell's own readings wait for.
+  let drew = (): void => {}
+  export const firstDrawn: Promise<void> = new Promise(done => (drew = done))
+
   // Once per tab; the load is a User Timing measure the bench reads.
   export const module = once.of(async () => {
     const t0 = performance.now()
@@ -202,6 +206,7 @@ export namespace program {
     readonly TodoPage: Omit<TodoFlags, "context" | "now">
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
     readonly TypstPage: Omit<TypstFlags, "context">
+    readonly UnknownPage: UnknownAt
   }
   export type Page = keyof Args
   type In = Input<unknown, unknown, unknown>
@@ -225,7 +230,6 @@ export namespace program {
         return root.querySelector(at) ?? layer?.querySelector(at) ?? null
       }
       const timers = new Set<ReturnType<typeof setTimeout>>()
-      const drawn = (r: Reading<Answer>): void => (r.type === "Loading" ? undefined : frame.drawn())
       // A move is told in a task of its own, once per burst, the wait measured as `page:heard`; a subscription let go
       // tells nothing more.
       const heard = (tell: () => void, listen: (f: () => void) => () => void): (() => void) => {
@@ -249,9 +253,7 @@ export namespace program {
           case "Hold": {
             const q = held(source.path)
             const tell = (): void => {
-              const r = q.now()
-              drawn(r)
-              send({ type: "Held", ask, reading: r, behind: q.behind() })
+              send({ type: "Held", ask, reading: q.now(), behind: q.behind() })
             }
             const unheard = heard(tell, f => q.hear(f))
             tell()
@@ -261,9 +263,7 @@ export namespace program {
             const unwatch = local.watching(source.local, lane)
             const r = local.of(source.local.type, source.local, box())
             const tell = (): void => {
-              const now = lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes }))
-              drawn(now)
-              send({ type: "Held", ask, reading: now, behind: null })
+              send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
             }
             const unhear = heard(tell, f => r.hear(f))
             tell()
@@ -409,7 +409,9 @@ export namespace program {
       const program = new glue[page](flags)
       const t2 = performance.now()
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
-      const running = run.start<In, Out>(root, program, parts.draw, blocks.held, handle, listeners.apply, keeps, parts.gone, box, parts.refresh, layer, () => life.type === "Drawn")
+      const painted = (input: In | null, patched: readonly run.Patched[]): void =>
+        (input === null ? !patched.some(p => p.type === "Start") : input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
+      const running = run.start<In, Out>(root, program, parts.draw, blocks.held, handle, listeners.apply, keeps, parts.gone, box, parts.refresh, layer, () => life.type === "Drawn", painted)
       const t3 = performance.now()
       measure("page:draw", t0, { page, read: "Program", flags: Math.round(t1 - t0), made: Math.round(t2 - t1), first: Math.round(t3 - t2) })
       // Each program hears a change of its context in a task of its own, so the tiles a tab keeps never step together.

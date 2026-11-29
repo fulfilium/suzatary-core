@@ -14,7 +14,6 @@ import {
   isDecision,
   listing,
   matches,
-  signature,
   total,
 } from "../src/todo/todos";
 import cast from "./cast";
@@ -80,23 +79,6 @@ test("unpriced todos are shown under their own heading, never hidden", () => {
   assert.deepEqual(list.priced.map((each) => each.todo), ["a", "b"]);
   assert.deepEqual(list.unpriced.map((each) => each.todo), ["n"]);
   assert.equal(total(list), 3);
-});
-
-test("the signature changes when a card's own fields change", () => {
-  const open = entry({ value: 0.2 });
-  assert.equal(signature(open), signature(entry({ value: 0.2 })));
-  assert.notEqual(signature(open), signature(entry({ value: 0.3 })));
-  assert.notEqual(signature(open), signature(entry({ state: "completed" })));
-  assert.notEqual(signature(open), signature(entry({ unconfirmed: true })));
-  assert.notEqual(signature(open), signature(entry({ conflicts: { state: ["a", "b"] } })));
-  assert.notEqual(
-    signature(open),
-    signature(entry({ authored: authored({ body: "something else" }) })),
-  );
-});
-
-test("the signature ignores the stream: an append no card shows is not a redraw", () => {
-  assert.equal(signature(entry({ stream: [] })), signature(entry({ stream: ["a", "b"] })));
 });
 
 /** A DECISION IS NOT A TODO: a priced decision must never sit among the open todos. */

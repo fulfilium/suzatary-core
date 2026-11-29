@@ -6,13 +6,9 @@ import marks from "../view/marks"
 import loadmark from "../view/loadmark"
 import heldvalue from "../view/heldvalue"
 import { revealHeld } from "../wire/api"
-import type { Mark, Part, Span } from "../wire/generated/pages"
-import type { Entry } from "../wire/generated/wire"
+import type { Mark, Part, Span, TypstState } from "../wire/generated/pages"
 import app from "../app/app"
 import time from "../app/time"
-import onscreen, { store } from "../app/store"
-import { cardList } from "../todo/card"
-import { DEFAULT_FILTER, listing } from "../todo/todos"
 import pie from "../view/pie"
 import { richOrText } from "../rich"
 import { textWithReferences } from "../chat/refs"
@@ -20,7 +16,6 @@ import editor from "../typst/editor"
 import curve from "../todo/curve"
 import placeholder from "../view/placeholder"
 import typstpage from "../typst/page"
-import viewstate from "../typst/state"
 import viewtree from "../typst/tree"
 
 export namespace parts {
@@ -74,22 +69,6 @@ export namespace parts {
     }
   }
 
-  // "all", not "open": hiding the done ones would make a source look like it produced nothing.
-  const todos = (entries: readonly Entry[]): Node => {
-    const cards = cardList({ acted: () => draw() }, "This message produced no todos.")
-    const draw = (): void => {
-      const shown = listing(
-        entries.map(e => onscreen.entry(store.state(), e.todo) ?? e),
-        { ...DEFAULT_FILTER, state: "all" },
-        time.moment(),
-      )
-      cards.update(shown.priced, shown.unpriced)
-    }
-    draw()
-    stops.set(cards.node, app.hear(app.actor, draw))
-    return cards.node
-  }
-
   // The core's samples, with at least one from now on, or nothing to draw.
   const spanOf = (s: Span): curve.Span => {
     if (s.type === "Unsampled") return curve.unsampled
@@ -98,23 +77,24 @@ export namespace parts {
   }
 
   // Brought to new props in place, so its keyed DOM, focus and scroll survive a redraw.
-  const list = typstpage.view<viewstate.Held, viewtree.Part>({
+  const list = typstpage.view<TypstState, viewtree.Part>({
     page: "typst",
     module: "list.typ",
-    tree: (v, t) => viewtree.of(viewstate.of(t.core, v), t.named),
+    tree: (s, t) => viewtree.of(s, t.named),
     part: viewtree.part,
   })
-  const islands = new WeakMap<Node, (v: viewstate.Held) => void>()
-  const typstview = (v: viewstate.Held): Node => {
+  const islands = new WeakMap<Node, (s: TypstState) => void>()
+  // The first state with rows is the measure's detail, which the e2e scenes compile again; the app never reads it.
+  const typstview = (s: TypstState): Node => {
     const mounted = performance.now()
     const drawn = typstpage.island(list, "typstframe")
-    const update = (v: viewstate.Held): void => {
-      drawn.update(v)
-      if (v.entries.length > 0 && performance.getEntriesByName("typst:first-view").length === 0) performance.measure("typst:first-view", { start: mounted, end: performance.now() })
+    const update = (s: TypstState): void => {
+      drawn.update(s)
+      if (s.rows.length > 0 && performance.getEntriesByName("typst:first-view").length === 0) performance.measure("typst:first-view", { start: mounted, end: performance.now(), detail: { state: s } })
     }
-    update(v)
+    update(s)
     islands.set(drawn.node, update)
-    stops.set(drawn.node, () => drawn.destroy?.())
+    stops.set(drawn.node, () => drawn.destroy())
     return drawn.node
   }
 
@@ -126,7 +106,7 @@ export namespace parts {
     const p = parsed(props)
     const update = p.type === "TypstView" ? islands.get(node) : undefined
     if (update === undefined || p.type !== "TypstView") return false
-    update(p)
+    update(p.state)
     return true
   }
 
@@ -144,8 +124,6 @@ export namespace parts {
         const node = el(p.tag, { class: p.class }, ...(p.who === null ? [p.text] : textWithReferences(p.text, p.who, p.labels)))
         return p.held ? heldvalue.within(node, revealHeld(p.conversation)) : node
       }
-      case "Todos":
-        return todos(p.entries)
       case "Elapsed":
         return elapsed(key, p.lead)
       case "Editor": {
@@ -155,7 +133,7 @@ export namespace parts {
         return c.node
       }
       case "TypstView":
-        return typstview(p)
+        return typstview(p.state)
       case "Curve":
         return curve.fold(spanOf(p.span), { Unsampled: () => placeholder.view(placeholder.LINES), Sampled: drawn => curve.line(drawn, app.now().zone) })
     }

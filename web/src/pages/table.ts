@@ -1,10 +1,7 @@
 // Every route's page by its tag; the router never switches on it.
 
 import type { Draw } from "../view/page"
-import { hrefOf, type Route } from "../shell/route"
-import { el } from "../view/dom"
-import frame from "../view/frame"
-import reading from "../algebra/reading"
+import type { Route } from "../shell/route"
 import program from "./program"
 import time from "../app/time"
 import app from "../app/app"
@@ -14,14 +11,6 @@ export namespace pages {
   type Routes = { readonly [K in Route["type"]]: Extract<Route, { readonly type: K }> }
   export type Table = { readonly [K in keyof Routes]: (s: Routes[K], at: program.Around) => Draw | Promise<Draw> }
 
-  const unknown = (hash: string): frame.Page<string> => ({
-    className: "unknownpage",
-    title: "No such page",
-    legend: h => `Nothing is routed at ${h}.`,
-    reads: () => reading.constant(hash),
-    view: () => el("p", null, el("a", { href: hrefOf({ type: "todos" }) }, "Back to the todos")),
-  })
-
   export const table: Table = {
     // A share opens the list with its sheet up; the list reads the route itself (`Local::Route`).
     todos: (_, at) => list(at),
@@ -30,7 +19,7 @@ export namespace pages {
     todo: (s, at) => program.mount("TodoPage", { chain: app.now().chain, id: s.id }, at),
     typst: (_, at) => program.mount("TypstPage", { chain: app.now().chain }, at),
     mail: (s, at) => program.mount("MailPage", { query: s.query, account: s.account }, at),
-    message: (s, at) => program.mount("MessagePage", { id: s.id }, at),
+    message: (s, at) => program.mount("MessagePage", { id: s.id, chain: app.now().chain }, at),
     thread: (s, at) => program.mount("ThreadPage", { id: s.id }, at),
     about: (_, at) => program.mount("AboutPage", {}, at),
     settings: (_, at) => program.mount("SettingsPage", {}, at),
@@ -45,7 +34,7 @@ export namespace pages {
     newtopic: (_, at) => program.mount("DraftPage", {}, at),
     conversations: (_, at) => program.mount("ConversationsPage", {}, at),
     aside: (s, at) => program.mount("ConversationPage", { at: { type: "Panel", about: s.about } }, at),
-    unknown: s => root => frame.open(root, unknown(s.hash)),
+    unknown: (s, at) => program.mount("UnknownPage", { hash: s.hash }, at),
   }
 
   const list = (at: program.Around): Promise<Draw> => {

@@ -497,7 +497,7 @@ app.scene("at a desk's width, a message opened from a todo stands beside it, and
     assert.deepEqual(opened.map((t) => t.what).slice(0, 2), ["list", "todo"], `${w} px: the list and the todo stay`);
     assert.ok((opened[2]?.x ?? 0) > (opened[1]?.x ?? 0), `${w} px: the message stands after the todo`);
     assert.equal(await app.page.evaluate<boolean>(`window.__todoTile.isConnected && window.__todoTile.parentElement.id === "view"`), true, "the todo's tile is the same element");
-    assert.ok((await app.page.evaluate<string>(`location.hash`)).startsWith("#/mail/e2e-message-hash~"), "the address names the message, and the tiles it stands among");
+    assert.match(await app.page.evaluate<string>(`location.hash`), /^#\/mail\/[0-9a-f]{64}~/, "the address names the message, and the tiles it stands among");
     await app.page.screenshot(join(OUT, `open-${w}-beside.png`));
     await app.page.evaluate(`history.back()`);
     await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && document.querySelectorAll("#view > .tile").length === 2`, { timeout: 20000 });
@@ -518,7 +518,7 @@ app.scene("at a phone's width and under a phone's chrome, a message opened from 
     const todo = w === 412 ? "todo" : "list todo";
     assert.equal(await whats(), todo, `${w} px`);
     await app.page.click(".tile .todoview .sourcelink");
-    await app.page.waitFor(`location.hash.startsWith("#/mail/e2e-message-hash") && document.querySelector(".tile .todoview") === null`, { timeout: 20000 });
+    await app.page.waitFor(`/^#\\/mail\\/[0-9a-f]{64}/.test(location.hash) && document.querySelector(".tile .todoview") === null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     assert.equal((await shown()).length, 1, `${w} px: the message alone`);
     assert.deepEqual(
@@ -695,7 +695,7 @@ app.scene("on a phone, after an open in place the crumb before is a link to its 
   await openAgents(412);
   await app.page.click(".tile .todoview .sourcelink");
   // The message's page is drawn in its tile: a tile is in the document a task before its page is.
-  await app.page.waitFor(`location.hash.startsWith("#/mail/e2e-message-hash") && document.querySelector(".tile .todoview") === null && (document.querySelector("#view > .tile")?.firstElementChild ?? null) !== null`, { timeout: 20000 });
+  await app.page.waitFor(`/^#\\/mail\\/[0-9a-f]{64}/.test(location.hash) && document.querySelector(".tile .todoview") === null && (document.querySelector("#view > .tile")?.firstElementChild ?? null) !== null`, { timeout: 20000 });
   // Another message, opened from the first: one kind, so it takes the first's place.
   await app.page.evaluate(`document.querySelector("#view > .tile").firstElementChild.dispatchEvent(new CustomEvent("suzatary:open", { bubbles: true, cancelable: true, detail: "#/mail/e2e-other-hash" }))`);
   await app.page.waitFor(`location.hash.startsWith("#/mail/e2e-other-hash")`, { timeout: 20000 });

@@ -33,7 +33,7 @@ use crate::runtime::{
 };
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Verb, applicable, begin, came, conflicts, finish, headline, is_open,
-    kind, said,
+    kind, said, title,
 };
 use crate::zone::{day_ms, ms as ms_of};
 
@@ -249,7 +249,7 @@ impl Filter {
         .collect()
     }
 
-    fn takes(&self, e: &Entry, now: i64) -> bool {
+    pub(crate) fn takes(&self, e: &Entry, now: i64) -> bool {
         let done = !is_open(e);
         let states = match self.states {
             States::Open => !done,
@@ -313,7 +313,7 @@ fn within(v: &Value) -> Box<dyn Iterator<Item = &Value> + '_> {
 
 /// A node's worth: a number, `∅`, `∅` until a referred chain is held, or why it does not link.
 #[derive(Debug, Clone, PartialEq)]
-enum Worth {
+pub(crate) enum Worth {
     Value(f64),
     Absent,
     NotYet(String),
@@ -321,6 +321,20 @@ enum Worth {
 }
 
 impl Worth {
+    /// A row's value as the screen shows it: a whole percent, `∅`, or one that does not link.
+    pub(crate) fn of(v: Option<Fulfillment>) -> Worth {
+        match v {
+            Some(Fulfillment::Number(v)) => Worth::Value(whole(v)),
+            Some(Fulfillment::Absent(_)) => Worth::Absent,
+            None => Worth::Unlinked(String::new()),
+        }
+    }
+
+    /// The list's order, most urgent first: a total order over every worth.
+    pub(crate) fn by_urgency(&self, other: &Worth) -> std::cmp::Ordering {
+        self.urgency().total_cmp(&other.urgency())
+    }
+
     /// Unlinked sorts first; `∅` after every value, and one not yet priced after that.
     fn urgency(&self) -> f64 {
         match self {
@@ -889,7 +903,7 @@ impl Model {
     fn lines(&self, g: Grown) -> Tree<Line> {
         let worth = self.worth(g.priced, &g.term);
         let mut children: Vec<Tree<Line>> = g.children.into_iter().map(|c| self.lines(c)).collect();
-        children.sort_by(|a, b| a.node.worth.urgency().total_cmp(&b.node.worth.urgency()));
+        children.sort_by(|a, b| a.node.worth.by_urgency(&b.node.worth));
         Tree {
             node: Line {
                 place: g.place,
@@ -1813,17 +1827,6 @@ fn worth_mark(w: &Worth) -> Node<Msg> {
 }
 
 impl Model {
-    fn title(e: Option<&Entry>, id: &str) -> Node<Msg> {
-        match e.and_then(|e| e.authored.as_ref().map(|a| (e, a))) {
-            // A block only once the row carries the HTML, so one reading draws one list.
-            Some((e, a)) if !e.unconfirmed && a.rich.body.is_some() => {
-                view! { Span "rowtitle" [a.rich.keys.body.as_deref().map(|k| viewtree::node::block(k, headline(e)))] }
-            }
-            Some((e, _)) => view! { Span "rowtitle assource" [headline(e)] },
-            None => view! { Span "rowtitle" [id] },
-        }
-    }
-
     fn said(u: Unsent, e: Option<&Entry>) -> &'static str {
         match (u, e.map(|e| e.state)) {
             (Unsent::Refused, _) => "refused: open it",
@@ -1868,7 +1871,7 @@ impl Model {
         };
         let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => if opened { "true" } else { "false" }} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
             worth_mark(&l.worth),
-            Self::title(e, id),
+            title(e, id),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
             e.filter(|e| !conflicts(e).is_empty()).map(|_| chip("conflict", "prov")),
             pending.map(|u| chip(Self::said(u, e), "queuedmark")),
@@ -1929,7 +1932,7 @@ impl Model {
             peek(c.tree)
                 .map(|p| {
                     let id = todo_of(&p.place).unwrap_or_default();
-                    (format!("{}#peek", c.key), view! { Div "peek" {Data("todo") => id.to_owned()} [worth_mark(&p.worth), Self::title(self.entry(id), id)] })
+                    (format!("{}#peek", c.key), view! { Div "peek" {Data("todo") => id.to_owned()} [worth_mark(&p.worth), title(self.entry(id), id)] })
                 })
                 .into_iter()
                 .collect()

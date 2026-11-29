@@ -12,7 +12,6 @@ export namespace placeholder {
 
   export const LINES: Shape = { type: "Lines" }
   export const ROWS: Shape = { type: "Rows" }
-  export const CARDS: Shape = { type: "Cards" }
 
   export const fold = <R>(s: Shape, on: { lines: () => R; rows: () => R; cards: () => R }): R => {
     switch (s.type) {

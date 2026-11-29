@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, Authoring, AuthoredPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, FoldPayload, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, FoldPayload, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -17,13 +17,7 @@ export const me = (): Promise<MePayload> => http.get(onChain("me"), payload.MePa
 
 export const about = (): Promise<AboutPayload> => http.get("/api/about", payload.AboutPayload);
 
-// Appends nothing: the replica seals the answer; the actor is the gate's peer.
-const author = (body: Authoring): Promise<AuthoredPayload> => http.act(onChain("author"), body, payload.AuthoredPayload);
 
-export const authorConfirm = (todo: string, note = ""): Promise<AuthoredPayload> => author({ confirm: { todo, note } });
-// Undo asks the box: undoing an edit needs the whole stream's folds, which the wasm lacks.
-export const authorUndo = (todo: string): Promise<AuthoredPayload> => author({ undo: todo });
-export const authorRedo = (todo: string): Promise<AuthoredPayload> => author({ redo: todo });
 
 export const waitingCount = (): Promise<WaitingPayload> => http.get("/api/waiting", payload.WaitingPayload);
 

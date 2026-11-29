@@ -5,8 +5,7 @@ import { execFileSync } from "node:child_process";
 
 import type { Page } from "./cdp";
 import { TYPST_MODULE } from "./harness";
-import type { Entry } from "../src/wire/generated/wire";
-import viewstate from "../src/typst/state";
+import type { TypstOpened, TypstState, TypstText } from "../src/wire/generated/pages";
 
 export type Detail = Readonly<Record<string, number>>;
 export const entries = (name: string): string => `performance.getEntriesByName(${JSON.stringify(name)}).map((e) => ({ duration: e.duration, end: e.startTime + e.duration, detail: e.detail }))`;
@@ -38,28 +37,29 @@ export const bench = `(async () => {
 
 export type Computed = { type: string; key: string | null; depth: number };
 export type Redraw = { ms: number; tree: number; fold: number; place: number; compiled: number; computed: Computed[]; placed: { kept: number; refilled: number; made: number; moved: number } };
-export const redraw = (s: viewstate.State): string => `window.__bench.draw(${JSON.stringify(s)})`;
+export const redraw = (s: TypstState): string => `window.__bench.draw(${JSON.stringify(s)})`;
 
 // The fixture's rows, `n` of them under distinct references, titles and values, as long a list as the owner's or longer.
-export const sized = (small: viewstate.State, n: number, salt: string): viewstate.State => ({
+const prose = (text: string): TypstText => ({ type: "Prose", text });
+export const sized = (small: TypstState, n: number, salt: string): TypstState => ({
   ...small,
   rows: Array.from({ length: n }, (_, i) => {
     const r = small.rows[i % small.rows.length] ?? small.rows[0];
     if (r === undefined) throw new Error("the fixture has no rows");
-    const title = viewstate.fold<viewstate.Text>(r.title, { Prose: (t) => viewstate.prose(`${t} ${salt}${i}`), Markup: (m) => ({ type: "Markup", source: `${m} ${salt}${i}` }) });
+    const title: TypstText = r.title.type === "Prose" ? prose(`${r.title.text} ${salt}${i}`) : { type: "Markup", source: `${r.title.source} ${salt}${i}` };
     return { ...r, ref: `todo:life/row${i}`, title, value: ((i * 37) % 100) / 100 };
   }),
 });
-export const retitled = (s: viewstate.State, at: number, title: string): viewstate.State => ({ ...s, rows: s.rows.map((r, i) => (i === at ? { ...r, title: viewstate.prose(title) } : r)) });
-export const opened = (s: viewstate.State, at: number): viewstate.State => {
+export const retitled = (s: TypstState, at: number, title: string): TypstState => ({ ...s, rows: s.rows.map((r, i) => (i === at ? { ...r, title: prose(title) } : r)) });
+export const opened = (s: TypstState, at: number): TypstState => {
   const row = s.rows[at];
-  return row === undefined ? s : { ...s, open: { type: "Todo", row, created: "2026-10-01", detail: viewstate.prose("what the todo says, in full"), why: [] } };
+  const open: TypstOpened = row === undefined ? s.open : { type: "Todo", row, created: "2026-10-01", detail: prose("what the todo says, in full"), why: [] };
+  return { ...s, open };
 };
 
-/** The Typst list's state over the fold `base` serves, as the page builds it. */
-export async function fixtureState(page: Page, base: string): Promise<viewstate.State> {
+/** The Typst list's state as the page's program handed it, the first with rows (`parts.ts`'s `typst:first-view`). */
+export async function fixtureState(page: Page, base: string): Promise<TypstState> {
   await page.navigate(`${base}/#/typst`);
-  await page.waitFor(`document.querySelector(".typstframe .tview") !== null`, { timeout: 30000 });
-  const fold = await page.evaluate<{ entries: Entry[]; at: string }>(`fetch("/api/fold").then((r) => r.json())`);
-  return viewstate.of({ prose: (m) => m.replace(/\\(.)/g, "$1") }, { entries: fold.entries, at: fold.at, chain: "life", open: "", writes: true });
+  await page.waitFor(`performance.getEntriesByName("typst:first-view").length > 0`, { timeout: 30000 });
+  return page.evaluate<TypstState>(`performance.getEntriesByName("typst:first-view")[0].detail.state`);
 }

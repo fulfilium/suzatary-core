@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use suzatary_base::answer::Kind;
-use suzatary_todo::wire::todo::Entry;
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
 use viewtree::Node;
@@ -45,25 +44,18 @@ pub enum Part {
         rows: u32,
         text: String,
     },
-    Todos {
-        entries: Vec<Entry>,
-    },
     Curve {
         span: Span,
     },
     TypstView {
-        entries: Vec<Entry>,
-        at: String,
-        chain: String,
-        open: String,
-        writes: bool,
+        state: crate::typstlist::State,
     },
 }
 
 /// A mark the host draws in SVG.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
-pub enum Mark {
+pub(crate) enum Mark {
     Outline,
     Chevron,
     Rule,
@@ -82,17 +74,16 @@ pub enum Mark {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "ProseTag")]
-pub enum Tag {
+pub(crate) enum Tag {
     Div,
     P,
     Pre,
-    Span,
 }
 
 /// A turn's speaker, as the host marks its words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
-pub enum Who {
+pub(crate) enum Who {
     Person,
     Model,
     Verb,
@@ -137,14 +128,14 @@ pub(crate) enum Thirty {
 /// `web/src/todo/curve.ts`'s `Span`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
-pub enum Span {
+pub(crate) enum Span {
     Unsampled,
     Sampled { drawn: Drawn },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(rename = "CurveDrawn")]
-pub struct Drawn {
+pub(crate) struct Drawn {
     window: Window,
     past: Vec<Sample>,
     ahead: Vec<Sample>,
@@ -152,14 +143,14 @@ pub struct Drawn {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[ts(rename = "CurveWindow")]
-pub struct Window {
+pub(crate) struct Window {
     from: f64,
     now: f64,
     to: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
-pub struct Sample {
+pub(crate) struct Sample {
     t: f64,
     v: f64,
 }

@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url"
 import type { Core } from "../src/prodrome/core"
 import memo from "../src/algebra/memo"
 import compiler from "../src/typst/compiler"
-import viewstate from "../src/typst/state"
+import type { TypstOpened, TypstRow, TypstState, TypstText } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"
 import fulfillment from "../src/todo/fulfillment"
 import { HOSTILE, entry, forAll } from "./gen"
@@ -46,7 +46,7 @@ const wave = (owns: readonly string[]): string =>
 
 // The page a state draws, as one string: every node compiled alone, its children placed before its element closes,
 // and a run drawn as its children.
-const compile = (s: viewstate.State): string =>
+const compile = (s: TypstState): string =>
   memo.plain(
     memo.pointwise<viewtree.Part, string>("page", (v, kids) => (v.node.type === "Run" ? kids.join("") : wave([v.own]).replace(/<\/[a-z0-9]+>$/, m => kids.join("") + m))),
     viewtree.of(s, named),
@@ -57,42 +57,47 @@ const nodes = (t: viewtree.Tree): viewtree.Part[] => [t.v, ...t.kids.flatMap(nod
 // typst's own escaping of element text: `&` and `<`, and `>` left alone.
 const escaped = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 
-const held = (es: ReturnType<typeof entry>[], open: string): viewstate.Held => ({ entries: es, at: "2026-10-02T09:00:00Z", chain: "life", open, writes: true })
+const prose = (text: string): TypstText => ({ type: "Prose", text })
+const state = (rows: TypstRow[], open: TypstOpened = { type: "None" }): TypstState => ({ schema: "suzatary.view/1", at: "", chain: "life", rows, open })
+
+// A state over generated rows, every text a writer's words on one line as `typstlist.rs` hands them, and the first row
+// open half the time.
+const line = (t: string): string => t.replace(/\s+/g, " ").trim()
+const generated = (es: ReturnType<typeof entry>[], opens: boolean): TypstState => {
+  const title = (e: ReturnType<typeof entry>): string => line(e.authored?.body ?? "") || e.todo
+  const rows = es.map((e): TypstRow => ({ ref: `todo:life/${e.todo}`, title: prose(title(e)), category: e.authored?.category ?? "", value: typeof e.value === "number" ? e.value : null, unconfirmed: e.unconfirmed, complete: e.state === "open" }))
+  const [first] = rows
+  const why = (es[0]?.authored?.rationale ?? []).map(line).filter(l => l !== "").map(prose)
+  return state(rows, opens && first !== undefined ? { type: "Todo", row: first, created: "", detail: prose(line(es[0]?.authored?.detail ?? "")), why } : { type: "None" })
+}
 
 test("a wave of nodes compiles to each node compiled alone, in order", () =>
   forAll(20, r => {
     const es = r.array(r.int(10), () => entry(r))
-    const owns = nodes(viewtree.of(viewstate.of(core, held(es, es.length > 0 && r.bool() ? (es[0]?.todo ?? "") : "")), named)).filter(p => p.node.type !== "Run").map(p => p.own)
+    const owns = nodes(viewtree.of(generated(es, r.bool()), named)).filter(p => p.node.type !== "Run").map(p => p.own)
     assert.equal(wave(owns), owns.map(o => wave([o])).join(""))
   }))
 
 test("every generated state compiles, and the box's tripwire passes the page", () =>
   forAll(40, r => {
     const es = r.array(r.int(10), () => entry(r))
-    const html = compile(viewstate.of(core, held(es, es.length > 0 && r.bool() ? (es[0]?.todo ?? "") : "")))
+    const html = compile(generated(es, r.bool()))
     assert.equal(core.suspicious(html), undefined)
   }))
 
 test("a hostile title is printed as its text, never read as markup or HTML", () => {
   const title = HOSTILE.join(" ")
-  const row: viewstate.Row = { ref: "todo:life/hostile", title: viewstate.prose(title), category: "home", value: 0.3, unconfirmed: false, complete: true }
-  const html = compile({ schema: viewstate.SCHEMA, at: "", chain: "life", rows: [row], open: { type: "Todo", row, created: "", detail: viewstate.prose(title), why: [viewstate.prose(title)] } })
+  const row: TypstRow = { ref: "todo:life/hostile", title: prose(title), category: "home", value: 0.3, unconfirmed: false, complete: true }
+  const html = compile(state([row], { type: "Todo", row, created: "", detail: prose(title), why: [prose(title)] }))
   assert.equal(core.suspicious(html), undefined)
   assert.ok(html.includes(`<span class="ttitle">${escaped(title)}</span>`), html)
   assert.ok(!/<(script|strong|a|code|pre)\b/.test(html), html)
 })
 
-test("rows are least fulfilled first, a row with no number last", () => {
-  const row = (ref: string, value: number | null): viewstate.Row => ({ ref, title: viewstate.prose(ref), category: "", value, unconfirmed: false, complete: false })
-  const html = compile({ schema: viewstate.SCHEMA, at: "", chain: "life", rows: [row("todo:life/c", null), row("todo:life/b", 0.9), row("todo:life/a", 0.1)], open: { type: "None" } })
-  const order = [...html.matchAll(/data-intent="open (todo:life\/[a-z])"/g)].map(m => m[1])
-  assert.deepEqual(order, ["todo:life/a", "todo:life/b", "todo:life/c"])
-})
-
-const markup = (source: string): viewstate.Text => ({ type: "Markup", source })
-const opened = (title: viewstate.Text, detail: viewstate.Text = viewstate.prose("")): viewstate.State => {
-  const row: viewstate.Row = { ref: "todo:life/marked", title, category: "home", value: 0.4, unconfirmed: false, complete: true }
-  return { schema: viewstate.SCHEMA, at: "", chain: "life", rows: [row], open: { type: "Todo", row, created: "", detail, why: [] } }
+const markup = (source: string): TypstText => ({ type: "Markup", source })
+const opened = (title: TypstText, detail: TypstText = prose("")): TypstState => {
+  const row: TypstRow = { ref: "todo:life/marked", title, category: "home", value: 0.4, unconfirmed: false, complete: true }
+  return state([row], { type: "Todo", row, created: "", detail, why: [] })
 }
 
 test("confirmed markup is read as markup: the row keeps a link's words, the open todo keeps the link", () => {
@@ -105,7 +110,7 @@ test("confirmed markup is read as markup: the row keeps a link's words, the open
 
 test("the same text as prose is printed as its source", () => {
   const source = "File the *permit* renewal"
-  const html = compile(opened(viewstate.prose(source)))
+  const html = compile(opened(prose(source)))
   assert.ok(html.includes(`<span class="ttitle">${source}</span>`) && !html.includes("<strong>"), html)
 })
 

@@ -198,47 +198,8 @@ export function preview(body: string): string {
   return body.replace(/\s+/g, " ").trim();
 }
 
-/** Roughly three lines at a phone's width; a hint for whether the preview hides anything, while the CSS clamp decides. */
-export const CLAMP_CHARS = 110;
-
-export function expandable(body: string): boolean {
-  const shown = preview(body);
-  return shown !== "" && (shown.length > CLAMP_CHARS || shown !== body.trim());
-}
-
 /** A card's title in words: the core's reading of its markup with the markup taken out, never rendered; the id with no `Authored` record. */
 export function headline(entry: Entry): string {
   const text = preview(entry.authored?.text ?? "");
   return text === "" ? entry.todo : text;
-}
-
-/**
- * Everything a card draws, as one string, so a keyed list knows whether to rebuild a node. The fields are
- * listed, not derived, and exclude `stream`; a field the card starts showing must be added here.
- */
-export function signature(entry: Entry): string {
-  const authored = entry.authored;
-  return JSON.stringify([
-    entry.todo,
-    entry.state,
-    entry.at,
-    entry.value,
-    entry.unconfirmed,
-    entry.recurring,
-    describeConflicts(entry).length > 0,
-    authored?.body ?? null,
-    authored?.rich.body ?? null,
-    authored?.category ?? null,
-    authored === null ? null : blockName(authored.block),
-    authored?.waiting_on ?? null,
-    authored?.rich.waiting_on ?? null,
-    subtodoCount(entry),
-  ]);
-}
-
-/** `2 of 5 done`, or "" when there is no checklist. */
-export function subtodoCount(entry: Entry): string {
-  const subs = entry.authored?.subtodos ?? [];
-  if (subs.length === 0) return "";
-  return `${subs.filter((sub) => sub.done).length} of ${subs.length} done`;
 }

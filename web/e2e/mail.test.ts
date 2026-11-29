@@ -58,3 +58,25 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
 });
+
+app.scene("a message draws the todos it is the source of, each opening its todo, with no act for a viewer", async () => {
+  const { agents } = cast.world.todos;
+  await app.open(BASE);
+  await app.page.evaluate(`location.hash = "#/mail?q=harrow"`);
+  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
+  await app.page.click(".mailpage .mailrow");
+  const card = `document.querySelector('.mailmessage .cards article.card[data-todo="${agents.id}"]')`;
+  await app.page.waitFor(`${card} !== null`, { timeout: 15000 });
+  assert.deepEqual(
+    await app.page.evaluate<string[]>(`[...document.querySelectorAll(".mailmessage .cards article.card")].map((c) => c.dataset.todo)`),
+    [agents.id],
+  );
+  assert.equal(await app.page.evaluate<string>(`[...document.querySelectorAll(".mailmessage h2")].find((h) => h.textContent.startsWith("Todos"))?.textContent ?? ""`), "Todos from this mail (1)");
+  assert.equal(await app.page.evaluate<string>(`${card}.querySelector("a.cardopen").getAttribute("href")`), `#/todo/${agents.id}`);
+  assert.match(await app.page.evaluate<string>(`${card}.querySelector(".rowtitle.assource").textContent`), /Harrow/, "the agent's words, never rendered");
+  assert.ok(await app.page.evaluate<boolean>(`[...${card}.querySelectorAll(".cardmeta .chip")].some((c) => c.textContent === "unconfirmed")`));
+  assert.equal(await app.page.evaluate<number>(`${card}.querySelectorAll("button").length`), 0, "a viewer is offered no act");
+  await app.page.click(`.mailmessage .cards article.card[data-todo="${agents.id}"] a.cardopen`);
+  // The address names the todo, and what it was opened over after it.
+  await app.page.waitFor(`location.hash.startsWith("#/todo/${agents.id}") && document.querySelector(".todoview") !== null`);
+});
