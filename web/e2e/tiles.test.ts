@@ -995,7 +995,7 @@ app.scene("a todo opened from the secretary beside the list stands between them"
   await panelOpen(true);
   const link = `#view > .tile .panelbody .turnrefs a[href="#/todo/${todos.checklist.id}"]`;
   await app.page.waitFor(`document.querySelector('${link}') !== null`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<string>(`document.querySelector('${link}').textContent`), todos.checklist.body.split("\n")[0], "a reference reads as the todo's title, not its text");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector('${link} .reflabel').textContent`), todos.checklist.body.split("\n")[0], "a reference reads as the todo's title, not its text");
   await app.page.click(link);
   // A press in this tab closed the secretary beside that todo, so the say lets it go; shown again, it stands at the end.
   await app.page.waitFor(`location.hash === "#/todo/${todos.checklist.id}" && ${todoDrawn} && !(${drawnAside})`, { timeout: 20000 });

@@ -5,7 +5,8 @@
 # The main servers (others below serve one file each):
 #   E2E_BASE           a viewer login: every write is the real 403; nothing waits in its Inbox.
 #   E2E_BASE_PROPOSED  the same viewer, with a triage card waiting and held by the review.
-#   E2E_BASE_WRITE     the writer login, with a chain and a card of its own.
+#   E2E_BASE_WRITE     the writer login, with a chain and a card of its own: a server started for each
+#                      file, so a file never reads what another wrote.
 #
 # They run a build with a whois fixture compiled in (`$SUZATARY_FIXTURE`, else
 # `scripts/app-build.sh --fixture`); the shipped `.#suzatary` does not contain that code.
@@ -24,6 +25,7 @@ set -euo pipefail
 
 # $SUZATARY_E2E_SCENES, a pattern, runs only the scenes whose names match it.
 # $SUZATARY_E2E_PART=<k>/<n> runs only the k-th of n parts of the files (below); empty, every file.
+# $SUZATARY_E2E_SHUFFLE=<seed> runs the files in that seed's order, to find a file that needs another.
 # $SUZATARY_E2E_TRACE_REQUESTS=1 logs every signed request.
 if [[ "${SUZATARY_E2E_TRACE_REQUESTS:-}" == "1" ]]; then
   export RUST_LOG="${RUST_LOG:-info},suzatary::requests=debug"
@@ -58,7 +60,6 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" && $# -eq 0 ]]; then
 fi
 
 echo "==> wait budget $(node -e 'import("./web/e2e/budget.ts").then(b => console.log(b.WAIT_MS))') ms (web/e2e/budget.ts)"
-# What a time bound was measured under, so a log read later can tell a slow run from a slow change.
 echo "==> run: SUZATARY_LINES_RATE=${SUZATARY_LINES_RATE:-1} SUZATARY_E2E_BROWSER_CPU=${SUZATARY_E2E_BROWSER_CPU:-all} shards=$shards cores=$(nproc) load=$(cut -d' ' -f1-3 /proc/loadavg)"
 
 if [[ ! -f web/dist/app.js ]]; then
@@ -150,7 +151,6 @@ if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
     cat "$dealt/alone.log"
     ((code == 0)) || failed=1
   fi
-  # Each file's scenes, `✔ <file>: <scene> (<ms>ms)`, summed; older times kept for the others.
   mkdir -p "$(dirname "$durations")"
   { cat "$dealt"/*.log | sed -nE 's/^(✔|✖) ([a-z]+): .* \(([0-9]+)(\.[0-9]+)?ms\)$/\2 \3/p' | sort -u |
       awk '{ ms[$1] += $2 } END { for (n in ms) print n, ms[n] }'
@@ -163,11 +163,9 @@ fi
 # AGENT_SEED (pinned by a test).
 export SUZATARY_BOX_KEY="e2e0000000000000000000000000000000000000000000000000000000000b0c"
 export SUZATARY_AGENT_KEY="e2e0000000000000000000000000000000000000000000000000000000000a9e"
-# The mail's dedup key, a test value beside them, so a mail page reads its badges.
 export SUZATARY_DEDUP_KEY="e2e0000000000000000000000000000000000000000000000000000000000d3d"
 
 work="$(mktemp -d)"
-# A runtime directory, which every box path needs and a shell outside a login session lacks.
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$work/run}"
 mkdir -p "$XDG_RUNTIME_DIR"
 # A failure's screenshots can hold a deployment's page text: the default is this user's alone.
@@ -187,7 +185,6 @@ fi
 # detached (`setsid nohup scripts/web-e2e.sh & disown`) and stop it with SIGTERM.
 cleanup() {
   local status=$?
-  # A failed run reports how each fixture server ended; its log is gone with $work.
   if (( status != 0 )) && [[ -d "$work" ]]; then
     {
       echo "==> the fixture servers, as this run (exit $status) ends"
@@ -202,15 +199,12 @@ cleanup() {
       journalctl -k --since "-1h" 2>/dev/null | grep -iE "out of memory|killed process" | tail -n 5 | sed 's/^/  kernel: /' || true
     } >&2
   fi
-  # Server logs go beside the failure screenshots, one directory per run: the shards share $shots.
   if (( status != 0 )) && [[ -d "$work" ]]; then
     local kept; kept="$shots/servers/$(printf '%s-' "${names[@]}" | head -c 120)$(basename "$work")"
     mkdir -p "$kept"
     for log in "$work"/*.log; do
       [[ -e "$log" ]] && cp "$log" "$kept/"
     done
-    # Each store call's time, verb, names and outcome, never a value: whether another call ran
-    # beside a refused one.
     for audit in "$work"/*/state/secretspec/audit.log; do
       [[ -e "$audit" ]] && cp "$audit" "$kept/$(basename "$(dirname "$(dirname "$(dirname "$audit")")")").secretspec-audit.jsonl"
     done
@@ -409,7 +403,6 @@ release="$work/model-release"
 sed -i "s|MODEL_RELEASE|$release|" "$script"
 sent="$work/would-have-sent.jsonl"
 
-# The fake `claude` a sign-in runs (`suzatary_server::serve::sign_ins`).
 fake_bin="$work/fake-bin"
 mkdir -p "$fake_bin"
 cat >"$fake_bin/claude" <<'FAKECLAUDE'
@@ -432,7 +425,6 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
     chain_flags+=("$1"); shift
   done
   set -- "${chain_flags[@]}"
-  # `--connections lapsed` writes a sign-in into the state directory: point it at the server's.
   local chain_env=(env)
   if [[ " $* " == *" --connections lapsed "* ]]; then chain_env+=("XDG_STATE_HOME=$work/$name/state"); fi
   "${chain_env[@]}" "$fixture_bin" fixture-chain --root "$work/$name" --port 0 --repo "$(pwd)" --tls "$tls" "$@" \
@@ -453,11 +445,9 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
       "SECRETSPEC_PROVIDER=dotenv://$store"
     )
   fi
-  # The fake `claude` on PATH, so no scene ever reaches a real login.
   if [[ " $* " == *" --model unanswered "* ]]; then
     serve_env+=("PATH=$fake_bin:$PATH")
   fi
-  # A stored link is checked at the tap by syncing its plugin.
   if [[ " $* " == *" --connections lapsed "* ]]; then
     { [[ -n "${SUZATARY_PLUGINS:-}" ]] || SUZATARY_PLUGINS="$(nix_out suzatary-plugins)"; }
     serve_env+=("SUZATARY_PLUGINS=$SUZATARY_PLUGINS")
@@ -502,8 +492,37 @@ process.stdin.on("end", () => {
 ' <"$work/$1.body" | grep -q warm
 }
 
+# A file's own writer server, over a chain no other file has written, stopped after the file.
+own_writer() { # file stem
+  local name="write-$1" started=$SECONDS sent="$work/write-$1.sent.jsonl"
+  start "$name" --propose --settings
+  up "$name" warm rebind
+  echo "==> $name: up in $((SECONDS - started)) s"
+  writer_env=(
+    "E2E_BASE_WRITE=$(base "$name")"
+    "E2E_WRITE_LOG=$work/$name.log"
+    "E2E_TRIAGE_INSTANCE=$work/$name/instance.toml"
+    "E2E_WRITE_STATE=$work/$name/state"
+    "E2E_WRITE_MAIL=$work/$name/Mail/her/cur"
+    "SUZATARY_E2E_SENT=$sent"
+  )
+}
+
+stop_writer() { # file stem
+  local name="write-$1" pid
+  pid="$(cat "$work/$name.pid")"
+  rm -f "$work/$name.pid"
+  if running "$pid"; then
+    kill -- "-$pid"
+  else
+    { echo "  $name (pid $pid): EXITED"; tail -n 15 "$work/$name.log" | sed 's/^/      /'; } >&2
+    return 1
+  fi
+}
+
 # The scene files, one at a time (Chromiums racing for one server are flaky), against `e2e_env`.
 e2e_env=()
+writer_env=()
 run_scenes() {
   local out="$work/bundle" files=(web/e2e/*.test.ts) name
   if [[ ${#names_given[@]} -gt 0 ]]; then
@@ -511,6 +530,10 @@ run_scenes() {
     for name in "${names_given[@]}"; do
       if [[ -f "web/e2e/$name.bench.ts" ]]; then files+=("web/e2e/$name.bench.ts"); else files+=("web/e2e/$name.test.ts"); fi
     done
+  fi
+  if [[ -n "${SUZATARY_E2E_SHUFFLE:-}" ]]; then
+    mapfile -t files < <(printf '%s\n' "${files[@]}" | shuf --random-source=<(yes "$SUZATARY_E2E_SHUFFLE"))
+    echo "==> order, seed $SUZATARY_E2E_SHUFFLE: ${files[*]}"
   fi
   echo "==> esbuild ${#files[@]} test file(s)"
   esbuild "${files[@]}" \
@@ -521,11 +544,18 @@ run_scenes() {
     --out-extension:.js=.mjs \
     --outdir="$out"
   echo "==> chromium $(chromium --version 2>/dev/null || echo '(not on PATH)')"
-  # The fixture's certificate, trusted by Chromium (its key) and by Node (its CA).
-  local trust=()
+  local trust=() file stem failed=0
   if [[ -n "${spki:-}" ]]; then trust=("SUZATARY_E2E_SPKI=$spki" "NODE_EXTRA_CA_CERTS=$tls/ca.pem"); fi
-  env "${e2e_env[@]}" "${trust[@]}" SUZATARY_E2E_SHOTS="$shots" \
-    node --test --test-concurrency=1 --test-timeout="${SUZATARY_E2E_SCENE_MS:-300000}" ${SUZATARY_E2E_SCENES:+"--test-name-pattern=$SUZATARY_E2E_SCENES"} "$out"/*.mjs
+  for file in "${files[@]}"; do
+    stem="$(basename "$file" .ts)"
+    stem="${stem%.test}"
+    writer_env=()
+    if [[ -z "${SUZATARY_E2E_LIVE:-}" ]]; then own_writer "$stem"; fi
+    env "${e2e_env[@]}" "${writer_env[@]}" "${trust[@]}" SUZATARY_E2E_SHOTS="$shots" \
+      node --test --test-timeout="${SUZATARY_E2E_SCENE_MS:-300000}" ${SUZATARY_E2E_SCENES:+"--test-name-pattern=$SUZATARY_E2E_SCENES"} "$out/$(basename "$file" .ts).mjs" || failed=1
+    if [[ -z "${SUZATARY_E2E_LIVE:-}" ]]; then stop_writer "$stem" || failed=1; fi
+  done
+  return "$failed"
 }
 names_given=("$@")
 
@@ -580,9 +610,7 @@ mkdir -p "$tls"
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
 start read --login e2e-reader@example.invalid --settings
-# Only this one has a review, so reviewed and unreviewed are two servers' states.
 start proposed --login e2e-reader@example.invalid --propose --reviewed
-start write --propose --settings
 # Its model's last call failed, so the box files the card that connects a model.
 start bootstrap --settings --model unanswered
 start connect --settings --connected calendar
@@ -595,8 +623,6 @@ up fake-google announced
 google_fake="$(announcement fake-google)"
 start google --settings --connected google -- --google-fixture "$google_fake"
 start epoch
-# web/e2e/bigstore.test.ts: stores of the live size (each count overridable; conversations 0
-# halves them instead).
 lines_shape=(
   --lines "${SUZATARY_E2E_LINES:-13000}"
   --conversations "${SUZATARY_E2E_CONVERSATIONS:-100}"
@@ -606,40 +632,31 @@ lines_shape=(
   --todos "${SUZATARY_E2E_TODOS:-600}"
 )
 start lines "${lines_shape[@]}"
-# web/e2e/rescrub.test.ts: lines sealed before lines recorded their rules, for `migrate-scrub`.
 start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 start wide --wide 400
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
 echo "e2e-1" >"$shell_build"
-# Its own copy of the bundle, so a scene can deploy a build whose files differ.
 shell_dist="$work/shell-dist"
 cp -r web/dist "$shell_dist"
 start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
-fixtures=(read proposed bootstrap connect links google epoch lines rescrub wide write shell)
+fixtures=(read proposed bootstrap connect links google epoch lines rescrub wide shell)
 for name in "${fixtures[@]}"; do
   up "$name" warm rebind
 done
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
 echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
-echo "    writes   $(base write)"
 echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
 
-# E2E_TRIAGE_BIN lets a scene file a triage card through the agent's own verbs.
 e2e_env=(
   "E2E_BASE=$(base read)"
   "E2E_FAKE_GOOGLE=$google_fake"
-  "E2E_WRITE_LOG=$work/write.log"
   "E2E_SHELL_BUILD=$shell_build"
   "E2E_SHELL_DIST=$shell_dist"
   "E2E_TRIAGE_BIN=$fixture_bin"
-  "E2E_TRIAGE_INSTANCE=$work/write/instance.toml"
-  "E2E_WRITE_STATE=$work/write/state"
   "E2E_SETTINGS_KEY=SUZATARY_ROUTINE_TOKEN"
-  "SUZATARY_E2E_SENT=$sent"
-  "E2E_WRITE_MAIL=$work/write/Mail/her/cur"
   "E2E_MODEL_RELEASE=$release"
 )
 for name in "${fixtures[@]:1}"; do
