@@ -124,29 +124,77 @@ fn a_pinned_head_the_chain_no_longer_reads_is_a_pin_finding() {
     );
 }
 
+fn authored(todo: &str, day: u32, term: prodrome_term::term::Term) -> TodoEvent {
+    mk_authored(
+        todo,
+        at(day),
+        "ada",
+        "todo",
+        at(day),
+        MarkupSource::escaped("A todo of the test"),
+        term,
+        vec!["a reason".to_owned()],
+        "home",
+        "",
+        MarkupSource::empty(),
+        None,
+        Vec::new(),
+        Vec::new(),
+        "",
+    )
+    .expect("valid")
+}
+
+/// SPEC §2: a `Woven` has two or more parents and its event may be present, so a legacy chain
+/// an older build wove with an event in it holds its pin.
+#[test]
+fn a_legacy_chain_holding_an_event_woven_over_two_parents_holds_its_pin() {
+    use prodrome_data::event::{canonical_envelope, mk_sealed, mk_woven, seal_hash};
+
+    let root = scratch("pins-woven-event");
+    let objects = root.join("events/objects");
+    std::fs::create_dir_all(&objects).expect("a store");
+    let write = |envelope: &prodrome_data::event::Envelope<TodoEvent>| {
+        let name = seal_hash(envelope);
+        std::fs::write(object(&root, &name), canonical_envelope(envelope)).expect("an object");
+        name
+    };
+    let flat = |value| prodrome_term::fpl::mk_flat(value).expect("a term");
+    let first = write(&mk_sealed(None, authored("parkingpermit", 1, flat(0.75))));
+    let left = write(&mk_sealed(
+        Some(first.clone()),
+        authored("left", 2, flat(0.6)),
+    ));
+    let right = write(&mk_sealed(Some(first), authored("right", 2, flat(0.8))));
+    write(
+        &mk_woven(
+            vec![left, right],
+            Some(
+                prodrome_todo::event::mk_completed("parkingpermit", at(3), "ada", "")
+                    .expect("an event"),
+            ),
+        )
+        .expect("two parents"),
+    );
+    let instance = an_instance(&root);
+    let verified = run(&instance, &["verify"]);
+    assert!(verified.status.success(), "{}", said(&verified));
+    let recorded = run(&instance, &["prodrome", "record", "--pins"]);
+    assert!(recorded.status.success(), "{}", said(&recorded));
+    let verified = run(&instance, &["verify", "--pins"]);
+    assert!(verified.status.success(), "{}", said(&verified));
+}
+
 #[test]
 fn a_function_that_does_not_link_is_a_price_finding() {
     let (root, instance, _) = pinned("pins-price");
     append(
         &root,
-        mk_authored(
+        authored(
             "waitsonnothing",
-            at(3),
-            "ada",
-            "todo",
-            at(3),
-            MarkupSource::escaped("Wait on a todo the chain does not hold"),
+            3,
             prodrome_term::fpl::mk_ref("nosuchtodo".to_owned()).expect("a term"),
-            vec!["a reference to nothing".to_owned()],
-            "home",
-            "",
-            MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        ),
     );
     refused(
         &instance,

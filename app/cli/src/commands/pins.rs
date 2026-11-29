@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
 use prodrome_dag::dag::Dag;
-use prodrome_data::event::{Envelope, Hash, parents_of};
+use prodrome_data::event::Hash;
 use prodrome_data::instant::instant_of;
 use prodrome_data::literal::{Datetime, Open, parse_literal, print_literal};
 use prodrome_fpl::fpl::{fulfillment, link};
@@ -217,8 +217,6 @@ enum Finding {
     Fsck(String),
     Headless,
     HeadUnread(Hash),
-    MergeOfOne(Hash),
-    EventOfMany(Hash),
     PinLost(Hash),
     FewerPriced {
         now: usize,
@@ -265,15 +263,6 @@ impl fmt::Display for Finding {
             Finding::Fsck(found) => write!(f, "dag: {found}"),
             Finding::Headless => write!(f, "dag: the chain has no head"),
             Finding::HeadUnread(head) => write!(f, "dag: head {head} is no object it reads"),
-            Finding::MergeOfOne(object) => {
-                write!(f, "dag: {object} is a merge of fewer than two parents")
-            }
-            Finding::EventOfMany(object) => {
-                write!(
-                    f,
-                    "dag: {object} is an event sealed on more than one parent"
-                )
-            }
             Finding::PinLost(head) => write!(f, "pin: pinned head {head} is no object it reads"),
             Finding::FewerPriced { now, pinned } => write!(
                 f,
@@ -324,7 +313,6 @@ fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Fi
             .cloned()
             .map(Finding::HeadUnread),
     );
-    found.extend(read.iter().filter_map(|(name, object)| arity(name, object)));
     if let Some(pin) = pin {
         found.extend(
             pin.heads
@@ -407,18 +395,6 @@ fn object(path: &Path) -> Option<Finding> {
         return Some(Finding::Reprinted { object });
     }
     (hex::encode(Sha256::digest(text.as_bytes())) != name).then_some(Finding::Misnamed { object })
-}
-
-/// A legacy object is an event on at most one parent or a merge of two or more with no event;
-/// every other kind has its shape checked by the fsck.
-fn arity(name: &Hash, object: &suzatary_record::record::Envelope) -> Option<Finding> {
-    let legacy = matches!(object, Envelope::Sealed { .. } | Envelope::Woven { .. });
-    let parents = parents_of(object).len();
-    match (legacy, object.event()) {
-        (true, None) if parents < 2 => Some(Finding::MergeOfOne(name.clone())),
-        (true, Some(_)) if parents > 1 => Some(Finding::EventOfMany(name.clone())),
-        _ => None,
-    }
 }
 
 /// How many todos the chain prices at `at`, and each function that does not link or price in
