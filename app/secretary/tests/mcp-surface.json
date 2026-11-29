@@ -110,7 +110,7 @@
     "name": "mark"
   },
   {
-    "description": "Propose leaving every later message from one sender out of triage. `hash` is the canonical hash of a message `new` lists now; its sender is the one proposed, never an address you name. Call it BEFORE `mark` on that message: `mark` takes it out of the queue. Nothing changes until the owner taps the card this files. `why` is REQUIRED: one sentence the owner reads first.",
+    "description": "Propose leaving every later message from one sender out of triage. `hash` is the canonical hash of a message `new` lists or one you have marked; its sender is the one proposed, never an address you name. Call it before or after `mark`. Nothing changes until the owner taps the card this files. `why` is REQUIRED: one sentence the owner reads first.",
     "inputSchema": {
       "properties": {
         "hash": {

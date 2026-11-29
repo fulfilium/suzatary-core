@@ -354,6 +354,12 @@ impl Corpus for Forged {
             held: suzatary_held::held_value::Kinds::default(),
         }])
     }
+    fn message(
+        &self,
+        hash: &str,
+    ) -> Result<Option<suzatary_triage::mail::verbs::Summary>, CorpusError> {
+        Ok(self.queue(None)?.into_iter().find(|row| row.hash == hash))
+    }
     fn search(
         &self,
         query: &Query,
@@ -431,8 +437,11 @@ fn the_agent_silences_no_sender_and_files_a_card_for_a_queued_one() {
     assert!(fold.objects().all(|object| object.reading.performs()));
 }
 
-/// A queue as the real corpus keeps it: `mark` takes a message out of it.
-struct Marking(std::sync::Mutex<Vec<suzatary_triage::mail::verbs::Summary>>);
+/// Mail as the real corpus keeps it: `mark` takes a message out of the queue and leaves it held.
+struct Marking {
+    held: Vec<suzatary_triage::mail::verbs::Summary>,
+    marked: std::sync::Mutex<std::collections::BTreeSet<String>>,
+}
 
 impl Marking {
     fn of(senders: &[&str]) -> Self {
@@ -446,9 +455,10 @@ impl Marking {
             sources: 1,
             held: suzatary_held::held_value::Kinds::default(),
         };
-        Self(std::sync::Mutex::new(
-            senders.iter().enumerate().map(|(i, s)| row(i, s)).collect(),
-        ))
+        Self {
+            held: senders.iter().enumerate().map(|(i, s)| row(i, s)).collect(),
+            marked: std::sync::Mutex::default(),
+        }
     }
 }
 
@@ -460,7 +470,19 @@ impl Corpus for Marking {
         &self,
         _limit: Option<usize>,
     ) -> Result<Vec<suzatary_triage::mail::verbs::Summary>, CorpusError> {
-        Ok(self.0.lock().expect("a lock").clone())
+        let marked = self.marked.lock().expect("a lock");
+        Ok(self
+            .held
+            .iter()
+            .filter(|row| !marked.contains(&row.hash))
+            .cloned()
+            .collect())
+    }
+    fn message(
+        &self,
+        hash: &str,
+    ) -> Result<Option<suzatary_triage::mail::verbs::Summary>, CorpusError> {
+        Ok(self.held.iter().find(|row| row.hash == hash).cloned())
     }
     fn search(
         &self,
@@ -479,10 +501,7 @@ impl Corpus for Marking {
         _note: Option<&str>,
         _native: Option<&str>,
     ) -> Result<suzatary_triage::mail::verbs::Marked, CorpusError> {
-        self.0
-            .lock()
-            .expect("a lock")
-            .retain(|row| row.hash != hash);
+        self.marked.lock().expect("a lock").insert(hash.to_owned());
         Ok(suzatary_triage::mail::verbs::Marked {
             marked: hash.to_owned(),
             disposition: decision.disposition(),
@@ -496,18 +515,20 @@ impl Corpus for Marking {
     }
 }
 
-/// THE MANUAL'S "Dispositions" run through the verbs: the sequence OPERATOR.md names for each
-/// disposition is accepted in that order, and `noise_add` after `mark` is refused, because `mark`
-/// takes the message out of the queue that `noise_add` reads its sender from.
-#[test]
-fn the_manuals_dispositions_run_through_the_agents_verbs() {
-    let corpus = Marking::of(&["a@example.test", "b@example.test", "c@example.test"]);
-    let hash = |index: usize| format!("{index:064x}");
+/// What the agent's verbs leave behind: the cards the owner would read, and the queue.
+#[derive(Debug, PartialEq)]
+struct Left {
+    asked: Vec<Proposal>,
+    queue: Vec<String>,
+}
+
+/// Run `calls` (a verb and its arguments each) as the triage agent over `corpus`.
+fn run_agent(corpus: &Marking, calls: &[(&str, Value)]) -> Left {
     let chain = the_owners_chain();
     let records = [(
         "life".to_owned(),
         Agent {
-            corpus: &corpus,
+            corpus,
             chain: &chain,
             ..Agent::nothing()
         },
@@ -518,40 +539,76 @@ fn the_manuals_dispositions_run_through_the_agents_verbs() {
     let inbox = InMemory::<InboxEvent>::default();
     let cards = TriageCards::new(conversations.conversations(), &inbox);
     let deployment = deployment();
-    let call = |verb: &str, value: Value| {
-        suzatary_secretary::agent::call(&records, &cards, &deployment, verb, &args(&value))
-    };
-    let reasons = |sender: usize| json!({"why": "the message asks for it", "sources": format!("mail:{}", hash(sender))});
+    for (verb, value) in calls {
+        suzatary_secretary::agent::call(&records, &cards, &deployment, verb, &args(value))
+            .unwrap_or_else(|refused| panic!("{verb} {value}: {refused}"));
+    }
+    let fold = inbox::fold(&inbox).expect("reads");
+    Left {
+        asked: fold
+            .objects()
+            .map(|object| object.asked.proposal.clone())
+            .collect(),
+        queue: corpus
+            .queue(None)
+            .expect("reads")
+            .into_iter()
+            .map(|row| row.hash)
+            .collect(),
+    }
+}
 
-    // todo: `todo_add(...)`, then `mark <hash> todo --todo-id <id>`.
-    let mut add = json!({"todo_id": "beta", "body": "File the form", "rationale": "a form",
-                         "category": "home", "priority": "70%"});
-    add.as_object_mut()
-        .expect("an object")
-        .extend(reasons(0).as_object().expect("an object").clone());
-    call("todo_add", add).expect("todo_add");
-    call(
-        "mark",
-        json!({"hash": hash(0), "disposition": "todo", "todo_id": "beta"}),
-    )
-    .expect("mark todo");
+fn hash(index: usize) -> String {
+    format!("{index:064x}")
+}
 
-    // noise: `noise_add <hash> --why ..` first, then `mark <hash> noise`.
-    call(
+/// THE MANUAL'S "Dispositions" run through the verbs, each sequence OPERATOR.md names, in the
+/// order it names them.
+#[test]
+fn the_manuals_dispositions_run_through_the_agents_verbs() {
+    let corpus = Marking::of(&["a@example.test", "b@example.test", "c@example.test"]);
+    let add = json!({"todo_id": "beta", "body": "File the form", "rationale": "a form",
+                         "category": "home", "priority": "70%", "why": "the message asks for it",
+                         "sources": format!("mail:{}", hash(0))});
+    let left = run_agent(
+        &corpus,
+        &[
+            ("todo_add", add),
+            (
+                "mark",
+                json!({"hash": hash(0), "disposition": "todo", "todo_id": "beta"}),
+            ),
+            ("mark", json!({"hash": hash(1), "disposition": "noise"})),
+            (
+                "noise_add",
+                json!({"hash": hash(1), "why": "a recurring marketing sender"}),
+            ),
+            ("mark", json!({"hash": hash(2), "disposition": "skip"})),
+        ],
+    );
+    assert!(left.queue.is_empty(), "every message is marked");
+    assert!(
+        left.asked.contains(&Proposal::Act(
+            suzatary_inbox::secretary::acts::Act::Noise {
+                sender: "b@example.test".to_owned(),
+                message: hash(1),
+            }
+        )),
+        "the card names the sender of the message marked first"
+    );
+}
+
+/// `mark` and `noise_add` for one message leave the same cards and the same queue in either order.
+#[test]
+fn mark_and_noise_add_commute() {
+    let senders = ["a@example.test", "b@example.test"];
+    let mark = ("mark", json!({"hash": hash(0), "disposition": "noise"}));
+    let noise = (
         "noise_add",
-        json!({"hash": hash(1), "why": "a recurring marketing sender"}),
-    )
-    .expect("noise_add");
-    call("mark", json!({"hash": hash(1), "disposition": "noise"})).expect("mark noise");
-    assert!(
-        call("noise_add", json!({"hash": hash(1), "why": "again"})).is_err(),
-        "a marked message has left the queue noise_add reads"
+        json!({"hash": hash(0), "why": "a recurring marketing sender"}),
     );
-
-    // skip: `mark <hash> skip`.
-    call("mark", json!({"hash": hash(2), "disposition": "skip"})).expect("mark skip");
-    assert!(
-        corpus.queue(None).expect("reads").is_empty(),
-        "every message is marked"
-    );
+    let mark_first = run_agent(&Marking::of(&senders), &[mark.clone(), noise.clone()]);
+    let noise_first = run_agent(&Marking::of(&senders), &[noise, mark]);
+    assert_eq!(mark_first, noise_first);
+    assert_eq!(mark_first.queue, vec![hash(1)]);
 }

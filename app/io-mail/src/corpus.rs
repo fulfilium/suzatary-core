@@ -168,6 +168,12 @@ impl Corpus for Operator {
             .map_err(|failed| CorpusError::Refused(failed.to_string()))
     }
 
+    fn message(&self, hash: &str) -> Result<Option<verbs::Summary>, CorpusError> {
+        self.mail
+            .summary_of_hash(hash)
+            .map_err(|failed| CorpusError::Refused(failed.to_string()))
+    }
+
     fn search(
         &self,
         query: &Query,

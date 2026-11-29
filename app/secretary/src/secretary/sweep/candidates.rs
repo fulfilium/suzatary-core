@@ -321,6 +321,9 @@ mod tests {
         fn queue(&self, _limit: Option<usize>) -> Result<Vec<Summary>, CorpusError> {
             Ok(Vec::new())
         }
+        fn message(&self, _hash: &str) -> Result<Option<Summary>, CorpusError> {
+            Ok(None)
+        }
         fn search(
             &self,
             query: &Query,

@@ -463,6 +463,9 @@ mod tests {
         fn queue(&self, limit: Option<usize>) -> Result<Vec<Summary>, CorpusError> {
             Nothing.queue(limit)
         }
+        fn message(&self, hash: &str) -> Result<Option<Summary>, CorpusError> {
+            Nothing.message(hash)
+        }
         fn search(&self, _: &Query, _: Option<usize>) -> Result<Vec<Summary>, CorpusError> {
             Ok(self.0.iter().rev().cloned().collect())
         }

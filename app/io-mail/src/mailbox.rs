@@ -401,6 +401,23 @@ impl Notmuch {
         Ok(Self::newest_first(fresh, limit))
     }
 
+    /// The message whose canonical hash is exactly `hash`, found by the locator its listing
+    /// recorded, so a marked message answers as a queued one does.
+    pub fn summary_of_hash(&self, hash: &str) -> Result<Option<verbs::Summary>, MailError> {
+        let Some(prefix) = HashPrefix::parse(hash) else {
+            return Ok(None);
+        };
+        let native = match self.locate(&prefix)? {
+            Resolved::One(found, native) if found == hash => native,
+            Resolved::One(..) | Resolved::Unlisted | Resolved::Ambiguous(_) => return Ok(None),
+        };
+        let query = by_id_query(std::iter::once(native.as_str()));
+        if query.is_empty() {
+            return Ok(None);
+        }
+        Ok(self.load_messages(&query)?.get(hash).map(Self::summary_of))
+    }
+
     /// One message in full, by notmuch id or by canonical hash (bridged through the listed
     /// hashes' locators, since notmuch indexes only `Message-ID`s).
     pub fn full_message(&self, id: &str) -> Result<verbs::Show, MailError> {
@@ -1125,6 +1142,62 @@ mod tests {
             panic!("the cited message is found once located");
         };
         assert_eq!(shown.id, "cited-1@example.test");
+    }
+
+    /// A recent inbox message the queue lists, as a file for `fixture::indexed`.
+    fn arrived(id: &str) -> (String, String) {
+        let text = format!(
+            "From: Bulk@Example.test\nTo: ada@example.test\nSubject: an offer\n\
+             Message-ID: <{id}>\nDate: {}\n\nBuy now.\n",
+            chrono::Utc::now().to_rfc2822()
+        );
+        (format!("ada/Inbox/cur/{id}:2,S"), text)
+    }
+
+    /// `noise_add` finds every message by this lookup, so a queued row, the same message after
+    /// `mark`, and a hash that is no whole hash of a listed message must each answer as the verb needs.
+    #[test]
+    fn summary_of_hash_finds_a_message_the_queue_listed_before_and_after_a_mark() {
+        if !fixture::notmuch_present("the lookup of a message by its hash") {
+            return;
+        }
+        let scratch = suzatary_testkit::scratch("mailbox");
+        let (path, text) = arrived("offer-1@example.test");
+        let (mailbox, ledger) = fixture::indexed(scratch.path(), "inbox", &[(&path, text.clone())]);
+        let hash = dedup::canonical_hash(text.as_bytes());
+
+        // Not listed yet: no locator is recorded, so the hash is unknown. The verb takes a hash
+        // `new` or `search` printed, and printing records the locator.
+        assert_eq!(mailbox.summary_of_hash(&hash).expect("answers"), None);
+
+        let known = ledger.read().expect("a ledger");
+        let queued = mailbox.queue(&known, None).expect("a queue");
+        assert_eq!(queued.len(), 1);
+        assert_eq!(
+            mailbox.summary_of_hash(&hash).expect("answers").as_ref(),
+            queued.first()
+        );
+
+        let decision = suzatary_triage::mail::state::Decision::of(
+            suzatary_triage::mail::state::Disposition::Noise,
+            None,
+        )
+        .expect("a noise decision");
+        let kept = suzatary_triage::mail::local_state::Kept::default();
+        ledger
+            .write(&known.mark(&hash, decision, kept))
+            .expect("marked");
+        let known = ledger.read().expect("a ledger");
+        assert!(mailbox.queue(&known, None).expect("a queue").is_empty());
+        assert_eq!(
+            mailbox.summary_of_hash(&hash).expect("answers").as_ref(),
+            queued.first(),
+            "a marked message is the row it was"
+        );
+
+        for refused in [&hash[..12], &"0".repeat(64), "?"] {
+            assert_eq!(mailbox.summary_of_hash(refused).expect("answers"), None);
+        }
     }
 
     /// A message whose words name no number and whose PDF attachment names an ITIN.

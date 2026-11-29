@@ -23,6 +23,10 @@ pub trait Corpus: Sync {
     /// Inbox mail not yet seen by canonical hash, not noise.
     fn queue(&self, limit: Option<usize>) -> Result<Vec<Summary>, CorpusError>;
 
+    /// The message with this canonical hash, whether it still waits in the queue or has been
+    /// marked; `None` when the box holds no message with exactly this hash.
+    fn message(&self, hash: &str) -> Result<Option<Summary>, CorpusError>;
+
     /// Any notmuch query, newest first.
     fn search(&self, query: &Query, limit: Option<usize>) -> Result<Vec<Summary>, CorpusError>;
 
