@@ -181,8 +181,10 @@ in
       default = null;
       example = "/home/ada/src/suzatary";
       description = ''
-        The code checkout where `scripts/train.sh nightly` runs each night.
-        Null runs no nightly gate.
+        The code checkout where `scripts/train.sh nightly` runs each night: a clone
+        of the public repository, whose `origin/master` it gates in both halves and
+        whose red files a todo on the upkeep chain. With no remote named `core`, both
+        halves run on this machine. Null runs no nightly gate.
       '';
     };
   };

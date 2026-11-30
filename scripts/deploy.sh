@@ -10,8 +10,11 @@
 # Only the branch's first-parent chain went through a gate. A carried instance is read once; the
 # move refuses if the live instance was committed again while the build ran.
 #
-# It builds first (scripts/app-builds.sh, rooted under `deploy-`). A failed build, or a live
-# instance the new binary refuses to `verify`, moves nothing. The previous app stays rooted under
+# It runs the live half first: <rev>'s own `merge-gate.sh --only-live --full`, in <rev>'s own
+# `.#triage` shell, in a worktree of the deploy's mirror at exactly the commit the lock will name,
+# against the stores the units serve. A red live half, or one that gives no verdict, moves nothing,
+# and the deploy says which. Then it builds (scripts/app-builds.sh, rooted under `deploy-`). A
+# failed build, or a live instance the new binary refuses to `verify`, moves nothing. The previous app stays rooted under
 # `previous-` until success.
 #
 # The lock is committed through the deploy's own index under safe-push's push lock, then checked
@@ -97,8 +100,12 @@ done
 say "bounds: the binary cache ${cache_timeout}s, each of three looks for a run of another app ${runs_timeout}s, the roots run ${roots_timeout}s, the restarted units ${units_timeout}s, a revert's relink ${revert_timeout}s; the build has none"
 # Removed on every exit, signals included.
 scratch="$(mktemp -d)"
-beside=""
-cleanup() { rm -rf "$scratch"; [[ -z "$beside" ]] || rm -f "$beside"; }
+beside="" live_tree=""
+cleanup() {
+  rm -rf "$scratch"
+  [[ -z "$beside" ]] || rm -f "$beside"
+  [[ -z "$live_tree" ]] || git -C "$mirror" worktree remove --force "$live_tree" 2>/dev/null || true
+}
 # The timers and the watcher the deploy stopped, started again when it ends. Each start is tried
 # whatever the others did, and no signal cuts the starts short. False when one is not running
 # again, after saying which and how to start it.
@@ -221,6 +228,40 @@ fi
 git -C "$mirror" cat-file -e "$core:nix/app-input.nix" 2>/dev/null \
   || die "$rev predates deploys by lock (${core:0:12} has no nix/app-input.nix); deploy a later rev. Nothing moved."
 
+# The instance the new app reads: a carried file is put beside the live one, so its relative
+# paths resolve alike, until `verify` has read it.
+checked="$unit_instance"
+if [[ -n "$carried" ]]; then
+  beside="$(dirname "$unit_instance")/.deploy-instance-$$.toml"
+  cp "$carried" "$beside"
+  checked="$beside"
+fi
+
+# The worktree has one path, so cargo's fingerprints, which name it, hold from one deploy to the
+# next; the target lives beside it. Every variable a gate's steps read is the shell's, never the
+# caller's (as scripts/train.sh refuses one), but the instance and the target.
+live_half() {
+  local status=0 drop=() name
+  live_tree="$git_dir/suzatary-deploy-live"
+  git -C "$mirror" worktree remove --force "$live_tree" 2>/dev/null || true
+  rm -rf "$live_tree"
+  git -C "$mirror" worktree prune
+  git -C "$mirror" worktree add --quiet --detach "$live_tree" "$core" \
+    || die "could not write ${core:0:12} out to run its live half. Nothing moved."
+  for name in ${!SUZATARY_@} ${!CARGO@} ${!RUST@} ${!PROPTEST_@} ${!TYPST@} NODE_OPTIONS LD_PRELOAD LD_LIBRARY_PATH LIBRARY_PATH; do
+    drop+=(-u "$name")
+  done
+  say "running the live half of ${core:0:12} against the stores of $checked (no verdict is kept from another run)"
+  (cd "$live_tree" && env "${drop[@]}" SUZATARY_INSTANCE="$checked" CARGO_TARGET_DIR="$git_dir/suzatary-deploy-target" \
+    nix develop .#triage --command scripts/merge-gate.sh --only-live --full) >&2 || status=$?
+  case "$status" in
+    0) say "the live half of ${core:0:12} is green" ;;
+    1) die "the live half of ${core:0:12} is RED (its failing steps above), so ${rev:0:12} does not go live. Nothing moved." ;;
+    *) die "the live half of ${core:0:12} gave NO VERDICT (merge-gate.sh exited $status, above), so ${rev:0:12} does not go live. Nothing moved." ;;
+  esac
+}
+live_half
+
 # Computed beside the user repository: locking it in place would copy its tracked files, the
 # stores among them, into the Nix store.
 pin="$(declared --argstr rev "$core" pinned)" || die "could not pin the input the flake declares. Nothing moved."
@@ -261,14 +302,7 @@ say "building ${rev:0:12} ($app) before moving the lock"
   || die "the build of ${rev:0:12} failed; see nix's message above. Nothing moved."
 
 # `verify` writes nothing. An instance or store the new app refuses would crash-loop every unit
-# once the web restarted. A carried file is checked beside the live one, so its relative paths
-# resolve alike.
-checked="$unit_instance"
-if [[ -n "$carried" ]]; then
-  beside="$(dirname "$unit_instance")/.deploy-instance-$$.toml"
-  cp "$carried" "$beside"
-  checked="$beside"
-fi
+# once the web restarted.
 status=0
 said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" verify 2>&1)" || status=$?
 [[ -z "$beside" ]] || { rm -f "$beside"; beside=""; }

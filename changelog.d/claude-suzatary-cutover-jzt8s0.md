@@ -1,2 +1,3 @@
 ### Changed
 - A pull request to master runs the tree half of the merge gate on GitHub's runners, with the steps a train ran on the box.
+- `scripts/deploy.sh <rev>` runs the live half at that revision, in a worktree of its own, before it builds or moves anything, and refuses a red live half or one with no verdict.
