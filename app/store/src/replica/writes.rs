@@ -107,6 +107,20 @@ impl Answer {
     }
 }
 
+/// When a write the box refused for now because it is dated ahead of the box's clock may be posted
+/// again, on this device's clock, in milliseconds: the earliest instant of `dated` the box's clock
+/// has not reached. `ahead` is how far this device's clock reads ahead of the box's. A write whose
+/// instant the box's clock has passed waits for something else (its parent, its signer's trust),
+/// so no instant moves it; none such is due.
+#[must_use]
+pub fn due(dated: impl IntoIterator<Item = i64>, ahead: i64, now: i64) -> Option<i64> {
+    dated
+        .into_iter()
+        .map(|at| at.saturating_add(ahead))
+        .filter(|on| *on > now)
+        .min()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own<N> {
     pub node: N,

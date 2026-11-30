@@ -478,6 +478,20 @@ impl Lines {
         )
     }
 
+    /// When a line the box refused for now may be posted again, by `writes::due` over the
+    /// waiting lines' own instants: milliseconds on this device's clock, `undefined` for never.
+    pub fn due(&self, ahead: Option<f64>, now: f64) -> Result<Option<f64>, JsError> {
+        crate::receipt::due(
+            self.0
+                .own()
+                .waiting()
+                .iter()
+                .filter_map(|(own, _)| own.at()),
+            ahead,
+            now,
+        )
+    }
+
     /// The asks' refusals of the own writes, held as refused; none where none is new.
     pub fn refused_in(&mut self, asks: &crate::asks::Asks) -> Result<Option<Step>, JsError> {
         let refused = receipt::refusals(

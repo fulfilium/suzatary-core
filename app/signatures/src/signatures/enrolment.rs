@@ -93,19 +93,17 @@ pub(crate) fn endorses(
         history,
         &Registrar::Roots([root.clone()].into_iter().collect()),
     );
-    for genesis in history.geneses() {
-        match trust.standing(&history.key(&genesis), tapper, &signed.key) {
-            KeyStanding::Trusted => {}
-            KeyStanding::Revoked => {
-                return Err(Unproven::Revoked {
-                    key: signed.key.clone(),
-                });
-            }
-            KeyStanding::Untrusted => {
-                return Err(Unproven::Untrusted {
-                    key: signed.key.clone(),
-                });
-            }
+    match trust.everywhere(history, tapper, &signed.key) {
+        KeyStanding::Trusted => {}
+        KeyStanding::Revoked => {
+            return Err(Unproven::Revoked {
+                key: signed.key.clone(),
+            });
+        }
+        KeyStanding::Untrusted => {
+            return Err(Unproven::Untrusted {
+                key: signed.key.clone(),
+            });
         }
     }
     Ok(signed)

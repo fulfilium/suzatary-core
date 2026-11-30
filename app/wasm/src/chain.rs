@@ -10,6 +10,8 @@ use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::writes::{Answer, Refusal};
 use wasm_bindgen::prelude::*;
 
+use suzatary_signatures::signatures::KeyStanding;
+
 use crate::line_rows::hashes;
 use crate::{Event, Todos, json, refused};
 
@@ -105,6 +107,55 @@ impl Chain {
             "losses": untaken.iter().map(|o| o.name().as_str()).collect::<Vec<_>>(),
             "waiting": untaken.iter().filter(|o| trusting.contains(o.name())).count(),
         }))
+    }
+}
+
+/// Whether an act may be sealed onto a chain, as the box would decide its signature.
+#[derive(serde::Serialize)]
+enum Sealing {
+    /// The box names no root, so the chain's writes go unsigned.
+    Unsigned,
+    /// A root is named and this device keeps no key.
+    Keyless,
+    Trusted,
+    Untrusted,
+    Revoked,
+}
+
+#[wasm_bindgen]
+impl Chain {
+    /// `"Unsigned"`, `"Keyless"`, `"Trusted"`, `"Untrusted"` or `"Revoked"`: whether an act
+    /// written as `actor` and signed by `key` (`undefined`: none kept) would be taken, read off
+    /// what stands under the root the box names, as the box reads the key of a vouching device.
+    pub fn sealing(&self, actor: &str, key: Option<String>) -> Result<String, JsError> {
+        let Some(root) = self.0.replica().policy().and_then(|p| p.root.clone()) else {
+            return json(&Sealing::Unsigned);
+        };
+        let Some(key) = key else {
+            return json(&Sealing::Keyless);
+        };
+        let todos = self.todos()?;
+        let sealing = match todos.standing_of(Some(root), actor, &key)? {
+            KeyStanding::Trusted => Sealing::Trusted,
+            KeyStanding::Untrusted => Sealing::Untrusted,
+            KeyStanding::Revoked => Sealing::Revoked,
+        };
+        json(&sealing)
+    }
+
+    /// The names of the unsent signatures that sign one of `made` (a JSON array of names): a
+    /// signature is this tab's when the change it signs is.
+    pub fn signing(&self, made: &str) -> Result<String, JsError> {
+        let made = hashes(made, "made")?;
+        let replica = self.0.replica();
+        let signing: Vec<&str> = replica
+            .untaken()
+            .into_iter()
+            .map(|own| &own.node)
+            .filter(|o| o.is_signature() && o.rests_on().iter().any(|n| made.contains(n)))
+            .map(|o| o.name().as_str())
+            .collect();
+        json(&signing)
     }
 }
 
@@ -304,5 +355,48 @@ mod tests {
                 .iter()
                 .all(|a| { a["at"] == "2026-11-20T09:00:00.000000" && a["todo"] != "delta" })
         );
+    }
+
+    /// Under no root an act goes unsigned; a signature is this tab's when the change it signs
+    /// is, and only then.
+    #[test]
+    fn a_signature_is_made_here_when_the_change_it_signs_is() {
+        let mut chain = begun();
+        assert_eq!(
+            chain.sealing("owner", None).ok().as_deref(),
+            Some("\"Unsigned\"")
+        );
+        act(&mut chain, "alpha", "a");
+        act(&mut chain, "beta", "b");
+        let (alpha, beta) = (named(&chain, "alpha"), named(&chain, "beta"));
+        let secret = prodrome_dag::sign::Secret::new(&"7".repeat(64)).expect("a seed");
+        let signature = |name: &str| {
+            let signed = secret.sign(&prodrome_data::event::Hash::new(name).expect("a name"));
+            super::super::signatures::signed(
+                name,
+                secret.public().as_str(),
+                signed.signature.as_str(),
+            )
+            .map(|s| serde_json::from_str::<serde_json::Value>(&s).expect("json"))
+            .expect("a signature")
+        };
+        let (of_alpha, of_beta) = (signature(&alpha[0]), signature(&beta[0]));
+        let literals = serde_json::json!([of_alpha["text"], of_beta["text"]]).to_string();
+        chain
+            .apply(&chain.writing(&literals).expect("a frame"))
+            .expect("kept");
+        let signing = |made: &[String]| -> Vec<String> {
+            serde_json::from_str(
+                &chain
+                    .signing(&serde_json::json!(made).to_string())
+                    .expect("read"),
+            )
+            .expect("json")
+        };
+        assert_eq!(
+            signing(&alpha),
+            vec![of_alpha["hash"].as_str().expect("a name").to_owned()]
+        );
+        assert_eq!(signing(&[]), Vec::<String>::new());
     }
 }

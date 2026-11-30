@@ -947,4 +947,29 @@ mod tests {
             assert_eq!(mentions(text), Vec::new(), "{text}");
         }
     }
+
+    /// A sentence divides at boundaries only, each reference beside the bytes it was read from: a
+    /// thread id stops before a sentence's dot, and a bare `todo:<id>` or a genesis too short to be
+    /// one is words.
+    #[test]
+    fn mentioned_reads_each_reference_where_it_stands() {
+        fn at(text: &str) -> Vec<&str> {
+            mentioned(text)
+                .into_iter()
+                .map(|(place, _)| &text[place])
+                .collect()
+        }
+        assert_eq!(
+            at("Look at todo:life/permitfiling and mail:a1b2c3d4e5f6, then reply."),
+            ["todo:life/permitfiling", "mail:a1b2c3d4e5f6"]
+        );
+        assert_eq!(at("see thread:00ab."), ["thread:00ab"]);
+        assert_eq!(
+            at("waits on todo:+3f2a9c1b2d4e/fold-law."),
+            ["todo:+3f2a9c1b2d4e/fold-law"]
+        );
+        for words in ["todo:permitfiling", "todo:+3f2a9c1/x is too short"] {
+            assert!(mentioned(words).is_empty(), "{words}");
+        }
+    }
 }

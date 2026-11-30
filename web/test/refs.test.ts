@@ -1,21 +1,18 @@
 /**
- * The reference grammar, in the browser's half of it. `suzatary_base::reference` is the authority;
- * `web/src/chat/refs.ts` is a second reader, because the linking happens here over prose with no offsets,
- * so where the two could disagree is pinned:
+ * The reference grammar's spellings in the shell's half of it. `suzatary_base::reference` is the authority, and
+ * it reads the references in prose (`chrome::prose`); `web/src/chat/refs.ts` prints a reference and reads one the
+ * address names, so where the two could disagree is pinned:
  *
  * - THE EIGHT SPELLINGS are the same eight `suzatary_base::reference`'s own test asserts, character for
  *   character: if either side changes one, one of the two files goes red.
  * - THE ROUND TRIP: whatever `print` writes, `parse` reads back as the same value.
- * - THE TOKENISER LOSES NOTHING: concatenating every token's source is the input.
- *
- * `anchor` and `textWithReferences` build nodes and belong to the browser scenes (`web/e2e/secretary.test.ts`).
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { Reference } from "../src/chat/refs";
-import { hrefOf, parse, print, tokenise, urlTokens } from "../src/chat/refs";
+import { hrefOf, parse, print, urlTokens } from "../src/chat/refs";
 
 /** The seven `SECRETARY.md` shows the model, and a triage batch's, which held decisions still
  * name, as `suzatary_base::reference::tests` asserts them. */
@@ -78,57 +75,6 @@ test("a string that is not a reference is not one", () => {
   ]) {
     assert.equal(parse(bad), null, `${JSON.stringify(bad)} must not parse`);
   }
-});
-
-/** NOTHING IS DROPPED AND NOTHING IS INVENTED. */
-test("the tokens reassemble into exactly the input", () => {
-  for (const text of [
-    "",
-    "no references here at all",
-    "todo:life/x",
-    "todo:life/x todo:life/y",
-    "(mail:a1b2c3d4e5f6) and briefing:2026-09-10.",
-    "notodo:life/x is a word, xmail:a1b2c3d4e5f6 is another",
-    "thread:00ab. ends a sentence",
-    SPELLINGS.join(" · "),
-  ]) {
-    const rebuilt = tokenise(text)
-      .map((token) => ("text" in token ? token.text : print(token.reference)))
-      .join("");
-    assert.equal(rebuilt, text, JSON.stringify(text));
-  }
-});
-
-/** A reference starts at a boundary, so a word that ENDS in one is a word ("notodo:life/x"). A thread id
- * may hold a dot, so the scan refuses one at the end rather than swallowing the full stop. A bare
- * `todo:<id>` is DELIBERATELY not matched: it is typst's `#link("todo:x")` spelling, which `rich.ts` rewrites,
- * and it names a todo on whichever chain is open. */
-test("a sentence splits into prose and the things it names, at boundaries only", () => {
-  const cases: [string, ReturnType<typeof tokenise>][] = [
-    [
-      "Look at todo:life/permitfiling and mail:a1b2c3d4e5f6, then reply.",
-      [
-        { text: "Look at " },
-        { reference: { kind: "todo", chain: "life", id: "permitfiling" } },
-        { text: " and " },
-        { reference: { kind: "mail", hash: "a1b2c3d4e5f6" } },
-        { text: ", then reply." },
-      ],
-    ],
-    ["notodo:life/x and xmail:a1b2c3d4e5f6", [{ text: "notodo:life/x and xmail:a1b2c3d4e5f6" }]],
-    ["see thread:00ab.", [{ text: "see " }, { reference: { kind: "thread", id: "00ab" } }, { text: "." }]],
-    ["todo:permitfiling", [{ text: "todo:permitfiling" }]],
-    [
-      "waits on todo:+3f2a9c1b2d4e/fold-law.",
-      [
-        { text: "waits on " },
-        { reference: { kind: "global", genesis: "3f2a9c1b2d4e", id: "fold-law" } },
-        { text: "." },
-      ],
-    ],
-    ["todo:+3f2a9c1/x is too short", [{ text: "todo:+3f2a9c1/x is too short" }]],
-  ];
-  for (const [text, tokens] of cases) assert.deepEqual(tokenise(text), tokens, text);
 });
 
 /**

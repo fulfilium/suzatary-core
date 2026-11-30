@@ -17,6 +17,7 @@ use suzatary_conversations::secretary::store::Stored;
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_lines::secretary::held_lines::{Admitted, Part};
 use suzatary_lines::secretary::held_replica::HeldReplica;
+use suzatary_lines::secretary::held_replica::Quota;
 use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
@@ -205,10 +206,15 @@ impl Lines {
         json(&owed)
     }
 
-    /// `{keep, ahead}`: the names whose content the device keeps within `budget` bytes, the plan
-    /// and every print held, and the plan's nodes whose print is not held, newest first.
-    pub fn plan(&self, budget: usize) -> Result<String, JsError> {
-        let plan = self.0.plan(budget);
+    /// `{keep, ahead}`: the names whose content the device keeps within the budget of `quota`
+    /// (the origin's quota in bytes, `undefined` where the browser does not say), the plan and
+    /// every print held, and the plan's nodes whose print is not held, newest first.
+    pub fn plan(&self, quota: Option<f64>) -> Result<String, JsError> {
+        let quota = match quota {
+            Some(bytes) => Quota::Known(crate::line_rows::whole(bytes, "quota")?),
+            None => Quota::Unknown,
+        };
+        let plan = self.0.plan(quota);
         json(&serde_json::json!({
             "keep": plan.keep.iter().map(|name| name.as_str()).collect::<Vec<_>>(),
             "ahead": plan.ahead,

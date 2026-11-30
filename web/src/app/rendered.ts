@@ -9,6 +9,8 @@ import table from "../algebra/table"
 import idb from "./idb"
 import http from "../wire/http"
 import { BLOCKS, REPLICA } from "../prodrome/objects"
+import type { Core } from "../prodrome/core"
+import { evictedBy, functionsOf } from "../prodrome/core"
 
 export namespace rendered {
   export type Pair = readonly [table.Key, string]
@@ -29,18 +31,6 @@ export namespace rendered {
 
   // UTF-16 code units, twice over: what the string costs in memory, near enough to what the store charges.
   const bytesOf = (html: string) => html.length * 2
-
-  // Newest kept first until the budget is spent; everything after the first row that does not fit goes.
-  export const evict = (ms: readonly Meta[], budget: number): string[] => {
-    const newest = [...ms].sort((a, b) => b.used - a.used || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-    let total = 0
-    let spent = false
-    return newest.flatMap(m => {
-      spent = spent || total + m.bytes > budget
-      total += spent ? 0 : m.bytes
-      return spent ? [m.key] : []
-    })
-  }
 
   // A key holding one value answers it; a miss or a finding answers null. A join answers the findings it made.
   export type Store = {
@@ -144,6 +134,8 @@ export namespace rendered {
     readonly now: () => number
     readonly own: ReadonlySet<string>
     readonly admit: Admit
+    // The keys to let go so the rest fit the budget, by the core's order (`blocks_evicted`).
+    readonly evicted: (ms: readonly Meta[], budget: number) => readonly string[]
   }
 
   // The worker's table over the device's rows. A row and a joined value that differ are a finding: the row goes and the
@@ -187,7 +179,7 @@ export namespace rendered {
           t.join(disagree)
           const found = new Set([...inTab, ...disagree.map(([k]) => k)])
           await Promise.all(live.map(([k, html]): Promise<unknown> => (found.has(k) ? idb.done(s.delete(k)) : idb.done(s.put({ key: k, html, bytes: bytesOf(html), used: at })))))
-          await Promise.all(evict(await metas(s), fx.budget).map(key => idb.done(s.delete(key))))
+          await Promise.all(fx.evicted(await metas(s), fx.budget).map(key => idb.done(s.delete(key))))
           return [...found]
         })
         .catch(() => null)
@@ -227,8 +219,9 @@ export namespace rendered {
   // Who hears a finding: the beacon, once it is installed.
   export const hear = (f: (k: table.Key) => void): void => void (found = f)
 
-  // The device's rows, made once by each tab's worker (`questions.serve`), with the functions its core keeps blocks of.
-  export const device = (own: ReadonlySet<string>, admit: Admit): Device => indexed({ budget: BUDGET, now: Date.now, own, admit })
+  // The device's rows, made once by each tab's worker (`questions.serve`), of the functions its core keeps blocks of.
+  export const device = (core: Core, admit: Admit): Device =>
+    indexed({ budget: BUDGET, now: Date.now, own: functionsOf(core), admit, evicted: (ms, budget) => evictedBy(core, ms, budget) })
 
   export type Asking = {
     readonly get: (ks: readonly table.Key[]) => Promise<(string | null)[]>

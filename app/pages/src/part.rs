@@ -29,9 +29,8 @@ pub enum Part {
     Prose {
         tag: Tag,
         class: String,
-        text: String,
+        runs: Vec<ProseRun>,
         who: Option<Who>,
-        labels: Vec<crate::named::Label>,
         held: bool,
         conversation: Option<String>,
     },
@@ -79,6 +78,20 @@ pub(crate) enum Tag {
     Div,
     P,
     Pre,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub enum ProseRun {
+    Text {
+        text: String,
+    },
+    Reference {
+        class: String,
+        href: Option<String>,
+        words: String,
+        state: Option<String>,
+    },
 }
 
 /// A turn's speaker, as the host marks its words.

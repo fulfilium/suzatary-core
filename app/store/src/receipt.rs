@@ -12,6 +12,36 @@ use prodrome_data::literal::{Datetime, ProdromeError, Value};
 use prodrome_data::schema::Schema as _;
 use prodrome_data::schema::headed::{Body, Constructors, Event};
 
+/// What an answer that is no receipt means for the post it answers, by the answer's HTTP status
+/// (`None`: no HTTP answer at all, or a 200 whose receipt does not read).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unreceipted {
+    /// No answer, or a 5xx: the post goes with the next sync, unsaid.
+    Unanswered,
+    /// 426: a newer box, so the tab reloads.
+    Outdated,
+    /// Who posts or how often (401, 403, 429), or a box of another build (its 409, an older box's
+    /// 404 or 400). No verdict on the post, so its writes stay unsent.
+    Later,
+    /// 413 or 422: a function of the post alone, since the box answers a body over the cap 413
+    /// and every other fault of a post 422. Posting again gets the same answer, so its writes are
+    /// refused for good.
+    Refused,
+}
+
+impl Unreceipted {
+    #[must_use]
+    pub fn of(status: Option<u16>) -> Self {
+        match status {
+            None => Unreceipted::Unanswered,
+            Some(status) if status >= 500 => Unreceipted::Unanswered,
+            Some(426) => Unreceipted::Outdated,
+            Some(413 | 422) => Unreceipted::Refused,
+            Some(_) => Unreceipted::Later,
+        }
+    }
+}
+
 /// The request `key` refused for good.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused<S> {
@@ -149,6 +179,21 @@ mod tests {
     use prodrome_data::event::{Envelope, canonical, parse_event};
 
     use super::*;
+
+    /// Every answer reads as exactly one meaning, and only 413 and 422 refuse a post's writes.
+    #[test]
+    fn every_status_reads_as_one_meaning() {
+        assert_eq!(Unreceipted::of(None), Unreceipted::Unanswered);
+        for status in 0..600u16 {
+            let expected = match status {
+                500.. => Unreceipted::Unanswered,
+                426 => Unreceipted::Outdated,
+                413 | 422 => Unreceipted::Refused,
+                _ => Unreceipted::Later,
+            };
+            assert_eq!(Unreceipted::of(Some(status)), expected, "{status}");
+        }
+    }
 
     /// Each grounds prints under its own constructor and reads back to itself.
     #[test]

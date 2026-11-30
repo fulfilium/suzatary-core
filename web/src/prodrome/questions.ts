@@ -21,7 +21,6 @@ import {
   conversationOf,
   windowOf,
   excludedOf,
-  functionsOf,
   holdIn,
   inboxOf,
   linesLeft,
@@ -222,7 +221,7 @@ export namespace questions {
     // The rendered blocks the device keeps, read and written here alone, of the functions this build keeps blocks of, as
     // the lines admit them.
     let admit: rendered.Admit | null = null
-    const blocks = rendered.device(functionsOf(core), {
+    const blocks = rendered.device(core, {
       admits: (ks, s) => (admit === null ? Promise.resolve("Behind") : admit.admits(ks, s)),
       behind: () => admit?.behind() ?? Promise.resolve(),
     })

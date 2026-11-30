@@ -12,7 +12,7 @@ use prodrome_data::event::Hash;
 use proptest::prelude::*;
 use suzatary_store::receipt::Grounds;
 use suzatary_store::replica::held::Node;
-use suzatary_store::replica::writes::{Answer, Own, Refusal, Writes};
+use suzatary_store::replica::writes::{Answer, Own, Refusal, Writes, due};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Bare {
@@ -397,6 +397,32 @@ proptest! {
                     standing.contains(&o.node.name) || refused.contains(&o.node.name),
                     "{} held back unsaid", o.node.name
                 ),
+            }
+        }
+    }
+}
+
+proptest! {
+    /// A write dated ahead is due when the box's clock reaches its instant, on this device's
+    /// clock: the earliest such instant still to come, whatever the order the writes are held in,
+    /// and never one the box's clock has passed.
+    #[test]
+    fn a_write_dated_ahead_is_due_at_the_earliest_instant_still_to_come(
+        dated in proptest::collection::vec(-10_000i64..10_000, 0..8),
+        ahead in -5_000i64..5_000,
+        now in -5_000i64..5_000,
+        turn in 0usize..8,
+    ) {
+        let mut turned = dated.clone();
+        turned.rotate_left(turn.min(dated.len()));
+        let next = due(dated.iter().copied(), ahead, now);
+        prop_assert_eq!(next, due(turned, ahead, now));
+        match next {
+            None => prop_assert!(dated.iter().all(|at| at + ahead <= now)),
+            Some(on) => {
+                prop_assert!(on > now);
+                prop_assert!(dated.iter().any(|at| at + ahead == on));
+                prop_assert!(dated.iter().all(|at| at + ahead <= now || at + ahead >= on));
             }
         }
     }

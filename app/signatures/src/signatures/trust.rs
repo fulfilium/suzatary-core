@@ -213,6 +213,30 @@ impl Trust {
             .unwrap_or(KeyStanding::Untrusted)
     }
 
+    /// What `history` says of `key` writing as `actor` in every prodrome it holds: trusted only
+    /// where each trusts it, else the standing of the first that does not; untrusted where it
+    /// holds none. The door asks this of a key that vouches for a device, and a tab asks it before
+    /// it seals an act.
+    #[must_use]
+    pub fn everywhere<E: Schema>(
+        &self,
+        history: &Dag<E>,
+        actor: &Actor,
+        key: &PublicKey,
+    ) -> KeyStanding {
+        let mut standings = history
+            .geneses()
+            .into_iter()
+            .map(|genesis| self.standing(&history.key(&genesis), actor, key))
+            .peekable();
+        match standings.peek() {
+            None => KeyStanding::Untrusted,
+            Some(_) => standings
+                .find(|standing| !standing.signs())
+                .unwrap_or(KeyStanding::Trusted),
+        }
+    }
+
     /// The one key check at the door, for posted objects and device requests: `signed` verifies
     /// and its key is trusted for `actor` in `genesis`.
     pub fn admits(
@@ -364,5 +388,139 @@ fn reading(registrar: &Registrar, heads: &[Hash]) -> Key {
             [],
         ),
         argument: memo::name(b"heads", &heads),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use prodrome_dag::sign::Secret;
+    use prodrome_data::event::{Actor, Envelope, Hash, seal_hash};
+    use prodrome_data::genesis::{Genesis, Nonce};
+    use prodrome_data::sign::{KeyAdded, mk_key_revoked};
+    use suzatary_record::record::TodoEvent;
+
+    use super::*;
+    use crate::signatures::{Endorsement, Enrolment};
+
+    type Objects = Vec<(Hash, Envelope<TodoEvent>)>;
+
+    fn secret(digit: char) -> Secret {
+        Secret::new(&digit.to_string().repeat(64)).expect("a seed")
+    }
+
+    fn ada() -> Actor {
+        Actor::new("ada").expect("a roster name")
+    }
+
+    fn named(objects: &mut Objects, object: Envelope<TodoEvent>) -> Hash {
+        let name = seal_hash(&object);
+        objects.push((name.clone(), object));
+        name
+    }
+
+    /// `object` and the root's signature of it.
+    fn rooted(objects: &mut Objects, object: Envelope<TodoEvent>) {
+        let name = named(objects, object);
+        named(objects, Envelope::Signed(secret('1').sign(&name)));
+    }
+
+    fn genesis(objects: &mut Objects, nonce: char) -> Hash {
+        let nonce = Nonce::new(nonce.to_string().repeat(32)).expect("a nonce");
+        named(
+            objects,
+            Envelope::Genesis(Genesis {
+                label: "life".to_owned(),
+                nonce,
+            }),
+        )
+    }
+
+    fn added(objects: &mut Objects, genesis: &Hash) {
+        let key = secret('2').public();
+        rooted(
+            objects,
+            Envelope::KeyAdded(KeyAdded {
+                genesis: genesis.clone(),
+                actor: ada(),
+                key,
+            }),
+        );
+    }
+
+    fn revoked(objects: &mut Objects, genesis: &Hash) {
+        let revoked = mk_key_revoked(genesis.clone(), Vec::new(), ada(), secret('2').public())
+            .expect("a revocation");
+        rooted(objects, Envelope::KeyRevoked(revoked));
+    }
+
+    fn everywhere(objects: Objects) -> KeyStanding {
+        let dag: Dag<TodoEvent> = objects.into_iter().collect();
+        let roots = Registrar::Roots([secret('1').public()].into_iter().collect());
+        Trust::of(&dag, &roots).everywhere(&dag, &ada(), &secret('2').public())
+    }
+
+    /// A history with no prodrome trusts no key; one prodrome's registration trusts it; of two
+    /// that disagree, the key does not sign, whichever of them `geneses()` reads first. The order
+    /// decides only which of `Untrusted` and `Revoked` is named.
+    #[test]
+    fn a_key_is_trusted_only_where_every_prodrome_trusts_it() {
+        assert_eq!(everywhere(Vec::new()), KeyStanding::Untrusted);
+        let mut one = Vec::new();
+        let life = genesis(&mut one, '0');
+        added(&mut one, &life);
+        assert_eq!(everywhere(one.clone()), KeyStanding::Trusted);
+        for revoked_in in [0, 1] {
+            let mut two = Vec::new();
+            let geneses = [genesis(&mut two, '0'), genesis(&mut two, '1')];
+            for g in &geneses {
+                added(&mut two, g);
+            }
+            revoked(&mut two, &geneses[revoked_in]);
+            assert_eq!(
+                everywhere(two),
+                KeyStanding::Revoked,
+                "revoked in {revoked_in}"
+            );
+            let mut unregistered = Vec::new();
+            let geneses = [
+                genesis(&mut unregistered, '0'),
+                genesis(&mut unregistered, '1'),
+            ];
+            added(&mut unregistered, &geneses[revoked_in]);
+            assert_eq!(
+                everywhere(unregistered),
+                KeyStanding::Untrusted,
+                "added in {revoked_in}"
+            );
+        }
+    }
+
+    /// The door never asks `everywhere` of a history with no prodrome: `endorses` refuses it as
+    /// unsigned first, since no `KeyAdded` can be named for it, as before `everywhere` existed.
+    #[test]
+    fn an_endorsement_over_no_prodrome_is_refused_as_unsigned() {
+        let history: Dag<TodoEvent> = Objects::new().into_iter().collect();
+        let enrolment = Enrolment {
+            actor: ada(),
+            key: secret('3').public(),
+        };
+        let signed = secret('2').sign(&seal_hash(&Envelope::<TodoEvent>::Genesis(Genesis {
+            label: "life".to_owned(),
+            nonce: Nonce::new("0".repeat(32)).expect("a nonce"),
+        })));
+        let endorsement = Endorsement {
+            key: signed.key,
+            signature: signed.signature,
+        };
+        assert_eq!(
+            super::super::enrolment::endorses(
+                &history,
+                &secret('1').public(),
+                &ada(),
+                &enrolment,
+                &endorsement
+            ),
+            Err(Unproven::Unsigned)
+        );
     }
 }

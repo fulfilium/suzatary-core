@@ -8,7 +8,7 @@ use prodrome_data::sign::{PublicKey, Signature, Signed};
 use suzatary_api::wire::{
     Condition, Found, ObjectVerdict, ProvenanceRow, SignedObject, Verified, VerifiedPayload, Walk,
 };
-use suzatary_signatures::signatures::{Enrolment, Trust};
+use suzatary_signatures::signatures::{Enrolment, KeyStanding, Trust};
 use wasm_bindgen::prelude::*;
 
 use crate::{Event, Todos, json as printed_json, refused};
@@ -44,6 +44,22 @@ fn root_of(root: Option<String>) -> Result<Registrar, JsError> {
     })
 }
 
+impl Todos {
+    /// `Trust::everywhere` of these objects under `root` (`None`: every registration counted).
+    pub(crate) fn standing_of(
+        &self,
+        root: Option<String>,
+        actor: &str,
+        key: &str,
+    ) -> Result<KeyStanding, JsError> {
+        let read = self.0.read().map_err(refused)?;
+        let trust = Trust::of(read.dag, &root_of(root)?);
+        let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
+        let key = PublicKey::new(key).map_err(|e| refused(format!("key: {e}")))?;
+        Ok(trust.everywhere(read.dag, &actor, &key))
+    }
+}
+
 #[wasm_bindgen]
 impl Todos {
     /// The name of the `KeyAdded` a device card asks for, in these objects' first prodrome:
@@ -68,23 +84,7 @@ impl Todos {
         actor: &str,
         key: &str,
     ) -> Result<String, JsError> {
-        let read = self.0.read().map_err(refused)?;
-        let trust = Trust::of(read.dag, &root_of(root)?);
-        let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
-        let key = PublicKey::new(key).map_err(|e| refused(format!("key: {e}")))?;
-        let standings: Vec<_> = read
-            .dag
-            .geneses()
-            .iter()
-            .map(|genesis| trust.standing(&read.dag.key(genesis), &actor, &key))
-            .collect();
-        let worst = standings
-            .iter()
-            .copied()
-            .find(|standing| !standing.signs())
-            .or_else(|| standings.first().copied())
-            .unwrap_or(suzatary_signatures::signatures::KeyStanding::Untrusted);
-        Ok(worst.as_str().to_owned())
+        Ok(self.standing_of(root, actor, key)?.as_str().to_owned())
     }
 
     /// The class's `verify`, with each object beneath an epoch that no key proves read as

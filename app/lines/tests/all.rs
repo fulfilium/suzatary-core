@@ -7,6 +7,8 @@ mod conversation_id;
 mod frontier;
 #[path = "line_replica.rs"]
 mod line_replica;
+#[path = "plan.rs"]
+mod plan;
 #[path = "printed.rs"]
 mod printed;
 #[path = "sequence.rs"]

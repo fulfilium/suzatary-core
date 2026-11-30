@@ -1,13 +1,10 @@
 /**
- * References in the page: `print` writes the text form, `parse` reads one, `tokenise` finds them in prose.
- * A tokeniser, never a markup parser: a turn's text is the least trusted string served, so it becomes
- * text nodes and built anchors only, never `rich.ts`.
- * The Rust is the authority on the grammar; this second reader exists because prose arrives with no
- * offsets, and `web/test/refs.test.ts` pins it to the Rust's spellings.
- * A bare `todo:<id>` is deliberately not matched: it names a todo on whichever chain is open.
+ * References in the shell: `print` writes the text form, `parse` reads one the address names, and `hrefOf` links it.
+ * The references in a turn's words arrive as runs the Rust read (`chrome::prose`); this file finds none in prose.
+ * A turn's URLs are linked here, as `Text` runs, never through `rich.ts`.
  */
 
-import type { TurnRow } from "../wire/generated/wire";
+import type { ProseRun, Who } from "../wire/generated/pages";
 import { el } from "../view/dom";
 
 /** `reference::Reference` in parts. */
@@ -20,24 +17,6 @@ export type Reference =
   | { readonly kind: "proposal"; readonly conversation: string; readonly index: number }
   | { readonly kind: "batch"; readonly chain: string; readonly head: string }
   | { readonly kind: "round" | "note"; readonly conversation: string; readonly turn: number };
-
-/**
- * Group 1 is the word boundary, captured because the bundle's target cannot promise lookbehind.
- * Group 2 uses the Rust's character sets, narrowed so a thread id cannot end on a sentence's dot.
- */
-const PATTERN = new RegExp(
-  "(^|[^A-Za-z0-9_-])(" +
-    "todo:[a-z][a-z0-9-]*\\/[a-z0-9_-]+" +
-    "|todo:\\+[0-9a-f]{8,64}\\/[a-z0-9_-]+" +
-    "|mail:[0-9a-f]{6,64}" +
-    "|thread:[A-Za-z0-9_-](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9_-])?" +
-    "|briefing:\\d{4}-\\d{2}-\\d{2}" +
-    "|proposal:[a-z0-9][a-z0-9-]*\\/\\d+" +
-    "|batch:[a-z][a-z0-9-]*\\/[0-9a-f]{8,64}" +
-    "|(?:round|note):[a-z0-9][a-z0-9-]*\\/[0-9]+" +
-    ")",
-  "g",
-);
 
 /** The text form the model writes and the store holds; the inverse of `parse`. */
 export function print(reference: Reference): string {
@@ -158,51 +137,13 @@ export function hrefOf(reference: Reference): string | null {
   }
 }
 
-/** Labelled with the text form, so a reader learns the spelling by seeing it; a card names it in words instead. */
-export function anchor(reference: Reference, className = "reflink", named: Named = { words: print(reference), state: null }): HTMLElement {
-  const href = hrefOf(reference);
-  const cls = `${className} ref-${reference.kind === "global" ? "todo" : reference.kind}`;
-  // The words are a text child: whatever they hold, they never decide where the link goes.
-  const inner = [el("span", { class: "reflabel" }, named.words), ...(named.state === null ? [] : [el("span", { class: "refstate" }, named.state)])];
-  return href === null ? el("span", { class: cls }, ...inner) : el("a", { class: cls, href }, ...inner);
-}
-
-/** What a reference reads as: a title and where the todo stands, `state` null while it is open. */
-export type Named = { readonly words: string; readonly state: string | null };
-
-export const parsed = (texts: readonly string[]): Reference[] =>
-  texts.flatMap((text) => {
-    const reference = parse(text);
-    return reference === null ? [] : [reference];
-  });
-
 /** The address of the page a reference's text names, where it names one. */
 export const pageOf = (text: string): string | null => {
   const r = parse(text);
   return r === null ? null : hrefOf(r);
 };
 
-export type Token = { readonly text: string } | { readonly reference: Reference };
-
 export type UrlToken = { readonly text: string } | { readonly url: string };
-
-/** Total: the tokens concatenate back to the input, so the page never misquotes the model. */
-export function tokenise(text: string): Token[] {
-  const out: Token[] = [];
-  let at = 0;
-  PATTERN.lastIndex = 0;
-  for (let match = PATTERN.exec(text); match !== null; match = PATTERN.exec(text)) {
-    const spelling = match[2] ?? "";
-    const reference = parse(spelling);
-    if (reference === null) continue;
-    const start = match.index + (match[1] ?? "").length;
-    if (start > at) out.push({ text: text.slice(at, start) });
-    out.push({ reference });
-    at = start + spelling.length;
-  }
-  if (at < text.length) out.push({ text: text.slice(at) });
-  return out;
-}
 
 /**
  * URLs are linked only in an act turn, the box's own words (the sign-in URL); a model's URL stays text,
@@ -247,16 +188,13 @@ function proseWithUrls(text: string, linkify: boolean): Node[] {
   );
 }
 
-/**
- * `who` is required on purpose, so every call site names whose words these are before a URL is linked.
- * `labels` are what the page holds of the references in `text`, by their text form; the rest keep it.
- */
-export function textWithReferences(text: string, who: TurnRow["who"], labels: readonly Labelled[] = []): Node[] {
-  const named = new Map(labels.map((l) => [l.reference, { words: l.words, state: l.state }]));
-  return tokenise(text).flatMap((token) =>
-    "text" in token ? proseWithUrls(token.text, who === "act" || who === "box") : [anchor(token.reference, "reflink", named.get(print(token.reference)))],
-  );
+/** A reference run's words are a text child: whatever they hold, they never decide where the link goes. */
+export function referenceRun(run: Extract<ProseRun, { type: "Reference" }>): HTMLElement {
+  const inner = [el("span", { class: "reflabel" }, run.words), ...(run.state === null ? [] : [el("span", { class: "refstate" }, run.state)])];
+  return run.href === null ? el("span", { class: run.class }, ...inner) : el("a", { class: run.class, href: run.href }, ...inner);
 }
 
-/** One entry of a `Prose` part's labels. */
-export type Labelled = { readonly reference: string; readonly words: string; readonly state: string | null };
+/** `who` is required on purpose, so every call site names whose words these are before a URL is linked. */
+export function textRun(text: string, who: Who): Node[] {
+  return proseWithUrls(text, who === "act" || who === "box");
+}

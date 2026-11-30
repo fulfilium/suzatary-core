@@ -1233,6 +1233,31 @@ fn name(text: String) -> Result<Hash, NotAnAnswer> {
 fn names(texts: Vec<String>) -> Result<BTreeSet<Hash>, NotAnAnswer> {
     texts.into_iter().map(name).collect()
 }
+/// The origin's storage quota as the browser says it, or nothing where it does not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quota {
+    Unknown,
+    Known(u64),
+}
+
+impl Quota {
+    /// The live store is about 54 MB, so 256 MiB holds it whole with room to grow, and a tenth of
+    /// the quota leaves the rest of the origin's storage to the chains, the blocks and the shell.
+    pub const MOST: usize = 256 * 1024 * 1024;
+    pub const UNKNOWN: usize = 64 * 1024 * 1024;
+
+    /// How many bytes of the lines' content the device keeps.
+    #[must_use]
+    pub fn budget(self) -> usize {
+        match self {
+            Quota::Unknown => Self::UNKNOWN,
+            Quota::Known(bytes) => {
+                usize::try_from(bytes / 10).map_or(Self::MOST, |b| b.min(Self::MOST))
+            }
+        }
+    }
+}
+
 /// What a device keeps of the lines' content, and what of the plan the prints held lack.
 pub struct Plan<'r> {
     pub keep: BTreeSet<&'r Hash>,
@@ -1392,10 +1417,10 @@ impl HeldReplica {
             .collect()
     }
 
-    /// The plan of the skeleton held within `budget`, beside the prints held.
+    /// The plan of the skeleton held within the budget of `quota`, beside the prints held.
     #[must_use]
-    pub fn plan(&self, budget: usize) -> Plan<'_> {
-        let planned = self.outlines.plan(budget);
+    pub fn plan(&self, quota: Quota) -> Plan<'_> {
+        let planned = self.outlines.plan(quota.budget());
         let ahead = planned
             .iter()
             .filter(|name| !self.lines.holds(name))

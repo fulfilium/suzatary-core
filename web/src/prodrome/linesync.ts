@@ -8,7 +8,6 @@ import replicasync from "./replicasync"
 import copies from "./copies"
 import excluded from "./excluded"
 import type heads from "./heads"
-import keep from "./keep"
 import ownlines from "./ownlines"
 import d from "../wire/decoder"
 import { CONTENT } from "./objects"
@@ -127,15 +126,14 @@ export namespace linesync {
     })
     const fetching = fetcher.fetch
 
-    // The device's budget for the lines' content, read once from the origin's quota.
-    const budget = once.of(async (): Promise<number> => {
+    // The origin's quota, read once; the core plans the content the device keeps within its budget.
+    const quota = once.of(async (): Promise<number | undefined> => {
       const s = typeof navigator === "undefined" ? undefined : navigator.storage
-      const quota = s === undefined || typeof s.estimate !== "function" ? undefined : (await s.estimate().catch(() => undefined))?.quota
-      return keep.budget(quota === undefined ? { type: "Unknown" } : { type: "Known", bytes: quota })
+      return s === undefined || typeof s.estimate !== "function" ? undefined : (await s.estimate().catch(() => undefined))?.quota
     }).get
 
     // What the device keeps of the lines' content within the budget, and what of it a prefetch fetches.
-    const planned = async (): Promise<ReturnType<typeof planOf>> => planOf(held, await budget())
+    const planned = async (): Promise<ReturnType<typeof planOf>> => planOf(held, await quota())
 
     // The heads last prefetched, so each landing is prefetched once, and again after a prefetch that failed.
     let ahead: string | null = null

@@ -56,6 +56,10 @@ export interface Core {
   /** `prodrome::memo::name`: a node's content name. */
   memo_name: (own: string, children: string[]) => string;
   answer_key: (source: string) => string;
+  /** `[<key>]`: of the kept blocks `[{key, bytes, used}]`, those to let go so the rest fit `budget` bytes. */
+  blocks_evicted: (kept: string, budget: number) => string;
+  /** What a post's answer that is no receipt means, by its HTTP status (`undefined`: no HTTP answer). */
+  unreceipted: (status: number | undefined) => "Unanswered" | "Outdated" | "Later" | "Refused";
   /** `[<name>, …]` (`rendering::kept`). */
   kept_functions: () => string;
   /** `Erasure::for_good`'s sentence. */
@@ -109,6 +113,9 @@ export interface Refusable {
 export interface Written extends Posted {
   /** `[{hash, reason, literal, words}]`: what the box has not taken yet, in its rule's words. */
   waiting: () => string;
+  /** When a write dated ahead may be posted again, in milliseconds on this device's clock, given the seconds it reads
+   * ahead of the box's; `undefined` for never. */
+  due: (ahead: number | undefined, now: number) => number | undefined;
 }
 
 /** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
@@ -156,6 +163,11 @@ export interface ChainStore extends Replicated, Written {
   todos: () => Todos;
   /** How the heads `a` stand to `b` over what stands. */
   order: (a: string, b: string) => string;
+  /** Whether an act written as `actor` and signed by `key` (`undefined`: none kept) would be taken, read off what stands
+   * under the root the box names. */
+  sealing: (actor: string, key: string | undefined) => string;
+  /** The names of the unsent signatures that sign one of `made` (JSON names). */
+  signing: (made: string) => string;
 }
 
 export interface Proposals extends ObjectStore {
@@ -305,8 +317,8 @@ export interface Lines extends Written, Refusable {
   lacks: (scope: string) => string;
   holds: (id: string) => boolean;
   owed: (told: string) => string;
-  /** What the device keeps within a budget, and what of it lacks its print. */
-  plan: (budget: number) => string;
+  /** What the device keeps within the budget of the origin's quota, and what of it lacks its print. */
+  plan: (quota: number | undefined) => string;
   list: (inbox: Proposals) => string;
   /** `{list, need, words}`: `list`, the title lines the rows `drawn` (JSON) last drew with words lack, and the rows read. */
   listing: (inbox: Proposals, drawn: string) => string;
@@ -563,6 +575,10 @@ export type Erased = Readonly<Record<string, readonly string[]>>;
 const Erased: d.Decoder<Erased> = rec(arr(str));
 
 /** The functions this build keeps rendered blocks of; a block of any other was named by another build. */
+/** The keys of the kept blocks `ms` to let go so the rest fit `budget` bytes, by the core's order. */
+export const evictedBy = (core: Core, ms: readonly { key: string; bytes: number; used: number }[], budget: number): readonly string[] =>
+  checked("blocks_evicted", core.blocks_evicted(JSON.stringify(ms), budget), arr(str));
+
 export function functionsOf(core: Core): ReadonlySet<string> {
   return new Set(checked("kept functions", core.kept_functions(), arr(str)));
 }
@@ -649,8 +665,8 @@ export const framed = (frames: readonly Uint8Array[]): Uint8Array => {
   return out;
 };
 
-export const planOf = (lines: Lines, budget: number): { readonly keep: readonly string[]; readonly ahead: readonly SkeletonNode[] } =>
-  checked("plan", lines.plan(budget), obj<{ keep: string[]; ahead: SkeletonNode[] }>({ keep: arr(str), ahead: arr(payload.SkeletonNode) }));
+export const planOf = (lines: Lines, quota: number | undefined): { readonly keep: readonly string[]; readonly ahead: readonly SkeletonNode[] } =>
+  checked("plan", lines.plan(quota), obj<{ keep: string[]; ahead: SkeletonNode[] }>({ keep: arr(str), ahead: arr(payload.SkeletonNode) }));
 
 export const chosenOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): readonly SkeletonNode[] =>
   checked("chosen", lines.chosen(topics, JSON.stringify(chosen), pages), arr(payload.SkeletonNode));

@@ -1,12 +1,14 @@
 //! What stands around every page: Back, title, legend, status and body.
 
+use std::ops::Range;
+
 use viewtree::Attr::{AriaLabel, Class, Href, Role, Type};
 use viewtree::kit::Reading;
 use viewtree::node::Child;
 use viewtree::{Node, view};
 
 use crate::named::Names;
-use crate::part::{Mark, Part, Tag, Who, part};
+use crate::part::{Mark, Part, ProseRun, Tag, Who, part};
 use crate::places::Place;
 use crate::runtime::Behind;
 use crate::zone::{Offset, when_ms};
@@ -287,13 +289,65 @@ pub(crate) fn prose<M>(
     let p = Part::Prose {
         tag,
         class: class.to_owned(),
-        text: text.to_owned(),
-        labels: who.map_or_else(Vec::new, |(_, names)| crate::named::labels(text, names)),
+        runs: runs(text, who.map(|(_, names)| names))
+            .into_iter()
+            .map(|(_, run)| run)
+            .collect(),
         who: who.map(|(who, _)| who),
         held,
         conversation,
     };
     part(class, &p)
+}
+
+/// `text` in the runs a reader is shown, each beside the bytes it stands for: words and, where
+/// `names` is given, each reference they mention. The places divide `text` in order.
+fn runs(text: &str, names: Option<Names<'_>>) -> Vec<(Range<usize>, ProseRun)> {
+    let mut out = Vec::new();
+    words(text, 0..text.len(), names, &mut out);
+    out
+}
+
+/// The words of `text` at `within` as text runs and, where `names` is given, the runs of the
+/// references they mention.
+fn words(
+    text: &str,
+    within: Range<usize>,
+    names: Option<Names<'_>>,
+    out: &mut Vec<(Range<usize>, ProseRun)>,
+) {
+    let mut at = within.start;
+    let mentioned = names.map_or_else(Vec::new, |names| {
+        suzatary_base::reference::mentioned(&text[within.clone()])
+            .into_iter()
+            .map(|(place, r)| {
+                (
+                    place.start + within.start..place.end + within.start,
+                    crate::named::run(&r, names),
+                )
+            })
+            .collect()
+    });
+    for (place, run) in mentioned {
+        if place.start > at {
+            out.push((
+                at..place.start,
+                ProseRun::Text {
+                    text: text[at..place.start].to_owned(),
+                },
+            ));
+        }
+        at = place.end;
+        out.push((place, run));
+    }
+    if at < within.end {
+        out.push((
+            at..within.end,
+            ProseRun::Text {
+                text: text[at..within.end].to_owned(),
+            },
+        ));
+    }
 }
 
 /// Counted by the host, so a clock asks no step of the page.
@@ -305,4 +359,82 @@ pub(crate) fn clock<M>(key: &str, lead: &str) -> Node<M> {
             lead: lead.to_owned(),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use proptest::prelude::*;
+
+    use crate::named::Known;
+
+    /// Pieces a model's words are made of: words in any script, references, and placeholders,
+    /// each whole or cut short, so a run can begin and end anywhere.
+    fn piece() -> impl Strategy<Value = String> {
+        prop_oneof![
+            "[ a-z.,:/\\[\\]·-]{0,6}",
+            Just("سفر ".to_owned()),
+            Just("todo:life/x".to_owned()),
+            Just("mail:0a1b2c3d".to_owned()),
+            Just("thread:abc.".to_owned()),
+            Just("note:a-b/3".to_owned()),
+            Just("[SSN ending 3456 · withheld]".to_owned()),
+            Just(
+                "[verification code · tap to show · held:Zm9ybS0xQGV4YW1wbGUudGVzdA.1]".to_owned()
+            ),
+            Just("[SSN ending 3456 · tap to show · held:bad base64!.0]".to_owned()),
+            Just("[file w2.pdf, 4.0 KB · withheld]".to_owned()),
+            Just("[SSN ending 3456 · tap to show ·".to_owned()),
+        ]
+    }
+
+    /// The places divide `text` in order, and a text run holds the words of its place.
+    fn divides(text: &str, runs: &[(Range<usize>, ProseRun)]) -> bool {
+        let mut at = 0;
+        for (place, run) in runs {
+            let words = match run {
+                ProseRun::Text { text: words } => words == &text[place.clone()],
+                ProseRun::Reference { .. } => true,
+            };
+            if place.start != at || place.end <= place.start || !words {
+                return false;
+            }
+            at = place.end;
+        }
+        at == text.len()
+    }
+
+    proptest! {
+        /// The runs' places divide the text byte for byte, whoever wrote it, so the page never
+        /// misquotes a model.
+        #[test]
+        fn the_runs_divide_the_text(pieces in proptest::collection::vec(piece(), 0..8)) {
+            let text: String = pieces.concat();
+            let known = Known::default();
+            for names in [None, Some(known.names(None))] {
+                prop_assert!(divides(&text, &runs(&text, names)), "{text:?}");
+            }
+        }
+    }
+
+    /// A reference becomes a run only where the words are someone's.
+    #[test]
+    fn references_are_read_only_in_someone_s_words() {
+        let text = "see todo:life/x and mail:0a1b2c3d.";
+        let known = Known::default();
+        let kinds = |runs: Vec<(Range<usize>, ProseRun)>| -> Vec<&'static str> {
+            runs.iter()
+                .map(|(_, run)| match run {
+                    ProseRun::Text { .. } => "text",
+                    ProseRun::Reference { .. } => "reference",
+                })
+                .collect()
+        };
+        assert_eq!(kinds(runs(text, None)), ["text"]);
+        assert_eq!(
+            kinds(runs(text, Some(known.names(None)))),
+            ["text", "reference", "text", "reference", "text"]
+        );
+    }
 }

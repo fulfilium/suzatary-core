@@ -1,9 +1,11 @@
-// rendered's laws: eviction keeps the newest that fit the budget, and usage is a monoid.
+// rendered's laws: usage is a monoid, a join is union, and the device keeps what the core admits. The eviction order
+// is the core's (`app/wasm/src/memo.rs`).
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import rendered from "../src/app/rendered"
+import type { Core } from "../src/prodrome/core"
 import { fakeIndexedDB } from "./fakeidb"
 import table from "../src/algebra/table"
 import { forAll, forAllAsync, keys } from "./gen"
@@ -11,23 +13,6 @@ import type { Rng } from "./gen"
 
 const metas = (r: Rng): rendered.Meta[] => keys(r, 20).map(key => ({ key, bytes: 1 + r.int(100), used: r.int(50) }))
 const usage = (r: Rng): rendered.Usage => ({ count: r.int(9), bytes: r.int(1000) })
-
-test("law: after eviction the kept fit the budget, and nothing kept is older than anything evicted", () =>
-  forAll(500, r => {
-    const ms = metas(r)
-    const budget = r.int(800)
-    const gone = new Set(rendered.evict(ms, budget))
-    const kept = ms.filter(m => !gone.has(m.key))
-    assert.ok(rendered.usageOf(kept).bytes <= budget)
-    for (const k of kept) for (const g of ms.filter(m => gone.has(m.key))) assert.ok(k.used >= g.used, `${k.key} kept over ${g.key}`)
-    assert.deepEqual(rendered.evict(kept, budget), [], "evicting twice is evicting once")
-  }))
-
-test("law: within budget nothing is evicted", () =>
-  forAll(300, r => {
-    const ms = metas(r)
-    assert.deepEqual(rendered.evict(ms, rendered.usageOf(ms).bytes), [])
-  }))
 
 test("law: usage is a monoid under combine, and the usage of a concatenation is the combine", () =>
   forAll(300, r => {
@@ -97,7 +82,9 @@ test("law: a join keeps blocks of the build's own functions alone", () =>
 // A worker's device over the fake IndexedDB, its core's admission `admits`, and how often it was behind.
 const device = (admits: (ks: readonly string[]) => readonly string[], behind: () => boolean = () => false) => {
   const seen = { behind: 0 }
-  const store = rendered.device(new Set(["answer"]), {
+  // A core keeping blocks of `answer` alone; nothing here comes near the budget, so it lets nothing go.
+  const core = { kept_functions: () => JSON.stringify(["answer"]), blocks_evicted: () => "[]" } as unknown as Core
+  const store = rendered.device(core, {
     admits: ks => Promise.resolve(behind() ? "Behind" : admits(ks)),
     behind: () => Promise.resolve(void (seen.behind += 1)),
   })

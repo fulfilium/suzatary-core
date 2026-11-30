@@ -68,21 +68,8 @@ export namespace written {
   }
   const refusalsIn = (store: Written): ReadonlyMap<string, Refused> => new Map(read("refusals", Refusals(store.refusals())).map(r => [r.hash, r]))
   // What the box has not taken yet, in its rule's words: a refusal for now, said once and posted again.
-  type Waits = { hash: string; reason: string; literal: string | null; words: string | null; at: string | null; signature: boolean }
-  const Waiting = d.json(
-    d.arr(d.obj<Waits>({ hash: d.str, reason: d.str, literal: d.nullable(d.str), words: d.nullable(d.str), at: d.nullable(d.str), signature: d.bool })),
-  )
-  // When a line dated ahead may be posted again, on this device's clock: once the box's clock reaches the line's own
-  // instant, which is past the rule's bound for it, by the skew the last answer said. A line dated in the box's past
-  // waits for something else (its parent, its signer's trust), so no instant moves it.
-  export const due = (waiting: readonly Waits[], ahead: number | null, now: number): clock.Next =>
-    clock.sooner(
-      ...waiting.map(w => {
-        const at = w.at === null ? NaN : Date.parse(w.at)
-        const on = at + (ahead ?? 0) * 1000
-        return Number.isNaN(at) || on <= now ? clock.never : clock.at(on)
-      }),
-    )
+  type Waits = { hash: string; reason: string; literal: string | null; words: string | null; signature: boolean }
+  const Waiting = d.json(d.arr(d.obj<Waits>({ hash: d.str, reason: d.str, literal: d.nullable(d.str), words: d.nullable(d.str), signature: d.bool })))
   // The worker has no window: its own timers.
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
   const waitingIn = (store: Written): ReadonlyMap<string, Waits> => new Map(read("waiting", Waiting(store.waiting())).map(w => [w.hash, w]))
@@ -92,29 +79,6 @@ export namespace written {
   const sentence = (noun: string, r: Refused): string =>
     `The box refused a ${noun}: ${r.reason}${r.words === null || r.words === "" ? "" : `. What you wrote: “${r.words}”`}`
 
-  // What an answer that is no receipt means for the post it answers, one total table over its status:
-  // - no answer, or a 5xx: Unanswered. The post goes with the next sync, unsaid.
-  // - 426: Outdated. A newer box; reload.
-  // - 413, 422: Refused. A function of the post alone: this build's box answers a body over the cap 413 and every other
-  //   fault of a post 422 (`Literals::read`), so posting again gets the same answer: its lines are refused for good, as
-  //   the rule refuses one, and said with their words, and the pieces behind it go.
-  // - every other status: Later. Who posts or how often (401, 403, 429), or a box of another build: its own 409, an older
-  //   box's 404 for a store it does not keep, or its 400 for a body of another shape, which this build's box never
-  //   answers. None is a verdict on the post, so its lines stay unsent. A 200 whose receipt does not decode is no
-  //   `ApiError`, so it reads as no answer: the post goes again, which is safe whether or not the box took it.
-  export type Failed =
-    | { readonly type: "Unanswered" }
-    | { readonly type: "Outdated" }
-    | { readonly type: "Later"; readonly why: string }
-    | { readonly type: "Refused"; readonly why: string }
-  const REFUSED: ReadonlySet<number> = new Set([413, 422])
-  export const failed = (x: unknown): Failed => {
-    if (http.unanswered(x)) return { type: "Unanswered" }
-    if (x instanceof http.ApiError && x.status === http.OUTDATED) return { type: "Outdated" }
-    const why = lo.reason(x)
-    return x instanceof http.ApiError && REFUSED.has(x.status) ? { type: "Refused", why } : { type: "Later", why }
-  }
-
   export const of = <N extends string>(core: Core, entry: (name: N) => Entry, say: (why: string) => void, timers: clock.Timers = TIMERS): T<N> => {
     // One wake per store, armed again after each hand-over and load: its lines dated ahead are posted again when the box
     // may take them.
@@ -122,7 +86,8 @@ export namespace written {
     const retried = (name: N): void => {
       const wake = wakes.get(name) ?? clock.pacer(timers)
       wakes.set(name, wake)
-      wake(due([...waitingIn(entry(name).store).values()], http.ahead(), timers.now()), () => void handOver(name).catch(() => {}))
+      const on = entry(name).store.due(http.ahead() ?? undefined, timers.now())
+      wake(on === undefined ? clock.never : clock.at(on), () => void handOver(name).catch(() => {}))
     }
 
     const settled = async (e: Entry, step: () => LineStep | undefined): Promise<void> => {
@@ -199,7 +164,7 @@ export namespace written {
       return signed
     }
 
-    // Each piece posted in turn, its receipt kept. An answer that is no receipt is read by `failed`: one for later stops
+    // Each piece posted in turn, its receipt kept. An answer that is no receipt is read by the core's `unreceipted`: one for later stops
     // the hand-over, said once per tab; a refusal of the post refuses its lines for good, said with their words as a
     // rule's refusal is, and the hand-over goes on to the next piece, so one post can never hold back the rest.
     //
@@ -233,18 +198,20 @@ export namespace written {
           )
           await e.exclusive(() => settled(e, () => e.store.answered(JSON.stringify(receipt))))
         } catch (x: unknown) {
-          const answer = failed(x)
-          switch (answer.type) {
+          // The store library's table of what an answer that is no receipt means (`receipt::Unreceipted`).
+          const answer = core.unreceipted(x instanceof http.ApiError ? x.status : undefined)
+          const why = lo.reason(x)
+          switch (answer) {
             case "Unanswered":
               return
             case "Outdated":
               return say(`The box runs a newer build: reload, and this ${e.noun} goes with the next sync.`)
             case "Later":
-              if (!shapes.has(answer.why)) say(`The box did not take a post of this tab's writes yet: ${answer.why}`)
-              shapes.add(answer.why)
+              if (!shapes.has(why)) say(`The box did not take a post of this tab's writes yet: ${why}`)
+              shapes.add(why)
               return
             case "Refused":
-              await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), answer.why)))
+              await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), why)))
               break
           }
         }

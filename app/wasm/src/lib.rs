@@ -17,6 +17,7 @@ mod object_rows;
 mod own_row;
 mod prose;
 mod readings;
+mod receipt;
 mod rendering;
 mod seal;
 mod secretary;

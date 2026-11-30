@@ -236,7 +236,8 @@ test("law: the core's plan keeps the newest conversations whole, in order, withi
     const held = coreOf(s, new Map())
     const plan = ((): ReturnType<typeof planOf> => {
       try {
-        return planOf(held, budget)
+        // The device keeps a tenth of the origin's quota.
+        return planOf(held, budget * 10)
       } finally {
         held.free()
       }

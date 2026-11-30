@@ -480,6 +480,11 @@ macro_rules! objects_store {
             pub fn waiting(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.waiting()
             }
+            /// An object store's writes carry no instant of their own, so no clock makes one due.
+            #[must_use]
+            pub fn due(&self, _ahead: Option<f64>, _now: f64) -> Option<f64> {
+                None
+            }
         }
     };
     (@refusable $name:ident) => {

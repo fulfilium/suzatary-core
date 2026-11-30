@@ -12,6 +12,7 @@ import replicasync from "./replicasync"
 import signer from "./signer"
 import written from "./written"
 import idb from "../app/idb"
+import type lo from "../algebra/lo"
 import d from "../wire/decoder"
 import storereads from "../wire/storereads"
 
@@ -74,9 +75,12 @@ export namespace chainsync {
     const unsigned = Names(store.unsigned())
     return new Set([...unsentOf(store).map(o => o.hash), ...(unsigned.type === "Val" ? unsigned.v : [])])
   }
-  // A signature is this tab's when the change it signs is.
+  type Sealing = "Unsigned" | "Keyless" | "Trusted" | "Untrusted" | "Revoked"
+  const Sealed = d.json(d.oneOf<Sealing>({ Unsigned: null, Keyless: null, Trusted: null, Untrusted: null, Revoked: null }))
+  // A signature is this tab's when the change it signs is, as the core reads what signs what.
   const signaturesMade = (c: Chain): void => {
-    for (const o of unsentOf(c.store)) if (o.literal.startsWith("Signed(") && [...c.made].some(n => o.literal.includes(n))) c.made.add(o.hash)
+    const signing = Names(c.store.signing(JSON.stringify([...c.made])))
+    if (signing.type === "Val") for (const n of signing.v) c.made.add(n)
   }
 
   // A chain's row as builds before the chains moved into the core kept it: all it held, and the names the box was known
@@ -205,16 +209,25 @@ export namespace chainsync {
       }
     }
 
-    // Under a root nothing is sealed that this device cannot sign with a key the chain trusts: the box would refuse it.
-    // A key trusted since the last pull reads trusted after one exchange.
+    // Under a root nothing is sealed that this device cannot sign with a key the chain trusts, as the core reads it:
+    // the box would refuse it. A key trusted since the last pull reads trusted after one exchange.
+    const sealing = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Sealing>> => Sealed((await ready(name)).store.sealing(actor, key))
     const trusted = async (name: string, actor: string): Promise<void> => {
-      if ((policyOf((await ready(name)).store)?.root ?? null) === null) return
-      const key = await signer.existing()
-      if (key === null) throw new Error(NO_KEY)
-      const now = await standing(name, actor, key.public)
-      const after = now === null || now === "trusted" ? now : (await exchange(name), await standing(name, actor, key.public))
-      if (after === "revoked") throw new Error(REVOKED)
-      if (after === "untrusted") throw new Error(UNTRUSTED)
+      const key = (await signer.existing())?.public
+      const now = await sealing(name, actor, key)
+      const after = now.type === "Val" && (now.v === "Untrusted" || now.v === "Revoked") ? (await exchange(name), await sealing(name, actor, key)) : now
+      if (after.type !== "Val") throw new Error(`the core could not read this device's standing (${after.e})`)
+      switch (after.v) {
+        case "Unsigned":
+        case "Trusted":
+          return
+        case "Keyless":
+          throw new Error(NO_KEY)
+        case "Revoked":
+          throw new Error(REVOKED)
+        case "Untrusted":
+          throw new Error(UNTRUSTED)
+      }
     }
 
     // Sealed, signed and kept in the chain's turn, in one move; once kept the act stands, and a signature that fails is

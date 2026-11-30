@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
 
-use serde::Serialize;
-use suzatary_base::reference::{Reference, mentions};
+use suzatary_base::reference::Reference;
 use suzatary_todo::wire::todo::EntryState;
 use suzatary_topics::wire::topics::ProposalRow;
-use ts_rs::TS;
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
@@ -241,34 +239,18 @@ impl Named<'_> {
     }
 }
 
-/// What the page holds of a reference in a turn's words (`refs.ts`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Label {
-    reference: String,
-    words: String,
-    state: Option<String>,
-}
-
-/// The labels of the references `text` mentions that `held` can name.
+/// `r` as the run a `Prose` part draws: a link to its place where it has one, reading as what
+/// `held` names it.
 #[must_use]
-pub(crate) fn labels(text: &str, held: Names<'_>) -> Vec<Label> {
-    mentions(text)
-        .iter()
-        .filter_map(|r| {
-            let named = Named::of(r, held);
-            match named {
-                Named::Titled { .. } => {
-                    let (words, state) = named.parts();
-                    Some(Label {
-                        reference: r.to_string(),
-                        words: words.to_owned(),
-                        state: state.map(str::to_owned),
-                    })
-                }
-                Named::NotHeld { .. } => None,
-            }
-        })
-        .collect()
+pub(crate) fn run(r: &Reference, held: Names<'_>) -> crate::part::ProseRun {
+    let named = Named::of(r, held);
+    let (words, state) = named.parts();
+    crate::part::ProseRun::Reference {
+        class: format!("reflink ref-{}", r.scheme()),
+        href: linked(r),
+        words: words.to_owned(),
+        state: state.map(str::to_owned),
+    }
 }
 
 /// `r` as a link of `class` to its own place, reading as what it names. The words are text, never
@@ -339,11 +321,20 @@ mod tests {
                 },
             },
         );
-        let text = "see mail:0a1b2c3d and mail:ffffff";
-        let found = labels(text, known.names(None));
-        assert_eq!(found.len(), 1, "only the held one is labelled: {found:?}");
-        assert_eq!(found[0].reference, r.to_string());
-        assert_eq!(found[0].words, "<i>todo:life/y</i>");
+        let ffffff: Reference = "mail:ffffff".parse().expect("a reference");
+        assert_eq!(
+            run(&r, known.names(None)),
+            crate::part::ProseRun::Reference {
+                class: "reflink ref-mail".to_owned(),
+                href: crate::places::linked(&r),
+                words: "<i>todo:life/y</i>".to_owned(),
+                state: None,
+            }
+        );
+        assert!(matches!(
+            run(&ffffff, known.names(None)),
+            crate::part::ProseRun::Reference { words, .. } if words == "mail:ffffff"
+        ));
         let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
         assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
     }

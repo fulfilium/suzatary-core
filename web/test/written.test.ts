@@ -3,6 +3,7 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { createRequire } from "node:module"
 
 import type { Core, Written } from "../src/prodrome/core"
 import written from "../src/prodrome/written"
@@ -11,6 +12,11 @@ import storereads from "../src/wire/storereads"
 import ownlines from "../src/prodrome/ownlines"
 import signer from "../src/prodrome/signer"
 import { fakeIndexedDB } from "./fakeidb"
+
+// The real core: the table of what an answer that is no receipt means is its own (`receipt::Unreceipted`).
+const built = process.env["SUZATARY_PRODROME_WASM"]
+if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
+const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 
 type Fake = { readonly store: Written; readonly calls: string[] }
 
@@ -33,6 +39,7 @@ const fake = (refusals: unknown[] = [], pieces = 1, waiting: unknown[] = []): Fa
     refuse: (_: string, why: string) => (calls.push(`refuse:${why}`), undefined),
     refusals: () => JSON.stringify(refusals),
     waiting: () => JSON.stringify(waiting),
+    due: () => undefined,
   } as unknown as Written
   return { store, calls }
 }
@@ -43,7 +50,7 @@ test("an answer for later leaves every line unsent, refuses nothing, stops the h
     Object.assign(globalThis, { fetch: async () => (posts++, new Response(JSON.stringify({ error: `not yet (${status})` }), { status })) })
     const { store, calls } = fake([], 2)
     const said: string[] = []
-    const writes = written.of({} as Core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
+    const writes = written.of(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
     await writes.handOver("lines")
     await writes.handOver("lines")
     assert.deepEqual(calls, [], `${status}: nothing answered, nothing refused`)
@@ -57,23 +64,34 @@ test("a refusal of the post itself refuses its lines for good, as the rule's doe
     let posts = 0
     Object.assign(globalThis, { fetch: async () => (posts++, new Response(JSON.stringify({ error: `never (${status})` }), { status })) })
     const { store, calls } = fake([], 2)
-    const writes = written.of({} as Core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
+    const writes = written.of(core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
     await writes.handOver("lines")
     assert.deepEqual(calls, [`refuse:never (${status})`, `refuse:never (${status})`], `${status}: each piece refused`)
     assert.equal(posts, 2, `${status}: no piece holds back the next`)
   }
 })
 
-test("every status is read as exactly one answer, and only 413 and 422 refuse a post's lines for good", () => {
-  for (let status = 0; status < 600; status++) {
-    const read = written.failed(new http.ApiError(`status ${status}`, status)).type
-    const expected = status >= 500 ? "Unanswered" : status === http.OUTDATED ? "Outdated" : status === 413 || status === 422 ? "Refused" : "Later"
-    assert.equal(read, expected, `${status}`)
-  }
+test("an answer that is no HTTP answer at all is no answer: nothing refused, nothing said", async () => {
+  Object.assign(globalThis, { fetch: async () => Promise.reject(new TypeError("offline")) })
+  const { store, calls } = fake([], 2)
+  const said: string[] = []
+  await written.of(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why)).handOver("lines")
+  assert.deepEqual(calls, [])
+  assert.deepEqual(said, [])
 })
 
-test("an answer that is no HTTP answer at all is no answer", () => {
-  assert.equal(written.failed(new TypeError("offline")).type, "Unanswered")
+test("the core reads as no answer exactly what http.unanswered read so: every error that is no ApiError, and every 5xx", () => {
+  const thrown: unknown[] = [
+    new TypeError("offline"),
+    new DOMException("the read was cut", "AbortError"),
+    new Error("receipts: unexpected shape"),
+    "a string thrown by this tab's own code",
+    ...Array.from({ length: 600 }, (_, status) => new http.ApiError(`status ${status}`, status)),
+  ]
+  for (const x of thrown) {
+    const read = core.unreceipted(x instanceof http.ApiError ? x.status : undefined)
+    assert.equal(read === "Unanswered", http.unanswered(x), String(x))
+  }
 })
 
 test("a refusal a load finds is said with the person's words, once, and marked seen", async () => {
@@ -83,7 +101,7 @@ test("a refusal a load finds is said with the person's words, once, and marked s
   let told = new Set<string>()
   const said: string[] = []
   const writes = written.of(
-    {} as Core,
+    core,
     lines({
       noun: "line",
       store,
@@ -106,7 +124,7 @@ test("a post the box did not answer leaves every line unsent and says nothing: t
     Object.assign(globalThis, { fetch: async () => new Response("", { status }) })
     const { store, calls } = fake()
     const said: string[] = []
-    const writes = written.of({} as Core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
+    const writes = written.of(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
     await writes.handOver("lines")
     assert.deepEqual(calls, [], `${status}: nothing answered, nothing refused`)
     assert.deepEqual(said, [], `${status}: nothing said`)
@@ -120,7 +138,7 @@ test("a line the box has not taken yet is said once in its rule's words, and tol
   let told = new Set<string>()
   const said: string[] = []
   const writes = written.of(
-    {} as Core,
+    core,
     lines({
       noun: "line",
       store,
@@ -148,7 +166,7 @@ test("a signature refused or waiting with what it signs says nothing of its own:
   const seen: string[] = []
   const said: string[] = []
   const writes = written.of(
-    {} as Core,
+    core,
     lines({
       noun: "line",
       store,
@@ -167,16 +185,6 @@ test("a signature refused or waiting with what it signs says nothing of its own:
   )
 })
 
-test("a line dated ahead is due again when the box's clock reaches its instant, and a line of the box's past never", () => {
-  const line = (at: string | null) => ({ hash: "d".repeat(64), reason: "ahead", literal: null, words: null, at, signature: false })
-  const now = Date.parse("2026-11-20T10:00:00Z")
-  for (const ahead of [null, 0, 90, -90]) {
-    const due = written.due([line("2026-11-20T10:10:00Z"), line("2026-11-20T10:20:00Z"), line("2026-11-20T09:00:00Z"), line(null)], ahead, now)
-    assert.deepEqual(due, { type: "At", ms: Date.parse("2026-11-20T10:10:00Z") + (ahead ?? 0) * 1000, exact: true }, `${ahead}`)
-  }
-  assert.deepEqual(written.due([line("2026-11-20T09:00:00Z")], 0, now), { type: "Never" })
-})
-
 // A store of objects on a device: each event appends a change named by its index, a frame written is kept whole, a change
 // is unsigned until a kept `Signed(<name>)` names it, and each signature the hand-over makes is recorded. A core prints a
 // signature as `Signed(<name>)`.
@@ -193,6 +201,7 @@ const objects = (): { readonly store: Written & written.Appends; readonly kept: 
     since: () => "",
     refusals: () => "[]",
     waiting: () => "[]",
+    due: () => undefined,
   } as unknown as Written & written.Appends
   return { store, kept, signedLater }
 }
