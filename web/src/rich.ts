@@ -8,7 +8,7 @@
 
 import { el } from "./view/dom";
 import href from "./view/href";
-import { hrefOf } from "./shell/route";
+import { todoHref } from "./chat/refs";
 
 /** `#link("todo:<id>")` becomes the app's own route; an outbound anchor keeps only a scheme that navigates, reads as the
  * host it leads to with its label beside it, opens away from the app and cannot reach back through `window.opener`; any
@@ -17,7 +17,7 @@ function harden(root: DocumentFragment | HTMLElement): void {
   for (const anchor of root.querySelectorAll("a[href]")) {
     href.fold(href.of(anchor.getAttribute("href") ?? "", location.href), {
       Todo: (id) => {
-        anchor.setAttribute("href", hrefOf({ type: "todo", id }));
+        anchor.setAttribute("href", todoHref(id));
         anchor.classList.add("todolink");
       },
       Outbound: (out) => {

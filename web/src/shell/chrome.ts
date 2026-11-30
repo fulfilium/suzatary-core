@@ -1,5 +1,4 @@
 import app from "../app/app"
-import type aside from "../chat/aside"
 import nav from "./nav"
 import excluded from "../prodrome/excluded"
 import heads from "../prodrome/heads"
@@ -7,20 +6,21 @@ import stale from "./stale"
 import type onscreen from "../app/store"
 import type shell from "../app/shell"
 import type { Theme } from "../app/theme"
-import type { Route } from "./route"
+import type { Door, Tab } from "../wire/generated/pages"
 
 export namespace chrome {
   export type Chrome = {
     nav: nav.View
-    beside: aside.Door
+    beside: Door
     live: Live
     stale: stale.Banner
     excluded: excluded.Left
     signing: Signing
     build: shell.Line
   }
-  // `door` is none where the drawing on screen draws the secretary; `workspace` is the desk's focused one.
-  export type Seen = { fold: onscreen.Fold; excluded: excluded.Left; theme: Theme; door: aside.Door; workspace: Route }
+  // `door` is none where the drawing on screen draws the secretary; `bar` is the desk's, none before the desk has read
+  // the address.
+  export type Seen = { fold: onscreen.Fold; excluded: excluded.Left; theme: Theme; door: Door; bar: readonly Tab[] | null }
   export type Live = { className: string; meaning: string }
   // What the page says of this browser's key: nothing, or why it only reads.
   export type Signing = { said: string | null }
@@ -36,7 +36,7 @@ export namespace chrome {
 
   export const of = (a: app.App, seen: Seen): Chrome => {
     return {
-      nav: nav.of(a, seen.theme, seen.workspace),
+      nav: nav.of(a, seen.theme, seen.bar),
       beside: seen.door,
       live: liveOf(a.stream.link),
       stale: stale.of(app.live(a), seen.fold),

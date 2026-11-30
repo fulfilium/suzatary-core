@@ -9,7 +9,6 @@
 
 import type { TurnRow } from "../wire/generated/wire";
 import { el } from "../view/dom";
-import { hrefOf as routeHref } from "../shell/route";
 
 /** `reference::Reference` in parts. */
 export type Reference =
@@ -134,26 +133,28 @@ function isDay(text: string): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= 31;
 }
 
-/** A todo's route drops the chain; a proposal, a round and a note go to their conversation, a batch to its card. A todo named by its genesis links nowhere: the tab holds no store's genesis. */
+/** A todo's page drops the chain; a proposal, a round and a note go to their conversation, a batch to its card. A todo named by its genesis links nowhere: the tab holds no store's genesis. The pages' prints are `Route::href`'s. */
+export const todoHref = (id: string): string => `#/todo/${encodeURIComponent(id)}`;
+
 export function hrefOf(reference: Reference): string | null {
+  const at = encodeURIComponent;
   switch (reference.kind) {
     case "todo":
-      return routeHref({ type: "todo", id: reference.id });
+      return todoHref(reference.id);
     case "global":
       return null;
     case "mail":
-      return routeHref({ type: "message", id: reference.hash });
+      return `#/mail/${at(reference.hash)}`;
     case "thread":
-      return routeHref({ type: "thread", id: reference.id });
+      return `#/mail/thread/${at(reference.id)}`;
     case "briefing":
-      return routeHref({ type: "briefing", date: reference.date });
-    case "proposal":
-      return routeHref({ type: "conversation", id: reference.conversation, refs: [] });
+      return `#/briefings/${at(reference.date)}`;
     case "batch":
-      return routeHref({ type: "inbox" });
+      return "#/inbox";
+    case "proposal":
     case "round":
     case "note":
-      return routeHref({ type: "conversation", id: reference.conversation, refs: [] });
+      return `#/secretary/${at(reference.conversation)}`;
   }
 }
 

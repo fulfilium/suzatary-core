@@ -17,7 +17,6 @@ import { UNDO_WINDOW_MS } from "../todo/undo"
 import drain from "./drain"
 import subscribed from "./subscribed"
 import address from "../shell/address"
-import { parseRoute } from "../shell/route"
 import run from "../painter/run"
 import scroll from "../painter/scroll"
 import soon from "../painter/soon"
@@ -382,7 +381,7 @@ export namespace program {
           case "Replace":
             return placed.request({ type: "Replace", url: e.href })
           case "Back":
-            return address.back(parseRoute(e.fallback))
+            return address.back(e.fallback)
           case "Toast":
             return void toast(e.words, undefined, root)
           case "Offer":

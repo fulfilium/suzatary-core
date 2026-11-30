@@ -1,14 +1,9 @@
-//! The app's tiles: the bar's destinations as the root's workspaces and a page's route as a
-//! leaf, arranged for the room the tiles stand in and drawn by the host
-//! (`web/src/shell/tiles.ts`), which decides nothing.
-//!
-//! The desk is the app's one `viewtree::Application`. The address is the tree's print, a bare
-//! hash wherever the tree is a workspace's home or a home with one page opened from it.
-//!
-//! The secretary beside a page is the pinned leaf `Route::Aside`, which the shell holds or lets go
-//! by its `Dock` say (`web/src/chat/aside.ts`), never by the width, through the module's `Hold`
-//! and `Release`. The address carries it only where it has the focus, so every hash a person has
-//! prints as before whether it stands or not.
+//! The app's one `viewtree::Application`: the bar's destinations as the root's workspaces and a
+//! page's route as a leaf, arranged for the room and drawn by the host, which decides nothing.
+//! The address is the tree's print, a bare hash wherever the tree is a workspace's home or a home
+//! with one page opened from it. The secretary beside a page is the pinned leaf `Route::Aside`,
+//! held or let go by the `Dock` the host says (`dock::of`); the address carries it only where it
+//! has the focus.
 
 use serde::{Deserialize, Serialize};
 use tiles::{
@@ -18,8 +13,9 @@ use tiles::{
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
+use crate::destination::{self, Tab};
 use crate::measure;
-use crate::route::{Kind, Route};
+use crate::route::{Fold, Kind, Route};
 use crate::runtime::{Never, Opens};
 
 pub struct Desk;
@@ -31,6 +27,8 @@ pub struct Model {
     resized: Vec<Resized>,
     dock: Dock,
     room: Viewport,
+    /// The focused page of the history's entry before the reader's, where it has one.
+    behind: Option<Route>,
 }
 
 #[derive(Debug, Clone)]
@@ -61,6 +59,10 @@ pub enum Said {
     Room {
         w: u32,
         h: u32,
+    },
+    /// The history's entry before the reader's, told before the address moves.
+    Behind {
+        address: Option<String>,
     },
 }
 
@@ -144,6 +146,10 @@ impl Program for Desk {
                 m.room = Viewport { w: Px(w), h: Px(h) };
                 Vec::new()
             }
+            Msg::Said(Said::Behind { address }) => {
+                m.behind = address.map(|a| m.read(&a).focused().page().clone());
+                Vec::new()
+            }
         }
     }
 
@@ -192,9 +198,8 @@ struct Resized {
     pinned: Option<Share>,
 }
 
-/// What the shell says of the secretary beside the focused workspace's pages, from the page's
-/// reference, the conversation's talk about it and the person's presses.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+/// Where the secretary stands beside the focused workspace's pages (`dock::of`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum Dock {
     /// Not beside the pages: the focused workspace is the secretary's own, or nothing shows it.
@@ -205,8 +210,7 @@ pub enum Dock {
 }
 
 /// What the host draws, every rectangle in the room's frame: the box the tiles stand in, under
-/// the window's chrome. The root's row is the bar, which the window's chrome draws (`nav.ts`), so
-/// it is not here.
+/// the window's chrome and its bar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Drawing {
     pub scroll: Scroller,
@@ -221,26 +225,41 @@ pub struct Drawing {
     pub rows: Vec<Crumbs>,
     pub dividers: Vec<Line>,
     pub pinned: Pinned,
-    /// The focused workspace, as the bar's link to it, `#` first: the bar lights it before any page
-    /// of it has drawn.
-    pub workspace: String,
+    pub bar: Vec<Tab>,
+    pub here: Here,
 }
 
-/// Where the focused workspace's pinned leaf stands, with the address a door to it or from it
-/// goes to.
+/// A leaf's route, as its print and as data, and whether its page draws the shell's fold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub(crate) struct Here {
+    href: String,
+    route: Route,
+    fold: Fold,
+}
+
+impl Here {
+    fn of(route: &Route) -> Here {
+        Here {
+            href: route.href(),
+            route: route.clone(),
+            fold: route.fold(),
+        }
+    }
+}
+
+/// Where the focused workspace's pinned leaf stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub enum Pinned {
-    /// Drawn in the tile `key`, its leaf's route `href`; `without` is the address of the tree
-    /// without it, the focus where it stood or on the page before it, and, where it stands alone
-    /// in its workspace, the page it is about (else the workspace's home).
+    /// Drawn in the tile `key`; `without` is the address of the tree without it, the focus where
+    /// it stood or on the page before it, and, where it stands alone in its workspace, the page it
+    /// is about (else the workspace's home), which `under` names.
     Drawn {
         #[ts(type = "number")]
         key: u64,
-        href: String,
+        route: Route,
         without: String,
-        /// The route `without` has the focus on, `#` first.
-        under: String,
+        under: Route,
     },
     /// Behind the drawn tiles; `to` is the address of the tree focused on it.
     Behind {
@@ -254,11 +273,12 @@ pub enum Pinned {
 pub struct Drawn {
     #[ts(type = "number")]
     pub key: u64,
-    /// The leaf's route, `#` first.
     pub href: String,
+    pub route: Route,
+    pub page: String,
     pub rect: Area,
     /// Where the page stands in `rect`: all of it, for every page this app has.
-    pub page: Area,
+    pub fill: Area,
     pub opens: Opens,
 }
 
@@ -267,8 +287,9 @@ pub struct Drawn {
 pub struct Undrawn {
     #[ts(type = "number")]
     pub key: u64,
-    /// The leaf's route, `#` first.
     pub href: String,
+    pub route: Route,
+    pub page: String,
 }
 
 /// A rectangle in pixels at the 16px root, from the room's top left corner.
@@ -280,15 +301,14 @@ pub struct Area {
     pub h: u32,
 }
 
-/// One tile alone scrolls the document, so a phone's browser hides its address bar; tiles drawn
-/// together each scroll themselves.
+/// One tile alone scrolls the document; tiles drawn together each scroll themselves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub enum Scroller {
     Document,
     Tiles,
 }
 
-/// A node's crumb row, named by the node's place: each child's index from the root down.
+/// A node's crumb row, named by each child's index from the root down.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Crumbs {
     #[ts(type = "number[]")]
@@ -300,17 +320,19 @@ pub struct Crumbs {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Crumb {
-    /// The route of the leaf a tap on it reaches, `#` first.
+    /// The leaf a tap on it reaches, and the address of the tree focused on it.
     pub href: String,
-    /// The address of the tree focused on that leaf, `#` first.
+    pub label: String,
     pub to: String,
     pub at: Stands,
 }
 
-/// Where a crumb's child stands against the drawn ones.
+/// Where a crumb's child stands against the drawn ones; `Back` is the last before them where
+/// Back lands on its page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub enum Stands {
     Before,
+    Back,
     Drawn,
     After,
 }
@@ -330,10 +352,10 @@ pub struct Line {
     pub stops: Vec<Notch>,
     #[ts(type = "number")]
     pub now: usize,
+    pub told: String,
 }
 
-/// A place a divider snaps to: its start along its axis in the room's frame, and the weights, 1
-/// to 3, of the shares either side of it there, which a `Said::Resize` takes back.
+/// A place a divider snaps to, and the weights either side of it there (`Said::Resize`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub struct Notch {
     pub at: u32,
@@ -357,14 +379,14 @@ pub enum Along {
     Down,
 }
 
-/// The arrangement's lengths, from the tokens. A crumb row below the root shows every crumb. The
-/// bar's band stands at the top on every viewport (`RootRow::Top`), a phone's too: the chrome
-/// places the bar, and the band is cut off before the host sees a rectangle. Every page's least
-/// height is zero, so a short window takes no tile away: every tile scrolls, and a tablet's
-/// keyboard must not unmount the list beside a todo. A node down (`Below`) brings a least height
-/// back.
+/// The arrangement's lengths, from the tokens.
 #[must_use]
 pub fn measures() -> Measures {
+    // A crumb row below the root shows every crumb. The bar's band stands at the top on every
+    // viewport (`RootRow::Top`), a phone's too: the chrome places the bar, and the band is cut off
+    // before the host sees a rectangle. Every page's least height is zero, so a short window takes
+    // no tile away: every tile scrolls, and a tablet's keyboard must not unmount the list beside a
+    // todo. A node down (`Below`) brings a least height back.
     Measures {
         divider: Px(measure::DIVIDER),
         row: Px(measure::TAP),
@@ -395,6 +417,7 @@ impl Model {
             resized: Vec::new(),
             dock: Dock::Absent,
             room: Viewport { w: Px(0), h: Px(0) },
+            behind: None,
         })
     }
 
@@ -413,10 +436,11 @@ impl Model {
     /// The tree an address reads against these tiles, unless it is the address of the tree the
     /// desk holds, whose tiles then stay as they are.
     fn read(&self, url: &str) -> Tiles<Route> {
+        let url = forwarded(url);
         let tiles = if url == self.address() {
             self.tiles.clone()
         } else {
-            tiles::parse(url.strip_prefix('#').unwrap_or(url), &self.tiles)
+            tiles::parse(url.strip_prefix('#').unwrap_or(&url), &self.tiles)
         };
         settled(tiles, &self.dock)
     }
@@ -427,7 +451,7 @@ impl Model {
     fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
         to.map(|href| {
-            let page = Route::parse(&href);
+            let page = Route::parse(&href).forwarded();
             let leaf = match from {
                 Origin::Tile { key } => self.leaf(key),
                 Origin::Outside => None,
@@ -455,7 +479,7 @@ impl Model {
     }
 
     /// The tree's print, `#` first, without the secretary beside the pages unless it has the
-    /// focus: the shell holds it, and the address names what a person opened.
+    /// focus.
     #[must_use]
     pub fn address(&self) -> String {
         address(&self.tiles)
@@ -530,15 +554,18 @@ impl Model {
     }
 
     /// A crumb of a row: its leaf's route, and the address of the tree focused on that leaf.
-    fn crumb(&self, c: &tiles::Crumb<Route>) -> Crumb {
+    fn crumb(&self, c: &tiles::Crumb<Route>, last: bool) -> Crumb {
         let focused = tiles::act(self.tiles.clone(), Act::Focus(c.to));
+        let back = last && self.behind.as_ref().is_none_or(|b| *b == c.page);
         Crumb {
             href: c.page.href(),
+            label: destination::word(&c.page).to_owned(),
             to: address(&focused),
-            at: match c.at {
-                At::Before => Stands::Before,
-                At::Drawn => Stands::Drawn,
-                At::After => Stands::After,
+            at: match (c.at, back) {
+                (At::Before, true) => Stands::Back,
+                (At::Before, false) => Stands::Before,
+                (At::Drawn, _) => Stands::Drawn,
+                (At::After, _) => Stands::After,
             },
         }
     }
@@ -552,9 +579,9 @@ impl Model {
         let focused = self.tiles.focused().id() == pin.id();
         let drawn_ = |without: String, under: &Route| Pinned::Drawn {
             key: pin.id().key(),
-            href: pin.page().href(),
+            route: pin.page().clone(),
             without,
-            under: under.href(),
+            under: under.clone(),
         };
         match (drawn.contains(&pin.id()), focused, leaves.len()) {
             (true, true, 1) => {
@@ -608,6 +635,8 @@ impl Model {
             .map(|l| Undrawn {
                 key: l.id().key(),
                 href: l.page().href(),
+                route: l.page().clone(),
+                page: l.page().page(),
             })
             .collect();
         let drawn: Vec<Id> = tiles.iter().map(|t| t.id).collect();
@@ -616,14 +645,17 @@ impl Model {
             behind,
             keep: Route::destinations().len() - 1 + usize::from(shown.policy().most().get()),
             pinned: self.pinned(&drawn),
-            workspace: self.workspace(),
+            bar: destination::bar(&self.tiles.workspace()),
+            here: Here::of(self.tiles.focused().page()),
             tiles: tiles
                 .into_iter()
                 .map(|t| Drawn {
                     key: t.id.key(),
                     href: t.page.href(),
+                    route: t.page.clone(),
+                    page: t.page.page(),
                     rect: area(t.rect),
-                    page: area(t.fill),
+                    fill: area(t.fill),
                     opens: match t.opens {
                         tiles::Opens::Beside => Opens::Beside,
                         tiles::Opens::Over => Opens::Over,
@@ -633,46 +665,96 @@ impl Model {
             rows: rows
                 .into_iter()
                 .filter(|r| !r.node.is_empty())
-                .map(|r| Crumbs {
-                    rect: area(r.rect),
-                    crumbs: r
-                        .shown
-                        .iter()
-                        .chain(&r.more)
-                        .map(|c| self.crumb(c))
-                        .collect(),
-                    node: r.node,
+                .map(|r| {
+                    let all: Vec<&tiles::Crumb<Route>> = r.shown.iter().chain(&r.more).collect();
+                    let last = all.iter().rposition(|c| c.at == At::Before);
+                    Crumbs {
+                        rect: area(r.rect),
+                        crumbs: all
+                            .iter()
+                            .enumerate()
+                            .map(|(i, c)| self.crumb(c, Some(i) == last))
+                            .collect(),
+                        node: r.node,
+                    }
                 })
                 .collect(),
             dividers: dividers
                 .into_iter()
                 .map(|d| {
-                    let row = match d.axis {
-                        Axis::Across => Px(0),
-                        Axis::Down => m.row,
-                    };
-                    Line {
-                        before: d.before.key(),
-                        after: d.after.key(),
-                        rect: area(d.rect),
-                        axis: match d.axis {
-                            Axis::Across => Along::Across,
-                            Axis::Down => Along::Down,
-                        },
-                        now: d.now,
-                        stops: d
-                            .stops
-                            .into_iter()
-                            .map(|s| Notch {
-                                at: (s.at - row).0,
-                                shares: s.shares.map(weight),
-                            })
-                            .collect(),
-                        node: d.node,
-                    }
+                    let rect = area(d.rect);
+                    line(d, m.row, rect)
                 })
                 .collect(),
         }
+    }
+}
+
+/// A divider as the host draws it, its stops in the room's frame: one across stands in the room's
+/// frame already, and one down is a crumb row's height lower.
+fn line(d: tiles::Divider, row: Px, rect: Area) -> Line {
+    let row = match d.axis {
+        Axis::Across => Px(0),
+        Axis::Down => row,
+    };
+    Line {
+        told: told(d.axis, d.stops.get(d.now).map(|s| s.shares.map(weight))),
+        before: d.before.key(),
+        after: d.after.key(),
+        rect,
+        axis: match d.axis {
+            Axis::Across => Along::Across,
+            Axis::Down => Along::Down,
+        },
+        now: d.now,
+        stops: d
+            .stops
+            .into_iter()
+            .map(|s| Notch {
+                at: (s.at - row).0,
+                shares: s.shares.map(weight),
+            })
+            .collect(),
+        node: d.node,
+    }
+}
+
+/// Where a divider stands, in a person's words, from the weights either side of its stop, left
+/// to right and top to bottom; a right-to-left page is not handled.
+fn told(axis: Axis, shares: Option<[u32; 2]>) -> String {
+    let [a, b] = shares.unwrap_or([1, 1]);
+    // Weights of 1 to 3 share no factor but when equal.
+    let g = if a == b { a } else { 1 };
+    let part = match (a / g, b / g) {
+        (1, 3) => "a quarter".to_owned(),
+        (1, 2) => "a third".to_owned(),
+        (2, 3) => "two fifths".to_owned(),
+        (1, 1) => "half".to_owned(),
+        (3, 2) => "three fifths".to_owned(),
+        (2, 1) => "two thirds".to_owned(),
+        (3, 1) => "three quarters".to_owned(),
+        _ => format!("{a} to {b}"),
+    };
+    let first = match axis {
+        Axis::Across => "The left page",
+        Axis::Down => "The upper page",
+    };
+    format!("{first} takes {part}")
+}
+
+/// `url` with its head forwarded (`Route::forwarded`): the head is the text before the last `~`
+/// where the text after it starts as a tree does, else the whole.
+fn forwarded(url: &str) -> String {
+    let (head, tree) = match url.rfind('~') {
+        Some(k) if url[k + 1..].starts_with(['|', '-']) => (&url[..k], &url[k..]),
+        Some(_) | None => (url, ""),
+    };
+    let route = Route::parse(head);
+    let moved = route.clone().forwarded();
+    if moved == route {
+        url.to_owned()
+    } else {
+        format!("{}{tree}", moved.href())
     }
 }
 

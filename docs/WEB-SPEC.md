@@ -14,9 +14,9 @@ a sentence here.
 - **The shell**: `app.App` (`web/src/app/app.ts`), one pure `app.step` over
   the closed `app.Event`; `chrome.of` (`web/src/shell/chrome.ts`) is what the
   shell draws around the page.
-- **The address**: `Route` (`web/src/shell/route.ts`), resolved against the
-  width into a `Screen` (`web/src/shell/layout.ts`); `pages.table`
-  (`web/src/pages/table.ts`) mounts one page per screen.
+- **The address**: the desk (`app/pages/src/desk.rs`) reads the hash's text
+  into its tiles and each tile's `Route` (`app/pages/src/route.rs`, the one
+  grammar); `pages.table` (`web/src/pages/table.ts`) mounts each tile's page.
 - **A page**: a `viewtree::Program` (`app/pages/`), painted by
   `web/src/painter/painter.ts` and run by `web/src/pages/program.ts`. No page
   is drawn in TypeScript.

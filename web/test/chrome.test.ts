@@ -9,12 +9,12 @@ import chrome from "../src/shell/chrome"
 import type shell from "../src/app/shell"
 import excluded from "../src/prodrome/excluded"
 import onscreen from "../src/app/store"
-import { forAll, route, type Rng } from "./gen"
-import { bare } from "../src/shell/route"
+import { address, forAll, type Rng } from "./gen"
+import type { Tab } from "../src/wire/generated/pages"
 
 const event = (r: Rng): app.Event =>
   r.pick<() => app.Event>([
-    () => ({ type: "Push", to: bare(route(r)) }),
+    () => ({ type: "Push", to: address(r) }),
     () => ({ type: "Pinned", chain: r.pick(["life", "suzatary"]) }),
     () => ({ type: "Met", me: r.pick<login.Met>([{ type: "Box" }, { type: "Reads", login: "reader@example.invalid" }, { type: "Writes", login: "ada@example.invalid", actor: "ada" }]), served: r.pick([[], ["life"], ["life", "suzatary"]]), categories: [], zone: time.UTC }),
     () => ({ type: "Waiting", waiting: { count: r.int(5), unplaced: {} } }),
@@ -24,9 +24,14 @@ const event = (r: Rng): app.Event =>
     () => ({ type: "GaveUp" }),
     () => ({ type: "Build", line: r.pick<shell.Line>([{ type: "None" }, { type: "Ready", version: "0.18.0" }]) }),
   ])()
+// The desk's bar with the inbox or the secretary lit.
+const bar = (lit: "inbox" | "secretary"): readonly Tab[] => [
+  { label: "Inbox", href: "#/inbox", route: { type: "inbox", open: null }, part: "Bar", active: lit === "inbox" },
+  { label: "Secretary", href: "#/secretary", route: { type: "secretary", refs: [], topics: [], focus: false }, part: "Bar", active: lit === "secretary" },
+]
 const seen = (r: Rng): chrome.Seen => ({
   door: r.pick<chrome.Seen["door"]>([{ type: "None" }, { type: "Header", shows: {} }]),
-  workspace: route(r),
+  bar: r.pick([null, bar("inbox"), bar("secretary")]),
   fold: r.pick<() => onscreen.Fold>([
     () => onscreen.UNLOADED,
     () => ({ type: "Shown", entries: [], at: "t", by: { type: "Box", heads: ["a1"], fetchedAt: r.int(1e9), next: null, fresh: r.bool() } }),
@@ -36,7 +41,7 @@ const seen = (r: Rng): chrome.Seen => ({
   excluded: r.pick([excluded.NOTHING, excluded.left([{ name: "a1", why: "not held", resting: ["b2"] }]), excluded.left([], [{ chain: "suzatary", why: "a hole" }])]),
   theme: r.pick(["auto", "light", "dark"] as const),
 })
-const walk = (r: Rng): app.App => r.array(r.int(30), () => event(r)).reduce(app.step, app.initial(bare(route(r)), "life"))
+const walk = (r: Rng): app.App => r.array(r.int(30), () => event(r)).reduce(app.step, app.initial(address(r), "life"))
 
 test("law: a drawn shell is a function of App — plain data, the same for equal Apps, whatever else the tab holds", () => {
   forAll(300, r => {
@@ -63,12 +68,12 @@ test("a part is painted only when its value moved", () => {
   })
   // A login that writes: the conversation offers no door to the secretary, so leaving for it and coming back each move
   // the door, and nothing else that did not move is painted.
-  const a = app.step(app.initial(bare({ type: "inbox" }), "life"), { type: "Met", me: { type: "Writes", login: "ada@example.invalid", actor: "ada" }, served: ["life"], categories: [], zone: time.UTC })
-  const fold = { fold: onscreen.UNLOADED, excluded: excluded.NOTHING, theme: "auto" as const, door: { type: "Header", shows: {} } as const, workspace: { type: "inbox" } as const }
+  const a = app.step(app.initial("#/inbox", "life"), { type: "Met", me: { type: "Writes", login: "ada@example.invalid", actor: "ada" }, served: ["life"], categories: [], zone: time.UTC })
+  const fold = { fold: onscreen.UNLOADED, excluded: excluded.NOTHING, theme: "auto" as const, door: { type: "Header", shows: {} } as const, bar: bar("inbox") }
   const loaded: onscreen.Fold = { type: "Shown", entries: [], at: "t", by: { type: "Cached", fetchedAt: 0 } }
   paint(chrome.of(a, fold))
   paint(chrome.of(app.step(a, { type: "Waiting", waiting: { count: 0, unplaced: {} } }), fold))
-  paint(chrome.of(app.step(a, { type: "Push", to: bare({ type: "conversation", id: "default", refs: [] }) }), { ...fold, door: { type: "None" }, workspace: { type: "secretary", refs: [], topics: [] } }))
+  paint(chrome.of(app.step(a, { type: "Push", to: "#/secretary/default" }), { ...fold, door: { type: "None" }, bar: bar("secretary") }))
   paint(chrome.of(a, { ...fold, fold: loaded }))
   paint(chrome.of(a, { ...fold, fold: loaded, excluded: excluded.left([{ name: "a1", why: "not held", resting: [] }]) }))
   assert.deepEqual(painted, ["nav", "beside", "live", "stale", "excluded", "signing", "build", "nav", "beside", "nav", "beside", "stale", "excluded"])

@@ -5,13 +5,13 @@
 
 import { measure } from "../app/perf"
 import storesync from "../prodrome/storesync"
-import type aside from "./aside"
+import type { Talk } from "../wire/generated/pages"
 
 export namespace talk {
   const DEFAULT = "default"
 
   // Each answer after the ask it answers was made, the last ask's alone; nothing once let go.
-  export const listen = (about: string, heard: (t: aside.Talk) => void): (() => void) => {
+  export const listen = (about: string, heard: (t: Talk) => void): (() => void) => {
     let asked = 0
     let live = true
     const ask = (): void => {

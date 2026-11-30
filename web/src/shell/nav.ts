@@ -3,94 +3,35 @@ import { said } from "../app/chain";
 import { el } from "../view/dom";
 import { focusables } from "../view/focus";
 import marks from "../view/marks";
-import type { Route } from "./route";
-import { hrefOf, parseRoute } from "./route";
-import { pageOf } from "../chat/refs";
+import type { Tab } from "../wire/generated/pages";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
-  /** Where a destination is offered: the bar, the sheet's places, or the sheet's part about this app itself. */
-  export type Part = "Bar" | "Places" | "App";
-
-  export interface Tab {
-    readonly route: Route;
-    readonly label: string;
-    readonly part: Part;
-  }
-
-  /** Every destination: the bar's four, then the sheet's. */
-  export const DESTINATIONS: readonly Tab[] = [
-    { route: { type: "todos" }, label: "Todos", part: "Bar" },
-    { route: { type: "inbox" }, label: "Inbox", part: "Bar" },
-    { route: { type: "secretary", refs: [], topics: [] }, label: "Secretary", part: "Bar" },
-    { route: { type: "briefing", date: "today" }, label: "Briefing", part: "Bar" },
-    { route: { type: "mail", query: "", account: "" }, label: "Mail", part: "Places" },
-    { route: { type: "calendar", date: "" }, label: "Calendar", part: "Places" },
-    { route: { type: "settings" }, label: "Settings", part: "App" },
-    { route: { type: "about" }, label: "About", part: "App" },
-  ];
-
-  const inPart = (part: Part): readonly Tab[] => DESTINATIONS.filter((t) => t.part === part);
-  export const TABS: readonly Tab[] = inPart("Bar");
-  export const PLACES: readonly Tab[] = inPart("Places");
-  export const APP: readonly Tab[] = inPart("App");
-  export const OVERFLOW: readonly Tab[] = [...PLACES, ...APP];
-
   export type Link = { label: string; href: string; active: boolean; count: number };
   // `name` is the chain, `label` the owner's word for it.
   export type Pick = { name: string; label: string; here: boolean };
   export type More = { on: boolean; open: boolean; picks: Pick[]; places: Link[]; app: Link[]; theme: Theme };
   export type View = { tabs: Link[]; more: More };
 
-  /** The word the bar lights: where the reader is in the app, not the exact hash. */
-  export function activeFor(route: Route): string {
-    switch (route.type) {
-      // A todo and a share light the list they came from.
-      case "todo":
-      case "add":
-        return "todos";
-      // The secretary beside a page stands in the workspace of the page it is about (`Route::home`).
-      case "aside": {
-        const href = pageOf(route.about);
-        return href === null ? "todos" : activeFor(parseRoute(href));
-      }
-      case "message":
-      case "thread":
-        return "mail";
-      case "briefing":
-        return "briefings";
-      case "conversation":
-      case "conversations":
-      case "memory":
-      case "newtopic":
-        return "secretary";
-      default:
-        return route.type;
-    }
-  }
-
-  export function inOverflow(route: Route): boolean {
-    return OVERFLOW.some((tab) => activeFor(tab.route) === activeFor(route));
-  }
-
-  // `workspace` is the one the tiles stand in, which a page opened from another workspace's page does not move.
-  export const of = (a: app.App, theme: Theme, workspace: Route): View => {
-    const here = activeFor(workspace);
+  // `bar` is the desk's (`destination::bar`), none before the desk has read the address.
+  export const of = (a: app.App, theme: Theme, bar: readonly Tab[] | null): View => {
     const link = (tab: Tab): Link => ({
       label: tab.label,
-      href: hrefOf(tab.route),
-      active: activeFor(tab.route) === here,
+      href: tab.href,
+      active: tab.active,
       count: tab.route.type === "inbox" ? (a.waiting?.count ?? 0) : 0,
     });
+    const tabs = bar ?? [];
+    const sheet = tabs.filter((t) => t.part !== "Bar");
     const picks = a.served.length < 2 ? [] : a.served.map((name) => ({ name, label: said(name), here: name === a.chain }));
     return {
-      tabs: TABS.map(link),
+      tabs: tabs.filter((t) => t.part === "Bar").map(link),
       more: {
-        on: inOverflow(workspace),
+        on: sheet.some((t) => t.active),
         open: a.more,
         picks,
-        places: PLACES.map(link),
-        app: APP.map(link),
+        places: tabs.filter((t) => t.part === "Places").map(link),
+        app: tabs.filter((t) => t.part === "App").map(link),
         theme,
       },
     };

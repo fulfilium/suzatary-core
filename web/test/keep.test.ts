@@ -5,7 +5,7 @@ import keep from "../src/shell/keep"
 import { forAll } from "./gen"
 
 type Page = { readonly key: number; readonly href: string; readonly seen: number; readonly mounted: boolean }
-const of: keep.Of<Page> = { key: t => t.key, same: (t, href) => t.href === href, seen: t => t.seen, mounted: t => t.mounted }
+const of: keep.Of<Page, { readonly key: number; readonly href: string }> = { key: t => t.key, same: (t, leaf) => t.href === leaf.href, seen: t => t.seen, mounted: t => t.mounted }
 
 test("every running page is drawn, hidden or let go, once; the drawn first, the hidden bounded and the latest drawn", () =>
   forAll(500, r => {
@@ -26,8 +26,8 @@ test("every running page is drawn, hidden or let go, once; the drawn first, the 
     const others = [...k.gone, ...[...k.hidden.values()].map(h => h.tile)]
     for (const w of at.tiles) if (!k.drawn.has(w.key)) assert.ok(!others.some(t => t.href === w.href && t.mounted), `${w.href} runs but is not drawn`)
     for (const [key, h] of [...k.drawn, ...k.hidden]) {
-      assert.equal(h.tile.href, h.href)
-      assert.equal([...at.tiles, ...at.behind].find(w => w.key === key)?.href, h.href)
+      assert.equal(h.tile.href, h.leaf.href)
+      assert.equal([...at.tiles, ...at.behind].find(w => w.key === key)?.href, h.leaf.href)
     }
     // A mounted page let go that a behind leaf would hold was drawn no later than every page kept hidden.
     const behind = new Set(at.behind.map(w => w.href))

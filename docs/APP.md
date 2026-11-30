@@ -356,7 +356,7 @@ list is so a reader knows where.
 - **`dom.ts` never parses markup; `rich.ts` is the one door**, and the build
   refuses a second. (`scripts/build-web.sh`.)
 - **Five slots on the bar**, and which four is the rule "what a phone opens the
-  app FOR". (`nav.ts`; node-tested.)
+  app FOR". (`app/pages/src/destination.rs`; law-tested.)
 - **The types are the server's.** Every payload is generated from `wire.rs` and
   pinned; `api.ts` keeps the runtime guards because a generated type is erased.
   (`web/src/wire.ts`.)

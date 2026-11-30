@@ -1,4 +1,4 @@
-//! The app's addresses as `web/src/shell/route.ts` reads them, and the box's routes as `app/cli`
+//! The app's addresses as `route::Route` prints them, and the box's routes as `app/cli`
 //! answers them, each printed in one place.
 
 use suzatary_base::reference::Reference;

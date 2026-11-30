@@ -13,6 +13,7 @@ use crate::runtime::{self, Effect, Input, Listening, Never, Slot};
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(rename = "UnknownAt")]
 pub struct At {
+    /// The address as it was written, without `#`.
     pub hash: String,
 }
 
@@ -64,7 +65,7 @@ impl Program for Unknown {
             title: "No such page".to_owned(),
             masthead: Masthead::Page,
             back: None,
-            legend: Some(format!("Nothing is routed at {hash}.")),
+            legend: Some(format!("Nothing is routed at #{hash}.")),
             now: Vec::new(),
             shape: Shape::Lines,
         };

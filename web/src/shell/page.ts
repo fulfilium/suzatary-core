@@ -13,7 +13,7 @@ export namespace page {
       "header",
       null,
       el("a", { class: "brand", href: "#/" }, "Suzatary"),
-      // One bar of words: across the top on a wide screen, fixed to the foot on a phone (`shell/nav.ts`).
+      // One bar of words: across the top on a wide screen, fixed to the foot on a phone (`app/pages/src/destination.rs`).
       el("nav", { id: "tabbar", class: "tabbar", "aria-label": "sections" }),
       // Before the live mark, so the mark stands at the header's end whether this door is drawn or not.
       el("button", { id: "beside", type: "button", class: "secretarytoggle", "aria-label": "Show the secretary", hidden: true }, "Secretary"),

@@ -22,6 +22,7 @@ mod rehearsals;
 mod route;
 mod secretary;
 mod settings;
+mod shell;
 mod thread;
 mod todo;
 mod todos;

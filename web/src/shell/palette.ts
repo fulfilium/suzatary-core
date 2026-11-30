@@ -8,9 +8,8 @@ import { hitOfConversation, hitOfMail, needsAsync } from "./hits";
 import type { Hit, HitKind } from "./hits";
 import { keyTarget, toggleShortcuts } from "./keyboard";
 import { rank } from "../algebra/match";
-import nav from "./nav";
 import { closeOverlay, showOverlay } from "../view/overlay";
-import type { Route } from "./route";
+import type { Route, Tab } from "../wire/generated/pages";
 import onscreen, { store } from "../app/store";
 import { headline } from "../todo/todos";
 import address from "./address";
@@ -52,9 +51,10 @@ const ASK_ANYWHERE: Route = { type: "secretary", refs: [], topics: [], focus: tr
 
 const MOST = 12;
 
-export function commands(): Command[] {
+// `places` is the desk's bar: every destination, in its order.
+export function commands(places: readonly Tab[]): Command[] {
   const target = keyTarget();
-  const out: Command[] = nav.DESTINATIONS.map((tab) => ({
+  const out: Command[] = places.map((tab) => ({
     kind: "destination",
     search: `go ${tab.label}`,
     label: tab.label,
@@ -119,8 +119,8 @@ interface Section {
   readonly rows: Command[];
 }
 
-export function openPalette(): void {
-  const localAll = commands();
+export function openPalette(places: readonly Tab[]): void {
+  const localAll = commands(places);
   const field = el("input", {
     type: "text",
     class: "draftfield palettefield",

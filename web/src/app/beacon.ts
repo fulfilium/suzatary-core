@@ -5,14 +5,14 @@ import http from "../wire/http"
 import type { ClientReport } from "../wire/generated/wire"
 import source from "../algebra/source"
 import once from "../algebra/once"
-import { parseRoute } from "../shell/route"
-import type { Route } from "../shell/route"
+import type { Route } from "../wire/generated/pages"
 
 export namespace beacon {
   export type Kind = "error" | "rejection" | "core" | "finding"
-  export type Report = { kind: Kind; build: string; agent: string; page: Route["type"]; message: string; stack: string }
-  // The page is the route's kind: its address can hold a todo's text or a mail search.
-  export type Where = { build: string; agent: string; page: Route["type"] }
+  // The page is the route's kind, "" before the desk has read the address: its address can hold a todo's text or a mail search.
+  export type Page = Route["type"] | ""
+  export type Report = { kind: Kind; build: string; agent: string; page: Page; message: string; stack: string }
+  export type Where = { build: string; agent: string; page: Page }
   export type Sent = { count: number; seen: ReadonlySet<string> }
 
   export const MOST = 10
@@ -63,10 +63,14 @@ export namespace beacon {
     window.addEventListener("unhandledrejection", e => tell("rejection", e.reason))
   }
 
+  let page: Page = ""
+  // The page the desk read the address as.
+  export const at = (route: Route): void => void (page = route.type)
+
   const live = (): Effects => ({
     post,
     build: once.of(() => about().then(a => a.build)).get,
-    where: () => ({ agent: navigator.userAgent, page: parseRoute(window.location.hash).type }),
+    where: () => ({ agent: navigator.userAgent, page }),
   })
 }
 export default beacon

@@ -2,7 +2,6 @@
 
 import { el } from "./dom"
 import { chevronIcon } from "./icons"
-import type { Route } from "../shell/route"
 import address from "../shell/address"
 
 export interface Mounted {
@@ -13,7 +12,7 @@ export interface Mounted {
 export type Draw = (root: HTMLElement) => Mounted
 
 /** Back, or the fallback route when the tab has nothing to go back to (a deep link opened cold). */
-export const backButton = (label: string, fallback: Route): HTMLElement =>
+export const backButton = (label: string, fallback: string): HTMLElement =>
   el("button", {
     type: "button",
     class: "back",

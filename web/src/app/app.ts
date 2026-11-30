@@ -2,7 +2,6 @@ import { isChainName, remembered } from "./chain"
 import shell from "./shell"
 import source from "../algebra/source"
 import heads from "../prodrome/heads"
-import { type Address, HOME, type Route, bare, forwardedAddress } from "../shell/route"
 import routelog from "../shell/routelog"
 import time from "./time"
 import type { WaitingPayload } from "../wire/generated/wire"
@@ -43,9 +42,9 @@ export namespace app {
   export type Link = { type: "Quiet" } | { type: "Connected" } | { type: "Named"; heads: heads.Heads } | { type: "Off" }
 
   export type Event =
-    | { type: "Push"; to: Address }
-    | { type: "Replace"; to: Address }
-    | { type: "Moved"; at: number; to: Address }
+    | { type: "Push"; to: string }
+    | { type: "Replace"; to: string }
+    | { type: "Moved"; at: number; to: string }
     | { type: "Kept"; kept: routelog.Kept }
     | { type: "Pinned"; chain: string }
     | { type: "Met"; me: login.Met; served: readonly string[]; categories: readonly string[]; zone: time.Zone }
@@ -63,8 +62,8 @@ export namespace app {
   export const QUIET: Stream = { heads: heads.NONE, link: { type: "Quiet" } }
   export const NO_LINE: shell.Line = { type: "None" }
 
-  export const initial = (to: Address, chain: string, zone: time.Zone = time.UTC): App => ({
-    log: routelog.of(forwardedAddress(to)),
+  export const initial = (to: string, chain: string, zone: time.Zone = time.UTC): App => ({
+    log: routelog.of(to),
     again: false,
     chain,
     who: ASKING,
@@ -88,7 +87,7 @@ export namespace app {
 
   // A new place closes the sheet.
   const placed = (a: App, log: routelog.Log): App => {
-    const moved = !routelog.same(routelog.address(log), address(a))
+    const moved = routelog.address(log) !== address(a)
     return log === a.log ? a : { ...a, log, more: a.more && !moved }
   }
 
@@ -142,11 +141,11 @@ export namespace app {
   export const step = (a: App, e: Event): App => {
     switch (e.type) {
       case "Push":
-        return via(a, placed(a, routelog.go(a.log, forwardedAddress(e.to))), false)
+        return via(a, placed(a, routelog.go(a.log, e.to)), false)
       case "Replace":
-        return via(a, placed(a, routelog.replace(a.log, forwardedAddress(e.to))), false)
+        return via(a, placed(a, routelog.replace(a.log, e.to)), false)
       case "Moved":
-        return via(a, placed(a, routelog.to(a.log, e.at, forwardedAddress(e.to))), true)
+        return via(a, placed(a, routelog.to(a.log, e.at, e.to)), true)
       case "Kept":
         return placed(a, routelog.keep(a.log, e.kept))
       case "Pinned":
@@ -176,8 +175,7 @@ export namespace app {
     }
   }
 
-  export const route = (a: App): Route => routelog.route(a.log)
-  export const address = (a: App): Address => routelog.address(a.log)
+  export const address = (a: App): string => routelog.address(a.log)
   export const actor = (a: App): string | null => actorOf(a.who)
   const WRITES: Reach = { type: "Writes" }
   const WAITS: Reach = { type: "Waits" }
@@ -227,7 +225,7 @@ export namespace app {
   export const apiBase = (a: App): string => `/api/${encodeURIComponent(a.chain)}`
 
   // This tab's App: the shell dispatches, and every other module reads it or hears one value of it move.
-  export const tab = source.create(initial(bare(HOME), remembered(), ownerzone.remembered()), step)
+  export const tab = source.create(initial("#/", remembered(), ownerzone.remembered()), step)
   export const now = (): App => tab.state()
   export const dispatch = (e: Event): void => tab.dispatch(e)
   export const hear = <T>(of: (a: App) => T, heard: (t: T) => void, same: (t: T, was: T) => boolean = Object.is): (() => void) => {

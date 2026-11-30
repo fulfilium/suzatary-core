@@ -4,7 +4,6 @@ import assert from "node:assert/strict"
 import app from "../src/app/app"
 import shell from "../src/app/shell"
 import login from "../src/app/login"
-import { hrefOfAddress } from "../src/shell/route"
 import { address, forAll, type Rng } from "./gen"
 
 const CHAINS = ["life", "suzatary", "other", "..", "Life"]
@@ -85,7 +84,7 @@ test("law: a place never moves the chain, a new place closes the sheet, and only
     const a = walk(r)
     const b = app.step(a, arms[r.pick(PLACES)](r))
     assert.equal(b.chain, a.chain, "only a pick moves the chain")
-    if (hrefOfAddress(app.address(b)) !== hrefOfAddress(app.address(a))) assert.equal(b.more, false)
+    if (app.address(b) !== app.address(a)) assert.equal(b.more, false)
     for (const tag of TAGS.filter(t => !(PLACES as readonly string[]).includes(t))) assert.equal(app.step(a, arms[tag](r)).log, a.log, tag)
   })
 })
@@ -120,7 +119,7 @@ test("law: a chain switch starts a new connection's heads and keeps what the liv
 })
 
 test("who writes and the build's line are App's, read through its derived values", () => {
-  const a = app.initial({ route: { type: "todos" }, tree: "" }, "life")
+  const a = app.initial("#/", "life")
   assert.equal(app.writes(a), false)
   const b = app.step(a, { type: "Met", me: ADA, served: ["life", "suzatary"], categories: [], zone: { name: "America/New_York" } })
   assert.deepEqual(b.zone, { name: "America/New_York" }, "the owner's zone is the box's answer")
@@ -174,7 +173,7 @@ test("/api/me is parsed once: no login is this box's own node, a login with no a
 })
 
 test("a tab that may not write says so and where to write from; one still asking says nothing", () => {
-  const a = app.initial({ route: { type: "todos" }, tree: "" }, "life")
+  const a = app.initial("#/", "life")
   const met = (me: login.Met) => app.step(a, { type: "Met", me, served: [], categories: [], zone: { name: "UTC" } })
   const said = (b: app.App): string => { const r = app.reach(b); return r.type === "Reads" ? r.said : "" }
   const toSettings = (b: app.App): boolean => { const r = app.reach(b); return r.type === "Reads" && r.settings }

@@ -10,8 +10,6 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
 import { BASE, PHONE, suite } from "./harness";
-import { hrefOf } from "../src/shell/route";
-import type { Route } from "../src/shell/route";
 import cast from "../test/cast";
 
 const app = await suite("stepbench", PHONE);
@@ -22,16 +20,16 @@ const RUNS = Number(process.env["SUZATARY_STEPBENCH_RUNS"] ?? "5");
 // Quiet: no step for this long after the last one.
 const QUIET_MS = 1500;
 
-const PAGES: readonly (readonly [string, Route])[] = [
-  ["todos", { type: "todos" }],
-  ["todo", { type: "todo", id: todos.urgent.id }],
-  ["inbox", { type: "inbox" }],
-  ["secretary", { type: "secretary", refs: [], topics: [] }],
-  ["conversation", { type: "conversation", id: "default", refs: [] }],
-  ["memory", { type: "memory" }],
-  ["mail", { type: "mail", query: "", account: "" }],
-  ["about", { type: "about" }],
-  ["settings", { type: "settings" }],
+const PAGES: readonly (readonly [string, string])[] = [
+  ["todos", "#/"],
+  ["todo", `#/todo/${encodeURIComponent(todos.urgent.id)}`],
+  ["inbox", "#/inbox"],
+  ["secretary", "#/secretary"],
+  ["conversation", "#/secretary/default"],
+  ["memory", "#/secretary/memory"],
+  ["mail", "#/mail"],
+  ["about", "#/about"],
+  ["settings", "#/settings"],
 ];
 
 type Entry = { readonly name: string; readonly duration: number; readonly detail: { readonly bytes?: number; readonly wasm?: number; readonly patches?: number } | null };
@@ -60,11 +58,11 @@ app.scene("measured: the steps each page makes while it opens, at throttling 4",
   await app.page.throttle(RATE);
   const rows: Record<string, unknown>[] = [];
   try {
-    for (const [name, route] of PAGES) {
+    for (const [name, hash] of PAGES) {
       const steps: Entry[] = [];
       const subs: Entry[] = [];
       for (let k = 0; k < RUNS; k++) {
-        for (const e of await opened(hrefOf(route))) (e.name === "painter:step" ? steps : subs).push(e);
+        for (const e of await opened(hash)) (e.name === "painter:step" ? steps : subs).push(e);
       }
       assert.ok(steps.length > 0, `${name} stepped`);
       rows.push({

@@ -327,7 +327,7 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
     let cards: Vec<(String, Node<Msg>)> = todos.iter().map(|e| card(m, e)).collect();
     [
         // The reference the secretary beside this page talks about: its row's hash, the text a
-        // round carries, whatever id the address named it by (`chat/aside.ts`).
+        // round carries, whatever id the address named it by (`dock::Named`).
         Some(
             view! { Div "mailchips" {Data("about") => format!("mail:{}", row.hash), Data("for") => Place::Message(&m.at.id).href()} [account(row), folder(row), decided(row), thread] },
         ),

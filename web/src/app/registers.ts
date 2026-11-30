@@ -4,15 +4,15 @@
 import ui from "./ui"
 import d from "../wire/decoder"
 import type { Theme } from "./theme"
-import type aside from "../chat/aside"
+import type { DockPress } from "../wire/generated/pages"
 
 export namespace registers {
   // Per device: a phone in the dark and a desk in daylight differ.
   export const theme = ui.kind<Theme>({ name: "theme", tier: "Device", initial: "auto", value: d.oneOf({ auto: null, light: null, dark: null }) })
   // "" for the deployment's first chain.
   export const chain = ui.kind<string>({ name: "chain", tier: "Device", initial: "", value: d.str })
-  // By page (`chat/aside.ts`).
-  export const presses = ui.kind<aside.Presses>({ name: "presses", tier: "Tab", initial: {} })
+  // By page (`app/pages/src/dock.rs`).
+  export const presses = ui.kind<Record<string, DockPress>>({ name: "presses", tier: "Tab", initial: {} })
 
   // By conversation: the owner's words, so they follow the owner.
   export const draft = ui.kind<string>({ name: "draft", tier: "Owner", initial: "", value: d.str })

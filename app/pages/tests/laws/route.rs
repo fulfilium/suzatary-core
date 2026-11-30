@@ -1,6 +1,10 @@
 //! The app's route as the layout's page: every hash a person has keeps its meaning. The hashes are
-//! every route's print, drawn over every variant, and strings near them. `hashes.json` is the list
-//! this parser and `web/src/shell/route.ts`'s both read to the same print (`web/test/laws.test.ts`).
+//! every route's print, drawn over every variant, and strings near them. `hashes.json` lists what
+//! hashes print as; `links.json` is frozen: the links the TypeScript parser of 2.1.304 printed
+//! (its list, the scenes' addresses and the Android app's), each with the route it read, which
+//! exist in bookmarks, notifications and older builds. As in the generated half of `hashes.json`,
+//! a link whose text or route spells a letter or a byte past ASCII as an escape is left out: the
+//! published tree refuses a file of many, and `hashes.json`'s hand-written cases hold them.
 
 use proptest::prelude::*;
 use suzatary_pages::desk::{Area, Drawing, Model, Scroller, share};
@@ -138,7 +142,7 @@ fn shared() -> Vec<Pair> {
     serde_json::from_str(include_str!("../hashes.json")).expect("hashes.json is a list of pairs")
 }
 
-/// Each hash of the shared list prints as its `href` (and TypeScript's parser reads the same list).
+/// Each hash of the list prints as its `href`.
 #[test]
 fn the_shared_hashes_print_as_listed() {
     let wrong: Vec<(String, String, String)> = shared()
@@ -149,6 +153,30 @@ fn the_shared_hashes_print_as_listed() {
         })
         .collect();
     assert_eq!(wrong, Vec::new(), "(hash, listed, printed)");
+}
+
+#[derive(serde::Deserialize)]
+struct Link {
+    link: String,
+    route: serde_json::Value,
+}
+
+/// A link that exists reads as the route it read before, as data, and prints as itself: the
+/// grammar has not moved by one byte.
+#[test]
+fn every_link_that_exists_reads_and_prints_as_it_did() {
+    let links: Vec<Link> =
+        serde_json::from_str(include_str!("../links.json")).expect("links.json is a list of links");
+    assert!(links.len() > 190);
+    let moved: Vec<(String, String, serde_json::Value)> = links
+        .into_iter()
+        .filter_map(|l| {
+            let r = Route::parse(&l.link);
+            let read = serde_json::to_value(&r).expect("a route prints");
+            (r.href() != l.link || read != l.route).then(|| (l.link, r.href(), read))
+        })
+        .collect();
+    assert_eq!(moved, Vec::new(), "(link, printed, read)");
 }
 
 /// The generated half of `hashes.json`: `cargo test -p suzatary-pages --test laws -- --ignored
@@ -204,7 +232,7 @@ proptest! {
     /// and prints as the route alone, so every hash a person has is its own address.
     #[test]
     fn a_bare_hash_is_its_own_address(h in hash().prop_filter("bare", |h| bare(h))) {
-        let r = Route::parse(&h);
+        let r = Route::parse(&h).forwarded();
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         prop_assert_eq!(desk.tiles().focused().page(), &r);
@@ -216,7 +244,7 @@ proptest! {
     /// hash puts it, and the address is that bare hash.
     #[test]
     fn a_page_opened_from_its_workspaces_home_is_its_bare_hash(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
-        let r = Route::parse(&h);
+        let r = Route::parse(&h).forwarded();
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&end(&r).href());
         let home = desk.drawing(at).tiles[0].key;
@@ -242,7 +270,7 @@ proptest! {
     /// named by the list.
     #[test]
     fn a_bare_hash_draws_its_home_and_its_page(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
-        let r = Route::parse(&h);
+        let r = Route::parse(&h).forwarded();
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         let d = desk.drawing(at);

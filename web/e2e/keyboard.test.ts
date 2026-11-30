@@ -1,5 +1,5 @@
 /**
- * `web/test/keys.test.ts` pins what a key means; this file checks the meaning is wired in a browser: `j` reaches the
+ * `app/pages/tests/laws/keys.rs` pins what a key means; this file checks the meaning is wired in a browser: `j` reaches the
  * list's cursor, `/` lands the caret in the search field, and Ctrl-K opens the palette. The cursor is asserted through
  * `document.activeElement`, because focus is what the app made the cursor (`app/pages/src/todos.rs`), so a test that
  * read a private variable would pass while the ring was elsewhere.
@@ -70,6 +70,36 @@ app.scene("slash puts the caret in the search field, and the field then owns the
     })()`);
     await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   }
+});
+
+// Every field a page draws that takes text, on the pages that draw fields, as a writer sees them.
+const FIELDS = `[...document.querySelectorAll("#view input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]), #view textarea:not([disabled]), #view [contenteditable=true]")].filter((e) => e.getClientRects().length > 0)`;
+// Each key the keymap binds that a person types as a letter, `g` then a destination's last.
+const LETTERS = ["j", "k", "l", "h", "c", "x", "a", "u", "U", "/", "n", "?", "g", "t"];
+
+app.scene("a key pressed in a field of any page is the field's, never the desk's", async () => {
+  let fields = 0;
+  await app.open(WRITE_BASE);
+  for (const hash of ["#/", "#/secretary/default", "#/inbox", "#/settings", "#/mail", `#/todo/${encodeURIComponent(todos.urgent.id)}`]) {
+    await app.page.evaluate(`void (location.hash = ${JSON.stringify(hash)})`);
+    await app.page.waitFor(`document.querySelector("#view > .tile") !== null && document.querySelector("#view .pagewaiting") === null`);
+    await app.page.evaluate(SETTLED);
+    const count = await app.page.evaluate<number>(`${FIELDS}.length`);
+    for (let i = 0; i < count; i += 1) {
+      const field = `${FIELDS}[${i}]`;
+      await app.page.evaluate(`void ${field}?.focus()`);
+      if (!(await app.page.evaluate<boolean>(`document.activeElement === ${field}`))) continue;
+      fields += 1;
+      const before = await app.page.evaluate<string>(`location.hash`);
+      for (const key of LETTERS) await app.page.press(key);
+      await app.page.evaluate(SETTLED);
+      const where = `${hash}, field ${i} (${await seen()})`;
+      assert.equal(await app.page.evaluate<string>(`location.hash`), before, `a letter in ${where} moved the page`);
+      assert.equal(await app.page.evaluate<boolean>(`document.activeElement === ${field}`), true, `a letter in ${where} took the focus away`);
+      assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".overlay") !== null`), false, `a letter in ${where} opened a sheet`);
+    }
+  }
+  assert.ok(fields >= 4, `the pages drew ${fields} fields`);
 });
 
 app.scene("Ctrl-K opens the palette and typing filters it", async () => {

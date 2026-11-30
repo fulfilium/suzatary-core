@@ -1,10 +1,9 @@
 import { el } from "../view/dom";
-import type { KeyAction } from "./keys";
-import { SHORTCUTS, keyAction } from "./keys";
 import { closeOverlay, openOverlayName, overlayOpen, showOverlay } from "../view/overlay";
-import app from "../app/app";
+import type { KeyAction, Press, Route, Shortcut } from "../wire/generated/pages";
 import type { ActionName } from "../todo/todos";
 import address from "./address";
+import desk from "./desk";
 
 /** What a page can answer; a page with no cursor lets the key fall through to nothing rather than a guess. */
 export interface KeyTarget {
@@ -25,7 +24,7 @@ export interface KeyTarget {
 
 const NOBODY: KeyTarget = {};
 // The actions a page answers, as against the shell's own (help, the palette, `g`, Escape over an overlay).
-const PAGE_KEYS: ReadonlySet<KeyAction["type"]> = new Set(["move", "open", "close", "act", "undo", "redo", "focusSearch", "add"]);
+const PAGE_KEYS: ReadonlySet<KeyAction["type"]> = new Set(["Move", "Open", "Close", "Act", "Undo", "Redo", "Search", "Add"]);
 let target: KeyTarget = NOBODY;
 
 export function setKeyTarget(next: KeyTarget): void {
@@ -64,7 +63,12 @@ function typing(node: Element | null): boolean {
 
 const SHORTCUT_SHEET = "shortcuts";
 
-/** The shortcuts, from the same table the handler switches on. */
+// The views module's keymap and its sheet (`app/pages/src/keys.rs`): no key means anything before it has loaded, and no
+// page is drawn before then.
+let keymap: (p: Press) => KeyAction | null = () => null;
+let sheet: readonly Shortcut[] = [];
+
+/** The shortcuts, from the same table the keys are read by. */
 export function toggleShortcuts(): void {
   if (openOverlayName() === SHORTCUT_SHEET) {
     closeOverlay();
@@ -80,7 +84,7 @@ export function toggleShortcuts(): void {
       el(
         "dl",
         { class: "shortcutlist" },
-        SHORTCUTS.map((row) => [el("dt", null, el("kbd", null, row.keys)), el("dd", null, row.what)]),
+        sheet.map((row) => [el("dt", null, el("kbd", null, row.keys)), el("dd", null, row.what)]),
       ),
       el("p", { class: "legend" }, "Keys are ignored while a field has the keyboard — except Escape, which leaves it."),
     ),
@@ -92,59 +96,64 @@ const PREFIX_MS = 1500;
 
 function run(action: KeyAction): boolean {
   switch (action.type) {
-    case "move":
+    case "Move":
       if (target.move === undefined) return false;
       target.move(action.by);
       return true;
-    case "open":
+    case "Open":
       if (target.open === undefined) return false;
       target.open();
       return true;
-    case "close":
+    case "Close":
       if (target.close === undefined) return false;
       target.close();
       return true;
-    case "act":
+    case "Act":
       if (target.act === undefined) return false;
       target.act(action.name);
       return true;
-    case "undo":
+    case "Undo":
       if (target.undo === undefined) return false;
       target.undo();
       return true;
-    case "redo":
+    case "Redo":
       if (target.redo === undefined) return false;
       target.redo();
       return true;
-    case "focusSearch":
+    case "Search":
       if (target.focusSearch === undefined) return false;
       target.focusSearch();
       return true;
-    case "add":
+    case "Add":
       if (target.add === undefined) return false;
       target.add();
       return true;
-    case "escape":
+    case "Escape":
       // The top thing open is what Escape means, whatever page is under it.
       if (overlayOpen()) return closeOverlay();
       return target.escape?.() ?? false;
-    case "help":
+    case "Help":
       toggleShortcuts();
       return true;
-    case "palette":
+    case "Palette":
       if (palette === null) return false;
       palette();
       return true;
-    case "go":
-      address.go(action.route);
+    case "Go":
+      address.navigate({ type: "Push", url: action.href });
       return true;
-    case "arm":
+    case "Arm":
       return true;
   }
 }
 
-export function installKeyboard(): void {
-  let pending = "";
+// `here` is the page the desk read the address as, none before the first.
+export function installKeyboard(here: () => Route | null, views: Promise<desk.Asks>): void {
+  void views.then((glue) => {
+    keymap = (press) => desk.ask(glue, { type: "Key", press });
+    sheet = desk.ask(glue, { type: "Shortcuts" });
+  });
+  let armed = false;
   let expiry = 0;
   document.addEventListener("keydown", (event: KeyboardEvent) => {
     if (event.isComposing) return;
@@ -153,20 +162,21 @@ export function installKeyboard(): void {
     // A page's keys act only where the focus is in its own tile, or in none, so the secretary beside the list moves no cursor of it.
     const tile = document.activeElement?.closest("#view > .tile") ?? null;
     const elsewhere = tile !== null && target.within !== undefined && !tile.contains(target.within);
-    const action = keyAction(event.key, {
+    const action = keymap({
+      key: event.key,
       typing: typing(document.activeElement),
-      pending,
+      armed,
       modified: event.ctrlKey || event.metaKey || event.altKey,
-      onConversation: app.route(app.now()).type === "conversation",
+      here: here(),
     });
     window.clearTimeout(expiry);
-    pending = "";
+    armed = false;
     if (action === null) return;
     if (elsewhere && PAGE_KEYS.has(action.type)) return;
-    if (action.type === "arm") {
-      pending = "g";
+    if (action.type === "Arm") {
+      armed = true;
       expiry = window.setTimeout(() => {
-        pending = "";
+        armed = false;
       }, PREFIX_MS);
     }
     // A key nobody answered stays the browser's: `/` with no search is its quick find.

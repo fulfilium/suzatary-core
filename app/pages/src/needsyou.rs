@@ -30,7 +30,7 @@ pub struct Route {
     pub(crate) shared: String,
 }
 
-/// The kind of page the address names: `Route`'s `type` in `web/src/shell/route.ts`.
+/// The kind of page the address names: `Route`'s `type`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "Named")]

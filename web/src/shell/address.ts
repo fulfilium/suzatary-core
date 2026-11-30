@@ -1,23 +1,18 @@
-// The only module that writes `location` or `history`, and the only one that reads an address's text: every entry
-// carries its place in the log, so the browser's own back and forward move the log's pointer, and the hash it shows is
-// always an address's print. A link followed or an open asked outside every tile is the application's request.
+// The only module that writes `location` or `history`: every entry carries its place in the log, so the browser's own
+// back and forward move the log's pointer. The address's text is the desk's to read (`app/pages/src/desk.rs`), which
+// puts its print in place of any other spelling. A link followed or an open asked outside every tile is the application's request.
 
 import app from "../app/app"
 import routelog from "./routelog"
 import kept from "../view/kept"
-import type { Navigate } from "../wire/generated/pages"
-import { type Address, type Route, bare, hrefOfAddress, parseRoute } from "./route"
+import source from "../algebra/source"
+import desk from "./desk"
+import type { Navigate, Route } from "../wire/generated/pages"
 
 export namespace address {
-  // A tree's print starts with its axis, `|` or `-`. A hash whose text after its last `~` does not is a route alone; one
-  // whose text does is a tree, damaged or not, which the desk reads (a damaged one as its head's page) and prints back.
-  const NODE = /^[|-]/
-
-  export const parse = (hash: string): Address => {
-    const cut = hash.lastIndexOf("~")
-    const tree = cut === -1 ? "" : hash.slice(cut + 1)
-    return cut !== -1 && NODE.test(tree) ? { route: parseRoute(hash.slice(0, cut)), tree } : bare(parseRoute(hash))
-  }
+  // The page the desk read the address as, none before its first reading.
+  export const read = source.create<Route | null, Route>(null, (was, r) => (JSON.stringify(was) === JSON.stringify(r) ? was : r))
+  export const here = (): Route | null => read.state()
 
   const markOf = (state: unknown): number | null => {
     const at = typeof state === "object" && state !== null && "at" in state ? state.at : undefined
@@ -28,13 +23,13 @@ export namespace address {
 
   const mark = (push: boolean): void => {
     const l = app.now().log
-    const href = hrefOfAddress(routelog.address(l))
+    const href = routelog.address(l)
     if (push) window.history.pushState({ at: l.at }, "", href)
     else window.history.replaceState({ at: l.at }, "", href)
   }
 
   // To `to`, as a new entry of the history.
-  const pushed = (to: Address): void => {
+  const pushed = (to: string): void => {
     const was = app.now().log
     keep()
     app.dispatch({ type: "Push", to })
@@ -42,31 +37,33 @@ export namespace address {
   }
 
   // To `to`, in the place of the entry the reader is at.
-  const replaced = (to: Address): void => {
+  const replaced = (to: string): void => {
     app.dispatch({ type: "Replace", to })
     mark(false)
   }
 
   // A move the application asked for, or the shell's own.
-  export const navigate = (to: Navigate<string>): void => (to.type === "Push" ? pushed(parse(to.url)) : replaced(parse(to.url)))
+  export const navigate = (to: Navigate<string>): void => (to.type === "Push" ? pushed(to.url) : replaced(to.url))
+
+  // The views module's printer of a route (`Route::href`), once it has loaded.
+  let printer: Promise<(route: Route) => string> = new Promise(() => {})
 
   // To a page's own address, its workspace's tiles read from it.
-  export const go = (route: Route): void => pushed(bare(route))
+  export const go = (route: Route): void => void printer.then(print => pushed(print(route)))
 
   // Back within the log; a place opened cold has nothing behind it, so back is the fallback, in its stead.
-  export const back = (fallback: Route): void => {
-    if (!routelog.canBack(app.now().log)) return replaced(bare(fallback))
+  export const back = (fallback: string): void => {
+    if (!routelog.canBack(app.now().log)) return replaced(fallback)
     keep()
     window.history.back()
   }
 
   // To `href`, the place the reader came from: Back where the log's entry before is that place, else in its stead.
   // Resolves once the address has moved, Back's when the browser says it moved.
-  export const close = (href: string): Promise<void> => {
-    const to = parse(href)
+  export const close = (to: string): Promise<void> => {
     const log = app.now().log
     const previous = log.entries[log.at - 1]?.address
-    if (previous === undefined || !routelog.same(previous, to)) return Promise.resolve(replaced(to))
+    if (previous !== to) return Promise.resolve(replaced(to))
     const moved = new Promise<void>(done => window.addEventListener("popstate", () => done(), { once: true }))
     keep()
     window.history.back()
@@ -81,16 +78,16 @@ export namespace address {
 
   // The browser moved (its back or forward, a hash typed or set): the log reads the entry it moved to.
   const moved = (state: unknown): void => {
-    const to = parse(window.location.hash)
+    const to = window.location.hash
     const at = markOf(state)
     if (at === null) {
       // An entry with no mark naming where the reader is (the hash set to the place it already shows) is marked.
-      if (routelog.same(to, app.address(app.now()))) return mark(false)
+      if (to === app.address(app.now())) return mark(false)
       keep()
       app.dispatch({ type: "Push", to })
       return mark(false)
     }
-    if (at === app.now().log.at && routelog.same(to, app.address(app.now()))) return
+    if (at === app.now().log.at && to === app.address(app.now())) return
     keep()
     app.dispatch({ type: "Moved", at, to })
     if (app.now().log.at !== at) mark(false)
@@ -120,9 +117,10 @@ export namespace address {
 
   // The first place is the address the tab was opened at: a deep link is an address printed. A link followed or an open
   // asked outside every tile (the bar, a crumb) is handed to `requested` as a new entry.
-  export const install = (requested: (to: Navigate<string>) => void): Address => {
+  export const install = (requested: (to: Navigate<string>) => void, views: Promise<desk.Asks>): string => {
     window.history.scrollRestoration = "manual"
-    const first = parse(window.location.hash)
+    printer = views.then(glue => (route: Route) => desk.ask(glue, { type: "Href", route }))
+    const first = window.location.hash
     window.addEventListener("popstate", e => moved(e.state))
     window.addEventListener("hashchange", () => moved(window.history.state))
     document.addEventListener("click", e => {

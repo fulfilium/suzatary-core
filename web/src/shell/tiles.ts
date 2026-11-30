@@ -4,14 +4,14 @@
 // room the tiles stand in. Every act on the tree goes through the desk, the app's one application (`desk.ts`): a link
 // followed in a tile and its page's `Go` are requests from that tile, a divider's drag, tap and keys resize it, and the
 // desk answers each request with the move of the address it makes; the tree moves only when the address does (`go`).
-// A pinned leaf, docked or let go, is the desk's answer to the shell's say (`Around.said`).
+// A pinned leaf, docked or let go, is the desk's answer to the rule's say on the focused leaf (`Around.say`).
 //
 // A page keeps running while the desk's tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element
 // is out of the document (`placing`), keeping what was typed in it, and where its scroller stood is put back when it is
 // drawn again. The host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden,
 // the one drawn longest ago first (`keep`); opened again, it is mounted again from its address.
 
-import type { Area, Crumbs, DeskOrigin, Dock, Drawing, Drawn, Line, Navigate, Notch, Opens, Pinned } from "../wire/generated/pages"
+import type { Area, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route, Tab } from "../wire/generated/pages"
 import keep from "./keep"
 import desk from "./desk"
 import type { Mounted } from "../view/page"
@@ -20,19 +20,18 @@ import { el } from "../view/dom"
 import { chevronIcon } from "../view/icons"
 import pages from "../pages/table"
 import type program from "../pages/program"
-import { type Address, hrefOf, hrefOfAddress, parseRoute, type Route } from "./route"
 import address from "./address"
 import app from "../app/app"
-import nav from "./nav"
 import placing from "./placing"
 import soon from "../painter/soon"
 import tokens from "../view/tokens"
 
 export namespace tiles {
   // A tile on screen. `key` is the arrangement's id of the leaf it draws now: an address read again mints new ids,
-  // and a live tile drawing the same page, or one its page takes on itself (`pages.absorbs`), is kept under the new.
+  // and a live tile drawing the same page (`Drawn.page`) is kept under the new.
   type Tile = {
     key: number
+    page: string
     route: Route
     opens: Opens
     shown: program.Shown
@@ -61,12 +60,13 @@ export namespace tiles {
   type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => HTMLElement; readonly fill: (e: HTMLElement) => void }
 
   // Nothing drawn yet; the tiles of an address; or a page that could not load, drawn alone until the address moves.
-  type Shown = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly here: Address } | { readonly type: "Failed" }
+  // `here` is the focused leaf the desk read `address` as.
+  type Shown = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly here: Here; readonly desk: desk.T } | { readonly type: "Failed" }
 
   export type Host = {
     // The address moved. `fresh` mounts every page again (a switch of chain); `again` (Back, Forward, a resize) leaves a
     // page drawn alone where the log puts it rather than at its top. Answers the pages drawn anew.
-    readonly go: (to: Address, fresh: boolean, again: boolean) => Promise<readonly HTMLElement[]>
+    readonly go: (to: string, fresh: boolean, again: boolean) => Promise<readonly HTMLElement[]>
     // The shell's say moved: told to the desk once no move of the address is in flight, and drawn. Answers where the
     // pinned leaf stands in the tree it drew.
     readonly dock: () => Promise<Pinned>
@@ -80,59 +80,49 @@ export namespace tiles {
     readonly drawn: () => readonly Route[]
     // Lets go the hidden pages of the routes `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (r: Route) => boolean) => void
-    // The focused workspace's home, which the bar lights, as the desk's tree holds it; none before the first address.
-    readonly workspace: () => Route | null
+    // The bar as the desk's tree lights it; none before the first address.
+    readonly bar: () => readonly Tab[] | null
+    // The focused leaf of the address the desk read last; none before the first.
+    readonly here: () => Here | null
     // A link followed or an open asked outside every tile.
     readonly request: (to: Navigate<string>) => void
     // Where a page drawn over the tiles stands: it opens over them, is always drawn, and is let go by nobody.
     readonly over: program.Placed
+    // The rule's say on the focused leaf; none before the desk has read the address.
+    readonly said: () => DockSaid | null
     // `said` alone, until the address moves.
     readonly failed: (said: HTMLElement) => void
     readonly destroy: () => void
   }
 
-  export type Committed = { readonly here: Address; readonly pinned: Pinned }
+  // `desk` is the desk that drew it, whose rule a press reads.
+  export type Committed = { readonly here: Here; readonly pinned: Pinned; readonly desk: desk.T }
 
-  // What the shell gives the host: `moved` after the tiles moved; `said`, the shell's say, read on every move;
-  // `release`, the ask of the page in the tile `key` to be let go (`Effect::Release`).
-  export type Around = { readonly moved: () => void; readonly said: () => Dock; readonly release: (key: number) => void }
-
-  // A crumb names its page: a workspace's home by the bar's word, any other page by what it is.
-  const NOUNS: { readonly [K in Route["type"]]?: string } = {
-    todo: "Todo",
-    message: "Message",
-    thread: "Thread",
-    briefing: "Briefing",
-    conversation: "Conversation",
-    conversations: "Conversations",
-    newtopic: "New topic",
-    memory: "Memory",
-    aside: "Secretary",
-  }
-  const label = (href: string): string => {
-    const route = parseRoute(href)
-    return NOUNS[route.type] ?? nav.DESTINATIONS.find(d => d.route.type === nav.activeFor(route))?.label ?? "Back"
+  // What the shell gives the host: `moved` after the tiles moved; `say`, what the shell hears beside the address, which
+  // the rule reads on every move; `arrived`, the focused leaf of each address the desk reads; `release`, the ask of the
+  // page in the tile `key` to be let go (`Effect::Release`).
+  export type Around = {
+    readonly moved: () => void
+    readonly say: () => DeskSay
+    readonly arrived: (here: Here, desk: desk.T) => void
+    readonly release: (key: number) => void
   }
 
-  // A row's crumbs. The one just before the drawn ones is Back where Back lands on its page: the history's previous entry
-  // is that page, or there is none and Back puts that page in place. Any other before, and one after, is a link to its
+  // A row's crumbs, named by the desk's words: Back where the desk says Back lands on its page; any other before, and one after, is a link to its
   // page, so a crumb goes where it says; one after goes to the tree focused there, which keeps the pages beside it.
-  const crumbsOf = (row: Crumbs): HTMLElement[] => {
-    const log = app.now().log
-    const previous = log.entries[log.at - 1]?.address.route
-    const last = row.crumbs.map(c => c.at).lastIndexOf("Before")
-    const back = previous === undefined || row.crumbs[last]?.href === hrefOf(previous) ? last : -1
-    return row.crumbs.flatMap((c, i) => {
+  const crumbsOf = (row: Crumbs): HTMLElement[] =>
+    row.crumbs.flatMap(c => {
       switch (c.at) {
+        case "Back":
+          return [backButton(c.label, c.href)]
         case "Before":
-          return [i === back ? backButton(label(c.href), parseRoute(c.href)) : el("a", { class: "back", href: c.href }, chevronIcon(), label(c.href))]
+          return [el("a", { class: "back", href: c.href }, chevronIcon(), c.label)]
         case "After":
-          return [el("a", { class: "crumbafter", href: c.to }, label(c.href), chevronIcon())]
+          return [el("a", { class: "crumbafter", href: c.to }, c.label, chevronIcon())]
         case "Drawn":
           return []
       }
     })
-  }
 
   // The stop of `l` nearest `at`, a length along its axis in the room's frame, from the middle of its gap.
   const nearest = (l: Line, at: number): number => {
@@ -140,17 +130,6 @@ export namespace tiles {
     let best = l.now
     l.stops.forEach((s, i) => (Math.abs(s.at + half - at) < Math.abs((l.stops[best]?.at ?? 0) + half - at) ? (best = i) : undefined))
     return best
-  }
-
-  // Where a divider stands, in a person's words: the part of the two pages the first takes. Left to right, top to bottom;
-  // a right-to-left page is not handled.
-  const PARTS: Readonly<Record<string, string>> = { "1:3": "a quarter", "1:2": "a third", "2:3": "two fifths", "1:1": "half", "3:2": "three fifths", "2:1": "two thirds", "3:1": "three quarters" }
-  const told = (l: Line): string => {
-    const [a, b] = l.stops[l.now]?.shares ?? [1, 1]
-    // Weights of 1 to 3 share no factor but when equal.
-    const g = a === b ? a : 1
-    const part = PARTS[`${a / g}:${b / g}`] ?? `${a} to ${b}`
-    return `${l.axis === "Across" ? "The left page" : "The upper page"} takes ${part}`
   }
 
   // Writes `style` on `e` where it differs from what was written last.
@@ -163,19 +142,19 @@ export namespace tiles {
   }
 
   // `module` holds the desk's class.
-  export const install = (view: HTMLElement, layers: HTMLElement, module: () => Promise<{ readonly Desk: desk.Class }>, around: Around): Host => {
-    const { moved, said, release } = around
+  export const install = (view: HTMLElement, layers: HTMLElement, module: () => Promise<desk.Glue>, around: Around): Host => {
+    const { moved, say, arrived, release } = around
     let live: Tile[] = []
-    let drawing: Drawing = { scroll: "Document", tiles: [], behind: [], keep: 0, rows: [], dividers: [], pinned: { type: "None" }, workspace: "#/" }
+    let drawing: Drawing | null = null
     let room = { w: 0, h: 0 }
     // The desk, made at the first address, which every other act on it follows.
     let opening: (url: string) => void = () => {}
     const opened: Promise<desk.T> = new Promise<string>(done => (opening = done)).then(async url =>
-      desk.start(await module(), { url, ...roomOf(), dock: said() }, view, address.navigate),
+      desk.start(await module(), { url, ...roomOf(), dock: { type: "Absent" } }, view, address.navigate),
     )
     let shown: Shown = { type: "Waiting" }
-    // The focused workspace's home, read from the desk's tree as an address moves it, before any page of it has loaded.
-    let workspace: Route | null = null
+    // The bar, read from the desk's tree as an address moves it, before any page of it has loaded.
+    let bar: readonly Tab[] | null = null
     let latest = 0
     // The host's count of drawings, which says when a tile was last drawn.
     let drawings = 0
@@ -201,7 +180,7 @@ export namespace tiles {
       const n = String(live.length)
       if (view.dataset["running"] !== n) view.dataset["running"] = n
     }
-    const lone = (): boolean => drawing.scroll === "Document"
+    const lone = (): boolean => drawing?.scroll !== "Tiles"
     const page_ = (): Element => document.scrollingElement ?? document.documentElement
     const box = (t: Tile) => (): Element => (lone() && t.shown === "Drawn" ? page_() : t.root)
 
@@ -214,7 +193,7 @@ export namespace tiles {
     const at = (r: Area): string => (lone() ? "" : placing.rectStyle(room, r))
 
     // A tile's place, and where its page stands inside it as padding in rem: none, for every page that flows.
-    const tileOf = (d: Drawn): placing.Tile => ({ id: d.key, rect: d.rect, fill: d.page })
+    const tileOf = (d: Drawn): placing.Tile => ({ id: d.key, rect: d.rect, fill: d.fill })
     const placeOf = (d: Drawn): string => [at(d.rect), placing.inset(tileOf(d), 16)].filter(x => x !== "").join(";")
 
     // The marks named `want`, made by `make` where missing and dropped where no longer named.
@@ -256,7 +235,7 @@ export namespace tiles {
     // Makes the DOM the drawing's. A kept tile whose scroller changes (alone, it scrolls the document; beside another, it
     // scrolls itself) keeps its anchor where it stood on the screen, though the page reflows to its new width. A tile
     // hidden keeps where its scroller stood, and stands there again when it is drawn again.
-    const draw = (was: Drawing["scroll"]): void => {
+    const draw = ([was, drawing]: readonly [Drawing["scroll"], Drawing]): void => {
       drawings += 1
       const turns = was !== drawing.scroll
       const drawn = (t: Tile): Drawn | undefined => drawing.tiles.find(x => x.key === t.key)
@@ -293,7 +272,7 @@ export namespace tiles {
           key: `line ${l.node.join(".")} ${l.before}`,
           rect: l.rect,
           // What its attributes say; the stops' places are read from `dividers` when it is dragged.
-          drew: `${l.axis} ${l.now} ${l.stops.length} ${told(l)}`,
+          drew: `${l.axis} ${l.now} ${l.stops.length} ${l.told}`,
           make: divider,
           fill: e => {
             dividers.set(e, l)
@@ -302,7 +281,7 @@ export namespace tiles {
             e.setAttribute("aria-valuemin", "0")
             e.setAttribute("aria-valuemax", String(l.stops.length - 1))
             e.setAttribute("aria-valuenow", String(l.now))
-            e.setAttribute("aria-valuetext", told(l))
+            e.setAttribute("aria-valuetext", l.told)
             // A divider with one stop has nowhere to go: no handle, and nothing to drag.
             e.toggleAttribute("data-fixed", l.stops.length < 2)
           },
@@ -344,7 +323,8 @@ export namespace tiles {
     const newTile = (d: Drawn): Tile => {
       const t: Tile = {
         key: d.key,
-        route: parseRoute(d.href),
+        page: d.page,
+        route: d.route,
         opens: d.opens,
         shown: "Drawn",
         seen: drawings,
@@ -474,12 +454,12 @@ export namespace tiles {
     }
     // The drawing the DOM is made to, and the address it is of; answers the scroller it had.
     let committed: Committed | null = null
-    const commit = (a: Arranged): Drawing["scroll"] => {
-      committed = shown.type === "Tiles" ? { here: shown.here, pinned: a.drawing.pinned } : null
-      const was = drawing.scroll
+    const commit = (a: Arranged): readonly [Drawing["scroll"], Drawing] => {
+      committed = shown.type === "Tiles" ? { here: a.drawing.here, pinned: a.drawing.pinned, desk: shown.desk } : null
+      const was = drawing?.scroll ?? "Document"
       room = a.room
       drawing = a.drawing
-      return was
+      return [was, a.drawing]
     }
 
     const unmount = (): void => {
@@ -492,7 +472,7 @@ export namespace tiles {
     }
 
     // The pages a drawing draws, which a drawing of the same pages need not mount.
-    const pagesOf = (x: Drawing): string => JSON.stringify(x.tiles.map(t => [t.key, t.href]))
+    const pagesOf = (x: Drawing | null): string => JSON.stringify(x?.tiles.map(t => [t.key, t.href]) ?? [])
     // Whether the latest go is in flight, and who waits for it to end: the desk is told a say only between gos, so a go
     // commits the tree it arranged. A go a later one took over is waited for by nobody.
     let goes = 0
@@ -500,7 +480,7 @@ export namespace tiles {
     let ended: (() => void)[] = []
     const idle = (): Promise<void> => (going ? new Promise<void>(done => void ended.push(done)) : Promise.resolve())
 
-    const go = async (to: Address, fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+    const go = async (to: string, fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
       const mine = ++goes
       going = true
       try {
@@ -521,9 +501,9 @@ export namespace tiles {
       // Before the first address the first go reads the say; a go begun meanwhile is waited for again.
       if (shown.type !== "Tiles") return { type: "None" }
       if (going) return dock()
-      d.said({ type: "Dock", dock: said() })
+      d.said({ type: "Dock", dock: d.dock(shown.here.route, say()).dock })
       const next = arrange(d, roomOf())
-      if (pagesOf(next.drawing) !== pagesOf(drawing)) void go(shown.here, false, true)
+      if (pagesOf(next.drawing) !== pagesOf(drawing)) void go(shown.address, false, true)
       else if (JSON.stringify(next.drawing) !== JSON.stringify(drawing)) {
         draw(commit(next))
         moved()
@@ -531,31 +511,35 @@ export namespace tiles {
       return next.drawing.pinned
     }
 
-    const went = async (to: Address, fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+    const went = async (url: string, fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
       const turn = ++latest
-      const url = hrefOfAddress(to)
       opening(url)
       const d = await opened
       if (turn !== latest) return []
       if (shown.type === "Failed") view.replaceChildren()
-      shown = { type: "Tiles", here: to }
-      d.said({ type: "Dock", dock: said() })
+      const log = app.now().log
+      d.said({ type: "Behind", address: log.entries[log.at - 1]?.address ?? null })
       // An address the desk reads otherwise than it was written (a tree it cannot read) it puts its print in place of,
-      // which is the next go.
+      // which is the next go. The say is told of the page it read, which settles where the secretary stands.
       d.changed(url)
       if (turn !== latest) return []
-      workspace = parseRoute(d.drawing().workspace)
+      const here = d.drawing().here
+      shown = { type: "Tiles", address: url, here, desk: d }
+      d.said({ type: "Dock", dock: d.dock(here.route, say()).dock })
+      bar = d.drawing().bar
+      arrived(here, d)
       moved()
       const next = arrange(d, roomOf())
       const k = keep.kept(fresh ? [] : live, next.drawing, {
         key: t => t.key,
-        same: (t, href) => hrefOf(t.route) === href || pages.absorbs(t.route, parseRoute(href)),
+        same: (t, leaf) => t.page === leaf.page,
         seen: t => t.seen,
         mounted: t => t.mounted.type === "Mounted",
       })
-      for (const [key, { tile, href }] of [...k.drawn, ...k.hidden]) {
+      for (const [key, { tile, leaf }] of [...k.drawn, ...k.hidden]) {
         tile.key = key
-        tile.route = parseRoute(href)
+        tile.page = leaf.page
+        tile.route = leaf.route
       }
       const made = next.drawing.tiles.filter(w => !k.drawn.has(w.key)).map(newTile)
       const gone = fresh ? live : k.gone
@@ -595,7 +579,7 @@ export namespace tiles {
       const d = await opened
       const next = arrange(d, now)
       if (pagesOf(next.drawing) === pagesOf(drawing)) draw(commit(next))
-      else await go(shown.here, false, true)
+      else await go(shown.address, false, true)
       moved()
     }
 
@@ -623,7 +607,9 @@ export namespace tiles {
         live = live.filter(t => !gone.includes(t))
         counted()
       },
-      workspace: () => (shown.type === "Tiles" ? workspace : null),
+      bar: () => (shown.type === "Tiles" ? bar : null),
+      here: () => (shown.type === "Tiles" ? shown.here : null),
+      said: () => (shown.type === "Tiles" ? shown.desk.dock(shown.here.route, say()) : null),
       request: to => void request({ type: "Outside" }, to),
       over: { opens: () => "Over", shown: () => "Drawn", hear: () => () => {}, request: to => void request({ type: "Outside" }, to), release: () => {} },
       failed: said => {

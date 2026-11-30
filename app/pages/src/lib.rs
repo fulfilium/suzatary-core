@@ -18,12 +18,15 @@ pub mod composer;
 pub mod conversation;
 pub mod conversations;
 pub mod desk;
+mod destination;
 pub mod digest;
+mod dock;
 pub mod draft;
 pub mod form;
 pub mod held;
 pub mod inbox;
 pub mod intents;
+mod keys;
 pub mod mail;
 pub mod mailrow;
 mod measure;
@@ -40,6 +43,7 @@ pub mod route;
 pub mod runtime;
 pub mod secretary;
 pub mod settings;
+pub mod shell;
 pub mod slices;
 pub mod thread;
 pub mod todo;
@@ -172,3 +176,11 @@ viewtree::export_element!(NeedsYouPage = needsyou::NeedsYou);
 viewtree::export_element!(UnknownPage = unknown::Unknown);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_application!(Desk = desk::Desk);
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ask(json: &str) -> Result<String, wasm_bindgen::JsError> {
+    serde_json::from_str(json)
+        .and_then(|a| serde_json::to_string(&shell::answer(a)))
+        .map_err(|e| wasm_bindgen::JsError::new(&format!("ask: {e}")))
+}

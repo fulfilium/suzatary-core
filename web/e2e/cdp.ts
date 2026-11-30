@@ -212,7 +212,7 @@ interface KeySpec {
   readonly text?: string;
 }
 
-/** The named keys these tests press, each because a shortcut in `web/src/keys.ts` uses it. */
+/** The named keys these tests press, each because a shortcut in `app/pages/src/keys.rs` uses it. */
 const NAMED: Record<string, KeySpec> = {
   Enter: { key: "Enter", code: "Enter", keyCode: 13, text: "\r" },
   Escape: { key: "Escape", code: "Escape", keyCode: 27 },
@@ -1092,6 +1092,13 @@ export class Page {
   async stopWorkers(): Promise<void> {
     await this.command("ServiceWorker.enable", {});
     await this.command("ServiceWorker.stopAllWorkers", {});
+  }
+
+  /** A cold profile for `origin`: everything the origin stores and the HTTP cache cleared, as on a device that never
+   * opened it. */
+  async forget(origin: string): Promise<void> {
+    await this.command("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    await this.command("Network.clearBrowserCache", {});
   }
 
   /** A full collection of the page's heap: a wasm module only documents it left held is freed, not handed to the next. */

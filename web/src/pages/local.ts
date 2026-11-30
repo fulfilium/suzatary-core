@@ -1,6 +1,6 @@
 // What a page watches of the tab's own (`Local` in `app/pages/src/runtime.rs`), each read again when what it reads moves.
 
-import type { Local, LocalAnswers, Register } from "../wire/generated/pages"
+import type { Local, LocalAnswers, Register, Route } from "../wire/generated/pages"
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
@@ -24,6 +24,8 @@ import { drawnProposals } from "../wire/api"
 import lanes from "../prodrome/lanes"
 import text from "../wire/text"
 import share from "../todo/share"
+import lo from "../algebra/lo"
+import address from "../shell/address"
 
 export namespace local {
   type Kind = Local["type"]
@@ -122,18 +124,26 @@ export namespace local {
     return reading.held(now, heard => b.draft.hear(() => ((b.box = draftbox.heard(b.draft, b.box)), heard())))
   }
 
-  const route = reading.held(
-    () => {
-      const r = app.route(app.now())
-      return {
-        page: r.type,
-        conversation: r.type === "conversation" ? r.id : null,
-        selected: r.type === "todo" ? r.id : r.type === "typst" ? r.open : "",
-        shared: r.type === "add" ? share.body(r.text, r.title) : "",
-      }
+  // A page is mounted only after the desk has read the address, so its first reading is the route's.
+  const where = (r: Route): Answer<"Route"> => ({
+    page: r.type,
+    conversation: r.type === "conversation" ? r.id : null,
+    selected: r.type === "todo" ? r.id : r.type === "typst" ? r.open : "",
+    shared: r.type === "add" ? share.body(r.text, r.title) : "",
+  })
+  // The same route, the same answer, so a reading that did not move wakes nothing downstream.
+  let seen: { readonly r: Route; readonly v: lo.T<Answer<"Route">> } | null = null
+  const route: reading.Reading<Answer<"Route">> = {
+    now: () => {
+      const r = address.here()
+      if (r === null) return lo.loading
+      if (seen === null || seen.r !== r) seen = { r, v: lo.val(where(r)) }
+      return seen.v
     },
-    heard => app.hear(a => JSON.stringify(app.route(a)), heard),
-  )
+    hear: heard => address.read.subscribe(heard),
+    again: () => {},
+    behind: () => null,
+  }
 
   // The open chain's rows as the tab's fold shows them; a kept copy asks the box for a fold about now.
   const folded = reading.held(

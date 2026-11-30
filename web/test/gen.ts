@@ -16,7 +16,7 @@
  * array, `array` is a length and a loop.
  */
 
-import type { Address, Route } from "../src/shell/route";
+import type { Route } from "../src/wire/generated/pages";
 import type { Authored, Block, Entry, FailureClass, Group, LineStanding, OverviewLine } from "../src/wire/generated/wire";
 import lo from "../src/algebra/lo";
 import type kv from "../src/app/kv";
@@ -144,10 +144,10 @@ export function day(r: Rng): string {
  * covers the whole grammar. Nothing checks that this list is complete: a new
  * arm of `Route` needs its case added here by hand.
  */
-// An address: mostly a route alone, sometimes with a tree after it (a desk's print, or one it would not read).
-export function address(r: Rng): Address {
-  const tree = r.pick(["", "", "", "|!(|(%2F,*),,,,,,,)", "|!(|(%2F,todo%2Fa,*),,,,,,,)", "-(*,x)"]);
-  return { route: route(r), tree };
+// An address as the desk prints it: mostly a route alone, sometimes with a tree after it.
+export function address(r: Rng): string {
+  const tree = r.pick(["", "", "", "~|!(|(%2F,*),,,,,,,)", "~|!(|(%2F,todo%2Fa,*),,,,,,,)", "~-(*,x)"]);
+  return `${r.pick(["#/", "#/inbox", "#/todo/a", "#/todo/b", "#/mail/m1", "#/secretary/default", "#/calendar", "#/settings"])}${tree}`;
 }
 
 export function route(r: Rng): Route {
@@ -159,13 +159,13 @@ export function route(r: Rng): Route {
       return { type: "todos" };
     case 1:
       // A link saved before the project page went: no route parses it.
-      return { type: "unknown", hash: "#/project" };
+      return { type: "unknown", hash: "/project" };
     case 2:
       return { type: "add", text: r.string(`${SLUG} `, r.int(20)), title: r.string(SLUG, r.int(10)) };
     case 3:
       return { type: "todo", id: id() };
     case 4:
-      return { type: "inbox" };
+      return { type: "inbox", open: null };
     case 5:
       return { type: "mail", query: r.string(`${SLUG}: `, r.int(16)), account: r.string(SLUG, r.int(8)) };
     case 6:
@@ -179,7 +179,7 @@ export function route(r: Rng): Route {
     case 10:
       return r.bool() ? { type: "memory" } : { type: "newtopic" };
     case 11:
-      return { type: "unknown", hash: `#/nosuchpage${r.string(SLUG, r.int(8))}` };
+      return { type: "unknown", hash: `/nosuchpage${r.string(SLUG, r.int(8))}` };
     case 12:
       return { type: "calendar", date: r.bool() ? "" : day(r) };
     case 13:
@@ -191,14 +191,11 @@ export function route(r: Rng): Route {
     case 16:
       return { type: "briefing", date: day(r) };
     case 17:
-      return r.bool() ? { type: "secretary", refs: refs(), topics: topics() } : { type: "secretary", refs: refs(), topics: topics(), focus: true };
+      return { type: "secretary", refs: refs(), topics: topics(), focus: r.bool() };
     case 18:
       return { type: "typst", open: r.bool() ? "" : id() };
     default: {
-      const at = r.bool() ? { at: r.int(400) } : {};
-      return r.bool()
-        ? { type: "conversation", id: r.pick(["default", id()]), refs: refs(), ...at }
-        : { type: "conversation", id: r.pick(["default", id()]), refs: refs(), focus: true, ...at };
+      return { type: "conversation", id: r.pick(["default", id()]), refs: refs(), focus: r.bool(), at: r.bool() ? r.int(400) : null };
     }
   }
 }

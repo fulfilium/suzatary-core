@@ -1,15 +1,18 @@
-//! The app's address of one page: the hash `web/src/shell/route.ts` reads, parsed once into a
-//! closed sum and printed back, and what the page declares to the layout (`tiles::Page`).
+//! The app's address of one page, parsed once into a closed sum and printed back: the one
+//! grammar of its links. The host reads a route as data, never as text.
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
 use tiles::{Address, Home, Page, Pin, Px, Shape, Share};
+use ts_rs::TS;
 
 use crate::measure;
 use crate::runtime::{component, search};
 
 /// Every string reads as one; `print` gives the hash back.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "lowercase")]
 pub enum Route {
     Todos,
     /// The list with the add sheet up, its words in the fragment.
@@ -61,6 +64,7 @@ pub enum Route {
         id: String,
         refs: Vec<String>,
         focus: bool,
+        #[ts(type = "number | null")]
         at: Option<u64>,
     },
     /// The secretary beside the pages of the focused workspace: the default conversation's talk
@@ -141,7 +145,7 @@ fn list(value: Option<&String>) -> Vec<String> {
 }
 
 impl Route {
-    /// Total, as `parseRoute`: `hash` with or without its `#`.
+    /// Total: `hash` with or without its `#`.
     #[must_use]
     pub fn parse(hash: &str) -> Route {
         Route::read(hash.strip_prefix('#').unwrap_or(hash))
@@ -194,7 +198,7 @@ impl Route {
                         .get("at")
                         .filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_digit()))
                         .and_then(|a| a.parse().ok())
-                        // Digits a JavaScript number holds exactly, as `parseRoute` reads them.
+                        // Digits a JavaScript number holds exactly.
                         .filter(|a| *a <= SAFE),
                 }),
             },
@@ -269,28 +273,91 @@ impl Route {
         }
     }
 
-    /// The bar's destinations, in its order: the root's children.
+    /// "Ask the secretary" with something to ask is the default conversation.
+    #[must_use]
+    pub fn forwarded(self) -> Route {
+        if let Route::Secretary { refs, focus, .. } = &self
+            && (!refs.is_empty() || *focus)
+        {
+            return Route::Conversation {
+                id: "default".to_owned(),
+                refs: refs.clone(),
+                focus: *focus,
+                at: None,
+            };
+        }
+        self
+    }
+
+    /// The root's children, in the bar's order.
     #[must_use]
     pub fn destinations() -> [Route; 8] {
-        [
-            Route::Todos,
-            Route::Inbox { open: None },
-            Route::Secretary {
-                refs: Vec::new(),
-                topics: Vec::new(),
-                focus: false,
-            },
-            Route::Briefings,
-            Route::Mail {
-                query: String::new(),
-                account: String::new(),
-            },
-            Route::Calendar {
-                date: String::new(),
-            },
-            Route::Settings,
-            Route::About,
-        ]
+        crate::destination::all().map(|d| d.route)
+    }
+}
+
+/// Whether a route's page draws the shell's fold of the open chain: its rows, or the titles of
+/// the todos it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub(crate) enum Fold {
+    Shown,
+    Unshown,
+}
+
+impl Route {
+    /// The page a tile of this route mounts, `#` first: a page takes a move to another route of
+    /// its own on itself and stays mounted, the list a share opens and the address it puts back,
+    /// and the Typst list's open todo; every other route is a page of its own.
+    pub(crate) fn page(&self) -> String {
+        match self {
+            Route::Todos | Route::Add { .. } => Route::Todos.href(),
+            Route::Typst { .. } => Route::Typst {
+                open: String::new(),
+            }
+            .href(),
+            Route::Todo { .. }
+            | Route::Inbox { .. }
+            | Route::Mail { .. }
+            | Route::Message { .. }
+            | Route::Thread { .. }
+            | Route::About
+            | Route::Settings
+            | Route::Briefings
+            | Route::Briefing { .. }
+            | Route::Calendar { .. }
+            | Route::Secretary { .. }
+            | Route::Memory
+            | Route::NewTopic
+            | Route::Conversations
+            | Route::Conversation { .. }
+            | Route::Aside { .. }
+            | Route::Unknown { .. } => self.href(),
+        }
+    }
+
+    pub(crate) fn fold(&self) -> Fold {
+        match self {
+            Route::Todos
+            | Route::Add { .. }
+            | Route::Inbox { .. }
+            | Route::Todo { .. }
+            | Route::Typst { .. }
+            | Route::Message { .. }
+            | Route::Conversation { .. } => Fold::Shown,
+            Route::Mail { .. }
+            | Route::Thread { .. }
+            | Route::About
+            | Route::Settings
+            | Route::Memory
+            | Route::Briefings
+            | Route::Briefing { .. }
+            | Route::Calendar { .. }
+            | Route::Secretary { .. }
+            | Route::NewTopic
+            | Route::Conversations
+            | Route::Aside { .. }
+            | Route::Unknown { .. } => Fold::Unshown,
+        }
     }
 }
 
@@ -405,29 +472,22 @@ impl Page for Route {
 
 impl Home for Route {
     fn home(&self) -> Route {
-        let [
-            todos,
-            inbox,
-            secretary,
-            briefings,
-            mail,
-            calendar,
-            settings,
-            about,
-        ] = Route::destinations();
         match self.kind() {
             Kind::Conversation => Route::Conversations,
             // The secretary is opened from the page it is about, so a bare address of it stands
             // beside that page, in its workspace, and a hide goes back to it.
-            Kind::Aside => self.subject().unwrap_or(todos),
-            Kind::Todos | Kind::Todo => todos,
-            Kind::Inbox => inbox,
-            Kind::Secretary => secretary,
-            Kind::Briefings => briefings,
-            Kind::Mail => mail,
-            Kind::Calendar => calendar,
-            Kind::Settings => settings,
-            Kind::About => about,
+            Kind::Aside => self
+                .subject()
+                .unwrap_or_else(|| crate::destination::of(self).route),
+            Kind::Todos
+            | Kind::Todo
+            | Kind::Inbox
+            | Kind::Secretary
+            | Kind::Briefings
+            | Kind::Mail
+            | Kind::Calendar
+            | Kind::Settings
+            | Kind::About => crate::destination::of(self).route,
         }
     }
 }

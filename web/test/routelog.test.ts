@@ -2,9 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import routelog from "../src/shell/routelog"
-import { hrefOf, hrefOfAddress, parseRoute } from "../src/shell/route"
-import shellAddress from "../src/shell/address"
-import { address, forAll, route, type Rng } from "./gen"
+import { address, forAll, type Rng } from "./gen"
 
 const kept = (r: Rng): routelog.Kept => ({ scroll: r.int(2000), focus: r.pick(["", "row/a", "group/home"]) })
 
@@ -15,14 +13,10 @@ const walk = (r: Rng): routelog.Log =>
     routelog.of(address(r)),
   )
 
-test("law: a route printed and read back is the same route, and the log holds addresses only by their print", () =>
+test("law: going to an address puts the reader at that address", () =>
   forAll(300, r => {
-    const x = route(r)
-    assert.deepEqual(parseRoute(hrefOf(x)), x)
     const a = address(r)
-    if (a.tree !== "") assert.deepEqual(shellAddress.parse(hrefOfAddress(a)), a, "a tree after a route reads back as it was written")
-    const l = routelog.go(walk(r), a)
-    assert.equal(hrefOfAddress(routelog.address(l)), hrefOfAddress(a))
+    assert.equal(routelog.address(routelog.go(walk(r), a)), a)
   }))
 
 test("law: back after going is the identity on the view — the place and what was kept of it", () =>
@@ -30,7 +24,7 @@ test("law: back after going is the identity on the view — the place and what w
     const l = routelog.keep(walk(r), kept(r))
     const x = address(r)
     const there = routelog.go(l, x)
-    if (routelog.same(x, routelog.address(l))) return assert.equal(there, l)
+    if (x === routelog.address(l)) return assert.equal(there, l)
     assert.deepEqual(routelog.here(routelog.back(there)), routelog.here(l))
     assert.deepEqual(routelog.here(routelog.forward(routelog.back(there))), { address: x, kept: routelog.FRESH })
   }))
@@ -61,5 +55,5 @@ test("law: an entry the log never wrote starts it again at that place", () =>
     const l = walk(r)
     const x = address(r)
     const moved = routelog.to(l, l.entries.length + r.int(3), x)
-    assert.equal(hrefOfAddress(routelog.address(moved)), hrefOfAddress(routelog.same(x, routelog.address(l)) ? routelog.address(l) : x))
+    assert.equal(routelog.address(moved), x)
   }))

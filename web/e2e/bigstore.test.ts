@@ -302,7 +302,7 @@ app.scene("a warm load of the conversations draws them from the device, with eve
 const fromStream = (marks: Readonly<Record<string, number>>): Readonly<Record<string, number>> =>
   Object.fromEntries(Object.entries(marks).map(([name, at]) => [name, Math.round(at - (marks["stream asked"] ?? 0))]))
 
-const LOADS = 3
+const LOADS = Number(process.env["SUZATARY_BIGSTORE_LOADS"] ?? "3")
 
 app.scene("a warm load of the conversations answers the page's first stream before any question of the shell asked beside it", async () => {
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)

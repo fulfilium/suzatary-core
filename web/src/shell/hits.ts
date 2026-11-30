@@ -1,6 +1,6 @@
 import type { ConversationRow } from "../wire/generated/wire";
 import type { MailRow } from "../wire/generated/wire";
-import type { Route } from "./route";
+import type { Route } from "../wire/generated/pages";
 
 export type HitKind = "destination" | "command" | "todo" | "message" | "conversation";
 
@@ -33,7 +33,7 @@ export function hitOfConversation(row: ConversationRow): Hit[] {
       search: row.words.title,
       title: row.words.title,
       subtitle: row.turns === 1 ? "1 turn" : `${row.turns} turns`,
-      route: { type: "conversation", id: row.id, refs: [] },
+      route: { type: "conversation", id: row.id, refs: [], focus: false, at: null },
     },
   ];
 }

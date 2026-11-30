@@ -201,8 +201,6 @@ as a string from a user or a key name.
 Known debt:
 
 - `line_shape::join` uses `_ => None` over `LineWords`.
-- `activeFor` (`web/src/shell/nav.ts`) and `referenceInView` (`web/src/chat/inview.ts`) use
-  `default` over our own `Route` and `Screen` types.
 - `digest.phrase` (`web/src/inbox/digest.ts`) uses `default` over strings. The wire sends a
   string where a sum type belongs.
 

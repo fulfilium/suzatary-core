@@ -1,6 +1,9 @@
 // The pages' wasm module (`app/pages`), copied beside the bundle by `build-web.sh`: declared so `tsc` resolves
 // `import("./views.js")` while esbuild keeps it external.
 
+/** The JSON of the answer to the JSON of a `ShellAsk` (`app/pages/src/shell.rs`). */
+export function ask(json: string): string;
+
 /** Once per tab. */
 export default function init(init: { module_or_path: Response | BufferSource | WebAssembly.Module }): Promise<unknown>;
 

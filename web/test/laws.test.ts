@@ -1,35 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { readFileSync } from "node:fs";
-import { hrefOf, parseRoute } from "../src/shell/route";
 import { reconcile } from "../src/algebra/reconcile";
-import { forAll, keys, reshuffled, route } from "./gen";
-
-test("law: a route survives print and parse (hrefOf then parseRoute)", () => {
-  forAll(400, (r) => {
-    const original = route(r);
-    const back = parseRoute(hrefOf(original));
-    assert.deepEqual(back, original, `${hrefOf(original)}`);
-  });
-});
-
-// The one list of hashes both parsers read (`app/pages/tests/laws/route.rs` reads it too): hand-written cases and
-// strings drawn by Rust's generator.
-test("law: every hash of the shared list prints as listed, as Rust's parser prints it", () => {
-  const pairs = JSON.parse(readFileSync("app/pages/tests/hashes.json", "utf8")) as { hash: string; href: string }[];
-  assert.ok(pairs.length > 100);
-  assert.deepEqual(pairs.filter((p) => hrefOf(parseRoute(p.hash)) !== p.href).map((p) => [p.hash, p.href, hrefOf(parseRoute(p.hash))]), []);
-});
-
-test("law: parsing is total — any hash yields a route, and an unknown one names itself", () => {
-  forAll(300, (r) => {
-    const hash = `#/${r.string("abcdefghijklmnopqrstuvwxyz/?=&%-", r.int(24))}`;
-    const parsed = parseRoute(hash);
-    assert.ok(typeof parsed.type === "string");
-    if (parsed.type === "unknown") assert.equal(parsed.hash, hash);
-  });
-});
+import { forAll, keys, reshuffled } from "./gen";
 
 /** Apply a plan to a key list the way `dom` would: removals, then inserts and moves before their anchor. */
 function apply(oldKeys: readonly string[], plan: readonly ReturnType<typeof reconcile>[number][]): string[] {

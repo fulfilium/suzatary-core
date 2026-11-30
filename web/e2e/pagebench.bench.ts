@@ -9,8 +9,6 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
 import { BASE, PHONE, suite } from "./harness";
-import { hrefOf } from "../src/shell/route";
-import type { Route } from "../src/shell/route";
 import cast from "../test/cast";
 
 const app = await suite("pagebench", PHONE);
@@ -26,20 +24,20 @@ const QUIET_MS = 700;
 // A page drawn by Typst has its content when Typst has drawn it, not when the frame has: its time is to that.
 const TYPST: ReadonlySet<string> = new Set(["typst"]);
 
-const PAGES: readonly (readonly [string, Route])[] = [
-  ["todos", { type: "todos" }],
-  ["typst", { type: "typst", open: "" }],
-  ["todo", { type: "todo", id: todos.urgent.id }],
-  ["inbox", { type: "inbox" }],
-  ["secretary", { type: "secretary", refs: [], topics: [] }],
-  ["conversation", { type: "conversation", id: "default", refs: [] }],
-  ["memory", { type: "memory" }],
-  ["mail", { type: "mail", query: "", account: "" }],
-  ["about", { type: "about" }],
-  ["settings", { type: "settings" }],
-  ["briefings", { type: "briefings" }],
-  ["calendar", { type: "calendar", date: "" }],
-  ["briefing", { type: "briefing", date: "2026-10-01" }],
+const PAGES: readonly (readonly [string, string])[] = [
+  ["todos", "#/"],
+  ["typst", "#/typst"],
+  ["todo", `#/todo/${encodeURIComponent(todos.urgent.id)}`],
+  ["inbox", "#/inbox"],
+  ["secretary", "#/secretary"],
+  ["conversation", "#/secretary/default"],
+  ["memory", "#/secretary/memory"],
+  ["mail", "#/mail"],
+  ["about", "#/about"],
+  ["settings", "#/settings"],
+  ["briefings", "#/briefings"],
+  ["calendar", "#/calendar"],
+  ["briefing", "#/briefings/2026-10-01"],
 ];
 
 type Draw = { readonly name: string; readonly start: number; readonly duration: number; readonly detail: { readonly page?: string; readonly read?: string; readonly computed?: readonly unknown[]; readonly compiled?: number } };
@@ -99,8 +97,7 @@ app.scene("measured: every page from a fresh tab and visited again, at throttlin
   await app.page.throttle(RATE);
   const rows: Record<string, unknown>[] = [];
   try {
-    for (const [name, route] of PAGES.filter(([n]) => ONLY.length === 0 || ONLY.includes(n))) {
-      const hash = hrefOf(route);
+    for (const [name, hash] of PAGES.filter(([n]) => ONLY.length === 0 || ONLY.includes(n))) {
       const opened: Visit[] = [];
       for (let k = 0; k < RUNS; k++) opened.push(await fresh(name, hash));
       const again: Visit[] = [];

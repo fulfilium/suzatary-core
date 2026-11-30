@@ -1,4 +1,4 @@
-// The bar's slots and the More sheet (`web/src/shell/nav.ts`) reaching the pages `main.ts` routes them to.
+// The bar's slots and the More sheet (`app/pages/src/destination.rs`) reaching the pages they name.
 
 import assert from "node:assert/strict";
 

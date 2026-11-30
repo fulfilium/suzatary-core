@@ -1,7 +1,7 @@
 // Every route's page by its tag; the router never switches on it.
 
 import type { Draw } from "../view/page"
-import type { Route } from "../shell/route"
+import type { Route } from "../wire/generated/pages"
 import program from "./program"
 import time from "../app/time"
 import app from "../app/app"
@@ -30,7 +30,7 @@ export namespace pages {
     calendar: (s, at) => program.mount("CalendarPage", { from: s.date === "" ? time.date(app.now().zone) : s.date }, at),
     secretary: (s, at) => program.mount("SecretaryPage", { topics: [...s.topics] }, at),
     conversation: (s, at) =>
-      program.mount("ConversationPage", { at: { type: "Page", id: s.id, refs: [...s.refs], focus: s.focus === true, at: s.at ?? null } }, at),
+      program.mount("ConversationPage", { at: { type: "Page", id: s.id, refs: [...s.refs], focus: s.focus, at: s.at } }, at),
     newtopic: (_, at) => program.mount("DraftPage", {}, at),
     conversations: (_, at) => program.mount("ConversationsPage", {}, at),
     aside: (s, at) => program.mount("ConversationPage", { at: { type: "Panel", about: s.about } }, at),
@@ -44,35 +44,6 @@ export namespace pages {
 
   // The routes the list draws, its title among it (`listTitle`, read when the page is made).
   export const lists = (r: Route): boolean => r.type === "todos" || r.type === "add"
-
-  // The pages that take a move to another route of theirs on themselves, reading it (`Local::Route`), and stay
-  // mounted: the list a share opens and the address it puts back, and the Typst list's open todo.
-  export const absorbs = (was: Route, now: Route): boolean => (lists(was) && lists(now)) || (was.type === "typst" && now.type === "typst")
-
-  // Whether a route's page draws the shell's fold (`app/store`): its rows, or the titles of the todos it names.
-  export type Fold = "Shown" | "Unshown"
-  export const folds: { readonly [K in keyof Routes]: Fold } = {
-    todos: "Shown",
-    add: "Shown",
-    inbox: "Shown",
-    todo: "Shown",
-    typst: "Shown",
-    mail: "Unshown",
-    message: "Shown",
-    thread: "Unshown",
-    about: "Unshown",
-    settings: "Unshown",
-    memory: "Unshown",
-    briefings: "Unshown",
-    briefing: "Unshown",
-    calendar: "Unshown",
-    secretary: "Unshown",
-    conversation: "Shown",
-    newtopic: "Unshown",
-    conversations: "Unshown",
-    aside: "Unshown",
-    unknown: "Unshown",
-  }
 
   export const load = <K extends Route["type"]>(s: Routes[K] & { readonly type: K }, at: program.Around): Draw | Promise<Draw> =>
     table[s.type](s, at)

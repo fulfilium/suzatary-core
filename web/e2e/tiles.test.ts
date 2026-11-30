@@ -801,7 +801,7 @@ app.scene("every workspace's page and a todo kept behind a message on a phone: n
   // Each page drawn is held by the scene, so it can find the element again.
   const hold = `((window.__pages ??= []).push(document.querySelector("#view > .tile")), true)`;
   await app.page.evaluate(hold);
-  for (const hash of ["#/inbox", "#/secretary", "#/briefings", "#/mail", "#/calendar", "#/settings", "#/"]) {
+  for (const hash of ["#/inbox", "#/secretary", "#/briefings/today", "#/mail", "#/calendar", "#/settings", "#/"]) {
     await app.page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
     await app.page.waitFor(`location.hash === ${JSON.stringify(hash)} && document.querySelectorAll("#view > .tile").length === 1 && document.querySelector("#view .pagewaiting") === null && !window.__pages.includes(document.querySelector("#view > .tile"))`, { timeout: 20000 });
     await app.page.evaluate(hold);
