@@ -106,7 +106,7 @@ pub struct Train {
     pub(crate) state: PathBuf,
     pub(crate) sup: Supervisor<Key, Alarm>,
     pub(crate) seams: Seams,
-    table: Table,
+    pub(crate) table: Table,
     /// The repository `core` names on GitHub, `owner/name`.
     pub(crate) repo: Option<String>,
     pub(crate) instance: Option<PathBuf>,

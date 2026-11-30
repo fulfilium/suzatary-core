@@ -9,7 +9,7 @@ use crate::known::{Compared, Fresh, Known};
 use crate::leak::{Leak, TreeLeak};
 use crate::matcher::Matcher;
 use crate::oid::Oid;
-use crate::outbound::{Checked, Onto, Push, Text, Tree, Verdict, publishable};
+use crate::outbound::{self, Checked, Onto, Push, Text, Tree, Verdict, publishable};
 use crate::plan::{Plan, Source};
 use crate::public_tree::Script;
 use crate::refusal::Refusal;
@@ -46,11 +46,10 @@ impl Guard {
     /// A commit message for `to`, through the door: a refusal stops the push, by status 1 where
     /// the guard found something and 3 where it could not run.
     fn message(&self, subject: &str, trailers: &str, to: Push) -> Result<Checked<Text>, Error> {
-        publishable(&self.matcher, Text::message(subject, trailers, to)).map_err(
-            |leak| match leak {
-                Leak::Found(found) => Error::Said(format!("{found}. Nothing published.")),
-                Leak::Unchecked(why) => Error::Unrun(format!("{why}. Nothing published.")),
-            },
+        outbound::text(
+            &self.matcher,
+            Text::message(subject, trailers, to),
+            "Nothing published.",
         )
     }
 }

@@ -117,6 +117,11 @@ fn run(command: Command) -> Result<u8, Error> {
             Ok(0)
         }
         Command::Check { pr } => Train::new(table()?)?.check(pr),
+        Command::Live { touch, polls } => {
+            Train::new(table()?)?.live(&guard()?.matcher, touch, polls)
+        }
+        Command::Ruleset { timeout } => Train::new(table()?)?.ruleset(timeout),
+        Command::Admit { pr, commit } => Train::new(table()?)?.admit(pr, &commit),
         Command::Locked { verb, command } => Train::new(table()?)?.locked(&verb, &command),
         Command::Context { repo, act } => suzatary_tooling::context::run(&repo, &act)
             .map(|()| 0)

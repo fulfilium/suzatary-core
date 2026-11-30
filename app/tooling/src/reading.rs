@@ -1,6 +1,7 @@
 //! One half of one tree, as the table's rows say.
 
-use crate::data::Beside;
+use crate::data::{Beside, Data};
+use crate::oid::Oid;
 use crate::row::{Line, SetAside};
 use crate::{Half, Outcome, Row};
 use std::fmt;
@@ -46,6 +47,37 @@ pub struct Judged {
 }
 
 impl Judged {
+    /// The live half's reading of one merge queue head of the tree whose rows `files` hold: the
+    /// standing rows of that very commit, at whatever stores; where there are none, the standing
+    /// rows of another commit of the tree at the stores' digest `data`.
+    #[must_use]
+    pub(crate) fn head(files: &[Vec<Line>], commit: &Oid, data: &Data) -> Reading {
+        let lines: Vec<&Line> = files.iter().flatten().collect();
+        let asides: Vec<&SetAside> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::SetAside(aside) => Some(aside),
+                Line::Row(_) => None,
+            })
+            .collect();
+        let rows: Vec<&Row> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Row(row) => Some(row),
+                Line::SetAside(_) => None,
+            })
+            .filter(|row| !asides.iter().any(|aside| aside.sets_aside(row)))
+            .collect();
+        let own = Reading::of_rows(rows.iter().copied().filter(|row| row.commit == *commit));
+        match own {
+            Reading::Unjudged => Reading::of_rows(
+                rows.into_iter()
+                    .filter(|row| row.beside == Beside::Data(data.clone())),
+            ),
+            judged => judged,
+        }
+    }
+
     /// One file per scope; the newest live row is a file's last, then the later instant.
     #[must_use]
     pub fn of(half: Half, files: &[Vec<Line>]) -> Judged {

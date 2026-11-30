@@ -1,0 +1,19 @@
+{
+  "data": {
+    "repository": {
+      "refs": {"pageInfo": {"hasNextPage": false}, "nodes": [
+        {"name": "pr-4-00000000000000000000000000000000000000e4", "target": {"oid": "00000000000000000000000000000000000000a4"}},
+        {"name": "pr-5-00000000000000000000000000000000000000e5", "target": {"oid": "00000000000000000000000000000000000000a5"}},
+        {"name": "pr-6-00000000000000000000000000000000000000e6", "target": {"oid": "00000000000000000000000000000000000000a6"}}
+      ]},
+      "mergeQueue": {"entries": {"pageInfo": {"hasNextPage": false}, "nodes": [
+          {"position": 4, "headCommit": {"oid": "00000000000000000000000000000000000000a4", "tree": {"oid": "00000000000000000000000000000000000000b4"}, "status": null},
+           "pullRequest": {"number": 4, "headRefName": "claude/low", "headRefOid": "00000000000000000000000000000000000000e4", "baseRefName": "master"}},
+          {"position": 5, "headCommit": {"oid": "00000000000000000000000000000000000000a5", "tree": {"oid": "00000000000000000000000000000000000000b5"}, "status": null},
+           "pullRequest": {"number": 5, "headRefName": "claude/high", "headRefOid": "00000000000000000000000000000000000000e5", "baseRefName": "claude/low"}},
+          {"position": 6, "headCommit": {"oid": "00000000000000000000000000000000000000a6", "tree": {"oid": "00000000000000000000000000000000000000b6"}, "status": null},
+           "pullRequest": {"number": 6, "headRefName": "claude/six", "headRefOid": "00000000000000000000000000000000000000e6", "baseRefName": "master"}}
+      ]}}
+    }
+  }
+}

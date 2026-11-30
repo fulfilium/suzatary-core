@@ -13,7 +13,7 @@ use crate::public_tree::Written;
 use crate::publication::AUTHOR;
 use crate::repo_path::RepoPath;
 use crate::scratch::Scratch;
-use crate::{Error, git, process};
+use crate::{Error, Outcome, git, process, queue};
 use std::fmt;
 use std::num::NonZeroUsize;
 
@@ -38,6 +38,15 @@ pub(crate) type Verdict<O> = Result<Checked<O>, Leak<<O as Outbound>::Found>>;
 /// guard that could not run is a refusal, never a pass.
 pub(crate) fn publishable<O: Outbound>(matcher: &Matcher, outbound: O) -> Verdict<O> {
     outbound.check(matcher).map(|()| Checked(outbound))
+}
+
+/// A text through the door, a refusal as the tool's error: status 1 where the guard found
+/// something and 3 where it could not run, its words ended by `then`.
+pub(crate) fn text(matcher: &Matcher, text: Text, then: &str) -> Result<Checked<Text>, Error> {
+    publishable(matcher, text).map_err(|leak| match leak {
+        Leak::Found(found) => Error::Said(format!("{found}. {then}")),
+        Leak::Unchecked(why) => Error::Unrun(format!("{why}. {then}")),
+    })
 }
 
 impl<O> Checked<O> {
@@ -135,12 +144,16 @@ impl Outbound for Tree {
 pub(crate) enum Post {
     /// The message of a commit pushed to `0`.
     Message(Push),
+    /// The description of the status [`queue::CONTEXT`] on a merge group's head, `success` for
+    /// green and `failure` for red.
+    Status(Oid, Outcome),
 }
 
 impl fmt::Display for Post {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Post::Message(to) => write!(f, "the message of a commit for {to}"),
+            Post::Status(head, _) => write!(f, "the {} status of {}", queue::CONTEXT, head.short()),
         }
     }
 }
@@ -194,6 +207,27 @@ impl Outbound for Text {
                 lines: lines(&hits),
             })),
         }
+    }
+}
+
+impl Checked<Text> {
+    /// The arguments of `gh` that post this status on `repo`: the one way the box writes a status.
+    /// A commit message is posted only inside its commit.
+    pub(crate) fn status(&self, repo: &str) -> Result<Vec<String>, Error> {
+        let Text { words, to } = &self.0;
+        let (head, state) = match to {
+            Post::Status(head, state) => (head, state),
+            Post::Message(_) => {
+                return Err(Error::Unrun(format!("{to} is never posted as a status")));
+            }
+        };
+        let field = |name: &str, value: &str| ["-f".to_owned(), format!("{name}={value}")];
+        let mut args = vec!["api".to_owned(), "--silent".to_owned(), "-X".to_owned()];
+        args.extend(["POST".to_owned(), format!("repos/{repo}/statuses/{head}")]);
+        args.extend(field("state", queue::state(*state)));
+        args.extend(field("context", queue::CONTEXT));
+        args.extend(field("description", words));
+        Ok(args)
     }
 }
 
@@ -546,10 +580,12 @@ mkdir -p "$1" && cp -R "$(dirname "$0")/trees/$2/." "$1"
 
     proptest! {
         /// A refusal names the place of each leak and never the term: texts built around a
-        /// marker, which the guard finds on each line that holds it.
+        /// marker, which the guard finds on each line that holds it, for a commit message and for a
+        /// status; a status passed is posted with its words whole.
         #[test]
         fn no_refusal_holds_what_it_found(
             lines in prop::collection::vec(("[a-z ]{0,12}", any::<bool>()), 1..8),
+            status in any::<bool>(),
         ) {
             let f = Fixture::new();
             let words: String = lines
@@ -562,9 +598,21 @@ mkdir -p "$1" && cp -R "$(dirname "$0")/trees/$2/." "$1"
                 .filter(|(_, (_, marked))| *marked)
                 .map(|(n, _)| Line::At(NonZeroUsize::new(n + 1).expect("a line")))
                 .collect();
-            let verdict = publishable(&f.matcher, Text::new(words, Post::Message(Push::Row)));
+            let to = if status {
+                Post::Status(Oid::parse(&format!("{:040x}", 7)).expect("an oid"), crate::Outcome::Red)
+            } else {
+                Post::Message(Push::Row)
+            };
+            let verdict = publishable(&f.matcher, Text::new(words.clone(), to));
             match verdict {
-                Ok(_) => prop_assert!(marked.is_empty()),
+                Ok(checked) => {
+                    prop_assert!(marked.is_empty());
+                    if status {
+                        let args = checked.status("example/core").expect("a status");
+                        let description = format!("description={words}");
+                        prop_assert!(args.contains(&description));
+                    }
+                }
                 Err(Leak::Found(found)) => {
                     prop_assert_eq!(&found.lines, &marked);
                     let said = Leak::Found(found).to_string();

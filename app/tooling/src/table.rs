@@ -2,6 +2,7 @@
 //! only ever appended to.
 
 use crate::admitted::Terminal;
+use crate::data::Data;
 use crate::gate::Gate;
 use crate::instant::Instant;
 use crate::oid::Oid;
@@ -91,6 +92,16 @@ impl Table {
 
     pub fn read(&self, half: Half, seen: Seen, tree: &Oid) -> Result<Reading, Error> {
         self.judged(half, seen, tree).map(|judged| judged.reading)
+    }
+
+    /// The live half's reading of the merge queue head `commit` of `tree` (`Judged::head`).
+    pub(crate) fn head(&self, tree: &Oid, commit: &Oid, data: &Data) -> Result<Reading, Error> {
+        let files = Seen::Any
+            .scopes()
+            .iter()
+            .map(|scope| self.lines(Half::Live, *scope, tree))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Judged::head(&files, commit, data))
     }
 
     /// Sets aside the newest standing red row at the land's key; only at a terminal.

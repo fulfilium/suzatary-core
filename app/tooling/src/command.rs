@@ -1,6 +1,7 @@
 //! What `train` was asked to do, parsed once from its arguments.
 
 use crate::gate_branch::GateBranch;
+use crate::live::{Polls, Touch};
 use crate::repo_path::RepoPath;
 use crate::row::{Task, Words};
 use crate::{Error, Half, Seen};
@@ -16,6 +17,9 @@ pub(crate) const USAGE: &str = "usage: train table read <commit> [--half tree|li
        train bisect [--remote github]
        train nightly
        train check <pr>
+       train live [--dry] [--watch]
+       train live --ruleset [--timeout <minutes>]
+       train admit <pr> <commit>
        train failing <half> <commit> [--steps | --scenes | --logs]
        train locked <verb> -- <command>...
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
@@ -93,6 +97,17 @@ pub enum Command {
     Check {
         pr: u32,
     },
+    Live {
+        touch: Touch,
+        polls: Polls,
+    },
+    Admit {
+        pr: u32,
+        commit: crate::oid::Oid,
+    },
+    Ruleset {
+        timeout: Option<u64>,
+    },
     /// A command of `train.sh` run under the train's lock.
     Locked {
         verb: String,
@@ -163,6 +178,21 @@ impl Command {
                     _ => return Err(usage("unknown arguments")),
                 },
             }),
+            ["live", "--ruleset"] => Ok(Command::Ruleset { timeout: None }),
+            ["live", "--ruleset", "--timeout", minutes] => match minutes.parse() {
+                Ok(minutes) => Ok(Command::Ruleset {
+                    timeout: Some(minutes),
+                }),
+                Err(_) => Err(usage(&format!("\"{minutes}\" is not a number of minutes"))),
+            },
+            ["live", ref rest @ ..] => Command::live(rest),
+            ["admit", n, commit] => match n.parse() {
+                Ok(pr) if !n.starts_with(['0', '+']) => Ok(Command::Admit {
+                    pr,
+                    commit: crate::oid::Oid::parse(commit)?,
+                }),
+                _ => Err(usage(&format!("\"{n}\" is not a pull request number"))),
+            },
             ["check", n] => match n.parse() {
                 Ok(pr) if !n.starts_with(['0', '+']) => Ok(Command::Check { pr }),
                 _ => Err(usage(&format!("\"{n}\" is not a pull request number"))),
@@ -177,6 +207,18 @@ impl Command {
             }
             _ => Err(usage("unknown arguments")),
         }
+    }
+
+    /// `--dry` and `--watch`, each at most once, in either order.
+    fn live(words: &[&str]) -> Result<Command, Error> {
+        let (touch, polls) = match words {
+            [] => (Touch::Post, Polls::Once),
+            ["--dry"] => (Touch::Dry, Polls::Once),
+            ["--watch"] => (Touch::Post, Polls::Watch),
+            ["--dry", "--watch"] | ["--watch", "--dry"] => (Touch::Dry, Polls::Watch),
+            _ => return Err(usage("unknown arguments")),
+        };
+        Ok(Command::Live { touch, polls })
     }
 
     fn context(repo: &str, words: &[&str]) -> Result<Command, Error> {

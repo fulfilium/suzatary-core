@@ -2,11 +2,21 @@
 # The settings that let core (the public repository the train publishes to) run the gate, set
 # once by the operator at a terminal; the train never runs this.
 #
-#   scripts/core-settings.sh [<owner>/<repo>]   (default: the remote `core` of this checkout)
+#   scripts/core-settings.sh [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
+#                                               (default: the remote `core` of this checkout)
 #
 # Idempotent. Only an administrator may move master, else a gate
 # branch's workflow could move master and run its own code beside the cache token, and
 # CACHIX_AUTH_TOKEN goes on stdin, so it is in no argument, file or printed line.
+#
+# `--dry` reads core and prints each write instead of sending it, and reads no secret.
+# `--queue shadow` turns on core's merge queue, its ruleset printed by `scripts/train.sh live
+# --ruleset`: groups of three to five, and the status `live` that `train live` posts not
+# required, so nothing the queue merges waits for the box. It requires no review, which core's one
+# login could not give its own pull requests; the box runs only heads the maintainer admitted
+# there (`scripts/train.sh admit`). Its status check timeout is the least above the live half
+# plus one poll unless `--timeout` names more, and a timeout below that is refused. `--queue off`
+# deletes that ruleset. Without `--queue`, the queue's ruleset is left as it is.
 #
 # Needs `gh` logged in as an administrator of core, and secretspec holding CACHIX_AUTH_TOKEN.
 set -euo pipefail
@@ -19,8 +29,55 @@ die() {
   printf 'core-settings: %s\n' "$*" >&2
   exit 1
 }
-[[ -t 0 ]] || die "the operator runs this at a terminal, once; it is never run by a script."
+usage() { die "usage: scripts/core-settings.sh [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]"; }
+dry=0 queue="" timeout=()
+while (($#)); do
+  case "$1" in
+    --dry) dry=1 ;;
+    --queue) [[ "${2:-}" == shadow || "${2:-}" == off ]] || usage; queue="$2"; shift ;;
+    --timeout) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage; timeout=(--timeout "$2"); shift ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+  shift
+done
+(($# <= 1)) || usage
+[[ -z "${timeout[*]}" || "$queue" == shadow ]] || usage
+((dry)) || [[ -t 0 ]] || die "the operator runs this at a terminal, once; it is never run by a script."
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# Under --dry, a call is sent only when it reads (`reads`): `repo view`, `secret list`, or an `api`
+# call with no field, no body and no method but GET, since `gh api` with a field POSTs. Every other
+# call is printed with the body it would send. app/script-guards' core_settings.rs holds the rule.
+reads() {
+  local arg method=GET
+  case "${1:-} ${2:-}" in
+    "repo view" | "secret list") return 0 ;;
+    "api "*) shift ;;
+    *) return 1 ;;
+  esac
+  while (($#)); do
+    arg="$1"
+    shift
+    case "$arg" in
+      -f | -F | --field | --raw-field | --input | -f?* | -F?* | --field=* | --raw-field=* | --input=*) return 1 ;;
+      -X | --method) method="${1:-}" && shift ;;
+      -X?*) method="${arg#-X}" ;;
+      --method=*) method="${arg#--method=}" ;;
+    esac
+  done
+  [[ "$method" == GET ]]
+}
+gh() {
+  if ((dry)) && ! reads "$@"; then
+    printf 'core-settings: would run: gh'
+    printf ' %q' "$@"
+    printf '\n'
+    [[ " $* " != *" --input - "* ]] || sed 's/^/core-settings:     /'
+    return 0
+  fi
+  command gh "$@"
+}
 
 if (($#)); then
   repo="$1"
@@ -32,6 +89,11 @@ fi
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "\"$repo\" is not <owner>/<repo>"
 [[ "$(gh repo view "$repo" --json visibility -q .visibility)" == PUBLIC ]] \
   || die "$repo is not public, so its runners are not free: nothing set"
+# Asked before any write, so a timeout the tool refuses sets nothing.
+if [[ "$queue" == shadow ]]; then
+  queue_ruleset="$(scripts/train.sh live --ruleset "${timeout[@]}")" \
+    || die "the queue's ruleset was refused (above): nothing set"
+fi
 
 echo "core-settings: Actions on in $repo, GitHub's actions and the two Nix actions alone"
 gh api --silent -X PUT "repos/$repo/actions/permissions" -F enabled=true -f allowed_actions=selected
@@ -100,12 +162,35 @@ done < <(gh api "repos/$repo/environments/cachix/deployment-branch-policies" \
   gh api --silent -X POST "repos/$repo/environments/cachix/deployment-branch-policies" -f name=master -f type=branch
 
 echo "core-settings: the secret CACHIX_AUTH_TOKEN, from secretspec, in the environment cachix"
-token="$(secretspec get CACHIX_AUTH_TOKEN --file secretspec.toml --reason "core-settings: the publication's Cachix push token")" \
-  || die "secretspec has no CACHIX_AUTH_TOKEN: secretspec set CACHIX_AUTH_TOKEN, then run this again"
-[[ -n "$token" ]] || die "secretspec's CACHIX_AUTH_TOKEN is empty: nothing set"
-printf '%s' "$token" | gh secret set CACHIX_AUTH_TOKEN --env cachix --repo "$repo"
+if ((dry)); then
+  echo "core-settings: would set it from secretspec, on stdin (--dry reads no secret)"
+else
+  token="$(secretspec get CACHIX_AUTH_TOKEN --file secretspec.toml --reason "core-settings: the publication's Cachix push token")" \
+    || die "secretspec has no CACHIX_AUTH_TOKEN: secretspec set CACHIX_AUTH_TOKEN, then run this again"
+  [[ -n "$token" ]] || die "secretspec's CACHIX_AUTH_TOKEN is empty: nothing set"
+  printf '%s' "$token" | gh secret set CACHIX_AUTH_TOKEN --env cachix --repo "$repo"
+fi
 if gh secret list --app actions --repo "$repo" --json name --jq '.[].name' | grep -qx CACHIX_AUTH_TOKEN; then
   gh secret delete CACHIX_AUTH_TOKEN --app actions --repo "$repo"
   echo "core-settings:   the repository's own copy deleted"
 fi
+
+# The name is app/tooling's `settings::RULESET`.
+queue_rules="master-merge-queue"
+id="$(gh api "repos/$repo/rulesets" --jq ".[] | select(.name == \"$queue_rules\") | .id")"
+case "$queue" in
+  shadow)
+    echo "core-settings: the ruleset $queue_rules: the merge queue on, the status live not required"
+    if [[ -n "$id" ]]; then
+      gh api --silent -X PUT "repos/$repo/rulesets/$id" --input - <<<"$queue_ruleset"
+    else
+      gh api --silent -X POST "repos/$repo/rulesets" --input - <<<"$queue_ruleset"
+    fi
+    ;;
+  off)
+    echo "core-settings: the ruleset $queue_rules deleted: the merge queue off"
+    [[ -z "$id" ]] || gh api --silent -X DELETE "repos/$repo/rulesets/$id"
+    ;;
+  "") ;;
+esac
 echo "core-settings: done"

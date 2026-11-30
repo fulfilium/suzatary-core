@@ -159,6 +159,22 @@ impl Plan {
         }
     }
 
+    /// The live half of a merge queue's head (`live`): the steps a train's live half asks for by
+    /// name, each build on the box, since no publication run fills the cache for a queue head.
+    #[must_use]
+    pub fn live(commit: Oid) -> Plan {
+        Plan {
+            commit,
+            tree: Vec::new(),
+            live: vec![
+                now(Piece::Gate(Steps::Named(LIVE_EARLY), Went::Nowhere)),
+                now(Piece::Gate(Steps::Named(LIVE_AFTER), Went::Nowhere)),
+            ],
+            on_red: OnRed::Stop,
+            polls: 1,
+        }
+    }
+
     /// A pull request's merge on the runners alone (`check`).
     #[must_use]
     pub fn check(commit: Oid, push: Push, polls: u32) -> Plan {

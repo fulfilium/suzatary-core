@@ -50,7 +50,7 @@ impl Train {
 
     /// Refused outside `.#triage` or with an inherited variable a gate's steps read; the data
     /// tree's instance made absolute for the gates.
-    fn environment(&mut self, verb: &str) -> Result<(), Error> {
+    pub(crate) fn environment(&mut self, verb: &str) -> Result<(), Error> {
         let var = |name| std::env::var(name).unwrap_or_default();
         if var("IN_NIX_SHELL").is_empty() || var("SUZATARY_SHELL") != "triage" {
             return Err(said(format!(

@@ -11,6 +11,12 @@
 #                    pictures drawn in one commit, scanned and pushed
 #   nightly          both halves, full, on origin/master; a red one files a todo
 #   check <pr>       the runners' jobs over <pr>'s head merged on master, posted on the PR; no lock
+#   live [--dry] [--watch]
+#                    core's merge queue polled: the live half of the head the poller names, and a
+#                    status `live` on each head; no lock but while it judges (the tool's `live`)
+#   admit <pr> <commit>
+#                    at a terminal: the maintainer read <pr> at its head <commit>, so `live` may run
+#                    a queue head that merges it
 #   publish [--skip <sha>]... [--admit <path>]... [<rev>]
 #                    core's master += the public tree of each landed commit up to <rev>
 #   set-aside <half> --because <task> "<words>"
@@ -29,8 +35,8 @@
 # the live half at its newest row's digest; a key holding both a green and a red that no person set
 # aside is a finding.
 #
-# `gate`, `bisect`, `nightly` and `check` are the tool's; every other verb runs under the train's
-# lock, which only the tool holds.
+# `gate`, `bisect`, `nightly`, `check`, `live` and `admit` are the tool's; every other verb runs
+# under the train's lock, which only the tool holds.
 #
 # Test seams: the SUZATARY_TRAIN_ names of the tool's `TRAIN_READS`; a stub gate's verdicts are
 # keyed by its own bytes, so a stub's green never lands a train.
@@ -42,7 +48,7 @@ die() {
 }
 say() { printf 'train: %s\n' "$*" >&2; }
 usage() {
-  echo "usage: scripts/train.sh build <pr>... | gate [--full] [--remote github] | bisect [--remote github] | land | record [<rev>] | nightly | check <pr> | publish [--skip <sha>]... [--admit <path>]... [<rev>] | set-aside <tree|live> --because <task> \"<words>\"" >&2
+  echo "usage: scripts/train.sh build <pr>... | gate [--full] [--remote github] | bisect [--remote github] | land | record [<rev>] | nightly | check <pr> | live [--dry] [--watch] | live --ruleset [--timeout <minutes>] | admit <pr> <commit> | publish [--skip <sha>]... [--admit <path>]... [<rev>] | set-aside <tree|live> --because <task> \"<words>\"" >&2
   exit 64
 }
 
@@ -56,7 +62,7 @@ needs() {
   done
 }
 needs git flock cargo getent
-case "${1:-}" in build | land | check | nightly) needs "$gh" ;; esac
+case "${1:-}" in build | land | check | nightly | live | admit) needs "$gh" ;; esac
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(git rev-parse --show-toplevel)" || die "not inside a git checkout."
 cd "$root"
@@ -642,11 +648,12 @@ set_aside() {
 # The train's tool, built from this checkout before anything else into its own target under .git,
 # so a train that changes the tool is gated and landed by it; under a test seam, apart, with seams.
 case "${1:-}" in
-  build | gate | bisect | land | record | nightly | check | publish | sync | nightly-report | set-aside)
+  build | gate | bisect | land | record | nightly | check | live | admit | publish | sync | nightly-report | set-aside)
     tool="$(git -C "$scripts" rev-parse --path-format=absolute --git-common-dir)/train/tool" features=()
     if [[ -n "${!SUZATARY_TRAIN_*}" ]]; then tool+=-seams && features=(--features seams); fi
-    # `check` takes no lock, so it never builds into the target whose binary a locked train execs.
-    [[ "$1" != check ]] || tool+=-check
+    # `check`, `live` and `admit` take no lock, so they never build into the target whose binary a
+    # locked train execs.
+    case "$1" in check) tool+=-check ;; live | admit) tool+=-live ;; esac
     # The account's cargo home, whatever HOME the train was handed: another registry path makes every
     # dependency dirty, and the next build compiles them all again.
     account="$(getent passwd "$(id -u)" | cut -d: -f6)" || account="$HOME"
@@ -658,7 +665,7 @@ case "${1:-}" in
     built=0
     if [[ -n "${SUZATARY_LOCK_HOLDER:-}" ]]; then
       :
-    elif [[ "$1" == check ]]; then
+    elif [[ "$1" == check || "$1" == live || "$1" == admit ]]; then
       "${build[@]}" || built=$?
     else
       flock -o -n -E 75 "$state/lock" "${build[@]}" || built=$?
@@ -690,6 +697,6 @@ case "${1:-}" in
   sync) shift && { (($# == 0)) || usage; } && sync ;;
   nightly-report) shift && report_nightly "$@" ;;
   set-aside) shift && set_aside "$@" ;;
-  gate | bisect | nightly | check) SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
+  gate | bisect | nightly | check | live | admit) SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
   *) usage ;;
 esac

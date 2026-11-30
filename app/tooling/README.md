@@ -32,6 +32,13 @@ runs, and the lock.
   and exit 128 plus the signal. `nightly` waits for a running train's lock; `check` takes none and
   writes no row. Each gate half runs as a process group whose id the train prints. `gate` and
   `nightly` run no pre-check. A live `bisect` names the stores its probes run at.
+- `train live [--dry] [--watch]` polls core's merge queue and judges the head that `poll::step`
+  names with the train's live half (`gating::Plan::live`), under its lock (below, "How a poll
+  works"). `--dry` prints and touches nothing; `--watch` polls every minute until a signal.
+  `train live --ruleset [--timeout <minutes>]` prints the queue's ruleset for
+  `scripts/core-settings.sh`, refusing a timeout below the live half plus one poll.
+- `train admit <pr> <commit>`, at a terminal: the maintainer read `<pr>` at its head `<commit>`,
+  which must be its head on GitHub now (below, "What the box runs").
 - `train locked <verb> -- <command>...` runs `scripts/train.sh <verb>` under the lock, and passes
   a signal on to it; another train's lock refuses with exit 1, naming its holder.
 - Every verb exits 64 on a usage error and 3 when a step it needs could not run. A line of the
@@ -55,8 +62,29 @@ other half's piece) is run by messages (a child's group gone, a poll's answer, a
 into effects. `supervisor::Supervisor` is the one runner: every child in a process group of its
 own, the train its subreaper, and every event on one channel. `gate_run.rs` does the effects.
 
+## How a poll works
+
+`poll::step` is pure over the queue (`queue::Queue`, its units front first, a native stack one
+unit) and the table's reading of each head. A green train is judged once, at its deepest head; on
+a red, every head at or behind the least red unit gets `failure`, and those ahead are judged in
+`bisect::Search`'s order. A status goes out only as a `Checked<Text>` to `Post::Status`. A
+verdict on a head stands for that head, one commit, whatever the stores were (`Judged::head`):
+the stores' digest decides only whether a row of another head of the tree may be reused. So no
+head is judged twice while it stands, however often the stores move.
+
+**What the box runs.** Anything with write access to core can queue a pull request, and core has
+one login, which the maintainer, `gh` on the box and every coding session act as. So every fact
+GitHub keeps of an entry (who wrote, queued or approved it) names that login, and no review can
+be given, since GitHub refuses an approval of one's own pull request: a session working from a
+poisoned brief could queue a change nobody read. The fact that closes this is the box's own:
+`train admit <pr> <commit>` runs only at a terminal on the box (`Terminal`) and records a head
+that is the pull request's head on GitHub now (`entries::Entries`). A session has no shell on the
+box, and a later push is another head. No unit runs, nor anything behind it, unless its heads are
+admitted, and before a head runs, every merge on its first-parent chain above core's master must
+merge an admitted head, read from git rather than from the answer.
+
 ## Develop
 
 `cargo test -p suzatary-tooling` runs its laws (`tests/laws.rs`, `tests/publication.rs`,
-`tests/gating.rs`) and the `compile_fail` doc tests of `admitted.rs`. The guards in `app/cli/tests/guards/train.rs`
+`tests/gating.rs`), the poller's step (`src/poll/laws.rs`) and the `compile_fail` doc tests of `admitted.rs`. The guards in `app/cli/tests/guards/train.rs`
 run `scripts/train.sh`, and so this tool, against stubs.
