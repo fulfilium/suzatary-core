@@ -1,7 +1,7 @@
 // A page that is a Rust program (`app/pages`): its patches painted, and every effect of the runtime's sum
 // (`app/pages/src/runtime.rs`) performed here, the same for each page. Nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, Answer, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed } from "../wire/generated/pages"
+import type { Act, ActName, Slot, Sub, Answer, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import asked from "../app/asked"
@@ -30,8 +30,9 @@ import chains, { resetReplica } from "../prodrome/sync"
 import lanes from "../prodrome/lanes"
 import { lifecycleEvent, loadCore } from "../prodrome/core"
 import parts from "./parts"
+import loaded from "./loaded"
 import type { KeyTarget } from "../shell/keyboard"
-import { clearKeyTarget, keysFree, setKeyTarget } from "../shell/keyboard"
+import { clearKeyTarget, keysFree, pass, setKeyTarget } from "../shell/keyboard"
 import local from "./local"
 import rehearsal from "./rehearsal"
 import { measure } from "../app/perf"
@@ -55,6 +56,7 @@ export namespace program {
       ])
       await Promise.all([glue.default({ module_or_path: compiled }), work.rehearse(compiled), work.offsets])
       performance.measure("views:load", { start: t0, end: performance.now() })
+      loaded.keep(glue)
       return glue
     })
   }).get
@@ -172,6 +174,7 @@ export namespace program {
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
     readonly TypstPage: Omit<TypstFlags, "context">
     readonly UnknownPage: UnknownAt
+    readonly SheetPage: SheetFlags
   }
   export type Page = keyof Args
   type In = Input<unknown, unknown, unknown>
@@ -360,6 +363,9 @@ export namespace program {
             return void resetReplica(new Set(e.losses))
           case "Release":
             return placed.release()
+          case "Press":
+            // The page below holds the keys again once this one is let go.
+            return placed.release(), void pass(e.key)
           case "Mark":
             return void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name)))
         }

@@ -2496,7 +2496,7 @@ a.chipbtn {
 
 /* --- overlays: the shortcuts sheet, and the palette ----------------------- */
 
-/* Transient page furniture (web/src/view/overlay.ts): one at a time, dismissed by
+/* Transient page furniture (app/pages/src/sheet.rs): one at a time, dismissed by
    the scrim or by Escape. Docked to the BOTTOM on a phone, where the thumb is
    and where the app's other sheets already live; centred near the top on a
    wide screen, which is where a palette is looked for. */
@@ -2511,7 +2511,13 @@ a.chipbtn {
   background: rgba(0, 0, 0, 0.35);
 }
 
+.overlayscrim {
+  position: absolute;
+  inset: 0;
+}
+
 .overlaybox {
+  position: relative;
   width: min(38rem, 100%);
   max-height: 74vh;
   overflow-y: auto;
@@ -2542,7 +2548,7 @@ a.chipbtn {
   color: var(--ink-muted);
 }
 
-kbd {
+#sheet .shortcutlist code {
   font: var(--t-small)/1.4 var(--f-mono);
   background: var(--tint);
   border: 2px solid var(--line);

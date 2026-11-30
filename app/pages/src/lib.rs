@@ -34,8 +34,10 @@ pub mod memory;
 pub mod message;
 mod named;
 pub mod needsyou;
+pub mod palette;
 pub mod part;
 pub mod places;
+mod rank;
 pub mod reading;
 pub mod refused;
 pub mod releases;
@@ -43,6 +45,7 @@ pub mod route;
 pub mod runtime;
 pub mod secretary;
 pub mod settings;
+pub mod sheet;
 pub mod shell;
 pub mod slices;
 pub mod thread;
@@ -103,6 +106,20 @@ impl viewtree::host::Hosted for todos::Todos {
     /// for the stream compiles nothing on the page's thread.
     fn rehearsal() -> Option<&'static str> {
         Some(include_str!("../tests/rehearsal/todos.json"))
+    }
+}
+
+impl viewtree::host::Hosted for sheet::Sheet {
+    type Input = runtime::Input<sheet::Hold, palette::Ask, todos::Listen, runtime::Beside>;
+    fn input(input: Self::Input) -> sheet::Msg {
+        sheet::Msg::Host(Box::new(input.bare()))
+    }
+    type Reply = runtime::Reply<sheet::Hold, palette::Ask>;
+    fn reply(reply: Self::Reply, text: Vec<u8>) -> sheet::Msg {
+        sheet::Msg::Host(Box::new(reply.with(text)))
+    }
+    fn rehearsal() -> Option<&'static str> {
+        Some(include_str!("../tests/rehearsal/sheet.json"))
     }
 }
 
@@ -175,7 +192,12 @@ viewtree::export_element!(NeedsYouPage = needsyou::NeedsYou);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(UnknownPage = unknown::Unknown);
 #[cfg(target_arch = "wasm32")]
+viewtree::export_element!(SheetPage = sheet::Sheet);
+#[cfg(target_arch = "wasm32")]
 viewtree::export_application!(Desk = desk::Desk);
+
+#[cfg(target_arch = "wasm32")]
+viewtree::export_editing!(Editor);
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]

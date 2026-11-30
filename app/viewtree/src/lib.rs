@@ -4,6 +4,8 @@
 pub mod application;
 pub mod dom;
 #[cfg(feature = "host")]
+pub mod editing;
+#[cfg(feature = "host")]
 pub mod host;
 pub mod kit;
 pub mod node;

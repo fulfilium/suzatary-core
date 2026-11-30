@@ -21,7 +21,7 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
   const glue: Glue = await import("./views.js")
   await glue.default({ module_or_path: module })
   // The stream first: it is the page a visit most often opens on, and its first reading the heaviest.
-  for (const Page of [glue.SecretaryPage, glue.TodosPage, glue.ConversationPage, glue.InboxPage, glue.NeedsYouPage, glue.SettingsPage]) {
+  for (const Page of [glue.SecretaryPage, glue.TodosPage, glue.ConversationPage, glue.InboxPage, glue.NeedsYouPage, glue.SettingsPage, glue.SheetPage]) {
     const text = Page.rehearsal()
     if (text === undefined) continue
     // A page whose rehearsal is refused, its flags included, costs only its own warmth: the next is still rehearsed.

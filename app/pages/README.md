@@ -9,6 +9,7 @@ sums (`runtime`), compiled to wasm for the tab, where `web/src/painter` paints i
 - `runtime` holds what a host hands a page (`Context`, `Reading`, `Answer`) and what a page asks
   of it (`Effect`); `scripts/wire.sh` writes their TypeScript to `web/src/wire/generated/pages.ts`.
 - `places` names the places a page links to.
+- `sheet` is the palette or the shortcuts, over the pages.
 
 ## Depends on
 

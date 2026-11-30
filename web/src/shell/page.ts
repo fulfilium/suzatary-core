@@ -40,6 +40,8 @@ export namespace page {
     el("main", { id: "view", tabindex: "-1" }),
     // What a page draws as the window's (a sheet, a scrim), above every tile (`shell/tiles.ts`).
     el("div", { id: "layers" }),
+    // The palette and the shortcuts, over the whole page (`shell/sheet.ts`).
+    el("div", { id: "sheet" }),
   ]
 
   // This build's stylesheets, beside its `app.js`; settled once each has loaded or failed, so the body is drawn styled.

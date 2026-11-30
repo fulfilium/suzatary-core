@@ -118,6 +118,11 @@ impl Known {
         kept
     }
 
+    /// Every todo the fold holds, by id.
+    pub(crate) fn todos(&self) -> &Titles {
+        &self.titles
+    }
+
     /// The fold the tab shows (`Local::Fold`), each todo by its headline.
     pub(crate) fn hear_titles(&mut self, reading: Reading<Answer>) {
         if let Reading::Val { v } = read::<Option<Folded>>(reading) {

@@ -8,6 +8,8 @@ use crate::runtime::{component, search};
 
 /// The box's own cap on mail rows per page (`MAX_MAIL`).
 pub(crate) const PAGE: usize = 50;
+/// How many rows a list beside others shows of one source, and asks the box for.
+pub(crate) const GLANCE: usize = 5;
 
 /// A longer thread comes back as its newest messages.
 pub(crate) const THREAD: usize = 100;
@@ -119,6 +121,10 @@ pub(crate) enum Question<'a> {
         account: &'a str,
         before: &'a str,
     },
+    /// The few newest messages a query finds, for a list beside others.
+    Glance {
+        q: &'a str,
+    },
     Message(&'a str),
     Thread(&'a str),
     Watches,
@@ -172,6 +178,10 @@ impl Question<'_> {
                     ("account", account),
                     ("before", before),
                 ])
+            ),
+            Question::Glance { q } => format!(
+                "/api/mail/search{}",
+                search(&[("q", q), ("limit", &GLANCE.to_string())])
             ),
             Question::Message(id) => format!("/api/mail/message/{}", component(id)),
             Question::Thread(id) => format!("/api/mail/thread/{}?limit={THREAD}", component(id)),

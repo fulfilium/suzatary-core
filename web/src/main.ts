@@ -24,9 +24,9 @@ import { byId, el } from "./view/dom";
 import { announce } from "./view/focus";
 import { aside, toast } from "./view/toast";
 import outbox from "./shell/outbox";
-import { installKeyboard, setPaletteOpener } from "./shell/keyboard";
+import { installKeyboard } from "./shell/keyboard";
+import sheet from "./shell/sheet";
 import nav from "./shell/nav";
-import { openPalette } from "./shell/palette";
 import talk from "./chat/talk";
 import tiles from "./shell/tiles";
 import pages from "./pages/table";
@@ -416,10 +416,8 @@ http.signWith(async () => {
   return held.type === "Held" ? { key: held.key.public, sign: (name: string) => signer.sign(held.key, name) } : null;
 });
 pushtoken.install(reportPushToken);
-installKeyboard(address.here, views);
+installKeyboard(address.here, views, sheet.sheets);
 ui.install();
-// The palette reads the keyboard's target, so the keyboard cannot import it back.
-setPaletteOpener(() => openPalette(host.bar() ?? []));
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
 app.dispatch({ type: "Replace", to: address.install(host.request, views) });

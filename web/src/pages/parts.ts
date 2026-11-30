@@ -129,6 +129,7 @@ export namespace parts {
         const c = editor.control({ cls: p.class, label: p.label }, p.rows, () => {})
         c.paint(p.text)
         c.node.querySelector("textarea")?.setAttribute("data-field", p.field)
+        stops.set(c.node, c.free)
         return c.node
       }
       case "TypstView":

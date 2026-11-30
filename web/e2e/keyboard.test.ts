@@ -130,6 +130,31 @@ app.scene("Ctrl-K opens the palette and typing filters it", async () => {
   );
 });
 
+// A row of the palette that stands for a key hands that key to the page beneath, which the sheet's own keys had held.
+app.scene("the palette's Search row gives the list below it the slash key", async () => {
+  await app.open(BASE);
+  await app.page.press("k", { ctrl: true });
+  await app.page.waitFor(`document.querySelector(".overlaybox .palette") !== null`);
+  await app.page.type(".palettefield", "search todos");
+  await app.page.waitFor(`[...document.querySelectorAll(".palrow .pallabel")].some((l) => l.textContent === "Search this list")`);
+  await app.page.press("Enter");
+  await focusReaches("Enter on the Search row", `a?.className === "search"`);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".overlay").length`), 0, "the row lets the palette go");
+  // The focus is left on no field, as the scenes below share this page.
+  await app.page.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+});
+
+// The sheet holds the keys while it is open, and the page that held them has them again once it is let go.
+app.scene("Escape lets the palette go and the list below holds its keys again", async () => {
+  await app.open(BASE);
+  await app.page.press("k", { ctrl: true });
+  await app.page.waitFor(`document.querySelector(".overlaybox .palette") !== null`);
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelectorAll(".overlay").length === 0`);
+  await app.page.press("j");
+  await arrives("j after the sheet", "c:work");
+});
+
 // The fixture's own notmuch database holds two synthetic messages, the first about the same deed as the agent's todo,
 // so one query matches a local row and a mail row together.
 app.scene("the mail group appears below the local rows without disturbing them", async () => {

@@ -192,14 +192,3 @@ export function listing(entries: readonly Entry[], filter: Filter, now: string):
 export function total(list: Listing): number {
   return list.priced.length + list.unpriced.length;
 }
-
-/** One line of typst source for a card's clamp: only whitespace collapsed, nothing interpreted. */
-export function preview(body: string): string {
-  return body.replace(/\s+/g, " ").trim();
-}
-
-/** A card's title in words: the core's reading of its markup with the markup taken out, never rendered; the id with no `Authored` record. */
-export function headline(entry: Entry): string {
-  const text = preview(entry.authored?.text ?? "");
-  return text === "" ? entry.todo : text;
-}

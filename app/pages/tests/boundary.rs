@@ -55,6 +55,11 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::todoparts::Asked>();
     d.visit::<thread::At>();
     d.visit::<suzatary_pages::unknown::At>();
+    d.visit::<suzatary_pages::sheet::Flags>();
+    d.visit::<suzatary_pages::sheet::Hold>();
+    d.visit::<suzatary_pages::palette::Ask>();
+    d.visit::<viewtree::editing::Event>();
+    d.visit::<viewtree::editing::Reading>();
     d.visit::<suzatary_pages::reading::Nothing>();
     d.visit::<suzatary_pages::calendar::At>();
     d.visit::<suzatary_pages::briefing::At>();

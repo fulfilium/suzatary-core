@@ -1,8 +1,10 @@
 // A field that edits Typst: a native textarea over its own shaded twin, completion and hover from typst-ide, the
 // diagnostics under it with their spans marked, and a live preview compiled by the worker and checked by the box's
-// tripwire before it is parsed. Everything drawn is a function of `edit.State`.
+// tripwire before it is parsed. Everything drawn is the machine's reading (`app/viewtree/src/editing.rs`).
 
 import edit from "./edit"
+import type { EditEvent, EditReading } from "../wire/generated/pages"
+import loaded from "../pages/loaded"
 import type { Tripwire } from "../rich"
 import { checked } from "../rich"
 import { loadCore } from "../prodrome/core"
@@ -67,16 +69,21 @@ export namespace editor {
 
   export const effects: Effects = { ask, tripwire: () => loadCore().then(c => c.suspicious) }
 
-  type Control = { readonly node: HTMLElement; paint(v: string): void; pull(): string }
+  type Control = { readonly node: HTMLElement; paint(v: string): void; pull(): string; free(): void }
 
   // At most one compile in flight per editor; the newest text waits behind it and older ones are dropped.
   export type Look = { readonly cls: string; readonly label: string; readonly hint?: string }
 
+  // The machine is the module's (`app/viewtree/src/editing.rs`): this holds the textarea, asks the worker, and draws what the machine says.
   export const control = (look: Look, rows: number, set: (v: string) => void, fx: Effects = effects): Control => {
-    let s = edit.of("")
+    const glue = loaded.views()
+    const machine = new glue.Editor("")
+    let r: EditReading = JSON.parse(machine.start())
     let inflight = false
     let queued = false
     let frame: number | null = null
+    // The page the preview shows, so a tripwire that answers late draws nothing over a newer one.
+    let previewed: string | null = null
 
     const input = el("textarea", {
       class: `typedinput ${look.cls}`,
@@ -94,10 +101,11 @@ export namespace editor {
     const preview = el("div", { class: "typedpreview rich", "aria-label": "preview" })
     const dropped = el("ul", { class: "typeddropped", role: "status" })
 
-    const dispatch = (e: edit.Event): void => {
-      const was = s
-      s = edit.step(s, e)
-      if (s !== was) draw(was)
+    const dispatch = (e: EditEvent): void => {
+      const said = machine.step(JSON.stringify(e))
+      if (said === undefined) return
+      r = JSON.parse(said)
+      draw(r)
     }
 
     const fit = (): void => {
@@ -105,55 +113,51 @@ export namespace editor {
       input.style.height = `${input.scrollHeight}px`
     }
 
-    const accept = (i: edit.Item): void => {
-      if (s.offer === null) return
-      const made = edit.accept(s.source, input.selectionStart, s.offer, i)
-      input.value = made.source
-      input.setSelectionRange(made.caret, made.caret)
-      dispatch({ type: "Closed" })
+    const accept = (item: number): void => {
+      dispatch({ type: "Accepted", caret: input.selectionStart, item })
+      if (r.caret === null) return
+      input.value = r.source
+      input.setSelectionRange(r.caret, r.caret)
       typed()
     }
 
-    const draw = (was: edit.State | null): void => {
+    const draw = (now: EditReading): void => {
       shade.replaceChildren(
-        ...edit.drawn(s).map(r => el("span", { class: [r.tag ?? "", r.marked ? "typedmark" : ""].join(" ").trim() || null }, r.text)),
+        ...now.runs.map(x => el("span", { class: [x.tag ?? "", x.marked ? "typedmark" : ""].join(" ").trim() || null }, x.text)),
         // A <pre> swallows a final newline; one more keeps the last line's height.
         "\n",
       )
-      const ps = edit.problems(s)
-      if (was === null || edit.problems(was) !== ps) problems.replaceChildren(...ps.map(p => el("li", null, edit.line(s.source, p))))
-      const ds = edit.dropped(s)
-      if (was === null || edit.dropped(was) !== ds) dropped.replaceChildren(...ds.map(p => el("li", null, edit.line(s.source, p))))
-      menu.hidden = s.offer === null
-      if (was === null || was.offer !== s.offer || was.chosen !== s.chosen)
-        menu.replaceChildren(
-          ...(s.offer?.items.slice(0, 12) ?? []).map((i, n) =>
-            el(
-              "li",
-              { role: "option", "aria-selected": n === s.chosen ? "true" : "false", onpointerdown: (e: Event) => (e.preventDefault(), accept(i)) },
-              el("code", null, i.label),
-              i.detail === null ? null : el("span", { class: "meta" }, ` ${i.detail}`),
-            ),
+      problems.replaceChildren(...now.problems.map(p => el("li", null, p)))
+      dropped.replaceChildren(...now.dropped.map(p => el("li", null, p)))
+      menu.hidden = now.menu === null
+      menu.replaceChildren(
+        ...(now.menu?.items ?? []).map((i, n) =>
+          el(
+            "li",
+            { role: "option", "aria-selected": n === now.menu?.chosen ? "true" : "false", onpointerdown: (e: Event) => (e.preventDefault(), accept(n)) },
+            el("code", null, i.label),
+            i.detail === null ? null : el("span", { class: "meta" }, ` ${i.detail}`),
           ),
-        )
-      hint.textContent = s.hover
-      preview.classList.toggle("stale", edit.stale(s))
-      if (was === null || was.shown !== s.shown) void showPreview(s.shown)
+        ),
+      )
+      hint.textContent = now.hover
+      preview.classList.toggle("stale", now.stale)
+      if (now.preview !== null) void showPreview(now.preview)
     }
 
-    const showPreview = async (html: string | null): Promise<void> => {
-      if (html === null) return void preview.replaceChildren()
+    const showPreview = async (html: string): Promise<void> => {
+      previewed = html
       const out = checked(html, await fx.tripwire())
-      if (s.shown !== html) return
+      if (previewed !== html) return
       preview.replaceChildren(...(out.type === "Elements" ? out.elements : [el("p", { class: "problem" }, out.reason)]))
     }
 
     const compile = (): void => {
       if (inflight) return void (queued = true)
       inflight = true
-      const source = s.source
+      const source = r.source
       void Promise.all([fx.ask({ type: "Shade", source }), fx.ask({ type: "Check", source })]).then(([a, b]) => {
-        if (a.type === "Shade") dispatch({ type: "Shaded", source, spans: a.spans })
+        if (a.type === "Shade") dispatch({ type: "Shaded", source, spans: [...a.spans] })
         if (b.type === "Check") dispatch({ type: "Checked", source, checked: b.checked })
         inflight = false
         if (queued) (queued = false, compile())
@@ -161,12 +165,12 @@ export namespace editor {
     }
 
     const offer = (explicit: boolean): void => {
-      const source = s.source
+      const source = r.source
       void fx.ask({ type: "Complete", source, cursor: input.selectionStart, explicit }).then(a => (a.type === "Complete" ? dispatch({ type: "Offered", source, offer: a.offer }) : undefined))
     }
 
     const describe = (): void => {
-      const source = s.source
+      const source = r.source
       void fx.ask({ type: "Hover", source, cursor: input.selectionStart }).then(a => (a.type === "Hover" ? dispatch({ type: "Hovered", source, text: a.text }) : undefined))
     }
 
@@ -180,36 +184,33 @@ export namespace editor {
 
     input.addEventListener("input", () => {
       typed()
-      if (edit.asks(input.value.slice(0, input.selectionStart))) offer(false)
+      if (glue.Editor.asks(input.value.slice(0, input.selectionStart))) offer(false)
       else dispatch({ type: "Closed" })
     })
     input.addEventListener("keydown", (e: KeyboardEvent) => {
       if (e.key === " " && e.ctrlKey) return void (e.preventDefault(), offer(true))
-      if (s.offer === null) return
-      const items = s.offer.items.slice(0, 12)
+      if (r.menu === null) return
       if (e.key === "ArrowDown" || e.key === "ArrowUp") return void (e.preventDefault(), dispatch({ type: "Chose", by: e.key === "ArrowDown" ? 1 : -1 }))
-      if (e.key === "Enter" || e.key === "Tab") {
-        const i = items[s.chosen]
-        return void (i === undefined ? undefined : (e.preventDefault(), accept(i)))
-      }
+      if (e.key === "Enter" || e.key === "Tab") return void (e.preventDefault(), accept(r.menu.chosen))
       if (e.key === "Escape") return void (e.preventDefault(), dispatch({ type: "Closed" }))
     })
     input.addEventListener("click", () => (dispatch({ type: "Closed" }), describe()))
-    input.addEventListener("keyup", (e: KeyboardEvent) => void (e.key.startsWith("Arrow") && s.offer === null ? describe() : undefined))
+    input.addEventListener("keyup", (e: KeyboardEvent) => void (e.key.startsWith("Arrow") && r.menu === null ? describe() : undefined))
     input.addEventListener("blur", () => dispatch({ type: "Closed" }))
 
-    draw(null)
+    draw(r)
     const node = el("div", { class: "typed" }, el("div", { class: "typedfield" }, shade, input), menu, hint, problems, preview, dropped)
     return {
       node,
       paint: v => {
         if (input.value !== v) input.value = v
-        if (s.source === v) return
+        if (r.source === v) return
         dispatch({ type: "Typed", source: v })
         window.requestAnimationFrame(fit)
         compile()
       },
       pull: () => input.value,
+      free: () => machine.free(),
     }
   }
 }

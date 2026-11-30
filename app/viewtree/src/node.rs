@@ -144,6 +144,10 @@ pub enum Attr {
     Value,
     AriaPressed,
     AriaExpanded,
+    /// Which option of a list is the chosen one.
+    AriaSelected,
+    /// A dialog that holds the keyboard.
+    AriaModal,
     Rows,
     Accept,
     Multiple,
@@ -190,6 +194,8 @@ impl Attr {
             Attr::Value => "value".to_owned(),
             Attr::AriaPressed => "aria-pressed".to_owned(),
             Attr::AriaExpanded => "aria-expanded".to_owned(),
+            Attr::AriaSelected => "aria-selected".to_owned(),
+            Attr::AriaModal => "aria-modal".to_owned(),
             Attr::Rows => "rows".to_owned(),
             Attr::Accept => "accept".to_owned(),
             Attr::Multiple => "multiple".to_owned(),

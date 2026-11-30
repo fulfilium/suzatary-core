@@ -1,9 +1,6 @@
-//! A long list drawn a slice per step: a first reading draws none of it (that step decodes it),
-//! the next steps a slice each, newest first, one to a frame (`runtime::Sub::Frames`), and what a
-//! later reading adds is drawn with it.
-//!
-//! A slice's words come to at most `WORDS` bytes, or it holds the one item that alone comes to
-//! more, so each frame lays out about as much text whatever the items' sizes.
+//! A long list drawn a slice per step: a first reading draws none of it, the next steps a slice
+//! each, newest first, one to a frame (`runtime::Sub::Frames`). A slice's words come to at most
+//! `WORDS` bytes, or it holds the one item that alone comes to more.
 
 pub(crate) const WORDS: usize = 8 * 1024;
 

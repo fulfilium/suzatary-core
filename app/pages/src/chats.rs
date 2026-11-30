@@ -18,7 +18,7 @@ use crate::places::Place;
 use crate::runtime::{Effect, Listens, Local, Reach, read, watch};
 use crate::zone::{Offset, recent};
 
-const DEBOUNCE_MS: u32 = 250;
+pub(crate) const DEBOUNCE_MS: u32 = 250;
 
 const PAGE: usize = 30;
 

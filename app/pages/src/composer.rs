@@ -46,8 +46,7 @@ impl Held {
     }
 }
 
-/// What a Send asks: a question, or the question whose line the person chose to edit asked again
-/// in the box's words, named as they chose it, never as "the last one".
+/// What a Send asks: a question, or the question the person chose to edit, asked again.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "ComposerMode")]

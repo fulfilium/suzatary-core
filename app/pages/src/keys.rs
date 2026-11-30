@@ -103,7 +103,7 @@ pub(crate) fn action(p: &Press) -> Option<Action> {
 }
 
 /// "Ask the secretary" from anywhere: the compose box of the default conversation.
-fn ask() -> Route {
+pub(crate) fn ask() -> Route {
     Route::Secretary {
         refs: Vec::new(),
         topics: Vec::new(),

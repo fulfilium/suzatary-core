@@ -39,7 +39,7 @@ export namespace drain {
     Keep: "Performs", Sync: "Performs", Act: "Performs",
     Endorse: "Performs", Timer: "Performs", Focus: "Waits", Scroll: "Waits", Copy: "Drops",
     Go: "Drops", Leave: "Drops", Replace: "Drops", Back: "Drops", Toast: "Performs", Offer: "Performs",
-    Core: "Performs", Reset: "Performs", Mark: "Performs", Release: "Drops",
+    Core: "Performs", Reset: "Performs", Mark: "Performs", Release: "Drops", Press: "Drops",
   }
 
   const LEAVING: { readonly [K in Kind]: Verdict } = {
@@ -47,7 +47,7 @@ export namespace drain {
     Keep: "Drops", Sync: "Drops", Act: "Performs",
     Endorse: "Performs", Timer: "Drops", Focus: "Drops", Scroll: "Drops", Copy: "Drops",
     Go: "Drops", Leave: "Drops", Replace: "Drops", Back: "Drops", Toast: "Performs", Offer: "Performs",
-    Core: "Drops", Reset: "Drops", Mark: "Drops", Release: "Drops",
+    Core: "Drops", Reset: "Drops", Mark: "Drops", Release: "Drops", Press: "Drops",
   }
 
   export const verdict = (s: State, k: Kind): Verdict => {

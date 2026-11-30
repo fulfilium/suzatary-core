@@ -1,6 +1,5 @@
-//! A topic not asked anything yet: the first send seals the conversation's opening under the
-//! typed name and the question resting on it, handed to the box in one post, so the box keeps no
-//! conversation nobody spoke in; a send made meanwhile waits for the opening's seal.
+//! A topic not asked anything yet: the first send seals the opening under the typed name and the
+//! question resting on it, in one post, so the box keeps no conversation nobody spoke in.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

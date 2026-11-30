@@ -1,7 +1,6 @@
 //! A line of the person's the box refused for good, kept on the device until they act on it: a
-//! question placed into an empty composer, whose draft every tab of the device reads, or else
-//! shown with Copy and Dismiss. Placing the same words twice is one write, and acting is a join of
-//! names, so any number of tabs may do either. Acting lets the device's record go.
+//! question placed into an empty composer, or else shown with Copy and Dismiss. Placing the same
+//! words twice is one write, and acting is a join of names, so any number of tabs may do either.
 
 use suzatary_topics::wire::topics::{Given, Ruling, Waiting};
 use viewtree::Attr::Type;

@@ -4,6 +4,17 @@
 /** The JSON of the answer to the JSON of a `ShellAsk` (`app/pages/src/shell.rs`). */
 export function ask(json: string): string;
 
+/** The machine of one field of Typst source (`app/viewtree/src/editing.rs`): JSON of an `EditEvent` in, of an `EditReading` out. */
+export class Editor {
+  constructor(source: string);
+  start(): string;
+  /** undefined when the event changes nothing. */
+  step(event: string): string | undefined;
+  /** Whether typing up to `before` asks for completions. */
+  static asks(before: string): boolean;
+  free(): void;
+}
+
 /** Once per tab. */
 export default function init(init: { module_or_path: Response | BufferSource | WebAssembly.Module }): Promise<unknown>;
 
@@ -44,6 +55,8 @@ export class ConversationPage extends Page {}
 export class ConversationsPage extends Page {}
 export class DraftPage extends Page {}
 export class NeedsYouPage extends Page {}
+/** The sheet over the pages: the palette or the shortcuts (`app/pages/src/sheet.rs`). */
+export class SheetPage extends Page {}
 /** An address nothing is routed at (`app/pages/src/unknown.rs`). */
 export class UnknownPage extends Page {}
 /** A todo's page (`app/pages/src/todo.rs`). */

@@ -1,6 +1,5 @@
-//! `#/conversations`: the secretary's conversations as a list, with the search over what was
-//! said. A conversation opened from it stands beside it where the room holds both, and the list
-//! marks the conversation the address has open.
+//! `#/conversations`: the secretary's conversations as a list, with the search over what was said.
+//! The list marks the conversation the address has open.
 
 use serde::{Deserialize, Serialize};
 use suzatary_topics::wire::topics::ConversationsPayload;

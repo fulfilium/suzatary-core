@@ -1,7 +1,4 @@
-import { el } from "../view/dom";
-import { closeOverlay, openOverlayName, overlayOpen, showOverlay } from "../view/overlay";
-import type { KeyAction, Press, Route, Shortcut } from "../wire/generated/pages";
-import type { ActionName } from "../todo/todos";
+import type { ActName, KeyAction, KeyKind, Keyed, Press, Route } from "../wire/generated/pages";
 import address from "./address";
 import desk from "./desk";
 
@@ -10,7 +7,7 @@ export interface KeyTarget {
   readonly move?: (by: number) => void;
   readonly open?: () => void;
   readonly close?: () => void;
-  readonly act?: (name: ActionName) => void;
+  readonly act?: (name: ActName) => void;
   /** Undo/redo the last event on whatever this page calls "focused". */
   readonly undo?: () => void;
   readonly redo?: () => void;
@@ -41,16 +38,9 @@ export function keysFree(): boolean {
   return target === NOBODY;
 }
 
-/** What the current page answers; the palette offers exactly this. */
+/** The page that holds the keys, for a sheet to give back. */
 export function keyTarget(): KeyTarget {
   return target;
-}
-
-// Registered rather than imported: `palette.ts` reads this module's target, so importing it back would be a cycle.
-let palette: (() => void) | null = null;
-
-export function setPaletteOpener(open: () => void): void {
-  palette = open;
 }
 
 function typing(node: Element | null): boolean {
@@ -61,83 +51,77 @@ function typing(node: Element | null): boolean {
   return node instanceof HTMLElement && node.isContentEditable;
 }
 
-const SHORTCUT_SHEET = "shortcuts";
-
-// The views module's keymap and its sheet (`app/pages/src/keys.rs`): no key means anything before it has loaded, and no
-// page is drawn before then.
+// The views module's keymap: no key means anything before it has loaded, and no page is drawn before then.
 let keymap: (p: Press) => KeyAction | null = () => null;
-let sheet: readonly Shortcut[] = [];
 
-/** The shortcuts, from the same table the keys are read by. */
-export function toggleShortcuts(): void {
-  if (openOverlayName() === SHORTCUT_SHEET) {
-    closeOverlay();
-    return;
-  }
-  showOverlay(
-    SHORTCUT_SHEET,
-    "Keyboard shortcuts",
-    el(
-      "div",
-      { class: "shortcuts" },
-      el("h2", { class: "overlaytitle" }, "Keyboard"),
-      el(
-        "dl",
-        { class: "shortcutlist" },
-        sheet.map((row) => [el("dt", null, el("kbd", null, row.keys)), el("dd", null, row.what)]),
-      ),
-      el("p", { class: "legend" }, "Keys are ignored while a field has the keyboard — except Escape, which leaves it."),
-    ),
-  );
+/** What a key opens over the page: the sheet is drawn by the host (`shell/sheet.ts`). */
+export interface Sheets {
+  readonly find: () => void;
+  readonly keys: () => void;
 }
 
 /** The prefix expires, so a stray `g` cannot swallow a key pressed a minute later. */
 const PREFIX_MS = 1500;
 
-function run(action: KeyAction): boolean {
+/** Gives the page that holds the keys `key`, as if pressed; false when it answers none. */
+export function pass(key: Keyed): boolean {
+  switch (key.type) {
+    case "Move":
+      return target.move === undefined ? false : (target.move(key.by), true);
+    case "Open":
+      return target.open === undefined ? false : (target.open(), true);
+    case "Close":
+      return target.close === undefined ? false : (target.close(), true);
+    case "Act":
+      return target.act === undefined ? false : (target.act(key.name), true);
+    case "Undo":
+      return target.undo === undefined ? false : (target.undo(), true);
+    case "Redo":
+      return target.redo === undefined ? false : (target.redo(), true);
+    case "Search":
+      return target.focusSearch === undefined ? false : (target.focusSearch(), true);
+    case "Add":
+      return target.add === undefined ? false : (target.add(), true);
+    case "Escape":
+      return target.escape?.() ?? false;
+  }
+}
+
+const KEYS: readonly KeyKind[] = ["Move", "Open", "Close", "Act", "Undo", "Redo", "Search", "Add", "Escape"];
+
+/** What the page that holds the keys answers: the sheet offers exactly this. */
+export function answers(): KeyKind[] {
+  const has: { readonly [K in KeyKind]: boolean } = {
+    Move: target.move !== undefined,
+    Open: target.open !== undefined,
+    Close: target.close !== undefined,
+    Act: target.act !== undefined,
+    Undo: target.undo !== undefined,
+    Redo: target.redo !== undefined,
+    Search: target.focusSearch !== undefined,
+    Add: target.add !== undefined,
+    Escape: target.escape !== undefined,
+  };
+  return KEYS.filter((k) => has[k]);
+}
+
+function run(action: KeyAction, sheets: Sheets): boolean {
   switch (action.type) {
     case "Move":
-      if (target.move === undefined) return false;
-      target.move(action.by);
-      return true;
     case "Open":
-      if (target.open === undefined) return false;
-      target.open();
-      return true;
     case "Close":
-      if (target.close === undefined) return false;
-      target.close();
-      return true;
     case "Act":
-      if (target.act === undefined) return false;
-      target.act(action.name);
-      return true;
     case "Undo":
-      if (target.undo === undefined) return false;
-      target.undo();
-      return true;
     case "Redo":
-      if (target.redo === undefined) return false;
-      target.redo();
-      return true;
     case "Search":
-      if (target.focusSearch === undefined) return false;
-      target.focusSearch();
-      return true;
     case "Add":
-      if (target.add === undefined) return false;
-      target.add();
-      return true;
     case "Escape":
-      // The top thing open is what Escape means, whatever page is under it.
-      if (overlayOpen()) return closeOverlay();
-      return target.escape?.() ?? false;
+      return pass(action);
     case "Help":
-      toggleShortcuts();
+      sheets.keys();
       return true;
     case "Palette":
-      if (palette === null) return false;
-      palette();
+      sheets.find();
       return true;
     case "Go":
       address.navigate({ type: "Push", url: action.href });
@@ -148,10 +132,9 @@ function run(action: KeyAction): boolean {
 }
 
 // `here` is the page the desk read the address as, none before the first.
-export function installKeyboard(here: () => Route | null, views: Promise<desk.Asks>): void {
+export function installKeyboard(here: () => Route | null, views: Promise<desk.Asks>, sheets: Sheets): void {
   void views.then((glue) => {
     keymap = (press) => desk.ask(glue, { type: "Key", press });
-    sheet = desk.ask(glue, { type: "Shortcuts" });
   });
   let armed = false;
   let expiry = 0;
@@ -180,6 +163,6 @@ export function installKeyboard(here: () => Route | null, views: Promise<desk.As
       }, PREFIX_MS);
     }
     // A key nobody answered stays the browser's: `/` with no search is its quick find.
-    if (run(action)) event.preventDefault();
+    if (run(action, sheets)) event.preventDefault();
   });
 }

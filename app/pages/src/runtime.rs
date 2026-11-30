@@ -181,6 +181,10 @@ pub enum Effect<A> {
     /// Let this page's tile go: a pinned page, docked beside others, asks the shell to stop
     /// holding it.
     Release,
+    /// Let this page go, then give the page below it this key.
+    Press {
+        key: Keyed,
+    },
 }
 
 /// A page's name for a source; the case is the input the source makes.
@@ -801,8 +805,7 @@ impl Text {
     }
 }
 
-/// Where an input's answer's body lies when the host prints the input: beside it
-/// (`Hosted::reply`), never inside it, so an input that prints one is refused.
+/// An answer's body lies beside the printed input (`Hosted::reply`), never inside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum Beside {}
 

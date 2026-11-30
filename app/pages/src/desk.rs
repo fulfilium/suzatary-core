@@ -1,9 +1,7 @@
-//! The app's one `viewtree::Application`: the bar's destinations as the root's workspaces and a
-//! page's route as a leaf, arranged for the room and drawn by the host, which decides nothing.
-//! The address is the tree's print, a bare hash wherever the tree is a workspace's home or a home
-//! with one page opened from it. The secretary beside a page is the pinned leaf `Route::Aside`,
-//! held or let go by the `Dock` the host says (`dock::of`); the address carries it only where it
-//! has the focus.
+//! The app's one `viewtree::Application`: the bar's destinations are the root's workspaces and a
+//! page's route is a leaf, arranged for the room and drawn by the host. The address is the tree's
+//! print, bare where the tree is a workspace's home or a home with one page opened from it. The
+//! secretary beside a page is the pinned leaf `Route::Aside`, held by the `Dock` (`dock::of`).
 
 use serde::{Deserialize, Serialize};
 use tiles::{
@@ -215,11 +213,9 @@ pub enum Dock {
 pub struct Drawing {
     pub scroll: Scroller,
     pub tiles: Vec<Drawn>,
-    /// Every other leaf the tree holds, in its order: a page behind a drawn one, and each page of
-    /// the workspaces not drawn. A host keeps a page it has running while its leaf is here.
+    /// Every other leaf, in the tree's order. A host keeps a page it runs while its leaf is here.
     pub behind: Vec<Undrawn>,
-    /// How many of them a host keeps running at most: each workspace's page but the drawn one's,
-    /// and those a workspace holds behind its drawn page.
+    /// How many of them a host keeps running at most.
     #[ts(type = "number")]
     pub keep: usize,
     pub rows: Vec<Crumbs>,
