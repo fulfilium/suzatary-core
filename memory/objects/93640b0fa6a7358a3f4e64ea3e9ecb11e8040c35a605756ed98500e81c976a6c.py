@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('5851876333351ed8650d0dd4c5fd7d2d28f4de6d13cebfdabecc54c7c23e8f16',), event=Governs(decision='measuremodulesize', at=datetime(2026, 11, 30, 8, 8, 4, 1351), actor='assistant', areas=('app/pages',)))
