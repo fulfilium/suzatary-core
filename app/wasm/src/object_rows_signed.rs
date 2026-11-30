@@ -13,11 +13,12 @@ use suzatary_topics::secretary::topics::topic::Topic;
 
 use super::*;
 
-fn replica<E: Schema<Vocabulary: Default>>(objects: impl Iterator<Item = Object>) -> Replica<E> {
+fn replica<E: crate::object_rows::Opened>(objects: impl Iterator<Item = Object>) -> Replica<E> {
     let objects: Vec<_> = objects
         .map(|o| serde_json::json!({ "hash": o.name().as_str(), "text": o.literal() }))
         .collect();
-    Replica::of(
+    Replica::at(
+        E::vocabulary(),
         &serde_json::Value::Array(objects).to_string(),
         prodrome_wasm_exports::Sender::Stranger,
     )
@@ -29,7 +30,7 @@ fn tips<E: Schema>(r: &Replica<E>) -> serde_json::Value {
 }
 
 /// The law at one moment of `s`, `next` the event a write would append now.
-fn law<E: Schema<Vocabulary: Default> + prodrome_wasm_exports::Json>(
+fn law<E: crate::object_rows::Opened + prodrome_wasm_exports::Json>(
     s: &Store<E>,
     next: Option<&str>,
     at: &str,
@@ -78,16 +79,16 @@ impl Rng {
     }
 }
 
-fn begun<E: Schema<Vocabulary: Default>>(label: &str) -> Store<E> {
+fn begun<E: crate::object_rows::Opened>(label: &str) -> Store<E> {
     let mut s = Store::<E>::default();
     let genesis = format!("Genesis(label='{label}', nonce='{}')", "0".repeat(32));
     s.replica
-        .write(vec![Object::read::<E>(&E::Vocabulary::default(), genesis)]);
+        .write(vec![Object::read::<E>(&E::vocabulary(), genesis)]);
     s
 }
 
 /// `event` appended to `s` as the tab's own and kept.
-fn appended<E: Schema<Vocabulary: Default>>(s: &mut Store<E>, event: &str) {
+fn appended<E: crate::object_rows::Opened>(s: &mut Store<E>, event: &str) {
     let changes: Vec<serde_json::Value> = serde_json::from_str(
         &s.append(&serde_json::json!([event]).to_string())
             .expect("appended"),
@@ -101,8 +102,8 @@ fn appended<E: Schema<Vocabulary: Default>>(s: &mut Store<E>, event: &str) {
 }
 
 /// Every unsigned change of `s` signed by `key`.
-fn sign<E: Schema<Vocabulary: Default>>(s: &mut Store<E>, key: &Secret) {
-    let schema = E::Vocabulary::default();
+fn sign<E: crate::object_rows::Opened>(s: &mut Store<E>, key: &Secret) {
+    let schema = E::vocabulary();
     let unsigned: Vec<Hash> = s
         .replica
         .unsigned::<E>(&schema)
@@ -117,7 +118,7 @@ fn sign<E: Schema<Vocabulary: Default>>(s: &mut Store<E>, key: &Secret) {
 }
 
 /// One of the changes and signatures `s` wrote refused for good; its genesis stands for the box's.
-fn refuse<E: Schema<Vocabulary: Default>>(s: &mut Store<E>, r: &mut Rng) -> usize {
+fn refuse<E: crate::object_rows::Opened>(s: &mut Store<E>, r: &mut Rng) -> usize {
     let own: Vec<Hash> = s
         .replica
         .unsent()

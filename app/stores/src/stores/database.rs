@@ -16,7 +16,7 @@ use suzatary_memory::secretary::locked_text::{KeyName, TextKey};
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::memory_event::MemoryEvent;
 use suzatary_memory::secretary::salted_text::{Text, TextName};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_signatures::devices::Device;
 use suzatary_store::store::{Doc, Gets, Lists, Log, Prodrome};
 use suzatary_todo::decisions::DecisionEvent;
@@ -28,7 +28,7 @@ use suzatary_triage::mail::state::TriageState;
 #[derive(Clone)]
 pub struct Database<'a> {
     /// Each chain by name, in the instance file's order of meaning.
-    pub chains: BTreeMap<ChainName, &'a dyn Prodrome<TodoEvent>>,
+    pub chains: BTreeMap<ChainName, &'a dyn Prodrome<ChainEvent>>,
     /// The proposals a person taps.
     pub inbox: &'a dyn Prodrome<InboxEvent>,
     /// The secretary's conversations, one prodrome keyed by conversation, every word locked.

@@ -42,8 +42,9 @@ use suzatary_lines::secretary::transcript;
 use suzatary_lines::wire::lines;
 use suzatary_memory::secretary::memory::{Fact, Kind};
 use suzatary_memory::secretary::salted_text::{Text, TextName};
-use suzatary_record::record::TodoEvent;
-use suzatary_record::record::{Envelope, EventStore, SubTodo, mk_authored, mk_source, mk_subtodo};
+use suzatary_record::record::{
+    ChainEvent, Envelope, EventStore, SubTodo, mk_authored, mk_source, mk_subtodo,
+};
 use suzatary_secretary::secretary::Secretary;
 use suzatary_server::secretary::routes::{self as secretary_routes, Cards};
 use suzatary_server::server::Server;
@@ -119,7 +120,7 @@ fn scratch(test: &str) -> PathBuf {
 )]
 fn six_todo_chain(root: &Path) -> EventStore {
     let untrusted: Untrusted = Untrusted::of([actor("triage")]);
-    let events = EventStore::new(root.join("events"), untrusted);
+    let events = suzatary_record::record::open(root.join("events"), untrusted);
     // Begun with a nonce of zeros, so the vectors' names are a function of this file.
     let genesis: suzatary_record::record::Envelope = prodrome_data::event::Envelope::Genesis(
         prodrome_data::genesis::mk_genesis(suzatary_record::record::GENESIS, &"0".repeat(32))
@@ -171,9 +172,11 @@ fn six_todo_chain(root: &Path) -> EventStore {
         .expect("valid")
     };
     for todo in todos.all() {
-        append(mk_created(todo.id, born, owner, todo.created, "").expect("valid"));
+        append(suzatary_record::record::stored(
+            mk_created(todo.id, born, owner, todo.created, "").expect("valid"),
+        ));
         match todo.id {
-            id if id == todos.urgent.id => append(authored(
+            id if id == todos.urgent.id => append(suzatary_record::record::stored(authored(
                 todo,
                 made,
                 owner,
@@ -186,45 +189,47 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 )
                 .expect("valid"),
                 None,
-            )),
+            ))),
             id if id == todos.flat.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.55).expect("valid"),
                     None,
-                ));
+                )));
             }
             id if id == todos.checklist.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.72).expect("valid"),
                     None,
-                ));
+                )));
             }
             id if id == todos.resolved.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.4).expect("valid"),
                     None,
+                )));
+                append(suzatary_record::record::stored(
+                    mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"),
                 ));
-                append(mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"));
             }
             id if id == todos.high.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.88).expect("valid"),
                     None,
-                ));
+                )));
             }
-            _ => append(authored(
+            _ => append(suzatary_record::record::stored(authored(
                 todo,
                 shift(made, 2),
                 "triage",
@@ -237,7 +242,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
                     "",
                     "",
                 )),
-            )),
+            ))),
         }
     }
     events
@@ -250,7 +255,7 @@ const AGENTS_TODO_MESSAGE_HASH: &str =
 /// The bundle's one chain, read once: the set every row and proposal is priced through.
 fn chains_of(bundle: &Bundle) -> Read {
     let policy = chain_policy();
-    Read::of_stores([(&policy, bundle as &dyn Prodrome<TodoEvent>)])
+    Read::of_stores([(&policy, bundle as &dyn Prodrome<ChainEvent>)])
 }
 
 fn chain_policy() -> ChainPolicy {
@@ -440,7 +445,7 @@ fn server_of<H: Health>(bundle: &Bundle<H>) -> Server<'_> {
     }
 }
 
-impl<H: Health> Reads<TodoEvent> for Bundle<H> {
+impl<H: Health> Reads<ChainEvent> for Bundle<H> {
     fn objects(&self) -> Result<Vec<(Hash, Envelope)>, StoreError> {
         linearised(&self.events).map_err(|e| StoreError::unreadable("chain", e.to_string()))
     }
@@ -465,8 +470,8 @@ impl<H: Health> Reads<TodoEvent> for Bundle<H> {
     }
 }
 
-impl<H: Health> Prodrome<TodoEvent> for Bundle<H> {
-    fn append(&self, event: suzatary_record::record::TodoEvent) -> Result<Hash, StoreError> {
+impl<H: Health> Prodrome<ChainEvent> for Bundle<H> {
+    fn append(&self, event: ChainEvent) -> Result<Hash, StoreError> {
         append_to(&self.events, suzatary_record::record::GENESIS, event)
             .map_err(|e| StoreError::not_appended("chain", e.to_string()))
     }
@@ -2210,6 +2215,7 @@ fn the_answers_vector_holds_every_answer() {
                 state,
                 value: Some(suzatary_todo::wire::todo::Fulfillment::of_value(value)),
                 on_loop: None,
+                unlinked: String::new(),
                 unconfirmed: false,
             },
             title: title.to_owned(),

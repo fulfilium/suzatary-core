@@ -176,7 +176,7 @@ impl Device {
 /// store it held after a post, to go back to.
 struct TheBox {
     asks: InMemory<suzatary_stores::asks::AskEvent>,
-    chain: InMemory<suzatary_record::record::TodoEvent>,
+    chain: InMemory<suzatary_record::record::ChainEvent>,
     store: InMemory<MembershipEvent>,
     epochs: Epochs,
     frontiers: Frontiers,

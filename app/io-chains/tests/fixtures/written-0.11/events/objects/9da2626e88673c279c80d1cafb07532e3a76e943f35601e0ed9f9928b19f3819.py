@@ -1,0 +1,1 @@
+Change(genesis='10614774162a0d90cfd5063f137c1b57afb131d04a5889d6440c10c266171b84', deps=(), event=Authored(todo='done', at=datetime(2026, 10, 6, 9, 0, 0), actor='ada', kind='todo', created=datetime(2026, 10, 6, 9, 0, 0), body='Do done', spec=Flat(value=0.3), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))

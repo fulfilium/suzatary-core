@@ -34,7 +34,7 @@ use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::transcript;
 use suzatary_mail::mail::dedup_key::DedupKey;
 use suzatary_memory::secretary::memory::{Fact, Kind, Origin};
-use suzatary_record::record::{EventStore, TodoEvent, mk_authored};
+use suzatary_record::record::{ChainEvent, mk_authored};
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
 use suzatary_triage::mail::known::Known;
@@ -216,13 +216,15 @@ impl suzatary_held::vault::Vault for Vault {
 /// the merge that joins the two.
 fn chain(root: &Path) {
     let todo = &CAST.todos.urgent;
-    let store = Objects::chain(EventStore::new(root.join("events"), policy()));
+    let store = Objects::chain(suzatary_record::record::open(root.join("events"), policy()));
     rooted(&store, suzatary_record::record::GENESIS);
     store
-        .append(mk_created(todo.id, at(8, 0), CAST.owner.actor, todo.created, "").expect("valid"))
+        .append(suzatary_record::record::stored(
+            mk_created(todo.id, at(8, 0), CAST.owner.actor, todo.created, "").expect("valid"),
+        ))
         .expect("appends");
     store
-        .append(
+        .append(suzatary_record::record::stored(
             mk_authored(
                 todo.id,
                 at(8, 1),
@@ -241,24 +243,31 @@ fn chain(root: &Path) {
                 "",
             )
             .expect("valid"),
-        )
+        ))
         .expect("appends");
 
-    let other = Objects::chain(EventStore::new(root.join("elsewhere"), policy()));
+    let other = Objects::chain(suzatary_record::record::open(
+        root.join("elsewhere"),
+        policy(),
+    ));
     other.accept(&literals(&store)).expect("accepts");
     other
-        .append(mk_completed(todo.id, at(9, 0), CAST.owner.actor, "").expect("valid"))
+        .append(suzatary_record::record::stored(
+            mk_completed(todo.id, at(9, 0), CAST.owner.actor, "").expect("valid"),
+        ))
         .expect("appends");
     let flat = &CAST.todos.flat;
     store
-        .append(mk_created(flat.id, at(9, 30), CAST.owner.actor, flat.created, "").expect("valid"))
+        .append(suzatary_record::record::stored(
+            mk_created(flat.id, at(9, 30), CAST.owner.actor, flat.created, "").expect("valid"),
+        ))
         .expect("appends");
     store.accept(&literals(&other)).expect("accepts");
     assert!(store.tips().expect("tips").len() > 1, "nothing joins them");
     std::fs::remove_dir_all(root.join("elsewhere")).expect("the copy goes");
 }
 
-fn literals(store: &Objects<TodoEvent>) -> Vec<(Hash, String)> {
+fn literals(store: &Objects<ChainEvent>) -> Vec<(Hash, String)> {
     let objects = store.inner().root().join("objects");
     store
         .objects()
@@ -798,7 +807,7 @@ fn reading_a_copy_of_every_store_writes_nothing() {
     let root = dir.path();
     let changed = copy_pins(root);
 
-    let chain = Objects::chain(EventStore::new(root.join("events"), policy()));
+    let chain = Objects::chain(suzatary_record::record::open(root.join("events"), policy()));
     let inbox = Objects::open(root.join(INBOX));
     let (lines, keys) = lines_at(root);
     let memory = Objects::open(root.join(MEMORY));

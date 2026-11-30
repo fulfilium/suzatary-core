@@ -100,7 +100,7 @@ fn site(
     let at = in_words(at);
     let rows = open_rows(
         &entries,
-        &suzatary_record::decoration::records_of(held.nodes),
+        &suzatary_record::decoration::records_of(&held.sides.0),
     );
     let list = TodosPage {
         at: at.clone(),

@@ -33,9 +33,9 @@ pub use chain::Chain;
 pub use chains::{Chains, Linker};
 pub use readings::Readings;
 
-type Event = suzatary_record::record::TodoEvent;
+type Event = suzatary_record::record::ChainEvent;
 
-prodrome_wasm_exports::schema!(Todos = Event, priced);
+prodrome_wasm_exports::schema!(Todos = suzatary_record::record::Record, composed);
 object_rows::objects_store!(Proposals = suzatary_inbox::secretary::inbox_event::InboxEvent);
 
 fn refused(reason: impl AsRef<str>) -> JsError {

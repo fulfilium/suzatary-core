@@ -10,7 +10,7 @@ use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
 use suzatary_base::refusal::Refusal;
 use suzatary_record::decoration::kind_category;
-use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent};
+use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::believed::one_outcome;
 
 use crate::wire::todo::{FieldChange, Holds};
@@ -42,6 +42,8 @@ pub enum Priority {
     OnLoop,
     /// Its function does not link.
     Unlinked,
+    /// Its function does not link: its term would nest deeper than the library's bound.
+    TooDeep,
 }
 
 #[must_use]
@@ -52,7 +54,10 @@ pub fn price(entry: &Entry) -> Priority {
         },
         Standing::Value(None) => Priority::Absent,
         Standing::OnLoop(_) => Priority::OnLoop,
-        Standing::Unknown(_) => Priority::Unlinked,
+        Standing::Unknown(unknown) => match unknown.nesting {
+            prodrome_fpl::fpl::Nesting::Within => Priority::Unlinked,
+            prodrome_fpl::fpl::Nesting::TooDeep => Priority::TooDeep,
+        },
     }
 }
 
@@ -154,7 +159,7 @@ pub fn shown(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Result<Optio
     let candidates = entry
         .content()
         .iter()
-        .filter_map(|name| match by_hash.get(name)?.event()? {
+        .filter_map(|name| match todo_event(by_hash.get(name)?)? {
             TodoEvent::Authored(record) => Some((name, record)),
             _ => None,
         })

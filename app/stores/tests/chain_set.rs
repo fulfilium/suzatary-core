@@ -11,13 +11,13 @@ use prodrome_dag::dag::Dag;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::observe::{NextChange, Observation};
 use suzatary_base::chains::ChainName;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, TodoEvent, chain_vocabulary, stored};
 use suzatary_signatures::chain_set::*;
 use suzatary_store::store::Prodrome as _;
 use suzatary_store::store::Reads as _;
 use suzatary_stores::stores::InMemory;
 
-type Objects = Vec<(Hash, Envelope<TodoEvent>)>;
+type Objects = Vec<(Hash, Envelope<ChainEvent>)>;
 
 fn at(hour: u32) -> Datetime {
     Datetime::new(2026, 10, 4, hour, 0, 0, 0).expect("an instant")
@@ -38,16 +38,16 @@ fn name(text: &str) -> ChainName {
 fn legacy(events: Vec<TodoEvent>) -> Objects {
     let mut objects: Objects = Vec::new();
     for event in events {
-        let object = mk_sealed(objects.last().map(|(name, _)| name.clone()), event);
+        let object = mk_sealed(objects.last().map(|(name, _)| name.clone()), stored(event));
         objects.push((seal_hash(&object), object));
     }
     objects
 }
 
 fn begun(events: Vec<TodoEvent>) -> Objects {
-    let store = InMemory::<TodoEvent>::default();
+    let store = InMemory::<ChainEvent>::at(chain_vocabulary());
     for event in events {
-        store.append(event).expect("appends");
+        store.append(stored(event)).expect("appends");
     }
     store.objects().expect("reads")
 }
@@ -56,7 +56,7 @@ fn two_geneses() -> Objects {
     ["one", "two"]
         .into_iter()
         .map(|label| {
-            let genesis: Envelope<TodoEvent> = Envelope::Genesis(
+            let genesis: Envelope<ChainEvent> = Envelope::Genesis(
                 prodrome_data::genesis::mk_genesis(label, &"0".repeat(32)).expect("a genesis"),
             );
             (seal_hash(&genesis), genesis)
@@ -126,8 +126,10 @@ fn each_chain_reads_under_its_own_policy() {
     let mut life = legacy(vec![priced("permit", 0.3, 1)]);
     let claimed = mk_sealed(
         Some(life[0].0.clone()),
-        mk_spec_revised("permit", at(2), "triage", mk_flat(0.1).expect("a flat"), "")
-            .expect("an event"),
+        stored(
+            mk_spec_revised("permit", at(2), "triage", mk_flat(0.1).expect("a flat"), "")
+                .expect("an event"),
+        ),
     );
     life.push((seal_hash(&claimed), claimed));
     let read_under = |untrusted: &Untrusted| {
@@ -185,34 +187,36 @@ fn a_write_to_one_chain_rereads_that_chain_alone() {
     };
     let (life, project) = (policy("life"), policy("suzatary"));
     let (life_store, project_store) = (
-        InMemory::<TodoEvent>::labelled("life"),
-        InMemory::<TodoEvent>::labelled("suzatary"),
+        InMemory::<ChainEvent>::at(chain_vocabulary()).labelled("life"),
+        InMemory::<ChainEvent>::at(chain_vocabulary()).labelled("suzatary"),
     );
     let term = fpl::mk_offset(
         0.1,
         mk_ref_in("suzatary".to_owned(), "alpha".to_owned()).expect("a ref"),
     )
     .expect("an offset");
-    life_store.append(spec("permit", term, 1)).expect("appends");
+    life_store
+        .append(stored(spec("permit", term, 1)))
+        .expect("appends");
     project_store
-        .append(priced("alpha", 0.6, 1))
+        .append(stored(priced("alpha", 0.6, 1)))
         .expect("appends");
     let stores = || {
         [
             (
                 &life,
-                &life_store as &dyn suzatary_store::store::Prodrome<TodoEvent>,
+                &life_store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
             ),
             (
                 &project,
-                &project_store as &dyn suzatary_store::store::Prodrome<TodoEvent>,
+                &project_store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
             ),
         ]
     };
     let first = Read::of_stores(stores());
     let before = row(&first.set(at(2)), "life", "permit");
     project_store
-        .append(priced("alpha", 0.2, 3))
+        .append(stored(priced("alpha", 0.2, 3)))
         .expect("appends");
     let second = first.moved(stores());
     assert!(second.shares(&first, &life.name), "life did not move");
@@ -236,13 +240,15 @@ fn a_write_to_one_chain_rereads_that_chain_alone() {
 /// it: who is believed is part of what the reading is of.
 #[test]
 fn a_policy_that_moved_is_a_new_reading() {
-    let store = InMemory::<TodoEvent>::default();
-    store.append(priced("permit", 0.3, 1)).expect("appends");
+    let store = InMemory::<ChainEvent>::at(chain_vocabulary());
     store
-        .append(
+        .append(stored(priced("permit", 0.3, 1)))
+        .expect("appends");
+    store
+        .append(stored(
             mk_spec_revised("permit", at(2), "triage", mk_flat(0.1).expect("a flat"), "")
                 .expect("an event"),
-        )
+        ))
         .expect("appends");
     let triage = prodrome_data::event::Actor::new("triage").expect("an actor");
     let policy = |untrusted: Untrusted| suzatary_base::chains::ChainPolicy {
@@ -256,7 +262,7 @@ fn a_policy_that_moved_is_a_new_reading() {
     let of = |policy| {
         [(
             policy,
-            &store as &dyn suzatary_store::store::Prodrome<TodoEvent>,
+            &store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
         )]
     };
     let first = Read::of_stores(of(&open));

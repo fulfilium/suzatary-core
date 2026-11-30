@@ -10,7 +10,7 @@ use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
 use prodrome_todo::event::mk_created;
 use suzatary_conversations::secretary::store;
-use suzatary_record::record::{EventStore, mk_authored};
+use suzatary_record::record::{EventStore, mk_authored, stored};
 
 fn scratch(name: &str) -> PathBuf {
     let root = crate::common::scratch(name);
@@ -25,34 +25,36 @@ fn at(day: u32) -> Datetime {
 /// One trusted todo the agent can talk about, on a chain of its own.
 fn a_chain(root: &Path) -> EventStore {
     let untrusted = prodrome_data::policy::Untrusted::of([Actor::new("triage").expect("valid")]);
-    let store = EventStore::new(root.join("events"), untrusted);
+    let store = suzatary_record::record::open(root.join("events"), untrusted);
     suzatary_store::store::append_to(
         &store,
         suzatary_record::record::GENESIS,
-        mk_created("filething", at(1), "ada", "permit renewal", "").expect("valid"),
+        stored(mk_created("filething", at(1), "ada", "permit renewal", "").expect("valid")),
     )
     .expect("appends");
     suzatary_store::store::append_to(
         &store,
         suzatary_record::record::GENESIS,
-        mk_authored(
-            "filething",
-            at(2),
-            "ada",
-            "todo",
-            at(2),
-            suzatary_record::record::MarkupSource::from_chain(r"File the \*permit\* renewal"),
-            fpl::mk_flat(0.35).expect("a term"),
-            vec!["Missing it is not recoverable.".to_owned()],
-            "work",
-            "",
-            suzatary_record::record::MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        stored(
+            mk_authored(
+                "filething",
+                at(2),
+                "ada",
+                "todo",
+                at(2),
+                suzatary_record::record::MarkupSource::from_chain(r"File the \*permit\* renewal"),
+                fpl::mk_flat(0.35).expect("a term"),
+                vec!["Missing it is not recoverable.".to_owned()],
+                "work",
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
     )
     .expect("appends");
     store

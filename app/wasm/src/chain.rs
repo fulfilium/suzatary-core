@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
+use suzatary_record::record::todo_event;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::writes::{Answer, Refusal};
@@ -61,7 +62,7 @@ impl Chain {
                     Answer::Unsent | Answer::Refused { .. } | Answer::Taken | Answer::LetGo => None,
                 }),
         );
-        let schema = <Event as prodrome_data::schema::Schema>::Vocabulary::default();
+        let schema = suzatary_record::record::chain_vocabulary();
         let mut todos: BTreeMap<String, Unsent> = BTreeMap::new();
         let mut acts = Vec::new();
         for o in &untaken {
@@ -69,7 +70,7 @@ impl Chain {
                 parse_envelope::<Event>(&schema, o.literal())
                     .ok()
                     .and_then(|e| {
-                        e.event()
+                        todo_event(&e)
                             .map(|event| (event.todo().as_str().to_owned(), instant_of(event.at())))
                     })
             else {
@@ -235,7 +236,7 @@ mod tests {
     /// The chain's genesis landed, as a pull of it leaves it.
     fn begun() -> Chain {
         let genesis = format!("Genesis(label='life', nonce='{}')", "0".repeat(32));
-        let schema = <Event as prodrome_data::schema::Schema>::Vocabulary::default();
+        let schema = suzatary_record::record::chain_vocabulary();
         let hash = Object::read::<Event>(&schema, genesis.clone())
             .name()
             .as_str()

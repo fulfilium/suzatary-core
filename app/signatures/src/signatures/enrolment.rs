@@ -5,7 +5,7 @@ use prodrome_data::sign::{KeyAdded, PublicKey, Signature, Signed};
 use serde::{Deserialize, Serialize};
 
 use super::{KeyStanding, Keyed, Trust, Unproven};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_store::store::{Prodrome, StoreError};
 
 /// A device asking to be trusted, as its Inbox card holds it.
@@ -45,7 +45,7 @@ impl From<Enrolment> for Spelled {
 impl Enrolment {
     /// The `KeyAdded` for `history`'s first prodrome, which a trusted device signs to vouch.
     #[must_use]
-    pub fn added(&self, history: &Dag<TodoEvent>) -> Option<Envelope<TodoEvent>> {
+    pub fn added(&self, history: &Dag<ChainEvent>) -> Option<Envelope<ChainEvent>> {
         history.geneses().into_iter().next().map(|genesis| {
             Envelope::KeyAdded(KeyAdded {
                 genesis,
@@ -78,7 +78,7 @@ impl Endorsement {
 /// The `Signed` to store if `endorsement` vouches for `enrolment` from a key trusted for `tapper`
 /// in every prodrome of `history`.
 pub(crate) fn endorses(
-    history: &Dag<TodoEvent>,
+    history: &Dag<ChainEvent>,
     root: &PublicKey,
     tapper: &Actor,
     enrolment: &Enrolment,
@@ -113,7 +113,7 @@ pub(crate) fn endorses(
 #[derive(Clone, Copy)]
 pub struct Enrolling<'a> {
     /// The first is where an endorsement is read and kept.
-    pub chains: &'a Keyed<&'a dyn Prodrome<TodoEvent>>,
+    pub chains: &'a Keyed<&'a dyn Prodrome<ChainEvent>>,
     pub root: &'a Secret,
 }
 
@@ -126,7 +126,7 @@ impl Enrolling<'_> {
         enrolment: &Enrolment,
         endorsement: &Endorsement,
     ) -> Result<Result<Signed, Unproven>, StoreError> {
-        let history: Dag<TodoEvent> = self.chains.first().objects()?.into_iter().collect();
+        let history: Dag<ChainEvent> = self.chains.first().objects()?.into_iter().collect();
         Ok(endorses(
             &history,
             &self.root.public(),
@@ -144,7 +144,7 @@ impl Enrolling<'_> {
         for chain in self.chains.iter() {
             super::trust(*chain, self.root, &enrolment.actor, &enrolment.key)?;
         }
-        let object = Envelope::<TodoEvent>::Signed(endorsed.clone());
+        let object = Envelope::<ChainEvent>::Signed(endorsed.clone());
         self.chains
             .first()
             .accept(&[(seal_hash(&object), canonical_envelope(&object))])?;

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
-use suzatary_record::record::{EventStore, GENESIS, MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{ChainEvent, GENESIS, MarkupSource, TodoEvent, mk_authored, stored};
 
 fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 9, 0, 0, 0).expect("a real instant")
@@ -52,21 +52,21 @@ fn roadmap(root: &Path) -> String {
 /// The roadmap under `root`: the release, its items, the lifecycle above, and the plan beside it;
 /// and the upkeep chain, holding one private todo of its own.
 fn a_project_chain(root: &Path) {
-    let upkeep = EventStore::new(
+    let upkeep = suzatary_record::record::open(
         root.join("events-ops"),
         prodrome_data::policy::Untrusted::none(),
     );
     suzatary_store::store::append_to(
         &upkeep,
         GENESIS,
-        authored(
+        stored(authored(
             "opsonly",
             "a task about this box",
             fpl::mk_flat(0.7).expect("a term"),
-        ),
+        )),
     )
     .expect("appends");
-    let store = EventStore::new(
+    let store = suzatary_record::record::open(
         root.join("roadmap"),
         prodrome_data::policy::Untrusted::none(),
     );
@@ -79,24 +79,24 @@ fn a_project_chain(root: &Path) {
             .iter()
             .map(|(id, _)| fpl::mk_ref((*id).to_owned()).expect("a ref")),
     );
-    append(authored(
+    append(stored(authored(
         "suzatarytwo",
         "Suzatary 2.0",
         fpl::mk_conj(terms, -4.0).expect("a conjunction"),
-    ));
+    )));
     for (id, lot) in ITEMS {
-        append(authored(
+        append(stored(authored(
             id,
             &format!("the {id} item"),
             fpl::mk_flat(0.7).expect("a term"),
-        ));
+        )));
         let settled = match lot {
             "done" => Some(prodrome_todo::event::mk_completed(id, at(2), "ada", "")),
             "cancelled" => Some(prodrome_todo::event::mk_cancelled(id, at(2), "ada", "")),
             _ => None,
         };
         if let Some(event) = settled {
-            append(event.expect("an event"));
+            append(stored(event.expect("an event")));
         }
     }
     common::plan_beside(
@@ -657,14 +657,18 @@ fn complete_writes_where_each_todo_is_found_once() {
         "a todo found nowhere was written"
     );
     let notes = |dir: &str, todo: &str| -> Vec<String> {
-        EventStore::new(root.join(dir), prodrome_data::policy::Untrusted::none())
+        suzatary_record::record::open(root.join(dir), prodrome_data::policy::Untrusted::none())
             .events()
             .expect("the store reads")
             .iter()
-            .filter_map(|e| match e {
-                TodoEvent::Completed(done) if done.todo.as_str() == todo => Some(done.note.clone()),
-                _ => None,
-            })
+            .filter_map(
+                |e| match <ChainEvent as prodrome_reading::sides::Sided>::on_side(e) {
+                    Some(TodoEvent::Completed(done)) if done.todo.as_str() == todo => {
+                        Some(done.note.clone())
+                    }
+                    _ => None,
+                },
+            )
             .collect()
     };
     assert_eq!(

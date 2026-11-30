@@ -397,12 +397,12 @@ mod tests {
     use prodrome_data::event::{Actor, Envelope, Hash, seal_hash};
     use prodrome_data::genesis::{Genesis, Nonce};
     use prodrome_data::sign::{KeyAdded, mk_key_revoked};
-    use suzatary_record::record::TodoEvent;
+    use suzatary_record::record::ChainEvent;
 
     use super::*;
     use crate::signatures::{Endorsement, Enrolment};
 
-    type Objects = Vec<(Hash, Envelope<TodoEvent>)>;
+    type Objects = Vec<(Hash, Envelope<ChainEvent>)>;
 
     fn secret(digit: char) -> Secret {
         Secret::new(&digit.to_string().repeat(64)).expect("a seed")
@@ -412,14 +412,14 @@ mod tests {
         Actor::new("ada").expect("a roster name")
     }
 
-    fn named(objects: &mut Objects, object: Envelope<TodoEvent>) -> Hash {
+    fn named(objects: &mut Objects, object: Envelope<ChainEvent>) -> Hash {
         let name = seal_hash(&object);
         objects.push((name.clone(), object));
         name
     }
 
     /// `object` and the root's signature of it.
-    fn rooted(objects: &mut Objects, object: Envelope<TodoEvent>) {
+    fn rooted(objects: &mut Objects, object: Envelope<ChainEvent>) {
         let name = named(objects, object);
         named(objects, Envelope::Signed(secret('1').sign(&name)));
     }
@@ -454,7 +454,7 @@ mod tests {
     }
 
     fn everywhere(objects: Objects) -> KeyStanding {
-        let dag: Dag<TodoEvent> = objects.into_iter().collect();
+        let dag: Dag<ChainEvent> = objects.into_iter().collect();
         let roots = Registrar::Roots([secret('1').public()].into_iter().collect());
         Trust::of(&dag, &roots).everywhere(&dag, &ada(), &secret('2').public())
     }
@@ -499,12 +499,12 @@ mod tests {
     /// unsigned first, since no `KeyAdded` can be named for it, as before `everywhere` existed.
     #[test]
     fn an_endorsement_over_no_prodrome_is_refused_as_unsigned() {
-        let history: Dag<TodoEvent> = Objects::new().into_iter().collect();
+        let history: Dag<ChainEvent> = Objects::new().into_iter().collect();
         let enrolment = Enrolment {
             actor: ada(),
             key: secret('3').public(),
         };
-        let signed = secret('2').sign(&seal_hash(&Envelope::<TodoEvent>::Genesis(Genesis {
+        let signed = secret('2').sign(&seal_hash(&Envelope::<ChainEvent>::Genesis(Genesis {
             label: "life".to_owned(),
             nonce: Nonce::new("0".repeat(32)).expect("a nonce"),
         })));

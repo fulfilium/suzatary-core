@@ -65,23 +65,20 @@ impl<E: Store<Vocabulary: Default>> Default for InMemory<E> {
     }
 }
 
-impl<E: Store> InMemory<E> {
-    /// A store in memory holding nothing, opened at the schema `schema`: a declared schema is a
-    /// value, so its store has no default.
+impl<E: Store, H: Health> InMemory<E, H> {
+    /// A store in memory holding nothing, opened at the schema `schema`: a declared schema and a
+    /// chain's composed one are values, so their stores have no default.
     #[must_use]
     pub fn at(schema: E::Vocabulary) -> Self {
         Self::new(schema)
     }
-}
 
-impl<E: Store<Vocabulary: Default>> InMemory<E> {
-    /// A store in memory holding nothing, begun by a `Genesis` of `label`, so it is a prodrome
-    /// apart from every store of another label.
+    /// This store, begun by a `Genesis` of `label`, so it is a prodrome apart from every store of
+    /// another label.
     #[must_use]
-    pub fn labelled(label: &'static str) -> Self {
-        let mut store = Self::new(E::Vocabulary::default());
-        store.label = label;
-        store
+    pub fn labelled(mut self, label: &'static str) -> Self {
+        self.label = label;
+        self
     }
 }
 

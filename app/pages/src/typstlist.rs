@@ -353,8 +353,9 @@ mod tests {
             prop::sample::select(vec!["open", "completed", "cancelled"]),
         )
             .prop_map(|(n, value, state)| {
+                let unlinked = if value.is_null() { "Ref(\"ghost\") names no known todo" } else { "" };
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": value, "recurring": false, "unconfirmed": false, "conflicts": {},
+                    "value": value, "unlinked": unlinked, "recurring": false, "unconfirmed": false, "conflicts": {},
                     "authored": null, "candidates": [], "stream": []})
             })
     }
@@ -381,7 +382,7 @@ mod tests {
                 rich["body"] = if rendered { json!("<p>r</p>") } else { Value::Null };
                 rich["keys"] = none;
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": 0.5, "recurring": false, "unconfirmed": false, "conflicts": {},
+                    "value": 0.5, "unlinked": "", "recurring": false, "unconfirmed": false, "conflicts": {},
                     "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
                         "body": body, "text": body, "detail": "", "category": "home", "waiting_on": "",
                         "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},

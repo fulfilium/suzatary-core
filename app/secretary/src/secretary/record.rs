@@ -7,7 +7,7 @@ use suzatary_google::calendar::effect::Calendar;
 use suzatary_held::attachment::AttachmentId;
 use suzatary_mail::mail::mail_sync::MailSync;
 use suzatary_mail::mail::mailbox::Mailbox;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_services::drive::Drive;
 use suzatary_services::repositories::Repositories;
 use suzatary_services::repository::Repository;
@@ -56,7 +56,7 @@ use suzatary_triage::mail::older_mail::OlderMail;
 #[derive(Clone, Copy)]
 pub struct Secretary<'a> {
     /// The chain it writes to as a trusted actor.
-    pub chain: &'a dyn Prodrome<TodoEvent>,
+    pub chain: &'a dyn Prodrome<ChainEvent>,
     /// The triage queue.
     pub corpus: &'a dyn Corpus,
     /// The mail index, read-only.

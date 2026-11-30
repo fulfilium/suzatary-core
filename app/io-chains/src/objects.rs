@@ -14,9 +14,8 @@ use prodrome_data::policy::Untrusted;
 use prodrome_data::schema::Schema;
 use prodrome_declared::{Declaration, Declared};
 use prodrome_store::store::{EventStore, Replica};
-use prodrome_todo::event::TodoEvent;
 use suzatary_digest::secretary::digest_event::DigestEvent;
-use suzatary_record::record::Record;
+use suzatary_record::record::ChainEvent;
 use suzatary_store::store::{
     Hold, Prodrome, Reads, Reentrant, Rule, Shut, StoreError, WriteLock, begun,
 };
@@ -67,11 +66,11 @@ impl<E: Store> std::fmt::Debug for Objects<E> {
     }
 }
 
-impl Objects<TodoEvent<Record>> {
+impl Objects<ChainEvent> {
     /// A chain, or the agent's replica of one, held by this process's threads: a `Genesis`
     /// labelled [`suzatary_record::record::GENESIS`], then one `Change` per event.
     #[must_use]
-    pub fn chain(events: EventStore<TodoEvent<Record>, Untrusted>) -> Self {
+    pub fn chain(events: suzatary_record::record::EventStore) -> Self {
         Self::new(events)
     }
 }
@@ -379,17 +378,22 @@ impl<E: Store> Reads<E> for Objects<E> {
     /// Remembered by the head set too: the findings are a function of the objects, which only
     /// grow. A store tampered with under a running process is caught on the next cold read.
     fn verify(&self) -> Vec<String> {
-        // History beneath the epoch predates signatures: its unsigned writes are not findings.
-        let findings = || {
-            let found = self.events.verify();
-            let found = match self.events.dag() {
-                Ok(dag) => suzatary_signatures::signatures::since_epoch(&dag, found),
-                Err(_) => found,
-            };
-            found.iter().map(ToString::to_string).collect()
-        };
+        let findings = || self.findings().iter().map(ToString::to_string).collect();
         self.with(|held| held.verified.get_or_insert_with(findings).clone())
             .unwrap_or_else(|_| findings())
+    }
+}
+
+impl<E: Store> Objects<E> {
+    /// The fsck's findings as values. History beneath the epoch predates signatures: its unsigned
+    /// writes are not findings.
+    #[must_use]
+    pub fn findings(&self) -> Vec<prodrome_dag::dag::Finding> {
+        let found = self.events.verify();
+        match self.events.dag() {
+            Ok(dag) => suzatary_signatures::signatures::since_epoch(&dag, found),
+            Err(_) => found,
+        }
     }
 }
 
@@ -498,10 +502,13 @@ mod tests {
         [prodrome_data::event::Actor::new("ada").expect("an actor")].into()
     }
 
-    fn store(name: &str) -> (tempfile::TempDir, Objects<TodoEvent<Record>>) {
+    fn store(name: &str) -> (tempfile::TempDir, Objects<ChainEvent>) {
         let dir = suzatary_testkit::scratch("objects");
         let untrusted = Untrusted::of([Actor::new("triage").expect("valid")]);
-        let store = Objects::chain(EventStore::new(dir.path().join(name), untrusted));
+        let store = Objects::chain(suzatary_record::record::open(
+            dir.path().join(name),
+            untrusted,
+        ));
         (dir, store)
     }
 
@@ -566,10 +573,14 @@ mod tests {
     fn a_damaged_object_is_named_as_left_out_with_what_rests_on_it() {
         let (dir, store) = store("damaged");
         let first = store
-            .append(mk_created("alpha", at(1), "ada", "", "").expect("valid"))
+            .append(suzatary_record::record::stored(
+                mk_created("alpha", at(1), "ada", "", "").expect("valid"),
+            ))
             .expect("appends");
         let second = store
-            .append(mk_completed("alpha", at(2), "ada", "").expect("valid"))
+            .append(suzatary_record::record::stored(
+                mk_completed("alpha", at(2), "ada", "").expect("valid"),
+            ))
             .expect("appends");
         assert!(store.excluded().expect("reads").is_empty());
         std::fs::write(
@@ -580,7 +591,10 @@ mod tests {
         )
         .expect("damaged");
         let untrusted = Untrusted::of([Actor::new("triage").expect("valid")]);
-        let again = Objects::chain(EventStore::new(dir.path().join("damaged"), untrusted));
+        let again = Objects::chain(suzatary_record::record::open(
+            dir.path().join("damaged"),
+            untrusted,
+        ));
         let left_out = again.excluded().expect("reads");
         assert!(
             left_out.contains(&first) && left_out.contains(&second),
@@ -602,10 +616,14 @@ mod tests {
     fn a_literal_is_its_files_bytes_read_by_its_name() {
         let (dir, store) = store("literals");
         let first = store
-            .append(mk_created("alpha", at(1), "ada", "", "").expect("valid"))
+            .append(suzatary_record::record::stored(
+                mk_created("alpha", at(1), "ada", "", "").expect("valid"),
+            ))
             .expect("appends");
         let second = store
-            .append(mk_completed("alpha", at(2), "ada", "").expect("valid"))
+            .append(suzatary_record::record::stored(
+                mk_completed("alpha", at(2), "ada", "").expect("valid"),
+            ))
             .expect("appends");
         let file = |name: &Hash| {
             dir.path()
@@ -655,7 +673,9 @@ mod tests {
         let (_dir, store) = store("memo");
         assert!(store.objects().expect("reads").is_empty());
         let first = store
-            .append(mk_created("alpha", at(1), "ada", "", "").expect("valid"))
+            .append(suzatary_record::record::stored(
+                mk_created("alpha", at(1), "ada", "", "").expect("valid"),
+            ))
             .expect("appends");
         let objects = store.objects().expect("reads");
         assert_eq!(
@@ -673,7 +693,9 @@ mod tests {
         assert_eq!(store.objects().expect("reads"), objects);
         assert_eq!(store.nodes().expect("reads").len(), 2);
         store
-            .append(mk_completed("alpha", at(2), "ada", "").expect("valid"))
+            .append(suzatary_record::record::stored(
+                mk_completed("alpha", at(2), "ada", "").expect("valid"),
+            ))
             .expect("appends");
         assert_eq!(store.objects().expect("reads").len(), 3);
         assert_eq!(store.nodes().expect("reads").len(), 3);
@@ -691,7 +713,7 @@ mod tests {
             for day in 1..=writes {
                 let day = u32::try_from(day).expect("a few days");
                 store
-                    .append(mk_created(&format!("todo-{day}"), at(day), "ada", "", "").expect("valid"))
+                    .append(suzatary_record::record::stored(mk_created(&format!("todo-{day}"), at(day), "ada", "", "").expect("valid")))
                     .expect("appends");
                 let (graph, nodes) = (store.graph().expect("reads"), store.nodes().expect("reads"));
                 proptest::prop_assert!(std::sync::Arc::ptr_eq(&nodes, &store.nodes().expect("reads")));

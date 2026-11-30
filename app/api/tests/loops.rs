@@ -13,7 +13,7 @@ use suzatary_api::wire::TodoPayload;
 use suzatary_base::capability::{Rejected, RenderError, Typeset};
 use suzatary_base::chains::{ChainName, ChainPolicy, Naming};
 use suzatary_base::escape::Escaped;
-use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{ChainEvent, MarkupSource, TodoEvent, mk_authored};
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::render::{Html, Render};
 use suzatary_todo::template::Called;
@@ -82,7 +82,7 @@ fn authored(todo: &str, spec: Term) -> TodoEvent {
 }
 
 /// `hen` and `egg` refer to each other from day 2; on day 5 `hen` is revised to a flat price.
-fn chain() -> Vec<(Hash, Envelope<TodoEvent>)> {
+fn chain() -> Vec<(Hash, Envelope<ChainEvent>)> {
     let events = vec![
         mk_created("hen", at(1), "ada", "2026-10-01", "").expect("a creation"),
         mk_created("egg", at(1), "ada", "2026-10-01", "").expect("a creation"),
@@ -90,9 +90,12 @@ fn chain() -> Vec<(Hash, Envelope<TodoEvent>)> {
         authored("egg", with(0.6, "hen")),
         mk_spec_revised("hen", at(5), "ada", mk_flat(0.4).expect("a flat"), "").expect("a revise"),
     ];
-    let mut objects: Vec<(Hash, Envelope<TodoEvent>)> = Vec::new();
+    let mut objects: Vec<(Hash, Envelope<ChainEvent>)> = Vec::new();
     for event in events {
-        let object = mk_sealed(objects.last().map(|(name, _)| name.clone()), event);
+        let object = mk_sealed(
+            objects.last().map(|(name, _)| name.clone()),
+            suzatary_record::record::stored(event),
+        );
         objects.push((seal_hash(&object), object));
     }
     objects

@@ -4,7 +4,9 @@
 
 use prodrome_dag::sign::Registrar;
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome_data::schema::Schema as _;
 use prodrome_data::sign::{PublicKey, Signature, Signed};
+use prodrome_wasm_exports::Holds as _;
 use suzatary_api::wire::{
     Condition, Found, ObjectVerdict, ProvenanceRow, SignedObject, Verified, VerifiedPayload, Walk,
 };
@@ -52,7 +54,7 @@ impl Todos {
         actor: &str,
         key: &str,
     ) -> Result<KeyStanding, JsError> {
-        let read = self.0.read().map_err(refused)?;
+        let read = self.0.replica().read().map_err(refused)?;
         let trust = Trust::of(read.dag, &root_of(root)?);
         let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
         let key = PublicKey::new(key).map_err(|e| refused(format!("key: {e}")))?;
@@ -65,7 +67,7 @@ impl Todos {
     /// The name of the `KeyAdded` a device card asks for, in these objects' first prodrome:
     /// what a trusted device signs to vouch for `key` writing as `actor`.
     pub fn key_added(&self, actor: &str, key: &str) -> Result<String, JsError> {
-        let read = self.0.read().map_err(refused)?;
+        let read = self.0.replica().read().map_err(refused)?;
         let enrolment = Enrolment {
             actor: Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?,
             key: PublicKey::new(key).map_err(|e| refused(format!("key: {e}")))?,
@@ -94,6 +96,7 @@ impl Todos {
         // Objects with no honest reading have no epoch to read either: their findings stand.
         let history: std::collections::BTreeSet<String> = self
             .0
+            .replica()
             .read()
             .map(|read| {
                 Trust::of(read.dag, &Registrar::Anyone)
@@ -114,16 +117,17 @@ impl Todos {
                     .collect()
             })
             .unwrap_or_default();
-        let answered: Answered =
-            serde_json::from_str(&prodrome_wasm_exports::verify(&self.0).map_err(refused)?)
-                .map_err(|e| refused(format!("the Prodrome's verify: {e}")))?;
+        let answered: Answered = serde_json::from_str(
+            &prodrome_wasm_exports::verify(self.0.replica()).map_err(refused)?,
+        )
+        .map_err(|e| refused(format!("the Prodrome's verify: {e}")))?;
         printed_json(&answered.verified(&history).map_err(refused)?)
     }
 
     /// Who wrote each object carrying an event, under `root`: proven by a key, written before
     /// signatures, or not proven and why.
     pub fn provenance(&self, root: Option<String>) -> Result<String, JsError> {
-        let read = self.0.read().map_err(refused)?;
+        let read = self.0.replica().read().map_err(refused)?;
         let trust = Trust::of(read.dag, &root_of(root)?);
         let rows: Vec<ProvenanceRow> = read
             .nodes

@@ -13,7 +13,7 @@ use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_mail::mail::mailbox::Query;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, chain_vocabulary, stored};
 use suzatary_secretary::agent::Agent;
 use suzatary_secretary::secretary::Secretary;
 use suzatary_store::store::Prodrome;
@@ -48,10 +48,10 @@ fn args(value: &Value) -> Map<String, Value> {
 }
 
 /// A chain holding one todo of the owner's, `alpha`.
-fn the_owners_chain() -> InMemory<TodoEvent> {
-    let chain = InMemory::<TodoEvent>::default();
+fn the_owners_chain() -> InMemory<ChainEvent> {
+    let chain = InMemory::<ChainEvent>::at(chain_vocabulary());
     chain
-        .append(
+        .append(stored(
             suzatary_todo::authoring::build_todo(
                 &suzatary_todo::authoring::NewTodo {
                     todo: "alpha".to_owned(),
@@ -77,7 +77,7 @@ fn the_owners_chain() -> InMemory<TodoEvent> {
                 &Nothing,
             )
             .expect("a todo"),
-        )
+        ))
         .expect("the owner's todo");
     chain
 }

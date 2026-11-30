@@ -10,9 +10,9 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self, Stores, link_term};
 use prodrome_term::term::Term;
-use prodrome_wasm_exports::Replica;
 use prodrome_wasm_exports::linked::linked_json;
 use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term, parse_untrusted};
+use prodrome_wasm_exports::{Holds as _, Replica, SideReplica};
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::{self, ChainSet, Remembered};
 use suzatary_signatures::wire::signatures::FailedChain;
@@ -20,8 +20,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::{Event, json, printed, refused};
 
-/// One chain's replica and policy, or why they did not read.
-type Held = Result<(Replica<Event>, Untrusted), String>;
+/// One chain's replica, its todo side and policy, or why they did not read.
+type Held = Result<(SideReplica<Event>, Untrusted), String>;
 
 #[wasm_bindgen]
 #[derive(Default)]
@@ -42,12 +42,15 @@ impl Chains {
     pub fn hold(&mut self, name: &str, objects: &str, untrusted: &str) -> Result<String, JsError> {
         let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
         // The todo schema has no husks: every print is read as a stranger's.
-        let read = Replica::of(objects, prodrome_wasm_exports::Sender::Stranger)
-            .and_then(|replica| parse_untrusted(untrusted).map(|untrusted| (replica, untrusted)));
+        let read = Replica::composed(objects, prodrome_wasm_exports::Sender::Stranger).and_then(
+            |replica| {
+                parse_untrusted(untrusted).map(|untrusted| (SideReplica::of(replica), untrusted))
+            },
+        );
         let answer = read
             .as_ref()
             .map_err(Clone::clone)
-            .and_then(|(replica, _)| prodrome_wasm_exports::tips(replica))
+            .and_then(|(replica, _)| prodrome_wasm_exports::tips(replica.replica()))
             .unwrap_or_else(|why| serde_json::json!({ "why": why }).to_string());
         self.0.retain(|(held, ..)| *held != name);
         self.0.push((name, read, Remembered::default()));
@@ -146,16 +149,14 @@ impl Chains {
             .filter(|(name, ..)| own.is_none_or(|own| own.name != name));
         let set = others.fold(
             ChainSet::new(at),
-            |set, (name, read, remembered)| match read
-                .as_ref()
-                .map_err(Clone::clone)
-                .and_then(|(replica, untrusted)| replica.read().map(|read| (read, untrusted)))
-            {
-                Ok((read, untrusted)) => set.hold_remembered(
+            |set, (name, read, remembered)| match read.as_ref().map_err(Clone::clone).and_then(
+                |(replica, untrusted)| replica.read().map(|(read, sides)| (read, sides, untrusted)),
+            ) {
+                Ok((read, sides, untrusted)) => set.hold_remembered(
                     chain_set::Held {
                         name,
                         dag: read.dag,
-                        nodes: read.nodes,
+                        sides,
                         untrusted,
                     },
                     remembered,

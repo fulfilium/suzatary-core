@@ -238,6 +238,7 @@ export function entry(r: Rng): Entry {
   return {
     todo: r.string(SLUG.replace("-", ""), 1 + r.int(10)),
     loop: null,
+    unlinked: "",
     state: r.pick(["open", "open", "completed", "cancelled"]),
     states: [],
     at: "",

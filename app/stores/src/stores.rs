@@ -21,7 +21,7 @@ use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::lines_rule::LinesRule;
 use suzatary_memory::secretary::memory_event::MemoryEvent;
-use suzatary_record::record::{GENESIS, TodoEvent};
+use suzatary_record::record::{ChainEvent, GENESIS};
 use suzatary_store::admission::{Admission, Shared};
 use suzatary_store::store::Hold;
 use suzatary_todo::decisions::DecisionEvent;
@@ -151,7 +151,7 @@ macro_rules! writer {
 
 stores! {
     /// A todo chain.
-    Chain = "chain", Pushed, Chain: TodoEvent, Hold::Reentrant, GENESIS;
+    Chain = "chain", Pushed, Chain: ChainEvent, Hold::Reentrant, GENESIS;
     /// The proposals a person taps.
     Inbox = "inbox", Pushed, Objects: InboxEvent, Hold::File("submit.lock");
     /// The secretary's conversations, every word locked.

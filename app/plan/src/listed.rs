@@ -100,9 +100,9 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
     for (place, store) in stores.iter().enumerate() {
         let read = set.held(store.chain).and_then(|chain| {
             Ok((
-                records_of(chain.nodes),
+                records_of(&chain.sides.0),
                 set.entries(store.chain)?,
-                registers::fold(chain.nodes),
+                registers::fold(&chain.sides.0),
                 chain.untrusted,
                 // A store of several geneses does not read, so `entries` refused it already.
                 home(chain.dag).unwrap_or(None),

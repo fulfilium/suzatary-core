@@ -356,7 +356,7 @@ fn repair(chain: &ChainDir, keys: &BoxKeys) -> anyhow::Result<()> {
 fn list(instance: &Instance) -> anyhow::Result<()> {
     let registrar = instance.chains.first().policy.registrar();
     for chain in instance.keeping().iter() {
-        let dag: prodrome_dag::dag::Dag<suzatary_record::record::TodoEvent> = store_of(chain)
+        let dag: prodrome_dag::dag::Dag<suzatary_record::record::ChainEvent> = store_of(chain)
             .objects()
             .with_context(|| format!("reading {}", chain.policy.name))?
             .into_iter()

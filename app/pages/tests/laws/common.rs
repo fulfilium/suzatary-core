@@ -254,18 +254,56 @@ pub(crate) fn a_loop() -> impl Strategy<Value = suzatary_todo::wire::todo::Loop>
         })
 }
 
-/// A row's `value` and `loop` keys: a number, `∅`, on a loop (which reads `∅`), or not linked.
-pub(crate) fn standing() -> impl Strategy<Value = (Value, Value)> {
+/// Why a row does not link, in the library's words (`view::Unlinked`): todos the set does not
+/// hold, a call that did not expand, a term deeper than the bound, or several at once.
+pub(crate) fn an_unlinked() -> impl Strategy<Value = String> {
+    use prodrome_fpl::fpl::{Nesting, Node, Prodrome, Unknown};
+    (
+        prop::sample::subsequence(vec!["ghost", "gone"], 0..=2),
+        any::<bool>(),
+        any::<bool>(),
+    )
+        .prop_filter(
+            "a row that does not link lacks something",
+            |(nodes, call, deep)| !nodes.is_empty() || *call || *deep,
+        )
+        .prop_map(|(nodes, call, deep)| {
+            let unknown = Unknown {
+                nodes: nodes
+                    .into_iter()
+                    .map(|key| Node::new(Prodrome::Legacy, key))
+                    .collect(),
+                calls: if call {
+                    [prodrome_term::term::Unexpanded::Undefined(
+                        prodrome_data::event::Hash::new("8d".repeat(32)).expect("a hash"),
+                    )]
+                    .into()
+                } else {
+                    std::collections::BTreeSet::new()
+                },
+                nesting: if deep {
+                    Nesting::TooDeep
+                } else {
+                    Nesting::Within
+                },
+            };
+            prodrome_reading::view::Unlinked {
+                nodes: &unknown,
+                home: &None,
+                names: prodrome_reading::names::Named::none(),
+            }
+            .to_string()
+        })
+}
+
+/// A row's `value`, `loop` and `unlinked` keys: a number, `∅`, on a loop (which reads `∅`), or
+/// not linked with the library's sentence.
+pub(crate) fn standing() -> impl Strategy<Value = (Value, Value, Value)> {
     prop_oneof![
-        prop::sample::select(vec![
-            json!(0.3),
-            json!(0.6),
-            json!(0.9),
-            json!("absent"),
-            Value::Null
-        ])
-        .prop_map(|value| (value, Value::Null)),
-        a_loop().prop_map(|on_loop| (json!("absent"), printed(&on_loop))),
+        prop::sample::select(vec![json!(0.3), json!(0.6), json!(0.9), json!("absent")])
+            .prop_map(|value| (value, Value::Null, json!(""))),
+        a_loop().prop_map(|on_loop| (json!("absent"), printed(&on_loop), json!(""))),
+        an_unlinked().prop_map(|why| (Value::Null, Value::Null, json!(why))),
     ]
 }
 
@@ -290,7 +328,7 @@ pub(crate) fn list_entry(
         any::<bool>(),
         prop::sample::select(vec!["open", "completed"]),
     )
-        .prop_map(move |((value, on_loop), category, unconfirmed, state)| {
+        .prop_map(move |((value, on_loop, unlinked), category, unconfirmed, state)| {
             let spec = if refs.is_empty() {
                 json!({"kind": "flat", "value": 0.5})
             } else {
@@ -298,7 +336,7 @@ pub(crate) fn list_entry(
             };
             json!({
                 "todo": id, "state": state, "states": [state], "at": "", "claimed": "", "value": value,
-                "loop": on_loop, "recurring": false, "unconfirmed": unconfirmed, "conflicts": {},
+                "loop": on_loop, "unlinked": unlinked, "recurring": false, "unconfirmed": unconfirmed, "conflicts": {},
                 "authored": {
                     "rich": {"body": "<p>B</p>", "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
                         "keys": {"body": format!("k-{id}"), "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},

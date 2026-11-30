@@ -1,6 +1,7 @@
 //! The watcher: scheduling and markup warming around the pure `suzatary_cards::notify::decide`.
 
 use std::collections::BTreeSet;
+use suzatary_signatures::believed::ChainSides as _;
 use suzatary_store::store::StoreError;
 
 use crate::server::Server;
@@ -127,7 +128,7 @@ fn send(caps: &'static Server<'static>, push: suzatary_cards::notify::Push) {
 fn events(
     caps: &'static Server<'static>,
 ) -> Result<Vec<suzatary_record::record::TodoEvent>, StoreError> {
-    Ok(view::events_of(&caps.secretary.chain.nodes()?))
+    Ok(view::events_of(&caps.secretary.chain.sides()?.0))
 }
 
 fn heads(caps: &'static Server<'static>) -> Result<Vec<String>, StoreError> {

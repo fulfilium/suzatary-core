@@ -1,11 +1,12 @@
 //! An FPL term as the web's JSON: lowercase kind tags, ISO instants, spans in hours.
 //! The shape is frozen by `prodrome-wasm`'s `conformance/term-json.json`.
 
+use prodrome_data::event::Hash;
 use prodrome_data::instant::{FplError, Instant, parse_iso};
 use prodrome_fpl::fpl::{Closed, Explanation, Note, Scalar, explained, scalar, wire_key};
-use prodrome_term::fpl::{Delta, Env, delta_from_hours};
-use prodrome_term::term::Term;
+use prodrome_term::fpl::{Delta, Env, delta_from_hours, hours, iso};
 use prodrome_term::term::schema::{Field, FieldSource, Fields, Slot, build, fields, kernel_fields};
+use prodrome_term::term::{Argument, Given, Term, TermF};
 use serde_json::{Map, Value};
 
 /// One JSON object's fields, `null` or left out being absent.
@@ -13,7 +14,10 @@ struct JsonSource<'a>(&'a Value);
 
 #[must_use]
 pub fn to_json(term: &Term) -> Value {
-    let mut out = object(fields(term.out()).1);
+    let mut out = match term.out() {
+        TermF::Call { definition, args } => call_object(definition, args),
+        TermF::Kernel(_) | TermF::Ref { .. } => object(fields(term.out()).1),
+    };
     out.insert("kind".into(), Value::String(term.out().kind().to_owned()));
     Value::Object(out)
 }
@@ -28,6 +32,59 @@ pub fn from_json(json: &Value) -> Result<Term, FplError> {
             &mut JsonSource(json),
         ),
         _ => Err(FplError(format!("unknown term kind: {tag:?}"))),
+    }
+}
+
+/// A call's fields: its body's hash, and each argument as an object whose one key is its kind
+/// (`term`, `number`, `instant`, `spanHours` or `entity`), as `prodrome-wasm` writes them.
+fn call_object(definition: &Hash, args: &[Argument<Term>]) -> Map<String, Value> {
+    let args = args
+        .iter()
+        .map(|arg| {
+            let (key, value) = match arg {
+                Argument::Term(term) => ("term", to_json(term)),
+                Argument::Number(number) => ("number", Value::from(*number)),
+                Argument::At(at) => ("instant", Value::String(iso(*at))),
+                Argument::Span(span) => ("spanHours", Value::from(hours(*span))),
+                Argument::Entity(entity) => ("entity", Value::String(entity.clone())),
+            };
+            Value::Object(Map::from_iter([(key.to_owned(), value)]))
+        })
+        .collect();
+    Map::from_iter([
+        (
+            "definition".to_owned(),
+            Value::String(definition.as_str().to_owned()),
+        ),
+        ("args".to_owned(), Value::Array(args)),
+    ])
+}
+
+fn argument_from_json(value: &Value) -> Result<Argument<Term>, FplError> {
+    let malformed = || FplError(format!("a call's argument is malformed: {value}"));
+    let Some((key, inner)) = value.as_object().and_then(|one| match one.len() {
+        1 => one.iter().next(),
+        _ => None,
+    }) else {
+        return Err(malformed());
+    };
+    match key.as_str() {
+        "term" => from_json(inner).map(Argument::Term),
+        "number" => inner.as_f64().map(Argument::Number).ok_or_else(malformed),
+        "instant" => inner
+            .as_str()
+            .ok_or_else(malformed)
+            .and_then(parse_iso)
+            .map(Argument::At),
+        "spanHours" => inner
+            .as_f64()
+            .map(|hours| Argument::Span(delta_from_hours(hours)))
+            .ok_or_else(malformed),
+        "entity" => inner
+            .as_str()
+            .map(|entity| Argument::Entity(entity.to_owned()))
+            .ok_or_else(malformed),
+        _ => Err(malformed()),
     }
 }
 
@@ -132,6 +189,9 @@ impl<'a> JsonSource<'a> {
 }
 
 impl FieldSource for JsonSource<'_> {
+    type Scalars = Given;
+    type Child = Term;
+
     fn real(&mut self, name: &'static str) -> Field<f64> {
         self.read(name, false, Value::as_f64)
     }
@@ -148,8 +208,23 @@ impl FieldSource for JsonSource<'_> {
         self.read(name, false, |value| value.as_str().map(str::to_owned))
     }
 
+    fn entity(&mut self, name: &'static str) -> Result<String, FplError> {
+        self.text(name).or_default()
+    }
+
+    fn hash(&mut self, name: &'static str) -> Field<Hash> {
+        self.read(name, false, |value| {
+            value.as_str().and_then(|text| Hash::new(text).ok())
+        })
+    }
+
     fn child(&mut self, name: &'static str) -> Field<Term> {
         self.read(name, false, Some).and_then(from_json)
+    }
+
+    fn arguments(&mut self, name: &'static str) -> Field<Vec<Argument<Term>>> {
+        self.read(name, false, Value::as_array)
+            .and_then(|items| items.iter().map(argument_from_json).collect())
     }
 
     fn children(&mut self, name: &'static str) -> Field<Vec<Term>> {

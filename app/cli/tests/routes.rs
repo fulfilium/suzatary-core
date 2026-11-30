@@ -289,15 +289,17 @@ fn a_read_answers_304_to_its_own_tag_and_a_new_tag_once_the_chain_moves() {
             .is_empty()
     );
 
-    let events = suzatary_record::record::EventStore::new(
+    let events = suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::of([actor("triage")]),
     );
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        prodrome_todo::event::mk_created("a-new-todo", common::now(), "ada", "A new todo", "")
-            .expect("valid"),
+        suzatary_record::record::stored(
+            prodrome_todo::event::mk_created("a-new-todo", common::now(), "ada", "A new todo", "")
+                .expect("valid"),
+        ),
     )
     .expect("appends");
     let mut after = asked(Some(&tag));

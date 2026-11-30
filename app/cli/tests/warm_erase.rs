@@ -174,11 +174,10 @@ fn a_fact_forgotten_by_another_process_is_gone_from_a_running_server() {
 fn a_model_is_not_told_a_line_another_process_erased() {
     let instance = fresh_instance("warm-erase-told");
     let first = instance.chains.first();
-    let chain =
-        suzatary_io_chains::objects::Objects::chain(suzatary_record::record::EventStore::new(
-            first.events.clone(),
-            first.policy.untrusted.clone(),
-        ));
+    let chain = suzatary_io_chains::objects::Objects::chain(suzatary_record::record::open(
+        first.events.clone(),
+        first.policy.untrusted.clone(),
+    ));
     let fakes = Arc::new(
         common::Fakes::over(instance.data().to_path_buf(), chain)
             .whois(common::FakeWhois::new().naming(common::v4(), ada()))

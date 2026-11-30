@@ -19,7 +19,7 @@ use prodrome_store::store::{MemoryStore, Replica as _};
 use prodrome_todo::event::{mk_completed, mk_created};
 use proptest::prelude::*;
 use suzatary_api::sync::{Objects, Reason, receive};
-use suzatary_record::record::{Envelope, TodoEvent, TodoVocabulary};
+use suzatary_record::record::{ChainEvent, Envelope, chain_vocabulary, stored};
 
 fn at(n: u32) -> Datetime {
     Datetime::new(2026, 10, 1, 9, n % 60, 0, 0).expect("an instant")
@@ -39,7 +39,7 @@ struct Chain {
     held: Objects,
     root: Secret,
     phone: Secret,
-    tab: MemoryStore<TodoEvent>,
+    tab: MemoryStore<ChainEvent>,
     /// The root write, which every legacy write rests on.
     first: Hash,
     /// The writes after the merge, to `alpha` and to `beta`.
@@ -54,11 +54,11 @@ fn adopted() -> Chain {
     let phone = Secret::new(&"cd".repeat(32)).expect("a seed");
     let first = mk_sealed(
         None,
-        mk_created("alpha", at(0), "ada", "", "").expect("valid"),
+        stored(mk_created("alpha", at(0), "ada", "", "").expect("valid")),
     );
     let beta = mk_sealed(
         Some(seal_hash(&first)),
-        mk_created("beta", at(1), "ada", "", "").expect("valid"),
+        stored(mk_created("beta", at(1), "ada", "", "").expect("valid")),
     );
     let added = Envelope::KeyAdded(KeyAdded {
         genesis: seal_hash(&first),
@@ -71,11 +71,11 @@ fn adopted() -> Chain {
     let merge: Envelope = mk_woven(tips, None).expect("a merge");
     let alpha_after = mk_sealed(
         Some(seal_hash(&merge)),
-        mk_completed("alpha", at(2), "triage", "").expect("valid"),
+        stored(mk_completed("alpha", at(2), "triage", "").expect("valid")),
     );
     let beta_after = mk_sealed(
         Some(seal_hash(&alpha_after)),
-        mk_completed("beta", at(3), "triage", "").expect("valid"),
+        stored(mk_completed("beta", at(3), "triage", "").expect("valid")),
     );
     let all = [
         first,
@@ -90,12 +90,12 @@ fn adopted() -> Chain {
     for object in &all {
         held.insert(seal_hash(object), object.clone());
     }
-    let tab = MemoryStore::default();
+    let tab = MemoryStore::at(chain_vocabulary());
     let prints: std::collections::BTreeMap<Hash, String> = all
         .iter()
         .map(|object| (seal_hash(object), canonical_envelope(object)))
         .collect();
-    let dag: Dag<TodoEvent> = all
+    let dag: Dag<ChainEvent> = all
         .iter()
         .map(|object| (seal_hash(object), object.clone()))
         .collect();
@@ -141,11 +141,11 @@ impl Chain {
             Write::Over { beta, .. } => {
                 let name = self
                     .tab
-                    .append(event(if beta { "beta" } else { "alpha" }))
+                    .append(stored(event(if beta { "beta" } else { "alpha" })))
                     .expect("the replica appends");
                 let print = self.tab.print(&name).expect("held");
                 parse_envelope(
-                    &TodoVocabulary::default(),
+                    &chain_vocabulary(),
                     std::str::from_utf8(&print).expect("utf8"),
                 )
                 .expect("a print")
@@ -154,13 +154,17 @@ impl Chain {
                 mk_change(
                     self.first.clone(),
                     vec![self.alpha.clone(), self.first.clone()],
-                    event("alpha"),
+                    stored(event("alpha")),
                 )
                 .expect("a change"),
             ),
             Write::Across { .. } => Envelope::Change(
-                mk_change(self.first.clone(), vec![self.beta.clone()], event("alpha"))
-                    .expect("a change"),
+                mk_change(
+                    self.first.clone(),
+                    vec![self.beta.clone()],
+                    stored(event("alpha")),
+                )
+                .expect("a change"),
             ),
         };
         let name = seal_hash(&change);
@@ -181,7 +185,7 @@ impl Chain {
 
 /// What the store's check reports of `held` beside `more`, under the chain's policy.
 fn findings(held: &Objects, more: &[(Hash, Envelope)]) -> BTreeSet<String> {
-    let dag: Dag<TodoEvent> = held
+    let dag: Dag<ChainEvent> = held
         .names()
         .into_iter()
         .map(|name| {
@@ -197,7 +201,7 @@ fn findings(held: &Objects, more: &[(Hash, Envelope)]) -> BTreeSet<String> {
 }
 
 fn parsed(print: &str) -> (Hash, Envelope) {
-    let object: Envelope = parse_envelope(&TodoVocabulary::default(), print).expect("a print");
+    let object: Envelope = parse_envelope(&chain_vocabulary(), print).expect("a print");
     (seal_hash(&object), object)
 }
 

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use suzatary_signatures::believed::ChainSides as _;
 
 use anyhow::{Context, bail};
 use clap::Subcommand;
@@ -15,7 +16,7 @@ use prodrome_todo::event::TodoEvent;
 use suzatary_base::capability::Clock;
 use suzatary_base::escape::markup_text;
 use suzatary_io_local::clock::SystemClock;
-use suzatary_record::record::Node;
+use suzatary_record::record::{Node, Sides, stored};
 use suzatary_release::release::{
     Changelog, Completed, Completes, Cut, Fragment, Plan, Reading, Released, Version, binding,
 };
@@ -24,7 +25,6 @@ use suzatary_store::store::Prodrome;
 use super::{chain_at, store_of};
 use crate::instance::{ChainDir, Instance, project};
 use suzatary_signatures::believed::Believed;
-use suzatary_store::store::Reads as _;
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -147,7 +147,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Action::Known { store, todos } => {
             let source = Source::at(store, now)?;
             let instance = Instance::open(path)?;
-            match found(&source, &upkeep(&instance)?, todos) {
+            match found(&source, &upkeep(&instance)?.0, todos) {
                 Ok(places) => {
                     for (todo, place) in places {
                         println!("{} {}", place.word(), todo.as_str());
@@ -214,7 +214,7 @@ const UNKNOWN: i32 = 3;
 
 /// A store read once for its releases: its objects, whom it does not believe, and its plan.
 struct Source {
-    nodes: std::sync::Arc<[Node]>,
+    sides: std::sync::Arc<Sides>,
     untrusted: Untrusted,
     plan: Plan,
     now: Datetime,
@@ -226,11 +226,11 @@ impl Source {
         let plan = project::beside(dir)?
             .ok_or_else(|| anyhow::anyhow!("{} holds no {}", dir.display(), project::PLAN))?;
         let untrusted = Untrusted::none();
-        let nodes = chain_at(dir.to_owned(), untrusted.clone())
-            .nodes()
+        let sides = chain_at(dir.to_owned(), untrusted.clone())
+            .sides()
             .with_context(|| format!("reading the store at {}", dir.display()))?;
         Ok(Source {
-            nodes,
+            sides,
             untrusted,
             plan,
             now,
@@ -241,7 +241,7 @@ impl Source {
     fn mounted(instance: &Instance, now: Datetime) -> anyhow::Result<Source> {
         let (dir, plan) = mounted(instance)?;
         Ok(Source {
-            nodes: store_of(dir).nodes().context("reading the plan store")?,
+            sides: store_of(dir).sides().context("reading the plan store")?,
             untrusted: dir.policy.untrusted.clone(),
             plan,
             now,
@@ -249,19 +249,19 @@ impl Source {
     }
 
     fn binding(&self) -> impl Iterator<Item = &suzatary_record::record::TodoEvent> {
-        binding(&self.nodes, &self.untrusted)
+        binding(&self.sides.0, &self.untrusted)
     }
 
     /// Each todo's spec in force.
     fn current(&self) -> anyhow::Result<BTreeMap<TodoId, Vec<Term>>> {
-        Ok(Believed::of(&self.nodes, self.now, &self.untrusted)
+        Ok(Believed::of(&self.sides, self.now, &self.untrusted)
             .context("folding the store")?
             .specs)
     }
 
     /// A todo's action line as plain text, `None` when the store holds no record of it.
     fn title(&self, todo: &TodoId) -> Option<String> {
-        title(&self.nodes, self.now, todo)
+        title(&self.sides.0, self.now, todo)
     }
 }
 
@@ -305,12 +305,12 @@ impl Place {
 }
 
 /// The `[upkeep]` chain's objects, none where the instance names no upkeep chain.
-fn upkeep(instance: &Instance) -> anyhow::Result<std::sync::Arc<[Node]>> {
+fn upkeep(instance: &Instance) -> anyhow::Result<std::sync::Arc<Sides>> {
     match &instance.deployment.upkeep {
         Some(name) => store_of(instance.chain(Some(name.as_str()))?)
-            .nodes()
+            .sides()
             .context("reading the upkeep chain"),
-        None => Ok(std::sync::Arc::from(Vec::new())),
+        None => Ok(std::sync::Arc::default()),
     }
 }
 
@@ -417,7 +417,7 @@ fn writer(
     actor: Option<&str>,
 ) -> anyhow::Result<(
     suzatary_store::store::Signing<
-        suzatary_io_chains::objects::Objects<suzatary_record::record::TodoEvent>,
+        suzatary_io_chains::objects::Objects<suzatary_record::record::ChainEvent>,
     >,
     String,
 )> {
@@ -453,21 +453,28 @@ fn items(
     let (writer, actor) = writer(instance, dir, actor)?;
     let actor = actor.as_str();
     let _held = writer.locked().context("taking the store's write lock")?;
-    let nodes = writer.nodes().context("reading the plan store")?;
-    let Some(parent) = suzatary_todo::todos::current(&nodes, now, release) else {
+    let sides = writer.sides().context("reading the plan store")?;
+    let Some(parent) = suzatary_todo::todos::current(&sides.0, now, release) else {
         bail!("no todo {release:?} in the plan store");
     };
-    let stores = Believed::of(&nodes, now, &dir.policy.untrusted)
+    let stores = Believed::of(&sides, now, &dir.policy.untrusted)
         .context("folding the plan store")?
         .stores();
     let event = suzatary_todo::authoring::rescope(&parent, add, remove, &stores, now, actor)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    writer.append(event).context("appending the revision")?;
-    let after = writer.nodes().context("re-reading the plan store")?;
+    writer
+        .append(stored(event))
+        .context("appending the revision")?;
+    let after = writer.sides().context("re-reading the plan store")?;
     let current = Believed::of(&after, now, &dir.policy.untrusted)
         .context("folding the plan store")?
         .specs;
-    let reading = Reading::of(plan, binding(&after, &dir.policy.untrusted), now, &current);
+    let reading = Reading::of(
+        plan,
+        binding(&after.0, &dir.policy.untrusted),
+        now,
+        &current,
+    );
     println!(
         "{}",
         serde_json::json!({
@@ -502,7 +509,7 @@ fn complete(
         })
         .collect::<anyhow::Result<BTreeMap<String, String>>>()?;
     let roadmap = Source::mounted(instance, now)?;
-    let places = found(&roadmap, &upkeep(instance)?, todos)?;
+    let places = found(&roadmap, &upkeep(instance)?.0, todos)?;
     let mut written: BTreeMap<&str, Vec<String>> =
         BTreeMap::from([("roadmap", Vec::new()), ("upkeep", Vec::new())]);
     for place in [Place::Roadmap, Place::Upkeep] {
@@ -526,9 +533,9 @@ fn complete(
         };
         let (writer, actor) = writer(instance, dir, Some(actor))?;
         let _held = writer.locked().context("taking the store's write lock")?;
-        let held = writer.nodes().context("reading the store")?;
+        let held = writer.sides().context("reading the store")?;
         for todo in todos {
-            if completed(&held, &dir.policy.untrusted, todo) {
+            if completed(&held.0, &dir.policy.untrusted, todo) {
                 continue;
             }
             // A public store's event names nothing of the private repository, as it names only
@@ -540,7 +547,7 @@ fn complete(
             let event = prodrome_todo::event::mk_completed(todo.as_str(), now, &actor, &note)
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             writer
-                .append(event)
+                .append(stored(event))
                 .with_context(|| format!("recording {} done", todo.as_str()))?;
             written
                 .entry(place.word())

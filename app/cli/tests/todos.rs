@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
-use suzatary_record::record::{EventStore, mk_authored};
+use suzatary_record::record::{mk_authored, stored, todo_event};
 use suzatary_store::store::Reads as _;
 
 pub(crate) fn scratch(name: &str) -> PathBuf {
@@ -23,56 +23,62 @@ fn at(day: u32) -> Datetime {
 /// One ordinary todo and one held-batch decision, on a chain of its own, the decision in the
 /// shape `secretary::review::author_batch_decision` writes.
 pub(crate) fn a_chain(root: &Path) {
-    let store = EventStore::new(
+    let store = suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::none(),
     );
     suzatary_store::store::append_to(
         &store,
         suzatary_record::record::GENESIS,
-        mk_authored(
-            "parkingpermit",
-            at(1),
-            "ada",
-            "todo",
-            at(1),
-            suzatary_record::record::MarkupSource::escaped("Renew the parking permit"),
-            fpl::mk_flat(0.75).expect("a term"),
-            vec!["an errand with a recoverable cost".to_owned()],
-            "home",
-            "",
-            suzatary_record::record::MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        stored(
+            mk_authored(
+                "parkingpermit",
+                at(1),
+                "ada",
+                "todo",
+                at(1),
+                suzatary_record::record::MarkupSource::escaped("Renew the parking permit"),
+                fpl::mk_flat(0.75).expect("a term"),
+                vec!["an errand with a recoverable cost".to_owned()],
+                "home",
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
     )
     .expect("appends");
     suzatary_store::store::append_to(
         &store,
         suzatary_record::record::GENESIS,
-        mk_authored(
-            "settletriagebatchdb12e3b7onlife",
-            at(1),
-            "assistant",
-            "decision",
-            at(1),
-            suzatary_record::record::MarkupSource::escaped(
-                "Settle the triage batch db12e3b7 on life",
-            ),
-            fpl::mk_flat(0.55).expect("a term"),
-            vec!["The secretary held it for Ada.".to_owned()],
-            "",
-            "",
-            suzatary_record::record::MarkupSource::escaped("batch:life/db12e3b7\n\nheld, standing"),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        stored(
+            mk_authored(
+                "settletriagebatchdb12e3b7onlife",
+                at(1),
+                "assistant",
+                "decision",
+                at(1),
+                suzatary_record::record::MarkupSource::escaped(
+                    "Settle the triage batch db12e3b7 on life",
+                ),
+                fpl::mk_flat(0.55).expect("a term"),
+                vec!["The secretary held it for Ada.".to_owned()],
+                "",
+                "",
+                suzatary_record::record::MarkupSource::escaped(
+                    "batch:life/db12e3b7\n\nheld, standing",
+                ),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
     )
     .expect("appends");
 }
@@ -200,8 +206,8 @@ pub(crate) fn signing(
 
 pub(crate) fn objects(
     root: &Path,
-) -> Vec<prodrome_data::event::Envelope<suzatary_record::record::TodoEvent>> {
-    suzatary_io_chains::objects::Objects::chain(EventStore::new(
+) -> Vec<prodrome_data::event::Envelope<suzatary_record::record::ChainEvent>> {
+    suzatary_io_chains::objects::Objects::chain(suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::none(),
     ))
@@ -267,7 +273,7 @@ fn each_write_is_signed_by_the_key_its_actor_owns() {
             .find_map(|object| match object {
                 Envelope::Change(change)
                     if matches!(
-                        object.event(),
+                        todo_event(object),
                         Some(event @ suzatary_record::record::TodoEvent::Completed(_))
                             if event.todo().as_str() == todo
                     ) =>
@@ -368,7 +374,7 @@ proptest::proptest! {
     ) {
         let root = scratch("by-path");
         let events = root.join("events");
-        let store = EventStore::new(&events, prodrome_data::policy::Untrusted::none());
+        let store = suzatary_record::record::open(&events, prodrome_data::policy::Untrusted::none());
         for (day, (id, actor, step)) in (1..).zip(&steps) {
             let (todo, when) = (IDS[*id], at(day));
             let event = match step {
@@ -385,7 +391,7 @@ proptest::proptest! {
             suzatary_store::store::append_to(
                 &store,
                 suzatary_record::record::GENESIS,
-                event.expect("valid"),
+                stored(event.expect("valid")),
             )
             .expect("appends");
         }

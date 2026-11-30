@@ -25,9 +25,9 @@ use sha2::{Digest, Sha256};
 use suzatary_api::routes;
 use suzatary_base::capability::Datetime;
 use suzatary_io_typeset::render::Typst;
-use suzatary_record::record::EventStore;
 use suzatary_secretary::secretary::Secretary;
 use suzatary_server::server::Server;
+use suzatary_signatures::believed::ChainSides as _;
 use suzatary_store::store::Reads as _;
 
 fn repo_root() -> PathBuf {
@@ -50,7 +50,7 @@ impl Bench {
     fn real(tag: &str) -> Option<Self> {
         let deployment = crate::this_box::instance()?;
         let untrusted: Untrusted = Untrusted::of([Actor::new("triage").expect("valid")]);
-        let events = EventStore::new(deployment.first().events.clone(), untrusted);
+        let events = suzatary_record::record::open(deployment.first().events.clone(), untrusted);
         let fakes = common::Fakes::with_store(tag, events);
         let render = Typst::new(
             deployment.paths.markup_cache.clone(),
@@ -135,17 +135,17 @@ fn fold_breakdown() {
         root: suzatary_connect::cast::keys::root(),
         naming: suzatary_base::chains::Naming::AsActs,
     };
-    let chain: &dyn suzatary_store::store::Prodrome<suzatary_record::record::TodoEvent> =
+    let chain: &dyn suzatary_store::store::Prodrome<suzatary_record::record::ChainEvent> =
         &bench.fakes.chain;
     let at = far_future();
 
     // Warm the head-set memo, which a route pays once per process.
     let objects = bench.fakes.chain.objects().expect("reads");
-    let nodes = bench.fakes.chain.nodes().expect("reads");
+    let (nodes, bodies) = &*bench.fakes.chain.sides().expect("reads");
     println!("chain: {} objects, {} nodes", objects.len(), nodes.len());
 
     let (_, core_times) = repeated(ITERATIONS, || {
-        folds::entries(&nodes, at, &untrusted).expect("folds")
+        folds::entries(nodes, bodies, at, &untrusted).expect("folds")
     });
     println!(
         "core fold   (prodrome_reading::view::entries, {} nodes): min {:.3} ms  mean {:.3} ms",

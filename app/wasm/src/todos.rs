@@ -8,13 +8,13 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::{instant_of, iso};
 use prodrome_reading::fold;
 use prodrome_term::fpl::{Candidates, Env};
-use prodrome_wasm_exports::Read;
 use prodrome_wasm_exports::json;
 use prodrome_wasm_exports::wire::{
     json_candidates, json_env, json_marker, json_reading, json_tended, json_terms, object,
     parse_moment, parse_untrusted,
 };
 use serde_json::{Map, Value, json};
+use suzatary_record::record::{Node, TodoEvent};
 use wasm_bindgen::prelude::*;
 
 use suzatary_api::routes;
@@ -29,7 +29,7 @@ use prodrome_wasm_exports::wire::History;
 use suzatary_base::thirty::{self, Thirty};
 
 use crate::unrendered::Unrendered;
-use crate::{Chains, Event, Todos, printed, refused};
+use crate::{Chains, Todos, printed, refused};
 
 #[wasm_bindgen]
 impl Todos {
@@ -108,12 +108,12 @@ impl Folded {
 
 impl Todos {
     pub(crate) fn folded(&self, at: Option<String>, untrusted: &str) -> Result<Folded, JsError> {
-        let read = self.0.read().map_err(refused)?;
+        let (read, (nodes, _)) = self.0.read().map_err(refused)?;
         let policy = parse_untrusted(untrusted).map_err(refused)?;
         let moment = read
             .moment(parse_moment("at", at).map_err(refused)?)
             .map_err(refused)?;
-        let state = registers::fold(read.nodes);
+        let state = registers::fold(nodes);
         let now = instant_of(moment);
         let mut env = Env::new();
         let (mut specs, mut flat) = (BTreeMap::new(), BTreeMap::new());
@@ -164,7 +164,7 @@ impl Todos {
         }
         let history = json!({ "bindings": bindings, "tended": json_tended(&tended) });
         let stream = Value::Object(
-            streams(&read)
+            streams(nodes)
                 .iter()
                 .map(|(todo, events)| {
                     let markers = events
@@ -199,7 +199,7 @@ impl Todos {
         chain: &str,
         others: &Chains,
     ) -> Result<String, JsError> {
-        let read = self.0.read().map_err(refused)?;
+        let (read, sides) = self.0.read().map_err(refused)?;
         let policy = parse_untrusted(untrusted).map_err(refused)?;
         let moment = read
             .moment(parse_moment("at", at).map_err(refused)?)
@@ -208,7 +208,7 @@ impl Todos {
         let own = Held {
             name: &name,
             dag: read.dag,
-            nodes: read.nodes,
+            sides,
             untrusted: &policy,
         };
         let set = others.set(moment, Some(own));
@@ -219,9 +219,9 @@ impl Todos {
 }
 
 /// Per todo, its events in causal order with the object carrying each.
-fn streams<'r>(read: &Read<'r, Event>) -> BTreeMap<&'r str, Vec<(&'r Hash, &'r Event)>> {
-    let mut out: BTreeMap<&str, Vec<(&Hash, &Event)>> = BTreeMap::new();
-    for node in read.nodes {
+fn streams(nodes: &[Node]) -> BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> {
+    let mut out: BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> = BTreeMap::new();
+    for node in nodes {
         if let Some(event) = node.event() {
             out.entry(event.todo().as_str())
                 .or_default()
@@ -229,4 +229,71 @@ fn streams<'r>(read: &Read<'r, Event>) -> BTreeMap<&'r str, Vec<(&'r Hash, &'r E
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Todos;
+
+    /// The fixture `suzatary-io-chains`' `a_chain_the_last_pin_wrote_reads_the_same_at_the_composed_schema`
+    /// reads: a chain the box wrote at Prodrome 0.11.0, and that box's readings of it. The tab's
+    /// module, at the composed schema, reads every row of it at every instant as that box did.
+    #[test]
+    fn a_chain_the_last_pin_wrote_reads_the_same_in_the_tab() {
+        let written = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../io-chains/tests/fixtures/written-0.11");
+        let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
+        let objects: Vec<serde_json::Value> = std::fs::read_dir(written.join("events/objects"))
+            .expect("the objects")
+            .map(|entry| {
+                let path = entry.expect("an entry").path();
+                let hash = path
+                    .file_stem()
+                    .expect("a name")
+                    .to_string_lossy()
+                    .into_owned();
+                let text = std::fs::read_to_string(&path).expect("a print");
+                serde_json::json!({ "hash": hash, "text": text })
+            })
+            .collect();
+        let todos = Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads");
+        let instants: std::collections::BTreeSet<&str> = pinned
+            .lines()
+            .filter_map(|line| line.split('\t').next())
+            .collect();
+        let mut read = Vec::new();
+        for instant in instants {
+            let answer = todos
+                .entries(Some(instant.to_owned()), r#"["triage"]"#)
+                .unwrap_or_else(|_| panic!("entries at {instant}"));
+            let answer: serde_json::Value = serde_json::from_str(&answer).expect("JSON");
+            let mut rows = Vec::new();
+            rows_of(&answer, &mut rows);
+            for row in rows {
+                let reading = match (&row["value"], &row["unlinked"]) {
+                    (serde_json::Value::Number(value), _) => {
+                        format!("{:.12}", value.as_f64().expect("a number"))
+                    }
+                    (serde_json::Value::String(_), _) => "absent".to_owned(),
+                    (_, why) => format!("does not link ({})", why.as_str().expect("a sentence")),
+                };
+                read.push(format!(
+                    "{instant}\t{}\t{reading}",
+                    row["todo"].as_str().expect("a todo")
+                ));
+            }
+        }
+        read.sort();
+        assert_eq!(read.join("\n") + "\n", pinned);
+    }
+
+    /// Every row of an answer: each object that names a `todo`.
+    fn rows_of<'a>(value: &'a serde_json::Value, rows: &mut Vec<&'a serde_json::Value>) {
+        match value {
+            serde_json::Value::Object(map) if map.contains_key("todo") => rows.push(value),
+            serde_json::Value::Object(map) => map.values().for_each(|v| rows_of(v, rows)),
+            serde_json::Value::Array(items) => items.iter().for_each(|v| rows_of(v, rows)),
+            _ => {}
+        }
+    }
 }

@@ -22,7 +22,7 @@ use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 use suzatary_mail::mail::{AttachmentFile, AttachmentMeta, MailMessage, MailRow};
-use suzatary_record::record::{Envelope, EventStore, TodoEvent};
+use suzatary_record::record::{ChainEvent, Envelope, EventStore};
 use suzatary_secretary::agent::Agent;
 use suzatary_secretary::secretary::{Bound, Secretary};
 use suzatary_services::repos::{Patch, RepoRow, Visibility};
@@ -85,7 +85,7 @@ fn held_findings<E: prodrome_data::schema::Schema>(
 impl Fixed {
     fn new() -> Self {
         let root = suzatary_testkit::scratch("calls");
-        let events = EventStore::new(root.path().join("events"), chain().untrusted);
+        let events = suzatary_record::record::open(root.path().join("events"), chain().untrusted);
         let alpha = suzatary_todo::authoring::build_todo(
             &suzatary_todo::authoring::NewTodo {
                 todo: "alpha".to_owned(),
@@ -111,7 +111,12 @@ impl Fixed {
             &suzatary_base::capability::Parses,
         )
         .expect("a todo");
-        append_to(&events, suzatary_record::record::GENESIS, alpha).expect("appends");
+        append_to(
+            &events,
+            suzatary_record::record::GENESIS,
+            suzatary_record::record::stored(alpha),
+        )
+        .expect("appends");
         Self {
             events,
             _root: root,
@@ -119,7 +124,7 @@ impl Fixed {
     }
 }
 
-impl Reads<TodoEvent> for Fixed {
+impl Reads<ChainEvent> for Fixed {
     fn objects(&self) -> Result<Vec<(Hash, Envelope)>, StoreError> {
         linearised(&self.events).map_err(|e| StoreError::unreadable("chain", e.to_string()))
     }
@@ -131,12 +136,12 @@ impl Reads<TodoEvent> for Fixed {
         Ok(Vec::new())
     }
     fn verify(&self) -> Vec<String> {
-        held_findings(Reads::<TodoEvent>::objects(self), &chain().untrusted)
+        held_findings(Reads::<ChainEvent>::objects(self), &chain().untrusted)
     }
 }
 
-impl Prodrome<TodoEvent> for Fixed {
-    fn append(&self, _event: TodoEvent) -> Result<Hash, StoreError> {
+impl Prodrome<ChainEvent> for Fixed {
+    fn append(&self, _event: ChainEvent) -> Result<Hash, StoreError> {
         Err(StoreError::not_appended("chain", "nothing is written"))
     }
     fn accept(&self, _objects: &[(Hash, String)]) -> Result<Vec<Hash>, StoreError> {

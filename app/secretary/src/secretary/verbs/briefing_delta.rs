@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use suzatary_base::capability::Datetime;
+use suzatary_signatures::believed::ChainSides as _;
 
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::{Chained, Verb};
@@ -132,8 +133,9 @@ impl Verb for BriefingDelta {
                 Refusal::bad_request(format!("since must be YYYY-MM-DD, got {}", shown(day)))
             })?,
         };
-        let nodes = call.caps.chain.nodes()?;
-        let events = suzatary_todo::view::events_of(&nodes);
+        let sides = call.caps.chain.sides()?;
+        let nodes = &sides.0;
+        let events = suzatary_todo::view::events_of(nodes);
 
         // Todos that existed before the window, so a revision is not read as a new todo.
         let older: std::collections::BTreeSet<&str> = events
