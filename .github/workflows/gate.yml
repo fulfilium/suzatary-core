@@ -1,34 +1,37 @@
 name: Gate
 
-# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS (scripts/train.sh gate --remote github), run in
-# suzatary-core on a branch `gate/<train sha>` holding the train commit's public tree. Each job
-# checks out that one commit (depth 1, so it reads no history) and runs one lane of
-# scripts/merge-gate.sh's tree half with `--steps`; the steps that read the private repository run
-# on the box (train.sh's `box_before` and `box_after`), and a guard test holds the lists to every
-# step of the half.
+# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master and for a train's
+# branch `gate/<train sha>`. Each job checks out one commit and runs one lane of
+# scripts/merge-gate.sh's tree half with `--steps`. On a pull request that commit is GitHub's merge
+# of the pull request into master, and the `pr-` lanes also run the steps a train ran on the box
+# (app/tooling's BOX_BEFORE and BOX_AFTER). A guard test holds the lists to every step of the half.
 #
 # THE VERDICT IS READ OFF THE STEPS, NOT THE RUN: `red` fails only when the gate exited 1, and any
 # other failure (a runner lost, a cancel, a timeout, an install that failed, a gate that did not
-# start) is `no verdict`, never a red tree.
+# start) fails the job as `no verdict`, which says nothing of the tree.
 #
-# NO JOB HOLDS A SECRET. Only a push to a `gate/**` branch runs this, which needs write access to
-# core (a fork's push runs in the fork, and no pull request event is named); the token reads the
-# repository alone and the checkout does not keep it. The jobs push nothing: they read the Cachix
-# as a plain substituter (only publication.yml writes it) and the Actions store gate-store.yml
-# writes from master.
+# NO JOB HOLDS A SECRET. A pull request's run holds a token that reads this repository alone, and
+# an outside contributor's run waits for a maintainer's approval (scripts/core-settings.sh). The
+# checkout does not keep the token. The jobs push nothing: they read the Cachix as a plain
+# substituter (only publication.yml writes it) and the Actions store gate-store.yml writes from
+# master, and gate-passes.yml saves no pass a pull request's run made.
 #
-# THE STORE. A run reads only the caches saved on its branch or on master, and a gate branch is
-# new for every train, so each job restores the store gate-store.yml saves on master and saves
-# nothing; a miss is a cold store, slower, never red.
+# THE STORE. A run reads only the caches saved on its branch or on master, so each job restores
+# the store gate-store.yml saves on master and saves nothing; a miss is a cold store, slower,
+# never red.
 on:
   push:
     branches: [ 'gate/**' ]
+  pull_request:
+    branches: [ master ]
 
 permissions:
   contents: read
 
 concurrency:
   group: gate-${{ github.ref }}
+  # A pull request's newer head replaces the run of the older one.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The lanes that read no build of the `builds` jobs, so they start at once.
@@ -59,6 +62,8 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          # A pull request's lanes read history: the changelog step compares it with master.
+          fetch-depth: ${{ github.job == 'gate-pr' && '0' || '1' }}
 
       - &nix
         uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
@@ -184,6 +189,21 @@ jobs:
         run: |
           echo "::error::the gate did not reach a verdict (exit ${CODE:-none}), which says nothing of the tree"
           exit 1
+
+  # The steps a train runs on the box before and after its push (app/tooling's BOX_BEFORE and
+  # BOX_AFTER), which no train runs for a pull request.
+  gate-pr:
+    name: gate (${{ matrix.lane }})
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: pr-history, steps: 'fmt,changelog', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: pr-nix, steps: 'public-tree,deployed-shape', part: '', builds: '', deps: false, wasm: optimised }
+    steps: *lane
 
   # ONE BUILD PER TREE, handed to the lanes that read it as a binary cache in the run's artifacts;
   # a failed build is no verdict: each lane that reads it builds it, and is red there.
