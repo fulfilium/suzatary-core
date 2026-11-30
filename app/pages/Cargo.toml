@@ -42,6 +42,9 @@ wasm-bindgen = "=0.2.127"
 
 [dev-dependencies]
 proptest.workspace = true
+# A loop as the Prodrome prints it, for the laws of a todo on one.
+prodrome_fpl.workspace = true
+prodrome_reading.workspace = true
 
 [[test]]
 name = "boundary"

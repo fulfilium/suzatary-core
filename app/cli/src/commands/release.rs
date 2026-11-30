@@ -457,10 +457,10 @@ fn items(
     let Some(parent) = suzatary_todo::todos::current(&nodes, now, release) else {
         bail!("no todo {release:?} in the plan store");
     };
-    let functions = Believed::of(&nodes, now, &dir.policy.untrusted)
+    let stores = Believed::of(&nodes, now, &dir.policy.untrusted)
         .context("folding the plan store")?
-        .linkable();
-    let event = suzatary_todo::authoring::rescope(&parent, add, remove, &functions, now, actor)
+        .stores();
+    let event = suzatary_todo::authoring::rescope(&parent, add, remove, &stores, now, actor)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     writer.append(event).context("appending the revision")?;
     let after = writer.nodes().context("re-reading the plan store")?;

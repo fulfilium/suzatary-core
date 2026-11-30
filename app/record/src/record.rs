@@ -11,7 +11,7 @@ use prodrome_data::event::Name;
 use prodrome_data::literal::codec::{self, Constructor, Literal};
 use prodrome_data::literal::{Datetime, ProdromeError, Value};
 use prodrome_term::fpl::mk_absent;
-use prodrome_term::term::{Term, TermF};
+use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::payload::Payload;
 
 use suzatary_base::capability::{Rejected, Typeset, parsed};
@@ -421,7 +421,7 @@ pub(crate) fn mk_record(
 /// Is `spec` FPL's `Absent`, a record that prices its todo not at all?
 #[must_use]
 pub fn is_absent(spec: &Term) -> bool {
-    matches!(spec.out(), TermF::Absent)
+    matches!(spec.out(), TermF::Kernel(KernelF::Absent))
 }
 
 /// The whole record event, the database's three fields and this payload's twelve: the

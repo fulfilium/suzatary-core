@@ -11,7 +11,7 @@ use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{Explanation, Note, Scalar};
 use prodrome_fpl::observe::{Observation, Rounding};
 use prodrome_term::fpl::{Delta, total_seconds};
-use prodrome_term::term::{CurvePoint, TermF};
+use prodrome_term::term::{CurvePoint, KernelF};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use suzatary_base::zone::Zone;
@@ -58,7 +58,7 @@ impl Explained {
 
 fn pass(z: Zone, node: &Explanation) -> Option<String> {
     match &*node.node {
-        TermF::Recur { .. } => Some(tended(z, node)),
+        KernelF::Recur { .. } => Some(tended(z, node)),
         _ => parts(node).into_iter().find_map(|(_, kid)| pass(z, kid)),
     }
 }
@@ -182,12 +182,10 @@ fn tended(z: Zone, node: &Explanation) -> String {
 fn parts(node: &Explanation) -> Vec<(String, &Explanation)> {
     let one = |kid| vec![(String::new(), kid)];
     match &*node.node {
-        TermF::Flat { .. }
-        | TermF::Decay { .. }
-        | TermF::Curve { .. }
-        | TermF::Ref { .. }
-        | TermF::Absent => Vec::new(),
-        TermF::Conj { terms, .. } => {
+        KernelF::Flat { .. } | KernelF::Decay { .. } | KernelF::Curve { .. } | KernelF::Absent => {
+            Vec::new()
+        }
+        KernelF::Conj { terms, .. } => {
             let shares = shares(node);
             terms
                 .iter()
@@ -201,30 +199,30 @@ fn parts(node: &Explanation) -> Vec<(String, &Explanation)> {
                 })
                 .collect()
         }
-        TermF::Least { terms } => terms
+        KernelF::Least { terms } => terms
             .iter()
             .enumerate()
             .map(|(i, kid)| (format!("Version {}: ", i + 1), kid))
             .collect(),
-        TermF::Offset { term, .. }
-        | TermF::Importance { term, .. }
-        | TermF::Shift { term, .. }
-        | TermF::Within { term, .. }
-        | TermF::Periodic { term, .. } => one(term),
-        TermF::Piecewise(schedule) => one(schedule.head()),
-        TermF::Gate { gate, body } => vec![
+        KernelF::Offset { term, .. }
+        | KernelF::Importance { term, .. }
+        | KernelF::Shift { term, .. }
+        | KernelF::Within { term, .. }
+        | KernelF::Periodic { term, .. } => one(term),
+        KernelF::Piecewise(schedule) => one(schedule.head()),
+        KernelF::Gate { gate, body } => vec![
             ("The gate: ".to_owned(), gate),
             ("The body: ".to_owned(), body),
         ],
-        TermF::OffsetBy { delta, term } => vec![
+        KernelF::OffsetBy { delta, term } => vec![
             ("Moved by: ".to_owned(), delta),
             ("The part moved: ".to_owned(), term),
         ],
-        TermF::After { term, pending, .. } => vec![
+        KernelF::After { term, pending, .. } => vec![
             ("Once it is done: ".to_owned(), term),
             ("Until then: ".to_owned(), pending),
         ],
-        TermF::Recur { term, pending, .. } => vec![
+        KernelF::Recur { term, pending, .. } => vec![
             ("Since the last pass: ".to_owned(), term),
             ("Before the first pass: ".to_owned(), pending),
         ],
@@ -285,9 +283,9 @@ fn least(v: &str, versions: usize) -> String {
 fn says(z: Zone, node: &Explanation) -> String {
     let v = reads(node.value);
     match &*node.node {
-        TermF::Absent => format!("{v}: nothing prices it, so it has no number."),
-        TermF::Flat { .. } => format!("{v}, flat: the same whatever the date."),
-        TermF::Decay {
+        KernelF::Absent => format!("{v}: nothing prices it, so it has no number."),
+        KernelF::Flat { .. } => format!("{v}, flat: the same whatever the date."),
+        KernelF::Decay {
             start,
             end,
             end_date,
@@ -305,9 +303,11 @@ fn says(z: Zone, node: &Explanation) -> String {
                 span(*lead_up)
             )
         }
-        TermF::Curve { points } => format!("{v} now, along a drawn line: {}.", through(z, points)),
-        TermF::Least { terms } => least(&v, terms.len()),
-        TermF::Conj { terms, p } => {
+        KernelF::Curve { points } => {
+            format!("{v} now, along a drawn line: {}.", through(z, points))
+        }
+        KernelF::Least { terms } => least(&v, terms.len()),
+        KernelF::Conj { terms, p } => {
             let floor = number(node, "certifies")
                 .map(|c| format!(", so none of them is below {}", share(c)))
                 .unwrap_or_default();
@@ -320,7 +320,7 @@ fn says(z: Zone, node: &Explanation) -> String {
                 plain(*p)
             )
         }
-        TermF::Offset { delta, .. } => {
+        KernelF::Offset { delta, .. } => {
             let (way, to) = if *delta < 0.0 {
                 ("lowered", "0%")
             } else {
@@ -331,10 +331,10 @@ fn says(z: Zone, node: &Explanation) -> String {
                 share(delta.abs())
             )
         }
-        TermF::Gate { .. } => {
+        KernelF::Gate { .. } => {
             format!("{v}: the body counts only as far as its gate is met.")
         }
-        TermF::Shift { delta, .. } => {
+        KernelF::Shift { delta, .. } => {
             let at = match delta.cmp(&Delta::zero()) {
                 Ordering::Greater => format!("as it will stand in {}", span(*delta)),
                 Ordering::Less => format!("as it stood {} earlier", span(*delta)),
@@ -342,7 +342,7 @@ fn says(z: Zone, node: &Explanation) -> String {
             };
             format!("{v}: the part below, {at}.")
         }
-        TermF::Within { window, p, .. } => {
+        KernelF::Within { window, p, .. } => {
             let peak = instant(node, "peakAt")
                 .map(|t| format!("; it pulls hardest on {}", when(z, t)))
                 .unwrap_or_default();
@@ -352,7 +352,7 @@ fn says(z: Zone, node: &Explanation) -> String {
                 plain(*p)
             )
         }
-        TermF::Importance { w, .. } => {
+        KernelF::Importance { w, .. } => {
             let how = if *w > 1.0 {
                 "sharpened toward urgent"
             } else if *w < 1.0 {
@@ -362,34 +362,24 @@ fn says(z: Zone, node: &Explanation) -> String {
             };
             format!("{v}: the part below, weighted {}: {how}.", plain(*w))
         }
-        TermF::After { event, needs, .. } => {
+        KernelF::After { event, needs, .. } => {
             let needs = needs
                 .map(|n| format!(", and needs {} after it", span(n)))
                 .unwrap_or_default();
             format!("{v}: waits on {event}, which {}{needs}.", bound(node))
         }
-        TermF::Recur { .. } => format!("{v}: it recurs, {}.", tended(z, node)),
-        TermF::Periodic { period, .. } => {
+        KernelF::Recur { .. } => format!("{v}: it recurs, {}.", tended(z, node)),
+        KernelF::Periodic { period, .. } => {
             let round = instant(node, "cycleStart")
                 .map(|t| format!("; this round began {}", when(z, t)))
                 .unwrap_or_default();
             format!("{v}: it repeats every {}{round}.", span(*period))
         }
-        TermF::Piecewise { .. } => format!("{v}, by {}.", spec(z, node)),
-        TermF::OffsetBy { .. } => {
+        KernelF::Piecewise { .. } => format!("{v}, by {}.", spec(z, node)),
+        KernelF::OffsetBy { .. } => {
             format!("{v}: one part, moved by what the other gives.")
         }
-        TermF::Ref { store, entity } => {
-            format!("{v}: the price of {}.", referred(store.as_ref(), entity))
-        }
     }
-}
-
-fn referred(store: Option<&String>, entity: &str) -> String {
-    store.map_or_else(
-        || format!("todo {entity}"),
-        |store| format!("{entity} in {store}"),
-    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ts_rs::TS)]
@@ -425,23 +415,41 @@ pub enum Why {
     },
 }
 
-/// "Why this number" for a todo whose price explains as `tree`, `None` where it does not link.
+/// What "Why this number" reads of a todo at an instant: the explanation of its price, or why it
+/// has none.
+#[derive(Debug, Clone, Copy)]
+pub enum Explaining<'a> {
+    Tree(&'a Explained),
+    /// On a loop, with the Prodrome's sentence for it.
+    OnLoop(&'a str),
+    Unlinked,
+}
+
+/// "Why this number" for a todo as `explaining` reads it.
 #[must_use]
-pub fn why(z: Zone, tree: Option<&Explained>) -> Why {
-    let Some(Explained(root)) = tree else {
-        return Why::Unpriced {
-            says: "This todo's price names a todo that cannot be read, so it has no number."
-                .to_owned(),
-        };
+pub fn why(z: Zone, explaining: Explaining<'_>) -> Why {
+    let Explained(root) = match explaining {
+        Explaining::Tree(tree) => tree,
+        Explaining::OnLoop(text) => {
+            return Why::Unpriced {
+                says: format!("It has no number now: it is {text}."),
+            };
+        }
+        Explaining::Unlinked => {
+            return Why::Unpriced {
+                says: "This todo's price names a todo that cannot be read, so it has no number."
+                    .to_owned(),
+            };
+        }
     };
-    if matches!(*root.node, TermF::Absent) {
+    if matches!(*root.node, KernelF::Absent) {
         return Why::Unpriced {
             says: "The chain records no priority spec for this todo.".to_owned(),
         };
     }
     let mut price = root;
     let mut revision = None;
-    while let TermF::Piecewise(schedule) = &*price.node {
+    while let KernelF::Piecewise(schedule) = &*price.node {
         revision.get_or_insert_with(|| spec(z, price));
         price = schedule.head();
     }
@@ -516,9 +524,9 @@ mod tests {
         ) {
             let term = mk_decay(start, end, at("2026-09-30T00:00:00"), Duration::days(days), None)
                 .expect("a decay");
-            let closed = prodrome_fpl::fpl::Closed::of(term).expect("closed");
+            let closed = prodrome_fpl::fpl::Closed::of(&term).expect("closed");
             let env = Env::new();
-            let page = |t: Instant| why(Zone::UTC, Some(&Explained::of(explained(&closed, t, &env))));
+            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))));
             let t0 = at("2026-09-01T00:00:00") + Duration::minutes(from);
             let next = prodrome_fpl::observe::next_change(&closed, t0, &env, SHOWN);
             let Some(changes) = next.at else {

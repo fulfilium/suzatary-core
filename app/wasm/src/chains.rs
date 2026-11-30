@@ -3,15 +3,13 @@
 //! again. A chain whose objects or policy do not read is held as that failure, so it moves
 //! nothing that does not refer into it and never refuses an act.
 
-use std::collections::BTreeMap;
-
 use prodrome_data::instant::datetime_of;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{Stores, link_in};
-use prodrome_term::term::Term;
+use prodrome_fpl::fpl::{self, Stores, link_term};
+use prodrome_wasm_exports::Replica;
+use prodrome_wasm_exports::linked::linked_json;
 use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term, parse_untrusted};
-use prodrome_wasm_exports::{Replica, json};
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::{self, ChainSet, Remembered};
 use suzatary_signatures::wire::signatures::FailedChain;
@@ -80,31 +78,39 @@ impl Chains {
             .map_err(|e| refused(format!("at: {e}")))?;
         let set = self.set(at, None);
         Ok(Linker {
-            specs,
             failed: set.failed(),
-            stores: set.into_stores(),
+            stores: set.into_stores().with(
+                Linker::HOME,
+                fpl::Member {
+                    specs,
+                    env: fpl::Env::new(),
+                },
+            ),
         })
     }
 }
 
-/// The set at one instant, read once, and the functions of the chain a term is read in.
+/// The set at one instant, read once, with the functions of the chain a term is read in as the
+/// member `Linker::HOME`.
 #[wasm_bindgen]
 pub struct Linker {
-    specs: BTreeMap<String, Term>,
     stores: Stores,
     failed: Vec<FailedChain>,
+}
+
+impl Linker {
+    /// The key no chain of the set takes, since the set keys each by its genesis.
+    const HOME: fpl::Prodrome = fpl::Prodrome::Legacy;
 }
 
 #[wasm_bindgen]
 impl Linker {
     /// `term` with every reference bound as the box binds a row: a bare one to the chain's
     /// functions, a qualified one to its chain's function in the set. A chain not held, or held
-    /// as a failure, reads `∅`; a loop is the refusal.
+    /// as a failure, reads `∅`, and so does a todo on a loop. The answer is the JSON of a link.
     pub fn link(&self, term: &str) -> Result<String, JsError> {
         let term = parse_term("term", term).map_err(refused)?;
-        let linked =
-            link_in(&term, &self.specs, &self.stores).map_err(|e| refused(format!("link: {e}")))?;
-        printed(&json::to_json(linked.term()))
+        printed(&linked_json(&link_term(&term, &Linker::HOME, &self.stores)))
     }
 
     /// Every chain this set holds as a failure, `[{chain, why}]`, from the same reading as every

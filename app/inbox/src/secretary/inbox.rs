@@ -11,10 +11,11 @@ use prodrome_data::instant::FplError;
 use prodrome_data::literal::{Datetime, ProdromeError, Value};
 use prodrome_data::policy::Everything;
 use prodrome_data::stamp::Stamp;
-use prodrome_fpl::fpl::link_in;
+use prodrome_fpl::fpl::{self, Standing, link_term};
 use prodrome_term::fpl::{Env, mk_absent};
-use prodrome_term::term::{Term, TermF};
+use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::payload::spec_field;
+use suzatary_todo::wire::todo::Fulfillment;
 
 use crate::content_id::ContentId;
 use crate::secretary::inbox_event::{InboxEvent, Said};
@@ -38,10 +39,14 @@ pub fn value(
     set: &ChainSet<'_>,
 ) -> Option<suzatary_todo::wire::todo::Fulfillment> {
     let price = object.price.as_ref().ok()?;
-    suzatary_todo::wire::todo::Fulfillment::of(
-        link_in(price, &BTreeMap::new(), set.stores())
-            .map(|closed| prodrome_fpl::fpl::fulfillment(&closed, set.instant(), &Env::new())),
-    )
+    // The price is no todo's function, so its unqualified references name no member.
+    match link_term(price, &fpl::Prodrome::Legacy, set.stores())
+        .fulfillment(set.instant(), &Env::new())
+    {
+        Standing::Term(value) => Some(Fulfillment::of_value(value)),
+        Standing::OnLoop => Some(Fulfillment::of_value(None)),
+        Standing::Unknown(_) => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -93,7 +98,9 @@ impl Price {
     fn fields(&self) -> [Value; 2] {
         match self {
             Price::Serves(todo) => [todo.to_value(), Value::None],
-            Price::Own(spec) if matches!(spec.out(), TermF::Absent) => [Value::None, Value::None],
+            Price::Own(spec) if matches!(spec.out(), TermF::Kernel(KernelF::Absent)) => {
+                [Value::None, Value::None]
+            }
             Price::Own(spec) => [Value::None, spec.to_value()],
         }
     }
@@ -1118,7 +1125,9 @@ mod tests {
         else {
             panic!("an asked event")
         };
-        assert!(matches!(&back.price, Price::Own(spec) if matches!(spec.out(), TermF::Absent)));
+        assert!(
+            matches!(&back.price, Price::Own(spec) if matches!(spec.out(), TermF::Kernel(KernelF::Absent)))
+        );
     }
 
     /// A check reads only above the send it checks; one over nothing is no inbox at all.

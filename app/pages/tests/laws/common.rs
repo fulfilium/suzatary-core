@@ -223,17 +223,74 @@ pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
     })
 }
 
+/// A loop through one to three todos, as the Prodrome prints it on the wire.
+pub(crate) fn a_loop() -> impl Strategy<Value = suzatary_todo::wire::todo::Loop> {
+    use prodrome_fpl::fpl::{Node, Path, Prodrome, Read, Step};
+    (
+        prop::sample::subsequence(vec!["a", "b", "c"], 1..=3),
+        any::<bool>(),
+    )
+        .prop_map(|(names, moved)| {
+            let node = |key: &str| Node::new(Prodrome::Legacy, key);
+            let path = Path {
+                from: node(names[0]),
+                steps: names[1..]
+                    .iter()
+                    .chain(&names[..1])
+                    .map(|key| Step {
+                        to: node(key),
+                        read: if moved {
+                            Read::Moved
+                        } else {
+                            Read::SameInstant
+                        },
+                    })
+                    .collect(),
+            };
+            suzatary_todo::wire::todo::Loop::of(prodrome_reading::view::Loop {
+                path: &path,
+                home: &None,
+            })
+        })
+}
+
+/// A row's `value` and `loop` keys: a number, `∅`, on a loop (which reads `∅`), or not linked.
+pub(crate) fn standing() -> impl Strategy<Value = (Value, Value)> {
+    prop_oneof![
+        prop::sample::select(vec![
+            json!(0.3),
+            json!(0.6),
+            json!(0.9),
+            json!("absent"),
+            Value::Null
+        ])
+        .prop_map(|value| (value, Value::Null)),
+        a_loop().prop_map(|on_loop| (json!("absent"), printed(&on_loop))),
+    ]
+}
+
+/// The text of every node of `seen`, in order.
+pub(crate) fn text_of(seen: &[viewtree::dom::Seen]) -> String {
+    seen.iter()
+        .map(|node| match node {
+            viewtree::dom::Seen::Element { kids, .. } => text_of(kids),
+            viewtree::dom::Seen::Text(text) => text.clone(),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
 pub(crate) fn list_entry(
     id: &'static str,
     refs: &'static [&'static str],
 ) -> impl Strategy<Value = Value> {
     (
-        prop::sample::select(vec![json!(0.3), json!(0.6), json!(0.9), json!("absent"), Value::Null]),
+        standing(),
         prop::sample::select(vec!["home", "work", ""]),
         any::<bool>(),
         prop::sample::select(vec!["open", "completed"]),
     )
-        .prop_map(move |(value, category, unconfirmed, state)| {
+        .prop_map(move |((value, on_loop), category, unconfirmed, state)| {
             let spec = if refs.is_empty() {
                 json!({"kind": "flat", "value": 0.5})
             } else {
@@ -241,7 +298,7 @@ pub(crate) fn list_entry(
             };
             json!({
                 "todo": id, "state": state, "states": [state], "at": "", "claimed": "", "value": value,
-                "recurring": false, "unconfirmed": unconfirmed, "conflicts": {},
+                "loop": on_loop, "recurring": false, "unconfirmed": unconfirmed, "conflicts": {},
                 "authored": {
                     "rich": {"body": "<p>B</p>", "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
                         "keys": {"body": format!("k-{id}"), "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},

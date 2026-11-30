@@ -308,6 +308,7 @@ fn line(row: &ListRow) -> String {
     let own = match &row.row.priority {
         Priority::Percent { percent } => percent.clone(),
         Priority::Absent => "∅".to_owned(),
+        Priority::OnLoop => "∅ on a loop".to_owned(),
         Priority::Unlinked => "—".to_owned(),
     };
     let (price, raised) = match &row.reading {

@@ -333,6 +333,7 @@ proptest! {
             let state = if open { "open" } else { "completed" };
             let mut e = entry.clone();
             e["value"] = json!(price(open));
+            e["loop"] = Value::Null;
             e["state"] = json!(state);
             e["states"] = json!([state]);
             e["stream"] = json!(live(acts).into_iter().map(|k| format!("n{k}")).collect::<Vec<_>>());
@@ -451,4 +452,86 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     assert_eq!(again.subs, Vec::new(), "keys the same restart nothing");
     page.send(todos::Msg::Tap("a".to_owned(), String::new()));
     assert!(!has_escape(&page), "closed again");
+}
+
+proptest! {
+    /// Law: a todo on a loop draws its line with the loop's mark, which carries the Prodrome's
+    /// sentence byte for byte, and no number, whatever the worker priced its `Ref(todo)` at.
+    #[test]
+    fn a_line_on_a_loop_shows_the_loop_and_no_number(
+        on_loop in crate::common::a_loop(),
+        entry in list_entry("c", &[]),
+        priced in prop::sample::select(vec![json!({"type": "Value", "v": 0.4}), json!({"type": "Value", "v": null})]),
+    ) {
+        let mut entry = entry;
+        entry["state"] = json!("open");
+        entry["states"] = json!(["open"]);
+        entry["value"] = json!("absent");
+        entry["loop"] = printed(&on_loop);
+        // Shown as source, so the line's title is its text.
+        entry["unconfirmed"] = json!(true);
+        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            title: "Todos".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+            ask: todos::Hold::Fold,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})) } },
+            behind: None,
+        })));
+        let n = asked
+            .iter()
+            .find_map(|e| match e {
+                Effect::Core { ask: todos::Ask::Tree { n }, .. } => Some(*n),
+                _ => None,
+            })
+            .expect("the page asks for its tree");
+        let node = |place: Value, children: Vec<Value>| {
+            json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "priced": priced.clone(), "children": children})
+        };
+        let tree = node(json!({"type": "All"}), vec![node(
+            json!({"type": "Category", "v": "work"}),
+            vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
+        )]);
+        page.step(todos::Msg::Host(Box::new(Input::Answered {
+            ask: todos::Ask::Tree { n },
+            answer: Answer::Done { body: Text::printed(&tree) },
+        })));
+        let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
+        let line = line_of(&seen, "on a loopDo c").expect("the line is drawn");
+        let marks = marks(std::slice::from_ref(line));
+        prop_assert!(marks.iter().any(|(class, title)| class.contains("onloop") && title.as_deref() == Some(on_loop.text.as_str())), "{:?}", marks);
+        prop_assert!(!marks.iter().any(|(class, _)| class.split(' ').any(|w| w == "pie")), "{:?}", marks);
+    }
+}
+
+/// The smallest element whose text holds `title`, depth first.
+fn line_of<'s>(seen: &'s [viewtree::dom::Seen], title: &str) -> Option<&'s viewtree::dom::Seen> {
+    seen.iter().find_map(|node| match node {
+        viewtree::dom::Seen::Element { kids, .. } => line_of(kids, title).or_else(|| {
+            text_of(std::slice::from_ref(node))
+                .contains(title)
+                .then_some(node)
+        }),
+        _ => None,
+    })
+}
+
+/// Every element's class and title beneath `seen`.
+fn marks(seen: &[viewtree::dom::Seen]) -> Vec<(String, Option<String>)> {
+    seen.iter()
+        .flat_map(|node| match node {
+            viewtree::dom::Seen::Element { attrs, kids, .. } => {
+                let mut out = vec![(
+                    attrs.get("class").cloned().unwrap_or_default(),
+                    attrs.get("title").cloned(),
+                )];
+                out.extend(marks(kids));
+                out
+            }
+            _ => Vec::new(),
+        })
+        .collect()
 }

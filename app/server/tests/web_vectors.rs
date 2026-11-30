@@ -2176,6 +2176,7 @@ fn the_answers_vector_holds_every_answer() {
                 todo: todo.to_owned(),
                 state,
                 value: Some(suzatary_todo::wire::todo::Fulfillment::of_value(value)),
+                on_loop: None,
                 unconfirmed: false,
             },
             title: title.to_owned(),

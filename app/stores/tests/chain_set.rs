@@ -2,7 +2,7 @@ use std::collections::BTreeMap as Specs;
 
 use prodrome_data::event::{Envelope, Hash, mk_sealed, seal_hash};
 use prodrome_data::literal::Datetime;
-use prodrome_fpl::fpl::{self, link_in};
+use prodrome_fpl::fpl;
 use prodrome_term::fpl::{Env, mk_flat, mk_ref_in};
 use prodrome_term::term::Term;
 use prodrome_todo::event::mk_spec_revised;
@@ -75,8 +75,12 @@ fn read(chains: Vec<(&str, Objects)>, untrusted: &Untrusted) -> Read {
 /// What `RefIn(store, todo)` reads through `set` at its instant.
 fn through(set: &ChainSet<'_>, store: &str, todo: &str) -> Option<f64> {
     let term: Term = mk_ref_in(store.to_owned(), todo.to_owned()).expect("a reference");
-    let closed = link_in(&term, &Specs::new(), set.stores()).expect("links");
-    fpl::fulfillment(&closed, set.instant(), &Env::new())
+    match fpl::link_term(&term, &fpl::Prodrome::Legacy, set.stores())
+        .fulfillment(set.instant(), &Env::new())
+    {
+        fpl::Standing::Term(value) => value,
+        other => panic!("{other:?}: the reference does not read a value"),
+    }
 }
 
 fn row(set: &ChainSet<'_>, chain: &str, todo: &str) -> Option<f64> {
@@ -181,8 +185,8 @@ fn a_write_to_one_chain_rereads_that_chain_alone() {
     };
     let (life, project) = (policy("life"), policy("suzatary"));
     let (life_store, project_store) = (
-        InMemory::<TodoEvent>::default(),
-        InMemory::<TodoEvent>::default(),
+        InMemory::<TodoEvent>::labelled("life"),
+        InMemory::<TodoEvent>::labelled("suzatary"),
     );
     let term = fpl::mk_offset(
         0.1,

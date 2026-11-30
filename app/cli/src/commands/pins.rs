@@ -17,7 +17,8 @@ use prodrome_dag::dag::Dag;
 use prodrome_data::event::Hash;
 use prodrome_data::instant::instant_of;
 use prodrome_data::literal::{Datetime, Open, parse_literal, print_literal};
-use prodrome_fpl::fpl::{fulfillment, link};
+use prodrome_fpl::fpl::{Node, Standing, link};
+use prodrome_reading::view::Unlinked;
 use sha2::{Digest as _, Sha256};
 use suzatary_base::capability::Clock as _;
 use suzatary_base::chains::ChainName;
@@ -411,25 +412,31 @@ fn priced(
         .map_err(|why| Finding::Unfolded(why.to_string()))?;
     let believed = Believed::of(&nodes, at, &chain.policy.untrusted)
         .map_err(|why| Finding::Unfolded(why.to_string()))?;
-    let linkable = believed.linkable();
+    let stores = believed.stores();
     let now = instant_of(at);
     let found = believed
         .functions
-        .iter()
-        .filter_map(|(todo, term)| {
+        .keys()
+        .filter_map(|todo| {
             let todo = todo.as_str();
-            let closed = match link(term, &linkable) {
-                Ok(closed) => closed,
-                Err(why) => {
+            // `∅` where nothing in the function has a number (a `Conj` of only unpriced
+            // subtodos) or the todo is on a loop.
+            let value = match link(&Node::new(Believed::HOME, todo), &stores)
+                .fulfillment(now, &believed.env)
+            {
+                Standing::Term(value) => value,
+                Standing::OnLoop => None,
+                Standing::Unknown(nodes) => {
+                    let why = Unlinked {
+                        nodes: &nodes,
+                        home: &None,
+                    };
                     return Some(Finding::Unlinked {
                         todo: todo.to_owned(),
                         why: why.to_string(),
                     });
                 }
             };
-            // `∅` where nothing in the function has a number (a `Conj` of only unpriced
-            // subtodos).
-            let value = fulfillment(&closed, now, &believed.env);
             if believed.env.outcomes.contains_key(todo) {
                 // `fold::flatten` puts a literal `Flat(1.0)` there, and a tolerance would pass
                 // a curve that merely approaches it.

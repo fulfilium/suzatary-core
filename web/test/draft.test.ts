@@ -61,6 +61,7 @@ test("the authoring's answer is an event print and the todo it is about", () => 
 function entry(over: Partial<Entry> = {}): Entry {
   return {
     todo: "file83b",
+    loop: null,
     state: "open",
     states: ["open"],
     at: "",

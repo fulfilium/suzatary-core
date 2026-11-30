@@ -2,7 +2,7 @@
 
 use prodrome_data::literal::{ProdromeError, Value};
 use prodrome_term::fpl;
-use prodrome_term::term::{Term, TermF};
+use prodrome_term::term::{KernelF, Term, TermF};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -49,11 +49,11 @@ impl Price {
                 let pending = match replaced {
                     None => body.clone(),
                     Some(term) => match term.out() {
-                        TermF::Recur {
+                        TermF::Kernel(KernelF::Recur {
                             todo: over,
                             pending,
                             ..
-                        } if over == todo => pending.clone(),
+                        }) if over == todo => pending.clone(),
                         _ => term.clone(),
                     },
                 };

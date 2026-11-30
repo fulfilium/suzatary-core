@@ -173,7 +173,7 @@ fn price(record: &Authored) -> String {
     let now = fpl::instant_of(record.at);
     // A spec that refers to other todos has no value on its own; the diff
     // shows none rather than link against a chain it does not hold.
-    let number = fpl::Closed::of(term.clone()).map(|closed| {
+    let number = fpl::Closed::of(term).map(|closed| {
         fpl::fulfillment(&closed, now, &fpl::Env::new()).map_or_else(
             || "unpriced".to_owned(),
             |value| format!("{:.0}%", value * 100.0),

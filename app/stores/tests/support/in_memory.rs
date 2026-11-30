@@ -26,6 +26,8 @@ pub struct InMemory<E: Schema, H: Health = Healthy> {
     /// The graph at the heads it was read at, as a store on disk keeps it.
     graph: std::sync::Mutex<Option<std::sync::Arc<suzatary_store::store::Graph<E>>>>,
     health: PhantomData<fn() -> H>,
+    /// Its `Genesis` label: two stores of one label are one prodrome.
+    label: &'static str,
 }
 
 /// What a test expects of an in-memory store's findings when the store is dropped.
@@ -72,6 +74,17 @@ impl<E: Store> InMemory<E> {
     }
 }
 
+impl<E: Store<Vocabulary: Default>> InMemory<E> {
+    /// A store in memory holding nothing, begun by a `Genesis` of `label`, so it is a prodrome
+    /// apart from every store of another label.
+    #[must_use]
+    pub fn labelled(label: &'static str) -> Self {
+        let mut store = Self::new(E::Vocabulary::default());
+        store.label = label;
+        store
+    }
+}
+
 impl<E: Store<Vocabulary: Default>> InMemory<E, Faulty> {
     /// A store in memory holding nothing, which its test writes a faulty object into.
     #[must_use]
@@ -87,6 +100,7 @@ impl<E: Store, H: Health> InMemory<E, H> {
             hold: InMemoryHold::of(E::HOLD),
             graph: std::sync::Mutex::default(),
             health: PhantomData,
+            label: "memory",
         }
     }
 
@@ -97,7 +111,7 @@ impl<E: Store, H: Health> InMemory<E, H> {
     /// Begin the prodrome, with a nonce of zeros so a test's names are its own.
     fn begin(&self) -> Result<(), StoreError> {
         let genesis: Envelope<E> =
-            Envelope::Genesis(mk_genesis("memory", &"0".repeat(32)).map_err(Self::refused)?);
+            Envelope::Genesis(mk_genesis(self.label, &"0".repeat(32)).map_err(Self::refused)?);
         let name = seal_hash(&genesis);
         let print = canonical_envelope(&genesis).into_bytes();
         self.store

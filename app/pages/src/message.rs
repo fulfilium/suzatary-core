@@ -282,7 +282,7 @@ fn card(m: &Model, e: &Entry) -> (String, Node<Msg>) {
         view! { Button {Type => "button", Class => format!("{} cardact", v.class()), Disabled => m.running.contains(id)} @click(Msg::Done(id.to_owned())) [v.label()] }
     });
     let node = view! { Article {Class => if is_open(e) { "card" } else { "card resolved" }, Data("todo") => id.to_owned()} [
-        view! { A "cardopen" {Href => Place::Todo(id).href()} [todoparts::mark(e.value), todoparts::title(Some(e), id)] },
+        view! { A "cardopen" {Href => Place::Todo(id).href()} [todoparts::mark(todoparts::Standing::of_entry(e)), todoparts::title(Some(e), id)] },
         chips(e),
         waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [todoparts::preview(w)] }] }),
         done.map(|b| view! { Div "cardfoot" [b] }),

@@ -168,7 +168,7 @@ export namespace program {
     todo: d.str,
     title: d.str,
     category: d.str,
-    worth: d.sum<questions.Placed["worth"], "type">("type", { Value: { v: d.nullable(d.num) }, Unlinked: {} }),
+    worth: d.sum<questions.Placed["worth"], "type">("type", { Value: { v: d.nullable(d.num) }, OnLoop: {}, Unlinked: {} }),
     specs: d.arr(payload.SpecNode),
   })
   const core = (q: Core, lane: lanes.Lane): Promise<text.Text<unknown>> => {

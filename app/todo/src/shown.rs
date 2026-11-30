@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::Hash;
+use prodrome_reading::view::Standing;
 use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
@@ -35,20 +36,23 @@ pub struct OpenRow {
 pub enum Priority {
     /// Its fulfillment, `"12.34%"`.
     Percent { percent: String },
-    /// `∅`: it has no function.
+    /// `∅`: it has no function, or nothing in it has a number.
     Absent,
+    /// `∅`: it is on a loop of references.
+    OnLoop,
     /// Its function does not link.
     Unlinked,
 }
 
 #[must_use]
 pub fn price(entry: &Entry) -> Priority {
-    match entry.value() {
-        Ok(Some(value)) => Priority::Percent {
-            percent: percent(value),
+    match entry.price.standing() {
+        Standing::Value(Some(value)) => Priority::Percent {
+            percent: percent(*value),
         },
-        Ok(None) => Priority::Absent,
-        Err(_) => Priority::Unlinked,
+        Standing::Value(None) => Priority::Absent,
+        Standing::OnLoop(_) => Priority::OnLoop,
+        Standing::Unknown(_) => Priority::Unlinked,
     }
 }
 

@@ -1,13 +1,14 @@
 //! The tree's laws: a group of one is its todo; grouping twice by a key is grouping once; a
-//! node's value is the fulfillment of its linked term; an unlinkable node carries the `LinkError`
-//! instead of a value.
+//! node's value is the fulfillment of its linked term; a todo carries its own standing, on a loop
+//! or not linked, instead of a value.
 
 use std::collections::BTreeMap;
 
 use prodrome_data::event::{Hash, TodoId, mk_sealed, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{self, LinkError};
+use prodrome_fpl::fpl;
+use prodrome_reading::view::Standing;
 use prodrome_term::fpl::PRIORITY_POWER;
 use prodrome_todo::event::mk_completed;
 
@@ -148,8 +149,8 @@ fn a_group_of_one_is_its_todo() {
     };
     assert_eq!(tree.node.term, alone.node.term);
     assert_eq!(home.node.term, alone.node.term);
-    assert_eq!(home.node.worth, Ok(Some(0.42)));
-    assert_eq!(tree.node.worth, Ok(Some(0.42)));
+    assert_eq!(home.node.worth, Standing::Value(Some(0.42)));
+    assert_eq!(tree.node.worth, Standing::Value(Some(0.42)));
 }
 
 #[test]
@@ -168,7 +169,14 @@ fn grouping_twice_by_a_key_is_grouping_once() {
 #[test]
 fn a_nodes_value_is_the_fulfillment_of_its_linked_term() {
     let house = household();
-    let specs = prodrome_reading::fold::link_specs(&house.functions, house.functions.keys());
+    let home = fpl::Prodrome::Legacy;
+    let stores = fpl::Stores::new().with(
+        home.clone(),
+        fpl::Member {
+            specs: prodrome_reading::fold::link_specs(&house.functions, house.functions.keys()),
+            env: house.env.clone(),
+        },
+    );
     let now = fpl::instant_of(at(20));
     for classifier in [
         by(&[By::Category, By::Ancestry]),
@@ -178,16 +186,20 @@ fn a_nodes_value_is_the_fulfillment_of_its_linked_term() {
     ] {
         let tree = house.tree(&classifier);
         for row in tree.nodes() {
-            let linked = fpl::link(&row.term, &specs).expect("the household links");
-            assert_eq!(
-                row.worth,
-                Ok(fpl::fulfillment(&linked, now, &house.env)),
-                "{:?}",
-                row.place
-            );
+            let fpl::Standing::Term(value) =
+                fpl::link_term(&row.term, &home, &stores).fulfillment(now, &house.env)
+            else {
+                panic!("the household links: {:?}", row.place)
+            };
+            assert_eq!(row.worth, Standing::Value(value), "{:?}", row.place);
         }
-        for (todo, member) in &house.members {
-            assert_eq!(todo_node(&tree, todo.as_str()).worth, member.worth);
+        for entry in &house.entries {
+            if house.members.contains_key(&entry.key) {
+                assert_eq!(
+                    &todo_node(&tree, entry.key.as_str()).worth,
+                    entry.price.standing()
+                );
+            }
         }
     }
 }
@@ -224,33 +236,39 @@ fn a_subtodo_sits_under_its_parent_and_a_group_holds_the_root() {
 }
 
 #[test]
-fn an_unknown_reference_carries_its_link_error() {
+fn an_unknown_reference_carries_the_nodes_it_meets() {
     let house = folded(vec![
         todo("parent", "home", with(0.5, &["ghost"])),
         todo("fine", "home", flat(0.9)),
     ]);
     let tree = house.tree(&by(&[By::Category, By::Ancestry]));
-    let unknown = Err(LinkError::Unknown("ghost".into()));
+    let unknown = Standing::Unknown(
+        [fpl::Node::new(fpl::Prodrome::Legacy, "ghost")]
+            .into_iter()
+            .collect(),
+    );
     assert_eq!(todo_node(&tree, "parent").worth, unknown);
     assert_eq!(tree.children[0].node.worth, unknown, "the group");
     assert_eq!(tree.node.worth, unknown, "the root");
-    assert_eq!(todo_node(&tree, "fine").worth, Ok(Some(0.9)));
+    assert_eq!(todo_node(&tree, "fine").worth, Standing::Value(Some(0.9)));
 }
 
 #[test]
-fn a_cycle_carries_its_link_error() {
+fn a_todo_on_a_loop_carries_its_path_and_a_group_reads_it_as_absent() {
     let house = folded(vec![
         todo("hen", "home", with(0.5, &["egg"])),
         todo("egg", "home", with(0.5, &["hen"])),
     ]);
     let tree = house.tree(&by(&[By::Ancestry]));
     for row in tree.nodes() {
-        assert!(
-            matches!(row.worth, Err(LinkError::Cycle(_))),
-            "{:?}: {:?}",
-            row.place,
-            row.worth
-        );
+        match &row.place {
+            Place::At(Segment::Todo(_)) => {
+                assert!(matches!(row.worth, Standing::OnLoop(_)), "{row:?}");
+            }
+            Place::All | Place::At(_) => {
+                assert_eq!(row.worth, Standing::Value(None), "{row:?}");
+            }
+        }
     }
     assert_eq!(tree.children.len(), 2, "each under the other, both placed");
 }
@@ -263,7 +281,12 @@ fn children_ascend_in_value_at_every_level() {
         let values: Vec<f64> = tree
             .children
             .iter()
-            .map(|c| c.node.worth.clone().expect("links").expect("a value"))
+            .map(|c| match c.node.worth {
+                Standing::Value(Some(value)) => value,
+                Standing::Value(None) | Standing::OnLoop(_) | Standing::Unknown(_) => {
+                    panic!("{:?} has no value", c.node.place)
+                }
+            })
             .collect();
         assert!(values.is_sorted_by(|a, b| a <= b), "{values:?}");
         tree.children.iter().for_each(ascends);
@@ -300,7 +323,7 @@ fn a_shift_of_the_longest_span_prices_beside_both_ends_of_the_axis() {
             let tree = house.tree(&by(&[By::Ancestry]));
             assert_eq!(
                 todo_node(&tree, "far").worth,
-                Ok(Some(0.5)),
+                Standing::Value(Some(0.5)),
                 "{term:?} at {end:?}"
             );
         }

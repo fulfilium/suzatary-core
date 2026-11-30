@@ -373,7 +373,7 @@ export type CorePlaced = {
   readonly todo: string;
   readonly title: string;
   readonly category: string;
-  readonly worth: { readonly type: "Value"; readonly v: number | null } | { readonly type: "Unlinked" };
+  readonly worth: { readonly type: "Value"; readonly v: number | null } | { readonly type: "OnLoop" } | { readonly type: "Unlinked" };
   readonly specs: readonly SpecNode[];
 };
 export type CoreSpot =

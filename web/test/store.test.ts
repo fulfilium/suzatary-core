@@ -12,6 +12,7 @@ import { SLUG, forAll, type Rng } from "./gen"
 
 const entry = (r: Rng, todo: string): Entry => ({
   todo,
+  loop: null,
   state: r.pick(["open", "completed", "cancelled"]),
   states: [],
   at: "",

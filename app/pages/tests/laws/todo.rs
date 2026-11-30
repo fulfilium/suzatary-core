@@ -5,18 +5,18 @@ fn todo_entry() -> impl Strategy<Value = Value> {
         prop::sample::select(vec!["open", "completed"]),
         any::<bool>(),
         any::<bool>(),
-        prop::sample::select(vec![json!(0.3), json!("absent"), Value::Null]),
+        standing(),
         0usize..3,
         any::<bool>(),
         any::<bool>(),
     )
-        .prop_map(|(state, unconfirmed, rendered, value, subs, waiting, conflicted)| {
+        .prop_map(|(state, unconfirmed, rendered, (value, on_loop), subs, waiting, conflicted)| {
             let html = |v: &str| if rendered { json!(format!("<p>{v}</p>")) } else { Value::Null };
             let key = |v: &str| if unconfirmed { Value::Null } else { json!(format!("k-{v}")) };
             json!({
                 "todo": "renewcard", "state": state, "states": if conflicted { json!([state, "open"]) } else { json!([state]) },
                 "at": if state == "open" { "" } else { "2026-09-02T10:00:00" }, "claimed": "", "value": value,
-                "recurring": false, "unconfirmed": unconfirmed,
+                "loop": on_loop, "recurring": false, "unconfirmed": unconfirmed,
                 "conflicts": if conflicted { json!({"Authored": ["a1", "a2"]}) } else { json!({}) },
                 "authored": {
                     "rich": {"body": html("Renew"), "detail": html("Soon"), "rationale": Value::Null, "waiting_on": Value::Null,
@@ -120,5 +120,49 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         }, &msgs);
+    }
+}
+
+/// The first element of `seen` whose class holds `class`, depth first.
+fn classed<'s>(seen: &'s [viewtree::dom::Seen], class: &str) -> Option<&'s viewtree::dom::Seen> {
+    seen.iter().find_map(|node| match node {
+        viewtree::dom::Seen::Element { attrs, kids, .. } => attrs
+            .get("class")
+            .is_some_and(|c| c.split(' ').any(|w| w == class))
+            .then_some(node)
+            .or_else(|| classed(kids, class)),
+        _ => None,
+    })
+}
+
+proptest! {
+    /// Law: a todo on a loop shows, where its number stands, the Prodrome's sentence for the loop
+    /// byte for byte, and no number anywhere on its page.
+    #[test]
+    fn a_todo_on_a_loop_shows_the_loop_and_no_number(
+        on_loop in a_loop(),
+        payload in todo_payload(),
+        writes: bool,
+    ) {
+        let mut payload = payload;
+        payload["entry"]["value"] = json!("absent");
+        payload["entry"]["loop"] = printed(&on_loop);
+        payload["links"] = json!({"out": [], "in": []});
+        payload["why"] = json!({"type": "Unpriced", "says": format!("It has no number now: it is {}.", on_loop.text)});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(writes),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            ask: todo::Hold::Page,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
+            behind: None,
+        })));
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+        let shown = classed(&seen, "todopct").expect("the page draws its standing");
+        prop_assert_eq!(text_of(std::slice::from_ref(shown)), on_loop.text.clone());
+        prop_assert!(classed(&seen, "pie").is_none(), "no number is drawn: {:?}", seen);
     }
 }

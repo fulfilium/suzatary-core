@@ -19,9 +19,10 @@ use prodrome_data::event::Hash;
 use prodrome_data::instant::Instant;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{self, Stores};
+use prodrome_fpl::fpl::{self, Prodrome, Stores};
 use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
+use prodrome_reading::view::Price;
 
 pub use read::Read;
 
@@ -72,6 +73,11 @@ pub struct ChainSet<'a> {
     at: Datetime,
     stores: Stores,
     members: BTreeMap<ChainName, Member<'a>>,
+    /// Which chain's reading `stores` holds for each genesis: two chains that begin with one
+    /// genesis are one prodrome, and the one held last is the member a reference reads.
+    owners: BTreeMap<Hash, ChainName>,
+    /// The own reading of each chain whose genesis another chain held later, which its rows read.
+    displaced: BTreeMap<ChainName, (Hash, fpl::Member)>,
 }
 
 /// A `Failed` chain's rows still read, at its own prices.
@@ -142,6 +148,18 @@ pub fn home(dag: &Dag<TodoEvent>) -> Result<Option<Hash>, usize> {
     }
 }
 
+/// The row as a node of the member of `stores` that prices it: a row of the legacy chain is a node
+/// of the chain's home.
+fn node_of<'s>(
+    stores: &'s Stores,
+    row: &Entry,
+    home: Option<&Hash>,
+) -> Option<(fpl::Node, &'s fpl::Member)> {
+    let prodrome = Prodrome::Genesis(row.genesis.as_ref().or(home)?.clone());
+    let member = stores.member(&prodrome)?;
+    Some((fpl::Node::new(prodrome, row.key.as_str()), member))
+}
+
 /// [`home`], or none for several geneses; [`ChainSet::failures`] still names that failure.
 fn home_of(dag: &Dag<TodoEvent>) -> Option<Hash> {
     home(dag).unwrap_or(None)
@@ -154,6 +172,8 @@ impl<'a> ChainSet<'a> {
             at,
             stores: Stores::new(),
             members: BTreeMap::new(),
+            owners: BTreeMap::new(),
+            displaced: BTreeMap::new(),
         }
     }
 
@@ -178,8 +198,17 @@ impl<'a> ChainSet<'a> {
     fn hold_as(mut self, held: Held<'a>, read: Reading) -> ChainSet<'a> {
         let member = match read {
             Ok(Some((genesis, member))) => {
+                self.displaced.remove(held.name);
+                let key = Prodrome::Genesis(genesis.clone());
+                if let Some(owner) = self.owners.insert(genesis.clone(), held.name.clone())
+                    && owner != *held.name
+                    && let Some(earlier) = self.stores.member(&key)
+                {
+                    self.displaced
+                        .insert(owner, (genesis.clone(), earlier.clone()));
+                }
                 self.stores = std::mem::take(&mut self.stores)
-                    .with(genesis.clone(), member)
+                    .with(Prodrome::Genesis(genesis.clone()), member)
                     .named(held.name.as_str(), genesis);
                 Member::Priced(held)
             }
@@ -241,6 +270,12 @@ impl<'a> ChainSet<'a> {
         self.members.values().filter_map(Member::failure)
     }
 
+    /// The prodrome the chain's writers append to, which keys its member and names its rows'
+    /// references.
+    pub fn home(&self, name: &ChainName) -> Result<Option<Hash>, NotAMember> {
+        Ok(home_of(self.held(name)?.dag))
+    }
+
     /// The chain's `view::entries`, each priced through the whole set; a failed chain keeps its
     /// own prices.
     pub fn entries(&self, name: &ChainName) -> Result<Vec<Entry>, NotAMember> {
@@ -249,25 +284,28 @@ impl<'a> ChainSet<'a> {
             .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))?;
         let home = home_of(held.dag);
         let now = self.instant();
+        let stores = self.stores_of(name);
         for row in &mut rows {
-            let Some(member) = self.member_of(row, home.as_ref()) else {
+            let Some((node, member)) = node_of(&stores, row, home.as_ref()) else {
                 continue;
             };
-            let linked = fpl::link_in(&row.price.spec, &member.specs, &self.stores);
-            row.price.value = linked
-                .as_ref()
-                .map(|closed| fpl::fulfillment(closed, now, &member.env))
-                .map_err(Clone::clone);
-            row.price.linked = linked;
+            let linked = fpl::link(&node, &stores);
+            row.price = Price::read(row.spec().clone(), linked, &node, &stores, now, &member.env);
         }
         Ok(rows)
     }
 
-    fn member_of(&self, row: &Entry, home: Option<&Hash>) -> Option<&fpl::Member> {
-        row.genesis
-            .as_ref()
-            .or(home)
-            .and_then(|genesis| self.stores.member(genesis))
+    /// The set as the chain `name`'s rows read it: with its own reading at its genesis, where a
+    /// chain held later began with the same one.
+    fn stores_of(&self, name: &ChainName) -> std::borrow::Cow<'_, Stores> {
+        match self.displaced.get(name) {
+            None => std::borrow::Cow::Borrowed(&self.stores),
+            Some((genesis, own)) => std::borrow::Cow::Owned(
+                self.stores
+                    .clone()
+                    .with(Prodrome::Genesis(genesis.clone()), own.clone()),
+            ),
+        }
     }
 
     /// When `row` next shows a different price; never for an unlinked function, and `None` for
@@ -279,24 +317,11 @@ impl<'a> ChainSet<'a> {
         observation: Observation,
     ) -> Result<Option<NextChange>, NotAMember> {
         let home = home_of(self.held(name)?.dag);
-        Ok(self.next_of(row, home.as_ref(), observation))
-    }
-
-    fn next_of(
-        &self,
-        row: &Entry,
-        home: Option<&Hash>,
-        observation: Observation,
-    ) -> Option<NextChange> {
-        self.member_of(row, home).map(|member| {
-            row.linked().map_or(
-                NextChange {
-                    at: None,
-                    exact: true,
-                },
-                |closed| observe::next_change(closed, self.instant(), &member.env, observation),
-            )
-        })
+        Ok(
+            node_of(&self.stores_of(name), row, home.as_ref()).map(|(_, member)| {
+                observe::linked_next_change(row.linked(), self.instant(), &member.env, observation)
+            }),
+        )
     }
 
     /// The first of every row's next change and every later object stamp, since a fold believes
@@ -320,8 +345,12 @@ impl<'a> ChainSet<'a> {
             exact: true,
         };
         let home = home_of(self.held(name)?.dag);
+        let stores = self.stores_of(name);
         Ok(rows.iter().fold(stamped, |first, row| {
-            self.next_of(row, home.as_ref(), observation)
+            node_of(&stores, row, home.as_ref())
+                .map(|(_, member)| {
+                    observe::linked_next_change(row.linked(), now, &member.env, observation)
+                })
                 .map_or(first, |next| sooner(first, next))
         }))
     }

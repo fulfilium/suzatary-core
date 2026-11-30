@@ -35,6 +35,7 @@ function authored(over: Partial<Authored> = {}): Authored {
 function entry(over: Partial<Entry> = {}): Entry {
   return {
     todo: "harrowreply",
+    loop: null,
     state: "open",
     states: ["open"],
     at: "",

@@ -1,7 +1,7 @@
 //! What every page says of a todo: its acts, its title, its number and its chips.
 
 use serde::{Deserialize, Serialize};
-use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment};
+use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Title};
 use viewtree::{Node, view};
@@ -165,22 +165,56 @@ pub(crate) fn conflicts(e: &Entry) -> Vec<(&str, &[String])> {
         .collect()
 }
 
-/// A value in words: its percentage, `unpriced` for `∅`, `does not link` where it does not.
-#[must_use]
-pub(crate) fn worded(v: Option<Fulfillment>) -> String {
-    match v {
-        Some(Fulfillment::Number(v)) => pct(v),
-        Some(Fulfillment::Absent(_)) => "unpriced".to_owned(),
-        None => "does not link".to_owned(),
+/// How a todo stands at the reading's instant, as every page draws it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Standing<'a> {
+    Value(f64),
+    Absent,
+    /// On a loop: the Prodrome's sentence, which names the path and the revise that ends it.
+    OnLoop(&'a str),
+    Unlinked,
+}
+
+impl<'a> Standing<'a> {
+    /// A row's standing from its wire value and loop; a row on a loop reads `∅`.
+    #[must_use]
+    pub(crate) fn of(value: Option<Fulfillment>, on_loop: Option<&'a Loop>) -> Standing<'a> {
+        match (on_loop, value) {
+            (Some(on_loop), _) => Standing::OnLoop(&on_loop.text),
+            (None, Some(Fulfillment::Number(v))) => Standing::Value(v),
+            (None, Some(Fulfillment::Absent(_))) => Standing::Absent,
+            (None, None) => Standing::Unlinked,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn of_entry(e: &'a Entry) -> Standing<'a> {
+        Standing::of(e.value, e.on_loop.as_ref())
     }
 }
 
-/// A value as its pie with its number on hover, or the words for one with no number.
+/// A standing in words: its percentage, `unpriced` for `∅`, the loop's sentence, or `does not
+/// link`.
 #[must_use]
-pub(crate) fn mark<M>(v: Option<Fulfillment>) -> Node<M> {
-    match v {
-        Some(Fulfillment::Number(v)) => view! { Span "mark" {Title => percent(v)} [pie(v)] },
-        Some(Fulfillment::Absent(_)) | None => view! { Span "mark" [chip(&worded(v), "")] },
+pub(crate) fn worded(s: Standing<'_>) -> String {
+    match s {
+        Standing::Value(v) => pct(v),
+        Standing::Absent => "unpriced".to_owned(),
+        Standing::OnLoop(text) => text.to_owned(),
+        Standing::Unlinked => "does not link".to_owned(),
+    }
+}
+
+/// A standing as its pie with its number on hover, or a chip for one with no number; a loop's
+/// chip carries its sentence on hover.
+#[must_use]
+pub(crate) fn mark<M>(s: Standing<'_>) -> Node<M> {
+    match s {
+        Standing::Value(v) => view! { Span "mark" {Title => percent(v)} [pie(v)] },
+        Standing::OnLoop(text) => {
+            view! { Span "mark onloop" {Title => text} [chip("on a loop", "")] }
+        }
+        Standing::Absent | Standing::Unlinked => view! { Span "mark" [chip(&worded(s), "")] },
     }
 }
 

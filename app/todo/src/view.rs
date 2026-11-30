@@ -5,12 +5,14 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use prodrome_dag::registers::Genesis;
 use prodrome_data::event::{Hash, parents_of, seal_hash};
 use prodrome_data::literal::{Value, print_literal};
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{self, LinkError};
+use prodrome_fpl::fpl;
+use prodrome_reading::view::{self as reading, Standing};
 use prodrome_term::fpl::Env;
-use prodrome_term::term::{Term, TermF};
+use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent};
@@ -305,8 +307,8 @@ pub fn authored<R: Render + ?Sized>(
 #[must_use]
 pub fn recurs(term: &Term, todo: &str, now: fpl::Instant) -> bool {
     match term.out() {
-        TermF::Recur { todo: tended, .. } if tended == todo => true,
-        TermF::Piecewise(schedule) => recurs(schedule.at(now), todo, now),
+        TermF::Kernel(KernelF::Recur { todo: tended, .. }) if tended == todo => true,
+        TermF::Kernel(KernelF::Piecewise(schedule)) => recurs(schedule.at(now), todo, now),
         node => node
             .children()
             .into_iter()
@@ -314,10 +316,27 @@ pub fn recurs(term: &Term, todo: &str, now: fpl::Instant) -> bool {
     }
 }
 
-/// One todo as the folds see it, its content looked up by name among the caller's objects.
+/// The prodrome a row's references are named from: its own, or its chain's `home` for a row of
+/// the legacy chain, which the chain set keys by the chain's home.
+#[must_use]
+pub fn home_of(entry: &Entry, home: Option<&Hash>) -> Genesis {
+    entry.genesis.clone().or_else(|| home.cloned())
+}
+
+/// The loop the row is on at its instant, named from `home` ([`home_of`]).
+#[must_use]
+pub fn on_loop(entry: &Entry, home: &Genesis) -> Option<wire::Loop> {
+    entry
+        .loop_path()
+        .map(|path| wire::Loop::of(reading::Loop { path, home }))
+}
+
+/// One todo as the folds see it, its content looked up by name among the caller's objects;
+/// `home` is its chain's ([`home_of`]).
 pub fn entry<R: Render + ?Sized>(
     render: &R,
     entry: &Entry,
+    home: Option<&Hash>,
     by_hash: &BTreeMap<Hash, &Envelope>,
     untrusted: &Untrusted,
     now: Datetime,
@@ -338,6 +357,7 @@ pub fn entry<R: Render + ?Sized>(
                 .and_then(|claim| one_outcome(&claim.outcome)),
         ),
         value: wire::Fulfillment::of(entry.value()),
+        on_loop: on_loop(entry, &home_of(entry, home)),
         recurring: recurs(entry.spec(), entry.key.as_str(), fpl::instant_of(now)),
         unconfirmed: entry.confidence.is_provisional(),
         conflicts: entry
@@ -393,11 +413,12 @@ pub(crate) fn candidates_of<'a>(
 }
 
 #[must_use]
-pub fn neighbour(entry: &Entry) -> wire::Neighbour {
+pub fn neighbour(entry: &Entry, home: Option<&Hash>) -> wire::Neighbour {
     wire::Neighbour {
         todo: entry.key.as_str().to_owned(),
         state: wire::EntryState::from(one_outcome(entry.outcome())),
         value: wire::Fulfillment::of(entry.value()),
+        on_loop: on_loop(entry, &home_of(entry, home)),
         unconfirmed: entry.confidence.is_provisional(),
     }
 }
@@ -577,11 +598,15 @@ pub fn diffs(
     out
 }
 
-/// The core's priced explanation tree at a moment, `None` when the function does not link.
+/// The core's priced explanation tree at a moment, `None` where the todo is on a loop or does
+/// not link then.
 #[must_use]
 pub fn explain(entry: &Entry, now: Datetime, env: &Env) -> Option<fpl::Explanation> {
-    let spec = entry.linked()?;
-    Some(fpl::explained(spec, fpl::instant_of(now), env))
+    let now = fpl::instant_of(now);
+    match entry.linked().at(now) {
+        fpl::Standing::Term(closed) => Some(fpl::explained(closed, now, env)),
+        fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
+    }
 }
 
 /// One node of the list's tree: where it sits, its term, and the core's value of it.
@@ -590,8 +615,8 @@ pub struct Row {
     pub place: Place,
     /// Its term: `Ref(todo)`, or the `Conj` of its children.
     pub term: Term,
-    /// `fulfillment(link(term))`: a number, `∅` (`None`), or why it does not link.
-    pub worth: Result<Option<f64>, LinkError>,
+    /// A todo's own standing; a group's term linked as no todo's function, which is on no loop.
+    pub worth: Standing,
 }
 
 /// The todos the list shows (open, with content, not a decision) as the classifiers read them.
@@ -620,12 +645,21 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
                     },
                     |name| name.as_str().to_owned(),
                 ),
-                worth: entry.price.value.clone(),
+                band: band(entry.price.standing()),
                 parents: parents.remove(&entry.key).unwrap_or_default(),
             };
             (entry.key.clone(), member)
         })
         .collect()
+}
+
+/// A standing's band: one on a loop or that does not link is a problem to fix.
+#[must_use]
+pub fn band(standing: &Standing) -> tree::Band {
+    match standing {
+        Standing::Value(value) => tree::Band::of(*value),
+        Standing::OnLoop(_) | Standing::Unknown(_) => tree::Band::Problem,
+    }
 }
 
 /// The list as one tree of terms, each priced by the core, so nothing here averages.
@@ -637,16 +671,38 @@ pub fn tree(
     now: Datetime,
     env: &fpl::Env,
 ) -> Tree<Row> {
-    let specs: BTreeMap<String, Term> = entries
+    const HOME: fpl::Prodrome = fpl::Prodrome::Legacy;
+    let stores = fpl::Stores::new().with(
+        HOME,
+        fpl::Member {
+            specs: entries
+                .iter()
+                .map(|entry| (entry.key.as_str().to_owned(), entry.spec().clone()))
+                .collect(),
+            env: env.clone(),
+        },
+    );
+    let standings: BTreeMap<&str, &Standing> = entries
         .iter()
-        .map(|entry| (entry.key.as_str().to_owned(), entry.spec().clone()))
+        .map(|entry| (entry.key.as_str(), entry.price.standing()))
         .collect();
     let now = fpl::instant_of(now);
     Trie::of(members, classifier)
         .tree()
         .scan(&mut tree::term)
         .map(&mut |(place, term)| Row {
-            worth: fpl::link(&term, &specs).map(|closed| fpl::fulfillment(&closed, now, env)),
+            worth: match &place {
+                Place::At(Segment::Todo(todo)) => standings[todo.as_str()].clone(),
+                Place::All | Place::At(Segment::Category(_) | Segment::Band(_)) => {
+                    match fpl::link_term(&term, &HOME, &stores).at(now) {
+                        fpl::Standing::Term(closed) => {
+                            Standing::Value(fpl::fulfillment(closed, now, env))
+                        }
+                        fpl::Standing::OnLoop => Standing::Value(None),
+                        fpl::Standing::Unknown(nodes) => Standing::Unknown(nodes.clone()),
+                    }
+                }
+            },
             place,
             term,
         })
@@ -659,12 +715,12 @@ pub fn tree(
         })
 }
 
-/// The tree on the wire: each node's place, its worth and its term's print.
+/// The tree on the wire: each node's place, its worth and its term's print, named from `home`.
 #[must_use]
-pub fn tree_node(tree: Tree<Row>, members: &Members) -> wire::TreeNode {
+pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::TreeNode {
     use wire::{GroupBy, TreeNode};
     tree.cata(&mut |row: Row, children| {
-        let (worth, term) = (worth(row.worth), fpl::print_term(&row.term));
+        let (worth, term) = (worth(&row.worth, home), fpl::print_term(&row.term));
         match row.place {
             Place::All => TreeNode::Group {
                 by: GroupBy::All,
@@ -702,24 +758,23 @@ pub fn tree_node(tree: Tree<Row>, members: &Members) -> wire::TreeNode {
     })
 }
 
-fn worth(worth: Result<Option<f64>, LinkError>) -> wire::Worth {
+fn worth(worth: &Standing, home: &Genesis) -> wire::Worth {
     match worth {
-        Ok(Some(value)) => wire::Worth::Value(value),
-        Ok(None) => wire::Worth::Absent,
-        Err(LinkError::Unknown(todo)) => wire::Worth::Unknown(todo),
-        Err(LinkError::Cycle(path)) => wire::Worth::Cycle(path),
+        Standing::Value(Some(value)) => wire::Worth::Value(*value),
+        Standing::Value(None) => wire::Worth::Absent,
+        Standing::OnLoop(path) => wire::Worth::OnLoop(wire::Loop::of(reading::Loop { path, home })),
+        Standing::Unknown(nodes) => {
+            wire::Worth::Unknown(reading::Unlinked { nodes, home }.to_string())
+        }
     }
 }
 
-/// Sibling order: unlinkable first, then ascending in value, then `∅`.
-fn urgency(
-    left: &Result<Option<f64>, LinkError>,
-    right: &Result<Option<f64>, LinkError>,
-) -> Ordering {
-    let rank = |worth: &Result<Option<f64>, LinkError>| match worth {
-        Err(_) => (0, 0.0),
-        Ok(Some(value)) => (1, *value),
-        Ok(None) => (2, 0.0),
+/// Sibling order: on a loop or unlinkable first, then ascending in value, then `∅`.
+fn urgency(left: &Standing, right: &Standing) -> Ordering {
+    let rank = |worth: &Standing| match worth {
+        Standing::OnLoop(_) | Standing::Unknown(_) => (0, 0.0),
+        Standing::Value(Some(value)) => (1, *value),
+        Standing::Value(None) => (2, 0.0),
     };
     let (left, right) = (rank(left), rank(right));
     left.0
@@ -850,7 +905,14 @@ mod tests {
             .nodes()
             .expect("a closed set reads");
         let entries = prodrome_reading::view::entries(&nodes, at(4), &untrusted()).expect("folds");
-        let shown = entry(&Echo, &entries[0], &by_hash(&objects), &untrusted(), at(4));
+        let shown = entry(
+            &Echo,
+            &entries[0],
+            None,
+            &by_hash(&objects),
+            &untrusted(),
+            at(4),
+        );
         let bodies: BTreeSet<String> = shown
             .candidates
             .iter()
@@ -887,7 +949,7 @@ mod tests {
             prodrome_reading::view::entries(&nodes, t, &untrusted())
                 .expect("folds")
                 .iter()
-                .map(|read| entry(&Echo, read, &by_hash(objects), &untrusted(), t))
+                .map(|read| entry(&Echo, read, None, &by_hash(objects), &untrusted(), t))
                 .map(|shown| (shown.state, shown.value.and_then(wire::Fulfillment::number)))
                 .collect::<Vec<_>>()
         };

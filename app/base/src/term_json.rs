@@ -5,7 +5,7 @@ use prodrome_data::instant::{FplError, Instant, parse_iso};
 use prodrome_fpl::fpl::{Closed, Explanation, Note, Scalar, explained, scalar, wire_key};
 use prodrome_term::fpl::{Delta, Env, delta_from_hours};
 use prodrome_term::term::Term;
-use prodrome_term::term::schema::{Field, FieldSource, Fields, Slot, build, fields};
+use prodrome_term::term::schema::{Field, FieldSource, Fields, Slot, build, fields, kernel_fields};
 use serde_json::{Map, Value};
 
 /// One JSON object's fields, `null` or left out being absent.
@@ -39,7 +39,7 @@ pub fn explain(term: &Closed, now: Instant, env: &Env) -> Value {
 }
 
 fn explanation_json(node: &Explanation) -> Value {
-    let (kind, fields) = fields(&*node.node);
+    let (kind, fields) = kernel_fields(&*node.node);
     let mut out = Map::new();
     out.insert("kind".into(), Value::String(node.node.kind().to_owned()));
     out.insert("value".into(), Value::from(node.value));

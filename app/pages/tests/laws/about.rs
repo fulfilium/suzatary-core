@@ -13,6 +13,7 @@ fn held_todo() -> impl Strategy<Value = Option<HeldTodo>> {
             todo: "t".to_owned(),
             state: EntryState::Open,
             value,
+            on_loop: None,
             unconfirmed: false,
         },
         title,

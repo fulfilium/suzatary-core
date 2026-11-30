@@ -107,7 +107,7 @@ pub fn fold(
         .map_err(not_a_member)?;
     let entries: Vec<Entry> = rows
         .iter()
-        .map(|row| view::entry(render, row, &by_hash, untrusted, at))
+        .map(|row| view::entry(render, row, rows.home.as_ref(), &by_hash, untrusted, at))
         .collect();
     let heads = set.held(name).map_err(not_a_member)?.dag.tips();
     Ok(wire::FoldPayload {
@@ -130,10 +130,13 @@ fn rows<'s>(
 ) -> Answered<(
     std::collections::BTreeMap<Hash, &'s record::Envelope>,
     &'s [record::Node],
-    Vec<record::Entry>,
+    Rows,
 )> {
     let held = set.held(name).map_err(not_a_member)?;
-    let rows = set.entries(name).map_err(not_a_member)?;
+    let rows = Rows {
+        home: set.home(name).map_err(not_a_member)?,
+        rows: set.entries(name).map_err(not_a_member)?,
+    };
     let by_hash = held
         .dag
         .objects()
@@ -141,6 +144,20 @@ fn rows<'s>(
         .map(|(name, envelope)| (name.clone(), envelope))
         .collect();
     Ok((by_hash, held.nodes, rows))
+}
+
+/// A chain's rows and the home their references are named from ([`view::home_of`]).
+struct Rows {
+    home: Option<Hash>,
+    rows: Vec<record::Entry>,
+}
+
+impl std::ops::Deref for Rows {
+    type Target = [record::Entry];
+
+    fn deref(&self) -> &[record::Entry] {
+        &self.rows
+    }
 }
 
 /// A chain the set could not read, as a refusal: one it does not hold is not found.
@@ -197,17 +214,20 @@ pub fn todo(
                 names
                     .iter()
                     .filter_map(|name| rows.iter().find(|row| row.key.as_str() == name))
-                    .map(view::neighbour)
+                    .map(|row| view::neighbour(row, rows.home.as_ref()))
                     .collect()
             })
             .unwrap_or_default()
     };
-    let entry = view::entry(render, row, &by_hash, untrusted, at);
+    let entry = view::entry(render, row, rows.home.as_ref(), &by_hash, untrusted, at);
+    let tree = view::explain(row, at, &env).map(reading::Explained::of);
     let why = reading::why(
         zone,
-        view::explain(row, at, &env)
-            .map(reading::Explained::of)
-            .as_ref(),
+        match (&tree, &entry.on_loop) {
+            (Some(tree), _) => reading::Explaining::Tree(tree),
+            (None, Some(on_loop)) => reading::Explaining::OnLoop(&on_loop.text),
+            (None, None) => reading::Explaining::Unlinked,
+        },
     );
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
@@ -249,7 +269,11 @@ pub fn tree(
     Ok(wire::TreePayload {
         at: fpl::iso(fpl::instant_of(at)),
         by,
-        root: view::tree_node(view::tree(&rows, &members, &classifier, at, &env), &members),
+        root: view::tree_node(
+            view::tree(&rows, &members, &classifier, at, &env),
+            &members,
+            &rows.home,
+        ),
     })
 }
 
@@ -428,7 +452,7 @@ fn todos_from(
                 .and_then(|record| record.payload.source.as_ref())
                 .is_some_and(|source| mail::sourced_from(source.hash.as_str(), message_hash))
         })
-        .map(|row| view::entry(render, row, &by_hash, untrusted, at))
+        .map(|row| view::entry(render, row, rows.home.as_ref(), &by_hash, untrusted, at))
         .collect())
 }
 
@@ -1514,7 +1538,7 @@ fn held_todos(
                 (
                     entry.key.as_str().to_owned(),
                     HeldTodo {
-                        row: view::neighbour(entry),
+                        row: view::neighbour(entry, rows.home.as_ref()),
                         title,
                     },
                 )
@@ -1752,7 +1776,7 @@ fn add(
     let (event, revision) = authoring::build_subtodo(
         &new_todo,
         &record,
-        &believed.linkable(),
+        &believed.stores(),
         Moment {
             at,
             zone: deployment.zone,

@@ -20,6 +20,8 @@ mod known_pull;
 mod lines_rule;
 #[path = "listed.rs"]
 mod listed;
+#[path = "loops.rs"]
+mod loops;
 #[path = "own_lines.rs"]
 mod own_lines;
 #[path = "pieces.rs"]

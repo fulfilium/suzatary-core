@@ -236,6 +236,54 @@ impl Fulfillment {
     }
 }
 
+/// The loop a todo is on at the reading's instant, as the Prodrome's `view::Loop` prints it: the
+/// path from the todo back to it, and the sentence that names it and the revise that ends it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Loop {
+    pub from: String,
+    pub steps: Vec<LoopStep>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct LoopStep {
+    pub to: String,
+    pub read: LoopRead,
+}
+
+/// How a step's reference reads the todo it names: at the same instant, or at another time, so
+/// every spec that todo has had counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum LoopRead {
+    #[serde(rename = "same-instant")]
+    SameInstant,
+    #[serde(rename = "moved")]
+    Moved,
+}
+
+impl Loop {
+    #[must_use]
+    pub fn of(looped: prodrome_reading::view::Loop<'_>) -> Loop {
+        let home = prodrome_reading::fold::prodrome_of(looped.home.as_ref());
+        Loop {
+            from: looped.path.from.shown_from(&home),
+            steps: looped
+                .path
+                .steps
+                .iter()
+                .map(|step| LoopStep {
+                    to: step.to.shown_from(&home),
+                    read: match step.read {
+                        prodrome_fpl::fpl::Read::SameInstant => LoopRead::SameInstant,
+                        prodrome_fpl::fpl::Read::Moved => LoopRead::Moved,
+                    },
+                })
+                .collect(),
+            text: looped.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Entry {
     pub todo: String,
@@ -249,6 +297,10 @@ pub struct Entry {
     pub claimed: ClaimedState,
     /// `null` where it does not link.
     pub value: Option<Fulfillment>,
+    /// The loop it is on, where it is on one: its `value` is then `"absent"`.
+    #[serde(rename = "loop")]
+    #[ts(rename = "loop")]
+    pub on_loop: Option<Loop>,
     /// A pass restarts its price (`Tended`, "Did it") rather than completing it.
     pub recurring: bool,
     /// Provisional content, or a claim the trusted fold refuses.
@@ -269,6 +321,10 @@ pub struct Neighbour {
     pub todo: String,
     pub state: EntryState,
     pub value: Option<Fulfillment>,
+    /// As [`Entry`]'s.
+    #[serde(rename = "loop")]
+    #[ts(rename = "loop")]
+    pub on_loop: Option<Loop>,
     pub unconfirmed: bool,
 }
 
@@ -293,10 +349,10 @@ pub enum GroupBy {
 pub enum Worth {
     Value(f64),
     Absent,
-    /// A `Ref` to a todo the chain has never seen.
+    /// The Prodrome's sentence for each todo a `Ref` names that the set does not hold.
     Unknown(String),
-    /// A reference loop, its first todo repeated at the end.
-    Cycle(Vec<String>),
+    #[serde(rename = "loop")]
+    OnLoop(Loop),
 }
 
 /// One node of the list's tree; `term` prints what was evaluated, children ascend.

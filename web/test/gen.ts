@@ -240,6 +240,7 @@ export function entry(r: Rng): Entry {
   const words = (): string => r.array(r.int(4), () => r.bool(0.7) ? r.string("abcdefgh ", 1 + r.int(8)) : r.pick(HOSTILE)).join(" ");
   return {
     todo: r.string(SLUG.replace("-", ""), 1 + r.int(10)),
+    loop: null,
     state: r.pick(["open", "open", "completed", "cancelled"]),
     states: [],
     at: "",

@@ -7,7 +7,6 @@
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{self};
 use prodrome_term::fpl::Outcome;
 use prodrome_term::term::Term;
 use prodrome_todo::payload::Payload as _;
@@ -47,7 +46,7 @@ pub fn render_current(
     render_todo(
         a,
         one_outcome(&believed.outcome(&a.todo)),
-        believed.value(&a.todo, at),
+        believed.value(&believed.stores(), &a.todo, at),
     )
 }
 
@@ -65,7 +64,7 @@ pub struct OpenTodo {
     pub kind: String,
     pub category: String,
     /// The evaluated fulfillment as `"12.34%"`, or `None` where there is no
-    /// number: a record with no spec (`∅`), or one that does not link.
+    /// number: a record with no spec (`∅`), one on a loop, or one that does not link.
     pub priority: Option<String>,
     pub body: String,
     /// The latest revision.
@@ -83,8 +82,7 @@ pub fn open_todos(
 ) -> Result<Vec<OpenTodo>, Refusal> {
     let believed = Believed::of(nodes, at, untrusted)
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
-    let linkable = believed.linkable();
-    let now = fpl::instant_of(at);
+    let stores = believed.stores();
     Ok(believed
         .content
         .keys()
@@ -101,10 +99,7 @@ pub fn open_todos(
                 .filter(|c| !c.is_empty())
                 .unwrap_or_else(|| kind_category(a.payload.kind.as_str()).to_owned()),
             priority: believed
-                .functions
-                .get(todo)
-                .and_then(|term| fpl::link(term, &linkable).ok())
-                .and_then(|closed| fpl::fulfillment(&closed, now, &believed.env))
+                .value(&stores, todo, at)
                 .map(|value| format!("{:.2}%", value * 100.0)),
             body: markup_text(a.payload.body.as_str()),
             spec: believed
@@ -126,6 +121,7 @@ pub fn open_todos(
 #[cfg(test)]
 mod tests {
     use prodrome_data::event::Actor;
+    use prodrome_fpl::fpl;
     use suzatary_record::record::{TodoEvent, mk_authored, mk_source};
 
     use super::*;

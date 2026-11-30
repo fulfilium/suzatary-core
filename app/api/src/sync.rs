@@ -953,7 +953,9 @@ fn about(finding: &prodrome_dag::dag::Finding) -> Option<&Hash> {
     use prodrome_dag::dag::Finding as F;
     match finding {
         F::Foreign { change, .. } | F::Redundant { change, .. } => Some(change),
-        F::Stranger { object, .. } | F::Crossing { object, .. } => Some(object),
+        F::Stranger { object, .. } | F::Crossing { object, .. } | F::Unmet { object, .. } => {
+            Some(object)
+        }
         F::Dated { name, .. } | F::Unread { name, .. } => Some(name),
         F::Below { write, .. } => Some(write),
         F::Incomplete { snapshot, .. } => Some(snapshot),

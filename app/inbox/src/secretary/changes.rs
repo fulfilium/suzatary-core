@@ -282,7 +282,7 @@ impl Act {
                         let (child, revision) = authoring::build_subtodo(
                             &new,
                             &parent,
-                            &believed.linkable(),
+                            &believed.stores(),
                             now,
                             by.actor(),
                             categories,
@@ -892,7 +892,7 @@ mod tests {
         };
         let spec = &built.payload.spec;
         assert!(
-            matches!(spec.out(), prodrome_term::term::TermF::Recur { todo, .. } if todo == "brush"),
+            matches!(spec.out(), prodrome_term::term::TermF::Kernel(prodrome_term::term::KernelF::Recur { todo, .. }) if todo == "brush"),
             "{}",
             prodrome_term::fpl::print_term(spec)
         );

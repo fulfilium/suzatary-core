@@ -522,7 +522,7 @@ fn add(
             let (child, revision) = authoring::build_subtodo(
                 &todo,
                 &parent,
-                &believed.linkable(),
+                &believed.stores(),
                 suzatary_base::zone::Moment {
                     at: now,
                     zone: instance.persona.zone,

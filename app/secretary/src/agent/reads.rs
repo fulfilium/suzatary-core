@@ -1,6 +1,7 @@
 //! The verbs that only look.
 
 use prodrome_fpl::fpl;
+use prodrome_reading::view;
 use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
 use suzatary_record::record::TodoEvent;
@@ -18,6 +19,7 @@ use suzatary_lines::timings;
 use suzatary_memory::secretary::memory::Memory;
 use suzatary_store::store::Reads;
 use suzatary_todo::todos;
+use suzatary_todo::wire::todo::Fulfillment;
 
 pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Value, Refusal> {
     let open = todos::open_todos(&caps.chain.nodes()?, caps.clock.now(), &chain.untrusted)?;
@@ -308,14 +310,21 @@ pub(crate) fn evaluate(
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
     let env = &believed.env;
     let now = fpl::instant_of(at);
-    let term = match fpl::link(&term, &believed.linkable()) {
-        Ok(closed) => closed,
-        Err(failed) => return Ok(json!({"error": format!("the spec does not link: {failed}")})),
+    let linked = fpl::link_term(&term, &Believed::HOME, &believed.stores());
+    let term = match linked.at(now) {
+        fpl::Standing::Term(closed) => closed,
+        fpl::Standing::OnLoop => {
+            return Ok(json!({"at": fpl::iso(now), "value": Fulfillment::of_value(None)}));
+        }
+        fpl::Standing::Unknown(nodes) => {
+            let why = view::Unlinked { nodes, home: &None };
+            return Ok(json!({"error": format!("the spec does not link: {why}")}));
+        }
     };
     Ok(json!({
         "at": fpl::iso(now),
-        "value": suzatary_todo::wire::todo::Fulfillment::of_value(fpl::fulfillment(&term, now, env)),
-        "explain": suzatary_base::term_json::explain(&term, now, env),
+        "value": Fulfillment::of_value(fpl::fulfillment(term, now, env)),
+        "explain": suzatary_base::term_json::explain(term, now, env),
     }))
 }
 

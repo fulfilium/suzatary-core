@@ -8,15 +8,15 @@
 //! `build_todo`, `update_todo` and `confirm_todo` are one function each for every caller, which
 //! differ in the actor only, so a refusal has one spelling.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
 use prodrome_data::event::Hash;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{self};
-use prodrome_term::term::{Term, TermF};
+use prodrome_fpl::fpl;
+use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
@@ -31,6 +31,7 @@ use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
 use suzatary_record::todo::price::ratio;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
+use suzatary_signatures::believed::Believed;
 
 /// A todo id, as authoring spells one: narrower than the chain's `[a-z0-9_-]+`, because ids
 /// are referenced by hand forever.
@@ -88,15 +89,15 @@ use suzatary_record::decoration::takes_category;
 #[must_use]
 pub fn recurrence_words(term: &Term, now: fpl::Instant) -> Option<String> {
     match term.out() {
-        TermF::Recur { term: body, .. } => {
+        TermF::Kernel(KernelF::Recur { term: body, .. }) => {
             ramp_words(body).map(|(days, ends)| format!("every {days} days after a pass, {ends}"))
         }
-        TermF::Periodic {
+        TermF::Kernel(KernelF::Periodic {
             period, term: body, ..
-        } => ramp_words(body)
+        }) => ramp_words(body)
             .filter(|(days, _)| Duration::days(*days) == *period)
             .map(|(days, ends)| format!("every {days} days on the calendar, {ends}")),
-        TermF::Piecewise(schedule) => recurrence_words(schedule.at(now), now),
+        TermF::Kernel(KernelF::Piecewise(schedule)) => recurrence_words(schedule.at(now), now),
         other => other
             .children()
             .into_iter()
@@ -105,7 +106,7 @@ pub fn recurrence_words(term: &Term, now: fpl::Instant) -> Option<String> {
 }
 
 fn ramp_words(body: &Term) -> Option<(i64, String)> {
-    let TermF::Curve { points } = body.out() else {
+    let TermF::Kernel(KernelF::Curve { points }) = body.out() else {
         return None;
     };
     let [start, end] = points.as_slice() else {
@@ -434,7 +435,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
 
 /// Every `Decay`'s `end_date` inside `term`: the deadlines a deferral must not cross.
 fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
-    let mut out = if let TermF::Decay { end_date, .. } = term.out() {
+    let mut out = if let TermF::Kernel(KernelF::Decay { end_date, .. }) = term.out() {
         vec![*end_date]
     } else {
         Vec::new()
@@ -448,13 +449,13 @@ fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
 /// The deferred term, if `term` is exactly one deferral's shape (`Flat(1.0)` head, one piece),
 /// so [`defer`] replaces it instead of nesting.
 fn already_deferred(term: &Term) -> Option<&Term> {
-    let TermF::Piecewise(schedule) = term.out() else {
+    let TermF::Kernel(KernelF::Piecewise(schedule)) = term.out() else {
         return None;
     };
     let [(_, inner)] = schedule.knots() else {
         return None;
     };
-    let TermF::Flat { value } = schedule.head().out() else {
+    let TermF::Kernel(KernelF::Flat { value }) = schedule.head().out() else {
         return None;
     };
     if (value - 1.0).abs() < 1e-9 {
@@ -583,7 +584,7 @@ impl Composed {
             own: spec.clone(),
             children: Vec::new(),
         };
-        let TermF::Conj { terms, p } = spec.out() else {
+        let TermF::Kernel(KernelF::Conj { terms, p }) = spec.out() else {
             return whole;
         };
         let first_ref = terms
@@ -626,20 +627,20 @@ impl Composed {
             })
         });
         let own = (!is_absent(&self.own)).then_some(self.own);
-        Term::new(TermF::Conj {
+        Term::new(TermF::Kernel(KernelF::Conj {
             terms: own.into_iter().chain(refs).collect(),
             p: fpl::PRIORITY_POWER,
-        })
+        }))
     }
 }
 
 /// A subtodo, authored as one act: the child, and the parent's revision whose spec gains
-/// `Ref(child)`; a parent the child already reaches is refused, since the new reference would
-/// close a loop. `functions` are every todo's function as `fold::link_specs` spells them.
+/// `Ref(child)`; a revision that would put the parent on a loop is refused. `stores` holds the
+/// chain as [`Believed::stores`] keys it.
 pub fn build_subtodo(
     new: &NewTodo,
     parent: &Authored,
-    functions: &BTreeMap<String, Term>,
+    stores: &fpl::Stores,
     now: Moment,
     actor: &str,
     categories: &[&str],
@@ -653,32 +654,23 @@ pub fn build_subtodo(
         category.as_str().clone_into(&mut inherited.fields.category);
     }
     let child = build_todo(&inherited, now, actor, categories, typeset)?;
-    let mut functions = functions.clone();
-    functions.insert(
-        new.todo.clone(),
+    let stores = with_function(
+        stores,
+        &new.todo,
         new.fields.price.term(&new.todo, now, None)?,
     );
-    let revision = add_subtodo(parent, &new.todo, &functions, now.at, actor)?;
+    let revision = add_subtodo(parent, &new.todo, &stores, now.at, actor)?;
     Ok((child, revision))
 }
 
 pub(crate) fn add_subtodo(
     parent: &Authored,
     child: &str,
-    functions: &BTreeMap<String, Term>,
+    stores: &fpl::Stores,
     at: Datetime,
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
     let parent_id = parent.todo.as_str();
-    if let Some(mut loop_) = reaching(functions, child, parent_id, &mut BTreeSet::new()) {
-        loop_.insert(0, parent_id.to_owned());
-        return Err(Refusal::conflict(format!(
-            "{} cannot be a subtodo of {}: the references would loop, {}",
-            shown(child),
-            shown(parent_id),
-            loop_.join(" → ")
-        )));
-    }
     let mut composed = Composed::of(&parent.payload.spec);
     if composed.children.iter().any(|c| c == child) {
         return Err(Refusal::conflict(format!(
@@ -688,13 +680,17 @@ pub(crate) fn add_subtodo(
         )));
     }
     composed.children.push(child.to_owned());
-    respecified(
-        parent,
-        composed.spec(),
-        at,
-        actor,
-        &format!("subtodo {child}"),
-    )
+    let spec = composed.spec();
+    off_loop(stores, parent_id, &spec, at)
+        .map_err(|looped| {
+            format!(
+                "{} cannot be a subtodo of {}: {looped}",
+                shown(child),
+                shown(parent_id)
+            )
+        })
+        .map_err(Refusal::conflict)?;
+    respecified(parent, spec, at, actor, &format!("subtodo {child}"))
 }
 
 /// `parent` with `add` attached as subtodos and `remove` detached, as one revision of its spec:
@@ -704,7 +700,7 @@ pub fn rescope(
     parent: &Authored,
     add: &[String],
     remove: &[String],
-    functions: &BTreeMap<String, Term>,
+    stores: &fpl::Stores,
     at: Datetime,
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
@@ -734,17 +730,12 @@ pub fn rescope(
                 shown(parent_id)
             )));
         }
-        if let Some(mut loop_) = reaching(functions, child, parent_id, &mut BTreeSet::new()) {
-            loop_.insert(0, parent_id.to_owned());
-            return Err(Refusal::conflict(format!(
-                "{} cannot be a subtodo of {}: the references would loop, {}",
-                shown(child),
-                shown(parent_id),
-                loop_.join(" → ")
-            )));
-        }
         composed.children.push(child.clone());
     }
+    let spec = composed.spec();
+    off_loop(stores, parent_id, &spec, at)
+        .map_err(|looped| format!("rescoping {} would put it {looped}", shown(parent_id)))
+        .map_err(Refusal::conflict)?;
     let said: Vec<String> = add
         .iter()
         .map(|c| format!("+{c}"))
@@ -752,34 +743,41 @@ pub fn rescope(
         .collect();
     respecified(
         parent,
-        composed.spec(),
+        spec,
         at,
         actor,
         &format!("items {}", said.join(" ")),
     )
 }
 
-/// A path of references from `from` to `to`, both included, if there is one.
-fn reaching(
-    functions: &BTreeMap<String, Term>,
-    from: &str,
-    to: &str,
-    seen: &mut BTreeSet<String>,
-) -> Option<Vec<String>> {
-    if from == to {
-        return Some(vec![to.to_owned()]);
+/// `stores` with `term` as `todo`'s function in the chain's member.
+fn with_function(stores: &fpl::Stores, todo: &str, term: Term) -> fpl::Stores {
+    let mut member = stores.member(&Believed::HOME).cloned().unwrap_or_default();
+    member.specs.insert(todo.to_owned(), term);
+    stores.clone().with(Believed::HOME, member)
+}
+
+/// The loop `todo` would be on at `at` once revised to `spec` at `at`, in the Prodrome's words:
+/// the revise's own instant alone decides, since a loop in an earlier piece reads nothing then.
+fn off_loop(stores: &fpl::Stores, todo: &str, spec: &Term, at: Datetime) -> Result<(), String> {
+    let at = fpl::instant_of(at);
+    let revised = match stores
+        .member(&Believed::HOME)
+        .and_then(|m| m.specs.get(todo))
+    {
+        Some(before) => fpl::mk_piecewise(before.clone(), vec![(at, spec.clone())])
+            .map_err(|failed| failed.to_string())?,
+        None => spec.clone(),
+    };
+    let node = fpl::Node::new(Believed::HOME, todo);
+    match fpl::loop_path(&with_function(stores, todo, revised), &node, at) {
+        Some(path) => Err(prodrome_reading::view::Loop {
+            path: &path,
+            home: &None,
+        }
+        .to_string()),
+        None => Ok(()),
     }
-    if !seen.insert(from.to_owned()) {
-        return None;
-    }
-    let function = functions.get(from)?;
-    suzatary_base::tree::refs(function)
-        .into_iter()
-        .find_map(|next| {
-            let mut path = reaching(functions, next, to, seen)?;
-            path.insert(0, from.to_owned());
-            Some(path)
-        })
 }
 
 /// A confirmation: the latest provisional record re-appended, same content, by a trusted actor,
@@ -1412,7 +1410,7 @@ mod tests {
 
         assert_eq!(now.today(), day(6));
         let deferred = defer(&flat, day(7), now).expect("tomorrow, in New York");
-        let TermF::Piecewise(schedule) = deferred.out() else {
+        let TermF::Kernel(KernelF::Piecewise(schedule)) = deferred.out() else {
             panic!("a deferral is a piecewise")
         };
         assert_eq!(
@@ -1443,7 +1441,9 @@ mod tests {
         });
         let record =
             authored_of(build_todo(&due, now, "ada", &["work"], &Parses).expect("a record"));
-        let TermF::Decay { end_date, .. } = record.payload.spec().expect("a spec").out() else {
+        let TermF::Kernel(KernelF::Decay { end_date, .. }) =
+            record.payload.spec().expect("a spec").out()
+        else {
             panic!("a deadline is a decay")
         };
         assert_eq!(
@@ -1960,7 +1960,7 @@ mod tests {
             let (_, revision) = build_subtodo(
                 &child(id),
                 &parent,
-                &BTreeMap::new(),
+                &fpl::Stores::new(),
                 suzatary_base::zone::Moment {
                     at: at(8),
                     zone: suzatary_base::zone::Zone::UTC,
@@ -1995,24 +1995,29 @@ mod tests {
     #[test]
     fn a_parent_that_would_close_a_loop_is_refused() {
         let parent = parent_with(&[]);
-        let functions = BTreeMap::from([
-            ("scanforms".to_owned(), reference("printer")),
-            ("printer".to_owned(), reference("filething")),
-        ]);
-        let refused =
-            add_subtodo(&parent, "scanforms", &functions, at(8), "ada").expect_err("a loop");
+        let stores = fpl::Stores::new().with(
+            Believed::HOME,
+            fpl::Member {
+                specs: std::collections::BTreeMap::from([
+                    ("scanforms".to_owned(), reference("printer")),
+                    ("printer".to_owned(), reference("filething")),
+                ]),
+                env: fpl::Env::new(),
+            },
+        );
+        let refused = add_subtodo(&parent, "scanforms", &stores, at(8), "ada").expect_err("a loop");
         assert!(
             refused
                 .message()
-                .contains("filething → scanforms → printer → filething"),
+                .contains("on a loop: filething → scanforms → printer → filething"),
             "{}",
             refused.message()
         );
-        let own =
-            add_subtodo(&parent, "filething", &BTreeMap::new(), at(8), "ada").expect_err("itself");
-        assert!(own.message().contains("loop"), "{}", own.message());
+        let none = fpl::Stores::new();
+        let own = add_subtodo(&parent, "filething", &none, at(8), "ada").expect_err("itself");
+        assert!(own.message().contains("on a loop"), "{}", own.message());
         let twice = parent_with(&["scanforms"]);
-        assert!(add_subtodo(&twice, "scanforms", &BTreeMap::new(), at(8), "ada").is_err());
+        assert!(add_subtodo(&twice, "scanforms", &none, at(8), "ada").is_err());
     }
 
     /// Suffixing beats refusing, and no id is ever reused.

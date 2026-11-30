@@ -1,9 +1,10 @@
-//! `suzatary prodrome init|draw|pages|texts|record`: a todo store begun at a path, such as a project's
+//! `suzatary prodrome init|draw|pages|texts|record|readings`: a todo store begun at a path, such as a project's
 //! roadmap, its open list drawn, the store written as static pages, and what door 1 reads of its
 //! objects written out for door 2.
 
 mod pages;
 mod picture;
+mod readings;
 mod record;
 
 use std::path::Path;
@@ -51,6 +52,11 @@ pub enum Action {
         #[arg(long, conflicts_with_all = ["store", "opened"])]
         pins: bool,
     },
+    /// Before a pin of the store library deploys: count the open rows of a COPY of the stores
+    /// that this binary reads otherwise than `--before` does, at the present and at each event's
+    /// instant. Prints counts alone, and fails where a row changed in a way the pin does not
+    /// explain.
+    Readings(readings::Reading),
     /// For door 2: write what door 1 reads of each object file (`door::Reading`) beside it as
     /// `<object>.texts`, and print each object one of whose markup fields does not draw.
     Texts {
@@ -73,6 +79,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Action::Draw(drawing) => picture::run(drawing),
         Action::Pages(paging) => pages::run(paging),
         Action::Texts { objects } => texts(objects),
+        Action::Readings(reading) => readings::run(path, reading),
         Action::Record { pins: true, .. } => {
             super::pins::record(&crate::instance::Instance::open(path)?)
         }

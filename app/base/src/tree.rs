@@ -9,9 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
-use prodrome_fpl::fpl::LinkError;
 use prodrome_term::fpl::PRIORITY_POWER;
-use prodrome_term::term::{Term, TermF};
+use prodrome_term::term::{KernelF, Term, TermF};
 
 /// An associative combine with a unit.
 pub trait Monoid {
@@ -64,7 +63,7 @@ impl<A> Tree<A> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Band {
-    /// Below 0.5, or a reference that does not link, which is a problem to fix.
+    /// Below 0.5, or a todo that does not link or is on a loop, which is a problem to fix.
     Problem,
     /// 0.5 to below 0.7.
     Watch,
@@ -76,12 +75,12 @@ pub enum Band {
 
 impl Band {
     #[must_use]
-    pub fn of(worth: &Result<Option<f64>, LinkError>) -> Band {
-        match worth {
-            Ok(None) => Band::Unpriced,
-            Ok(Some(value)) if *value >= 0.7 => Band::Fine,
-            Ok(Some(value)) if *value >= 0.5 => Band::Watch,
-            Ok(Some(_)) | Err(_) => Band::Problem,
+    pub fn of(value: Option<f64>) -> Band {
+        match value {
+            None => Band::Unpriced,
+            Some(value) if value >= 0.7 => Band::Fine,
+            Some(value) if value >= 0.5 => Band::Watch,
+            Some(_) => Band::Problem,
         }
     }
 
@@ -214,7 +213,7 @@ impl Classifier {
                         .iter()
                         .map(|by| match by {
                             By::Category => Path::one(Segment::Category(root.category.clone())),
-                            By::Urgency => Path::one(Segment::Band(Band::of(&root.worth))),
+                            By::Urgency => Path::one(Segment::Band(root.band)),
                             By::Ancestry => {
                                 Path(route.iter().cloned().map(Segment::Todo).collect())
                             }
@@ -267,8 +266,8 @@ pub struct Member {
     pub title: String,
     /// Its category, or its kind's.
     pub category: String,
-    /// Its own value (`None` is `∅`), or why its function does not link.
-    pub worth: Result<Option<f64>, LinkError>,
+    /// The band of its own standing.
+    pub band: Band,
     /// The members whose spec holds a `Ref` to it.
     pub parents: BTreeSet<TodoId>,
 }
@@ -368,10 +367,10 @@ pub fn term(place: &Place, children: &[&Term]) -> Term {
             entity: todo.as_str().to_owned(),
         }),
         (_, [one]) => (*one).clone(),
-        (_, many) => Term::new(TermF::Conj {
+        (_, many) => Term::new(TermF::Kernel(KernelF::Conj {
             terms: many.iter().map(|t| (*t).clone()).collect(),
             p: PRIORITY_POWER,
-        }),
+        })),
     }
 }
 
@@ -435,7 +434,7 @@ mod tests {
         Member {
             title: String::new(),
             category: category.to_owned(),
-            worth: Ok(Some(worth)),
+            band: Band::of(Some(worth)),
             parents: parents.iter().map(|p| id(p)).collect(),
         }
     }

@@ -563,7 +563,7 @@ proptest! {
                     Urgency::Raised { percent, .. } => Some(percent.clone()),
                     Urgency::Own => match &row.row.priority {
                         Priority::Percent { percent } => Some(percent.clone()),
-                        Priority::Absent | Priority::Unlinked => None,
+                        Priority::Absent | Priority::OnLoop | Priority::Unlinked => None,
                     },
                 });
                 prop_assert_eq!(read, Some(least.map(percent)), "{} t{}", label, task);

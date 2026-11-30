@@ -74,17 +74,32 @@ impl Believed {
         self.content.get(todo).and_then(|records| records.first())
     }
 
-    /// Every function as [`fpl::link`] reads them: `Absent` for a todo the chain knows with none.
+    /// The chain as the one member of a set, keyed [`Believed::HOME`]: every function as
+    /// [`fpl::link`] reads them, `Absent` for a todo the chain knows with none.
     #[must_use]
-    pub fn linkable(&self) -> BTreeMap<String, Term> {
-        fold::link_specs(&self.functions, &self.known)
+    pub fn stores(&self) -> fpl::Stores {
+        fpl::Stores::new().with(
+            Believed::HOME,
+            fpl::Member {
+                specs: fold::link_specs(&self.functions, &self.known),
+                env: self.env.clone(),
+            },
+        )
     }
 
-    /// `None` for `∅`, a todo with no function, or one that does not link.
+    /// The prodrome [`Believed::stores`] keys the chain by: its folds read every prodrome of the
+    /// chain as one.
+    pub const HOME: fpl::Prodrome = fpl::Prodrome::Legacy;
+
+    /// `None` for `∅`, a todo on a loop at `at`, or one that does not link at `at`; `stores` is
+    /// [`Believed::stores`].
     #[must_use]
-    pub fn value(&self, todo: &TodoId, at: Datetime) -> Option<f64> {
-        let closed = fpl::link(self.functions.get(todo)?, &self.linkable()).ok()?;
-        fpl::fulfillment(&closed, fpl::instant_of(at), &self.env)
+    pub fn value(&self, stores: &fpl::Stores, todo: &TodoId, at: Datetime) -> Option<f64> {
+        let node = fpl::Node::new(Believed::HOME, todo.as_str());
+        match fpl::link(&node, stores).fulfillment(fpl::instant_of(at), &self.env) {
+            fpl::Standing::Term(value) => value,
+            fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
+        }
     }
 }
 

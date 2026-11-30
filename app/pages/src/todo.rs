@@ -32,7 +32,7 @@ use crate::runtime::{
     answered, hold, read, watch,
 };
 use crate::todoparts::{
-    Acting, Came, Phase, Seal, Verb, applicable, begin, came, chips, conflicts, is_open,
+    Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
     mark as value_mark, markup, said, worded,
 };
 use crate::waiting::InboxRead;
@@ -790,7 +790,7 @@ impl Model {
             }
         };
         view! { Div "todohead" [
-            view! { Div "todofulfil" [view! { Span "todopct" [worded(e.value)] }] },
+            view! { Div "todofulfil" [view! { Span "todopct" [worded(Standing::of_entry(e))] }] },
             body,
             view! { Code "todoid" [e.todo.as_str()] },
             chips(e),
@@ -1205,7 +1205,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
 
 fn neighbour(n: &Neighbour) -> Node<Msg> {
     view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
-        value_mark(n.value),
+        value_mark(Standing::of(n.value, n.on_loop.as_ref())),
         view! { Code "linkid" [n.todo.as_str()] },
         chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
         n.unconfirmed.then(|| chip("unconfirmed", "prov")),

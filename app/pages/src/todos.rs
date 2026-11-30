@@ -32,8 +32,8 @@ use crate::runtime::{
     watch,
 };
 use crate::todoparts::{
-    Acting, Came, Phase, Seal, Verb, applicable, begin, came, conflicts, finish, headline, is_open,
-    kind, said, title,
+    Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, conflicts, finish,
+    headline, is_open, kind, mark as value_mark, said, title,
 };
 use crate::zone::{day_ms, ms as ms_of};
 
@@ -311,22 +311,26 @@ fn within(v: &Value) -> Box<dyn Iterator<Item = &Value> + '_> {
     }
 }
 
-/// A node's worth: a number, `∅`, `∅` until a referred chain is held, or why it does not link.
+/// A node's worth: a number, `∅`, `∅` until a referred chain is held, a todo on a loop with the
+/// Prodrome's sentence, or why it does not link.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Worth {
     Value(f64),
     Absent,
     NotYet(String),
+    OnLoop(String),
     Unlinked(String),
 }
 
 impl Worth {
-    /// A row's value as the screen shows it: a whole percent, `∅`, or one that does not link.
-    pub(crate) fn of(v: Option<Fulfillment>) -> Worth {
-        match v {
-            Some(Fulfillment::Number(v)) => Worth::Value(whole(v)),
-            Some(Fulfillment::Absent(_)) => Worth::Absent,
-            None => Worth::Unlinked(String::new()),
+    /// A row's value as the screen shows it: a whole percent, `∅`, a loop, or one that does not
+    /// link.
+    pub(crate) fn of(e: &Entry) -> Worth {
+        match Standing::of_entry(e) {
+            Standing::Value(v) => Worth::Value(whole(v)),
+            Standing::Absent => Worth::Absent,
+            Standing::OnLoop(text) => Worth::OnLoop(text.to_owned()),
+            Standing::Unlinked => Worth::Unlinked(String::new()),
         }
     }
 
@@ -335,13 +339,13 @@ impl Worth {
         self.urgency().total_cmp(&other.urgency())
     }
 
-    /// Unlinked sorts first; `∅` after every value, and one not yet priced after that.
+    /// A loop and unlinked sort first; `∅` after every value, and one not yet priced after that.
     fn urgency(&self) -> f64 {
         match self {
             Worth::Value(v) => *v,
             Worth::Absent => f64::MAX,
             Worth::NotYet(_) => f64::INFINITY,
-            Worth::Unlinked(_) => -1.0,
+            Worth::OnLoop(_) | Worth::Unlinked(_) => -1.0,
         }
     }
 
@@ -349,14 +353,14 @@ impl Worth {
         match self {
             Worth::Value(v) => Band::of(*v),
             Worth::Absent | Worth::NotYet(_) => Band::Unpriced,
-            Worth::Unlinked(_) => Band::Problem,
+            Worth::OnLoop(_) | Worth::Unlinked(_) => Band::Problem,
         }
     }
 
     fn number(&self) -> Option<f64> {
         match self {
             Worth::Value(v) => Some(*v),
-            Worth::Absent | Worth::NotYet(_) | Worth::Unlinked(_) => None,
+            Worth::Absent | Worth::NotYet(_) | Worth::OnLoop(_) | Worth::Unlinked(_) => None,
         }
     }
 }
@@ -866,10 +870,11 @@ impl Model {
                     todo: e.todo.clone(),
                     title: headline(e),
                     category: a.category.clone(),
-                    worth: match e.value {
-                        Some(Fulfillment::Number(v)) => PlacedWorth::Value { v: Some(v) },
-                        Some(Fulfillment::Absent(_)) => PlacedWorth::Value { v: None },
-                        None => PlacedWorth::Unlinked,
+                    worth: match Standing::of_entry(e) {
+                        Standing::Value(v) => PlacedWorth::Value { v: Some(v) },
+                        Standing::Absent => PlacedWorth::Value { v: None },
+                        Standing::OnLoop(_) => PlacedWorth::OnLoop,
+                        Standing::Unlinked => PlacedWorth::Unlinked,
                     },
                     specs,
                 })
@@ -899,9 +904,16 @@ impl Model {
         }
     }
 
-    /// The worker's tree as the list draws it: each node's worth, children ascending.
+    /// The worker's tree as the list draws it: each node's worth, children ascending. A todo's
+    /// line is its row's loop where it is on one, since its term `Ref(todo)` reads the loop as `∅`.
     fn lines(&self, g: Grown) -> Tree<Line> {
-        let worth = self.worth(g.priced, &g.term);
+        let on_loop = todo_of(&g.place)
+            .and_then(|todo| self.entry(todo))
+            .and_then(|e| e.on_loop.as_ref());
+        let worth = match on_loop {
+            Some(on_loop) => Worth::OnLoop(on_loop.text.clone()),
+            None => self.worth(g.priced, &g.term),
+        };
         let mut children: Vec<Tree<Line>> = g.children.into_iter().map(|c| self.lines(c)).collect();
         children.sort_by(|a, b| a.node.worth.by_urgency(&b.node.worth));
         Tree {
@@ -1820,6 +1832,7 @@ fn worth_mark(w: &Worth) -> Node<Msg> {
         Worth::NotYet(chain) => {
             view! { Span "mark" {Title => format!("it refers into {chain}, which this device does not hold yet")} [chip("not yet priced", "")] }
         }
+        Worth::OnLoop(text) => value_mark(Standing::OnLoop(text)),
         Worth::Unlinked(why) => {
             view! { Span "mark unlinked" {Role => "img", Title => why.clone(), AriaLabel => "no value"} }
         }

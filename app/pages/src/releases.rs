@@ -1,9 +1,9 @@
 //! The releases the project chain reads, as a part of About.
 
+use crate::todoparts::{Standing, mark};
 use suzatary_api::wire::{ReleaseItem, ReleaseRow, ReleasesPayload};
 use suzatary_cards::wire::cards::HeldTodo;
 use suzatary_release::release::{Lot, Named, Place};
-use suzatary_todo::wire::todo::Fulfillment;
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
@@ -80,12 +80,15 @@ fn standing(r: &ReleaseRow) -> &'static str {
     }
 }
 
-/// `unpriced` where a held todo has no fulfillment; nothing where it does not link.
+/// `unpriced` where a held todo has no fulfillment, its loop where it is on one; nothing where it
+/// does not link.
 fn value<M>(held: Option<&HeldTodo>) -> Option<Node<M>> {
-    match held.and_then(|h| h.row.value) {
-        Some(Fulfillment::Number(v)) => Some(pie(v)),
-        Some(Fulfillment::Absent(_)) => Some(chip("unpriced", "")),
-        None => None,
+    let row = &held?.row;
+    match Standing::of(row.value, row.on_loop.as_ref()) {
+        Standing::Value(v) => Some(pie(v)),
+        Standing::Absent => Some(chip("unpriced", "")),
+        on_loop @ Standing::OnLoop(_) => Some(mark(on_loop)),
+        Standing::Unlinked => None,
     }
 }
 

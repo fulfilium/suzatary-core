@@ -11,6 +11,7 @@ import onScreen from "../src/inbox/onscreen"
 
 const entry = (todo: string, body: string): Entry => ({
   todo,
+  loop: null,
   state: "open",
   states: ["open"],
   at: "",

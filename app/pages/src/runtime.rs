@@ -386,11 +386,13 @@ pub(crate) struct Placed {
     pub(crate) specs: Vec<serde_json::Value>,
 }
 
-/// A placed todo's own value: a number or `∅` (`None`), or a function that does not link.
+/// A placed todo's own standing: a number or `∅` (`None`), on a loop, or a function that does
+/// not link.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum PlacedWorth {
     Value { v: Option<f64> },
+    OnLoop,
     Unlinked,
 }
 

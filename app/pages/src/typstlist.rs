@@ -158,8 +158,8 @@ pub(crate) fn shown(f: &Folded) -> Vec<&Entry> {
     let now = ms(&f.at).unwrap_or_default();
     let mut rows: Vec<&Entry> = f.entries.iter().filter(|e| filter.takes(e, now)).collect();
     rows.sort_by(|a, b| {
-        Worth::of(a.value)
-            .by_urgency(&Worth::of(b.value))
+        Worth::of(a)
+            .by_urgency(&Worth::of(b))
             .then_with(|| a.todo.cmp(&b.todo))
     });
     rows
@@ -407,7 +407,7 @@ mod tests {
             let g = fold(&reversed);
             prop_assert_eq!(shown_ids(&f), shown_ids(&g));
             for w in shown(&f).windows(2) {
-                let (a, b) = (Worth::of(w[0].value), Worth::of(w[1].value));
+                let (a, b) = (Worth::of(w[0]), Worth::of(w[1]));
                 prop_assert_ne!(a.by_urgency(&b), std::cmp::Ordering::Greater);
                 if a.by_urgency(&b) == std::cmp::Ordering::Equal {
                     prop_assert!(w[0].todo <= w[1].todo);

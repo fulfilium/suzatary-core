@@ -3,12 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
-use prodrome_fpl::fpl::LinkError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use suzatary_base::term_json;
 use suzatary_base::tree::{
-    self, By, Classifier, Member, Members, Monoid, Place, Segment, Tree, Trie,
+    self, Band, By, Classifier, Member, Members, Monoid, Place, Segment, Tree, Trie,
 };
 use wasm_bindgen::prelude::*;
 
@@ -20,7 +19,7 @@ struct Placed {
     todo: String,
     title: String,
     category: String,
-    /// Its own value: a number, `null` for `∅`, or why it does not link.
+    /// Its own standing: a number or `null` for `∅`, on a loop, or not linked.
     worth: Worth,
     /// Its candidate specs, as the wire prints a term.
     specs: Vec<Value>,
@@ -30,6 +29,7 @@ struct Placed {
 #[serde(tag = "type")]
 enum Worth {
     Value { v: Option<f64> },
+    OnLoop,
     Unlinked,
 }
 
@@ -73,14 +73,14 @@ pub fn grow(members: &str, by: &str) -> Result<String, JsError> {
     let members: Members = placed
         .into_iter()
         .filter_map(|p| {
-            let worth = match p.worth {
-                Worth::Value { v } => Ok(v),
-                Worth::Unlinked => Err(LinkError::Unknown(p.todo.clone())),
+            let band = match p.worth {
+                Worth::Value { v } => Band::of(v),
+                Worth::OnLoop | Worth::Unlinked => Band::Problem,
             };
             let member = Member {
                 title: p.title,
                 category: p.category,
-                worth,
+                band,
                 parents: parents.remove(&p.todo).unwrap_or_default(),
             };
             Some((TodoId::new(p.todo).ok()?, member))
