@@ -10,7 +10,7 @@ import type { ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import http from "../src/wire/http";
+import * as box from "../src/wire/box";
 import { BASELINE_MS, WAIT_MS } from "./budget";
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -721,7 +721,7 @@ export class Page {
       const headers =
         typeof sent === "object" && sent !== null && "headers" in sent && typeof sent.headers === "object" && sent.headers !== null
           ? Object.entries(sent.headers)
-              .filter(([name]) => name.toLowerCase() !== http.CLIENT_HEADER.toLowerCase())
+              .filter(([name]) => name.toLowerCase() !== box.CLIENT_HEADER.toLowerCase())
               .map(([name, value]) => ({ name, value: String(value) }))
           : [];
       void this.command("Fetch.continueRequest", { requestId: id, headers }).catch(() => {});

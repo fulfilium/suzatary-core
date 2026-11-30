@@ -3,7 +3,7 @@
 // another page; a program let go keeps running until each write has answered and each Undo has expired, because a write
 // in flight is the person's, and a refusal is then a toast whatever page is on screen.
 
-import type { Effect } from "../wire/generated/pages"
+import type { Verdict, Verdicts } from "../wire/generated/viewtree"
 
 export namespace drain {
   // Writes not yet answered, and Undo offers not yet expired.
@@ -21,43 +21,23 @@ export namespace drain {
   export const DRAWN: State = { type: "Drawn", owed: NONE }
   export const HIDDEN: State = { type: "Hidden", owed: NONE }
 
-  type Kind = Effect<unknown>["type"]
+  // Each effect's verdicts, which the program declares on the effect (`Kind::verdicts`, generated as `VERDICTS`).
+  export type Table<K extends string> = { readonly [N in K]: Verdicts }
 
-  const WRITES: ReadonlySet<Kind> = new Set<Kind>(["Post", "Act", "NewKey", "Endorse"])
-
-  export const writes = (k: Kind): boolean => WRITES.has(k)
+  // Whether the effect's answer is owed to a page that has been let go.
+  export const writes = <K extends string>(table: Table<K>, kind: K): boolean => table[kind].owing === "Answer"
 
   // A program keeps its subscriptions while it is drawn or hidden; one let go keeps none, though it runs on for its writes.
   export const listens = (s: State): boolean => s.type === "Drawn" || s.type === "Hidden"
 
-  export type Verdict = "Performs" | "Waits" | "Drops"
-
-  // Hidden, a program reads, writes and says how a write went; what moves the screen waits for it to be drawn, and what
-  // moves the address, or the clipboard, which wants the person's gesture, drops.
-  const UNDRAWN: { readonly [K in Kind]: Verdict } = {
-    Again: "Performs", AgainWindow: "Performs", Rendered: "Performs", Get: "Performs", Post: "Performs", NewKey: "Performs",
-    Keep: "Performs", Sync: "Performs", Act: "Performs",
-    Endorse: "Performs", Timer: "Performs", Focus: "Waits", Scroll: "Waits", Copy: "Drops",
-    Go: "Drops", Leave: "Drops", Replace: "Drops", Back: "Drops", Toast: "Performs", Offer: "Performs",
-    Core: "Performs", Reset: "Performs", Mark: "Performs", Release: "Drops", Press: "Drops",
-  }
-
-  const LEAVING: { readonly [K in Kind]: Verdict } = {
-    Again: "Drops", AgainWindow: "Drops", Rendered: "Drops", Get: "Drops", Post: "Performs", NewKey: "Performs",
-    Keep: "Drops", Sync: "Drops", Act: "Performs",
-    Endorse: "Performs", Timer: "Drops", Focus: "Drops", Scroll: "Drops", Copy: "Drops",
-    Go: "Drops", Leave: "Drops", Replace: "Drops", Back: "Drops", Toast: "Performs", Offer: "Performs",
-    Core: "Drops", Reset: "Drops", Mark: "Drops", Release: "Drops", Press: "Drops",
-  }
-
-  export const verdict = (s: State, k: Kind): Verdict => {
+  export const verdict = <K extends string>(table: Table<K>, s: State, kind: K): Verdict => {
     switch (s.type) {
       case "Drawn":
         return "Performs"
       case "Hidden":
-        return UNDRAWN[k]
+        return table[kind].hidden
       case "Leaving":
-        return LEAVING[k]
+        return table[kind].leaving
       case "Gone":
         return "Drops"
     }

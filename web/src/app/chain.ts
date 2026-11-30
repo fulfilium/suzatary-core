@@ -1,6 +1,6 @@
 // The chain this browser last read is not in the hash, so a todo link opens that id on the chain the reader is on.
 
-import ui from "./ui";
+import tab from "./tab";
 import registers from "./registers";
 
 /** The first chain, and what an unset selection means. */
@@ -19,10 +19,10 @@ export function isChainName(value: unknown): value is string {
 }
 
 export function remembered(): string {
-  const held = ui.cell(registers.chain).get();
+  const held = tab.cell(registers.chain).get();
   return isChainName(held) ? held : DEFAULT_CHAIN;
 }
 
 export function remember(name: string): void {
-  ui.cell(registers.chain).set(name);
+  tab.cell(registers.chain).set(name);
 }

@@ -427,7 +427,7 @@ name = "viewtree"
 path = "app/viewtree"
 shape = "crate"
 depends = []
-scripts = []
+scripts = ["scripts/wire.sh"]
 
 [[unit]]
 name = "tiles"
@@ -491,6 +491,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 "wire/generated/wire" = "api"
 "wire/generated/payload" = "api"
 "wire/generated/pages" = "pages"
+"wire/generated/viewtree" = "viewtree"
 "views_bg.wasm" = "pages"
 "prodrome_bg.wasm" = "wasm"
 "typst_bg.wasm" = "prodrome-typst-wasm"

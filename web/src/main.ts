@@ -34,7 +34,8 @@ import tokens from "./view/tokens";
 import address from "./shell/address";
 import routelog from "./shell/routelog";
 import kept from "./view/kept";
-import ui from "./app/ui";
+import tab from "./app/tab";
+import site from "./app/site";
 import registers from "./app/registers";
 import device from "./app/device";
 import newbuild from "./app/newbuild";
@@ -50,20 +51,26 @@ import type desk from "./shell/desk";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./prodrome/sync";
 import signer from "./prodrome/signer";
 import http from "./wire/http";
+import * as box from "./wire/box";
 import clock from "./algebra/clock";
 import due from "./app/due";
 import ownerzone from "./app/ownerzone";
 import login from "./app/login";
 import page from "./shell/page";
 
+// How this application speaks to its box, before anything asks it.
+http.speak(box.dialect);
+
 // The views module holds the desk, which reads the address: its load starts first, beside the stylesheets, and a load
 // that fails is drawn by the first go.
 const views = program.module();
 views.catch(() => {});
+// The address names its event for this application before the tiles listen for it.
+address.named(site.manifest.name);
 // Drawn before anything reads a host by its id.
 await page.draw(import.meta.url);
 
-const presses = ui.cell(registers.presses);
+const presses = tab.cell(registers.presses);
 // The window's chrome, as every wide rule of `style.css` reads it: an input of the say, never a rule that hides a door.
 const wide = window.matchMedia(`(min-width: ${tokens.measure.wide / 16}rem)`);
 // The talk about the page in view, as heard since the page was arrived at: none until the device read it.
@@ -171,7 +178,7 @@ const paint = chrome.painter({
     const named = storesync.named(copy);
     if (named?.type === "Store") void storesync.reset(named.name, toast);
     if (named?.type === "Chain") void resetChain(named.name, new Set());
-  }, ui.cell(registers.leftout)),
+  }, tab.cell(registers.leftout)),
   signing: (s) => {
     const bar = byId("signing");
     bar.hidden = s.said === null;
@@ -417,7 +424,7 @@ http.signWith(async () => {
 });
 pushtoken.install(reportPushToken);
 installKeyboard(address.here, views, sheet.sheets);
-ui.install();
+tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
 app.dispatch({ type: "Replace", to: address.install(host.request, views) });

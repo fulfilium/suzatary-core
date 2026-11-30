@@ -330,3 +330,6 @@ export function overviewLine(r: Rng): OverviewLine {
     replaces: r.array(r.int(2), () => ({ label: "the repositories' token", handle: r.string("0123456789abcdef", 16) })),
   };
 }
+
+// The prefix of the ui registers' stored keys as every build has written it; a test writes the name, never derives it.
+export const PREFIX = "suzatary.ui.";

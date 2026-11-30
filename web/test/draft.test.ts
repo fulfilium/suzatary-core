@@ -11,14 +11,16 @@ import assert from "node:assert/strict";
 import payload from "../src/wire/generated/payload";
 import d from "../src/wire/decoder";
 import http from "../src/wire/http";
+import * as box from "../src/wire/box";
 import type { Entry } from "../src/wire/generated/wire";
 import { applicable } from "../src/todo/todos";
 
 test("a write carries the act header, the JSON content type and the POST method", () => {
+  http.speak(box.dialect);
   const request = http.actRequest({ todo: "file83b" });
   assert.equal(request.method, "POST");
   const headers = request.headers as Record<string, string>;
-  assert.equal(headers[http.ACT_HEADER], "1");
+  assert.equal(headers[box.ACT_HEADER], "1");
   assert.equal(headers["content-type"], "application/json");
   assert.equal(request.body, '{"todo":"file83b"}');
 });

@@ -7,7 +7,7 @@ import registers from "../src/app/registers"
 import register from "../src/algebra/register"
 import ui from "../src/app/ui"
 import kv from "../src/app/kv"
-import { memoryStore } from "./gen"
+import { memoryStore, PREFIX } from "./gen"
 import lo from "../src/algebra/lo"
 
 test("law: a kept register's initial value reads back through its own parser", () => {
@@ -16,7 +16,7 @@ test("law: a kept register's initial value reads back through its own parser", (
 
 test("stored junk is nothing written: a theme, and a page's register of any value", () => {
   const m = memoryStore()
-  const tab = ui.over(kv.over(() => m), "tab")
+  const tab = ui.over(PREFIX, kv.over(() => m), "tab")
   m.setItem("suzatary.ui.theme/", "{not json")
   assert.equal(tab.cell(registers.theme).get(), "auto")
   m.setItem("suzatary.ui.theme/", JSON.stringify(register.write(register.EMPTY, "tab", "sepia")))
@@ -27,7 +27,7 @@ test("stored junk is nothing written: a theme, and a page's register of any valu
 
 test("a Tab register never reaches storage; a Device one does, under its own name", () => {
   const m = memoryStore()
-  const tab = ui.over(kv.over(() => m), "tab")
+  const tab = ui.over(PREFIX, kv.over(() => m), "tab")
   tab.cell(registers.page, "todos.opened/life").set("dentist")
   assert.equal(m.size(), 0)
   tab.cell(registers.presses).set({ inbox: "open" })
@@ -40,7 +40,7 @@ test("a Tab register never reaches storage; a Device one does, under its own nam
 test("law: every register's name holds no slash, so a stored key names its register and key", () => {
   for (const k of Object.values(registers)) assert.ok(!k.name.includes("/"), k.name)
   const m = memoryStore()
-  const [one, two] = [ui.over(kv.over(() => m), "one"), ui.over(kv.over(() => m), "two")]
+  const [one, two] = [ui.over(PREFIX, kv.over(() => m), "one"), ui.over(PREFIX, kv.over(() => m), "two")]
   let heard = 0
   two.cell(registers.kept, "todos.filter").hear(() => (heard += 1))
   one.cell(registers.kept, "todos.filter").set("x")

@@ -464,16 +464,18 @@
             runHook preBuild
             mkdir -p $out
             TS_RS_EXPORT_DIR=$out cargo test --offline -p suzatary-pages --test boundary -- generates
+            TS_RS_EXPORT_DIR=$out cargo test --offline -p viewtree --features host --test contract
             runHook postBuild
           '';
           installPhase = ''
             runHook preInstall
             test -s $out/pages.ts
+            test -s $out/viewtree.ts
             runHook postInstall
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # What `scripts/wire.sh` copies into web/src/wire/generated: the wire's files and the pages'.
+        # What `scripts/wire.sh` copies into web/src/wire/generated: the wire's files, the pages' and the view tree's.
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
           paths = [ suzatary-wire-ts suzatary-pages-ts ];

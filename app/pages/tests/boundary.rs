@@ -79,11 +79,13 @@ fn generates_the_pages_boundary_types() {
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );
+    out.push_str("import type { Answer, Reading, Scroll, Verdicts } from \"./viewtree\"\n");
     out.push_str("\nexport ");
     out.push_str(suzatary_api::wire::SPEC_NODE);
     out.push('\n');
+    d.out.retain(|decl| !viewtree::contract::declares(decl));
     exported(&mut out, d.out);
-    out.push_str(&viewtree::patch::typescript());
+    out.push_str(&suzatary_pages::verdict::typescript());
     if let Ok(dir) = std::env::var("TS_RS_EXPORT_DIR") {
         std::fs::create_dir_all(&dir).expect("the export directory is writable");
         std::fs::write(std::path::Path::new(&dir).join("pages.ts"), out)

@@ -1,7 +1,7 @@
 // Light or dark: `auto` follows the machine and writes nothing, `light`/`dark` override it. Three
 // states, because a two-state toggle would pin a reader who never touched it to the first answer.
 
-import ui from "./ui";
+import tab from "./tab";
 import registers from "./registers";
 
 export type Theme = "auto" | "light" | "dark";
@@ -24,7 +24,7 @@ export function labelFor(theme: Theme): string {
   }
 }
 
-const chosen = ui.cell(registers.theme);
+const chosen = tab.cell(registers.theme);
 
 export const theme = (): Theme => chosen.get();
 

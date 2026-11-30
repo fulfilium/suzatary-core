@@ -1,7 +1,7 @@
 // A page's scroll box as the runtime keeps it: who last moved it and where the reader is (`Local::Scroll`), the moves a
 // page asks for (`Effect::Scroll`), and the room beneath the end that a page reserves (`data-room`).
 
-import type { Scroll } from "../wire/generated/pages"
+import type { Scroll } from "../wire/generated/viewtree"
 import reading from "../algebra/reading"
 
 export namespace scroll {

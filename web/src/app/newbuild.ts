@@ -10,7 +10,8 @@ import serial from "../algebra/serial"
 import inflight from "./inflight"
 import registers from "./registers"
 import shell from "./shell"
-import ui from "./ui"
+import site from "./site"
+import tab from "./tab"
 
 export namespace newbuild {
   export type About = { readonly version: string; readonly build: string }
@@ -144,7 +145,7 @@ export namespace newbuild {
     await Promise.all(regs.map(r => r.unregister()))
     const names = await caches.keys()
     const kept = (n: string): boolean => {
-      const c = shell.cache(n)
+      const c = site.cache(n)
       return c.type === "Build" || c.type === "Content"
     }
     await Promise.all(names.filter(kept).map(n => caches.delete(n)))
@@ -154,7 +155,7 @@ export namespace newbuild {
   const heard = async (a: About): Promise<About> => {
     if (a.build === "" || !("caches" in window)) return a
     await caches
-      .open(shell.HEARD)
+      .open(site.HEARD)
       .then(c => c.put(new URL(shell.CURRENT, document.baseURI).href, new Response(a.build)))
       .catch(() => {})
     return a
@@ -162,7 +163,7 @@ export namespace newbuild {
 
   export const install = (said: (l: shell.Line) => void): Builds => {
     const own = shell.ownBuild(import.meta.url)
-    const announced = ui.cell(registers.announced)
+    const announced = tab.cell(registers.announced)
     // The build the box last named: only a page on it registers its worker, whose install asks the same.
     let served = ""
     const builds = machine(own, {

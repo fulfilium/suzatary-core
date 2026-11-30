@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::Subs;
 use viewtree::kit::Reading;
+pub use viewtree::{Answer, Beside, Scroll, Text};
 
 use crate::zone::Offset;
 
@@ -462,21 +463,6 @@ pub(crate) enum ActName {
     Confirm,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Scroll {
-    End,
-    /// The element marked `data-field` at the top, below the sticky header.
-    Top {
-        field: String,
-    },
-    Into {
-        field: String,
-    },
-    /// As far from the end as before this step's patches.
-    Keep,
-}
-
 /// When an act's answer reaches the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub(crate) enum Told {
@@ -783,46 +769,6 @@ pub struct Behind {
     pub since: i64,
 }
 
-/// The JSON text of an answer's body, in UTF-8, parsed once by the page that reads it (`answered`).
-#[derive(Debug, Clone, PartialEq, Eq, TS)]
-#[ts(type = "Uint8Array")]
-pub struct Text(Vec<u8>);
-
-impl Text {
-    /// A text the host handed over beside its input (`Hosted::reply`).
-    #[must_use]
-    pub fn of(text: Vec<u8>) -> Self {
-        Text(text)
-    }
-
-    /// `value` printed, as the host prints a value it made.
-    ///
-    /// # Panics
-    /// `value` does not print as JSON, as a map with keys that are not strings.
-    #[must_use]
-    pub fn printed(value: &impl Serialize) -> Self {
-        Text(serde_json::to_vec(value).expect("an answer prints as JSON"))
-    }
-}
-
-/// An answer's body lies beside the printed input (`Hosted::reply`), never inside it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub enum Beside {}
-
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(concrete(B = Text))]
-pub enum Answer<B = Text> {
-    Done {
-        body: B,
-    },
-    Refused {
-        /// 0 when no answer came.
-        status: u16,
-        words: String,
-    },
-}
-
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(tag = "type")]
 #[ts(concrete(B = Text))]
@@ -929,7 +875,7 @@ pub const UNREAD: &str = "the box answered in a shape this page does not read";
 pub(crate) fn answered<T: DeserializeOwned>(a: Answer) -> Result<T, String> {
     match a {
         Answer::Done { body } => {
-            let text = std::str::from_utf8(&body.0).map_err(|e| format!("{UNREAD} ({e})"))?;
+            let text = std::str::from_utf8(body.bytes()).map_err(|e| format!("{UNREAD} ({e})"))?;
             serde_json::from_str(text).map_err(|e| format!("{UNREAD} ({e})"))
         }
         Answer::Refused { words, .. } => Err(words),

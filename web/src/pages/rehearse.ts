@@ -2,7 +2,8 @@
 // V8 compiles a wasm function at its first call, into the module every thread shares, so a visit finds compiled what
 // the rehearsal's inputs reach; what only a later reading reaches compiles on the page's thread.
 
-import deliver, { type Written, written } from "../painter/deliver"
+import deliver from "../painter/deliver"
+import { type Written, written } from "./written"
 import time from "../app/time"
 import rehearsal from "./rehearsal"
 

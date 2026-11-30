@@ -7,10 +7,11 @@ import assert from "node:assert/strict"
 import worker from "../src/app/worker"
 import loader from "../src/app/loader"
 import shell from "../src/app/shell"
+import site from "../src/app/site"
 
 const SCOPE = "https://box.example.invalid/"
 const CHUNKS = ["chain-AAAA1111.js", "chunk-BBBB2222.js"]
-const MANIFEST: shell.Manifest = { "typst_bg.wasm": `typst_bg-${"a".repeat(64)}.wasm` }
+const MANIFEST = { "typst_bg.wasm": `typst_bg-${"a".repeat(64)}.wasm` }
 
 // The browser's CacheStorage, in memory: what a worker keeps between starts.
 const storage = () => {
@@ -73,7 +74,7 @@ const installed = async (id: string, chunks: readonly string[] = CHUNKS, kept = 
     clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve(others.pages.map(page)) },
     addEventListener: (type, f) => void listeners.set(type, f),
   }
-  worker.run(scope, id, chunks, MANIFEST)
+  worker.run(scope, id, chunks, MANIFEST, site)
   net.answer(path => new Response(path === shell.CURRENT ? id : `the file ${path}`))
   const waits: Promise<unknown>[] = []
   const install = Object.assign(new Event("install"), { waitUntil: (p: Promise<unknown>) => void waits.push(p) })
@@ -210,7 +211,7 @@ test("the worker's sweep drops a content file its build does not name only once 
   ]
   for (const [others, left] of cases) {
     const kept = storage()
-    const c = await kept.open(shell.CONTENT)
+    const c = await kept.open(site.CONTENT)
     for (const f of [named, older]) await c.put(`${SCOPE}${shell.contentKey(f)}`, new Response(f))
     const w = await installed("b2", CHUNKS, kept, others)
     await w.activate()

@@ -3,7 +3,6 @@
 import type d from "./decoder"
 import lo from "../algebra/lo"
 import payload from "./generated/payload"
-import kv from "../app/kv"
 import lease from "../app/lease"
 import inflight from "../app/inflight"
 import primed from "../app/primed"
@@ -24,15 +23,34 @@ export namespace http {
   // Whether the box may not have decided: no answer came, or a 5xx; a 4xx and status 0 were decided.
   export const unanswered = (e: unknown): boolean => !(e instanceof ApiError) || e.status >= 500
 
-  // A custom header forces a CORS preflight the box never answers, so only a page the box served can act (`gate::check_csrf`).
-  export const ACT_HEADER = "X-Suzatary-Act"
+  // What a status means to the application that reads it: the box has moved past this build's contract (it performed
+  // nothing, and the page offers the new build), a revoked key's request was refused, or an answer like any other.
+  export type Meaning = "Outdated" | "Revoked" | "Ordinary"
 
-  // The write contract this build keeps: a page reloads when the box's `gate::CLIENT_MIN` passes this number.
-  export const CLIENT_HEADER = "X-Suzatary-Client"
-  export const CLIENT = 17
-  // A box that has moved past this build's contract: it performed nothing, and the page offers the new build (`newbuild`).
-  export const OUTDATED = 426
-  export const NOT_SENT = "Not sent: this version of the app is older than the box's. Reload to the new version, then send it again."
+  // What a device shows of itself to sign a request, and the signature the application makes of it.
+  export type Signer = { readonly key: string; readonly sign: (name: string) => Promise<string> }
+  export type Signing = { readonly method: string; readonly path: string; readonly body: string }
+  export type Signature = { readonly headers: Readonly<Record<string, string>>; readonly name: string; readonly at: string }
+
+  // What the application says of the box it talks to.
+  export type Dialect = {
+    // The headers an act carries.
+    readonly act: Readonly<Record<string, string>>
+    readonly meaning: (status: number) => Meaning
+    // The words of an act the box refused as outdated.
+    readonly outdated: string
+    readonly signature: (by: Signer, request: Signing) => Promise<Signature>
+    // Whether a resource's name is a call to the application's own API.
+    readonly own: (resource: string) => boolean
+    // Whether a request's timing is logged.
+    readonly tracing: () => boolean
+  }
+
+  const PLAIN: Dialect = { act: {}, meaning: () => "Ordinary", outdated: "", signature: () => Promise.resolve({ headers: {}, name: "", at: "" }), own: () => false, tracing: () => false }
+  let dialect: Dialect = PLAIN
+  export const speak = (d: Dialect): void => {
+    dialect = d
+  }
 
   // A box this build may no longer read; one heard before anyone listens is kept.
   let unheard = false
@@ -45,7 +63,7 @@ export namespace http {
 
   export const actRequest = (body: unknown): RequestInit => ({
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json", [ACT_HEADER]: "1", [CLIENT_HEADER]: String(CLIENT) },
+    headers: { "content-type": "application/json", accept: "application/json", ...dialect.act },
     body: JSON.stringify(body),
   })
 
@@ -81,7 +99,7 @@ export namespace http {
     const entries = typeof performance === "undefined" ? [] : performance.getEntriesByType("resource")
     for (let i = entries.length - 1; i >= 0; i -= 1) {
       const e = entries[i]
-      if (e !== undefined && e.name.includes("/api/") && "nextHopProtocol" in e && typeof e.nextHopProtocol === "string" && e.nextHopProtocol !== "") return e.nextHopProtocol
+      if (e !== undefined && dialect.own(e.name) && "nextHopProtocol" in e && typeof e.nextHopProtocol === "string" && e.nextHopProtocol !== "") return e.nextHopProtocol
     }
     return ""
   }
@@ -184,8 +202,7 @@ export namespace http {
     const timer = bound.type === "Wall" ? { signal: AbortSignal.timeout(wait.MS), heard: () => undefined, done: () => undefined } : silence(path, bound.ms)
     try {
       const [response, had] = await answer(path, timer.signal)
-      if (response.status === GONE) gone()
-      if (response.status === OUTDATED) stale()
+      meant(response.status)
       if (response.ok || response.status === NOT_MODIFIED) lease.heard()
       if (response.status === NOT_MODIFIED && had !== undefined) {
         keep(path, had)
@@ -206,7 +223,6 @@ export namespace http {
   }
 
   // What a write shows of this device (SPEC law 42): its key, and how it signs a request's name; nothing where it cannot.
-  export type Signer = { readonly key: string; readonly sign: (name: string) => Promise<string> }
   export type Signs = () => Promise<Signer | null>
 
   let signs: Signs = () => Promise.resolve(null)
@@ -214,8 +230,7 @@ export namespace http {
     signs = s
   }
 
-  // The box's answer to a request a revoked key signed (`refusal::Status::Wipe`); one heard before anyone listens is kept.
-  export const GONE = 410
+  // A revoked key's request was refused; one heard before anyone listens is kept.
   let early = false
   let gone: () => void = () => {
     early = true
@@ -225,19 +240,24 @@ export namespace http {
     if (early) f()
   }
 
-  const hex = (bytes: ArrayBuffer): string => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("")
-  const sha256 = async (text: string): Promise<string> => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))
+  // The meaning of an answer's status, acted on: the box has moved past this build, or this device is revoked.
+  const meant = (status: number): Meaning => {
+    const m = dialect.meaning(status)
+    switch (m) {
+      case "Revoked":
+        gone()
+        break
+      case "Outdated":
+        stale()
+        break
+      case "Ordinary":
+        break
+    }
+    return m
+  }
 
-  // A request's name, `suzatary_signatures::signatures::request_name`: what it asks, when, a nonce, with which body, and who asks.
-  // The box never records the nonce, so a body cannot be guessed back from a record.
-  export const requestName = async (method: string, target: string, at: string, nonce: string, body: string, key: string): Promise<string> =>
-    sha256(`suzatary request\n${method} ${target}\n${at}\n${nonce}\n${await sha256(body)}\n${key}`)
-
-  const nonce = (): string => hex(crypto.getRandomValues(new Uint8Array(16)).buffer)
-
-  // Timed by stage, logged where `suzatary.debug.requests` = "1".
+  // Timed by stage, logged where the dialect says to.
   type Trace = { name: string; at: string; stages: [string, number][] }
-  const tracing = (): boolean => kv.local.get("suzatary.debug.requests") === "1"
 
   // Stamped now, so the box answers a resend of this very request from its record, and two asks made apart are two.
   const signed = async (path: string, init: RequestInit): Promise<[RequestInit, Trace | null]> => {
@@ -245,22 +265,16 @@ export namespace http {
     const by = await signs()
     if (by === null) return [init, null]
     const keyed = performance.now()
-    const at = new Date().toISOString()
-    const drawn = nonce()
-    const name = await requestName(init.method ?? "GET", path, at, drawn, typeof init.body === "string" ? init.body : "", by.key)
-    const signature = await by.sign(name)
+    const signature = await dialect.signature(by, { method: init.method ?? "GET", path, body: typeof init.body === "string" ? init.body : "" })
     const stages: [string, number][] = [
       ["key", keyed - started],
       ["sign", performance.now() - keyed],
     ]
-    return [
-      { ...init, headers: { ...init.headers, "X-Suzatary-At": at, "X-Suzatary-Nonce": drawn, "X-Suzatary-Key": by.key, "X-Suzatary-Signature": signature } },
-      { name: name.slice(0, 12), at, stages },
-    ]
+    return [{ ...init, headers: { ...init.headers, ...signature.headers } }, { name: signature.name.slice(0, 12), at: signature.at, stages }]
   }
 
   const said = (path: string, t: Trace | null, status: number, fetched: number): void => {
-    if (t === null || !tracing()) return
+    if (t === null || !dialect.tracing()) return
     const stages = [...t.stages, ["fetch", fetched]].map(([s, ms]) => `${s}=${Math.round(Number(ms))}ms`).join(" ")
     console.debug(`request POST ${path} name=${t.name} at=${t.at} status=${status} ${stages}`)
   }
@@ -302,12 +316,8 @@ export namespace http {
     timed(response, at)
     said(path, trace, response.status, performance.now() - sent)
     const answer = await response.text().catch(() => "null")
-    if (response.status === GONE) gone()
     // In the page's words, not the box's: the act can be sent again from the build the Reload loads.
-    if (response.status === OUTDATED) {
-      stale()
-      throw new ApiError(NOT_SENT, OUTDATED)
-    }
+    if (meant(response.status) === "Outdated") throw new ApiError(dialect.outdated, response.status)
     if (!response.ok) throw new ApiError(errorOf(parsedOrNull(answer)) ?? `${path} → HTTP ${response.status}`, response.status)
     return answer
   }

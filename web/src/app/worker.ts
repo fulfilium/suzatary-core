@@ -35,7 +35,7 @@ export namespace worker {
   // other answer is passed on as it came.
   const download = async (n: shell.ContentNamed, key: string, store: Store, fetched: () => Promise<Response>): Promise<Downloaded> => {
     const r = await fetched()
-    const type = shell.BY_CONTENT[n.plain]
+    const type = n.type
     const other = async (): Promise<Downloaded> => ({ type: "Other", status: r.status, statusText: r.statusText, headers: [...r.headers], body: r.body === null ? null : await r.arrayBuffer() })
     if (r.status !== 200 || r.headers.get("content-type")?.split(";")[0]?.trim() !== type) return other()
     const bytes = await r.arrayBuffer()
@@ -54,7 +54,7 @@ export namespace worker {
     const d = await going
     switch (d.type) {
       case "File":
-        return (await store.match(key)) ?? new Response(d.bytes, { headers: { "content-type": shell.BY_CONTENT[n.plain] } })
+        return (await store.match(key)) ?? new Response(d.bytes, { headers: { "content-type": n.type } })
       case "Other":
         return new Response(d.body, { status: d.status, statusText: d.statusText, headers: d.headers })
     }
@@ -70,8 +70,8 @@ export namespace worker {
   // How long a page has to say which build it runs before the sweep keeps every cache.
   const ANSWER_MS = 3000
 
-  export const run = (self: Scope, id: string, chunks: readonly string[], manifest: shell.Manifest): void => {
-    const files = shell.files(chunks)
+  export const run = (self: Scope, id: string, chunks: readonly string[], named: shell.Content, rules: shell.Rules): void => {
+    const files = rules.files(chunks)
     const at = (file: string) => new URL(file, self.registration.scope).href
     const own = (file: string) => at(shell.under(id, file))
 
@@ -86,7 +86,7 @@ export namespace worker {
     const precache = async (): Promise<void> => {
       const before = await served()
       if (before !== id) throw new Error(`the box serves ${before}, this worker is ${id}`)
-      const urls = [...shell.ROOT.map(at), ...files.map(own)]
+      const urls = [...rules.manifest.pages.map(at), ...files.map(own)]
       const got = await Promise.all(
         urls.map(u =>
           fetch(u, { cache: "reload" }).then(r => {
@@ -97,10 +97,10 @@ export namespace worker {
       )
       const after = await served()
       if (after !== id) throw new Error(`the box moved to ${after} while ${id} was being kept`)
-      const cache = await caches.open(shell.cacheOf(id))
+      const cache = await caches.open(rules.cacheOf(id))
       await Promise.all(got.map(({ u, r }) => cache.put(u, r)))
       // The box's build as heard now, so the next start asks the network for nothing before its app runs.
-      await caches.open(shell.HEARD).then(c => c.put(at(shell.CURRENT), new Response(id)))
+      await caches.open(rules.HEARD).then(c => c.put(at(shell.CURRENT), new Response(id)))
     }
 
     const answer = (page: Page): Promise<string | null> =>
@@ -124,11 +124,11 @@ export namespace worker {
       const next = [installing, waiting, active].flatMap(w => (w === null ? [] : [shell.named(shell.buildOf(w.scriptURL))]))
       const builds = [...answered, ...next]
       const names = await caches.keys()
-      await Promise.all(shell.unused(names, id, builds).map(n => caches.delete(n)))
-      if (!names.includes(shell.CONTENT)) return
-      const store = await caches.open(shell.CONTENT)
+      await Promise.all(rules.unused(names, id, builds).map(n => caches.delete(n)))
+      if (!names.includes(rules.CONTENT)) return
+      const store = await caches.open(rules.CONTENT)
       const files = (await store.keys()).map(r => r.url.slice(contentAt("").length))
-      await Promise.all(shell.stale(files, manifest, id, builds).map(f => store.delete(contentAt(f))))
+      await Promise.all(rules.stale(files, named, id, builds).map(f => store.delete(contentAt(f))))
     }
 
     // Kept whole, it takes over at once: every page loads its own build's files by name, so whichever worker serves a page
@@ -136,7 +136,7 @@ export namespace worker {
     // nothing: open pages of this build may be reading its cache, and only the sweep, which asks them, lets one go.
     self.addEventListener("install", e => {
       if (!waiting(e)) return
-      const routed = routing(e) ? e.addRoutes(shell.NETWORK.map(p => ({ condition: { urlPattern: at(p) }, source: "network" }))) : Promise.resolve()
+      const routed = routing(e) ? e.addRoutes(rules.manifest.network.map(p => ({ condition: { urlPattern: at(p) }, source: "network" }))) : Promise.resolve()
       e.waitUntil(Promise.all([routed, precache()]).then(() => self.skipWaiting()))
     })
 
@@ -153,7 +153,7 @@ export namespace worker {
     // answers under it is that build's file or a refusal, never another build's; it is kept in that build's cache.
     const built = async (b: string, file: string, request: Request): Promise<Response> => {
       const url = at(shell.under(b, file))
-      const cache = await caches.open(shell.cacheOf(b))
+      const cache = await caches.open(rules.cacheOf(b))
       const hit = await cache.match(url)
       if (hit !== undefined) return hit
       const r = await fetch(request)
@@ -165,7 +165,7 @@ export namespace worker {
     // newer one is the page's to offer (`newbuild`). With nothing heard yet, the box's answer is the answer.
     const current = async (e: Fetching): Promise<Response> => {
       const url = at(shell.CURRENT)
-      const cache = await caches.open(shell.HEARD)
+      const cache = await caches.open(rules.HEARD)
       const hit = await cache.match(url)
       const asked = fetch(url, { cache: "no-store" }).then(async r => {
         if (r.ok) await cache.put(url, r.clone())
@@ -181,14 +181,14 @@ export namespace worker {
         case "Built":
           return built(k.build, k.file, request)
         case "Content":
-          return caches.open(shell.CONTENT).then(c => content(k.named, contentAt(k.named.file), c, () => fetch(request), inflight))
+          return caches.open(rules.CONTENT).then(c => content(k.named, contentAt(k.named.file), c, () => fetch(request), inflight))
       }
     }
 
     const respond = (e: Fetching, r: Exclude<shell.Route, { type: "Pass" }>): Promise<Response> => {
       switch (r.type) {
         case "Root":
-          return caches.open(shell.cacheOf(id)).then(c => c.match(at(r.file))).then(hit => hit ?? fetch(e.request))
+          return caches.open(rules.cacheOf(id)).then(c => c.match(at(r.file))).then(hit => hit ?? fetch(e.request))
         case "Current":
           return current(e)
         case "Kept":
@@ -198,7 +198,7 @@ export namespace worker {
 
     self.addEventListener("fetch", e => {
       if (!fetching(e)) return
-      const r = shell.route(e.request.url, self.registration.scope, e.request.method)
+      const r = rules.route(e.request.url, self.registration.scope, e.request.method)
       if (r.type !== "Pass") e.respondWith(respond(e, r))
     })
   }

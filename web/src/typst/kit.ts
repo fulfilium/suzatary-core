@@ -1,6 +1,6 @@
 // The kit and a view, fetched from files beside the module: a view is a Typst file named here, so a page is data.
 
-import shell from "../app/shell"
+import { PACKAGES, TYPST } from "../app/site"
 import d from "../wire/decoder"
 import lo from "../algebra/lo"
 import type memo from "../algebra/memo"
@@ -19,11 +19,11 @@ export namespace kit {
 
   const library = (): Promise<compiler.Files> =>
     Promise.all([
-      ...shell.TYPST.map(f => text(f).then((t): compiler.Files => ({ [`/${f}`]: t }))),
-      text(shell.PACKAGES).then(t =>
+      ...TYPST.map(f => text(f).then((t): compiler.Files => ({ [`/${f}`]: t }))),
+      text(PACKAGES).then(t =>
         lo.fold<compiler.Files, Promise<compiler.Files>>(packages(t), {
-          loading: () => Promise.reject(new Error(`${shell.PACKAGES}: nothing`)),
-          error: e => Promise.reject(new Error(`${shell.PACKAGES}: ${e}`)),
+          loading: () => Promise.reject(new Error(`${PACKAGES}: nothing`)),
+          error: e => Promise.reject(new Error(`${PACKAGES}: ${e}`)),
           val: files => Promise.resolve(files),
         }),
       ),

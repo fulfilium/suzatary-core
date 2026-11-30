@@ -54,6 +54,7 @@ pub mod todoparts;
 pub mod todos;
 pub mod typstlist;
 pub mod unknown;
+pub mod verdict;
 pub mod waiting;
 pub mod zone;
 

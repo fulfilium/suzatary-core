@@ -1,7 +1,9 @@
-// A page that is a Rust program (`app/pages`): its patches painted, and every effect of the runtime's sum
-// (`app/pages/src/runtime.rs`) performed here, the same for each page. Nothing here knows a page.
+// This application's side of a page that is a Rust program (`app/pages`): the handler of each effect of the runtime's sum
+// (`app/pages/src/runtime.rs`), registered by name with the host (`host/host.ts`), and the turning of a source into a
+// listener. The same for each page; nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, Answer, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Act, ActName, Slot, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Answer, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import asked from "../app/asked"
@@ -13,13 +15,12 @@ import once from "../algebra/once"
 import stream from "../algebra/stream"
 import { toast } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
-import drain from "./drain"
-import subscribed from "./subscribed"
+import host from "../host/host"
+import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
-import run from "../painter/run"
 import scroll from "../painter/scroll"
-import soon from "../painter/soon"
 import blocks from "../app/blocks"
+import door from "./door"
 import signer from "../prodrome/signer"
 import intentsync from "../prodrome/intentsync"
 import type intents from "../prodrome/intents"
@@ -35,7 +36,6 @@ import type { KeyTarget } from "../shell/keyboard"
 import { clearKeyTarget, keysFree, pass, setKeyTarget } from "../shell/keyboard"
 import local from "./local"
 import rehearsal from "./rehearsal"
-import { measure } from "../app/perf"
 import text from "../wire/text"
 
 export namespace program {
@@ -185,235 +185,163 @@ export namespace program {
   export type Around = { readonly box?: () => Element; readonly lane?: lanes.Lane; readonly placed: Placed; readonly layer?: HTMLElement }
   const page_ = (): Element => document.scrollingElement ?? document.documentElement
 
+  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, and
+  // the keys it holds, installed again when it is drawn again.
+  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null } }
+  type At = host.At<In, Held>
+
+  const answered = (at: At, ask: unknown) => (a: Answer): void => {
+    at.send({ type: "Answered", ask, answer: a })
+    at.answered()
+  }
+
+  const handlers: host.Handlers<In, Out, Held> = {
+    Keep: e => local.keep(e.register, e.value),
+    Sync: () => void storesync.sync(),
+    Again: e => held(e.path).again(),
+    AgainWindow: e => local.againWindow(e.id, e.window),
+    Rendered: e => void blocks.store.join(e.pairs).catch(() => []),
+    Get: (e, at) => void settled(http.read(e.path)).then(answered(at, e.ask)),
+    Post: (e, at) => void settled(http.acted(e.path, e.body)).then(answered(at, e.ask)),
+    NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
+    Act: (e, at) => {
+      const secret = secretOf(at.field, e.secret)
+      if (secret === null) return answered(at, e.ask)(done({ type: "Already" }))
+      // Told as answered, a taken answer reaches the page before the read-back; anything else waits for it.
+      let told = false
+      const heard = (a: intents.Answer): void => {
+        if (e.told !== "Answered" || a.type !== "Taken") return
+        told = true
+        answered(at, e.ask)(done({ type: "Answered", answer: a, held: false }))
+      }
+      return void settled(ask(e.act).then(a => intentsync.ask(a, secret.value, heard)).then(text.printed)).then(a => (told ? undefined : answered(at, e.ask)(a)))
+    },
+    Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
+    Timer: (e, at) => at.later(e.after, () => answered(at, e.ask)(done(time.now()))),
+    Focus: (e, at) => {
+      const target = at.field(e.field)
+      const busy = document.activeElement
+      if (!(target instanceof HTMLElement)) return
+      if (busy !== target && (busy instanceof HTMLInputElement || busy instanceof HTMLTextAreaElement)) return
+      target.focus()
+      // A field takes the caret at the end of its words; anything else is brought into sight.
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target.setSelectionRange(target.value.length, target.value.length)
+      return target.scrollIntoView({ block: "nearest" })
+    },
+    Scroll: (e, at) => (e.to.type === "Keep" ? undefined : scroll.move(at.around.box(), at.root, e.to)),
+    Copy: (e, at) => void navigator.clipboard.writeText(e.text).then(() => toast("Copied", undefined, at.root), (x: unknown) => toast(lo.reason(x), undefined, at.root)),
+    Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
+    Leave: e => address.leave(e.href),
+    Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),
+    Back: e => address.back(e.fallback),
+    Toast: (e, at) => void toast(e.words, undefined, at.root),
+    Offer: (e, at) => {
+      at.lived("Offered")
+      setTimeout(() => at.lived("Expired"), UNDO_WINDOW_MS)
+      return void toast(e.words, { label: e.label, onClick: () => answered(at, e.ask)(done(null)) }, at.root)
+    },
+    Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
+    Reset: e => void resetReplica(new Set(e.losses)),
+    Release: (_e, at) => at.around.placed.release(),
+    // The page below holds the keys again once this one is let go.
+    Press: (e, at) => (at.around.placed.release(), void pass(e.key)),
+    Mark: e => void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name))),
+  }
+
+  // A source is turned into its listener here and nowhere else; the slot is the ask its inputs carry.
+  const listen = (slot: Slot<unknown, unknown, unknown>, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
+    const ask = slot.of
+    const { box, lane, keys } = at.around
+    switch (source.type) {
+      case "Hold": {
+        const q = held(source.path)
+        const tell = (): void => {
+          send({ type: "Held", ask, reading: q.now(), behind: q.behind() })
+        }
+        const unheard = host.heard(tell, f => q.hear(f))
+        tell()
+        return unheard
+      }
+      case "Watch": {
+        const unwatch = local.watching(source.local, lane)
+        const r = local.of(source.local.type, source.local, box())
+        const tell = (): void => {
+          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
+        }
+        const unhear = host.heard(tell, f => r.hear(f))
+        tell()
+        return () => (unhear(), unwatch())
+      }
+      case "Stream":
+        return stream.open(stream.of(source.path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: frame => send({ type: "Heard", ask, frame }) }, stream.browser)
+      case "Keys": {
+        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key) })
+        const on = new Set(source.keys)
+        const target: KeyTarget = {
+          ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
+          ...(on.has("Open") ? { open: press({ type: "Open" }) } : {}),
+          ...(on.has("Close") ? { close: press({ type: "Close" }) } : {}),
+          ...(on.has("Act") ? { act: (name: ActName) => press({ type: "Act", name })() } : {}),
+          ...(on.has("Undo") ? { undo: press({ type: "Undo" }) } : {}),
+          ...(on.has("Redo") ? { redo: press({ type: "Redo" }) } : {}),
+          ...(on.has("Search") ? { focusSearch: press({ type: "Search" }) } : {}),
+          ...(on.has("Add") ? { add: press({ type: "Add" }) } : {}),
+          ...(on.has("Escape") ? { escape: () => (press({ type: "Escape" })(), true) } : {}),
+          within: at.root,
+        }
+        keys.held = target
+        // A hidden page takes the keys when it is drawn again (`showed`).
+        if (at.drawn()) setKeyTarget(target)
+        return () => ((keys.held = keys.held === target ? null : keys.held), clearKeyTarget(target))
+      }
+      case "At":
+        // Answered with the instant at the earliest, so a timer that fires a moment early still reaches it.
+        return clock.wake(clock.at(source.instant), () => send({ type: "Answered", ask, answer: done(Math.max(time.now(), source.instant)) }))
+      case "Frames": {
+        // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
+        let f = requestAnimationFrame(function tick() {
+          f = requestAnimationFrame(tick)
+          send({ type: "Answered", ask, answer: done(null) })
+        })
+        return () => cancelAnimationFrame(f)
+      }
+    }
+  }
+
   // Only the module is awaited: the page draws when the caller calls what this returns.
   export const mount = async <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => {
-    const box = around.box ?? page_
-    const lane = around.lane ?? lanes.FIRST
     const placed = around.placed
     const layer = around.layer ?? null
     const glue = await module()
     return root => {
-      const field = (name: string): Element | null => {
-        const at = `[data-field="${CSS.escape(name)}"]`
-        return root.querySelector(at) ?? layer?.querySelector(at) ?? null
-      }
-      const timers = new Set<ReturnType<typeof setTimeout>>()
-      // A move is told in a task of its own, once per burst, the wait measured as `page:heard`; a subscription let go
-      // tells nothing more.
-      const heard = (tell: () => void, listen: (f: () => void) => () => void): (() => void) => {
-        let owed = false
-        let gone = false
-        const unheard = listen(() => {
-          if (owed) return
-          owed = true
-          const start = performance.now()
-          soon.run(() => ((owed = false), measure("page:heard", start), gone ? undefined : tell()))
-        })
-        return () => ((gone = true), unheard())
-      }
-      let life: drain.State = placed.shown() === "Hidden" ? drain.HIDDEN : drain.DRAWN
-      // The keys the page holds, installed again when it is drawn again.
-      let keys: KeyTarget | null = null
-      // A source is turned into its listener here and nowhere else; the slot is the ask its inputs carry.
-      const listen = (slot: Slot<unknown, unknown, unknown>, source: Sub, send: (i: In) => void): (() => void) => {
-        const ask = slot.of
-        switch (source.type) {
-          case "Hold": {
-            const q = held(source.path)
-            const tell = (): void => {
-              send({ type: "Held", ask, reading: q.now(), behind: q.behind() })
-            }
-            const unheard = heard(tell, f => q.hear(f))
-            tell()
-            return unheard
-          }
-          case "Watch": {
-            const unwatch = local.watching(source.local, lane)
-            const r = local.of(source.local.type, source.local, box())
-            const tell = (): void => {
-              send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
-            }
-            const unhear = heard(tell, f => r.hear(f))
-            tell()
-            return () => (unhear(), unwatch())
-          }
-          case "Stream":
-            return stream.open(stream.of(source.path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: frame => send({ type: "Heard", ask, frame }) }, stream.browser)
-          case "Keys": {
-            const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key) })
-            const on = new Set(source.keys)
-            const target: KeyTarget = {
-              ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
-              ...(on.has("Open") ? { open: press({ type: "Open" }) } : {}),
-              ...(on.has("Close") ? { close: press({ type: "Close" }) } : {}),
-              ...(on.has("Act") ? { act: (name: ActName) => press({ type: "Act", name })() } : {}),
-              ...(on.has("Undo") ? { undo: press({ type: "Undo" }) } : {}),
-              ...(on.has("Redo") ? { redo: press({ type: "Redo" }) } : {}),
-              ...(on.has("Search") ? { focusSearch: press({ type: "Search" }) } : {}),
-              ...(on.has("Add") ? { add: press({ type: "Add" }) } : {}),
-              ...(on.has("Escape") ? { escape: () => (press({ type: "Escape" })(), true) } : {}),
-              within: root,
-            }
-            keys = target
-            // A hidden page takes the keys when it is drawn again (`shown`).
-            if (life.type === "Drawn") setKeyTarget(target)
-            return () => ((keys = keys === target ? null : keys), clearKeyTarget(target))
-          }
-          case "At":
-            // Answered with the instant at the earliest, so a timer that fires a moment early still reaches it.
-            return clock.wake(clock.at(source.instant), () => send({ type: "Answered", ask, answer: done(Math.max(time.now(), source.instant)) }))
-          case "Frames": {
-            // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
-            let f = requestAnimationFrame(function tick() {
-              f = requestAnimationFrame(tick)
-              send({ type: "Answered", ask, answer: done(null) })
-            })
-            return () => cancelAnimationFrame(f)
-          }
-        }
-      }
-      const listeners = subscribed.of<Slot<unknown, unknown, unknown>, Sub, In>(listen, life)
-      // What waits for the page to be drawn, the last of each kind.
-      const waiting = new Map<string, [Out, (i: In) => void]>()
-      // Gone only after `Left`, which `destroy` steps once the program has started.
-      const lived = (e: drain.Event): void => {
-        life = drain.step(life, e)
-        listeners.follow(life)
-        if (life.type === "Gone") running.destroy()
-      }
-      const handle: run.Handler<In, Out> = (e, send) => {
-        const verdict = drain.verdict(life, e.type)
-        if (verdict === "Drops") return
-        if (verdict === "Waits") {
-          waiting.delete(e.type)
-          return void waiting.set(e.type, [e, send])
-        }
-        const write = drain.writes(e.type)
-        if (write) lived("Wrote")
-        const answered = (name: unknown) => (a: Answer): void => {
-          send({ type: "Answered", ask: name, answer: a })
-          if (write) lived("Answered")
-        }
-        switch (e.type) {
-          case "Keep":
-            return local.keep(e.register, e.value)
-          case "Sync":
-            return void storesync.sync()
-          case "Again":
-            return held(e.path).again()
-          case "AgainWindow":
-            return local.againWindow(e.id, e.window)
-          case "Rendered":
-            return void blocks.store.join(e.pairs).catch(() => [])
-          case "Get":
-            return void settled(http.read(e.path)).then(answered(e.ask))
-          case "Post":
-            return void settled(http.acted(e.path, e.body)).then(answered(e.ask))
-          case "NewKey":
-            return void settled(signer.renew().then(() => text.printed(null))).then(answered(e.ask))
-          case "Act": {
-            const secret = secretOf(field, e.secret)
-            if (secret === null) return answered(e.ask)(done({ type: "Already" }))
-            // Told as answered, a taken answer reaches the page before the read-back; anything else waits for it.
-            let told = false
-            const heard = (a: intents.Answer): void => {
-              if (e.told !== "Answered" || a.type !== "Taken") return
-              told = true
-              answered(e.ask)(done({ type: "Answered", answer: a, held: false }))
-            }
-            return void settled(ask(e.act).then(a => intentsync.ask(a, secret.value, heard)).then(text.printed)).then(a => (told ? undefined : answered(e.ask)(a)))
-          }
-          case "Endorse":
-            return void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(e.ask))
-          case "Timer": {
-            const t = setTimeout(() => (timers.delete(t), answered(e.ask)(done(time.now()))), e.after)
-            return void timers.add(t)
-          }
-          case "Focus": {
-            const at = field(e.field)
-            const busy = document.activeElement
-            if (!(at instanceof HTMLElement)) return
-            if (busy !== at && (busy instanceof HTMLInputElement || busy instanceof HTMLTextAreaElement)) return
-            at.focus()
-            // A field takes the caret at the end of its words; anything else is brought into sight.
-            if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return at.setSelectionRange(at.value.length, at.value.length)
-            return at.scrollIntoView({ block: "nearest" })
-          }
-          case "Scroll":
-            return e.to.type === "Keep" ? undefined : scroll.move(box(), root, e.to)
-          case "Copy":
-            return void navigator.clipboard.writeText(e.text).then(() => toast("Copied", undefined, root), (x: unknown) => toast(lo.reason(x), undefined, root))
-          case "Go":
-            return placed.request({ type: "Push", url: e.href })
-          case "Leave":
-            return address.leave(e.href)
-          case "Replace":
-            return placed.request({ type: "Replace", url: e.href })
-          case "Back":
-            return address.back(e.fallback)
-          case "Toast":
-            return void toast(e.words, undefined, root)
-          case "Offer":
-            lived("Offered")
-            setTimeout(() => lived("Expired"), UNDO_WINDOW_MS)
-            return void toast(e.words, { label: e.label, onClick: () => answered(e.ask)(done(null)) }, root)
-          case "Core":
-            return void settled(core(e.question, lane)).then(answered(e.ask))
-          case "Reset":
-            return void resetReplica(new Set(e.losses))
-          case "Release":
-            return placed.release()
-          case "Press":
-            // The page below holds the keys again once this one is let go.
-            return placed.release(), void pass(e.key)
-          case "Mark":
-            return void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name)))
-        }
-      }
-      // The painter draws into an empty root; the page before left its own.
-      root.replaceChildren()
-      // Its parts, in ms: the flags printed, the class made (the flags read and the first view drawn), and the first step
-      // painted with its effects handed out.
-      const t0 = performance.now()
-      const flags = JSON.stringify({ ...args, context: context(placed), now: time.now() })
-      const t1 = performance.now()
-      const program = new glue[page](flags)
-      const t2 = performance.now()
+      const box = around.box ?? page_
+      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null } }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
-      const painted = (input: In | null, patched: readonly run.Patched[]): void =>
+      const painted = (input: In | null, patched: readonly SubPatch<Slot<unknown, unknown, unknown>, Sub>[]): void =>
         (input === null ? !patched.some(p => p.type === "Start") : input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
-      const running = run.start<In, Out>(root, program, parts.draw, blocks.held, handle, listeners.apply, keeps, parts.gone, box, parts.refresh, layer, () => life.type === "Drawn", painted)
-      const t3 = performance.now()
-      measure("page:draw", t0, { page, read: "Program", flags: Math.round(t1 - t0), made: Math.round(t2 - t1), first: Math.round(t3 - t2) })
-      // Each program hears a change of its context in a task of its own, so the tiles a tab keeps never step together.
-      const told = (): void => running.send({ type: "Context", ...context(placed) })
-      const unheard = heard(told, f => app.hear(whoOf, f, same))
-      const unclocked = heard(told, f => http.heardClock(f))
-      const shown = (): void => {
-        const now = placed.shown()
-        if (now === "Hidden" && life.type === "Drawn") {
-          lived("Hid")
-          if (keys !== null) clearKeyTarget(keys)
-        } else if (now === "Drawn" && life.type === "Hidden") {
-          lived("Showed")
+      return host.mount<In, Out, Slot<unknown, unknown, unknown>, Sub, Held>(
+        {
+          page,
+          flags: () => JSON.stringify({ ...args, context: context(placed), now: time.now() }),
+          make: flags => new glue[page](flags),
+          parts: parts,
+          door,
+          layer,
+          box,
+          around: mine,
+          standing: placed,
+          verdicts: VERDICTS,
+          handlers,
+          keeps,
+          listen,
+          surroundings: { input: () => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f, same), f => http.heardClock(f)] },
+          hid: x => (x.keys.held === null ? undefined : clearKeyTarget(x.keys.held)),
           // Its keys only where no page on screen holds them.
-          if (keys !== null && keysFree()) setKeyTarget(keys)
-          const due = [...waiting.values()]
-          waiting.clear()
-          due.forEach(([e, send]) => handle(e, send))
-        }
-      }
-      const unplaced = heard(told, f => placed.hear(() => (shown(), f())))
-      return {
-        destroy: () => {
-          unheard()
-          unplaced()
-          unclocked()
-          timers.forEach(t => clearTimeout(t))
-          waiting.clear()
-          lived("Left")
+          showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
+          painted,
         },
-      }
+        root,
+      )
     }
   }
 }

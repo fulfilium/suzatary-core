@@ -1,6 +1,6 @@
 // A Rust program in the tab: its patches painted, each effect handed to the host, one input at a time.
 
-import type { Input, Slot, Sub, SubPatch } from "../wire/generated/pages"
+import type { SubPatch } from "../wire/generated/viewtree"
 import deliver from "./deliver"
 import mailbox from "./mailbox"
 import painter from "./painter"
@@ -18,13 +18,14 @@ export namespace run {
     readonly free: () => void
   }
   export type Handler<I, E> = (effect: E, send: (input: I) => void) => void
-  export type Patched = SubPatch<Slot<unknown, unknown, unknown>, Sub>
+  export type Patched<K, V> = SubPatch<K, V>
   export type T<I> = { readonly send: (input: I) => void; readonly destroy: () => void }
 
-  const named = (input: Input<unknown, unknown, unknown>): string =>
-    input.type === "Context" ? input.type : `${input.type} ${JSON.stringify(input.ask)}`
+  // An input as a measure names it: its case, and the question it answers where it answers one.
+  const named = (input: { readonly type: string; readonly ask?: unknown }): string =>
+    "ask" in input ? `${input.type} ${JSON.stringify(input.ask)}` : input.type
 
-  // Serde prints the `Effect` and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
+  // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
 
   // `page:subs` is the host taking and applying a step's subscription patches; `painter:step` is the whole step, `wasm` of it the
@@ -32,13 +33,13 @@ export namespace run {
   // A step with an effect that `keeps` holds the box `box` finds (a page's own once drawn) at its distance from the end
   // across its patches, before any of its effects is handled (a `Focus` of the same step moves the box after); only such
   // a step reads layout before its patches, so the others' patches are laid out by the frame.
-  export const start = <I extends Input<unknown, unknown, unknown>, E>(
+  export const start = <I extends { readonly type: string; readonly ask?: unknown }, E, K, V>(
     root: HTMLElement,
     page: Module,
     foreign: painter.Foreign,
-    blocks: painter.Blocks,
+    door: painter.Door,
     handle: Handler<I, E>,
-    subscribe: (patch: Patched, send: (input: I) => void) => void,
+    subscribe: (patch: Patched<K, V>, send: (input: I) => void) => void,
     keeps: (effect: E) => boolean,
     gone: ((n: Node) => void) | undefined,
     box: () => Element,
@@ -48,7 +49,7 @@ export namespace run {
     drawn: () => boolean = () => true,
     // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
     // event), and the subscription patches it sent.
-    painted: (input: I | null, patched: readonly Patched[]) => void = () => {},
+    painted: (input: I | null, patched: readonly Patched<K, V>[]) => void = () => {},
   ): T<I> => {
     let live = true
     const inputs = mailbox.of<I>(input => void step(named(input), () => deliver(page, input), input))
@@ -67,7 +68,7 @@ export namespace run {
         if (kept !== null) scroll.keep(kept)
         // Its listeners change before any of its effects is performed, so an effect may name one the step starts.
         const s0 = performance.now()
-        const patched = parse<Patched>(page.subs())
+        const patched = parse<Patched<K, V>>(page.subs())
         patched.forEach(p => subscribe(p, send))
         measure("page:subs", s0, { patches: patched.length })
         painted(input, patched)
@@ -76,7 +77,7 @@ export namespace run {
         return true
       })
     const send = inputs.send
-    const dom = painter.create(root, foreign, blocks, (id, on, words) => step("event", () => page.event(id, on, words)), gone, refresh, layer)
+    const dom = painter.create(root, foreign, door, (id, on, words) => step("event", () => page.event(id, on, words)), gone, refresh, layer)
     step("first", () => page.first())
     return { send, destroy: () => ((live = false), dom.destroy(), page.free()) }
   }

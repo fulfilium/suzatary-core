@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeF
 
 import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice } from "./harness"
 import shell from "../src/app/shell"
+import site, { SERIF } from "../src/app/site"
 
 const need = (name: string): string => {
   const v = process.env[name]
@@ -27,14 +28,14 @@ const kept = (name: string) =>
 const logged = (fragment: string) => readFileSync(LOG, "utf8").includes(fragment)
 // This build's chunks, as its bundling named them: `<name>-<hash>.js`.
 const CHUNKS = readdirSync(DIST).filter(shell.chunk)
-const inContent = (file: string) => `caches.open(${JSON.stringify(shell.CONTENT)}).then((c) => c.match(${JSON.stringify(shell.contentKey(file))})).then((r) => r !== undefined)`
+const inContent = (file: string) => `caches.open(${JSON.stringify(site.CONTENT)}).then((c) => c.match(${JSON.stringify(shell.contentKey(file))})).then((r) => r !== undefined)`
 
 app.scene("a stamped build keeps its whole shell in the cache named by it, and never the API", async () => {
   writeFileSync(BUILD, "e2e-1\n")
   await app.open(SHELL)
   await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
-  assert.deepEqual((await cacheNames()).sort(), [shell.HEARD, "suzatary-shell-e2e-1"])
-  assert.deepEqual(await kept(shell.HEARD), ["/b/current"], "the box's build, as last heard")
+  assert.deepEqual((await cacheNames()).sort(), [site.HEARD, "suzatary-shell-e2e-1"])
+  assert.deepEqual(await kept(site.HEARD), ["/b/current"], "the box's build, as last heard")
   const paths = await kept("suzatary-shell-e2e-1")
   assert.ok(CHUNKS.length > 0, "the app is split into chunks")
   for (const f of ["/index.html", "/boot.js", ...["app.js", "prodrome.js", "prodrome_bg.wasm", "views.js", "views_bg.wasm", "style.css", "tokens.css", ...CHUNKS].map(f => `/b/e2e-1/${f}`)])
@@ -46,13 +47,13 @@ app.scene("a stamped build keeps its whole shell in the cache named by it, and n
   // The build's directories (its fonts, its Typst kit, `.well-known`) have no extension; a file of it has one.
   const loose = readdirSync(DIST)
     .filter(f => !f.startsWith(".") && f.includes(".") && !f.endsWith(".br") && !f.endsWith(".map"))
-    .filter(f => !served.includes(f) && !shell.FILES.includes(f) && !shell.KEPT.includes(f) && !shell.chunk(f) && shell.byContent(f) === null)
+    .filter(f => !served.includes(f) && !site.manifest.files.includes(f) && !site.manifest.kept.includes(f) && !shell.chunk(f) && site.byContent(f) === null)
   assert.deepEqual(loose, [], "a file the build ships that no build's worker keeps")
   for (const f of ["views.js", "views_bg.wasm", "pagework.js"]) assert.ok(paths.includes(`/b/e2e-1/${f}`), `${f} is kept: ${paths.join(", ")}`)
   // A serif face is kept on first use, never at install: one in the cache is one this page drew in (the list's muted
   // italic lines draw in the italic), and so one the document loaded.
   const loaded = await app.page.evaluate<string[]>(`[...document.fonts].filter((f) => f.status === "loaded" && f.family === "Source Serif 4").map((f) => f.style)`)
-  for (const f of shell.SERIF)
+  for (const f of SERIF)
     if (paths.includes(`/b/e2e-1/fonts/${f}`))
       assert.ok(loaded.includes(f.includes("italic") ? "italic" : "normal"), `${f} is kept only once a page drew in it: loaded ${loaded.join(", ")}`)
   assert.deepEqual(paths.filter(p => !p.startsWith("/b/e2e-1/") && p !== "/index.html" && p !== "/boot.js"), [], "every build file under its build's name")
@@ -60,7 +61,7 @@ app.scene("a stamped build keeps its whole shell in the cache named by it, and n
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("updated").hidden`), true, "a device's first build is not news")
 })
 
-// Chromium's static routes (`shell.NETWORK`) send the API to the network without waking the worker, so the page's calls
+// Chromium's static routes (`site.manifest.network`) send the API to the network without waking the worker, so the page's calls
 // cannot reach an older worker as it gives way to a newer one; Resource Timing says where a request was routed.
 app.scene("the API goes to the box without the worker, and a shell file and the build the box serves through it", async () => {
   await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
@@ -211,7 +212,7 @@ app.scene("a running page hears a new build on a reconnect and as it comes back,
   assert.equal(await app.page.evaluate<boolean>(marked), true, "coming back offers a newer build, and reloads nothing")
   await app.page.click(".updatedreload")
   await land("e2e-3")
-  await app.page.waitFor(`caches.keys().then((ns) => ns.filter((n) => n.startsWith(${JSON.stringify(shell.cacheOf(""))})).join() === "suzatary-shell-e2e-3")`, { timeout: 20000 })
+  await app.page.waitFor(`caches.keys().then((ns) => ns.filter((n) => n.startsWith(${JSON.stringify(site.cacheOf(""))})).join() === "suzatary-shell-e2e-3")`, { timeout: 20000 })
   await app.page.waitFor(`!${line}.hidden`, { timeout: 20000 })
   assert.match(await lineSays(), /^Updated to Suzatary \S+ \(e2e-3\)Dismiss$/)
   await app.page.click(".updateddismiss")
@@ -297,7 +298,7 @@ app.scene("a tab on an old build loads only that build's files, though the box m
   deploy("e2e-6")
   // A browser stops an idle worker; nothing it held in memory is left to say which build this tab runs.
   await app.page.stopWorkers()
-  const seen = await app.page.answeredBy([...shell.FILES, ...shell.KEPT])
+  const seen = await app.page.answeredBy([...site.manifest.files, ...site.manifest.kept])
   await app.page.evaluate(`(location.hash = "#/typst", true)`)
   // The Typst view's module and kit are asked for; the old build's are gone from the box and were never kept.
   await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.endsWith(${JSON.stringify(TYPST_MODULE)}) || e.name.endsWith("typst.js"))`, { timeout: 20000 })
@@ -330,7 +331,7 @@ app.scene("a new build that names the same Typst module draws a Typst view with 
   await app.page.waitFor(`document.querySelector(".typstframe .tview") !== null`, { timeout: 30000 })
   // Another typesetter's module, as an older build would have kept it.
   const older = `typst_bg-${"0".repeat(64)}.wasm`
-  await app.page.evaluate(`caches.open(${JSON.stringify(shell.CONTENT)}).then((c) => c.put(${JSON.stringify(shell.contentKey(older))}, new Response("older", { headers: { "content-type": "application/wasm" } }))).then(() => true)`)
+  await app.page.evaluate(`caches.open(${JSON.stringify(site.CONTENT)}).then((c) => c.put(${JSON.stringify(shell.contentKey(older))}, new Response("older", { headers: { "content-type": "application/wasm" } }))).then(() => true)`)
   deploy("e2e-9")
   try {
     // The new build's worker takes this page of the old build over and sweeps; the page still runs e2e-6, so nothing goes.
@@ -351,7 +352,7 @@ app.scene("a new build that names the same Typst module draws a Typst view with 
 
 app.scene("a Typst module whose bytes are not the ones its name promises is never kept, and the page says Typst did not load", async () => {
   await startOn("e2e-6")
-  await app.page.evaluate(`caches.open(${JSON.stringify(shell.CONTENT)}).then((c) => c.delete(${JSON.stringify(shell.contentKey(TYPST_MODULE))})).then(() => true)`)
+  await app.page.evaluate(`caches.open(${JSON.stringify(site.CONTENT)}).then((c) => c.delete(${JSON.stringify(shell.contentKey(TYPST_MODULE))})).then(() => true)`)
   // The module cut short under its full name; the box serves a file's .br before the file, so that goes aside.
   const module = `${DIST}/${TYPST_MODULE}`
   renameSync(module, `${module}.kept`)

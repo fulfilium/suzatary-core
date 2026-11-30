@@ -38,18 +38,17 @@ export namespace ui {
     readonly heard: (stored: string | null) => void
   }
 
-  const PREFIX = "suzatary.ui."
   // A name holds no "/", so a stored key is the slot after the prefix and reads back as one.
   const slot = (name: string, key: string): string => `${name}/${key}`
   const same = <A>(a: A, b: A): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-  // One replica's registers over a store: `by` names the writer, one per tab.
-  export const over = (store: kv.Kv, by: string): Ui => {
+  // One replica's registers over a store, kept under `prefix` (`<name>.ui.`): `by` names the writer, one per tab.
+  export const over = (prefix: string, store: kv.Kv, by: string): Ui => {
     const ears = new Map<string, Set<() => void>>()
     const tell = (s: string): void => [...(ears.get(s) ?? [])].forEach(f => f())
     const held = <A>(kind: Kind<A>, key = ""): register.T<A> => {
       if (kind.tier === "Tab") return register.EMPTY
-      return lo.withDefault(d.json(register.stored(kind.value))(store.get(PREFIX + slot(kind.name, key))), register.EMPTY)
+      return lo.withDefault(d.json(register.stored(kind.value))(store.get(prefix + slot(kind.name, key))), register.EMPTY)
     }
     // A register that reads as its initial value and nothing else is no register: its key goes, history and all. A
     // `Device` one kept is cut to its frontier's replicas, so a tab that wrote and closed leaves nothing behind: this
@@ -57,8 +56,8 @@ export namespace ui {
     // again. An `Owner` one keeps its whole past, which another device's writes are read against (`receive`).
     const keep = <A>(kind: Kind<A>, key: string, r: register.T<A>): void => {
       const g = register.read(r)
-      if (g.type === "Value" && same(g.v, kind.initial)) store.drop(PREFIX + slot(kind.name, key))
-      else store.set(PREFIX + slot(kind.name, key), JSON.stringify(kind.tier === "Device" ? register.cut(r) : r))
+      if (g.type === "Value" && same(g.v, kind.initial)) store.drop(prefix + slot(kind.name, key))
+      else store.set(prefix + slot(kind.name, key), JSON.stringify(kind.tier === "Device" ? register.cut(r) : r))
       tell(slot(kind.name, key))
     }
     const tab = <A>(kind: Kind<A>, key: string, a: A): void => {
@@ -101,19 +100,9 @@ export namespace ui {
       held,
       heard: k => {
         if (k === null) return [...ears.keys()].forEach(tell)
-        if (k.startsWith(PREFIX)) tell(k.slice(PREFIX.length))
+        if (k.startsWith(prefix)) tell(k.slice(prefix.length))
       },
     }
   }
-
-  const replica = (): string =>
-    typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
-
-  // This tab's registers: a writer of its own, over this browser's storage.
-  export const tab: Ui = over(kv.local, replica())
-  export const cell = <A>(kind: Kind<A>, key = ""): Cell<A> => tab.cell(kind, key)
-
-  // Another tab's write lands as a storage event; this tab reads the joined set when asked.
-  export const install = (): void => window.addEventListener("storage", e => tab.heard(e.key))
 }
 export default ui
