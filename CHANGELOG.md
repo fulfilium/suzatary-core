@@ -8,7 +8,7 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
-## [2.1.305] - 2026-11-29
+## [2.1.306] - 2026-11-30
 
 The first public release. What exists:
 
