@@ -189,7 +189,7 @@ fi
 mkdir -p "$1" && git archive "$2" | tar -x -C "$1" && rm -rf "$1/private"
 "#;
 
-const CHANGELOG: &str =
+pub(super) const CHANGELOG: &str =
     "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n- the first release\n";
 /// A lockfile cargo reads for a one-package workspace with no dependency.
 const LOCK: &str = "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.0.0\"\n";
@@ -524,7 +524,7 @@ impl Train {
 
 /// A command that reads no global or system git configuration and commits as one
 /// fixed identity, so the operator's own hooks and settings cannot reach the fixture.
-fn isolated(mut cmd: Command) -> Command {
+pub(super) fn isolated(mut cmd: Command) -> Command {
     cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "t")
@@ -544,18 +544,18 @@ fn run(cmd: &mut Command, what: &str) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-fn run_git(cwd: &Path, args: &[&str]) -> String {
+pub(super) fn run_git(cwd: &Path, args: &[&str]) -> String {
     let mut cmd = isolated(Command::new("git"));
     run(cmd.args(args).current_dir(cwd), &format!("git {args:?}"))
 }
 
-fn write(dir: &Path, rel: &str, content: &str) {
+pub(super) fn write(dir: &Path, rel: &str, content: &str) {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("parent dirs");
     std::fs::write(&path, content).unwrap_or_else(|e| panic!("{rel}: {e}"));
 }
 
-fn text(out: &[u8]) -> String {
+pub(super) fn text(out: &[u8]) -> String {
     String::from_utf8_lossy(out).into_owned()
 }
 
@@ -2850,7 +2850,7 @@ const PLAN: &str = "base = 1\n\n[[release]]\ntodo = \"alpha\"\nmajor = 1\nminor 
 
 /// The deployment a release reads, under `data`: the roadmap store in a clone of `roadmap.git` with
 /// its plan, the upkeep chain `ops`, the lists doors 1 and 2 read, and the instance naming them.
-fn a_release_deployment(data: &Path) -> PathBuf {
+pub(super) fn a_release_deployment(data: &Path) -> PathBuf {
     use prodrome_term::fpl;
     use suzatary_record::record::{EventStore, GENESIS, MarkupSource, mk_authored};
     let at = prodrome_data::literal::Datetime::new(2026, 9, 1, 9, 0, 0, 0).expect("an instant");
@@ -2963,7 +2963,7 @@ fn genesis_of(store: &Path) -> String {
 }
 
 /// A `flake.lock` pinning the application at `rev`, as the roadmap's lock spells it.
-fn pinned(rev: &str) -> String {
+pub(super) fn pinned(rev: &str) -> String {
     format!(
         "{{\n  \"nodes\": {{\n    \"suzatary\": {{\n      \"locked\": {{\n        \"rev\": \"{rev}\"\n      }}\n    }}\n  }}\n}}\n"
     )
@@ -2986,7 +2986,7 @@ fn drawing(data: &Path) -> PathBuf {
 /// The stub of `nix flake lock` a land moves the pin with: `<clone> <rev>` pins `rev`.
 const PIN: &str = "#!/bin/sh\nprintf '{\\n  \"nodes\": {\\n    \"suzatary\": {\\n      \"locked\": {\\n        \"rev\": \"%s\"\\n      }\\n    }\\n  }\\n}\\n' \"$2\" >\"$1/flake.lock\"\n";
 
-fn release_env(instance: &Path) -> Vec<(&'static str, String)> {
+pub(super) fn release_env(instance: &Path) -> Vec<(&'static str, String)> {
     let data = instance.parent().expect("the instance's directory");
     for dir in ["home", "run"] {
         std::fs::create_dir_all(data.join(dir)).expect("a scratch directory");
@@ -3047,7 +3047,7 @@ fn a_release_cut_changes_no_file_a_crate_compiles() {
     }
 }
 
-fn release_files(version: &str) -> Vec<(&'static str, String)> {
+pub(super) fn release_files(version: &str) -> Vec<(&'static str, String)> {
     vec![
         (
             "app/Cargo.toml",
@@ -3058,12 +3058,12 @@ fn release_files(version: &str) -> Vec<(&'static str, String)> {
 }
 
 /// `git <args>` in the fixture roadmap's origin, its stdout trimmed.
-fn roadmap_origin(data: &Path, args: &[&str]) -> String {
+pub(super) fn roadmap_origin(data: &Path, args: &[&str]) -> String {
     run_git(&data.join("roadmap.git"), args)
 }
 
 /// The roadmap's origin's commits naming `rev` in a `Shipped:` trailer.
-fn shipped(data: &Path, rev: &str) -> usize {
+pub(super) fn shipped(data: &Path, rev: &str) -> usize {
     roadmap_origin(
         data,
         &[
@@ -3078,7 +3078,7 @@ fn shipped(data: &Path, rev: &str) -> usize {
 }
 
 /// The `Completed` events of `todo` in the store `dir` under `data`, as (actor, note).
-fn completions(data: &Path, dir: &str, todo: &str) -> Vec<(String, String)> {
+pub(super) fn completions(data: &Path, dir: &str, todo: &str) -> Vec<(String, String)> {
     suzatary_record::record::EventStore::new(
         data.join(dir),
         prodrome_data::policy::Untrusted::none(),
