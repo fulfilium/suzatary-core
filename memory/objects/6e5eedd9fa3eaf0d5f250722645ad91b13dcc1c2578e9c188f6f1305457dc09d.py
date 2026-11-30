@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('337808fc6babb3c43ac8357222ccf58ae1b34b38baa35316eb11f0f16ca306d1',), event=Governs(decision='lawworldtookind', at=datetime(2026, 11, 30, 4, 57, 49, 839776), actor='assistant', areas=('app/tooling',)))
