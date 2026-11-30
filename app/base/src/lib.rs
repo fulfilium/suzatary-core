@@ -15,6 +15,7 @@ mod literals;
 // renderer, a crate above this one, stays as written.
 #[allow(rustdoc::broken_intra_doc_links)]
 pub mod narrowing;
+pub mod offsets;
 #[cfg(any(test, feature = "nothing"))]
 pub mod own;
 pub mod persona;
@@ -25,6 +26,7 @@ pub mod rule_version;
 pub mod spelling;
 pub mod table;
 pub mod term_json;
+pub mod thirty;
 pub mod topic_target;
 pub mod tree;
 pub mod tripwire;

@@ -1,10 +1,9 @@
 // A page that is a Rust program (`app/pages`): its patches painted, and every effect of the runtime's sum
 // (`app/pages/src/runtime.rs`) performed here, the same for each page. Nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, Answer, Basis as CoreBasis, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed } from "../wire/generated/pages"
+import type { Act, ActName, Slot, Sub, Answer, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed } from "../wire/generated/pages"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
-import d from "../wire/decoder"
 import asked from "../app/asked"
 import app from "../app/app"
 import time from "../app/time"
@@ -25,13 +24,11 @@ import signer from "../prodrome/signer"
 import intentsync from "../prodrome/intentsync"
 import type intents from "../prodrome/intents"
 import type asks from "../prodrome/asks"
-import type questions from "../prodrome/questions"
 import vouch from "../prodrome/vouch"
 import storesync from "../prodrome/storesync"
 import chains, { resetReplica } from "../prodrome/sync"
 import lanes from "../prodrome/lanes"
 import { lifecycleEvent, loadCore } from "../prodrome/core"
-import payload from "../wire/generated/payload"
 import parts from "./parts"
 import type { KeyTarget } from "../shell/keyboard"
 import { clearKeyTarget, keysFree, setKeyTarget } from "../shell/keyboard"
@@ -50,7 +47,7 @@ export namespace program {
   export const module = once.of(async () => {
     const t0 = performance.now()
     const worker = new Worker(new URL("./pagework.js", import.meta.url), { type: "module" })
-    const work = rehearsal.start(worker, app.now().zone, time.now(), (zone, os) => void (offsets.has(zone) || offsets.set(zone, os)))
+    const work = rehearsal.start(worker, app.now().zone, time.now(), rehearsal.hold)
     return work.loading(async () => {
       const [glue, compiled] = await Promise.all([
         import("./views.js"),
@@ -61,20 +58,6 @@ export namespace program {
       return glue
     })
   }).get
-
-  // The worker reads the offsets of the zone the device holds as the load starts (a zone's first read loads the
-  // browser's zone data) and makes each function's first call, so V8 compiles it before a page's first input; where the
-  // box names another zone, the first draw reads its offsets itself, measured as `page:offsets`.
-  const offsets = new Map<string, readonly time.Offset[]>()
-  const offsetsOf = (z: time.Zone): readonly time.Offset[] => {
-    const known = offsets.get(z.name)
-    if (known !== undefined) return known
-    const t0 = performance.now()
-    const made = time.offsets(z, ...rehearsal.span(time.now()))
-    performance.measure("page:offsets", { start: t0, end: performance.now(), detail: { zone: z.name } })
-    offsets.set(z.name, made)
-    return made
-  }
 
   type Who = { readonly me: string | null; readonly reach: app.Reach }
   const whoOf = (a: app.App): Who => ({ me: app.actor(a), reach: app.reach(a) })
@@ -102,7 +85,7 @@ export namespace program {
       opens: placed.opens(),
       gate: w.reach.type === "Writes" ? "writes" : w.me !== null ? "reads" : "views",
       reach: w.reach.type === "Reads" ? { type: "Reads", said: w.reach.said, settings: w.reach.settings, key } : { type: w.reach.type },
-      offsets: [...offsetsOf(a.zone)],
+      offsets: [...rehearsal.offsetsOf(a.zone)],
       categories: [...a.categories],
       clock: http.ahead(),
     }
@@ -154,32 +137,15 @@ export namespace program {
     : a.type === "Lifecycle" ? { type: "Seal", chain: a.chain, event: lifecycleEvent(await loadCore(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note) }
     : a
 
-  const name = d.obj({ chain: d.str, set: d.str, at: d.str })
-  const decoded_ = <A>(r: lo.Settled<A>): A => {
-    if (r.type === "Error") throw new Error(`a question a page asked does not read: ${r.e}`)
-    return r.v
-  }
-  const basisOf = (b: CoreBasis): questions.Basis =>
-    b.type === "Fold"
-      ? { type: "Fold", reading: decoded_(name(b.reading)) }
-      : { type: "Rows", at: b.at, functions: decoded_(d.rec(payload.SpecNode)(b.functions)) }
-  const placed: d.Decoder<questions.Placed> = d.obj({
-    todo: d.str,
-    title: d.str,
-    category: d.str,
-    worth: d.sum<questions.Placed["worth"], "type">("type", { Value: { v: d.nullable(d.num) }, OnLoop: {}, Unlinked: {} }),
-    specs: d.arr(payload.SpecNode),
-  })
   const core = (q: Core, lane: lanes.Lane): Promise<text.Text<unknown>> => {
     switch (q.type) {
       case "Reading":
         return chains.ask({ type: "Reading", chain: q.chain, at: q.at }, lane)
       case "Thirty":
         return chains.ask({ type: "Thirty", chain: q.chain, id: q.id, ms: q.ms }, lane)
-      case "Tree": {
-        const basis = basisOf(q.basis)
-        return chains.ask({ type: "Tree", basis, members: decoded_(d.arr(placed)(q.members)), by: q.by }, lane)
-      }      case "Line":
+      case "Tree":
+        return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
+      case "Line":
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":
         return storesync.acted(q.lines).then(() => text.printed(null))

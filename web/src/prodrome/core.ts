@@ -7,6 +7,7 @@ import type {
   InboxProposalsPayload,
   MemoryPayload,
   Phase,
+  ProposalRow,
   ProvenanceRow,
   SearchPayload,
   SkeletonNode,
@@ -23,7 +24,7 @@ import payload from "../wire/generated/payload";
 import text from "../wire/text";
 import content from "./content";
 import excluded from "./excluded";
-import type { Unsent, UnsentRead } from "../wire/generated/pages";
+import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -36,6 +37,7 @@ export interface Core {
   Chain: new () => ChainStore;
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
   Chains: new () => Chains;
+  Readings: new () => Readings;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
@@ -46,7 +48,6 @@ export interface Core {
   link: (term: string, specs: string) => string;
   series_knots: (term: string, from: string, to: string, history: string) => string;
   term_json: (literal: string) => string;
-  grow: (members: string, by: string) => string;
   lifecycle: (kind: string, todo: string, at: string, actor: string, note: string) => string;
   /** `unescape_markup`: the prose behind escaped markup, or `undefined` for markup a person wrote. */
   prose: (markup: string) => string | undefined;
@@ -72,6 +73,8 @@ export interface Todos {
   fold: (at: string | null, untrusted: string) => string;
   /** The box's fold answer, priced through `chain` and `others`. */
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
+  /** `thirty::Thirty` of todo `id` at `at`, linked through `chains`. */
+  thirty: (id: string, at: string, untrusted: string, chains: Chains) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -171,6 +174,15 @@ export interface Chains {
 /** The set at one instant, read once: a term linked through it binds as the box binds a row. */
 export interface Linker {
   link: (term: string) => string;
+  free: () => void;
+}
+
+/** The readings a page prices its list through, kept while their name stands (`app/wasm/src/readings.rs`). */
+export interface Readings {
+  /** `{type: "Read", reading, at, specs, functions}` of `todos`, the chain `chain` at version `set` of `chains`. */
+  read: (todos: Todos, chains: Chains, chain: string, set: string, at: string, untrusted: string) => string;
+  /** The list's tree of `members` grouped `by`, each node priced through `basis`. */
+  tree: (basis: string, members: string, by: string) => string;
   free: () => void;
 }
 
@@ -296,6 +308,8 @@ export interface Lines extends Written, Refusable {
   /** What the device keeps within a budget, and what of it lacks its print. */
   plan: (budget: number) => string;
   list: (inbox: Proposals) => string;
+  /** `{list, need, words}`: `list`, the title lines the rows `drawn` (JSON) last drew with words lack, and the rows read. */
+  listing: (inbox: Proposals, drawn: string) => string;
   /** Whether a round of conversation `id` touches the reference `about`; false where it is not held whole. */
   talks: (id: string, about: string) => boolean;
   conversation: (
@@ -306,6 +320,8 @@ export interface Lines extends Written, Refusable {
     about: string | undefined,
     memory: string | undefined,
   ) => string;
+  /** `asked` is `{before?, limit?, about?, from?}` and `offsets` the zone's `[{from, minutes}]`, as JSON. */
+  window: (id: string, inbox: Proposals, asked: string, memory: string | undefined, offsets: string, whole: boolean) => Printed;
   /** `whole`: the device's pull of the skeleton has ended whole, so it names every conversation. */
   search: (q: string, whole: boolean) => string;
   /** The node of every line the newest `pages` pages of the stream read, by the skeleton alone. */
@@ -369,113 +385,12 @@ function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
   throw new CoreError(`${what}: unexpected shape (${r.e})`);
 }
 
-export type CorePlaced = {
-  readonly todo: string;
-  readonly title: string;
-  readonly category: string;
-  readonly worth: { readonly type: "Value"; readonly v: number | null } | { readonly type: "OnLoop" } | { readonly type: "Unlinked" };
-  readonly specs: readonly SpecNode[];
-};
-export type CoreSpot =
-  | { readonly type: "All" }
-  | { readonly type: "Category"; readonly v: string }
-  | { readonly type: "Band"; readonly v: string }
-  | { readonly type: "Todo"; readonly v: string };
-export type CoreGrown = { readonly place: CoreSpot; readonly term: SpecNode; readonly children: readonly CoreGrown[] };
 
-const spot: d.Decoder<CoreSpot> = d.sum<CoreSpot, "type">("type", { All: {}, Category: { v: d.str }, Band: { v: d.str }, Todo: { v: d.str } });
-const grown: d.Decoder<CoreGrown> = d.lazy(() => d.obj({ place: spot, term: payload.SpecNode, children: d.arr(grown) }));
-
-/** `app/wasm/src/grow.rs`'s tree. */
-export const grow = (core: Core, members: readonly CorePlaced[], by: string): CoreGrown =>
-  checked("grow", core.grow(JSON.stringify(members), by), grown);
-
-/** The environment is one shape with `fold`'s `env`, so a fold's answer goes to `fulfillment` unrewritten. */
-export interface Binding {
-  kind: string;
-  at: string;
-}
-
-
-/** One binding, or a conflict's candidates with `null` for an open one. */
-export type Bound = Binding | (Binding | null)[];
-
-export type CoreTended = Record<string, string[]>;
-
-export interface CoreEnv {
-  outcomes: Record<string, Bound>;
-  tended: CoreTended;
-}
-
-
-/** `[iso, value]`, `null` where the term reads `∅` at that instant. */
-export type Knot = [string, number | null];
-
-
-export interface Marker {
-  at: string;
-  kind: string;
-  actor: string;
-  hash: string;
-}
-
-
-/** A state register at each instant it changed (`null` is open). */
-export interface HistoryStep {
-  at: string;
-  binding: Bound | null;
-}
-
-
-/** A grow-only set is its own history, so `tended` is the env's half unchanged. */
-export interface CoreHistory {
-  bindings: Record<string, HistoryStep[]>;
-  tended: CoreTended;
-}
-
-
-export interface CoreFold {
-  at: string;
-  env: CoreEnv;
-  specs: Record<string, readonly SpecNode[]>;
-  flatten: Record<string, SpecNode>;
-  /** Every mentioned todo's function, `absent` where it has none. */
-  functions: Record<string, SpecNode>;
-  history: CoreHistory;
-  stream: Record<string, Marker[]>;
-}
 
 export type CoreVerdict = VerifiedPayload;
 
 
-export interface CoreSeries {
-  knots: Knot[];
-  exact: boolean;
-}
-
-
-
-const { str, num, bool, arr, rec, nullable, obj } = d;
-const strs = arr(str);
-const Binding = obj<Binding>({ kind: str, at: str });
-const Bound: d.Decoder<Bound> = d.alt(Binding, arr(nullable(Binding)));
-const CoreEnv = obj<CoreEnv>({ outcomes: rec(Bound), tended: rec(strs) });
-// The core prints a register's frontier of one as the value alone; read once, it is always the frontier.
-const frontier = <A>(a: d.Decoder<A>): d.Decoder<readonly A[]> => d.alt(d.map(a, (x) => [x]), arr(a));
-const Knot = d.tuple(str, nullable(num));
-const Marker = obj<Marker>({ at: str, kind: str, actor: str, hash: str });
-const HistoryStep = obj<HistoryStep>({ at: str, binding: nullable(Bound) });
-const CoreHistory = obj<CoreHistory>({ bindings: rec(arr(HistoryStep)), tended: rec(strs) });
-const CoreFold = obj<CoreFold>({
-  at: str,
-  env: CoreEnv,
-  specs: rec(frontier(payload.SpecNode)),
-  flatten: rec(payload.SpecNode),
-  functions: rec(payload.SpecNode),
-  history: CoreHistory,
-  stream: rec(arr(Marker)),
-});
-const CoreSeries = obj<CoreSeries>({ knots: arr(Knot), exact: bool });
+const { str, num, arr, rec, nullable, obj } = d;
 const Appended = d.map(
   obj<{ hash: string; objects: { hash: string; text: string }[] }>({
     hash: str,
@@ -513,20 +428,6 @@ export function verifyObjects(core: Core, links: readonly Named[]): CoreVerdict 
   return checked("verify", asked(core.Todos, links, (t) => t.verify_history()), payload.VerifiedPayload);
 }
 
-/** `untrusted` comes from `/api/chain`: guessing it would fold a different chain while claiming the same one. */
-export function foldOf(todos: Todos, at: string | null, untrusted: readonly string[]): CoreFold {
-  return checked("fold", todos.fold(at, JSON.stringify(untrusted)), CoreFold);
-}
-
-export function foldObjects(
-  core: Core,
-  links: readonly Named[],
-  at: string | null,
-  untrusted: readonly string[],
-): CoreFold {
-  return asked(core.Todos, links, (t) => foldOf(t, at, untrusted));
-}
-
 // The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
 
 /** A stored print read back as JSON by the core; a parser here would be a second grammar. */
@@ -534,52 +435,9 @@ export function termJson(core: Core, literal: string): SpecNode {
   return checked("term_json", core.term_json(literal), payload.SpecNode);
 }
 
-/** A non-finite answer is the core misbehaving, and says so. */
-function valued(value: number | undefined): number | null {
-  if (value === undefined) return null;
-  if (!Number.isFinite(value)) throw new CoreError(`fulfillment: the core answered ${String(value)}`);
-  return value;
-}
-
-/** Memoised by term; a refusal throws in the core's words. */
-export function linker(bind: (term: string) => string): (term: SpecNode) => string {
-  const kept = new Map<string, string>();
-  return (term) => {
-    const key = JSON.stringify(term);
-    const known = kept.get(key);
-    if (known !== undefined) return known;
-    const made = bind(key);
-    kept.set(key, made);
-    return made;
-  };
-}
-
-export function within(core: Core, functions: Readonly<Record<string, SpecNode>>): (term: string) => string {
-  const specs = JSON.stringify(functions);
-  return (term) => core.link(term, specs);
-}
-
-/** The caller frees it. */
-export function linkerOf(chains: Chains, functions: Readonly<Record<string, SpecNode>>, at: string): Linker {
-  return chains.linker(JSON.stringify(functions), at);
-}
-
-export function linked(core: Core, link: (term: SpecNode) => string, env: CoreEnv, now: string): (term: SpecNode) => number | null {
-  const bound = JSON.stringify(env);
-  return (term) => valued(core.fulfillment(link(term), now, bound));
-}
-
-export function linkedKnots(
-  core: Core,
-  link: (term: SpecNode) => string,
-  history: CoreHistory,
-  from: string,
-  to: string,
-): (term: SpecNode) => CoreSeries {
-  const steps = JSON.stringify(history);
-  return (term) => checked("series_knots", core.series_knots(link(term), from, to, steps), CoreSeries);
-}
-
+/** Todo `id`'s thirty days at `at`, to the millisecond, linked through `chains`. */
+export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], id: string, at: string): text.Text<Thirty> =>
+  text.said(todos.thirty(id, at, JSON.stringify(untrusted), chains));
 
 /** The box's own `GET …/fold`, from these objects. */
 export function listOf(todos: Todos, at: string | null, untrusted: readonly string[], chain: string, others: Chains): FoldPayload {
@@ -733,10 +591,30 @@ function said<T, S>(what: string, read: Printed, decoder: d.Decoder<S>): Beside<
 export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload | null, chains: Chains): Beside<InboxProposalsPayload, InboxProposalsPayload["failed"]> =>
   said("inbox", proposals.inbox(at, chains, memoryOf(memory)), arr(payload.FailedChain));
 
-export const listOfLines = (lines: Lines, inbox: Proposals): ConversationsPayload => checked("list", lines.list(inbox), payload.ConversationsPayload);
+/** The list, the title lines the rows a list last drew with words (`drawn`) lack now, and the rows it draws with words. */
+export type Listing = { readonly list: ConversationsPayload; readonly need: readonly SkeletonNode[]; readonly words: readonly string[] };
+export const listingOf = (lines: Lines, inbox: Proposals, drawn: readonly string[]): Listing =>
+  checked("listing", lines.listing(inbox, JSON.stringify(drawn)), obj<Listing>({ list: payload.ConversationsPayload, need: arr(payload.SkeletonNode), words: arr(str) }));
 
 export const conversationOf = (lines: Lines, inbox: Proposals, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
   checked("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
+
+/** A window as a page asks for it: the core's, and the first turn it must reach back to. */
+export type AskedWindow = Window & { readonly from?: number };
+/** A card the box draws, and the print of the row it draws it from. */
+export type Drawing = { readonly from: string; readonly row: ProposalRow };
+export type WindowSaid = { readonly about: WindowAbout; readonly blocks: readonly AnsweredBlock[]; readonly drawing: readonly Drawing[]; readonly receipts: number };
+const WindowSaid: d.Decoder<WindowSaid> = obj<WindowSaid>({
+  about: d.oneOf({ Asked: null, Quiet: null, Unheard: null }),
+  blocks: AnsweredBlocks,
+  drawing: arr(obj<Drawing>({ from: str, row: payload.ProposalRow })),
+  receipts: num,
+});
+
+/** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
+ * pull has ended whole, so a reference no round touches is quiet. */
+export const windowOf = (lines: Lines, inbox: Proposals, id: string, asked: AskedWindow, memory: MemoryPayload | null, offsets: readonly Offset[], whole: boolean): Beside<GroupedWindow, WindowSaid> =>
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify(offsets), whole), WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);

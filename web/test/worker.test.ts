@@ -1,23 +1,29 @@
 // The core's worker against the core read in this thread: the questions go by message over a channel to the same
 // `serve` the worker runs, which holds each chain as the box serves it (a fake box below), and each answer is the
 // in-thread core's for the same objects, as the box's chains grow and the tab reads more of them. A reading kept by the
-// set and the instant is never folded again.
+// set and the instant is read again from the core's session.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { ChainStore, Core, Named, Todos } from "../src/prodrome/core"
-import { entriesOf, foldObjects, linked, linker, linkerOf, objectsOf, verifyObjects } from "../src/prodrome/core"
+import type { Core, Named, Todos } from "../src/prodrome/core"
+import { entriesOf, objectsOf, thirtyOf, verifyObjects } from "../src/prodrome/core"
+import { foldObjects, linked, linker, linkerOf } from "./evaluate"
 import questions from "../src/prodrome/questions"
 import remote from "../src/prodrome/remote"
-import thirty from "../src/todo/thirty"
 import time from "../src/app/time"
-import type { SpecNode } from "../src/wire/generated/wire"
 import { forAllAsync } from "./gen"
 import { answerOf, heldChain, holdAll } from "./held"
 import type text from "../src/wire/text"
+
+type Priced = { readonly type: "Value"; readonly v: number | null } | { readonly type: "Refused"; readonly why: string }
+type Line = { readonly place: { readonly type: string; readonly v?: string }; readonly priced: Priced; readonly children: readonly Line[] }
+const treeOf = (t: text.Text<unknown>): Line => JSON.parse(new TextDecoder().decode(t.bytes)) as Line
+// Each todo's node, by todo, with its price.
+const todoNodes = (l: Line): [string, Priced][] =>
+  [...(l.place.type === "Todo" ? [[l.place.v ?? "", l.priced] as [string, Priced]] : []), ...l.children.flatMap(todoNodes)].sort()
 
 // A reading the worker answers as text, read back as the page's module would.
 const readOf = (t: text.Text<{ readonly read: questions.Read }>): questions.Read => (JSON.parse(new TextDecoder().decode(t.bytes)) as { read: questions.Read }).read
@@ -46,23 +52,6 @@ Object.assign(globalThis, {
 })
 
 // A core whose folds are counted.
-const counted = (): { core: Core; folds: () => number } => {
-  let n = 0
-  const Base = core.Chain
-  const Counting = function (): ChainStore {
-    const c = new Base()
-    const todos = c.todos.bind(c)
-    c.todos = (): Todos => {
-      const t = todos()
-      const fold = t.fold.bind(t)
-      t.fold = (at, untrusted) => ((n += 1), fold(at, untrusted))
-      return t
-    }
-    return c
-  }
-  return { core: { ...core, Chain: Counting as unknown as Core["Chain"] }, folds: () => n }
-}
-
 // The box serving `chains`, and the worker told of them and pulled.
 const serving = async (r: remote.Remote, chains: readonly { readonly name: string; readonly objects: readonly Named[]; readonly untrusted: readonly string[] }[]): Promise<void> => {
   served.clear()
@@ -117,25 +106,25 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
         assert.equal(theirs.type, "Read")
         if (theirs.type === "Read") assert.deepEqual([theirs.reading.chain, theirs.specs, theirs.functions], [o.name, g.specs, g.functions], "two chains at one instant are two readings")
       }
-      const terms: SpecNode[] = rg.array(1 + rg.int(4), () => {
-        const refs = rg.array(1 + rg.int(3), (): SpecNode => ({ kind: "ref", todo: rg.pick([...todos, "nosuchtodo"]) }))
-        return refs.length === 1 && refs[0] !== undefined ? refs[0] : { kind: "conj", p: -4, terms: refs }
-      })
+      // The list's tree of a few todos priced through the reading kept: each todo's node is its own row's price.
+      const members = rg.array(1 + rg.int(4), () => rg.pick([...todos, "nosuchtodo"])).filter((t, i, all) => all.indexOf(t) === i)
+      const placed = members.map(todo => ({ todo, title: todo, category: "", worth: { type: "Value" as const, v: null }, specs: [] }))
       const linkSet = linkerOf(set, f.functions, f.at)
       const price = linked(core, linker(t => linkSet.link(t)), f.env, f.at)
-      const direct = terms.map((t): questions.Priced => {
+      const direct = (todo: string): Priced => {
         try {
-          return { type: "Value", v: price(t) }
+          return { type: "Value", v: price({ kind: "ref", todo }) }
         } catch (e) {
           return { type: "Refused", why: e instanceof Error ? e.message : String(e) }
         }
-      })
+      }
+      const tree = treeOf(await r.ask({ type: "Tree", basis: { type: "Fold", reading: read.reading }, members: placed, by: "flat" }, "Page"))
+      assert.deepEqual(todoNodes(tree), members.map(m => [m, direct(m)]).sort())
       linkSet.free()
-      assert.deepEqual(await r.ask({ type: "Price", basis: { type: "Fold", reading: read.reading }, terms }, "Page"), direct)
       const id = rg.pick(todos)
       const ms = time.ms(at) ?? 0
       const t: Todos = new core.Todos(objectsOf(life))
-      assert.deepEqual(JSON.parse(new TextDecoder().decode((await r.ask({ type: "Thirty", chain: "life", id, ms }, "Page")).bytes)), JSON.parse(JSON.stringify(thirty.sample(core, set, t, chain.untrusted, id, ms))))
+      assert.deepEqual(JSON.parse(new TextDecoder().decode((await r.ask({ type: "Thirty", chain: "life", id, ms }, "Page")).bytes)), JSON.parse(new TextDecoder().decode(thirtyOf(t, set, chain.untrusted, id, time.moment(ms)).bytes)))
       t.free()
     } finally {
       set.free()
@@ -156,33 +145,31 @@ test("two chains held and read at one instant are two readings, each its own cha
     assert.ok(life.type === "Read" && work.type === "Read")
     assert.deepEqual(work.specs, foldObjects(core, few, at, chain.untrusted).specs)
     assert.notDeepEqual(work.specs, life.specs, "work's reading is not life's")
-    assert.equal(questions.same(life.reading, work.reading), false)
+    assert.notDeepEqual(life.reading, work.reading)
   }))
 
-test("a remount does not fold: the same chains at the same instant read the reading kept", () => {
-  const { core: c, folds } = counted()
-  return channel(c, async r => {
+test("a remount reads the reading kept, by its name; a chain that moved is a new reading", () =>
+  channel(core, async r => {
     const at = instant(10)
     await serving(r, [{ name: "life", objects: ordered.slice(0, -1), untrusted: chain.untrusted }])
     const mount = async () => readOf(await r.ask({ type: "Reading", chain: "life", at }, "Page"))
     const first = await mount()
-    assert.equal(folds(), 1)
     assert.deepEqual(await mount(), first, "the page mounted again reads the same reading")
-    assert.equal(folds(), 1, "and nothing was folded for it")
     await serving(r, [{ name: "life", objects: ordered, untrusted: chain.untrusted }])
-    readOf(await r.ask({ type: "Reading", chain: "life", at }, "Page"))
-    assert.equal(folds(), 2, "a chain that moved is folded again")
-  })
-})
+    const moved = await mount()
+    assert.ok(first.type === "Read" && moved.type === "Read")
+    assert.notDeepEqual(moved.reading, first.reading, "a chain that moved is read under a new name")
+  }))
 
 test("the box's rows price a group through the core, a todo as its row", () =>
   channel(core, async r => {
-    const functions: Record<string, SpecNode> = { a: { kind: "flat", value: 0.5 }, b: { kind: "absent" } }
-    const terms: SpecNode[] = [{ kind: "ref", todo: "a" }, { kind: "conj", p: -4, terms: [{ kind: "ref", todo: "a" }, { kind: "ref", todo: "a" }] }, { kind: "ref", todo: "c" }]
-    const [a, group, unknown] = await r.ask({ type: "Price", basis: { type: "Rows", at: instant(0), functions }, terms }, "Page")
-    assert.deepEqual(a, { type: "Value", v: 0.5 })
-    assert.deepEqual(group, { type: "Value", v: 0.5 })
-    assert.equal(unknown?.type, "Refused")
+    const functions = { a: { kind: "flat", value: 0.5 }, b: { kind: "absent" } }
+    const member = (todo: string) => ({ todo, title: todo, category: "", worth: { type: "Value" as const, v: null }, specs: [] })
+    const tree = treeOf(await r.ask({ type: "Tree", basis: { type: "Rows", at: instant(0), functions }, members: [member("a"), member("c")], by: "flat" }, "Page"))
+    const nodes = new Map(todoNodes(tree))
+    assert.deepEqual(nodes.get("a"), { type: "Value", v: 0.5 })
+    assert.equal(nodes.get("c")?.type, "Refused")
+    assert.equal(tree.priced.type, "Refused", "a group over a todo with no row does not price")
   }))
 
 test("a worker that is gone fails every question waiting and every one after, in words", async () => {

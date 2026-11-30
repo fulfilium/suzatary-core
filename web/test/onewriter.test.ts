@@ -17,7 +17,6 @@ import { BLOCKS } from "../src/prodrome/objects"
 import type { Core, Named } from "../src/prodrome/core"
 import questions from "../src/prodrome/questions"
 import rendered from "../src/app/rendered"
-import time from "../src/app/time"
 import http from "../src/wire/http"
 import type { ContentPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { headsOf as objectHeads, held as prodromes } from "./held"
@@ -139,7 +138,7 @@ after(async () => {
 // The conversation read through the worker, as the page reads it.
 const read = async (w: ReturnType<typeof worker>): Promise<void> => {
   assert.equal(await w.ask({ type: "Pull" }), true, "the pull ends whole")
-  const window = await w.ask({ type: "Window", id: conversation, window: {}, memory: null, drawn: [], zone: time.UTC })
+  const window = await w.ask({ type: "Window", id: conversation, window: {}, memory: null, drawn: [], offsets: [] })
   assert.equal(window.type, "Held")
 }
 

@@ -1,14 +1,23 @@
 use crate::cards::*;
 use crate::common::*;
 
+/// The separator above a round the worker grouped: the first round's day, then none.
+fn above(first: bool) -> Value {
+    if first {
+        json!({"type": "Day", "label": "Monday 5 October"})
+    } else {
+        json!({"type": "Continues"})
+    }
+}
+
 fn windowed() -> impl Strategy<Value = Value> {
     prop_oneof![
         3 => (proptest::collection::vec(any::<bool>(), 0..5), conversation_cards("talk"), prop::sample::select(vec!["idle", "thinking"]), prop::sample::select(vec!["Asked", "Quiet", "Unheard"])).prop_flat_map(|(shape, cards, state, about)| {
             let rows: Vec<_> = (0..shape.len()).map(turn_row).collect();
             rows.prop_map(move |turns| {
                 let rounds: Vec<Value> = (0..turns.len())
-                    .map(|i| json!({"key": i, "startIndex": i, "endIndex": i, "opening": i, "trace": [], "answer": null,
-                        "proposals": if i == 0 { json!([0, 1]) } else { json!([]) }, "earlier": [], "day": "2026-10-05", "label": "Monday 5 October", "marked": i == 0}))
+                    .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null,
+                        "proposals": if i == 0 { json!([0, 1]) } else { json!([]) }, "earlier": [], "above": above(i == 0)}))
                     .collect();
                 let total = turns.len();
                 let mut c = cards.clone();
@@ -270,8 +279,10 @@ impl Device {
         let shapes: Vec<Value> = rounds
             .iter()
             .enumerate()
-            .map(|(k, &i)| json!({"key": i, "startIndex": i, "endIndex": i, "opening": i, "trace": [], "answer": null,
-                "proposals": [], "earlier": [], "day": "2026-10-05", "label": "Monday 5 October", "marked": k == 0}))
+            .map(|(k, &i)| {
+                json!({"key": i, "opening": i, "trace": [], "answer": null,
+                "proposals": [], "earlier": [], "above": above(k == 0)})
+            })
             .collect();
         // As the core's window counts it: the turns of the rounds about the reference, else every turn.
         let total = match about {

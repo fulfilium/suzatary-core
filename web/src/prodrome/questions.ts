@@ -11,34 +11,29 @@ import type {
   SearchPayload,
   SkeletonScope,
   SpecNode,
-  TurnRow,
 } from "../wire/generated/wire"
-import type { Dressed, Streamed, UnsentRead, WindowAbout, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, Chains, Core, CoreEnv, CoreFold, Linker, CorePlaced, Beside, CoreSpot, Order, Standing, Todos, Window } from "./core"
-import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope, grow } from "./core"
+import type { Basis, Dressed, Offset, Placed, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Order, Standing, Todos, Window } from "./core"
+import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
   barOf,
   chosenOf,
   conversationOf,
+  windowOf,
   excludedOf,
-  foldOf,
   functionsOf,
   holdIn,
   inboxOf,
-  lackingIn,
   linesLeft,
-  linked,
-  linker,
-  linkerOf,
   listOf,
-  listOfLines,
+  listingOf,
   orderIn,
   policyOf,
   unsentIn,
   searchOf,
   streamOf,
   talksOf,
-  within,
+  thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
 import type topics from "./topics"
@@ -50,10 +45,8 @@ import storeset from "./storeset"
 import type stores from "./stores"
 import lo from "../algebra/lo"
 import last from "../algebra/last"
-import thirty from "../todo/thirty"
-import grouped from "../chat/grouped"
 import rendered from "../app/rendered"
-import type time from "../app/time"
+import time from "../app/time"
 import { measure } from "../app/perf"
 import text from "../wire/text"
 
@@ -64,14 +57,10 @@ export namespace questions {
 
   // `set` names the version of every chain held.
   export type Name = { readonly chain: string; readonly set: string; readonly at: string }
-  export const same = (a: Name, b: Name): boolean => a.chain === b.chain && a.set === b.set && a.at === b.at
 
   export type Read =
-    | { readonly type: "Read"; readonly reading: Name; readonly at: string; readonly specs: CoreFold["specs"]; readonly functions: CoreFold["functions"] }
+    | { readonly type: "Read"; readonly reading: Name; readonly at: string; readonly specs: Readonly<Record<string, readonly SpecNode[]>>; readonly functions: Readonly<Record<string, SpecNode>> }
     | { readonly type: "Unheld" }
-
-  // `Rows`: each todo's `Ref` prices as its box row's value at `at`.
-  export type Basis = { readonly type: "Fold"; readonly reading: Name } | { readonly type: "Rows"; readonly at: string; readonly functions: Readonly<Record<string, SpecNode>> }
 
   export type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
@@ -91,18 +80,11 @@ export namespace questions {
   // (`missing`), the proposals not drawn (`drawing`), and how many rows read the memory's words (`receipts`), which the
   // page reads from the box and asks with again.
   export type Worded<T> = { readonly text: text.Text<T>; readonly missing: readonly AnsweredBlock[] }
-  export type Windowed = Worded<PageWindow> & { readonly drawing: readonly ProposalRow[]; readonly receipts: number }
+  export type Windowed = Worded<PageWindow> & { readonly drawing: readonly Drawing[]; readonly receipts: number }
   // A proposal as the box drew it, and the print of the row it drew it from: kept while that row stands.
   export type Drawn = { readonly from: string; readonly row: ProposalRow }
 
   export type Grouped = Unheld | ({ readonly type: "Held" } & Windowed) | NotHere
-
-  // `null` is ∅.
-  export type Priced = { readonly type: "Value"; readonly v: number | null } | { readonly type: "Refused"; readonly why: string }
-
-  // The list's tree of the todos it places: each node where it stands, its term and that term's price.
-  export type Placed = CorePlaced
-  export type Line = { readonly place: CoreSpot; readonly term: SpecNode; readonly priced: Priced; readonly children: readonly Line[] }
 
   export type Table = {
     // The chains the box serves: each is held, and pulled with the open one's exchange.
@@ -125,11 +107,11 @@ export namespace questions {
     Root: { q: { readonly chain: string }; a: string | null }
     // What a trusted device signs to vouch for `key` as `actor` (SPEC law 42).
     KeyAdded: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: string }
-    // Kept while the set and the instant stand.
+    // Kept while the set and the instant stand (`Readings`).
     Reading: { q: { readonly chain: string; readonly at: string }; a: text.Text<{ readonly held: readonly string[]; readonly read: Read }> }
-    Price: { q: { readonly basis: Basis; readonly terms: readonly SpecNode[] }; a: readonly Priced[] }
-    Tree: { q: { readonly basis: Basis; readonly members: readonly Placed[]; readonly by: string }; a: text.Text<Line> }
-    Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<thirty.Thirty> }
+    // The list's tree of the todos a page places, each node priced through a kept reading or the box's rows.
+    Tree: { q: { readonly basis: Basis; readonly members: readonly Placed[]; readonly by: string }; a: text.Text<unknown> }
+    Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Thirty> }
     // None where the box names no root.
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
@@ -150,9 +132,9 @@ export namespace questions {
     // it, so a conversation the device holds no whole copy of has said nothing yet. The read is the conversation's
     // memoized transcript and one pass over its turns.
     Talk: { q: { readonly id: string; readonly about: string }; a: "Quiet" | "Talking" }
-    // Read back to the turn it must reach (`grouped.covering`), grouped into rounds on the owner's days in `zone`.
+    // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
     Window: {
-      q: { readonly id: string; readonly window: grouped.Asked; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly zone: time.Zone }
+      q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
       a: Grouped
     }
     // Over the conversations whose every line the device holds, saying how many of how many; the rest asked for behind
@@ -189,31 +171,6 @@ export namespace questions {
   export type Said = storeset.Said | chainsync.Said | { readonly type: "Gone" } | { readonly type: "Stale" } | { readonly type: "Unloaded"; readonly why: string }
   export type Out = Answered | { readonly said: Said }
 
-  // A proposal the box draws against its chain, whose card counts what it draws: its whole row is the box's.
-  const drawnByTheBox = (p: ProposalRow): boolean =>
-    p.act.kind === "changes" || p.act.kind === "secret" || p.act.kind === "connect" || p.coding?.state === "reported"
-
-  // The rows of a window that read the memory's words: a remembered verb, and a card that remembers or consolidates.
-  const receiptsOf = (w: ConversationPayload): number =>
-    w.turns.filter(t => t.who === "verb" && t.outcome.is === "remembered").length +
-    w.proposals.filter(p => p.act.kind === "remember" || p.act.kind === "consolidate").length
-
-  // The page's reading, and the one it replaced while a page still reads it.
-  const KEPT = 4
-
-  type Reading = { readonly answer: Read & { type: "Read" }; readonly set: Linker; readonly price: (t: SpecNode) => number | null; readonly prices: Map<string, Priced> }
-
-  // The box's rows carry their values, so nothing is bound when one is linked.
-  const UNBOUND: CoreEnv = { outcomes: {}, tended: {} }
-
-  const priced = (price: (t: SpecNode) => number | null, t: SpecNode): Priced => {
-    try {
-      return { type: "Value", v: price(t) }
-    } catch (e) {
-      return { type: "Refused", why: lo.reason(e) }
-    }
-  }
-
   // Resolves once the lane may run; an answer awaits it after waiting on a store.
   export type Turn = () => Promise<void>
 
@@ -227,7 +184,7 @@ export namespace questions {
     })
     const set: Chains = new core.Chains()
     const inSet = new Map<string, number>()
-    const readings: Reading[] = []
+    const readings = new core.Readings()
 
     // Each chain's reading of what stands, made once per move of it.
     const todos = new Map<string, { readonly version: number; readonly t: Todos }>()
@@ -260,12 +217,6 @@ export namespace questions {
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
     // A chain restored with every other, so what it refers to is read too.
     const chain = (name: string): Promise<chainsync.Chain> => chains.ready(name).then(c => allReady().then(() => c))
-    // Newest last; a reading is found by its name, never by a print of it.
-    const kept = (name: Name): Reading | undefined => readings.find(r => same(r.answer.reading, name))
-    const keep = (r: Reading): void => {
-      readings.push(r)
-      for (const old of readings.splice(0, Math.max(0, readings.length - KEPT))) old.set.free()
-    }
 
     const held = new core.Lines()
     // The rendered blocks the device keeps, read and written here alone, of the functions this build keeps blocks of, as
@@ -291,7 +242,7 @@ export namespace questions {
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
         .catch((e: unknown): Whole<A> => notHere(scope(), e))
     // The conversations whose rows the last list drew with their words.
-    let drawn: ReadonlySet<string> = new Set()
+    let drawn: readonly string[] = []
     // Read once what the device keeps of `scope` is held, never waiting on the box.
     const local = <A>(turn: Turn, scope: SkeletonScope, read: () => A): Promise<A> =>
       ready("All", turn)
@@ -320,9 +271,6 @@ export namespace questions {
       (a, b) => a.version === b.version && a.set === b.set && a.memory === b.memory,
     )
 
-    const blocksOf = (conversation: string, turns: readonly TurnRow[]): AnsweredBlock[] =>
-      turns.flatMap(t => (t.who === "model" ? t.blocks.map(b => ({ conversation, source: b.source, key: core.answer_key(b.source) })) : []))
-
     // The reading set whole beside the HTML the device holds of its blocks and the proposals drawn; the blocks it lacks.
     const dressing = async <T>(read: text.Text<T>, bs: readonly AnsweredBlock[], drawn: readonly ProposalRow[]): Promise<Worded<Dressed<T>>> => {
       const got = bs.length === 0 ? [] : await blocks.get(bs.map(b => b.key))
@@ -337,39 +285,11 @@ export namespace questions {
       setNow()
       return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled() }
     }
-    const reading = (c: chainsync.Chain, at: string): Read => {
-      const name: Name = { chain: c.name, set: setNow(), at }
-      const known = kept(name)
-      if (known !== undefined) return known.answer
+    const reading = (c: chainsync.Chain, at: string): text.Text<Read> => {
       const untrusted = heldUnder(c)
-      if (untrusted === null) return { type: "Unheld" }
-      const f = foldOf(todosOf(c), at, untrusted)
-      const linkSet = linkerOf(set, f.functions, f.at)
-      const read: Reading = {
-        answer: { type: "Read", reading: name, at: f.at, specs: f.specs, functions: f.functions },
-        set: linkSet,
-        price: linked(core, linker(t => linkSet.link(t)), f.env, f.at),
-        prices: new Map(),
-      }
-      keep(read)
-      return read.answer
-    }
-
-    const price = (basis: Basis, terms: readonly SpecNode[]): Answer<"Price"> => {
-      if (basis.type === "Rows") {
-        const p = linked(core, linker(within(core, basis.functions)), UNBOUND, basis.at)
-        return terms.map(t => priced(p, t))
-      }
-      const r = kept(basis.reading)
-      if (r === undefined) throw new Error("that reading is no longer kept; the page reads again")
-      return terms.map(t => {
-        const key = JSON.stringify(t)
-        const known = r.prices.get(key)
-        if (known !== undefined) return known
-        const p = priced(r.price, t)
-        r.prices.set(key, p)
-        return p
-      })
+      if (untrusted === null) return text.printed<Read>({ type: "Unheld" })
+      const version = setNow()
+      return text.said(readings.read(todosOf(c), set, c.name, version, at, JSON.stringify(untrusted)))
     }
 
     return (q, turn) => {
@@ -405,20 +325,14 @@ export namespace questions {
             return todosOf(c).key_added(q.actor, q.key)
           })
         case "Reading":
-          return chain(q.chain).then(c => text.object({ read: text.printed(reading(c, q.at)), held: text.printed(heldNames()) }))
-        case "Price":
-          return price(q.basis, q.terms)
-        case "Tree": {
-          // The core grows it, so the pages' module links no term and no trie; each term priced as `Price` prices it.
-          const grown = grow(core, q.members, q.by)
-          const prices = (g: ReturnType<typeof grow>): Line => ({ place: g.place, term: g.term, priced: price(q.basis, [g.term])[0] ?? { type: "Refused", why: "not priced" }, children: g.children.map(prices) })
-          return text.printed(prices(grown))
-        }
+          return chain(q.chain).then(c => text.object({ read: reading(c, q.at), held: text.printed(heldNames()) }))
+        case "Tree":
+          return text.said(readings.tree(JSON.stringify(q.basis), JSON.stringify(q.members), q.by))
         case "Thirty":
           return chain(q.chain).then(c => {
             setNow()
             const untrusted = heldUnder(c)
-            return text.printed(untrusted === null ? thirty.unheld : thirty.sample(core, set, todosOf(c), untrusted, q.id, q.ms))
+            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, q.id, time.moment(q.ms))
           })
         case "Standing":
           return chains.standing(q.chain, q.actor, q.key)
@@ -442,26 +356,22 @@ export namespace questions {
             return text.object({ payload: read.text, held: text.printed(heldNames()) })
           })
         case "Conversations":
-          return local(turn, TITLES_SCOPE, () => listOfLines(held, proposals())).then(async (now): Promise<ConversationsPayload> => {
-            // A row once drawn with its words keeps them: where a new line it reads is not here yet, the answer waits
-            // for that row's own lines (or for their fetch to fail), and for no other row's.
+          // A row once drawn with its words keeps them: where a line it reads is not here yet, the answer waits for that
+          // row's own lines (or for their fetch to fail), and for no other row's.
+          return local(turn, TITLES_SCOPE, () => listingOf(held, proposals(), drawn)).then(async (now): Promise<ConversationsPayload> => {
             let read = now
-            for (let asked = ""; ; ) {
-              const fell = new Set(read.conversations.flatMap(c => (c.words.held !== "read" && drawn.has(c.id) ? [c.id] : [])))
-              const need = fell.size === 0 ? [] : lackingIn(held, TITLES_SCOPE).filter(n => n.header.node === "line" && fell.has(n.header.conversation))
-              const names = need.map(n => n.hash).join(",")
-              if (need.length === 0 || names === asked) break
-              asked = names
-              const came = await sync.fetched(need).then(
+            for (let asked = ""; read.need.length > 0 && read.need.map(n => n.hash).join(",") !== asked; ) {
+              asked = read.need.map(n => n.hash).join(",")
+              const came = await sync.fetched(read.need).then(
                 () => true,
                 () => false,
               )
               await turn()
-              read = listOfLines(held, proposals())
+              read = listingOf(held, proposals(), drawn)
               if (!came) break
             }
-            drawn = new Set(read.conversations.flatMap(c => (c.words.held === "read" ? [c.id] : [])))
-            return read
+            drawn = read.words
+            return read.list
           })
         case "Conversation": {
           const { id, window, memory } = q
@@ -478,29 +388,21 @@ export namespace questions {
             )
         }
         case "Window": {
-          const { id, window, memory, drawn, zone } = q
-          const read = (w: Window): ConversationPayload => conversationOf(held, proposals(), id, w, memory)
+          const { id, window, memory, drawn, offsets } = q
           const given = new Map(drawn.map(d => [d.from, d.row]))
-          // Asked about a reference no round held touches, the window is the whole conversation, and says whether a pull
-          // has ended whole since (`WindowAbout`): a reading of the lines held now, asked again as they move.
-          const { about, ...whole } = window
-          const windowed = (): { readonly said: WindowAbout; readonly payload: grouped.Window } => {
-            const said: WindowAbout = about === undefined || talksOf(held, id, about) ? "Asked" : sync.whole() ? "Quiet" : "Unheard"
-            return { said, payload: grouped.of(grouped.covering(said === "Asked" ? window : whole, read), zone) }
-          }
-          return conversation(id, turn, () => sync.over(() => conversationScope(id), windowed))
+          // A window about a reference no round held touches is the whole conversation, and says whether a pull has
+          // ended whole since: a reading of the lines held now, asked again as they move.
+          return conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole())))
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
-              const { said, payload } = w
-              const drawing = payload.proposals.filter(drawnByTheBox)
-              const rows = drawing.flatMap(p => given.get(JSON.stringify(p)) ?? [])
-              const dressed = await dressing(text.printed(payload), blocksOf(id, payload.turns), rows)
+              const { about, blocks, drawing, receipts } = w.said
+              const dressed = await dressing(w.text, blocks, drawing.flatMap(d => given.get(d.from) ?? []))
               return {
                 type: "Held",
-                text: text.object<PageWindow & { readonly type: "Read" }>({ type: text.printed("Read"), payload: dressed.text, about: text.printed(said) }),
+                text: text.object<PageWindow & { readonly type: "Read" }>({ type: text.printed("Read"), payload: dressed.text, about: text.printed(about) }),
                 missing: dressed.missing,
-                drawing: drawing.filter(p => !given.has(JSON.stringify(p))),
-                receipts: receiptsOf(payload),
+                drawing: drawing.filter(d => !given.has(d.from)),
+                receipts,
               }
             })
             .catch((e: unknown): Grouped => notHere(conversationScope(id), e))

@@ -1,38 +1,9 @@
-//! The owner's clock as offsets from UTC read by the browser (`web/src/app/time.ts`), so a page
-//! links no zone database. An instant older than the oldest offset reads at that offset.
+//! A page's readings of the owner's clock, over the offsets `suzatary_base::offsets` reads.
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
 use serde::Deserialize;
-use ts_rs::TS;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
-pub struct Offset {
-    /// Epoch milliseconds.
-    #[ts(type = "number")]
-    pub from: i64,
-    /// Minutes east of UTC.
-    pub minutes: i32,
-}
-
-/// RFC 3339, or a naive UTC time with `T` or a space.
-fn parsed(at: &str) -> Option<NaiveDateTime> {
-    DateTime::parse_from_rfc3339(at)
-        .map(|t| t.naive_utc())
-        .or_else(|_| NaiveDateTime::parse_from_str(at, "%Y-%m-%dT%H:%M:%S%.f"))
-        .or_else(|_| NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S%.f"))
-        .ok()
-}
-
-fn wall(offsets: &[Offset], t: NaiveDateTime) -> NaiveDateTime {
-    let ms = t.and_utc().timestamp_millis();
-    let offset = offsets
-        .iter()
-        .take_while(|o| o.from <= ms)
-        .last()
-        .or(offsets.first())
-        .map_or(0, |o| o.minutes);
-    t + Duration::minutes(offset.into())
-}
+pub use suzatary_base::offsets::Offset;
+use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
 
 /// `2026-09-04 11:32`; `""` for `""`, and one that does not parse as written
 /// (`web/src/view/format.ts`'s `whenOf`).
@@ -106,11 +77,7 @@ pub(crate) fn day_ms(offsets: &[Offset], ms: i64) -> NaiveDate {
     wall(offsets, t).date()
 }
 
-/// The owner's day an instant falls on; `None` for one that does not parse.
-#[must_use]
-pub(crate) fn day(offsets: &[Offset], at: &str) -> Option<NaiveDate> {
-    parsed(at).map(|t| wall(offsets, t).date())
-}
+pub(crate) use suzatary_base::offsets::day;
 
 /// The first instant of the owner's next day, to the minute: when a list's "today" becomes
 /// "yesterday".
@@ -126,15 +93,6 @@ pub(crate) fn next_day_ms(offsets: &[Offset], now: i64) -> i64 {
         .map(|k| guess - 12 * 3_600_000 + k * 60_000)
         .find(|&t| t > now && day_ms(offsets, t) > today)
         .unwrap_or(guess)
-}
-
-fn offset_at(offsets: &[Offset], ms: i64) -> i32 {
-    offsets
-        .iter()
-        .take_while(|o| o.from <= ms)
-        .last()
-        .or(offsets.first())
-        .map_or(0, |o| o.minutes)
 }
 
 /// Its minute today, `yesterday`, or its day; `""` for `""`, and one that does not parse as

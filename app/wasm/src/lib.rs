@@ -16,6 +16,7 @@ mod memo;
 mod object_rows;
 mod own_row;
 mod prose;
+mod readings;
 mod rendering;
 mod seal;
 mod secretary;
@@ -29,6 +30,7 @@ use wasm_bindgen::JsError;
 
 pub use chain::Chain;
 pub use chains::{Chains, Linker};
+pub use readings::Readings;
 
 type Event = suzatary_record::record::TodoEvent;
 

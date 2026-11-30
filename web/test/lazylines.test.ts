@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/prodrome/core"
 import { storeOf } from "./held"
-import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listOfLines, objectsOf, planOf, searchOf } from "../src/prodrome/core"
+import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf } from "../src/prodrome/core"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
 import { sha256Hex } from "../src/prodrome/hash"
@@ -92,7 +92,7 @@ const read = (objects: readonly Named[], scope: Extract<SkeletonScope, { readonl
     held.hold(objectsOf(objects), "[]")
     landed(held, [], box.keys)
     return scope.type === "Whole"
-      ? JSON.stringify([listOfLines(held, proposals), searchOf(held, "draft", true), searchOf(held, "train", true)])
+      ? JSON.stringify([listingOf(held, proposals, []).list, searchOf(held, "draft", true), searchOf(held, "train", true)])
       : JSON.stringify(scope.ids.map(id => conversationOf(held, proposals, id, {}, null)))
   } catch (e: unknown) {
     return `refused: ${String(e)}`

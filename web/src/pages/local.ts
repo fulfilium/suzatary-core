@@ -17,8 +17,8 @@ import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
-import onScreen from "../inbox/onscreen"
 import scroll from "../painter/scroll"
+import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
 import { drawnProposals } from "../wire/api"
 import lanes from "../prodrome/lanes"
@@ -81,7 +81,7 @@ export namespace local {
   type Window = Extract<Local, { type: "Window" }>
   const windows = asked.family(
     (w: Window) => JSON.stringify([w.id, w.window]),
-    (w: Window) => dressed.window(w.id, w.window, app.now().zone, laneOf(w)),
+    (w: Window) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), laneOf(w)),
   )
 
   // The window asked once more, as a reader that has just come asks it.
@@ -102,8 +102,6 @@ export namespace local {
     }
   }
   const asking = reading.held(held, intentsync.watch)
-
-  const titles = reading.map(onScreen.titles, t => Object.fromEntries(t))
 
   // One per conversation for the tab's life: what the box holds, and the other words a conflict sets beside it.
   const boxes = new Map<string, { readonly draft: drafts.Draft; box: draftbox.T }>()
@@ -188,7 +186,6 @@ export namespace local {
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
     Intents: () => printed(asking),
-    Titles: () => printed(titles),
     Draft: l => printed(draftOf(l.id)),
     Ui: l => printed(page(l.key)),
     Scroll: (_, box) => printed(scroll.of(box)),

@@ -767,7 +767,7 @@ fn chain_answer(payload: &suzatary_api::wire::ChainPayload) -> ChainAnswer {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 struct ConversationAnswer {
     /// One inclusive `[start, end]` of absolute turn indices per round.
     rounds: Vec<(usize, usize)>,
@@ -854,7 +854,40 @@ fn the_vectors_match_what_the_pure_ts_modules_compute() {
 
     // Folded directly, since the wire payload may be windowed to less than the transcript.
     let stored = Stored::of(&conversation_id, &script).expect("the scripted transcript folds");
-    write_or_check(&conversation_answer(&stored), "conversation.answer.json");
+    let answer = conversation_answer(&stored);
+    write_or_check(&answer, "conversation.answer.json");
+    assert_eq!(
+        drawn(conversation_payload),
+        answer,
+        "the page's rounds are the store's"
+    );
+}
+
+/// The spans and card placement of the rounds a page draws (`rounds::grouped`), each span from a
+/// round's first turn to its last.
+fn drawn(payload: wire::ConversationPayload) -> ConversationAnswer {
+    let cards: Vec<usize> = payload.proposals.iter().map(|p| p.index).collect();
+    let rounds = suzatary_topics::secretary::rounds::grouped(payload, &[]).rounds;
+    let span = |r: &suzatary_topics::secretary::rounds::Round| {
+        let turns = || {
+            r.opening
+                .iter()
+                .chain(&r.trace)
+                .chain(&r.answer)
+                .chain(&r.earlier)
+        };
+        (
+            turns().min().copied().unwrap_or(r.key),
+            turns().max().copied().unwrap_or(r.key),
+        )
+    };
+    ConversationAnswer {
+        rounds: rounds.iter().map(span).collect(),
+        proposal_rounds: cards
+            .iter()
+            .filter_map(|c| rounds.iter().position(|r| r.proposals.contains(c)))
+            .collect(),
+    }
 }
 
 /// Each failing standing is read from a register holding a failure of its class; a line's words in

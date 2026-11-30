@@ -23,13 +23,13 @@ import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
-import type { Core, CoreEnv, Todos } from "../src/prodrome/core";
+import type { Core, Todos } from "../src/prodrome/core";
+import type { CoreEnv } from "./evaluate";
 import wire from "../src/wire/generated/payload";
 import type { Found } from "../src/wire/generated/wire";
 import signer from "../src/prodrome/signer";
+import { linked, linkedKnots } from "./evaluate";
 import {
-  linked,
-  linkedKnots,
   appendTo,
   keyAdded,
   lifecycleEvent,

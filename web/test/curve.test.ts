@@ -1,4 +1,4 @@
-// The laws of the curve: its window, the line drawn from the core's knots, its colour at every height, and where it first crosses a threshold.
+// The laws of the curve: its window, the line drawn from the core's knots, and its colour at every height.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -41,44 +41,31 @@ const all = (e: FakeElement): FakeElement[] => [e, ...e.kids.flatMap(k => (k ins
 // Values that land on the thresholds and times that repeat (a jump) as often as anything else.
 const genValue = (r: Rng): number => (r.bool(0.2) ? r.pick([0.5, 0.7, 0, 1]) : r.int(1001) / 1000)
 
-// The todo page's thirty days around a now anywhere in a year, with a sample at from, now and to, as the core's knots have.
-const genWindow = (r: Rng): curve.Window => curve.thirtyDays(NOW + r.int(365 * 24) * H)
-
-const genXs = (r: Rng, w: curve.Window): curve.Sample[] => {
-  const inner = r.array(r.int(30), () => w.from + r.int(w.to - w.from + 1)).filter(t => t !== w.now)
-  const ts = [...new Set([w.from, w.now, w.to])].concat(inner).sort((a, b) => a - b)
-  return ts.flatMap(t => (r.bool(0.1) && t !== w.now ? [t, t] : [t])).map(t => ({ t, v: genValue(r) }))
-}
-
+// The todo page's thirty days around a now anywhere in a year, the core's run through now: samples before now, now's own,
+// and those after up to the window's end, times repeating (a jump) as often as anything else.
 const genDrawn = (r: Rng): curve.Drawn => {
-  const w = genWindow(r)
-  const d = curve.fold(curve.of(w, genXs(r, w)), { Unsampled: () => null, Sampled: d => d })
-  assert.ok(d !== null)
-  return d
+  const now = NOW + r.int(365 * 24) * H
+  const window = { from: now - 15 * 24 * H, now, to: now + 15 * 24 * H }
+  const times = (lo: number, hi: number): number[] =>
+    r.array(r.int(15), () => lo + r.int(hi - lo + 1)).sort((a, b) => a - b).flatMap(t => (r.bool(0.1) ? [t, t] : [t]))
+  const at = (t: number): curve.Sample => ({ t, v: genValue(r) })
+  return { window, past: times(window.from, now - 1).map(at), now: at(now), after: [...times(now, window.to), window.to].map(at), label: "" }
 }
 
 const vertices = (path: string): [number, number][] =>
   [...path.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])])
 
-test("law: the window is honoured: split at now, drawn from its start to its end, now's sample first ahead", () => {
+test("law: the window is honoured: drawn from its start to its end", () => {
   forAll(500, (r, seed) => {
-    const w = genWindow(r)
-    const xs = genXs(r, w)
-    const d = curve.fold(curve.of(w, xs), { Unsampled: () => null, Sampled: d => d })
-    assert.ok(d !== null, `seed ${seed}`)
-    assert.deepEqual(d.window, w, `seed ${seed}`)
-    assert.deepEqual([...d.past, ...d.ahead], xs, `seed ${seed}`)
-    assert.ok(d.past.every(p => p.t < w.now), `seed ${seed}`)
-    assert.ok(d.ahead.every(p => p.t >= w.now), `seed ${seed}`)
-    assert.equal(d.ahead[0].t, w.now, `seed ${seed}`)
+    const d = genDrawn(r)
+    const w = d.window
     const width = 1 + r.int(400)
     const at = curve.x(w, width)
     assert.equal(at(w.from), 0, `seed ${seed}`)
     assert.ok(Math.abs(at(w.to) - width) < 1e-9, `seed ${seed}`)
     assert.ok(Math.abs(at(w.now) - (width * (w.now - w.from)) / (w.to - w.from)) < 1e-9, `seed ${seed}`)
-    for (const p of xs) assert.ok(at(p.t) >= 0 && at(p.t) <= width + 1e-9, `seed ${seed}`)
+    for (const p of [...d.past, d.now, ...d.after]) assert.ok(at(p.t) >= 0 && at(p.t) <= width + 1e-9, `seed ${seed}`)
   })
-  assert.deepEqual(curve.thirtyDays(NOW), { from: NOW - 15 * 24 * H, now: NOW, to: NOW + 15 * 24 * H })
 })
 
 test("law: the line is drawn from the core's knots, every one a vertex in order, the halves meeting at now's value", () => {
@@ -97,10 +84,10 @@ test("law: the line is drawn from the core's knots, every one a vertex in order,
         assert.ok(Math.abs(x - ex) <= 0.005 && Math.abs(y - ey) <= 0.005, `seed ${seed}: vertex ${i} at ${x},${y}, the knot at ${ex},${ey}`)
       })
     }
-    check(paths.get("curveline ahead"), d.ahead)
+    check(paths.get("curveline ahead"), [d.now, ...d.after])
     if (d.past.length === 0) assert.equal(paths.has("curveline past"), false, `seed ${seed}`)
     else {
-      assert.deepEqual(h.past, [...d.past, d.ahead[0]], `seed ${seed}`)
+      assert.deepEqual(h.past, [...d.past, d.now], `seed ${seed}`)
       check(paths.get("curveline past"), h.past)
     }
   })
@@ -109,11 +96,7 @@ test("law: the line is drawn from the core's knots, every one a vertex in order,
 test("law: the stroke's colour at a height is the colour of the value there, red at 0 and green at 1", () => {
   assert.equal(curve.y(0), curve.H)
   assert.equal(curve.y(1), 0)
-  const d = curve.fold(curve.of(curve.thirtyDays(NOW), [{ t: NOW, v: 0.4 }, { t: NOW + 360 * H, v: 0.9 }]), {
-    Unsampled: () => null,
-    Sampled: d => d,
-  })
-  assert.ok(d !== null)
+  const d: curve.Drawn = { window: { from: NOW - 360 * H, now: NOW, to: NOW + 360 * H }, past: [], now: { t: NOW, v: 0.4 }, after: [{ t: NOW + 360 * H, v: 0.9 }], label: "" }
   const els = all(curve.line(d, time.UTC) as unknown as FakeElement)
   const g = els.find(e => e.tag === "linearGradient")
   assert.ok(g !== undefined)
@@ -132,19 +115,3 @@ test("law: the stroke's colour at a height is the colour of the value there, red
   assert.match(dot?.attrs.get("style") ?? "", new RegExp(`background:${fulfillment.colour(0.4).replace(/[()%.]/g, c => `\\${c}`)}`))
 })
 
-test("law: the first crossing below a threshold is at the first sample that is worse, met from the one before", () => {
-  forAll(500, (r, seed) => {
-    const s = genDrawn(r).ahead
-    for (const x of [fulfillment.WATCH, fulfillment.FINE]) {
-      const k = s.findIndex(p => p.v < x)
-      const at = curve.below(s, x)
-      const [a, b] = [s[k - 1], s[k]]
-      if (b === undefined) assert.equal(at, null, `seed ${seed}`)
-      else if (a === undefined) assert.equal(at, b.t, `seed ${seed}`)
-      else {
-        assert.ok(at !== null && a.t <= at && at <= b.t, `seed ${seed}: ${at} not in [${a.t}, ${b.t}]`)
-        assert.ok(s.slice(0, k).every(p => p.v >= x), `seed ${seed}`)
-      }
-    }
-  })
-})

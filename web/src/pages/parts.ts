@@ -6,7 +6,7 @@ import marks from "../view/marks"
 import loadmark from "../view/loadmark"
 import heldvalue from "../view/heldvalue"
 import { revealHeld } from "../wire/api"
-import type { Mark, Part, Span, TypstState } from "../wire/generated/pages"
+import type { Mark, Part, TypstState } from "../wire/generated/pages"
 import app from "../app/app"
 import time from "../app/time"
 import pie from "../view/pie"
@@ -69,13 +69,6 @@ export namespace parts {
     }
   }
 
-  // The core's samples, with at least one from now on, or nothing to draw.
-  const spanOf = (s: Span): curve.Span => {
-    if (s.type === "Unsampled") return curve.unsampled
-    const [x, ...rest] = s.drawn.ahead
-    return x === undefined ? curve.unsampled : curve.sampled({ window: s.drawn.window, past: s.drawn.past, ahead: [x, ...rest] })
-  }
-
   // Brought to new props in place, so its keyed DOM, focus and scroll survive a redraw.
   const list = typstpage.view<TypstState, viewtree.Part>({
     page: "typst",
@@ -135,7 +128,7 @@ export namespace parts {
       case "TypstView":
         return typstview(p.state)
       case "Curve":
-        return curve.fold(spanOf(p.span), { Unsampled: () => placeholder.view(placeholder.LINES), Sampled: drawn => curve.line(drawn, app.now().zone) })
+        return p.span.type === "Sampled" ? curve.line(p.span.drawn, app.now().zone) : placeholder.view(placeholder.LINES)
     }
   }
 

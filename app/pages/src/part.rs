@@ -1,7 +1,8 @@
 //! The parts a page names and the host draws (`web/src/pages/parts.ts`).
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use suzatary_base::answer::Kind;
+use suzatary_base::thirty::Span;
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
 use viewtree::Node;
@@ -113,46 +114,6 @@ impl Who {
             Speaker::Box { .. } => Who::Box,
         }
     }
-}
-
-/// A todo's thirty days as the core in the worker samples them (`web/src/todo/thirty.ts`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(tag = "type")]
-pub(crate) enum Thirty {
-    Sampling,
-    Unheld,
-    Unpriced,
-    Drawn { span: Span },
-}
-
-/// `web/src/todo/curve.ts`'s `Span`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Span {
-    Unsampled,
-    Sampled { drawn: Drawn },
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(rename = "CurveDrawn")]
-pub(crate) struct Drawn {
-    window: Window,
-    past: Vec<Sample>,
-    ahead: Vec<Sample>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
-#[ts(rename = "CurveWindow")]
-pub(crate) struct Window {
-    from: f64,
-    now: f64,
-    to: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
-pub(crate) struct Sample {
-    t: f64,
-    v: f64,
 }
 
 /// `key` names the part among its siblings, so new props reach the same part.

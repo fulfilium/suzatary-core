@@ -1,7 +1,7 @@
 // The page's side of the rehearsal worker (`rehearse.ts`, bundled as `pagework.js`), and what the two say, in order:
 // the zone the device holds as the load starts, then the module; that zone's offsets, then that the rehearsal is over.
 
-import type time from "../app/time"
+import time from "../app/time"
 
 export namespace rehearsal {
   export type Said = { readonly type: "Zone"; readonly zone: string; readonly now: number } | { readonly type: "Module"; readonly module: WebAssembly.Module }
@@ -9,6 +9,20 @@ export namespace rehearsal {
 
   // Ten years back to a day ahead: an instant from older mail is read at the oldest offset.
   export const span = (now: number): readonly [number, number] => [now - 10 * 365 * 86_400_000, now + 86_400_000]
+
+  // Each zone's offsets the tab has read: the worker's for the zone the device holds as the load starts (a zone's first
+  // read loads the browser's zone data); a zone the box names later is read here, measured as `page:offsets`.
+  const held = new Map<string, readonly time.Offset[]>()
+  export const hold = (zone: string, offsets: readonly time.Offset[]): void => void (held.has(zone) || held.set(zone, offsets))
+  export const offsetsOf = (z: time.Zone): readonly time.Offset[] => {
+    const known = held.get(z.name)
+    if (known !== undefined) return known
+    const t0 = performance.now()
+    const made = time.offsets(z, ...span(time.now()))
+    performance.measure("page:offsets", { start: t0, end: performance.now(), detail: { zone: z.name } })
+    held.set(z.name, made)
+    return made
+  }
 
   // What of a `Worker` this uses, so a test can stand in for one.
   export type Port = {

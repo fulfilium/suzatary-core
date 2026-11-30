@@ -9,6 +9,7 @@ pub mod secretary {
     pub mod coding;
     pub mod filed;
     pub mod readings;
+    pub mod rounds;
     pub mod rules;
     pub mod set_up;
     pub mod stream;

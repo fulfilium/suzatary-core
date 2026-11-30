@@ -3,10 +3,13 @@
 //! again. A chain whose objects or policy do not read is held as that failure, so it moves
 //! nothing that does not refer into it and never refuses an act.
 
+use std::collections::BTreeMap;
+
 use prodrome_data::instant::datetime_of;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self, Stores, link_term};
+use prodrome_term::term::Term;
 use prodrome_wasm_exports::Replica;
 use prodrome_wasm_exports::linked::linked_json;
 use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term, parse_untrusted};
@@ -76,17 +79,7 @@ impl Chains {
         let specs = parse_specs(specs).map_err(refused)?;
         let at = datetime_of(parse_instant("at", at).map_err(refused)?)
             .map_err(|e| refused(format!("at: {e}")))?;
-        let set = self.set(at, None);
-        Ok(Linker {
-            failed: set.failed(),
-            stores: set.into_stores().with(
-                Linker::HOME,
-                fpl::Member {
-                    specs,
-                    env: fpl::Env::new(),
-                },
-            ),
-        })
+        Ok(self.linker_of(specs, at))
     }
 }
 
@@ -101,6 +94,11 @@ pub struct Linker {
 impl Linker {
     /// The key no chain of the set takes, since the set keys each by its genesis.
     const HOME: fpl::Prodrome = fpl::Prodrome::Legacy;
+
+    /// `term` linked as [`Linker::link`] links it.
+    pub(crate) fn linked(&self, term: &Term) -> fpl::Linked {
+        link_term(term, &Linker::HOME, &self.stores)
+    }
 }
 
 #[wasm_bindgen]
@@ -110,7 +108,7 @@ impl Linker {
     /// as a failure, reads `∅`, and so does a todo on a loop. The answer is the JSON of a link.
     pub fn link(&self, term: &str) -> Result<String, JsError> {
         let term = parse_term("term", term).map_err(refused)?;
-        printed(&linked_json(&link_term(&term, &Linker::HOME, &self.stores)))
+        printed(&linked_json(&self.linked(&term)))
     }
 
     /// Every chain this set holds as a failure, `[{chain, why}]`, from the same reading as every
@@ -121,6 +119,21 @@ impl Linker {
 }
 
 impl Chains {
+    /// The set at `at`, linking a reading whose functions are `specs`.
+    pub(crate) fn linker_of(&self, specs: BTreeMap<String, Term>, at: Datetime) -> Linker {
+        let set = self.set(at, None);
+        Linker {
+            failed: set.failed(),
+            stores: set.into_stores().with(
+                Linker::HOME,
+                fpl::Member {
+                    specs,
+                    env: fpl::Env::new(),
+                },
+            ),
+        }
+    }
+
     /// The set at `at`: these chains, with `own` in place of the one of its name.
     pub(crate) fn set<'s>(
         &'s self,

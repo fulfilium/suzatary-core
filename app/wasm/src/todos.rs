@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_dag::policy::Policy;
 use prodrome_dag::registers;
-use prodrome_data::event::Hash;
+use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::{instant_of, iso};
 use prodrome_reading::fold;
 use prodrome_term::fpl::{Candidates, Env};
@@ -21,6 +21,13 @@ use suzatary_api::routes;
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::Held;
 
+use prodrome_data::instant::{Instant, datetime_of};
+use prodrome_fpl::breaks::linked_series_knots;
+use prodrome_term::fpl::mk_ref;
+use prodrome_term::term::Term;
+use prodrome_wasm_exports::wire::History;
+use suzatary_base::thirty::{self, Thirty};
+
 use crate::unrendered::Unrendered;
 use crate::{Chains, Event, Todos, printed, refused};
 
@@ -29,6 +36,78 @@ impl Todos {
     /// §6.1 to §6.5 at `at` (ISO, or `null` for the latest instant the objects stamp) under
     /// `untrusted`.
     pub fn fold(&self, at: Option<String>, untrusted: &str) -> Result<String, JsError> {
+        let f = self.folded(at, untrusted)?;
+        printed(&object(vec![
+            ("at", Value::String(iso(f.now))),
+            ("env", json_env(&f.env)),
+            ("specs", json_candidates(&f.specs, json::to_json)),
+            ("flatten", json_terms(&f.flat)),
+            ("functions", f.functions_json()),
+            ("history", f.history),
+            ("stream", f.stream),
+        ]))
+    }
+
+    /// Todo `id`'s thirty days at `at` (ISO to the millisecond, so what the box authored earlier
+    /// in that second is believed) under `untrusted`, each reference linked through `chains`, the
+    /// set its row is priced through: a `thirty::Thirty`.
+    pub fn thirty(
+        &self,
+        id: &str,
+        at: &str,
+        untrusted: &str,
+        chains: &Chains,
+    ) -> Result<String, JsError> {
+        let f = self.folded(Some(at.to_owned()), untrusted)?;
+        if !f.flat.keys().any(|todo| todo.as_str() == id) {
+            return crate::json(&if f.stream.get(id).is_some() {
+                Thirty::Unpriced
+            } else {
+                Thirty::Unheld
+            });
+        }
+        let (window, from, to) = thirty::Window::around(f.now);
+        let at = datetime_of(f.now).map_err(|e| refused(format!("at: {e}")))?;
+        let term = mk_ref(id.to_owned()).map_err(|e| refused(e.to_string()))?;
+        let linked = chains.linker_of(f.functions, at).linked(&term);
+        let past = History::parse(&f.history.to_string()).map_err(refused)?;
+        let knots = |from: Instant, to: Instant| {
+            linked_series_knots(&linked, from, to, |t| past.at(t))
+                .knots
+                .into_iter()
+                .map(|k| (k.at, k.value))
+        };
+        let before: Vec<_> = knots(from, f.now).filter(|(t, _)| *t < f.now).collect();
+        crate::json(&Thirty::Drawn {
+            span: thirty::span(window, before.into_iter().chain(knots(f.now, to))),
+        })
+    }
+}
+
+/// A fold's parts, before they are printed.
+pub(crate) struct Folded {
+    pub(crate) now: Instant,
+    pub(crate) env: Env,
+    pub(crate) specs: BTreeMap<TodoId, Vec<Term>>,
+    flat: BTreeMap<TodoId, Term>,
+    pub(crate) functions: BTreeMap<String, Term>,
+    history: Value,
+    stream: Value,
+}
+
+impl Folded {
+    pub(crate) fn functions_json(&self) -> Value {
+        Value::Object(
+            self.functions
+                .iter()
+                .map(|(todo, term)| (todo.clone(), json::to_json(term)))
+                .collect(),
+        )
+    }
+}
+
+impl Todos {
+    pub(crate) fn folded(&self, at: Option<String>, untrusted: &str) -> Result<Folded, JsError> {
         let read = self.0.read().map_err(refused)?;
         let policy = parse_untrusted(untrusted).map_err(refused)?;
         let moment = read
@@ -45,12 +124,7 @@ impl Todos {
             specs.extend(fold::specs(prodrome, now, &policy));
             flat.extend(fold::flatten(prodrome, now, &policy).map_err(|e| refused(e.0))?);
         }
-        let functions = Value::Object(
-            fold::link_specs(&flat, state.entities().map(|(todo, _)| todo))
-                .into_iter()
-                .map(|(todo, term)| (todo, json::to_json(&term)))
-                .collect(),
-        );
+        let functions = fold::link_specs(&flat, state.entities().map(|(todo, _)| todo));
 
         let mut bindings = Map::new();
         let mut tended = BTreeMap::new();
@@ -102,17 +176,20 @@ impl Todos {
                 .collect(),
         );
 
-        printed(&object(vec![
-            ("at", Value::String(iso(now))),
-            ("env", json_env(&env)),
-            ("specs", json_candidates(&specs, json::to_json)),
-            ("flatten", json_terms(&flat)),
-            ("functions", functions),
-            ("history", history),
-            ("stream", stream),
-        ]))
+        Ok(Folded {
+            now,
+            env,
+            specs,
+            flat,
+            functions,
+            history,
+            stream,
+        })
     }
+}
 
+#[wasm_bindgen]
+impl Todos {
     /// The box's `GET …/fold` answered from these objects as the chain `chain`, priced with every
     /// other chain `others` holds, its fields' keys beside no HTML.
     pub fn list(

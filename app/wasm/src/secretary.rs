@@ -11,6 +11,8 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_api::query;
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::offsets::Offset;
+use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Stored;
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_lines::secretary::held_lines::{Admitted, Part};
@@ -18,12 +20,16 @@ use suzatary_lines::secretary::held_replica::HeldReplica;
 use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
-use suzatary_lines::wire::lines::SkeletonScope;
+use suzatary_lines::wire::lines::{NodeHeader, SkeletonScope};
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_topics::secretary::readings::{self, DEFAULT_TURN_WINDOW, Dress, Window};
+use suzatary_topics::secretary::rounds::{self, About};
 use suzatary_topics::secretary::stream;
-use suzatary_topics::wire::topics::{MemoryPayload, Speaker};
+use suzatary_topics::wire::topics::{
+    ConversationPayload, ConversationRow, ConversationsPayload, MemoryPayload, ProposalRow,
+    RowWords, Speaker, TurnRow,
+};
 use wasm_bindgen::prelude::*;
 
 use crate::{Chains, Proposals, Read, json, read, refused};
@@ -36,15 +42,26 @@ struct AnsweredBlock<'a> {
     key: String,
 }
 
-fn answered_block<'a>(
-    conversation: &'a str,
-    source: &'a str,
-) -> Result<AnsweredBlock<'a>, JsError> {
-    Ok(AnsweredBlock {
-        conversation,
-        source,
-        key: crate::rendering::answer_key(source)?,
-    })
+/// Each block of the model's turns of `turns`, by the conversation each is in.
+fn answered_blocks<'a>(
+    turns: impl Iterator<Item = (&'a str, &'a TurnRow)>,
+) -> Result<Vec<AnsweredBlock<'a>>, JsError> {
+    turns
+        .flat_map(|(conversation, t)| match &t.who {
+            Speaker::Model { blocks } => blocks.iter().map(|b| (conversation, b)).collect(),
+            Speaker::Person { .. }
+            | Speaker::Verb { .. }
+            | Speaker::Act { .. }
+            | Speaker::Box { .. } => Vec::new(),
+        })
+        .map(|(conversation, b)| {
+            Ok(AnsweredBlock {
+                conversation,
+                source: &b.source,
+                key: crate::rendering::answer_key(&b.source)?,
+            })
+        })
+        .collect()
 }
 
 #[wasm_bindgen]
@@ -201,13 +218,41 @@ impl Lines {
     /// Every conversation the skeleton holds, newest first, each row's words as far as the prints
     /// held read them, with what of each stands in `inbox`.
     pub fn list(&mut self, inbox: &Proposals) -> Result<String, JsError> {
-        let fold = inbox.fold()?;
-        let listed = readings::listed(self.0.listed(|id, read| {
-            read.map(|(rounds, row)| readings::listed_row(id, rounds, row, &fold))
-                .map_err(Clone::clone)
-        }))
-        .map_err(|e| refused(e.to_string()))?;
-        json(&listed)
+        json(&self.listed(inbox)?)
+    }
+
+    /// [`Lines::list`], and beside it what keeps a row its words: `drawn` (a JSON array) names the
+    /// rows a list last drew with their words, and `need` is every title line a row of them that
+    /// no longer reads its words lacks, which the page fetches before it draws the list again;
+    /// `words` names the rows this list draws with their words.
+    pub fn listing(&mut self, inbox: &Proposals, drawn: &str) -> Result<String, JsError> {
+        let drawn: BTreeSet<String> =
+            serde_json::from_str(drawn).map_err(|e| refused(format!("drawn: {e}")))?;
+        let list = self.listed(inbox)?;
+        let (words, fell): (Vec<&ConversationRow>, Vec<&ConversationRow>) =
+            list.conversations.iter().partition(|c| match c.words {
+                RowWords::Read { .. } => true,
+                RowWords::NotHere { .. } | RowWords::Unread {} => false,
+            });
+        let fell: BTreeSet<&str> = fell
+            .iter()
+            .map(|c| c.id.as_str())
+            .filter(|id| drawn.contains(*id))
+            .collect();
+        let need: Vec<_> = if fell.is_empty() {
+            Vec::new()
+        } else {
+            self.0
+                .lacking(&Scope::Titles)
+                .into_iter()
+                .filter(|n| match &n.header {
+                    NodeHeader::Line { conversation, .. } => fell.contains(conversation.as_str()),
+                    NodeHeader::Structure { .. } => false,
+                })
+                .collect()
+        };
+        let words: Vec<&str> = words.iter().map(|c| c.id.as_str()).collect();
+        json(&serde_json::json!({ "list": list, "need": need, "words": words }))
     }
 
     /// Whether a round of conversation `id` touches the reference `about`: one boolean, whatever
@@ -217,10 +262,7 @@ impl Lines {
         let Some(about) = query::about(Some(about)).map_err(|r| said(&r))? else {
             return Ok(false);
         };
-        Ok(match self.0.transcript(&id) {
-            Some(Whole::Read(Ok(read))) => readings::talks(&read, &about),
-            Some(Whole::Read(Err(_)) | Whole::Lacking(_)) | None => false,
-        })
+        Ok(self.touches(&id, &about))
     }
 
     /// One conversation's window, as the box's route reads it; a memory `undefined` reads every
@@ -246,40 +288,73 @@ impl Lines {
             about: query::about(about.as_deref()).map_err(|r| said(&r))?,
         };
         let memory = memory_of(memory)?;
-        let read = match self
-            .0
-            .transcript(&id)
-            .ok_or_else(|| refused(format!("no conversation named {id}")))?
-        {
-            Whole::Read(read) => read.map_err(|e| refused(e.to_string()))?,
-            Whole::Lacking(lacking) => {
-                return Err(refused(format!(
-                    "{id} lacks {lacking} of its lines here: a reading asks for them first"
-                )));
-            }
+        json(&self.payload(&id, &inbox.fold()?, &window, memory.as_ref())?)
+    }
+
+    /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
+    /// from?}`: read further back where it starts after turn `from`, and grouped into rounds on
+    /// the owner's days under `offsets` (`[{from, minutes}]`). Asked about a reference no round
+    /// held touches, it is the whole conversation, which `whole` (a pull has ended whole since)
+    /// says is all of it. Said beside it: what it found of `about`, each block of its answers as
+    /// [`Lines::stream`] says them, each card the box draws with the print of its row, and how
+    /// many rows read the memory's words.
+    pub fn window(
+        &mut self,
+        id: &str,
+        inbox: &Proposals,
+        asked: &str,
+        memory: Option<String>,
+        offsets: &str,
+        whole: bool,
+    ) -> Result<Read, JsError> {
+        let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
+        let asked: Asked =
+            serde_json::from_str(asked).map_err(|e| refused(format!("window: {e}")))?;
+        let offsets: Vec<Offset> =
+            serde_json::from_str(offsets).map_err(|e| refused(format!("offsets: {e}")))?;
+        let memory = memory_of(memory)?;
+        let fold = inbox.fold()?;
+        let about = match query::about(asked.about.as_deref()).map_err(|r| said(&r))? {
+            None => (About::Asked, None),
+            Some(r) if self.touches(&id, &r) => (About::Asked, Some(r)),
+            Some(_) if whole => (About::Quiet, None),
+            Some(_) => (About::Unheard, None),
         };
-        let dress = Dress {
-            memory: memory.as_ref(),
-            ..Dress::BARE
+        let window = Window {
+            before: asked.before,
+            limit: query::turn_limit(
+                asked.limit.map(|n| n.to_string()).as_deref(),
+                DEFAULT_TURN_WINDOW,
+            )
+            .map_err(|r| said(&r))?,
+            about: about.1,
         };
-        let mut payload = readings::conversation(&read, &inbox.fold()?, &window, &dress);
-        // Own lines the box does not hold: one of a turn drawn on the line it names, one refused
-        // for good beside the transcript.
-        let drawn: BTreeSet<&str> = payload.lines.iter().map(String::as_str).collect();
-        let waiting = self
-            .0
-            .rulings(&id)
-            .into_iter()
-            .filter(|(own, ruling)| {
-                matches!(ruling, Ruling::Refused { .. }) || drawn.contains(own.drawn_on().as_str())
+        let grouped = rounds::grouped(
+            rounds::covering(&window, asked.from, |w| {
+                self.payload(&id, &fold, w, memory.as_ref())
+            })?,
+            &offsets,
+        );
+        let p = &grouped.payload;
+        let drawing = p
+            .proposals
+            .iter()
+            .filter(|p| p.drawn_by_the_box())
+            .map(|row| {
+                Ok(Drawing {
+                    from: json(row)?,
+                    row,
+                })
             })
-            .map(|(own, ruling)| suzatary_topics::wire::topics::Waiting {
-                line: own.drawn_on().as_str().to_owned(),
-                ruling: suzatary_topics::wire::topics::Ruling::of(ruling),
-            })
-            .collect();
-        payload.waiting = waiting;
-        json(&payload)
+            .collect::<Result<Vec<_>, JsError>>()?;
+        let said = WindowSaid {
+            about: about.0,
+            blocks: answered_blocks(p.turns.iter().map(|t| (id.as_str(), t)))?,
+            drawing,
+            receipts: p.turns.iter().filter(|t| t.reads_memory()).count()
+                + p.proposals.iter().filter(|p| p.reads_memory()).count(),
+        };
+        read(&grouped, &said)
     }
 
     /// The box's sentence where `id` is a topic this device began and the box refused, else
@@ -354,21 +429,12 @@ impl Lines {
             &Dress::BARE,
         )
         .map_err(|e| refused(e.to_string()))?;
-        let blocks = stream
-            .rounds
-            .iter()
-            .flat_map(|r| r.answer.iter().map(move |a| (r.conversation.as_str(), a)))
-            .flat_map(|(conversation, a)| match &a.who {
-                Speaker::Model { blocks } => blocks
-                    .iter()
-                    .map(|b| answered_block(conversation, &b.source))
-                    .collect(),
-                Speaker::Person { .. }
-                | Speaker::Verb { .. }
-                | Speaker::Act { .. }
-                | Speaker::Box { .. } => Vec::new(),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let blocks = answered_blocks(
+            stream
+                .rounds
+                .iter()
+                .flat_map(|r| r.answer.iter().map(move |a| (r.conversation.as_str(), a))),
+        )?;
         read(&stream, &blocks)
     }
 
@@ -474,6 +540,92 @@ fn scope_of(text: &str) -> Result<Scope, JsError> {
                 .collect::<Result<_, _>>()?,
         )),
     })
+}
+
+impl Lines {
+    fn listed(&mut self, inbox: &Proposals) -> Result<ConversationsPayload, JsError> {
+        let fold = inbox.fold()?;
+        readings::listed(self.0.listed(|id, read| {
+            read.map(|(rounds, row)| readings::listed_row(id, rounds, row, &fold))
+                .map_err(Clone::clone)
+        }))
+        .map_err(|e| refused(e.to_string()))
+    }
+
+    fn touches(&mut self, id: &ConversationId, about: &Reference) -> bool {
+        match self.0.transcript(id) {
+            Some(Whole::Read(Ok(read))) => readings::talks(&read, about),
+            Some(Whole::Read(Err(_)) | Whole::Lacking(_)) | None => false,
+        }
+    }
+
+    /// The window as the box's route reads it, with this device's own lines the box does not
+    /// hold: one drawn on the line it names, one refused for good beside the transcript.
+    fn payload(
+        &mut self,
+        id: &ConversationId,
+        fold: &Fold,
+        window: &Window,
+        memory: Option<&MemoryPayload>,
+    ) -> Result<ConversationPayload, JsError> {
+        let read = match self
+            .0
+            .transcript(id)
+            .ok_or_else(|| refused(format!("no conversation named {id}")))?
+        {
+            Whole::Read(read) => read.map_err(|e| refused(e.to_string()))?,
+            Whole::Lacking(lacking) => {
+                return Err(refused(format!(
+                    "{id} lacks {lacking} of its lines here: a reading asks for them first"
+                )));
+            }
+        };
+        let dress = Dress {
+            memory,
+            ..Dress::BARE
+        };
+        let mut payload = readings::conversation(&read, fold, window, &dress);
+        let drawn: BTreeSet<&str> = payload.lines.iter().map(String::as_str).collect();
+        let waiting = self
+            .0
+            .rulings(id)
+            .into_iter()
+            .filter(|(own, ruling)| {
+                matches!(ruling, Ruling::Refused { .. }) || drawn.contains(own.drawn_on().as_str())
+            })
+            .map(|(own, ruling)| suzatary_topics::wire::topics::Waiting {
+                line: own.drawn_on().as_str().to_owned(),
+                ruling: suzatary_topics::wire::topics::Ruling::of(ruling),
+            })
+            .collect();
+        payload.waiting = waiting;
+        Ok(payload)
+    }
+}
+
+/// A window as a page asks for it.
+#[derive(serde::Deserialize)]
+struct Asked {
+    before: Option<usize>,
+    limit: Option<usize>,
+    about: Option<String>,
+    /// The first turn the page holds, which the window reaches back to.
+    from: Option<usize>,
+}
+
+/// A card the box draws, and the print of the row it draws it from.
+#[derive(serde::Serialize)]
+struct Drawing<'a> {
+    from: String,
+    row: &'a ProposalRow,
+}
+
+#[derive(serde::Serialize)]
+struct WindowSaid<'a> {
+    about: About,
+    blocks: Vec<AnsweredBlock<'a>>,
+    drawing: Vec<Drawing<'a>>,
+    receipts: usize,
 }
 
 impl Default for Lines {

@@ -1,8 +1,6 @@
 /**
- * THE THREE VECTORS THE RUST WRITES, AND WHAT THE PURE MODULES SAY BACK
- * (`docs/WEB-SPEC.md` §4) —
- * the `about-fixture.json` pattern (`app/conversations/src/secretary/about.rs`,
- * `rounds.test.ts`) generalised from one payload to three.
+ * THE VECTORS THE RUST WRITES, AND WHAT THE PURE MODULES SAY BACK
+ * (`docs/WEB-SPEC.md` §4).
  *
  * `app/server/tests/web_vectors.rs` builds a `FoldPayload`, a `ChainPayload` and
  * a `ConversationPayload` over the six-todo fixture chain at a fixed instant,
@@ -10,8 +8,9 @@
  * file asks — never regenerated here, only READ: a disagreement with a
  * vector is a finding, not staleness. Every payload is passed through its runtime guard first
  * (`isFoldPayload` etc.) exactly as a page would, and then folded with the
- * PURE module a page actually uses — `todos.ts` for the fold, `rounds.ts` for
- * the conversation. The chain vector is asked of the core in `wasm.test.ts`.
+ * PURE module a page actually uses — `todos.ts` for the fold. The chain vector is
+ * asked of the core in `wasm.test.ts`, and the conversation vector of its rounds
+ * in `suzatary_topics::secretary::rounds`.
  */
 
 import { test } from "node:test";
@@ -21,7 +20,6 @@ import { readFileSync } from "node:fs";
 import d from "../src/wire/decoder";
 import wire from "../src/wire/generated/payload";
 import { DEFAULT_FILTER, listing, total } from "../src/todo/todos";
-import { rounds } from "../src/chat/rounds";
 
 function vector<T>(file: string, decoder: d.Decoder<T>): T {
   const decoded = decoder(JSON.parse(readFileSync(`app/api/tests/web/${file}`, "utf8")));
@@ -51,29 +49,6 @@ test("the fold: the open list's ascending order and count match the Rust's", () 
     "todos.ts's byUrgency order",
   );
   assert.equal(total(list), wants.count, "every open todo in the fixture is priced, so nothing is unpriced");
-});
-
-// --- the conversation: round boundaries, and whose proposal is whose --------
-
-interface ConversationAnswer {
-  readonly rounds: ReadonlyArray<readonly [number, number]>;
-  readonly proposal_rounds: readonly number[];
-}
-
-test("the conversation: round spans and proposal placement match the Rust's about::round_spans", () => {
-  const payload = vector("conversation.json", wire.ConversationPayload);
-  const wants = answer<ConversationAnswer>("conversation.answer.json");
-
-  const grouped = rounds(payload.turns, payload.proposals);
-  assert.deepEqual(
-    grouped.map((round) => [round.startIndex, round.endIndex]),
-    wants.rounds,
-  );
-
-  const proposalRounds = payload.proposals.map((proposal) =>
-    grouped.findIndex((round) => round.proposals.some((p) => p.index === proposal.index)),
-  );
-  assert.deepEqual(proposalRounds, wants.proposal_rounds);
 });
 
 // --- the proposals: a card at every stage (whether it is open is the Rust card's, `app/pages/tests/vectors.rs`) --

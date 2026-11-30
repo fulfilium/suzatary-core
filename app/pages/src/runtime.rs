@@ -543,7 +543,6 @@ pub(crate) enum Local {
     },
     /// What this tab asked and the replicas do not hold yet (`Intents`).
     Intents,
-    Titles,
     /// A composer's unsent words (`Draft`).
     Draft {
         /// The conversation, or the new topic's key.
@@ -577,7 +576,6 @@ pub struct LocalAnswers {
     #[ts(type = "unknown")]
     kept: serde_json::Value,
     intents: crate::intents::Intents,
-    titles: crate::named::Titles,
     draft: crate::composer::Read,
     #[ts(type = "unknown")]
     ui: serde_json::Value,

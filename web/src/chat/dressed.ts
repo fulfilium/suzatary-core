@@ -8,11 +8,10 @@ import box from "../app/asked"
 import rendered from "../app/rendered"
 import storesync from "../prodrome/storesync"
 import { watchOthers, watchReplica } from "../prodrome/sync"
-import time from "../app/time"
-import type grouped from "./grouped"
 import pageBlocks from "../app/blocks"
 import type questions from "../prodrome/questions"
-import type { AnsweredBlock } from "../prodrome/core"
+import type { AnsweredBlock, AskedWindow, Drawing } from "../prodrome/core"
+import type { Offset } from "../wire/generated/pages"
 import type lanes from "../prodrome/lanes"
 import { measure } from "../app/perf"
 import text from "../wire/text"
@@ -34,28 +33,28 @@ export namespace dressed {
   watchReplica(moved)
   watchOthers(moved)
   // A proposal by its index and the row the replicas read: drawn again once that row moves.
-  const rowKey = (p: ProposalRow): string => `${p.index}|${JSON.stringify(p)}`
-  const keyOf = (id: string, p: ProposalRow): string => `${id}/${rowKey(p)}`
+  const rowKey = (d: Drawing): string => `${d.row.index}|${d.from}`
+  const keyOf = (id: string, d: Drawing): string => `${id}/${rowKey(d)}`
 
   const drawnOf = (id: string): questions.Drawn[] => [...kept.values()].flatMap(k => (k.id === id ? [k.drawn] : []))
 
   // Each of `ps` as the box drew it, kept; a failed read draws none, and the reading draws the replica's row.
-  const draw = async (id: string, ps: readonly ProposalRow[]): Promise<questions.Drawn[]> => {
-    if (ps.length === 0) return []
-    const rows = await drawnProposals(id, ps.map(p => p.index)).then(
+  const draw = async (id: string, ds: readonly Drawing[]): Promise<questions.Drawn[]> => {
+    if (ds.length === 0) return []
+    const rows = await drawnProposals(id, ds.map(d => d.row.index)).then(
       d => new Map(d.proposals.map(r => [r.index, r])),
       () => new Map<number, ProposalRow>(),
     )
-    return ps.flatMap(p => {
-      const row = rows.get(p.index)
+    return ds.flatMap(d => {
+      const row = rows.get(d.row.index)
       if (row === undefined) return []
-      const drawn = { from: JSON.stringify(p), row }
-      kept.set(keyOf(id, p), { id, drawn })
+      const drawn = { from: d.from, row }
+      kept.set(keyOf(id, d), { id, drawn })
       return [drawn]
     })
   }
 
-  type Needs = { readonly missing: readonly AnsweredBlock[]; readonly drawing: readonly ProposalRow[] }
+  type Needs = { readonly missing: readonly AnsweredBlock[]; readonly drawing: readonly Drawing[] }
   const NOTHING: Needs = { missing: [], drawing: [] }
 
   // `read`, asked again until it lacks nothing the box was not already asked for: the box is asked once for each block
@@ -65,7 +64,7 @@ export namespace dressed {
     read: R,
     ask: (drawn: readonly questions.Drawn[]) => Promise<R>,
     needs: (r: R) => Needs,
-    drawBy: (ps: readonly ProposalRow[]) => Promise<questions.Drawn[]>,
+    drawBy: (ds: readonly Drawing[]) => Promise<questions.Drawn[]>,
     tried: ReadonlySet<string> = new Set(),
     drawn: readonly questions.Drawn[] = [],
   ): Promise<R> => {
@@ -93,16 +92,16 @@ export namespace dressed {
     return read.text
   }
 
-  export const window = async (id: string, w: grouped.Asked, zone: time.Zone, lane: lanes.Lane): Promise<text.Text<Windowed>> => {
+  export const window = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<text.Text<Windowed>> => {
     type At = Exclude<questions.Grouped, { readonly type: "Absent" }>
     const at = (m: MemoryPayload | null, drawn: readonly questions.Drawn[] = drawnOf(id)): Promise<At> =>
-      storesync.window(id, w, m, drawn, zone, lane).then((one): At => (one.type === "Absent" ? storesync.absent(id) : one))
+      storesync.window(id, w, m, drawn, offsets, lane).then((one): At => (one.type === "Absent" ? storesync.absent(id) : one))
     const bare = await at(null)
     if (bare.type !== "Held") return text.printed(bare)
     const m = bare.receipts === 0 ? null : await asked()
     // Each ask is handed the rows this reading drew: a move between clears what the tab keeps, not those.
     const ask = (drawn: readonly questions.Drawn[]): Promise<At> => at(m, [...drawnOf(id), ...drawn])
-    const read = await dressedBy(m === null ? bare : await ask([]), ask, r => (r.type === "Held" ? r : NOTHING), ps => draw(id, ps))
+    const read = await dressedBy(m === null ? bare : await ask([]), ask, r => (r.type === "Held" ? r : NOTHING), ds => draw(id, ds))
     return read.type === "Held" ? read.text : text.printed(read)
   }
 }

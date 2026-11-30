@@ -1,8 +1,10 @@
-//! The list's tree, grown here so the pages' module links no term and no trie.
+//! The list's tree, grown here so the pages' module links no term and no trie, and priced
+//! through a reading the session keeps.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
+use prodrome_term::term::Term;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use suzatary_base::term_json;
@@ -11,7 +13,8 @@ use suzatary_base::tree::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::readings::Priced;
+use crate::refused;
 
 /// A todo the page places, as it reads its row.
 #[derive(Deserialize)]
@@ -33,11 +36,13 @@ enum Worth {
     Unlinked,
 }
 
+/// A node where it stands, its term and that term's price.
 #[derive(Serialize)]
-struct Node {
+pub(crate) struct Line {
     place: Spot,
     term: Value,
-    children: Vec<Node>,
+    priced: Priced,
+    children: Vec<Line>,
 }
 
 #[derive(Serialize)]
@@ -50,9 +55,13 @@ enum Spot {
 }
 
 /// The tree of `members` (JSON, [`Placed`]) grouped by `by` (`category`, `urgency` or `flat`)
-/// and then by ancestry, a parent being a member any of whose specs refers to the child.
-#[wasm_bindgen]
-pub fn grow(members: &str, by: &str) -> Result<String, JsError> {
+/// and then by ancestry, a parent being a member any of whose specs refers to the child, each
+/// node's term priced by `price`.
+pub(crate) fn grow(
+    members: &str,
+    by: &str,
+    price: &mut impl FnMut(&Term) -> Priced,
+) -> Result<Line, JsError> {
     let placed: Vec<Placed> =
         serde_json::from_str(members).map_err(|e| refused(format!("members: {e}")))?;
     let ids: BTreeSet<&str> = placed.iter().map(|p| p.todo.as_str()).collect();
@@ -94,19 +103,20 @@ pub fn grow(members: &str, by: &str) -> Result<String, JsError> {
     }
     .combine(Classifier::by(By::Ancestry));
     let grown = Trie::of(&members, &classifier).tree().scan(&mut tree::term);
-    json(&node(grown))
+    Ok(line(grown, price))
 }
 
-fn node(t: Tree<(Place, prodrome_term::term::Term)>) -> Node {
+fn line(t: Tree<(Place, Term)>, price: &mut impl FnMut(&Term) -> Priced) -> Line {
     let (place, term) = t.node;
-    Node {
+    Line {
         place: match place {
             Place::All => Spot::All,
             Place::At(Segment::Category(c)) => Spot::Category(c),
             Place::At(Segment::Band(b)) => Spot::Band(b.label()),
             Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
         },
+        priced: price(&term),
         term: term_json::to_json(&term),
-        children: t.children.into_iter().map(node).collect(),
+        children: t.children.into_iter().map(|c| line(c, price)).collect(),
     }
 }

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{Authoring, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
+use suzatary_base::thirty::{Span, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
@@ -160,7 +161,7 @@ enum Thirty {
     Sampling,
     Unheld,
     Unpriced,
-    Drawn(crate::part::Span),
+    Drawn(Span),
     Failed(String),
 }
 
@@ -594,12 +595,11 @@ impl Model {
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
             Ask::Thirty => {
-                self.thirty = match answered::<crate::part::Thirty>(answer) {
+                self.thirty = match answered::<Sampled>(answer) {
                     Err(e) => Thirty::Failed(e),
-                    Ok(crate::part::Thirty::Sampling) => Thirty::Sampling,
-                    Ok(crate::part::Thirty::Unheld) => Thirty::Unheld,
-                    Ok(crate::part::Thirty::Unpriced) => Thirty::Unpriced,
-                    Ok(crate::part::Thirty::Drawn { span }) => Thirty::Drawn(span),
+                    Ok(Sampled::Unheld) => Thirty::Unheld,
+                    Ok(Sampled::Unpriced) => Thirty::Unpriced,
+                    Ok(Sampled::Drawn { span }) => Thirty::Drawn(span),
                 };
                 Vec::new()
             }

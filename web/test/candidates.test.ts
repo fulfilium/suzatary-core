@@ -7,7 +7,8 @@ import { createRequire } from "node:module"
 import { readdirSync, readFileSync } from "node:fs"
 
 import type { Core } from "../src/prodrome/core"
-import { entriesOf, foldObjects, verifyObjects } from "../src/prodrome/core"
+import { entriesOf, verifyObjects } from "../src/prodrome/core"
+import { foldObjects } from "./evaluate"
 import register from "../src/algebra/register"
 import { describeConflicts } from "../src/todo/conflicts"
 

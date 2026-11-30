@@ -6,10 +6,10 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core } from "../src/prodrome/core"
-import { appendTo, foldObjects, lifecycleEvent, linked, linker, linkerOf, objectsOf, within } from "../src/prodrome/core"
-import curve from "../src/todo/curve"
+import { appendTo, lifecycleEvent, objectsOf, thirtyOf } from "../src/prodrome/core"
+import { foldObjects, linked, linker, linkerOf, within } from "./evaluate"
+import type { Thirty } from "../src/wire/generated/pages"
 import time from "../src/app/time"
-import thirty from "../src/todo/thirty"
 import cast from "./cast"
 import { heldChain, holdAll } from "./held"
 
@@ -27,23 +27,19 @@ const urgent = cast.world.todos.urgent.id
 // The set the line links through: none held, so only what the todo's own chain says draws.
 const none = new wasm.Chains()
 // A sample of `links`, read once by the core and freed after it.
-const sample = (links: readonly { hash: string; literal: string }[], ...rest: [readonly string[], string, number]): thirty.Thirty => {
+const sample = (links: readonly { hash: string; literal: string }[], untrusted: readonly string[], id: string, ms: number): Thirty => {
   const t = new wasm.Todos(objectsOf(links))
   try {
-    return thirty.sample(wasm, none, t, ...rest)
+    return JSON.parse(new TextDecoder().decode(thirtyOf(t, none, untrusted, id, time.moment(ms)).bytes)) as Thirty
   } finally {
     t.free()
   }
 }
 const SECOND = time.parse("2026-09-02T12:00:00") * 1000
 
-const nowValue = (t: thirty.Thirty): number | null =>
-  thirty.fold(t, {
-    Sampling: () => null,
-    Unheld: () => null,
-    Unpriced: () => null,
-    Drawn: s => curve.fold(s, { Unsampled: () => null, Sampled: d => d.ahead[0].v }),
-  })
+const nowOf = (t: Thirty): { readonly t: number; readonly v: number } | null =>
+  t.type === "Drawn" && t.span.type === "Sampled" ? t.span.drawn.now : null
+const nowValue = (t: Thirty): number | null => nowOf(t)?.v ?? null
 
 // The box authors with microseconds and the page samples a moment later in the same second: what it wrote is believed.
 test("an event dated earlier in the sampling second is part of the thirty days", () => {
@@ -58,15 +54,7 @@ test("an event dated earlier in the sampling second is part of the thirty days",
 
 test("the curve's first sample from now on is the sampling moment itself", () => {
   const t = sample(chain.links, chain.untrusted, urgent, SECOND + 600)
-  assert.equal(
-    thirty.fold(t, {
-      Sampling: () => null,
-      Unheld: () => null,
-      Unpriced: () => null,
-      Drawn: s => curve.fold(s, { Unsampled: () => null, Sampled: d => d.ahead[0].t }),
-    }),
-    (SECOND + 600) / 1000,
-  )
+  assert.equal(nowOf(t)?.t, (SECOND + 600) / 1000)
 })
 
 test("a todo no held object names is unheld, not an error", () => {

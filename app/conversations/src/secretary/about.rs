@@ -1,5 +1,5 @@
 //! The conversation about a thing: a query over the one transcript, not a second chat; a
-//! person's turn or an act opens a round, the same partition `web/src/chat/rounds.ts` draws.
+//! person's turn or an act opens a round, the partition `suzatary_topics::secretary::rounds` draws.
 
 use crate::secretary::model::Turn;
 use crate::secretary::store::Said;
@@ -62,8 +62,8 @@ mod tests {
     use serde::Deserialize;
     use suzatary_base::reference::Reference;
 
-    /// One row of `app/conversations/tests/about-fixture.json`, which `web/test/rounds.test.ts`
-    /// also reads.
+    /// One row of `app/conversations/tests/about-fixture.json`, which `suzatary_topics`'s rounds
+    /// also read.
     #[derive(Deserialize)]
     struct FixtureTurn {
         who: String,

@@ -7,7 +7,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Chains, Core, Lines, Named, Window } from "../src/prodrome/core"
-import { conversationOf, erasedOf, inboxOf, listOfLines, objectsOf } from "../src/prodrome/core"
+import { conversationOf, erasedOf, inboxOf, listingOf, objectsOf } from "../src/prodrome/core"
 
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
 import { forAll, type Rng } from "./gen"
@@ -204,7 +204,7 @@ test("the decoded readings are the wire's shapes", () => {
   const held = holdAll(new core.Chains(), chains.map(c => heldChain(core, c.name, c.objects, c.untrusted)))
   const s = {
     inbox: (at: string, memory: MemoryPayload | null, chains: typeof held): InboxProposalsPayload => JSON.parse(new TextDecoder().decode(inboxOf(p, at, memory, chains).text.bytes)),
-    list: () => listOfLines(lines, p),
+    list: () => listingOf(lines, p, []).list,
     conversation: (id: string, w: Window, memory: MemoryPayload | null) => conversationOf(lines, p, id, w, memory),
   }
   try {

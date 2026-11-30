@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_todo::wire::todo::EntryState;
 use suzatary_topics::wire::topics::ProposalRow;
@@ -8,18 +8,19 @@ use ts_rs::TS;
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
+use crate::held::Folded;
 use crate::places::linked;
 use crate::runtime::{Answer, Effect, Listens, Local, Register, read, watch};
+use crate::todoparts::headline;
 
-/// A todo as the tab's fold holds it, by todo id.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, TS)]
+/// A todo as the tab's fold holds it, by todo id: its headline and its state.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Titled {
     pub(crate) title: String,
-    #[ts(type = "\"open\" | \"completed\" | \"cancelled\"")]
     pub(crate) state: EntryState,
 }
 
-/// The todos the host holds. The reading is the host's, so a page opens no read per reference.
+/// The todos the tab's fold holds, titled as the list titles them.
 pub(crate) type Titles = BTreeMap<String, Titled>;
 
 /// The subjects of the mail this tab has read, by the reference's text (`mail:<hash>`,
@@ -119,9 +120,21 @@ impl Known {
         kept
     }
 
+    /// The fold the tab shows (`Local::Fold`), each todo by its headline.
     pub(crate) fn hear_titles(&mut self, reading: Reading<Answer>) {
-        if let Reading::Val { v } = read(reading) {
-            self.titles = v;
+        if let Reading::Val { v } = read::<Option<Folded>>(reading) {
+            self.titles = v.map_or_else(Titles::new, |f| {
+                f.entries
+                    .iter()
+                    .map(|e| {
+                        let titled = Titled {
+                            title: headline(e),
+                            state: e.state,
+                        };
+                        (e.todo.clone(), titled)
+                    })
+                    .collect()
+            });
         }
     }
 
@@ -144,7 +157,7 @@ impl Known {
         let todos = refs
             .iter()
             .any(|r| matches!(r, Reference::Todo(_)))
-            .then(|| watch(titles, Local::Titles));
+            .then(|| watch(titles, Local::Fold));
         let mail = refs
             .iter()
             .filter(|r| matches!(r, Reference::Mail { .. } | Reference::Thread { .. }))

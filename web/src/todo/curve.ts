@@ -1,88 +1,17 @@
-// A fulfillment over a window: the core's samples, and the one line that draws them, coloured by its own value.
+// The core's thirty days as one line, coloured by its own value.
 
-import type { Knot } from "../prodrome/core"
+import type { CurveDrawn, CurveWindow, Sample as CurveSample } from "../wire/generated/pages"
 import { el, svg } from "../view/dom"
 import fulfillment from "./fulfillment"
 import time from "../app/time"
 
 export namespace curve {
-  const HOUR = 3600
-  const DAY = 24 * HOUR
+  const DAY = 24 * 3600
 
-  // Seconds, with now inside [from, to].
-  export type Window = { readonly from: number; readonly now: number; readonly to: number }
-
-  export const thirtyDays = (now: number): Window => ({ from: now - 15 * DAY, now, to: now + 15 * DAY })
-
-  export type Sample = { readonly t: number; readonly v: number }
-  // Ascending in t.
-  export type Samples = readonly [Sample, ...Sample[]]
-
-  // What the core said over a window: the samples before now, and those from now on, the first being now's value.
-  export type Drawn = { readonly window: Window; readonly past: readonly Sample[]; readonly ahead: Samples }
-
-  export type Span = { type: "Unsampled" } | { type: "Sampled"; drawn: Drawn }
-
-  export const unsampled: Span = { type: "Unsampled" }
-  export const sampled = (drawn: Drawn): Span => ({ type: "Sampled", drawn })
-  export const fold = <R>(a: Span, k: { Unsampled: () => R; Sampled: (d: Drawn) => R }): R =>
-    a.type === "Sampled" ? k.Sampled(a.drawn) : k.Unsampled()
-  // Split at now: with nothing from now on, there is nothing to draw.
-  export const of = (w: Window, xs: readonly Sample[]): Span => {
-    const [x, ...rest] = xs.filter(p => p.t >= w.now)
-    return x === undefined ? unsampled : sampled({ window: w, past: xs.filter(p => p.t < w.now), ahead: [x, ...rest] })
-  }
-  // A knot that reads ∅ has no number, and a line is never drawn across one: what is drawn is the numbered run through
-  // now, so a ∅ before it (a todo not yet priced) starts the line after it, and one after it ends the line there.
-  export const ofKnots = (w: Window, ks: readonly Knot[]): Span =>
-    of(
-      w,
-      ks.reduce<{ run: Sample[]; ended: boolean }>(
-        ({ run, ended }, [at, v]) => {
-          const t = time.parse(at)
-          return ended ? { run, ended } : v !== null ? { run: [...run, { t, v }], ended } : t < w.now ? { run: [], ended } : { run, ended: true }
-        },
-        { run: [], ended: false },
-      ).run,
-    )
-
-  const meet = (a: Sample, b: Sample, x: number): Sample => ({ t: a.t + ((x - a.v) / (b.v - a.v)) * (b.t - a.t), v: x })
-
-  // When the line first goes below x: now if it already is, never if it stays at or above.
-  export const below = (s: Samples, x: number): number | null => {
-    const k = s.findIndex(p => p.v < x)
-    const [a, b] = [s[k - 1], s[k]]
-    return b === undefined ? null : a === undefined ? b.t : meet(a, b, x).t
-  }
-
-  const above = (s: Samples, x: number): number | null => {
-    const k = s.findIndex(p => p.v >= x)
-    const [a, b] = [s[k - 1], s[k]]
-    return b === undefined ? null : a === undefined ? b.t : meet(a, b, x).t
-  }
-
-  const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"}`
-  // Hours up to three days, days past them.
-  const span = (dt: number): string => (dt <= 3 * DAY ? plural(Math.round(dt / HOUR), "hour") : plural(Math.round(dt / DAY), "day"))
-  const within = (dt: number): string => (dt < HOUR / 2 ? "within the hour" : `in about ${span(dt)}`)
-
-  const stateName = (s: fulfillment.State): string => fulfillment.fold(s, { Problem: "problem", Watch: "watch", Fine: "fine" })
-
-  // "Fulfillment 62% now, watch; problem in about 30 hours": the value, its state now, and the next
-  // threshold the value would cross for the worse (or, from Problem, the next it would cross for the better).
-  const label = (d: Drawn): string => {
-    const s = d.ahead
-    const [now] = s
-    const rest = `for the next ${span(d.window.to - d.window.now)}`
-    const said = `Fulfillment ${Math.round(now.v * 100)}% now, ${stateName(fulfillment.stateOf(now.v))}`
-    const edge = now.v >= fulfillment.FINE ? fulfillment.FINE : now.v >= fulfillment.WATCH ? fulfillment.WATCH : null
-    if (edge === null) {
-      const up = above(s, fulfillment.WATCH)
-      return up === null ? `${said} ${rest}` : `${said}; watch ${within(up - now.t)}`
-    }
-    const down = below(s, edge)
-    return down === null ? `${said} ${rest}` : `${said}; ${edge === fulfillment.FINE ? "watch" : "problem"} ${within(down - now.t)}`
-  }
+  // The core's run through now (`suzatary_todo::thirty`), in seconds.
+  export type Window = CurveWindow
+  export type Sample = CurveSample
+  export type Drawn = CurveDrawn
 
   // The drawing's own units: the frame is W wide and H tall, and stretches to its box.
   export const W = 1000
@@ -97,9 +26,9 @@ export namespace curve {
     ps.map((p, i) => `${i === 0 ? "M" : "L"} ${x(win, W)(p.t).toFixed(2)} ${y(p.v).toFixed(2)}`).join(" ")
 
   // The past runs up to now's value, so the two halves meet.
-  export const halves = (d: Drawn): { readonly past: readonly Sample[]; readonly ahead: Samples } => ({
-    past: d.past.length === 0 ? [] : [...d.past, d.ahead[0]],
-    ahead: d.ahead,
+  export const halves = (d: Drawn): { readonly past: readonly Sample[]; readonly ahead: readonly Sample[] } => ({
+    past: d.past.length === 0 ? [] : [...d.past, d.now],
+    ahead: [d.now, ...d.after],
   })
 
   // A vertical gradient keyed to the value, so every point of the stroke is its own value's colour.
@@ -132,11 +61,11 @@ export namespace curve {
   export const line = (d: Drawn, zone: time.Zone): HTMLElement => {
     const { window: w } = d
     const h = halves(d)
-    const now = d.ahead[0]
+    const now = d.now
     const across = (t: number): number => (t - w.from) / (w.to - w.from)
     const plot = el(
       "div",
-      { class: "curveplot", role: "img", "aria-label": label(d) },
+      { class: "curveplot", role: "img", "aria-label": d.label },
       el("span", { class: "curvehalf", "aria-hidden": "true" }),
       svg(
         "svg",

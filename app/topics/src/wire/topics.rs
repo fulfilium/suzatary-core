@@ -578,3 +578,66 @@ impl From<&words::Gone> for TurnGone {
         }
     }
 }
+
+impl ProposalRow {
+    /// Whether the box draws this card against its chain, so its whole row is the box's: a
+    /// changeset, a secret and a connection count what they draw, and a coding session's report
+    /// is read on the box.
+    #[must_use]
+    pub fn drawn_by_the_box(&self) -> bool {
+        use suzatary_inbox::wire::inbox::CodingSession as Coding;
+        let by_act = match &self.act {
+            ProposedAct::Changes { .. }
+            | ProposedAct::Secret { .. }
+            | ProposedAct::Connect { .. } => true,
+            ProposedAct::Email { .. }
+            | ProposedAct::Forward { .. }
+            | ProposedAct::Web { .. }
+            | ProposedAct::Patch { .. }
+            | ProposedAct::Drive { .. }
+            | ProposedAct::CodingSession { .. }
+            | ProposedAct::Device { .. }
+            | ProposedAct::SignIn { .. }
+            | ProposedAct::UnlockStore { .. }
+            | ProposedAct::Erase { .. }
+            | ProposedAct::Retract { .. }
+            | ProposedAct::Afresh { .. }
+            | ProposedAct::Noise { .. }
+            | ProposedAct::Restore { .. }
+            | ProposedAct::SignInCode { .. }
+            | ProposedAct::GoogleClient { .. }
+            | ProposedAct::GoogleSignIn { .. }
+            | ProposedAct::CalendarEvent { .. }
+            | ProposedAct::Disconnect { .. }
+            | ProposedAct::Grant { .. }
+            | ProposedAct::Remember { .. }
+            | ProposedAct::Consolidate { .. }
+            | ProposedAct::Decision { .. }
+            | ProposedAct::Consent(_) => false,
+        };
+        by_act || matches!(self.coding, Some(Coding::Reported { .. }))
+    }
+
+    /// Whether the card reads the memory's words: it remembers or consolidates.
+    #[must_use]
+    pub const fn reads_memory(&self) -> bool {
+        matches!(
+            self.act,
+            ProposedAct::Remember { .. } | ProposedAct::Consolidate { .. }
+        )
+    }
+}
+
+impl TurnRow {
+    /// Whether the turn reads the memory's words: a verb that remembered.
+    #[must_use]
+    pub const fn reads_memory(&self) -> bool {
+        matches!(
+            self.who,
+            Speaker::Verb {
+                outcome: VerbOutcome::Remembered { .. },
+                ..
+            }
+        )
+    }
+}

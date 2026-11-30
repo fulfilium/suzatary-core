@@ -390,7 +390,7 @@ pub fn conversation(
             .collect(),
         proposals: lines
             .standings()
-            // Mirrors `web/src/chat/rounds.ts`'s placement.
+            // Mirrors `rounds::grouped`'s placement.
             .filter(|standing| {
                 spans.is_empty()
                     || touched

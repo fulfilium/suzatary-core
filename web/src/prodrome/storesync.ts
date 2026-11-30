@@ -1,7 +1,7 @@
 // The page's side of the stores the core's worker holds (`storeset`): readings asked of the worker, the box's stream
 // passed on, and what the worker says heard. The page holds no store.
 
-import type { Window } from "./core"
+import type { AskedWindow, Window } from "./core"
 import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
@@ -17,8 +17,6 @@ import progress from "./progress"
 import copies from "./copies"
 import stores from "./stores"
 import type topics from "./topics"
-import type time from "../app/time"
-import type grouped from "../chat/grouped"
 import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
@@ -27,6 +25,7 @@ import stream from "../algebra/stream"
 import d from "../wire/decoder"
 import payload from "../wire/generated/payload"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
+import type { Offset } from "../wire/generated/pages"
 import { measure } from "../app/perf"
 import text from "../wire/text"
 
@@ -136,15 +135,15 @@ export namespace storesync {
 
   export const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
 
-  // The same, read back to the turn it must reach, grouped into rounds on the owner's days in `zone`.
+  // The same, read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
   export const window = (
     id: string,
-    window: grouped.Asked,
+    window: AskedWindow,
     memory: MemoryPayload | null,
     drawn: readonly questions.Drawn[],
-    zone: time.Zone,
+    offsets: readonly Offset[],
     lane: lanes.Lane,
-  ): Promise<questions.Grouped> => over({ type: "Window", id, window, memory, drawn, zone }, false, lane)
+  ): Promise<questions.Grouped> => over({ type: "Window", id, window, memory, drawn, offsets }, false, lane)
 
   // A conversation read where the box holds none of it, in the words the core refuses one with.
   export const absent = (id: string): never => {

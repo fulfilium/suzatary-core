@@ -9,6 +9,7 @@ use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
 use suzatary_lines::secretary::skew::Skew;
 use suzatary_memory::secretary::erasure::Erasure;
+use suzatary_topics::secretary::rounds::{About, Above, Grouped, Round};
 use suzatary_topics::wire::topics::{
     ConversationPayload, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow, VerbOutcome,
 };
@@ -139,35 +140,6 @@ pub enum Stream {
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub type Input = runtime::Input<Hold, Ask, Stream>;
 
-/// A round as the worker groups it, by turn and card indices.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Shape_ {
-    /// The opening's index, else the first trace turn's.
-    pub(crate) key: usize,
-    pub(crate) start_index: usize,
-    /// The opening turn, `None` for a round the model opened unasked.
-    pub(crate) opening: Option<usize>,
-    pub(crate) trace: Vec<usize>,
-    /// The trailing model turn with words.
-    pub(crate) answer: Option<usize>,
-    pub(crate) proposals: Vec<usize>,
-    /// Turns a rewind set aside.
-    pub(crate) earlier: Vec<usize>,
-    /// Whether a day's separator (`label`) stands above it.
-    pub(crate) marked: bool,
-    pub(crate) label: String,
-}
-
-/// `grouped.Window`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[ts(rename = "GroupedWindow")]
-pub(crate) struct Grouped {
-    #[serde(flatten)]
-    pub(crate) payload: ConversationPayload,
-    pub(crate) rounds: Vec<Shape_>,
-}
-
 impl Dressable for Grouped {
     fn turns(&mut self) -> impl Iterator<Item = &mut TurnRow> {
         self.payload.turns.iter_mut()
@@ -193,18 +165,6 @@ pub enum Windowed {
     /// A topic this device began that the box refused, in its words: its words stand on the page
     /// that begins topics.
     Refused { why: String },
-}
-
-/// What a window asked about a reference found in the lines held now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
-#[ts(rename = "WindowAbout")]
-pub enum About {
-    /// The window asked: the rounds touching its reference, or every round where it names none.
-    Asked,
-    /// No round touches it, and a pull has ended whole: the whole conversation.
-    Quiet,
-    /// No round held touches it, and no pull has ended whole yet: the whole conversation so far.
-    Unheard,
 }
 
 /// Whether a window's `total` counts every turn, which only grows, and not the turns of the
@@ -1644,7 +1604,7 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
 }
 
 /// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.
-fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, Node<Msg>)> {
+fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, Node<Msg>)> {
     let names = m.known.names(Some((&p.id, &p.proposals)));
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
     let reply = writes(m);
@@ -1706,9 +1666,12 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Shape_) -> Vec<(String, N
     parts
 }
 
-fn rounds(m: &Model, p: &ConversationPayload, shapes: &[Shape_]) -> Node<Msg> {
+fn rounds(m: &Model, p: &ConversationPayload, shapes: &[Round]) -> Node<Msg> {
     view! { Div "rounds" => shapes.iter().map(|s| {
-        let day = s.marked.then(|| ("day".to_owned(), view! { Div "dayseparator" [s.label.as_str()] }));
+        let day = match &s.above {
+            Above::Continues => None,
+            Above::Day { label } => Some(("day".to_owned(), view! { Div "dayseparator" [label.as_str()] })),
+        };
         let round = view! { Div "round" {Data("field") => format!("round/{}", s.key)} => round_parts(m, p, s) };
         (s.key.to_string(), view! { Div "roundwrap" => day.into_iter().chain(std::iter::once(("round".to_owned(), round))) })
     }) }
@@ -1979,7 +1942,7 @@ mod tests {
                 "who": "person", "references": [], "attachments": [], "queued": state != "idle" && i + 1 == turns}))
             .collect();
         let rounds: Vec<_> = (0..turns)
-            .map(|i| json!({"key": i, "startIndex": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "marked": false, "label": ""}))
+            .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "above": {"type": "Continues"}}))
             .collect();
         let body = json!({"type": "Read", "about": "Asked", "payload": {"read": {"id": "c", "title": "", "model": model, "opened": "", "turns": rows,
             "lines": (0..turns).map(|i| format!("{i:064x}")).collect::<Vec<_>>(),
@@ -2268,7 +2231,7 @@ mod tests {
                 "who": "person", "references": [], "attachments": if i == 1 { json!(attachments) } else { json!([]) }, "queued": false}))
             .collect();
         let rounds: Vec<_> = (0..2)
-            .map(|i| json!({"key": i, "startIndex": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "marked": false, "label": ""}))
+            .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "above": {"type": "Continues"}}))
             .collect();
         let body = json!({"type": "Read", "about": "Asked", "payload": {"read": {"id": "c", "title": "", "model": "", "opened": "", "turns": rows,
             "lines": drawn(2), "proposals": [], "unplaced": [], "waiting": [], "state": "idle", "first": 0, "total": 2, "again": 1, "rounds": rounds}, "html": {}, "drawn": []}});

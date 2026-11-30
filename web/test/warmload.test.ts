@@ -13,7 +13,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/prodrome/core"
-import { barOf, framed, heldOf, holdAdmitted, inboxOf, lackingOf, listOfLines } from "../src/prodrome/core"
+import { barOf, framed, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf } from "../src/prodrome/core"
 import content from "../src/prodrome/content"
 import questions from "../src/prodrome/questions"
 import type { ContentPayload, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
@@ -178,7 +178,7 @@ const cold = async (): Promise<string> => {
     )
     assert.equal(rows.type, "Val")
     if (rows.type === "Val") holdAdmitted(held, rows.v.literals)
-    return JSON.stringify(listOfLines(held, proposals))
+    return JSON.stringify(listingOf(held, proposals, []).list)
   } finally {
     proposals.free()
     held.free()

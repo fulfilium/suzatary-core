@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/prodrome/core"
 import { heldChain, storeOf } from "./held"
-import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listOfLines, objectsOf, searchOf } from "../src/prodrome/core"
+import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf } from "../src/prodrome/core"
 import excluded from "../src/prodrome/excluded"
 import type { MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
@@ -52,8 +52,8 @@ const held = [...inbox, unread, resting]
 type Reading = { readonly p: Proposals; readonly lines: Lines }
 const answers = ({ p, lines }: Reading): unknown[] => [
   inboxOf(p, box.at, box.memory, none),
-  listOfLines(lines, p),
-  ...listOfLines(lines, p).conversations.map(c => conversationOf(lines, p, c.id, {}, box.memory)),
+  listingOf(lines, p, []).list,
+  ...listingOf(lines, p, []).list.conversations.map(c => conversationOf(lines, p, c.id, {}, box.memory)),
   searchOf(lines, "deed", true),
 ]
 const leftOf = ({ p, lines }: Reading): excluded.T => excluded.join(excludedOf(p), linesLeft(lines))
