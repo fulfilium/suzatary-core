@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('46a0f191d20da243b60c587f63b6dd1b5133d78c80a3b25bc8b479ad46e69f22',), event=Governs(decision='buildtestfalse', at=datetime(2026, 11, 30, 16, 52, 8, 407808), actor='assistant', areas=('app/cli/tests',)))
