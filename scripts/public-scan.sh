@@ -52,7 +52,8 @@ mkdir -p "$scan/tree"
 
 # One tree per commit (a push publishes every commit, so a term added then removed still
 # leaks): the files it changes and its `.gitleaksignore`. Messages, authors and committers
-# (`%an`, not the mailmap's `%aN`) and the PR text are trees of their own. An unreadable file is
+# (`%an`, not the mailmap's `%aN`) and the PR text are trees of their own; a hit in the PR text
+# reads `pull-request: description:<line>`, its title the first line. An unreadable file is
 # a scan that did not run (2), never a file skipped.
 empty="$(git -C "$repo" hash-object -t tree /dev/null)"
 git -C "$repo" rev-list --reverse "$range" >"$scan/commits"
@@ -152,7 +153,7 @@ if [ -n "$pr" ]; then
     exit 2
   }
   mkdir -p "$scan/text/pull-request"
-  gh pr view "$pr" --repo "$slug" --json title,body --jq '.title + "\n" + .body' >"$scan/text/pull-request/pull-request" || {
+  gh pr view "$pr" --repo "$slug" --json title,body --jq '.title + "\n" + .body' >"$scan/text/pull-request/description" || {
     echo "public-scan: could not read pull request $pr, so the scan did not run whole" >&2
     exit 2
   }

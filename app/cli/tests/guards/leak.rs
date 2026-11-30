@@ -1786,3 +1786,74 @@ fn public_tree_guard_reads_a_text_as_a_tree_of_one_file() {
         assert!(!printed.contains("zzperson"), "{name}: {printed}");
     }
 }
+
+/// `scripts/pr-scan.sh <pr>` reads what a pull request adds to master and its description, and
+/// names each hit by its place alone: a file and line, or the description's line. A pull request
+/// origin lacks is a scan that did not run (2), never a clean one.
+#[test]
+fn pr_scan_names_the_place_of_each_hit_and_never_the_term() {
+    let scratch = Scratch::new("pr-scan");
+    let instance = throwaway_deployment(&scratch);
+    let (origin, work) = (scratch.join("origin.git"), scratch.join("work"));
+    let git = |dir: &Path, args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
+    };
+    git(
+        &scratch,
+        &["init", "-q", "--bare", "-b", "master", "origin.git"],
+    );
+    git(&scratch, &["init", "-q", "-b", "master", "work"]);
+    git(
+        &work,
+        &["remote", "add", "origin", &origin.display().to_string()],
+    );
+    std::fs::write(work.join("start.md"), "nothing\n").expect("a file");
+    git(&work, &["add", "."]);
+    git(&work, &["commit", "-q", "-m", "start"]);
+    git(&work, &["push", "-q", "origin", "master"]);
+    git(&work, &["checkout", "-q", "-b", "change"]);
+    std::fs::write(work.join("note.md"), "a line\na note about zzperson\n").expect("a term");
+    git(&work, &["add", "."]);
+    git(&work, &["commit", "-q", "-m", "a quiet message"]);
+    git(&work, &["push", "-q", "origin", "HEAD:refs/pull/7/head"]);
+    git(&work, &["checkout", "-q", "master"]);
+    let gh = suzatary_testkit::fake_program(
+        &scratch.join("bin"),
+        "gh",
+        "#!/bin/sh\nprintf 'A title\\n\\nsome words\\nnames zzcontext here\\n'\n",
+    );
+    let path = format!(
+        "{}:{}",
+        gh.parent().expect("the stub's directory").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let scan = |pr: &str| {
+        Command::new(repo().join("scripts/pr-scan.sh"))
+            .arg(pr)
+            .current_dir(&work)
+            .env(suzatary_cli::instance::ENV, &instance)
+            .env("SUZATARY_BIN", binary::path())
+            .env("PATH", &path)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("pr-scan.sh runs")
+    };
+    let out = scan("7");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    for place in ["note.md:2", "pull-request: description:4"] {
+        assert!(said.contains(place), "{place}: {said}");
+    }
+    for term in ["zzperson", "zzcontext"] {
+        assert!(!said.contains(term), "the scan prints {term}: {said}");
+    }
+    let unknown = scan("8");
+    assert_eq!(unknown.status.code(), Some(2), "{}", stderr(&unknown));
+}
