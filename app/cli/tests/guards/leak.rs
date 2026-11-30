@@ -1726,3 +1726,63 @@ fn door_2_admits_a_picture_by_drawing_the_store_again() {
     );
     assert!(!stderr(&out).contains("roadmap.svg:0"), "{}", stderr(&out));
 }
+
+/// A text the train posts is read by the tree's own rules over a tree of one file named `text`
+/// (the train's `outbound::Text`): the commit messages it writes for a row and for a gate
+/// branch pass, and a text that holds a term, an address or an encoded blob is refused by its line
+/// or as a whole, and never printed.
+#[test]
+fn public_tree_guard_reads_a_text_as_a_tree_of_one_file() {
+    use base64::Engine as _;
+    if !a_checkout("public_tree_guard_reads_a_text_as_a_tree_of_one_file") {
+        return;
+    }
+    let scratch = Scratch::new("public-tree-text");
+    let instance = throwaway_deployment(&scratch);
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let row = format!(
+        "Publish 0123456789ab\n\nSource: {sha}\nSkipped: {sha}\nAdmitted: .gitleaksignore\n\
+         Admitted: app/a/tests/k.pem\nAdmitted: scripts/secret-rules.toml\n\
+         Moved: app/a/tests/k.pem -> app/b/tests/k.pem\n"
+    );
+    let gate = format!("Gate 0123456789ab, 2026-11-29T01:02:03.123456789Z\n\nGate: {sha}\n");
+    let check = format!("Check #12 0123456789ab, 2026-11-29T01:02:03.000000001Z\n\nCheck: {sha}\n");
+    let blob = base64::engine::general_purpose::STANDARD.encode("a vector of bytes, ".repeat(16));
+    let cases: [(&str, String, &[&str]); 6] = [
+        ("row", row, &[]),
+        ("gate", gate, &[]),
+        ("check", check, &[]),
+        (
+            "term",
+            "a subject\n\na zzperson trailer\n".to_owned(),
+            &["text:3"],
+        ),
+        (
+            "address",
+            concat!("a subject\n\nmail zz@realm", "ail.com\n").to_owned(),
+            &["text:3"],
+        ),
+        ("blob", format!("a subject\n\n{blob}\n"), &["text:0"]),
+    ];
+    for (name, words, hits) in cases {
+        let dir = scratch.join(name);
+        std::fs::create_dir_all(&dir).expect("a dir");
+        std::fs::write(dir.join("text"), &words).expect("a text");
+        let out = public_tree(
+            &[Path::new("--check"), Path::new("--strict"), &dir],
+            Some(&instance),
+        );
+        let said: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(said, hits.to_vec(), "{name}: {}", stderr(&out));
+        assert_eq!(
+            out.status.code(),
+            Some(i32::from(!hits.is_empty())),
+            "{name}"
+        );
+        let printed = format!("{said:?}{}", stderr(&out)).to_lowercase();
+        assert!(!printed.contains("zzperson"), "{name}: {printed}");
+    }
+}

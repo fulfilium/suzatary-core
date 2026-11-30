@@ -175,14 +175,14 @@ exit 1
 "#;
 
 /// The stub public-tree script: `<out> <rev>` writes `<rev>`'s tree without `private/`, and
-/// `--check` exits 1 on a file saying `leak`, or 2 (the real one's "could not run whole") with
-/// `PUBLIC_UNCHECKED`.
+/// `--check` exits 1 on a file saying the word `leak`, or 2 (the real one's "could not run
+/// whole") with `PUBLIC_UNCHECKED`.
 const PUBLIC: &str = r#"#!/bin/sh
 if [ "$1" = --check ]; then
   echo "${SUZATARY_BIN:-}" >>"$TRAIN_PROBES.matcher"
   [ "$2" = --strict ] || exit 64
   [ -z "$PUBLIC_UNCHECKED" ] || { echo "public-tree: a list is missing" >&2; exit 2; }
-  hits="$(grep -rl leak "$3")" || exit 0
+  hits="$(grep -rlw leak "$3")" || exit 0
   echo "$hits"
   exit 1
 fi

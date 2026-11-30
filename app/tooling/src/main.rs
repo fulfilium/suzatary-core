@@ -93,9 +93,7 @@ fn run(command: Command) -> Result<u8, Error> {
         Command::Publish { skips, admits, rev } => {
             publication::publish(&guard()?, rev.as_deref(), &skips, admits)
         }
-        Command::Publishable { commit } => {
-            Ok(publication::gate_check(&guard()?, &commit)?.0.status())
-        }
+        Command::Publishable { commit } => publication::check_gate(&guard()?, &commit),
         Command::PushGate {
             commit,
             branch,
@@ -160,16 +158,17 @@ fn gate() -> Result<Gate, Error> {
 /// The checkout's `public-tree.sh` and the deployed app, or under the guards' seams their stubs.
 fn guard() -> Result<Guard, Error> {
     #[cfg(feature = "seams")]
-    let (script, matcher) = (
-        seam("SUZATARY_TRAIN_PUBLIC").map(|path| Script::stub(path.into())),
-        seam("SUZATARY_TRAIN_BIN").map(|path| Matcher::stub(path.into())),
-    );
+    let script = seam("SUZATARY_TRAIN_PUBLIC").map(|path| Script::stub(path.into()));
     #[cfg(not(feature = "seams"))]
-    let (script, matcher) = (None, None);
-    Ok(Guard {
-        script: script.map_or_else(Script::of_checkout, Ok)?,
-        matcher: matcher.map_or_else(Matcher::deployed, Ok)?,
-    })
+    let script = None;
+    let script = script.map_or_else(Script::of_checkout, Ok)?;
+    #[cfg(feature = "seams")]
+    if let Some(bin) = seam("SUZATARY_TRAIN_BIN") {
+        let matcher = Matcher::stub(bin.into(), &script);
+        return Ok(Guard { script, matcher });
+    }
+    let matcher = Matcher::deployed(&script)?;
+    Ok(Guard { script, matcher })
 }
 
 #[cfg(feature = "seams")]

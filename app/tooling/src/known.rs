@@ -2,9 +2,8 @@
 
 use crate::admission::{Admission, Digest, Vouch};
 use crate::core_rows::Core;
-use crate::fresh::{Compared, Fresh};
 use crate::matcher::{ADMISSION_FILES, Matcher};
-use crate::moved::{Standing, carries, moves};
+use crate::moved::{Moved, Standing, carries, moves};
 use crate::oid::Oid;
 use crate::public_tree::Written;
 use crate::repo_path::RepoPath;
@@ -13,6 +12,32 @@ use crate::{Error, git, process};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Stdio;
+
+/// A public tree beside core's rows: what no person has looked at, and the admitted bytes moved.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Compared {
+    pub(crate) fresh: Vec<Fresh>,
+    pub(crate) moved: Vec<Moved>,
+}
+
+/// One thing a tree holds that core's rows never held, at the path a person would look at.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Fresh {
+    /// A file at a path no row has held.
+    Path(RepoPath),
+    /// A line of the admitted files, a `.gitleaksignore` fingerprint or a change of the secret
+    /// rules, at the path it vouches for.
+    Admission(RepoPath),
+}
+
+impl Fresh {
+    #[must_use]
+    pub(crate) fn path(&self) -> &RepoPath {
+        match self {
+            Fresh::Path(path) | Fresh::Admission(path) => path,
+        }
+    }
+}
 
 /// What a push is compared with to find what no person has looked at yet.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -203,9 +228,9 @@ fn file_digest(dir: &Path, path: &RepoPath) -> Result<Option<Digest>, Error> {
 
 #[cfg(test)]
 mod tests {
+    use super::Fresh;
     use super::Ledger;
     use crate::admission::{Admission, Digest, Vouch};
-    use crate::fresh::Fresh;
     use crate::repo_path::RepoPath;
     use std::collections::{BTreeMap, BTreeSet};
 

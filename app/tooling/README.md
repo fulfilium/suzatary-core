@@ -21,6 +21,9 @@ runs, and the lock.
 - `train publishable <commit>` and `train push-gate <commit> <branch> <subject> <trailer>`: the
   one check before a gate branch, and the push after it; the pushed commit on stdout. Both exit 0
   publishable, 1 a leak, 3 the check could not run, 4 held (a new admission no row holds).
+  Every push to core goes through one door, `outbound::publishable`: it checks the tree, and the
+  commit message as a tree of one file, and only a commit of a checked tree and a checked message
+  is pushed. A message the door refuses stops the push with status 1.
 - `train published <rev>` prints the row of core's master whose `Source:` is `<rev>`, or nothing.
 - `train gate [--full] [--remote github]`, `train bisect [--remote github]`, `train nightly` and
   `train check <pr>` run the merge gate's halves (`gating::Plan`, one for each) and report, as

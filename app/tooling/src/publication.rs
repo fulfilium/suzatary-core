@@ -1,17 +1,17 @@
 //! The pushes to the public repository: the rows of its master (`train publish`) and a gate
-//! branch (`train push-gate`), each through [`publishable`].
+//! branch (`train push-gate`), each a tree and a message the door passed (`outbound`).
 
 use crate::admitted::{Admitted, Terminal};
 use crate::core_rows::{CORE_MASTER, Core};
-use crate::fresh::{Compared, Fresh, Push};
 use crate::gate_branch::GateBranch;
 use crate::instant::Instant;
-use crate::known::Known;
+use crate::known::{Compared, Fresh, Known};
+use crate::leak::{Leak, TreeLeak};
 use crate::matcher::Matcher;
 use crate::oid::Oid;
+use crate::outbound::{Checked, Onto, Push, Text, Tree, Verdict, publishable};
 use crate::plan::{Plan, Source};
-use crate::public_tree::{PublicTree, Script};
-use crate::publishable::{Publishable, publishable};
+use crate::public_tree::Script;
 use crate::refusal::Refusal;
 use crate::repo_path::RepoPath;
 use crate::{Error, git, process};
@@ -28,6 +28,31 @@ pub(crate) const AUTHOR: [(&str, &str); 4] = [
 pub struct Guard {
     pub script: Script,
     pub matcher: Matcher,
+}
+
+impl Guard {
+    /// `source`'s public tree written out and passed through the door for `to`.
+    fn tree(
+        &self,
+        source: &Oid,
+        to: Push,
+        fresh: &[Fresh],
+        admits: &[Admitted],
+    ) -> Result<Checked<Tree>, Leak<TreeLeak>> {
+        let written = self.script.write(source).map_err(Leak::Unchecked)?;
+        publishable(&self.matcher, Tree::new(written, to, fresh, admits))
+    }
+
+    /// A commit message for `to`, through the door: a refusal stops the push, by status 1 where
+    /// the guard found something and 3 where it could not run.
+    fn message(&self, subject: &str, trailers: &str, to: Push) -> Result<Checked<Text>, Error> {
+        publishable(&self.matcher, Text::message(subject, trailers, to)).map_err(
+            |leak| match leak {
+                Leak::Found(found) => Error::Said(format!("{found}. Nothing published.")),
+                Leak::Unchecked(why) => Error::Unrun(format!("{why}. Nothing published.")),
+            },
+        )
+    }
 }
 
 /// `train publish`: core's master gains the public tree of each landed commit up to `rev`
@@ -76,7 +101,7 @@ pub fn publish(
         Plan::Rows(plan) => plan,
     };
     for skip in &skips {
-        guard.script.check(skip, &guard.matcher).skip(skip)?;
+        Leak::skip(guard.tree(skip, Push::Row, &[], &[]), skip)?;
     }
     let steps = listed(guard, &core, plan)?;
     if let Some(stray) = admits.iter().find(|admit| {
@@ -98,10 +123,9 @@ pub fn publish(
             }
             Source::Row { source, skipped } => (source, skipped),
         };
-        let checked = guard.script.check(source, &guard.matcher);
-        let tree = match publishable(checked, Push::Row, &compared.fresh, &admits) {
-            Publishable::Publishable(tree) => tree,
-            Publishable::Leak => {
+        let tree = match guard.tree(source, Push::Row, &compared.fresh, &admits) {
+            Ok(tree) => tree,
+            Err(Leak::Found(TreeLeak::Guard)) => {
                 eprintln!(
                     "train: the public tree of {} did not pass its leak guard (the files and \
                      lines above). Nothing published from it on. If a term added to the lists \
@@ -111,16 +135,16 @@ pub fn publish(
                 );
                 return Ok(1);
             }
-            Publishable::CouldNotRun(why) => {
+            Err(Leak::Unchecked(why)) => {
                 return Err(Error::Unrun(format!("{why}. Nothing published.")));
             }
-            Publishable::Held(_) => {
+            Err(Leak::Found(TreeLeak::Held(_))) => {
                 held(source, &steps, &admits);
                 return Ok(1);
             }
         };
         say_moved(compared, source);
-        let row = push_row(&tree, parent.as_ref(), skipped, compared)?;
+        let row = push_row(guard, &tree, parent.as_ref(), skipped, compared)?;
         parent = Some(row);
     }
     Ok(0)
@@ -148,12 +172,13 @@ fn listed(guard: &Guard, core: &Core, plan: Vec<Source>) -> Result<Vec<(Source, 
 /// One row: `tree` committed on `parent`, dated as its source, naming its skips, admissions and
 /// moves, pushed to core's master.
 fn push_row(
-    tree: &PublicTree,
+    guard: &Guard,
+    tree: &Checked<Tree>,
     parent: Option<&Oid>,
     skipped: &[Oid],
     compared: &Compared,
 ) -> Result<Oid, Error> {
-    let source = tree.source();
+    let source = tree.get().source();
     // One paragraph, so git reads every line as a trailer.
     let mut trailers = vec![format!("Source: {source}")];
     trailers.extend(skipped.iter().map(|skip| format!("Skipped: {skip}")));
@@ -162,31 +187,26 @@ fn push_row(
     admitted.dedup();
     trailers.extend(admitted.iter().map(|path| format!("Admitted: {path}")));
     trailers.extend(compared.moved.iter().map(|moved| format!("Moved: {moved}")));
+    let message = guard.message(
+        &format!("Publish {}", source.short()),
+        &trailers.join("\n"),
+        Push::Row,
+    )?;
     let when = process::out(&mut git::cmd(&[
         "log",
         "-1",
         "--format=%cI",
         &source.to_string(),
     ]))?;
-    let row = commit_tree(
-        tree,
-        parent,
-        &when,
-        &format!("Publish {}", source.short()),
-        &trailers.join("\n"),
-    )?;
+    let row = tree.commit(&message, parent, &when)?;
     unpublished(
-        git::act(&[
-            "push",
-            "--quiet",
-            "core",
-            &format!("{row}:refs/heads/master"),
-        ])?,
+        row.push(Onto::Master)?,
         &format!(
             "core refused master at {} (did it move?); scripts/train.sh publish again",
-            row.short()
+            row.oid().short()
         ),
     )?;
+    let row = row.oid().clone();
     process::out(&mut git::cmd(&[
         "update-ref",
         CORE_MASTER,
@@ -244,20 +264,22 @@ fn held(source: &Oid, steps: &[(Source, Compared)], admits: &[Admitted]) {
     );
 }
 
-/// The verdict on pushing `commit`'s public tree to a gate branch, and core as it was read.
-pub fn gate_check(guard: &Guard, commit: &str) -> Result<(Publishable<PublicTree>, Core), Error> {
+/// The door's verdict on pushing `commit`'s public tree to a gate branch, and core as it was read.
+fn gate_check(guard: &Guard, commit: &str) -> Result<(Verdict<Tree>, Core), Error> {
     let commit = git::commit(commit)?;
     let core = fetch_core()?;
     let mut known = Known::read(&core, &guard.matcher)?;
     let written = match guard.script.write(&commit) {
         Ok(written) => written,
-        Err(why) => return Ok((Publishable::CouldNotRun(why), core)),
+        Err(why) => return Ok((Err(Leak::Unchecked(why)), core)),
     };
     let compared = known.fresh(&written, &guard.matcher)?;
-    let checked = guard.script.guard(written, &guard.matcher);
-    let verdict = publishable(checked, Push::GateBranch, &compared.fresh, &[]);
+    let verdict = publishable(
+        &guard.matcher,
+        Tree::new(written, Push::GateBranch, &compared.fresh, &[]),
+    );
     say_moved(&compared, &commit);
-    if let Publishable::Held(held) = &verdict {
+    if let Err(Leak::Found(TreeLeak::Held(held))) = &verdict {
         for path in held {
             eprintln!("held: {path} (in {})", commit.short());
         }
@@ -266,8 +288,16 @@ pub fn gate_check(guard: &Guard, commit: &str) -> Result<(Publishable<PublicTree
     Ok((verdict, core))
 }
 
+/// `train publishable`: whether `commit`'s public tree may go to a gate branch, as its status: 0
+/// publishable, 1 a leak, 3 the check could not run, 4 held.
+pub fn check_gate(guard: &Guard, commit: &str) -> Result<u8, Error> {
+    let (verdict, _) = gate_check(guard, commit)?;
+    Ok(verdict.as_ref().map_or_else(Leak::status, |_| 0))
+}
+
 /// `train push-gate`: `commit`'s public tree, if publishable, committed on core's master and
-/// pushed to `branch` alone; the pushed commit on stdout. The status is [`Publishable::status`].
+/// pushed to `branch` alone; the pushed commit on stdout. The status is [`check_gate`]'s, and 1
+/// where the door refused the message.
 pub fn push_gate(
     guard: &Guard,
     commit: &str,
@@ -276,32 +306,23 @@ pub fn push_gate(
     trailer: &str,
 ) -> Result<u8, Error> {
     let (verdict, core) = gate_check(guard, commit)?;
-    let Publishable::Publishable(tree) = verdict else {
-        return Ok(verdict.status());
+    let tree = match verdict {
+        Ok(tree) => tree,
+        Err(leak) => return Ok(leak.status()),
     };
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let (now, stamp) = gate_stamp(since);
-    let pushed = commit_tree(
-        &tree,
-        core.tip(),
-        &now.to_string(),
-        &format!("{subject}, {stamp}"),
-        trailer,
-    )?;
-    if !git::act(&[
-        "push",
-        "--quiet",
-        "core",
-        &format!("+{pushed}:refs/heads/{branch}"),
-    ])? {
+    let message = guard.message(&format!("{subject}, {stamp}"), trailer, Push::GateBranch)?;
+    let pushed = tree.commit(&message, core.tip(), &now.to_string())?;
+    if !pushed.push(Onto::Gate(branch))? {
         return Err(Error::Unrun(format!(
             "core refused {branch}, so it says nothing of {}",
-            tree.source().short()
+            tree.get().source().short()
         )));
     }
-    println!("{pushed}");
+    println!("{}", pushed.oid());
     Ok(0)
 }
 
@@ -318,18 +339,16 @@ pub fn gate_stamp(since: std::time::Duration) -> (Instant, String) {
     (now, stamp)
 }
 
-fn said<T>(verdict: &Publishable<T>, commit: &Oid) -> String {
+fn said<T>(verdict: &Result<T, Leak<TreeLeak>>, commit: &Oid) -> String {
     let short = commit.short();
     match verdict {
-        Publishable::Publishable(_) => {
-            format!("the public tree of {short} may go to a gate branch")
-        }
-        Publishable::Leak => format!(
+        Ok(_) => format!("the public tree of {short} may go to a gate branch"),
+        Err(Leak::Found(TreeLeak::Guard)) => format!(
             "the public tree of {short} did not pass its leak guard (the files and lines \
              above), so nothing of it leaves the box"
         ),
-        Publishable::CouldNotRun(why) => format!("{why}, so nothing of {short} leaves the box"),
-        Publishable::Held(_) => format!(
+        Err(Leak::Unchecked(why)) => format!("{why}, so nothing of {short} leaves the box"),
+        Err(Leak::Found(TreeLeak::Held(_))) => format!(
             "the public tree of {short} holds an admission no row of core's master holds \
              (above), so nothing of it leaves the box; gate it on the box: scripts/train.sh gate"
         ),
@@ -363,34 +382,6 @@ fn unpublished(done: bool, said: &str) -> Result<(), Error> {
     } else {
         Err(Error::Unrun(format!("{said}. Nothing published.")))
     }
-}
-
-/// The commit of `tree` on `parent`; a commit step that names no commit stops here, before a push
-/// of an empty name could delete core's master.
-fn commit_tree(
-    tree: &PublicTree,
-    parent: Option<&Oid>,
-    when: &str,
-    subject: &str,
-    trailers: &str,
-) -> Result<Oid, Error> {
-    let tree_id = tree.write_tree()?;
-    let mut cmd = git::cmd(&["commit-tree", &tree_id.to_string()]);
-    if let Some(parent) = parent {
-        cmd.args(["-p", &parent.to_string()]);
-    }
-    cmd.args(["-m", subject, "-m", trailers])
-        .envs(AUTHOR)
-        .env("GIT_AUTHOR_DATE", when)
-        .env("GIT_COMMITTER_DATE", when);
-    let said = process::out(&mut cmd)?;
-    Oid::parse(&said).map_err(|_| {
-        Error::Unrun(format!(
-            "committing the public tree of {} named no commit ({said:?}), and pushing it would \
-             delete core's master. Nothing published.",
-            tree.source().short()
-        ))
-    })
 }
 
 /// `path` as a shell word: itself where it holds only safe characters, else single-quoted.

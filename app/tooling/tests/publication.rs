@@ -1,18 +1,15 @@
-//! Publication's laws: the rows a publish makes (law 5), the outcomes of the one check before a
-//! push, the moves of admitted bytes, and the edges a publish parses. Law 8 is `admitted.rs`'s `compile_fail` doc tests.
+//! Publication's laws: the rows a publish makes (law 5), the moves of admitted bytes, and the
+//! edges a publish parses; the one check before a push is `outbound`'s unit tests. Law 8 is
+//! `admitted.rs`'s `compile_fail` doc tests.
 
 use proptest::prelude::*;
 use std::collections::BTreeSet;
 use suzatary_tooling::core_rows::{CoreRow, Rows};
-use suzatary_tooling::fresh::{Fresh, Push};
 use suzatary_tooling::gate_branch::GateBranch;
-use suzatary_tooling::leak_check::{CheckError, LeakCheck};
 use suzatary_tooling::oid::Oid;
 use suzatary_tooling::plan::{Plan, Source};
 use suzatary_tooling::publication;
-use suzatary_tooling::publishable::{Publishable, publishable};
 use suzatary_tooling::refusal::Refusal;
-use suzatary_tooling::repo_path::RepoPath;
 use suzatary_tooling::{Command, Error};
 
 fn oid(n: usize) -> Oid {
@@ -172,66 +169,6 @@ proptest! {
             prop_assert!(matches!(again, Ok(Plan::Published(_))), "{again:?}");
         }
     }
-}
-
-fn could_not_run() -> CheckError {
-    CheckError::Unrun {
-        source: oid(1),
-        status: "exited 2".into(),
-    }
-}
-
-/// The one check before a push, as a table of (check, push, what is fresh) to status: 0
-/// publishable, 1 a leak, 3 could not run, 4 held. A gate branch may hold a new plain-text path
-/// and no new admission; a row holds neither until a person admits it. A check that could not
-/// run is never a leak or a pass: it is status 3, the status of every error of the tool, which
-/// train.sh reads as no verdict.
-#[test]
-fn the_check_before_a_push_is_a_table_of_its_outcomes() {
-    let new = || RepoPath::parse("new.txt").expect("a path");
-    let none = Vec::new;
-    let path = || vec![Fresh::Path(new())];
-    let admission = || vec![Fresh::Admission(new())];
-    let clean = || LeakCheck::Clean(());
-    let unrun = || LeakCheck::CouldNotRun(could_not_run());
-    #[rustfmt::skip]
-    let table: [(LeakCheck<()>, Push, Vec<Fresh>, u8); 18] = [
-        (clean(), Push::GateBranch, none(), 0),      (clean(), Push::Row, none(), 0),
-        (clean(), Push::GateBranch, path(), 0),      (clean(), Push::Row, path(), 4),
-        (clean(), Push::GateBranch, admission(), 4), (clean(), Push::Row, admission(), 4),
-        (LeakCheck::Hits, Push::GateBranch, none(), 1),      (LeakCheck::Hits, Push::Row, none(), 1),
-        (LeakCheck::Hits, Push::GateBranch, path(), 1),      (LeakCheck::Hits, Push::Row, path(), 1),
-        (LeakCheck::Hits, Push::GateBranch, admission(), 1), (LeakCheck::Hits, Push::Row, admission(), 1),
-        (unrun(), Push::GateBranch, none(), 3),      (unrun(), Push::Row, none(), 3),
-        (unrun(), Push::GateBranch, path(), 3),      (unrun(), Push::Row, path(), 3),
-        (unrun(), Push::GateBranch, admission(), 3), (unrun(), Push::Row, admission(), 3),
-    ];
-    assert_eq!(Error::Unrun(String::new()).status(), 3);
-    for (check, push, fresh, status) in table {
-        let verdict = publishable(check, push, &fresh, &[]);
-        assert_eq!(verdict.status(), status, "{push:?} {fresh:?}: {verdict:?}");
-        if let Publishable::Held(held) = verdict {
-            assert_eq!(held, vec![new()]);
-        }
-    }
-}
-
-/// `--skip` is taken only on a check that ran whole and found hits: a clean tree is refused (it
-/// is published instead), and a check that could not run stops the publish as such.
-#[test]
-fn a_skip_is_never_taken_on_a_check_that_did_not_run() {
-    let skip = oid(7);
-    assert!(LeakCheck::<()>::Hits.skip(&skip).is_ok());
-    let clean = LeakCheck::Clean(()).skip(&skip);
-    assert!(
-        matches!(clean, Err(Error::Refused(Refusal::SkipPasses(_)))),
-        "{clean:?}"
-    );
-    let unrun = LeakCheck::<()>::CouldNotRun(could_not_run()).skip(&skip);
-    assert!(
-        matches!(&unrun, Err(e @ Error::Unrun(_)) if e.status() == 3),
-        "{unrun:?}"
-    );
 }
 
 /// The edges a publication parses: an empty `<rev>` is refused, never read as master's tip, and

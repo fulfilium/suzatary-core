@@ -62,7 +62,7 @@ impl Ended {
 }
 
 impl Check {
-    /// `train publishable`'s and `push-gate`'s status (`Publishable::status`): 0 passes, and a
+    /// `train publishable`'s and `push-gate`'s status (`Leak::status`): 0 passes, and a
     /// status nothing read is a check that could not run.
     pub fn of(status: Status) -> Result<(), Check> {
         match status {

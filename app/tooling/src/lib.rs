@@ -1,6 +1,6 @@
 //! The merge train's typed program. `scripts/train.sh` calls it for each verb it has handed over:
 //! the verdict table (`train table read|write`) and publication (`train publish`, `publishable`,
-//! `push-gate`, `published`).
+//! `push-gate`, `published`), every push of it through the door (`outbound`).
 #![forbid(unsafe_code)]
 
 pub mod admission;
@@ -11,7 +11,6 @@ pub mod context;
 pub mod core_rows;
 pub mod data;
 pub mod error;
-pub mod fresh;
 pub mod gate;
 pub mod gate_branch;
 pub mod gate_run;
@@ -20,19 +19,19 @@ pub mod git;
 pub mod half;
 pub mod instant;
 mod job_log;
-pub mod known;
+pub(crate) mod known;
 pub mod land_order;
-pub mod leak_check;
+pub(crate) mod leak;
 pub mod lock;
 pub mod matcher;
 pub mod moved;
 pub mod oid;
+pub(crate) mod outbound;
 pub mod outcome;
 pub mod plan;
 pub mod process;
 pub mod public_tree;
 pub mod publication;
-pub mod publishable;
 pub mod reading;
 pub mod refusal;
 pub mod repo_path;
