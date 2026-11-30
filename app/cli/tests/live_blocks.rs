@@ -5,8 +5,7 @@
 use suzatary_base::capability::Clock;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::clock::SystemClock;
-use suzatary_record::record::EventStore;
-use suzatary_store::store::Reads as _;
+use suzatary_signatures::believed::ChainSides as _;
 
 #[test]
 fn every_live_record_renders_verified() {
@@ -20,19 +19,19 @@ fn every_live_record_renders_verified() {
         if !chain.events.is_dir() {
             continue;
         }
-        let store = Objects::chain(EventStore::new(
+        let store = Objects::chain(suzatary_record::record::open(
             chain.events.clone(),
             chain.policy.untrusted.clone(),
         ));
-        let nodes = store.nodes().expect("the live chain reads");
+        let sides = store.sides().expect("the live chain reads");
         let mut refused = Vec::new();
-        for record in suzatary_signatures::believed::records(&nodes, now)
+        for record in suzatary_signatures::believed::records(&sides.0, now)
             .into_values()
             .flatten()
         {
             seen += 1;
             if let Err(refusal) =
-                suzatary_todo::todos::render_current(&nodes, now, &chain.policy.untrusted, &record)
+                suzatary_todo::todos::render_current(&sides, now, &chain.policy.untrusted, &record)
             {
                 refused.push(format!("{}: {}", record.todo.as_str(), refusal.message()));
             }

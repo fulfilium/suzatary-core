@@ -15,7 +15,7 @@ use prodrome_term::fpl::Env;
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
-use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent};
+use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_event};
 
 use crate::render::Render;
 use crate::wire::todo as wire;
@@ -48,7 +48,7 @@ pub fn link(name: &Hash, envelope: &Envelope) -> wire::Link {
             .map(|p| p.as_str().to_owned())
             .collect(),
         literal: prodrome_data::event::canonical_envelope(envelope),
-        holds: match envelope.event() {
+        holds: match todo_event(envelope) {
             None => wire::Holds::Envelope {
                 kind: envelope_kind(envelope).to_owned(),
             },
@@ -331,6 +331,16 @@ pub fn on_loop(entry: &Entry, home: &Genesis) -> Option<wire::Loop> {
         .map(|path| wire::Loop::of(reading::Loop { path, home }))
 }
 
+/// Why the row does not link at its instant, in the library's words, named from `home`
+/// ([`home_of`]); `""` where it links.
+#[must_use]
+pub fn unlinked(entry: &Entry, home: &Genesis) -> String {
+    match entry.price.standing() {
+        Standing::Unknown(nodes) => suzatary_signatures::believed::unlinked(nodes, home),
+        Standing::Value(_) | Standing::OnLoop(_) => String::new(),
+    }
+}
+
 /// One todo as the folds see it, its content looked up by name among the caller's objects;
 /// `home` is its chain's ([`home_of`]).
 pub fn entry<R: Render + ?Sized>(
@@ -358,6 +368,7 @@ pub fn entry<R: Render + ?Sized>(
         ),
         value: wire::Fulfillment::of(entry.value()),
         on_loop: on_loop(entry, &home_of(entry, home)),
+        unlinked: unlinked(entry, &home_of(entry, home)),
         recurring: recurs(entry.spec(), entry.key.as_str(), fpl::instant_of(now)),
         unconfirmed: entry.confidence.is_provisional(),
         conflicts: entry
@@ -405,7 +416,7 @@ pub(crate) fn candidates_of<'a>(
     entry
         .content()
         .iter()
-        .filter_map(|name| match by_hash.get(name)?.event()? {
+        .filter_map(|name| match todo_event(by_hash.get(name)?)? {
             TodoEvent::Authored(record) => Some(record.as_ref()),
             _ => None,
         })
@@ -419,6 +430,7 @@ pub fn neighbour(entry: &Entry, home: Option<&Hash>) -> wire::Neighbour {
         state: wire::EntryState::from(one_outcome(entry.outcome())),
         value: wire::Fulfillment::of(entry.value()),
         on_loop: on_loop(entry, &home_of(entry, home)),
+        unlinked: unlinked(entry, &home_of(entry, home)),
         unconfirmed: entry.confidence.is_provisional(),
     }
 }
@@ -589,7 +601,8 @@ pub fn diffs(
     let mut out = BTreeMap::new();
     let mut previous: Option<&Authored> = None;
     for name in stream {
-        let Some(TodoEvent::Authored(record)) = by_hash.get(name).and_then(|e| e.event()) else {
+        let Some(TodoEvent::Authored(record)) = by_hash.get(name).and_then(|e| todo_event(e))
+        else {
             continue;
         };
         out.insert(name.as_str().to_owned(), authored_diff(previous, record));
@@ -764,7 +777,7 @@ fn worth(worth: &Standing, home: &Genesis) -> wire::Worth {
         Standing::Value(None) => wire::Worth::Absent,
         Standing::OnLoop(path) => wire::Worth::OnLoop(wire::Loop::of(reading::Loop { path, home })),
         Standing::Unknown(nodes) => {
-            wire::Worth::Unknown(reading::Unlinked { nodes, home }.to_string())
+            wire::Worth::Unknown(suzatary_signatures::believed::unlinked(nodes, home))
         }
     }
 }
@@ -806,7 +819,8 @@ pub fn quoted(source: &str) -> Quoted {
 
 #[cfg(test)]
 mod tests {
-    use suzatary_record::record::{MarkupSource, mk_authored, mk_source};
+    use prodrome_reading::sides::Sided as _;
+    use suzatary_record::record::{ChainEvent, MarkupSource, mk_authored, mk_source, stored};
 
     use prodrome_data::event::{Actor, mk_sealed};
     use prodrome_data::literal::Datetime as Stamp;
@@ -883,28 +897,37 @@ mod tests {
     #[test]
     fn a_conflict_reaches_the_wire_as_every_candidate() {
         let first = TodoEvent::Authored(Box::new(record("permit", "ada")));
-        let root = mk_sealed(None, first);
+        let root = mk_sealed(None, stored(first));
         let base = seal_hash(&root);
         let mut changed = record("permit", "ada");
         changed.payload.body = MarkupSource::from_chain("File the permit today");
         changed.at = at(2);
-        let other = mk_sealed(Some(base.clone()), TodoEvent::Authored(Box::new(changed)));
+        let other = mk_sealed(
+            Some(base.clone()),
+            stored(TodoEvent::Authored(Box::new(changed))),
+        );
         let mut again = record("permit", "ada");
         again.payload.body = MarkupSource::from_chain("File the permit tomorrow");
         again.at = at(2);
-        let another = mk_sealed(Some(base.clone()), TodoEvent::Authored(Box::new(again)));
+        let another = mk_sealed(
+            Some(base.clone()),
+            stored(TodoEvent::Authored(Box::new(again))),
+        );
         let done = mk_sealed(
             Some(base),
-            mk_completed("permit", at(3), "ada", "").expect("an event"),
+            stored(mk_completed("permit", at(3), "ada", "").expect("an event")),
         );
         let objects: Vec<(Hash, Envelope)> = [root, other, another, done]
             .into_iter()
             .map(|object| (seal_hash(&object), object))
             .collect();
-        let nodes = prodrome_dag::dag::Dag::from_iter(objects.clone())
-            .nodes()
-            .expect("a closed set reads");
-        let entries = prodrome_reading::view::entries(&nodes, at(4), &untrusted()).expect("folds");
+        let (nodes, bodies) = ChainEvent::sides(
+            prodrome_dag::dag::Dag::from_iter(objects.clone())
+                .nodes()
+                .expect("a closed set reads"),
+        );
+        let entries =
+            prodrome_reading::view::entries(&nodes, &bodies, at(4), &untrusted()).expect("folds");
         let shown = entry(
             &Echo,
             &entries[0],
@@ -936,17 +959,22 @@ mod tests {
     /// as the chain without the act, from it done, unpriced until its record is believed.
     #[test]
     fn an_act_stamped_before_its_todos_first_event_is_read_without_misfiling() {
-        let root = mk_sealed(None, TodoEvent::Authored(Box::new(record("permit", "ada"))));
+        let root = mk_sealed(
+            None,
+            stored(TodoEvent::Authored(Box::new(record("permit", "ada")))),
+        );
         let early = Stamp::new(2026, 9, 1, 8, 2, 0, 0).expect("an instant");
         let done = mk_sealed(
             Some(seal_hash(&root)),
-            mk_completed("permit", early, "ada", "").expect("an event"),
+            stored(mk_completed("permit", early, "ada", "").expect("an event")),
         );
         let read = |objects: &[(Hash, Envelope)], t: Stamp| {
-            let nodes = prodrome_dag::dag::Dag::from_iter(objects.to_vec())
-                .nodes()
-                .expect("a closed set reads");
-            prodrome_reading::view::entries(&nodes, t, &untrusted())
+            let (nodes, bodies) = ChainEvent::sides(
+                prodrome_dag::dag::Dag::from_iter(objects.to_vec())
+                    .nodes()
+                    .expect("a closed set reads"),
+            );
+            prodrome_reading::view::entries(&nodes, &bodies, t, &untrusted())
                 .expect("folds")
                 .iter()
                 .map(|read| entry(&Echo, read, None, &by_hash(objects), &untrusted(), t))
@@ -1056,7 +1084,7 @@ mod tests {
     #[test]
     fn a_merge_carries_no_actor_no_todo_and_no_instant() {
         let event = mk_completed("alpha", at(2), "ada", "").expect("valid");
-        let sealed = mk_sealed(None, event);
+        let sealed = mk_sealed(None, stored(event));
         let named = seal_hash(&sealed);
         let wired = link(&named, &sealed);
         assert_eq!(
@@ -1101,7 +1129,7 @@ mod tests {
         let note = crate::authoring::Reversal::Undo { of: target.clone() }.note();
         let undo = mk_sealed(
             None,
-            mk_reopened("alpha", at(3), "ada", &note).expect("valid"),
+            stored(mk_reopened("alpha", at(3), "ada", &note).expect("valid")),
         );
         assert_eq!(
             reverses(&link(&seal_hash(&undo), &undo)),
@@ -1111,7 +1139,7 @@ mod tests {
         );
         let plain = mk_sealed(
             None,
-            mk_completed("alpha", at(2), "ada", "moved").expect("valid"),
+            stored(mk_completed("alpha", at(2), "ada", "moved").expect("valid")),
         );
         assert_eq!(
             reverses(&link(&seal_hash(&plain), &plain)),

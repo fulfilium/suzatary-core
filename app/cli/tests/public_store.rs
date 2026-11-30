@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use suzatary_record::record::stored;
 
 use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
 use prodrome_todo::event::mk_completed;
@@ -610,7 +611,7 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
     let before = held(&root);
     let by_the_box = Instance::writer_of(chain, &signers, &as_owner, Opened::ByTheBox);
     let refused = by_the_box
-        .append(done())
+        .append(stored(done()))
         .expect_err("the secretary's write was taken");
     assert!(refused.to_string().contains("refuses it"), "{refused}");
     assert_eq!(held(&root), before, "the store moved");
@@ -627,7 +628,7 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
     assert_eq!(held(&root), before, "the store moved");
 
     Instance::writer_of(chain, &signers, &as_owner, Opened::AtTerminal)
-        .append(done())
+        .append(stored(done()))
         .expect("the main session's write is taken");
     assert_eq!(held(&root).len(), before.len() + 1, "one unsigned change");
 }
@@ -660,14 +661,14 @@ fn waiting(instance: &Path, id: &str, on: &str) -> std::process::Output {
 
 /// The private chain `home`, holding `hometask`, added to the box at `root`.
 fn a_private_chain(root: &Path, instance: &Path) {
-    let private = suzatary_record::record::EventStore::new(
+    let private = suzatary_record::record::open(
         root.join("events-home"),
         prodrome_data::policy::Untrusted::none(),
     );
     suzatary_store::store::append_to(
         &private,
         suzatary_record::record::GENESIS,
-        crate::follows::task("hometask", 0.5, ""),
+        stored(crate::follows::task("hometask", 0.5, "")),
     )
     .expect("appends");
     let text = std::fs::read_to_string(instance).expect("the instance");
@@ -796,7 +797,7 @@ fn a_public_store_takes_a_name_by_a_held_genesis_that_begins_with_digits() {
     // A store laid so its genesis begins with twelve decimal digits, the first not 0 or 1.
     let (genesis, hash) = (0u64..1 << 20)
         .map(|n| {
-            let genesis: Envelope<suzatary_record::record::TodoEvent> = Envelope::Genesis(
+            let genesis: Envelope<suzatary_record::record::ChainEvent> = Envelope::Genesis(
                 prodrome_data::genesis::mk_genesis(
                     suzatary_record::record::GENESIS,
                     &format!("{n:032x}"),
@@ -874,7 +875,7 @@ fn a_public_store_takes_no_name_while_a_chain_of_the_deployment_does_not_read() 
     let shown: serde_json::Value = serde_json::from_slice(&shown.stdout).expect("JSON");
     let life = shown["name"].as_str().expect("its name").to_owned();
     // A second genesis: a chain is one prodrome, so it no longer reads.
-    let second: Envelope<suzatary_record::record::TodoEvent> = Envelope::Genesis(
+    let second: Envelope<suzatary_record::record::ChainEvent> = Envelope::Genesis(
         prodrome_data::genesis::mk_genesis("todos", &"1".repeat(32)).expect("a genesis"),
     );
     std::fs::write(

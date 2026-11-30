@@ -35,14 +35,16 @@ fn store() -> PathBuf {
 fn life() -> Read {
     let root = mk_sealed(
         None,
-        mk_spec_revised(
-            "reply",
-            Datetime::new(2026, 9, 27, 9, 0, 0, 0).expect("an instant"),
-            "ada",
-            mk_flat(0.3).expect("a flat"),
-            "",
-        )
-        .expect("an event"),
+        suzatary_record::record::stored(
+            mk_spec_revised(
+                "reply",
+                Datetime::new(2026, 9, 27, 9, 0, 0, 0).expect("an instant"),
+                "ada",
+                mk_flat(0.3).expect("a flat"),
+                "",
+            )
+            .expect("an event"),
+        ),
     );
     Read::of_objects([(
         ChainName::new("life").expect("a slug"),

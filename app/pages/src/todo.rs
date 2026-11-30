@@ -1205,7 +1205,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
 
 fn neighbour(n: &Neighbour) -> Node<Msg> {
     view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
-        value_mark(Standing::of(n.value, n.on_loop.as_ref())),
+        value_mark(Standing::of_neighbour(n)),
         view! { Code "linkid" [n.todo.as_str()] },
         chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
         n.unconfirmed.then(|| chip("unconfirmed", "prov")),

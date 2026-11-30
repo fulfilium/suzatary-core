@@ -24,8 +24,8 @@ use prodrome_data::policy::Untrusted;
 use prodrome_fpl::observe::Observation;
 use prodrome_term::fpl;
 use prodrome_todo::event;
-use suzatary_record::record::{Node, TodoEvent};
-use suzatary_signatures::believed::{Believed, records};
+use suzatary_record::record::{ChainEvent, Sides, TodoEvent};
+use suzatary_signatures::believed::{Believed, ChainSides as _, records};
 
 use crate::query;
 use crate::wire;
@@ -70,7 +70,10 @@ fn names(set: &std::collections::BTreeSet<Hash>) -> Vec<String> {
 }
 
 /// Every object in linearisation order, and `untrusted`, so the browser folds as the box does.
-pub fn chain(store: &dyn Prodrome<TodoEvent>, chain: &ChainPolicy) -> Answered<wire::ChainPayload> {
+pub fn chain(
+    store: &dyn Prodrome<ChainEvent>,
+    chain: &ChainPolicy,
+) -> Answered<wire::ChainPayload> {
     let objects = store.objects()?;
     Ok(wire::ChainPayload {
         heads: head_set(store)?,
@@ -85,7 +88,7 @@ pub fn chain(store: &dyn Prodrome<TodoEvent>, chain: &ChainPolicy) -> Answered<w
 }
 
 /// The heads and nothing else, for a phone polling whether anything changed.
-pub fn tip(store: &dyn Prodrome<TodoEvent>) -> Answered<wire::TipPayload> {
+pub fn tip(store: &dyn Prodrome<ChainEvent>) -> Answered<wire::TipPayload> {
     Ok(wire::TipPayload {
         heads: head_set(store)?,
     })
@@ -129,7 +132,7 @@ fn rows<'s>(
     name: &ChainName,
 ) -> Answered<(
     std::collections::BTreeMap<Hash, &'s record::Envelope>,
-    &'s [record::Node],
+    &'s record::Sides,
     Rows,
 )> {
     let held = set.held(name).map_err(not_a_member)?;
@@ -143,7 +146,7 @@ fn rows<'s>(
         .iter()
         .map(|(name, envelope)| (name.clone(), envelope))
         .collect();
-    Ok((by_hash, held.nodes, rows))
+    Ok((by_hash, held.sides, rows))
 }
 
 /// A chain's rows and the home their references are named from ([`view::home_of`]).
@@ -196,14 +199,14 @@ pub fn todo(
 ) -> Answered<wire::TodoPayload> {
     let (at, untrusted) = (set.at(), &chain.untrusted);
     let id = todo_id(id)?;
-    let (by_hash, nodes, rows) = rows(set, &chain.name)?;
+    let (by_hash, sides, rows) = rows(set, &chain.name)?;
     let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
         return Err(Refusal::not_found(format!(
             "no event on the chain mentions todo {}",
             shown(id)
         )));
     };
-    let env = Believed::of(nodes, at, untrusted)
+    let env = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?
         .env;
     let refs = view::references(&rows, &by_hash).map_err(|e| Refusal::internal(e.to_string()))?;
@@ -255,9 +258,9 @@ pub fn tree(
     by: wire::TreeBy,
 ) -> Answered<wire::TreePayload> {
     let (at, untrusted) = (set.at(), &chain.untrusted);
-    let (by_hash, nodes, rows) = rows(set, &chain.name)?;
+    let (by_hash, sides, rows) = rows(set, &chain.name)?;
     let members = view::members(&rows, &by_hash);
-    let env = Believed::of(nodes, at, untrusted)
+    let env = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?
         .env;
     let classifier = match by {
@@ -458,11 +461,11 @@ fn todos_from(
 
 /// The chain's confirmed markup worth compiling at `now`.
 pub fn warmable(
-    store: &dyn Prodrome<TodoEvent>,
+    store: &dyn Prodrome<ChainEvent>,
     untrusted: &Untrusted,
     now: Datetime,
 ) -> Answered<Vec<Escaped>> {
-    let records = records(&store.nodes()?, now);
+    let records = records(&store.sides()?.0, now);
     Ok(view::renderable(records.values().flatten(), untrusted))
 }
 
@@ -480,7 +483,7 @@ pub struct Books<'a> {
 
 /// `GET /api/objects?since=<frontier>`: the objects the frontier does not reach.
 pub fn objects_since(
-    store: &dyn Prodrome<TodoEvent>,
+    store: &dyn Prodrome<ChainEvent>,
     chain: &ChainPolicy,
     since: &Since,
     books: Books<'_>,
@@ -1233,7 +1236,7 @@ fn counted(posted: &[String]) -> Result<(), Refusal> {
 
 /// `POST /api/objects`: the one chain write path, decided under the write lock.
 pub fn receive_objects(
-    store: &dyn Prodrome<TodoEvent>,
+    store: &dyn Prodrome<ChainEvent>,
     render: &dyn Render,
     chain: &ChainPolicy,
     posted: &Posted<'_>,
@@ -1265,12 +1268,12 @@ pub fn receive_objects(
         .iter()
         .any(|event| matches!(event, TodoEvent::Authored(_)))
     {
-        store.nodes()?
+        store.sides()?
     } else {
         std::sync::Arc::default()
     };
     let heard = act_lines::heard_from_objects(&taken, actor, &chain.name, &|posted| {
-        suzatary_todo::todos::current(&shown, posted.at, posted.todo.as_str())
+        suzatary_todo::todos::current(&shown.0, posted.at, posted.todo.as_str())
     });
     // Rendered before it is taken: a reader that sees a record finds its rendering, since nothing
     // tells a page to ask again when a rendering lands after the record; `renders` keeps
@@ -1296,7 +1299,11 @@ pub fn receive_objects(
     let key = format!("chain/{}", chain.name.as_str());
     Ok((
         receipt(
-            &left(objects.into_iter().collect(), &outcome.taken),
+            &left(
+                objects.into_iter().collect(),
+                &outcome.taken,
+                &suzatary_record::record::chain_vocabulary(),
+            ),
             &outcome,
             (&key, since, frontiers),
         )?,
@@ -1393,7 +1400,7 @@ where
     let key = format!("store/{}", E::KIND.name());
     let history = part("dag", || graph.dag().clone());
     receipt(
-        &left(history, &received.outcome.taken),
+        &left(history, &received.outcome.taken, &E::Vocabulary::default()),
         &received.outcome,
         (&key, since, frontiers),
     )
@@ -1401,13 +1408,13 @@ where
 
 /// The store as a post left it: `dag`, read under the store's lock, and `taken`, the prints the
 /// post took while it held the lock; a taken print was parsed as this schema to be taken.
-fn left<E: Schema>(mut dag: Dag<E>, taken: &[(Hash, String)]) -> Dag<E>
-where
-    E::Vocabulary: Default,
-{
-    let vocabulary = E::Vocabulary::default();
+fn left<E: Schema>(
+    mut dag: Dag<E>,
+    taken: &[(Hash, String)],
+    vocabulary: &E::Vocabulary,
+) -> Dag<E> {
     dag.extend(taken.iter().filter_map(|(name, print)| {
-        let object = parse_envelope(&vocabulary, print).ok()?;
+        let object = parse_envelope(vocabulary, print).ok()?;
         Some((name.clone(), object))
     }));
     dag
@@ -1554,12 +1561,12 @@ pub fn releases(
     set: &ChainSet<'_>,
 ) -> Answered<wire::ReleasesPayload> {
     let held = set.held(name).map_err(not_a_member)?;
-    let current = Believed::of(held.nodes, set.at(), held.untrusted)
+    let current = Believed::of(held.sides, set.at(), held.untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?
         .specs;
     let reading = Reading::of(
         plan,
-        binding(held.nodes, held.untrusted),
+        binding(&held.sides.0, held.untrusted),
         set.at(),
         &current,
     );
@@ -1629,7 +1636,7 @@ pub fn me(
 
 /// `POST /api/author`: build an event and append nothing; the replica seals it.
 pub fn author(
-    store: &dyn Prodrome<TodoEvent>,
+    store: &dyn Prodrome<ChainEvent>,
     clock: &dyn Clock,
     typeset: &dyn Render,
     deployment: &Deployment,
@@ -1637,11 +1644,12 @@ pub fn author(
     request: &wire::Authoring,
     actor: &Actor,
 ) -> Answered<wire::AuthoredPayload> {
-    let nodes = store.nodes()?;
+    let sides = store.sides()?;
+    let nodes = &sides.0;
     let at = clock.now();
     let (todo, event) = match request {
         wire::Authoring::Add(new) => {
-            let (todo, event, revision) = add(deployment, chain, &nodes, new, at, actor, typeset)?;
+            let (todo, event, revision) = add(deployment, chain, &sides, new, at, actor, typeset)?;
             return Ok(wire::AuthoredPayload {
                 todo,
                 event: event::canonical(&event),
@@ -1651,7 +1659,7 @@ pub fn author(
         wire::Authoring::Update(update) => {
             let wire::UpdateTodo { todo, patch, note } = &**update;
             let id = todo_id(todo)?.to_owned();
-            let Some(before) = suzatary_todo::todos::current(&nodes, at, &id) else {
+            let Some(before) = suzatary_todo::todos::current(nodes, at, &id) else {
                 return Err(Refusal::not_found(format!(
                     "no todo with id {} on the chain",
                     shown(&id)
@@ -1675,7 +1683,7 @@ pub fn author(
         }
         wire::Authoring::Confirm(wire::ConfirmTodo { todo, note }) => {
             let id = todo_id(todo)?.to_owned();
-            let Some(before) = suzatary_todo::todos::current(&nodes, at, &id) else {
+            let Some(before) = suzatary_todo::todos::current(nodes, at, &id) else {
                 return Err(Refusal::not_found(format!(
                     "the chain holds no content for todo {}",
                     shown(&id)
@@ -1687,13 +1695,13 @@ pub fn author(
         }
         wire::Authoring::Undo(todo) => {
             let id = todo_id(todo)?.to_owned();
-            let stream = view::stream_of(&nodes, &id);
+            let stream = view::stream_of(nodes, &id);
             let event = authoring::undo(&stream, &id, at, actor.as_str(), &chain.untrusted)?;
             (id, event)
         }
         wire::Authoring::Redo(todo) => {
             let id = todo_id(todo)?.to_owned();
-            let stream = view::stream_of(&nodes, &id);
+            let stream = view::stream_of(nodes, &id);
             let event = authoring::redo(&stream, &id, at, actor.as_str(), &chain.untrusted)?;
             (id, event)
         }
@@ -1709,7 +1717,7 @@ pub fn author(
 fn add(
     deployment: &Deployment,
     chain: &ChainPolicy,
-    nodes: &[Node],
+    sides: &Sides,
     new: &wire::NewTodo,
     at: Datetime,
     actor: &Actor,
@@ -1733,7 +1741,8 @@ fn add(
     if fields.rationale.trim().is_empty() {
         APP_RATIONALE.clone_into(&mut fields.rationale);
     }
-    let taken: std::collections::BTreeSet<String> = nodes
+    let taken: std::collections::BTreeSet<String> = sides
+        .0
         .iter()
         .filter_map(|node| node.event())
         .map(|e| e.todo().as_str().to_owned())
@@ -1765,14 +1774,14 @@ fn add(
         let event = authoring::build_todo(&new_todo, now, actor.as_str(), &known, typeset)?;
         return Ok((todo, event, None));
     };
-    let Some(record) = suzatary_todo::todos::current(nodes, at, todo_id(parent)?) else {
+    let Some(record) = suzatary_todo::todos::current(&sides.0, at, todo_id(parent)?) else {
         return Err(Refusal::not_found(format!(
             "no todo with id {} on the chain to be a parent",
             shown(parent)
         )));
     };
     let believed =
-        Believed::of(nodes, at, &chain.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
+        Believed::of(sides, at, &chain.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
     let (event, revision) = authoring::build_subtodo(
         &new_todo,
         &record,

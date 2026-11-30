@@ -2,7 +2,10 @@
 //! a COPY of the deployment's stores the new binary reads otherwise than the deployed one, in
 //! counts alone. Both binaries answer `todos open --json --at <instant>` at the present and at
 //! the instant of each event the stores hold; the counts compare each row's own price. It prints
-//! no id, title or value, and it fails where a row changed in a way the pin does not explain.
+//! no id, title or value. It fails where any row changed: this pin (Prodrome 0.12.0) explains no
+//! change, since a store with no `Defined` and no term deeper than the bound reads the same, and a
+//! row that stops linking because its term nests too deep is counted apart so the failure names
+//! its cause.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -36,6 +39,7 @@ enum Priority {
     Absent,
     OnLoop,
     Unlinked,
+    TooDeep,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,23 +57,19 @@ struct Open {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Change {
     Same,
-    /// It did not link, and it has a value.
-    Valued,
-    /// It did not link, and it is on a loop.
-    OnLoop,
-    /// It did not link, and it reads `∅` through a todo on a loop.
-    ReadsALoop,
-    /// Any other change, which the pin does not explain: the stop sign.
+    /// It read a value, and does not link because its term nests deeper than the bound.
+    TooDeep,
+    /// Any other change.
     Other,
 }
 
 impl Change {
+    const ALL: [Change; 3] = [Change::Same, Change::TooDeep, Change::Other];
+
     fn of(before: Option<&Priority>, after: Option<&Priority>) -> Change {
         match (before, after) {
             (Some(before), Some(after)) if before == after => Change::Same,
-            (Some(Priority::Unlinked), Some(Priority::Percent { .. })) => Change::Valued,
-            (Some(Priority::Unlinked), Some(Priority::OnLoop)) => Change::OnLoop,
-            (Some(Priority::Unlinked), Some(Priority::Absent)) => Change::ReadsALoop,
+            (Some(Priority::Percent { .. }), Some(Priority::TooDeep)) => Change::TooDeep,
             (Some(_) | None, Some(_) | None) => Change::Other,
         }
     }
@@ -77,9 +77,9 @@ impl Change {
     const fn said(self) -> &'static str {
         match self {
             Change::Same => "rows read the same",
-            Change::Valued => "rows that did not link and read a value",
-            Change::OnLoop => "rows that did not link and are on a loop",
-            Change::ReadsALoop => "rows that did not link and read a todo on a loop as absent",
+            Change::TooDeep => {
+                "rows that read a value and no longer link, their term nesting deeper than the bound"
+            }
             Change::Other => "rows that changed in any other way",
         }
     }
@@ -103,22 +103,21 @@ pub(crate) fn run(path: &Path, reading: &Reading) -> anyhow::Result<()> {
         }
     }
     println!("{} instants, {rows} rows read", instants.len());
-    for change in [
-        Change::Same,
-        Change::Valued,
-        Change::OnLoop,
-        Change::ReadsALoop,
-        Change::Other,
-    ] {
+    println!("this pin explains no change: every count but the first stops the deploy");
+    for change in Change::ALL {
         println!(
             "{}: {}",
             change.said(),
             counts.get(&change).copied().unwrap_or_default()
         );
     }
-    let other = counts.get(&Change::Other).copied().unwrap_or_default();
-    if other > 0 {
-        bail!("{other} rows changed in a way the pin does not explain");
+    let changed: usize = Change::ALL
+        .iter()
+        .filter(|change| **change != Change::Same)
+        .filter_map(|change| counts.get(change))
+        .sum();
+    if changed > 0 {
+        bail!("{changed} rows changed, and this pin explains no change");
     }
     Ok(())
 }
@@ -140,7 +139,7 @@ fn event_instants(path: &Path, store: Option<&Path>) -> anyhow::Result<BTreeSet<
     Ok(names
         .iter()
         .filter_map(|name| set.held(name).ok())
-        .flat_map(|held| held.nodes)
+        .flat_map(|held| &held.sides.0)
         .filter_map(|node| node.event().map(|event| iso(instant_of(event.at()))))
         .collect())
 }
@@ -184,21 +183,43 @@ fn open(
 mod tests {
     use super::{Change, Priority};
 
-    /// The stop sign: only a row that did not link may change, and only to what 0.11 reads.
+    /// Each kind of row: the same, a value that stops linking for its depth, and every other
+    /// change, the stop sign.
     #[test]
-    fn only_a_row_that_did_not_link_changes_without_the_stop_sign() {
+    fn a_row_that_stops_linking_for_its_depth_is_counted_apart() {
         let percent = |text: &str| Priority::Percent {
             percent: text.to_owned(),
         };
-        let unlinked = Priority::Unlinked;
         let cases = [
-            (Some(&unlinked), Some(&percent("40.00%")), Change::Valued),
-            (Some(&unlinked), Some(&Priority::OnLoop), Change::OnLoop),
-            (Some(&unlinked), Some(&Priority::Absent), Change::ReadsALoop),
             (
                 Some(&percent("40.00%")),
                 Some(&percent("40.00%")),
                 Change::Same,
+            ),
+            (
+                Some(&Priority::Unlinked),
+                Some(&Priority::Unlinked),
+                Change::Same,
+            ),
+            (
+                Some(&percent("40.00%")),
+                Some(&Priority::TooDeep),
+                Change::TooDeep,
+            ),
+            (
+                Some(&Priority::Absent),
+                Some(&Priority::TooDeep),
+                Change::Other,
+            ),
+            (
+                Some(&Priority::Unlinked),
+                Some(&Priority::TooDeep),
+                Change::Other,
+            ),
+            (
+                Some(&percent("40.00%")),
+                Some(&Priority::Unlinked),
+                Change::Other,
             ),
             (
                 Some(&percent("40.00%")),
@@ -206,13 +227,8 @@ mod tests {
                 Change::Other,
             ),
             (
-                Some(&Priority::Absent),
-                Some(&Priority::OnLoop),
-                Change::Other,
-            ),
-            (
-                Some(&percent("40.00%")),
                 Some(&Priority::Unlinked),
+                Some(&percent("40.00%")),
                 Change::Other,
             ),
             (None, Some(&Priority::Absent), Change::Other),

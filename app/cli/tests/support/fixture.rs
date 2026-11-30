@@ -16,7 +16,7 @@ use prodrome_todo::event::{mk_completed, mk_created};
 use suzatary_base::capability::Clock;
 use suzatary_connect::cast::{self, CAST};
 use suzatary_io_local::clock::SystemClock;
-use suzatary_record::record::{EventStore, mk_authored, mk_source, mk_subtodo};
+use suzatary_record::record::{chain_vocabulary, mk_authored, mk_source, mk_subtodo};
 use suzatary_store::store::{append_to, linearised};
 
 use suzatary_base::capability::Login;
@@ -897,27 +897,27 @@ fn seed_chain(events: &Path) -> anyhow::Result<()> {
         .with_nanosecond(0)
         .expect("zero is always a valid nanosecond");
     let untrusted = prodrome_data::policy::Untrusted::of([Actor::new("triage")?]);
-    let store = EventStore::new(events, untrusted);
+    let store = suzatary_record::record::open(events, untrusted);
     append_to(
         &store,
         suzatary_record::record::GENESIS,
-        mk_created(
+        suzatary_record::record::stored(mk_created(
             "seedmarker",
             fpl::datetime_of(now - Duration::days(30))?,
             CAST.owner.actor,
             "the seed the operator lays by hand",
             "",
-        )?,
+        )?),
     )?;
     append_to(
         &store,
         suzatary_record::record::GENESIS,
-        mk_completed(
+        suzatary_record::record::stored(mk_completed(
             "seedmarker",
             fpl::datetime_of(now - Duration::days(29))?,
             CAST.owner.actor,
             "",
-        )?,
+        )?),
     )?;
     Ok(())
 }
@@ -938,43 +938,42 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
     let todos = &CAST.todos;
 
     let untrusted = prodrome_data::policy::Untrusted::of([Actor::new("triage")?]);
-    let store = EventStore::new(root.join("events"), untrusted);
-
-    // Every todo but the agent's is authored by the owner at `made`.
-    let authored = |todo: &cast::Todo, spec, detail: &str| -> anyhow::Result<()> {
+    let store = suzatary_record::record::open(root.join("events"), untrusted);
+    let write = |event| {
         append_to(
             &store,
             suzatary_record::record::GENESIS,
-            mk_authored(
-                todo.id,
-                made_at,
-                owner,
-                "todo",
-                made_at,
-                suzatary_record::record::MarkupSource::from_chain(todo.body),
-                spec,
-                todo.rationale.iter().map(|&line| line.to_owned()).collect(),
-                todo.category,
-                "",
-                suzatary_record::record::MarkupSource::from_chain(detail),
-                None,
-                todo.subtodos
-                    .iter()
-                    .map(|sub| mk_subtodo(sub.text, sub.done))
-                    .collect::<Result<_, _>>()?,
-                Vec::new(),
-                "",
-            )?,
-        )?;
+            suzatary_record::record::stored(event),
+        )
+    };
+
+    // Every todo but the agent's is authored by the owner at `made`.
+    let authored = |todo: &cast::Todo, spec, detail: &str| -> anyhow::Result<()> {
+        write(mk_authored(
+            todo.id,
+            made_at,
+            owner,
+            "todo",
+            made_at,
+            suzatary_record::record::MarkupSource::from_chain(todo.body),
+            spec,
+            todo.rationale.iter().map(|&line| line.to_owned()).collect(),
+            todo.category,
+            "",
+            suzatary_record::record::MarkupSource::from_chain(detail),
+            None,
+            todo.subtodos
+                .iter()
+                .map(|sub| mk_subtodo(sub.text, sub.done))
+                .collect::<Result<_, _>>()?,
+            Vec::new(),
+            "",
+        )?)?;
         Ok(())
     };
 
     for todo in todos.all() {
-        append_to(
-            &store,
-            suzatary_record::record::GENESIS,
-            mk_created(todo.id, born_at, owner, todo.created, "")?,
-        )?;
+        write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
         match todo.id {
             // Two days from its deadline, so it prices low and sorts first.
             id if id == todos.urgent.id => authored(
@@ -1001,36 +1000,30 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
             )?,
             id if id == todos.resolved.id => {
                 authored(todo, mk_flat(0.4)?, todo.detail)?;
-                append_to(
-                    &store,
-                    suzatary_record::record::GENESIS,
-                    mk_completed(
-                        todo.id,
-                        fpl::datetime_of(made + Duration::days(1))?,
-                        owner,
-                        "",
-                    )?,
-                )?;
+                write(mk_completed(
+                    todo.id,
+                    fpl::datetime_of(made + Duration::days(1))?,
+                    owner,
+                    "",
+                )?)?;
             }
             // High, so "Done" removes a middle card without disturbing the keyboard tests'.
             id if id == todos.high.id => authored(todo, mk_flat(0.88)?, todo.detail)?,
             _ => {
-                append_to(
-                    &store,
-                    suzatary_record::record::GENESIS,
-                    agents_todo(made_at, made)?,
-                )?;
+                write(agents_todo(made_at, made)?)?;
             }
         }
     }
     // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
     // "nothing prices it", so the fixture's list holds a todo with no value.
     let unpriced = &CAST.unpriced;
-    append_to(
-        &store,
-        suzatary_record::record::GENESIS,
-        mk_created(unpriced.id, born_at, owner, unpriced.created, "")?,
-    )?;
+    write(mk_created(
+        unpriced.id,
+        born_at,
+        owner,
+        unpriced.created,
+        "",
+    )?)?;
     authored(unpriced, fpl::mk_absent(), unpriced.detail)?;
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
 }
@@ -1558,15 +1551,23 @@ fn bulk_line(
 /// `events` appended to `store` in order, through a store in memory holding what `store`
 /// holds, and the objects they made handed to `store` at once: one read of the store, where an
 /// append each would read it again for every event.
-fn appended<E>(store: &dyn suzatary_store::store::Prodrome<E>, events: Vec<E>) -> anyhow::Result<()>
-where
-    E: prodrome_data::schema::Schema,
-    E::Vocabulary: Default,
-{
+fn appended<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
+    store: &dyn suzatary_store::store::Prodrome<E>,
+    events: Vec<E>,
+) -> anyhow::Result<()> {
+    appended_at(store, E::Vocabulary::default(), events)
+}
+
+/// [`appended`] at the schema `schema`.
+fn appended_at<E: prodrome_data::schema::Schema>(
+    store: &dyn suzatary_store::store::Prodrome<E>,
+    schema: E::Vocabulary,
+    events: Vec<E>,
+) -> anyhow::Result<()> {
     use prodrome_data::event::canonical_envelope;
     use prodrome_store::store::{MemoryStore, Replica as _};
     let held = store.objects()?;
-    let memory: MemoryStore<E> = MemoryStore::default();
+    let memory: MemoryStore<E> = MemoryStore::at(schema);
     let prints: std::collections::BTreeMap<Hash, Vec<u8>> = held
         .iter()
         .map(|(name, object)| (name.clone(), canonical_envelope(object).into_bytes()))
@@ -1653,9 +1654,13 @@ fn bulk_todos(read: &crate::instance::Instance, count: usize) -> anyhow::Result<
             )?);
         }
     }
-    appended(
+    appended_at(
         &crate::commands::store_of(read.chain(Some("life"))?),
-        events,
+        chain_vocabulary(),
+        events
+            .into_iter()
+            .map(suzatary_record::record::stored)
+            .collect(),
     )
 }
 

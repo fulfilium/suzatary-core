@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use prodrome_dag::dag::Dag;
-use prodrome_dag::registers::{self, Node};
+use prodrome_dag::registers;
 use prodrome_data::event::Hash;
 use prodrome_data::instant::Instant;
 use prodrome_data::literal::Datetime;
@@ -54,7 +54,7 @@ pub fn reading(held: Held<'_>, at: Datetime) -> Reading {
     else {
         return Ok(None);
     };
-    let folded = registers::fold(held.nodes);
+    let folded = registers::fold(&held.sides.0);
     let Some(prodrome) = folded.prodromes().get(&held.dag.key(&genesis)) else {
         return Ok(None);
     };
@@ -65,7 +65,7 @@ pub fn reading(held: Held<'_>, at: Datetime) -> Reading {
 }
 
 use suzatary_base::chains::ChainName;
-use suzatary_record::record::{Entry, TodoEvent};
+use suzatary_record::record::{ChainEvent, Entry, Sides};
 
 /// The todo chains read as one set at one instant.
 #[derive(Debug, Clone)]
@@ -108,10 +108,19 @@ impl<'a> Member<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct Held<'a> {
     pub name: &'a ChainName,
-    pub dag: &'a Dag<TodoEvent>,
-    /// The same objects in causal order.
-    pub nodes: &'a [Node<TodoEvent>],
+    pub dag: &'a Dag<ChainEvent>,
+    /// The todo side of the same objects in causal order, and the bodies they define.
+    pub sides: &'a Sides,
     pub untrusted: &'a Untrusted,
+}
+
+impl Held<'_> {
+    /// The set's `stores` with `member` as the reading of `genesis`, calling its own bodies.
+    fn priced(&self, stores: Stores, genesis: &Hash, member: fpl::Member) -> Stores {
+        let key = Prodrome::Genesis(genesis.clone());
+        let bodies = self.sides.1.get(&key).cloned().unwrap_or_default();
+        stores.defining(key.clone(), bodies).with(key, member)
+    }
 }
 
 /// Why a chain is no member, so a reference into it reads `∅`.
@@ -140,7 +149,7 @@ impl NotAMember {
 ///
 /// # Errors
 /// The number of geneses, where there are several.
-pub fn home(dag: &Dag<TodoEvent>) -> Result<Option<Hash>, usize> {
+pub fn home(dag: &Dag<ChainEvent>) -> Result<Option<Hash>, usize> {
     let geneses = dag.geneses();
     match geneses.len() {
         0 | 1 => Ok(geneses.into_iter().next()),
@@ -161,7 +170,7 @@ fn node_of<'s>(
 }
 
 /// [`home`], or none for several geneses; [`ChainSet::failures`] still names that failure.
-fn home_of(dag: &Dag<TodoEvent>) -> Option<Hash> {
+fn home_of(dag: &Dag<ChainEvent>) -> Option<Hash> {
     home(dag).unwrap_or(None)
 }
 
@@ -207,8 +216,8 @@ impl<'a> ChainSet<'a> {
                     self.displaced
                         .insert(owner, (genesis.clone(), earlier.clone()));
                 }
-                self.stores = std::mem::take(&mut self.stores)
-                    .with(Prodrome::Genesis(genesis.clone()), member)
+                self.stores = held
+                    .priced(std::mem::take(&mut self.stores), &genesis, member)
                     .named(held.name.as_str(), genesis);
                 Member::Priced(held)
             }
@@ -280,16 +289,18 @@ impl<'a> ChainSet<'a> {
     /// own prices.
     pub fn entries(&self, name: &ChainName) -> Result<Vec<Entry>, NotAMember> {
         let held = self.held(name)?;
-        let mut rows = prodrome_reading::view::entries(held.nodes, self.at, held.untrusted)
-            .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))?;
+        let mut rows =
+            prodrome_reading::view::entries(&held.sides.0, &held.sides.1, self.at, held.untrusted)
+                .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))?;
         let home = home_of(held.dag);
         let now = self.instant();
         let stores = self.stores_of(name);
+        let mut links = fpl::Links::new(&stores);
         for row in &mut rows {
             let Some((node, member)) = node_of(&stores, row, home.as_ref()) else {
                 continue;
             };
-            let linked = fpl::link(&node, &stores);
+            let linked = links.link(&node);
             row.price = Price::read(row.spec().clone(), linked, &node, &stores, now, &member.env);
         }
         Ok(rows)
@@ -298,13 +309,11 @@ impl<'a> ChainSet<'a> {
     /// The set as the chain `name`'s rows read it: with its own reading at its genesis, where a
     /// chain held later began with the same one.
     fn stores_of(&self, name: &ChainName) -> std::borrow::Cow<'_, Stores> {
-        match self.displaced.get(name) {
-            None => std::borrow::Cow::Borrowed(&self.stores),
-            Some((genesis, own)) => std::borrow::Cow::Owned(
-                self.stores
-                    .clone()
-                    .with(Prodrome::Genesis(genesis.clone()), own.clone()),
-            ),
+        match (self.displaced.get(name), self.held(name)) {
+            (Some((genesis, own)), Ok(held)) => {
+                std::borrow::Cow::Owned(held.priced(self.stores.clone(), genesis, own.clone()))
+            }
+            (None, _) | (_, Err(_)) => std::borrow::Cow::Borrowed(&self.stores),
         }
     }
 
@@ -338,7 +347,7 @@ impl<'a> ChainSet<'a> {
                 .members
                 .values()
                 .filter_map(|member| member.held().ok())
-                .flat_map(|held| held.nodes)
+                .flat_map(|held| &held.sides.0)
                 .filter_map(|node| node.event().map(|event| fpl::instant_of(event.at())))
                 .filter(|at| *at > now)
                 .min(),

@@ -24,7 +24,7 @@ use prodrome_dag::registers::fold;
 use prodrome_data::event::{Actor, Hash, canonical_envelope};
 use prodrome_data::policy::{Everything, Untrusted};
 use prodrome_memo::{Cache, Lru};
-use prodrome_store::store::{EventStore, Held as Replicated};
+use prodrome_store::store::Held as Replicated;
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 
@@ -61,6 +61,7 @@ struct Layers<E: Store> {
     stores: [Objects<E>; 3],
     open: fn(PathBuf) -> Objects<E>,
     cache: Mutex<Cache<Registers<E>, Lru>>,
+    vocabulary: E::Vocabulary,
 }
 
 fn broken(what: impl std::fmt::Display) -> Broken {
@@ -70,13 +71,14 @@ fn broken(what: impl std::fmt::Display) -> Broken {
     }
 }
 
-impl<E: Store<Vocabulary: Default>> Layers<E> {
-    fn new(dir: &Path, open: fn(PathBuf) -> Objects<E>) -> Self {
+impl<E: Store> Layers<E> {
+    fn new(dir: &Path, open: fn(PathBuf) -> Objects<E>, vocabulary: E::Vocabulary) -> Self {
         let roots = [0, 1, 2].map(|n| dir.join(n.to_string()));
         Layers {
             stores: roots.clone().map(open),
             roots,
             open,
+            vocabulary,
             cache: Mutex::new(Cache::new(Lru::new(KEPT))),
         }
     }
@@ -188,7 +190,7 @@ impl<E: Store<Vocabulary: Default>> Layers<E> {
                     0,
                     prints
                         .iter()
-                        .map(|print| Object::read::<E>(&E::Vocabulary::default(), print.clone())),
+                        .map(|print| Object::read::<E>(&self.vocabulary, print.clone())),
                     vec![Word {
                         epoch: 1,
                         heads: heads.clone(),
@@ -222,9 +224,18 @@ fn holds<E: Store<Vocabulary: Default>, P: Policy<E> + Clone>(
     policy: &P,
     script: &Script<E>,
 ) -> Result<(), TestCaseError> {
+    holds_at(open, &E::Vocabulary::default(), policy, script)
+}
+
+fn holds_at<E: Store, P: Policy<E> + Clone>(
+    open: fn(PathBuf) -> Objects<E>,
+    vocabulary: &E::Vocabulary,
+    policy: &P,
+    script: &Script<E>,
+) -> Result<(), TestCaseError> {
     let dir = tempfile::tempdir().map_err(|e| TestCaseError::fail(e.to_string()))?;
-    let layers = Layers::new(dir.path(), open);
-    script::run_with(&E::Vocabulary::default(), script, policy, |who, replica| {
+    let layers = Layers::new(dir.path(), open, vocabulary.clone());
+    script::run_with(vocabulary, script, policy, |who, replica| {
         layers.check(who, replica)
     })
     .map(drop)
@@ -235,8 +246,8 @@ fn triage() -> Untrusted {
     Untrusted::of([Actor::new("triage").expect("an actor")])
 }
 
-fn chain(root: PathBuf) -> Objects<suzatary_record::record::TodoEvent> {
-    Objects::chain(EventStore::new(root, triage()))
+fn chain(root: PathBuf) -> Objects<suzatary_record::record::ChainEvent> {
+    Objects::chain(suzatary_record::record::open(root, triage()))
 }
 
 fn owners() -> BTreeSet<Actor> {
@@ -252,7 +263,7 @@ proptest! {
 
     #[test]
     fn the_chain_s_layers_read_as_its_objects(script in a_script(a_todo_write, STEPS)) {
-        holds(chain, &triage(), &script)?;
+        holds_at(chain, &suzatary_record::record::chain_vocabulary(), &triage(), &script)?;
     }
 
     #[test]

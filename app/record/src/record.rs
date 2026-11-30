@@ -607,17 +607,54 @@ pub const GENESIS: &str = "todos";
 /// The schema a chain is opened at: what every print of one parses at.
 pub type TodoVocabulary = prodrome_todo::todo::TodoVocabulary<Record>;
 
-/// One stored object, over the same.
-pub type Envelope = prodrome_data::event::Envelope<TodoEvent>;
+/// The schema every program opens a chain at (SPEC §4). A program at [`TodoEvent`] alone refuses
+/// every write to a chain that holds a `Defined`, so this application writes none.
+pub type ChainEvent = prodrome_todo::composed::Composed<Record>;
 
-/// One object as the register folds read it.
+pub type ChainVocabulary = prodrome_todo::composed::ComposedVocabulary<Record>;
+
+/// The union refuses only a payload that names a constructor of the schema of definitions, which
+/// [`Record`] does not.
+#[must_use]
+pub fn chain_vocabulary() -> ChainVocabulary {
+    prodrome_todo::composed::vocabulary::<Record>().expect("Record composes with definitions")
+}
+
+#[must_use]
+pub fn stored(event: TodoEvent) -> ChainEvent {
+    prodrome_data::schema::both::Both::of(prodrome_data::schema::side::Side::Left(event))
+}
+
+/// One stored object of a chain.
+pub type Envelope = prodrome_data::event::Envelope<ChainEvent>;
+
+#[must_use]
+pub fn todo_event(envelope: &Envelope) -> Option<&TodoEvent> {
+    envelope
+        .event()
+        .and_then(<ChainEvent as prodrome_reading::sides::Sided>::on_side)
+}
+
+/// One todo object as the register folds read it: a node of a chain's todo side.
 pub type Node = prodrome_dag::registers::Node<TodoEvent>;
+
+/// A chain's todo side, parents first, and the bodies each prodrome defines
+/// ([`prodrome_reading::sides::Sided::sides`]).
+pub type Sides = (Vec<Node>, prodrome_fpl::fpl::Library);
 
 /// The register fold's state.
 pub type Folded = prodrome_dag::registers::Folded<TodoEvent>;
 
-/// The chain on disk, parsed against one closed vocabulary.
-pub type EventStore = prodrome_store::store::EventStore<TodoEvent>;
+/// The chain on disk.
+pub type EventStore<Pol = prodrome_data::policy::Untrusted> =
+    prodrome_store::store::EventStore<ChainEvent, Pol>;
+
+pub fn open<Pol>(root: impl Into<std::path::PathBuf>, policy: Pol) -> EventStore<Pol>
+where
+    Pol: prodrome_dag::policy::Policy<ChainEvent>,
+{
+    prodrome_store::store::EventStore::at(root, policy, chain_vocabulary())
+}
 
 /// One todo as the view reads it at a moment.
 pub type Entry = prodrome_reading::view::Entry<TodoEvent>;

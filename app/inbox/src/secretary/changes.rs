@@ -15,7 +15,7 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_base::writer::Writer;
 use suzatary_base::zone::Moment;
-use suzatary_record::record::{Node, Source, TodoEvent};
+use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -238,11 +238,11 @@ impl Act {
         }
     }
 
-    /// The events this act is against `nodes`, the chain plus the changeset's earlier acts; an
+    /// The events this act is against `sides`, the chain plus the changeset's earlier acts; an
     /// add under a parent is two, the child and the parent's revision.
     pub fn events(
         &self,
-        nodes: &[Node],
+        sides: &Sides,
         building: &Building<'_>,
     ) -> Result<Vec<TodoEvent>, Refusal> {
         let Building {
@@ -252,6 +252,7 @@ impl Act {
             untrusted,
             typeset,
         } = *building;
+        let nodes = &sides.0[..];
         let at = now.at;
         match self {
             Act::Add { todo, fields, from } => {
@@ -277,7 +278,7 @@ impl Act {
                     )?],
                     Some(parent) => {
                         let parent = existing(nodes, at, parent)?;
-                        let believed = Believed::of(nodes, at, untrusted)
+                        let believed = Believed::of(sides, at, untrusted)
                             .map_err(|failed| Refusal::internal(failed.to_string()))?;
                         let (child, revision) = authoring::build_subtodo(
                             &new,
@@ -459,7 +460,7 @@ pub fn events_of(
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
         for event in act
-            .events(preview.nodes(), building)
+            .events(preview.sides(), building)
             .map_err(|failed| named(index, act, &failed))?
         {
             preview
@@ -497,7 +498,7 @@ pub enum Unapplied {
 /// changeset the chain would refuse is refused while it is fixable, whoever proposed it.
 pub fn checked(
     changeset: &Changeset,
-    chain: &dyn suzatary_store::store::Reads<TodoEvent>,
+    chain: &dyn suzatary_store::store::Reads<ChainEvent>,
     building: &Building<'_>,
 ) -> Result<(), Refusal> {
     let preview =
@@ -514,7 +515,7 @@ pub fn shown(
 ) -> (Vec<crate::wire::inbox::ProposedObject>, String) {
     match events_of(changeset, chain, building) {
         Ok(built) => (
-            crate::secretary::diff::shown(chain.nodes(), &built),
+            crate::secretary::diff::shown(&chain.sides().0, &built),
             String::new(),
         ),
         Err(refusal) => (Vec::new(), refusal.message().to_owned()),
@@ -885,7 +886,7 @@ mod tests {
         );
 
         let built = listed[0]
-            .events(Preview::chain(&[brush]).nodes(), &building)
+            .events(Preview::chain(&[brush]).sides(), &building)
             .expect("a reprice");
         let [TodoEvent::Authored(built)] = built.as_slice() else {
             panic!("a reprice is an Authored");

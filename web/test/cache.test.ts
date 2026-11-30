@@ -36,6 +36,7 @@ function entry(over: Partial<Entry> = {}): Entry {
   return {
     todo: "harrowreply",
     loop: null,
+    unlinked: "",
     state: "open",
     states: ["open"],
     at: "",

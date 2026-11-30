@@ -60,6 +60,7 @@ use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::opening::Opening;
 use suzatary_secretary::secretary::read_holders::ReadHolders;
 use suzatary_services::plugin::Manifest;
+use suzatary_signatures::believed::ChainSides as _;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures;
 use suzatary_signatures::signatures::{Endorsement, Enrolling, Enrolment, Tap};
@@ -1564,7 +1565,7 @@ const ALREADY_TRUSTED: &str =
 /// Close, as done another way, every waiting device card whose key `history` already trusts.
 pub fn withdraw_trusted(
     inbox: &dyn Prodrome<suzatary_inbox::secretary::inbox_event::InboxEvent>,
-    history: &dyn Prodrome<suzatary_record::record::TodoEvent>,
+    history: &dyn Prodrome<suzatary_record::record::ChainEvent>,
     root: &PublicKey,
     at: Datetime,
 ) -> Result<Vec<ProposalId>, Refusal> {
@@ -2102,7 +2103,7 @@ pub fn build(
     let bound = secretary::bound_of(cards.chains, Some(todo.chain.as_str()))?;
     let at = caps.secretary.clock.now();
     let believed = suzatary_signatures::believed::Believed::of(
-        &bound.caps.chain.nodes()?,
+        &*bound.caps.chain.sides()?,
         at,
         &bound.policy.untrusted,
     )

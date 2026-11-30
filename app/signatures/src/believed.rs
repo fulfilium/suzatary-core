@@ -1,6 +1,8 @@
 //! What a chain believes at an instant: the register projections, read once for every todo.
 
+use prodrome_reading::sides::Sided as _;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use prodrome_dag::dag::Dag;
 use prodrome_dag::registers;
@@ -15,7 +17,32 @@ use prodrome_reading::fold;
 use prodrome_term::fpl::{Candidates, Env, Outcome};
 use prodrome_term::term::Term;
 
-use suzatary_record::record::{Authored, Envelope, Node, TodoEvent};
+use suzatary_record::record::{Authored, ChainEvent, Envelope, Node, Sides, TodoEvent, stored};
+use suzatary_store::store::{Reads, StoreError};
+
+/// A chain read as a reader of todos reads it.
+pub trait ChainSides {
+    /// The [`Sides`] of the chain's objects, read once per set of heads.
+    ///
+    /// # Errors
+    /// [`StoreError::Unreadable`] for objects that rest on one another in a cycle.
+    fn sides(&self) -> Result<Arc<Sides>, StoreError>;
+}
+
+impl<R: Reads<ChainEvent> + ?Sized> ChainSides for R {
+    fn sides(&self) -> Result<Arc<Sides>, StoreError> {
+        let graph = self.graph()?;
+        let read = graph.reading("sides", |graph| {
+            graph
+                .nodes()
+                .map(|nodes| Arc::new(ChainEvent::sides(nodes.to_vec())))
+        });
+        match &*read {
+            Ok(sides) => Ok(Arc::clone(sides)),
+            Err(failed) => Err(failed.clone()),
+        }
+    }
+}
 
 /// Every todo's candidates at one instant, under one policy.
 ///
@@ -31,13 +58,22 @@ pub struct Believed {
     /// Each todo's one function, `Least` over its worlds.
     pub functions: BTreeMap<TodoId, Term>,
     known: BTreeSet<TodoId>,
+    /// The bodies of every prodrome of the chain, which its folds read as one.
+    bodies: prodrome_term::term::Bodies,
 }
 
 impl Believed {
-    pub fn of(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> Result<Believed, FplError> {
-        let state = registers::fold(nodes);
+    pub fn of(sides: &Sides, at: Datetime, untrusted: &Untrusted) -> Result<Believed, FplError> {
+        let state = registers::fold(&sides.0);
         let now = fpl::instant_of(at);
-        let mut believed = Believed::default();
+        let mut believed = Believed {
+            bodies: sides
+                .1
+                .values()
+                .flat_map(|held| held.iter().cloned())
+                .collect(),
+            ..Believed::default()
+        };
         for prodrome in state.prodromes().values() {
             let env = fold::env(prodrome, now, untrusted);
             believed.env.outcomes.extend(env.outcomes);
@@ -78,13 +114,15 @@ impl Believed {
     /// [`fpl::link`] reads them, `Absent` for a todo the chain knows with none.
     #[must_use]
     pub fn stores(&self) -> fpl::Stores {
-        fpl::Stores::new().with(
-            Believed::HOME,
-            fpl::Member {
-                specs: fold::link_specs(&self.functions, &self.known),
-                env: self.env.clone(),
-            },
-        )
+        fpl::Stores::new()
+            .defining(Believed::HOME, self.bodies.clone())
+            .with(
+                Believed::HOME,
+                fpl::Member {
+                    specs: fold::link_specs(&self.functions, &self.known),
+                    env: self.env.clone(),
+                },
+            )
     }
 
     /// The prodrome [`Believed::stores`] keys the chain by: its folds read every prodrome of the
@@ -103,6 +141,18 @@ impl Believed {
     }
 }
 
+/// Why a link does not link, in the library's words ([`prodrome_reading::view::Unlinked`]), a
+/// node of `home` by its key. This application writes no `Defined`, so no call has a name.
+#[must_use]
+pub fn unlinked(nodes: &fpl::Unknown, home: &prodrome_dag::registers::Genesis) -> String {
+    prodrome_reading::view::Unlinked {
+        nodes,
+        home,
+        names: prodrome_reading::names::Named::none(),
+    }
+    .to_string()
+}
+
 /// [`Believed::content`] alone.
 #[must_use]
 pub fn records(nodes: &[Node], at: Datetime) -> BTreeMap<TodoId, Vec<Authored>> {
@@ -118,20 +168,20 @@ pub fn records(nodes: &[Node], at: Datetime) -> BTreeMap<TodoId, Vec<Authored>> 
 #[derive(Debug, Clone, Default)]
 pub struct Preview {
     objects: Vec<(Hash, Envelope)>,
-    nodes: Vec<Node>,
+    sides: Sides,
 }
 
 impl Preview {
     /// # Errors
     /// A cycle, which only a hash collision could make.
     pub fn of(objects: Vec<(Hash, Envelope)>) -> Result<Self, ProdromeError> {
-        let nodes = Dag::from_iter(objects.clone()).nodes()?;
-        Ok(Self { objects, nodes })
+        let sides = ChainEvent::sides(Dag::from_iter(objects.clone()).nodes()?);
+        Ok(Self { objects, sides })
     }
 
     #[must_use]
-    pub fn nodes(&self) -> &[Node] {
-        &self.nodes
+    pub fn sides(&self) -> &Sides {
+        &self.sides
     }
 
     /// The history's own objects and every one written ahead.
@@ -158,14 +208,15 @@ impl Preview {
             name
         };
         let prodrome = dag.key(&genesis);
-        let folded = registers::fold(&self.nodes);
+        let folded = registers::fold(&self.sides.0);
         let twin = self
-            .nodes
+            .sides
+            .0
             .iter()
             .any(|node| *node.genesis() == prodrome && node.event() == Some(&event));
         if !twin {
             let deps = registers::deps_for(&folded, &prodrome, &event)?;
-            let change = Envelope::Change(mk_change(genesis, deps, event)?);
+            let change = Envelope::Change(mk_change(genesis, deps, stored(event))?);
             self.objects.push((seal_hash(&change), change));
         }
         *self = Self::of(std::mem::take(&mut self.objects))?;
@@ -182,7 +233,7 @@ impl Preview {
         let objects = events
             .iter()
             .map(|event| {
-                let object = mk_sealed(prev.take(), event.clone());
+                let object = mk_sealed(prev.take(), stored(event.clone()));
                 let name = seal_hash(&object);
                 prev = Some(name.clone());
                 (name, object)

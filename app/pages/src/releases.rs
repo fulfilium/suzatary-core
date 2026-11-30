@@ -84,11 +84,11 @@ fn standing(r: &ReleaseRow) -> &'static str {
 /// does not link.
 fn value<M>(held: Option<&HeldTodo>) -> Option<Node<M>> {
     let row = &held?.row;
-    match Standing::of(row.value, row.on_loop.as_ref()) {
+    match Standing::of_neighbour(row) {
         Standing::Value(v) => Some(pie(v)),
         Standing::Absent => Some(chip("unpriced", "")),
         on_loop @ Standing::OnLoop(_) => Some(mark(on_loop)),
-        Standing::Unlinked => None,
+        Standing::Unlinked(_) => None,
     }
 }
 

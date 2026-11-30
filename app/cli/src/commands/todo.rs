@@ -2,6 +2,8 @@
 //! confirm its own writes has confirmed nothing.
 
 use std::path::Path;
+use suzatary_record::record::stored;
+use suzatary_signatures::believed::ChainSides as _;
 
 use anyhow::{Context, bail};
 use clap::Subcommand;
@@ -376,15 +378,16 @@ fn confirm(
 
     // Under the write lock from read to append, so the record is not re-authored between.
     let _held = store.locked().context("taking the chain's write lock")?;
-    let nodes = store.nodes().context("reading the chain")?;
+    let sides = store.sides().context("reading the chain")?;
+    let nodes = &sides.0;
     TodoId::new(id).map_err(|e| anyhow::anyhow!("{id:?} is not a todo id: {e}"))?;
-    let Some(before) = suzatary_todo::todos::current(&nodes, now, id) else {
+    let Some(before) = suzatary_todo::todos::current(nodes, now, id) else {
         bail!("unknown todo id {id:?} — the chain holds no content for it");
     };
     let from = before.actor.as_str().to_owned();
     let confirmed = authoring::confirm_todo(&before, now, actor, &chain.policy.untrusted, note)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let digest = store.append(confirmed).context("appending")?;
+    let digest = store.append(stored(confirmed)).context("appending")?;
     println!(
         "{}",
         serde_json::json!({
@@ -428,8 +431,9 @@ fn writer(
     chain: &ChainDir,
     signers: &Signers,
     actor: &str,
-) -> anyhow::Result<Signing<suzatary_io_chains::objects::Objects<suzatary_record::record::TodoEvent>>>
-{
+) -> anyhow::Result<
+    Signing<suzatary_io_chains::objects::Objects<suzatary_record::record::ChainEvent>>,
+> {
     on_the_roster(chain, actor)?;
     let actor = Actor::new(actor).map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok(Instance::writer_of(
@@ -467,7 +471,7 @@ fn add(
     let _held = store.locked().context("taking the chain's write lock")?;
     let mut preview =
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    if suzatary_todo::todos::current(preview.nodes(), now, &new.id).is_some() {
+    if suzatary_todo::todos::current(&preview.sides().0, now, &new.id).is_some() {
         bail!(
             "todo {:?} already exists — `todo update` it, or choose another id",
             new.id
@@ -510,11 +514,12 @@ fn add(
             .map_err(refused)?,
         ],
         Some(parent) => {
-            let Some(parent) = suzatary_todo::todos::current(preview.nodes(), now, parent) else {
+            let Some(parent) = suzatary_todo::todos::current(&preview.sides().0, now, parent)
+            else {
                 bail!("no todo with id {parent:?} on the chain to be a parent");
             };
             let believed = suzatary_signatures::believed::Believed::of(
-                preview.nodes(),
+                preview.sides(),
                 now,
                 &chain.policy.untrusted,
             )
@@ -551,7 +556,7 @@ fn update(
     let _held = store.locked().context("taking the chain's write lock")?;
     let mut preview =
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    let Some(before) = suzatary_todo::todos::current(preview.nodes(), now, id) else {
+    let Some(before) = suzatary_todo::todos::current(&preview.sides().0, now, id) else {
         bail!("no todo with id {id:?} on the chain");
     };
     let known: Vec<&str> = instance
@@ -585,7 +590,7 @@ fn update(
 /// Render against the chain as it would be, then append: a block that does not render is not
 /// written.
 fn appended(
-    store: &impl Prodrome<suzatary_record::record::TodoEvent>,
+    store: &impl Prodrome<suzatary_record::record::ChainEvent>,
     untrusted: &Untrusted,
     preview: &mut Preview,
     written: Vec<suzatary_record::record::TodoEvent>,
@@ -599,7 +604,7 @@ fn appended(
         let suzatary_record::record::TodoEvent::Authored(record) = event else {
             bail!("authoring answers an Authored");
         };
-        let block = suzatary_todo::todos::render_current(preview.nodes(), now, untrusted, record)
+        let block = suzatary_todo::todos::render_current(preview.sides(), now, untrusted, record)
             .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
         blocks.push((
             record.todo.as_str().to_owned(),
@@ -608,7 +613,7 @@ fn appended(
         ));
     }
     for ((todo, actor, block), event) in blocks.into_iter().zip(written) {
-        let digest = store.append(event).context("appending")?;
+        let digest = store.append(stored(event)).context("appending")?;
         println!(
             "{}",
             serde_json::json!({
@@ -720,16 +725,17 @@ fn lifecycle(
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
     let _held = store.locked().context("taking the chain's write lock")?;
-    let nodes = store.nodes().context("reading the chain")?;
-    if !view::events_of(&nodes)
+    let sides = store.sides().context("reading the chain")?;
+    let nodes = &sides.0;
+    if !view::events_of(nodes)
         .iter()
         .any(|e| e.todo().as_str() == id)
     {
         bail!("unknown todo id {id:?} — no event in the chain mentions it");
     }
     let event = build(id, now, actor, note).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let digest = store.append(event).context("appending")?;
-    let after = store.nodes().context("re-reading the chain")?;
+    let digest = store.append(stored(event)).context("appending")?;
+    let after = store.sides().context("re-reading the chain")?;
     let todo = TodoId::new(id).map_err(|e| anyhow::anyhow!("{e}"))?;
     let state = suzatary_signatures::believed::spelled(
         &suzatary_signatures::believed::Believed::of(&after, now, &chain.policy.untrusted)
@@ -774,8 +780,9 @@ fn undo_redo(
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
     let _held = store.locked().context("taking the chain's write lock")?;
-    let nodes = store.nodes().context("reading the chain")?;
-    let stream = view::stream_of(&nodes, id);
+    let sides = store.sides().context("reading the chain")?;
+    let nodes = &sides.0;
+    let stream = view::stream_of(nodes, id);
     if stream.is_empty() {
         bail!("unknown todo id {id:?} — no event in the chain mentions it");
     }
@@ -786,7 +793,7 @@ fn undo_redo(
     }
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     let appended = event.kind_name().to_owned();
-    let digest = store.append(event).context("appending")?;
+    let digest = store.append(stored(event)).context("appending")?;
     println!(
         "{}",
         serde_json::json!({

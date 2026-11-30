@@ -68,11 +68,10 @@ pub(crate) fn fresh_instance(name: &str) -> Instance {
 /// A round of the scripted model over the served app proposing one email in `instance`'s stores.
 fn proposed(instance: &Instance) -> ConversationId {
     let first = instance.chains.first();
-    let chain =
-        suzatary_io_chains::objects::Objects::chain(suzatary_record::record::EventStore::new(
-            first.events.clone(),
-            first.policy.untrusted.clone(),
-        ));
+    let chain = suzatary_io_chains::objects::Objects::chain(suzatary_record::record::open(
+        first.events.clone(),
+        first.policy.untrusted.clone(),
+    ));
     let ada = common::login("ada@example.test");
     let fakes = common::Fakes::over(instance.data().to_path_buf(), chain)
         .whois(common::FakeWhois::new().naming(common::v4(), ada.clone()))

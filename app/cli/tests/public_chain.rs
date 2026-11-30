@@ -128,7 +128,7 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     );
     assert_eq!(status, 200, "{asked}");
     let index = asked["proposed"].as_u64().expect("an index");
-    let life = prodrome_store::store::EventStore::<suzatary_record::record::TodoEvent>::new(
+    let life = suzatary_record::record::open(
         root.join("box/events"),
         prodrome_data::policy::Untrusted::none(),
     )

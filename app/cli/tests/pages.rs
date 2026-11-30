@@ -8,7 +8,9 @@ use std::path::Path;
 
 use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
-use suzatary_record::record::{EventStore, MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{
+    EventStore, MarkupSource, TodoEvent, mk_authored, stored, todo_event,
+};
 
 use crate::todos::scratch;
 
@@ -91,11 +93,11 @@ fn authored(todo: &str, day: u32, actor: &str, body: &str, value: f64) -> TodoEv
 }
 
 fn store(dir: &Path) -> EventStore {
-    EventStore::new(dir, prodrome_data::policy::Untrusted::none())
+    suzatary_record::record::open(dir, prodrome_data::policy::Untrusted::none())
 }
 
 fn append(dir: &Path, event: TodoEvent) -> prodrome_data::event::Hash {
-    suzatary_store::store::append_to(&store(dir), suzatary_record::record::GENESIS, event)
+    suzatary_store::store::append_to(&store(dir), suzatary_record::record::GENESIS, stored(event))
         .expect("appends")
 }
 
@@ -287,8 +289,7 @@ fn the_stores_words(store: &Path) -> BTreeSet<String> {
     objects
         .iter()
         .flat_map(|(_, envelope)| {
-            let published = envelope
-                .event()
+            let published = todo_event(envelope)
                 .map(suzatary_cli::commands::door::published)
                 .unwrap_or_default()
                 .into_iter()

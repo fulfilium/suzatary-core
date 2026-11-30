@@ -8,7 +8,9 @@ use std::process::Output;
 
 use prodrome_data::event::{Hash, parents_of};
 use prodrome_data::literal::Datetime;
-use suzatary_record::record::{EventStore, GENESIS, MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{
+    ChainEvent, EventStore, GENESIS, MarkupSource, TodoEvent, mk_authored, stored,
+};
 
 use super::todos::{a_chain, an_instance, scratch};
 
@@ -17,14 +19,14 @@ fn at(day: u32) -> Datetime {
 }
 
 fn store(root: &Path) -> EventStore {
-    EventStore::new(
+    suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::none(),
     )
 }
 
 fn append(root: &Path, event: TodoEvent) -> Hash {
-    suzatary_store::store::append_to(&store(root), GENESIS, event).expect("appends")
+    suzatary_store::store::append_to(&store(root), GENESIS, stored(event)).expect("appends")
 }
 
 /// The fixture's chain with one of its todos resolved, so the claim on a resolved todo's price is
@@ -97,10 +99,7 @@ fn an_object_whose_bytes_its_name_does_not_hash_is_a_stored_format_finding() {
     let bytes = std::fs::read(object(&root, &done)).expect("the head's file");
     let wrong = Hash::new("0".repeat(64)).expect("a name");
     std::fs::write(object(&root, &wrong), bytes).expect("a misnamed copy");
-    refused(
-        &instance,
-        &format!("life: stored format: the SHA-256 of {wrong}'s bytes"),
-    );
+    refused(&instance, &format!("life: store: tampered {wrong}"));
 }
 
 #[test]
@@ -111,7 +110,7 @@ fn an_object_whose_parent_is_gone_is_a_dag_finding() {
         .first()
         .expect("the completion rests on what it completes");
     std::fs::remove_file(object(&root, parent)).expect("the parent removed");
-    refused(&instance, "life: dag:");
+    refused(&instance, "life: store: broken");
 }
 
 #[test]
@@ -154,25 +153,31 @@ fn a_legacy_chain_holding_an_event_woven_over_two_parents_holds_its_pin() {
     let root = scratch("pins-woven-event");
     let objects = root.join("events/objects");
     std::fs::create_dir_all(&objects).expect("a store");
-    let write = |envelope: &prodrome_data::event::Envelope<TodoEvent>| {
+    let write = |envelope: &prodrome_data::event::Envelope<ChainEvent>| {
         let name = seal_hash(envelope);
         std::fs::write(object(&root, &name), canonical_envelope(envelope)).expect("an object");
         name
     };
     let flat = |value| prodrome_term::fpl::mk_flat(value).expect("a term");
-    let first = write(&mk_sealed(None, authored("parkingpermit", 1, flat(0.75))));
+    let first = write(&mk_sealed(
+        None,
+        stored(authored("parkingpermit", 1, flat(0.75))),
+    ));
     let left = write(&mk_sealed(
         Some(first.clone()),
-        authored("left", 2, flat(0.6)),
+        stored(authored("left", 2, flat(0.6))),
     ));
-    let right = write(&mk_sealed(Some(first), authored("right", 2, flat(0.8))));
+    let right = write(&mk_sealed(
+        Some(first),
+        stored(authored("right", 2, flat(0.8))),
+    ));
     write(
         &mk_woven(
             vec![left, right],
-            Some(
+            Some(stored(
                 prodrome_todo::event::mk_completed("parkingpermit", at(3), "ada", "")
                     .expect("an event"),
-            ),
+            )),
         )
         .expect("two parents"),
     );

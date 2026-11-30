@@ -36,7 +36,9 @@ use suzatary_lines::secretary::transcript;
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
 use suzatary_mail::mail::sync_report::SyncReport;
 use suzatary_mail::mail::{AttachmentMeta, MailMessage, MailRow};
-use suzatary_record::record::{EventStore, SubTodo, mk_authored, mk_source, mk_subtodo};
+use suzatary_record::record::{
+    EventStore, SubTodo, chain_vocabulary, mk_authored, mk_source, mk_subtodo,
+};
 use suzatary_server::serve::{self, Chained, State};
 use suzatary_services::repository::{Repository, RepositoryError};
 use suzatary_todo::render::{Html, Render};
@@ -141,7 +143,7 @@ pub fn begun(store: &EventStore) {
 /// appends byte for byte what a store holding them appends.
 #[must_use]
 pub fn tab(
-    store: &dyn suzatary_store::store::Prodrome<suzatary_record::record::TodoEvent>,
+    store: &dyn suzatary_store::store::Prodrome<suzatary_record::record::ChainEvent>,
 ) -> prodrome_store::store::MemoryStore<suzatary_record::record::TodoEvent> {
     use prodrome_store::store::Replica as _;
     let prints: std::collections::BTreeMap<prodrome_data::event::Hash, String> = store
@@ -173,16 +175,12 @@ pub fn acted(
     use prodrome_store::store::Replica as _;
     let name = tab.append(event).expect("the tab appends");
     let print = String::from_utf8(tab.print(&name).expect("held")).expect("utf8");
-    prodrome_data::event::parse_envelope(
-        &suzatary_record::record::TodoVocabulary::default(),
-        &print,
-    )
-    .expect("the tab printed it")
+    prodrome_data::event::parse_envelope(&chain_vocabulary(), &print).expect("the tab printed it")
 }
 
 /// One act a fresh tab of `store` writes.
 pub fn written(
-    store: &dyn suzatary_store::store::Prodrome<suzatary_record::record::TodoEvent>,
+    store: &dyn suzatary_store::store::Prodrome<suzatary_record::record::ChainEvent>,
     event: suzatary_record::record::TodoEvent,
 ) -> suzatary_record::record::Envelope {
     acted(&tab(store), event)
@@ -303,7 +301,7 @@ pub fn scratch(name: &str) -> PathBuf {
 )]
 pub fn six_todo_chain(root: &Path) -> EventStore {
     let untrusted: Untrusted = Untrusted::of([actor("triage")]);
-    let events = EventStore::new(root.join("events"), untrusted);
+    let events = suzatary_record::record::open(root.join("events"), untrusted);
     let now = now();
     let born = shift(now, -30);
     let made = shift(now, -20);
@@ -341,9 +339,11 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
         .expect("valid")
     };
     for todo in todos.all() {
-        append(mk_created(todo.id, born, owner, todo.created, "").expect("valid"));
+        append(suzatary_record::record::stored(
+            mk_created(todo.id, born, owner, todo.created, "").expect("valid"),
+        ));
         match todo.id {
-            id if id == todos.urgent.id => append(authored(
+            id if id == todos.urgent.id => append(suzatary_record::record::stored(authored(
                 todo,
                 made,
                 owner,
@@ -356,45 +356,47 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                 )
                 .expect("valid"),
                 None,
-            )),
+            ))),
             id if id == todos.flat.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.55).expect("valid"),
                     None,
-                ));
+                )));
             }
             id if id == todos.checklist.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.72).expect("valid"),
                     None,
-                ));
+                )));
             }
             id if id == todos.resolved.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.4).expect("valid"),
                     None,
+                )));
+                append(suzatary_record::record::stored(
+                    mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"),
                 ));
-                append(mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"));
             }
             id if id == todos.high.id => {
-                append(authored(
+                append(suzatary_record::record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.88).expect("valid"),
                     None,
-                ));
+                )));
             }
-            _ => append(authored(
+            _ => append(suzatary_record::record::stored(authored(
                 todo,
                 shift(made, 2),
                 "triage",
@@ -407,7 +409,7 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                     "",
                     "",
                 )),
-            )),
+            ))),
         }
     }
     events
@@ -2427,7 +2429,7 @@ pub fn answered(body: serde_json::Value) -> suzatary_mail::mail::oauth::Answered
 pub struct Fakes {
     /// The scratch root every store here lives under.
     pub root: PathBuf,
-    pub chain: suzatary_io_chains::objects::Objects<suzatary_record::record::TodoEvent>,
+    pub chain: suzatary_io_chains::objects::Objects<suzatary_record::record::ChainEvent>,
     pub whois: FakeWhois,
     pub notify: FakeNotify,
     /// The mail the routes read.
@@ -2513,7 +2515,7 @@ impl Fakes {
     #[must_use]
     pub fn over(
         root: PathBuf,
-        chain: suzatary_io_chains::objects::Objects<suzatary_record::record::TodoEvent>,
+        chain: suzatary_io_chains::objects::Objects<suzatary_record::record::ChainEvent>,
     ) -> Self {
         // Every deployment signs: the chain adopted the cast's root and trusts the owner's phone.
         suzatary_signatures::signatures::adopt(&chain, &cast_keys(), &self::chain())
@@ -4492,7 +4494,7 @@ pub fn chains_read(base: &str) -> suzatary_signatures::chain_set::Read {
                     suzatary_base::chains::ChainName::new(name).expect("a slug"),
                     untrusted,
                     prodrome_dag::dag::Dag::from_prints(
-                        &suzatary_record::record::TodoVocabulary::default(),
+                        &chain_vocabulary(),
                         prints,
                         prodrome_data::husk::Sender::Stranger,
                     )
@@ -4683,10 +4685,8 @@ pub fn plan_beside(dir: &std::path::Path, releases: &str) {
 #[must_use]
 pub fn a_plan_store(root: &std::path::Path) -> PathBuf {
     let dir = root.join("roadmap");
-    let store = suzatary_record::record::EventStore::new(
-        dir.clone(),
-        prodrome_data::policy::Untrusted::none(),
-    );
+    let store =
+        suzatary_record::record::open(dir.clone(), prodrome_data::policy::Untrusted::none());
     suzatary_store::store::begun(&store, suzatary_record::record::GENESIS).expect("begun");
     plan_beside(
         &dir,

@@ -1,7 +1,7 @@
 //! Keyed chains a test names by their stores: test support, never production.
 
 use suzatary_base::chains::ChainName;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_store::store::Prodrome;
 
 use super::{Keeper, Keeping, Keyed};
@@ -12,7 +12,7 @@ impl<'a> Keeping<Keeper<'a>> {
     /// # Panics
     /// Never: each name is a slug.
     #[must_use]
-    pub fn stores(stores: &[&'a dyn Prodrome<TodoEvent>]) -> Self {
+    pub fn stores(stores: &[&'a dyn Prodrome<ChainEvent>]) -> Self {
         let mut keepers = stores.iter().enumerate().map(|(n, store)| Keeper {
             name: ChainName::new(format!("kept{n}")).expect("a slug"),
             store: *store,

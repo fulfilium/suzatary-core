@@ -12,7 +12,7 @@ use suzatary_conversations::secretary::taint::{self, Taint};
 use suzatary_conversations::secretary::verb_name::Binding;
 use suzatary_inbox::secretary::changes::{Building, Changeset, Unapplied, events_of};
 use suzatary_memory::secretary::memory::Origin;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{TodoEvent, stored};
 use suzatary_signatures::believed::Preview;
 
 /// What an [`Asked`] effect does in a round, as a function of the transcript alone.
@@ -107,14 +107,14 @@ pub fn apply(
             .ahead(event.clone())
             .map_err(|failed| Unapplied::Refused(Refusal::internal(failed.to_string())))?;
         if let TodoEvent::Authored(record) = event {
-            suzatary_todo::todos::render_current(preview.nodes(), at, &policy.untrusted, record)
+            suzatary_todo::todos::render_current(preview.sides(), at, &policy.untrusted, record)
                 .map_err(Unapplied::Refused)?;
         }
     }
 
     let mut names = Vec::with_capacity(built.len());
     for (index, event) in built.into_iter().enumerate() {
-        let name = caps.chain.append(event).map_err(|failed| {
+        let name = caps.chain.append(stored(event)).map_err(|failed| {
             Unapplied::Appending(Refusal::internal(format!(
                 "event {} of this changeset could not be appended ({failed}) — {} event(s) \
                  before it are on the chain",

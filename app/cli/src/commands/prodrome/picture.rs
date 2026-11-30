@@ -256,7 +256,10 @@ fn listed(store: &Path, typeset: &dyn Typeset) -> anyhow::Result<Listed> {
         .context("reading the store")?;
     let Some(at) = objects
         .iter()
-        .filter_map(|(_, envelope)| envelope.event().map(suzatary_record::record::TodoEvent::at))
+        .filter_map(|(_, envelope)| {
+            suzatary_record::record::todo_event(envelope)
+                .map(suzatary_record::record::TodoEvent::at)
+        })
         .max()
     else {
         return Ok(Listed::Begun);
@@ -264,7 +267,7 @@ fn listed(store: &Path, typeset: &dyn Typeset) -> anyhow::Result<Listed> {
     let name = ChainName::new("store")?;
     let read = Read::of_objects([(name.clone(), Untrusted::none(), objects)]);
     let set = read.set(at);
-    let nodes = set.held(&name).context("reading the store")?.nodes;
+    let nodes = &set.held(&name).context("reading the store")?.sides.0;
     let entries = set.entries(&name).context("folding the store")?;
     let records = suzatary_record::decoration::records_of(nodes);
     let open = suzatary_todo::shown::open(&entries, &records);

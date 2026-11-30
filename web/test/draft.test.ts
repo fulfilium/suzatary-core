@@ -62,6 +62,7 @@ function entry(over: Partial<Entry> = {}): Entry {
   return {
     todo: "file83b",
     loop: null,
+    unlinked: "",
     state: "open",
     states: ["open"],
     at: "",

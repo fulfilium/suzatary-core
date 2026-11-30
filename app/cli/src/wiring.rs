@@ -38,7 +38,7 @@ use suzatary_io_typeset::unrendered::Unrendered;
 use suzatary_mail::mail::account::Roster;
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::memory_event::MemoryEvent;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_secretary::agent::Agent;
 use suzatary_secretary::secretary::Secretary;
 use suzatary_signatures::signatures::Signers;
@@ -201,7 +201,7 @@ impl Grounds {
     #[must_use]
     pub fn agent<'a>(
         &'a self,
-        chain: &'a dyn Reads<TodoEvent>,
+        chain: &'a dyn Reads<ChainEvent>,
         memory: Recollection<'a>,
     ) -> Agent<'a> {
         Agent {
@@ -459,7 +459,7 @@ impl Opened {
 pub struct Stores {
     pub policy: ChainPolicy,
     /// Every append the box makes is signed.
-    pub(crate) chain: Signing<Objects<TodoEvent>>,
+    pub(crate) chain: Signing<Objects<ChainEvent>>,
 }
 
 impl Stores {

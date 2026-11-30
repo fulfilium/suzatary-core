@@ -17,6 +17,7 @@ prodrome_store.workspace = true
 prodrome_term.workspace = true
 prodrome_todo.workspace = true
 prodrome_reading.workspace = true
+prodrome_fpl.workspace = true
 suzatary-base.workspace = true
 thiserror.workspace = true
 serde.workspace = true

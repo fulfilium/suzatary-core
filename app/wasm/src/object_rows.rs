@@ -18,6 +18,11 @@ use wasm_bindgen::JsError;
 use crate::line_rows::{Step, hashes, whole};
 use crate::{json, refused};
 
+/// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
+pub trait Opened: Schema {
+    fn vocabulary() -> Self::Vocabulary;
+}
+
 /// `SIGNATURES`: whether a signature is read with what it signs. A todo chain's are, since who
 /// is trusted is read off them; a store's are not, so a signing keeps its reading.
 pub struct Store<E: Schema, const SIGNATURES: bool = false> {
@@ -29,7 +34,7 @@ pub struct Store<E: Schema, const SIGNATURES: bool = false> {
     told: u32,
 }
 
-impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Default for Store<E, SIGNATURES> {
+impl<E: Opened, const SIGNATURES: bool> Default for Store<E, SIGNATURES> {
     fn default() -> Self {
         Store {
             replica: Objects::default(),
@@ -44,7 +49,7 @@ fn said(moved: bool) -> &'static str {
     if moved { "\"All\"" } else { "[]" }
 }
 
-impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES> {
+impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     /// The frontier a pull names as `since`, `""` for none.
     pub fn since(&self) -> String {
         self.replica
@@ -95,7 +100,7 @@ impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES
             untrusted: answer.untrusted.iter().cloned().collect(),
             root: answer.root.clone(),
         };
-        let said = object_stores::said::<E>(&E::Vocabulary::default(), answer)
+        let said = object_stores::said::<E>(&E::vocabulary(), answer)
             .map_err(|e| refused(e.to_string()))?;
         let fetched_at = whole(fetched_at, "fetched_at")?;
         let m = self.moved(|r| r.piece(said, policy, fetched_at));
@@ -125,7 +130,7 @@ impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES
     pub fn writing(&self, literals: &str) -> Result<Vec<u8>, JsError> {
         let literals: Vec<String> =
             serde_json::from_str(literals).map_err(|e| refused(format!("literals: {e}")))?;
-        let schema = E::Vocabulary::default();
+        let schema = E::vocabulary();
         let own: std::collections::BTreeSet<&Hash> =
             self.replica.own().map(|o| o.node.name()).collect();
         let objects = literals
@@ -223,7 +228,7 @@ impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES
         json(
             &self
                 .replica
-                .unsent_pieces::<E>(&E::Vocabulary::default(), crate::seal::POST_FITS, |o| {
+                .unsent_pieces::<E>(&E::vocabulary(), crate::seal::POST_FITS, |o| {
                     serde_json::to_string(o.literal()).map_or(usize::MAX, |s| s.len() + 1)
                 })
                 .iter()
@@ -248,7 +253,7 @@ impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES
         json(
             &self
                 .replica
-                .unsigned::<E>(&E::Vocabulary::default())
+                .unsigned::<E>(&E::vocabulary())
                 .iter()
                 .map(|o| o.name().as_str())
                 .collect::<Vec<_>>(),
@@ -270,7 +275,7 @@ impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES
     }
 
     pub fn signed(&mut self, literal: &str) -> Result<Step, JsError> {
-        let signature = Object::read::<E>(&E::Vocabulary::default(), literal.to_owned());
+        let signature = Object::read::<E>(&E::vocabulary(), literal.to_owned());
         self.step(|r| r.write(vec![signature]))
     }
 
@@ -334,7 +339,7 @@ impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES
     fn fresh(&self) -> Result<Replica<E>, String> {
         // No schema a tab holds as objects has husks: each print is read as a stranger's.
         self.standing()
-            .and_then(|o| Replica::of(&o, prodrome_wasm_exports::Sender::Stranger))
+            .and_then(|o| Replica::at(E::vocabulary(), &o, prodrome_wasm_exports::Sender::Stranger))
     }
 
     /// `{excluded}`: what the reading leaves out.
@@ -393,7 +398,7 @@ impl Store<AskEvent> {
     }
 }
 
-impl<E: suzatary_stores::stores::Store<Vocabulary: Default>> Store<E> {
+impl<E: suzatary_stores::stores::Store + Opened> Store<E> {
     /// The asks' refusals of what the tab wrote here, held as refused; none where none is new.
     pub fn refused_in(&mut self, asks: &Store<AskEvent>) -> Result<Option<Step>, JsError> {
         let objects = asks.standing_envelopes();
@@ -408,7 +413,7 @@ impl<E: suzatary_stores::stores::Store<Vocabulary: Default>> Store<E> {
     }
 }
 
-impl<E: Schema<Vocabulary: Default>, const SIGNATURES: bool> Store<E, SIGNATURES> {
+impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     /// `[{hash, reason, literal, words, at, signature}]`: what the box has not taken yet, in the
     /// rule's words; `literal`, `words` and `at` are the lines' alone, and null here; a signature
     /// tells nothing of its own, and is marked so.
@@ -446,7 +451,7 @@ struct Text {
 /// `waiting`; a store not named so is asserted the box's alone.
 macro_rules! objects_store {
     ($name:ident = $schema:ty, written) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, false);
+        $crate::object_rows::objects_store!(@base $name = $schema, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
         $crate::object_rows::objects_store!(@readings $name);
         $crate::object_rows::objects_store!(@waiting $name);
@@ -454,7 +459,7 @@ macro_rules! objects_store {
     // A todo chain: a tab writes it, under the policy the box serves it with; the asks name none
     // of its refusals, which its own receipts carry.
     ($name:ident = $schema:ty, chain) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, true);
+        $crate::object_rows::objects_store!(@base $name = $schema, true, suzatary_record::record::chain_vocabulary());
         $crate::object_rows::objects_store!(@waiting $name);
 
         #[wasm_bindgen::prelude::wasm_bindgen]
@@ -503,7 +508,7 @@ macro_rules! objects_store {
         $crate::object_rows::objects_store!(@readings $name);
     };
     ($name:ident = $schema:ty, unread) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, false);
+        $crate::object_rows::objects_store!(@base $name = $schema, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
         const _: () = assert!(
             matches!(
@@ -530,7 +535,13 @@ macro_rules! objects_store {
             }
         }
     };
-    (@base $name:ident = $schema:ty, $signatures:literal) => {
+    (@base $name:ident = $schema:ty, $signatures:literal, $vocabulary:expr) => {
+        impl $crate::object_rows::Opened for $schema {
+            fn vocabulary() -> Self::Vocabulary {
+                $vocabulary
+            }
+        }
+
         #[doc = concat!("The store of objects at `", stringify!($schema), "` the tab holds.")]
         #[wasm_bindgen::prelude::wasm_bindgen]
         #[derive(Default)]

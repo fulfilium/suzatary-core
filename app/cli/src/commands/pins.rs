@@ -16,14 +16,14 @@ use anyhow::{Context as _, bail};
 use prodrome_dag::dag::Dag;
 use prodrome_data::event::Hash;
 use prodrome_data::instant::instant_of;
-use prodrome_data::literal::{Datetime, Open, parse_literal, print_literal};
+use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl::{Node, Standing, link};
-use prodrome_reading::view::Unlinked;
-use sha2::{Digest as _, Sha256};
+use prodrome_reading::sides::Sided as _;
 use suzatary_base::capability::Clock as _;
 use suzatary_base::chains::ChainName;
 use suzatary_conversations::nonempty::NonEmpty;
-use suzatary_signatures::believed::Believed;
+use suzatary_record::record::ChainEvent;
+use suzatary_signatures::believed::{Believed, unlinked};
 use suzatary_store::store::{Reads as _, linearised};
 
 use crate::instance::{ChainDir, Instance};
@@ -195,27 +195,11 @@ fn reported(found: &[(ChainName, Finding)]) -> anyhow::Result<()> {
 /// One claim about a chain that does not hold, and the entity it is about.
 #[derive(Debug)]
 enum Finding {
-    /// A file or directory of `objects/` that does not read.
-    Unreadable {
-        what: String,
-        why: String,
-    },
-    NotAnObject {
-        file: String,
-    },
-    Unparsed {
-        object: String,
-    },
-    Reprinted {
-        object: String,
-    },
-    Misnamed {
-        object: String,
-    },
+    /// A finding of the library's checks of the store (`verify_prints`, `verify`), printed as its
+    /// kind and names alone, since its sentence can quote a stored print.
+    Store(Box<prodrome_dag::dag::Finding>),
     /// The chain does not read as a DAG, so nothing after it is claimed.
     Unread(String),
-    /// One of the app's fsck findings (`Objects::verify`).
-    Fsck(String),
     Headless,
     HeadUnread(Hash),
     PinLost(Hash),
@@ -243,25 +227,8 @@ enum Finding {
 impl fmt::Display for Finding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Finding::Unreadable { what, why } => write!(f, "stored format: {what} reads: {why}"),
-            Finding::NotAnObject { file } => {
-                write!(f, "stored format: {file} is not an object's `.py`")
-            }
-            Finding::Unparsed { object } => write!(f, "stored format: {object} does not parse"),
-            Finding::Reprinted { object } => {
-                write!(
-                    f,
-                    "stored format: print(parse(..)) of {object} is not its file"
-                )
-            }
-            Finding::Misnamed { object } => {
-                write!(
-                    f,
-                    "stored format: the SHA-256 of {object}'s bytes is not its name"
-                )
-            }
+            Finding::Store(found) => write!(f, "store: {}", found.short()),
             Finding::Unread(why) => write!(f, "dag: the chain does not read: {why}"),
-            Finding::Fsck(found) => write!(f, "dag: {found}"),
             Finding::Headless => write!(f, "dag: the chain has no head"),
             Finding::HeadUnread(head) => write!(f, "dag: head {head} is no object it reads"),
             Finding::PinLost(head) => write!(f, "pin: pinned head {head} is no object it reads"),
@@ -298,14 +265,22 @@ impl fmt::Display for Finding {
 /// Every claim about `chain` at `at`, against `pin` where it has one: when they all hold, the
 /// chain's heads and priced count, its pin if recorded now; else each claim that does not.
 fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Finding>> {
-    let mut found = stored(&chain.events.join("objects"));
+    let mut found: Vec<Finding> = prodrome_store::store::verify_prints(&chain.events)
+        .into_iter()
+        .map(|found| Finding::Store(Box::new(found)))
+        .collect();
     let objects = super::chain_at(chain.events.clone(), chain.policy.untrusted.clone());
     let (read, heads) = match (linearised(objects.inner()), objects.tips()) {
         (Ok(read), Ok(heads)) => (read, heads),
         (Err(why), _) => return Err(with(found, Finding::Unread(why.to_string()))),
         (_, Err(why)) => return Err(with(found, Finding::Unread(why.to_string()))),
     };
-    found.extend(objects.verify().into_iter().map(Finding::Fsck));
+    found.extend(
+        objects
+            .findings()
+            .into_iter()
+            .map(|found| Finding::Store(Box::new(found))),
+    );
     let names: BTreeSet<&Hash> = read.iter().map(|(name, _)| name).collect();
     found.extend(
         heads
@@ -349,55 +324,6 @@ fn with(mut found: Vec<Finding>, finding: Finding) -> Vec<Finding> {
     found
 }
 
-/// SPEC §9 law 1 over a directory of objects, read through the open vocabulary (any constructor
-/// in keyword form) because this is §2 alone. It names no type of this application, so it can
-/// join the Prodrome's store.
-fn stored(dir: &Path) -> Vec<Finding> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(why) => {
-            return vec![Finding::Unreadable {
-                what: dir.display().to_string(),
-                why: why.to_string(),
-            }];
-        }
-    };
-    entries
-        .filter_map(|entry| match entry {
-            Ok(entry) => object(&entry.path()),
-            Err(why) => Some(Finding::Unreadable {
-                what: dir.display().to_string(),
-                why: why.to_string(),
-            }),
-        })
-        .collect()
-}
-
-/// The claim of law 1 about one file, where it does not hold.
-fn object(path: &Path) -> Option<Finding> {
-    let file = path.file_name()?.to_string_lossy().into_owned();
-    let Some(name) = file.strip_suffix(".py") else {
-        return Some(Finding::NotAnObject { file });
-    };
-    let object = name.to_owned();
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(why) => {
-            return Some(Finding::Unreadable {
-                what: file,
-                why: why.to_string(),
-            });
-        }
-    };
-    let Ok(value) = parse_literal(&text, &Open) else {
-        return Some(Finding::Unparsed { object });
-    };
-    if print_literal(&value) != text {
-        return Some(Finding::Reprinted { object });
-    }
-    (hex::encode(Sha256::digest(text.as_bytes())) != name).then_some(Finding::Misnamed { object })
-}
-
 /// How many todos the chain prices at `at`, and each function that does not link or price in
 /// [0, 1]; `Err` where it does not fold.
 fn priced(
@@ -405,12 +331,13 @@ fn priced(
     chain: &ChainDir,
     at: Datetime,
 ) -> Result<(usize, Vec<Finding>), Finding> {
-    let nodes = read
+    let sides = read
         .into_iter()
         .collect::<Dag<_>>()
         .nodes()
+        .map(ChainEvent::sides)
         .map_err(|why| Finding::Unfolded(why.to_string()))?;
-    let believed = Believed::of(&nodes, at, &chain.policy.untrusted)
+    let believed = Believed::of(&sides, at, &chain.policy.untrusted)
         .map_err(|why| Finding::Unfolded(why.to_string()))?;
     let stores = believed.stores();
     let now = instant_of(at);
@@ -427,13 +354,9 @@ fn priced(
                 Standing::Term(value) => value,
                 Standing::OnLoop => None,
                 Standing::Unknown(nodes) => {
-                    let why = Unlinked {
-                        nodes: &nodes,
-                        home: &None,
-                    };
                     return Some(Finding::Unlinked {
                         todo: todo.to_owned(),
-                        why: why.to_string(),
+                        why: unlinked(&nodes, &None),
                     });
                 }
             };

@@ -530,7 +530,7 @@ mod tests {
         assert_eq!(read.root(), &suzatary_connect::cast::keys::root());
         assert_eq!(read.deployment.chains.names(), vec!["life", "suzatary"]);
         for chain in &read.chains {
-            let begun = suzatary_record::record::EventStore::new(
+            let begun = suzatary_record::record::open(
                 &chain.events,
                 prodrome_data::policy::Untrusted::none(),
             );

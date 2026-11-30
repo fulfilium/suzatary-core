@@ -12,6 +12,10 @@ fn held_todo() -> impl Strategy<Value = Option<HeldTodo>> {
         row: Neighbour {
             todo: "t".to_owned(),
             state: EntryState::Open,
+            unlinked: match value {
+                None => "Ref(\"ghost\") names no known todo".to_owned(),
+                Some(_) => String::new(),
+            },
             value,
             on_loop: None,
             unconfirmed: false,

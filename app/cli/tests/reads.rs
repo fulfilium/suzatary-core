@@ -6,7 +6,7 @@ use crate::common;
 use common::Fakes;
 use prodrome_data::event::seal_hash;
 use prodrome_todo::event::{mk_completed, mk_created};
-use suzatary_record::record::mk_authored;
+use suzatary_record::record::{chain_vocabulary, mk_authored, stored};
 
 fn base() -> String {
     let fakes = Fakes::new("reads");
@@ -32,11 +32,9 @@ fn every_literal_rehashes_to_its_own_name() {
     assert!(!links.is_empty());
     for link in links {
         let literal = link["literal"].as_str().expect("a literal");
-        let envelope: suzatary_record::record::Envelope = prodrome_data::event::parse_envelope(
-            &suzatary_record::record::TodoVocabulary::default(),
-            literal,
-        )
-        .expect("the literal parses back");
+        let envelope: suzatary_record::record::Envelope =
+            prodrome_data::event::parse_envelope(&chain_vocabulary(), literal)
+                .expect("the literal parses back");
         assert_eq!(
             seal_hash(&envelope).as_str(),
             link["hash"].as_str().expect("a hash"),
@@ -128,7 +126,7 @@ fn a_limited_fold_is_the_lowest_fulfillments_ascending_and_open() {
 #[test]
 fn an_untrusted_completion_is_claimed_but_not_bound() {
     let root = common::scratch("reads-untrusted-completion");
-    let events = suzatary_record::record::EventStore::new(
+    let events = suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::of([common::actor("triage")]),
     );
@@ -137,36 +135,38 @@ fn an_untrusted_completion_is_claimed_but_not_bound() {
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_created("call-harrow", born, "ada", "", "").expect("valid"),
+        stored(mk_created("call-harrow", born, "ada", "", "").expect("valid")),
     )
     .expect("appends");
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_authored(
-            "call-harrow",
-            made,
-            "ada",
-            "todo",
-            made,
-            suzatary_record::record::MarkupSource::escaped("Email Harrow"),
-            prodrome_term::fpl::mk_flat(0.5).expect("valid"),
-            Vec::new(),
-            "",
-            "",
-            suzatary_record::record::MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        stored(
+            mk_authored(
+                "call-harrow",
+                made,
+                "ada",
+                "todo",
+                made,
+                suzatary_record::record::MarkupSource::escaped("Email Harrow"),
+                prodrome_term::fpl::mk_flat(0.5).expect("valid"),
+                Vec::new(),
+                "",
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
     )
     .expect("appends");
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_completed("call-harrow", common::shift(made, 1), "triage", "").expect("valid"),
+        stored(mk_completed("call-harrow", common::shift(made, 1), "triage", "").expect("valid")),
     )
     .expect("appends");
     let fakes = Fakes::with_store("reads-untrusted-completion", events);
@@ -197,7 +197,7 @@ fn an_untrusted_completion_is_claimed_but_not_bound() {
 )]
 fn the_stream_is_chronological_and_every_authored_carries_its_diff() {
     let root = common::scratch("reads-diffs");
-    let events = suzatary_record::record::EventStore::new(
+    let events = suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::of([common::actor("triage")]),
     );
@@ -207,53 +207,57 @@ fn the_stream_is_chronological_and_every_authored_carries_its_diff() {
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_created("file-permit", born, "ada", "", "").expect("valid"),
+        stored(mk_created("file-permit", born, "ada", "", "").expect("valid")),
     )
     .expect("appends");
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_authored(
-            "file-permit",
-            first,
-            "ada",
-            "todo",
-            first,
-            suzatary_record::record::MarkupSource::escaped("File the deed"),
-            prodrome_term::fpl::mk_flat(0.5).expect("valid"),
-            Vec::new(),
-            "",
-            "",
-            suzatary_record::record::MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        stored(
+            mk_authored(
+                "file-permit",
+                first,
+                "ada",
+                "todo",
+                first,
+                suzatary_record::record::MarkupSource::escaped("File the deed"),
+                prodrome_term::fpl::mk_flat(0.5).expect("valid"),
+                Vec::new(),
+                "",
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
     )
     .expect("appends");
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_authored(
-            "file-permit",
-            second,
-            "ada",
-            "todo",
-            first,
-            suzatary_record::record::MarkupSource::escaped("File the permit renewal"),
-            prodrome_term::fpl::mk_flat(0.5).expect("valid"),
-            Vec::new(),
-            "work",
-            "",
-            suzatary_record::record::MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-        .expect("valid"),
+        stored(
+            mk_authored(
+                "file-permit",
+                second,
+                "ada",
+                "todo",
+                first,
+                suzatary_record::record::MarkupSource::escaped("File the permit renewal"),
+                prodrome_term::fpl::mk_flat(0.5).expect("valid"),
+                Vec::new(),
+                "work",
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
     )
     .expect("appends");
     let fakes = Fakes::with_store("reads-diffs", events);

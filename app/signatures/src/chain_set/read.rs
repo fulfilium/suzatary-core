@@ -1,17 +1,17 @@
 //! The chains read once per request, so every reading sees one instant of every chain; a chain is
 //! read again only when its heads moved.
 
+use prodrome_reading::sides::Sided as _;
 use std::sync::Arc;
 
 use prodrome_dag::dag::Dag;
-use prodrome_dag::registers::Node;
 use prodrome_data::event::{Envelope, Hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 
 use super::{ChainSet, Held, Remembered};
 use suzatary_base::chains::{ChainName, ChainPolicy};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, Sides};
 use suzatary_store::store::Prodrome;
 
 /// Every chain's objects and their nodes, or why they did not read.
@@ -24,8 +24,8 @@ struct Chain {
     untrusted: Untrusted,
     /// The store's heads when it was read; `None` for objects handed over or unread heads.
     heads: Option<Vec<Hash>>,
-    dag: Dag<TodoEvent>,
-    nodes: Result<Vec<Node<TodoEvent>>, String>,
+    dag: Dag<ChainEvent>,
+    sides: Result<Sides, String>,
     remembered: Remembered,
 }
 
@@ -34,13 +34,16 @@ impl Chain {
         name: ChainName,
         untrusted: Untrusted,
         heads: Option<Vec<Hash>>,
-        objects: Result<Vec<(Hash, Envelope<TodoEvent>)>, String>,
+        objects: Result<Vec<(Hash, Envelope<ChainEvent>)>, String>,
     ) -> Chain {
-        let (dag, nodes) = match objects {
+        let (dag, sides) = match objects {
             Ok(objects) => {
                 let dag = Dag::from_iter(objects);
-                let nodes = dag.nodes().map_err(|failed| failed.to_string());
-                (dag, nodes)
+                let sides = dag
+                    .nodes()
+                    .map(ChainEvent::sides)
+                    .map_err(|failed| failed.to_string());
+                (dag, sides)
             }
             Err(failed) => (Dag::from_iter(Vec::new()), Err(failed)),
         };
@@ -49,7 +52,7 @@ impl Chain {
             untrusted,
             heads,
             dag,
-            nodes,
+            sides,
             remembered: Remembered::default(),
         }
     }
@@ -64,7 +67,7 @@ impl Chain {
 impl Read {
     #[must_use]
     pub fn of_objects(
-        chains: impl IntoIterator<Item = (ChainName, Untrusted, Vec<(Hash, Envelope<TodoEvent>)>)>,
+        chains: impl IntoIterator<Item = (ChainName, Untrusted, Vec<(Hash, Envelope<ChainEvent>)>)>,
     ) -> Read {
         Read(
             chains
@@ -81,7 +84,7 @@ impl Read {
         mut self,
         name: ChainName,
         untrusted: Untrusted,
-        objects: Result<Vec<(Hash, Envelope<TodoEvent>)>, String>,
+        objects: Result<Vec<(Hash, Envelope<ChainEvent>)>, String>,
     ) -> Read {
         self.0
             .push(Arc::new(Chain::of(name, untrusted, None, objects)));
@@ -91,7 +94,7 @@ impl Read {
     /// A store that does not read is held as that failure, never a refusal of the others.
     #[must_use]
     pub fn of_stores<'s>(
-        chains: impl IntoIterator<Item = (&'s ChainPolicy, &'s dyn Prodrome<TodoEvent>)>,
+        chains: impl IntoIterator<Item = (&'s ChainPolicy, &'s dyn Prodrome<ChainEvent>)>,
     ) -> Read {
         Read::default().moved(chains)
     }
@@ -100,7 +103,7 @@ impl Read {
     #[must_use]
     pub fn moved<'s>(
         &self,
-        chains: impl IntoIterator<Item = (&'s ChainPolicy, &'s dyn Prodrome<TodoEvent>)>,
+        chains: impl IntoIterator<Item = (&'s ChainPolicy, &'s dyn Prodrome<ChainEvent>)>,
     ) -> Read {
         Read(
             chains
@@ -129,12 +132,12 @@ impl Read {
     pub fn set(&self, at: Datetime) -> ChainSet<'_> {
         self.0
             .iter()
-            .fold(ChainSet::new(at), |set, chain| match &chain.nodes {
-                Ok(nodes) => set.hold_remembered(
+            .fold(ChainSet::new(at), |set, chain| match &chain.sides {
+                Ok(sides) => set.hold_remembered(
                     Held {
                         name: &chain.name,
                         dag: &chain.dag,
-                        nodes,
+                        sides,
                         untrusted: &chain.untrusted,
                     },
                     &chain.remembered,

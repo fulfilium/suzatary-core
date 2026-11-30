@@ -168,10 +168,7 @@ mod tests {
     fn every_store_is_recorded_and_a_failure_stops_none_of_the_rest() {
         let dir = suzatary_testkit::scratch("record");
         let chain = dir.path().join("events");
-        let begun = suzatary_record::record::EventStore::new(
-            &chain,
-            prodrome_data::policy::Untrusted::none(),
-        );
+        let begun = suzatary_record::record::open(&chain, prodrome_data::policy::Untrusted::none());
         begun
             .init(suzatary_record::record::GENESIS)
             .expect("begins");

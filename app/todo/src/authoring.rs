@@ -1742,7 +1742,7 @@ mod tests {
     fn reading_of(events: &[TodoEvent], t: Datetime, policy: &Untrusted, id: &str) -> Reading {
         let todo = prodrome_data::event::TodoId::new(id).expect("valid");
         let believed = suzatary_signatures::believed::Believed::of(
-            suzatary_signatures::believed::Preview::chain(events).nodes(),
+            suzatary_signatures::believed::Preview::chain(events).sides(),
             t,
             policy,
         )
