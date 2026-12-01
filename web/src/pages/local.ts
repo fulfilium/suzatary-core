@@ -93,6 +93,12 @@ export namespace local {
   // The window asked once more, as a reader that has just come asks it.
   export const againWindow = (id: string, window: Window["window"]): void => windows({ type: "Window", id, window }).again()
 
+  // A newest window, once read, is read from its first turn on the next move, so a new turn grows it, not slides it.
+  const fromFirst = (l: Window): reading.Reading<Answer<"Window">> =>
+    l.window.from !== undefined || l.window.about !== undefined
+      ? windows(l)
+      : reading.after(windows(l), w => (w.type === "Read" ? windows({ ...l, window: { from: w.payload.first } }) : undefined))
+
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
 
@@ -188,7 +194,7 @@ export namespace local {
     Conversations: () => printed(listed),
     Search: l => printed(searches(l)),
     Stream: l => reading.againOn(streams(l), storesync.watch),
-    Window: l => reading.againOn(windows(l), heard => storesync.watchConversation(l.id, heard)),
+    Window: l => reading.againOn(fromFirst(l), heard => storesync.watchConversation(l.id, heard)),
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
     Intents: () => printed(asking),
