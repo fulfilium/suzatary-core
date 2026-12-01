@@ -672,6 +672,10 @@
           suzatary-module = import ./nix/module-check.nix {
             inherit nixpkgs system;
             module = self.nixosModules.default;
+            # Every cargo build of the workspace reads the vendored lock, so a closure that holds a
+            # build of the app holds this.
+            workspace = cargoVendorDir;
+            anAppBuild = suzatary-junk-seed;
           };
         };
 

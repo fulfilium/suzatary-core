@@ -3,7 +3,10 @@
 # A failed fact fails evaluation with its name; the derivation is the witness.
 #
 #   nix build .#checks.<system>.suzatary-module
-{ nixpkgs, system, module }:
+#
+# `workspace` is a derivation every cargo build of the app depends on; `anAppBuild` is one such
+# build, planted in a second host to show that the closure scan finds it.
+{ nixpkgs, system, module, workspace, anAppBuild }:
 let
   inherit (nixpkgs) lib;
   pkgs = nixpkgs.legacyPackages.${system};
@@ -110,13 +113,15 @@ let
     suzatary-vault = "background";
     suzatary-web = "serving";
   };
-  everyUnit = (host {
+  everyUnitOn = {
     services.suzatary = {
       protonBridge.enable = true;
       vault.enable = true;
+      web.tlsDomain = "box.example.ts.net";
       nightlyGate.checkout = "/home/ada/src/suzatary";
     };
-  }).config.systemd.user.services;
+  };
+  everyUnit = (host everyUnitOn).config.systemd.user.services;
   classed = lib.mapAttrs (_: unit: unit.serviceConfig.Slice or null)
     (lib.filterAttrs (name: _: classOf ? ${name}) everyUnit);
   sliceOf = class: "suzatary-${class}.slice";
@@ -274,8 +279,42 @@ let
   };
 
   failed = lib.attrNames (lib.filterAttrs (_: holds: !holds) facts);
+
+  # A host's system as its `.drv` alone, an input that brings every `.drv` it rests on and no
+  # output; pure evaluation reads no `.drv`, and `exportReferencesGraph` adds outputs.
+  systemOf = extra: builtins.unsafeDiscardOutputDependency
+    (host extra).config.system.build.toplevel.drvPath;
+  planted = { systemd.user.services.suzatary-web.environment.PLANTED = "${anAppBuild}"; };
 in
 if failed == [ ] then
-  pkgs.writeText "suzatary-module-check" (lib.concatLines (lib.attrNames facts))
+  pkgs.runCommand "suzatary-module-check"
+    {
+      facts = lib.concatLines (lib.attrNames facts);
+      host = systemOf everyUnitOn;
+      planted = systemOf planted;
+      # A name to look for, not an input: the check builds nothing of the app.
+      workspace = builtins.unsafeDiscardStringContext workspace.drvPath;
+    } ''
+    # Prints every .drv reachable from $1's, each file read once.
+    derivations() {
+      test -f "$1"
+      printf '%s\n' "$1" > reached
+      cp reached frontier
+      while [ -s frontier ]; do
+        xargs grep -ohE '/nix/store/[a-z0-9]{32}-[^"]*\.drv' < frontier | sort -u | comm -23 - reached > new
+        sort -u reached new -o reached
+        mv new frontier
+      done
+      cat reached
+    }
+    derivations "$planted" > planted.drvs
+    derivations "$host" > host.drvs
+    grep -qxF "$workspace" planted.drvs \
+      || { echo "the closure scan misses a build of the app that a unit names" >&2; exit 1; }
+    ! grep -qxF "$workspace" host.drvs \
+      || { echo "a host's system closure holds a build of the app, so its rebuild compiles one" >&2; exit 1; }
+    echo "the host's system rests on $(wc -l < host.drvs) derivations, none of the app's" >&2
+    printf '%s%s\n' "$facts" "a host's system closure holds no build of the app" > $out
+  ''
 else
   throw "the NixOS module, evaluated, breaks: ${lib.concatStringsSep "; " failed}"

@@ -8,7 +8,8 @@
 # It must be under /etc/systemd/user.
 #
 # The units run the app the user repository's flake.lock names (`userRepo`); a deploy is a
-# commit that moves the lock (scripts/deploy.sh).
+# commit that moves the lock (scripts/deploy.sh). So nothing here names a build of the app:
+# nix/module-check.nix fails on a host whose system closure holds one.
 { config, lib, pkgs, ... }:
 
 let
