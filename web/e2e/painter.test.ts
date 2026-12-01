@@ -47,6 +47,7 @@ const device = (r: Rng): Device => ({
   usage: { bytes: r.int(10_000_000), count: r.int(3) },
   budget: 50_000_000,
   earlier: r.pick([[], ["topics"], ["topics", "topic-aliases"]]),
+  portal: r.pick([{ type: "Browser" }, { type: "Shell", screenshots: "allowed" }, { type: "Shell", screenshots: "blocked" }] as const),
   signing: r.pick([
     { type: "Unheard" },
     { type: "Reads" },

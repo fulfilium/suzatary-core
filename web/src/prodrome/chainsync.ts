@@ -131,10 +131,7 @@ export namespace chainsync {
         {
           name: copies.chain(name),
           held: store,
-          // A chain's answer is whole: nothing rests behind it.
-          ask: since => storereads.chain(name, since).then(a => ({ ...a, rest: 0, size: 0, weight: 0 })),
-          piece: (a, at) => store.piece(JSON.stringify(a), at),
-          landed: () => Promise.resolve(),
+          ask: since => storereads.chainText(name, since),
           form: bytes => replicalog.formOf(core.objects_form(bytes)),
           holds: "OwnWrites",
         },

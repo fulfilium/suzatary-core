@@ -31,7 +31,6 @@ suzatary-signatures.workspace = true
 suzatary-todo.workspace = true
 suzatary-held.workspace = true
 suzatary-memory.workspace = true
-suzatary-connect.workspace = true
 suzatary-conversations.workspace = true
 suzatary-lines = { workspace = true, features = ["wasm"] }
 suzatary-topics.workspace = true

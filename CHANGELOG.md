@@ -8,6 +8,25 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.316] - 2026-12-01
+
+### Added
+- `suzatary leaks scan-report` reads the secret scanner's report and admits a `generic-api-key` finding only where it is the `key` field of a whole `Signed(object, key, signature)` literal, a public key. It counts the keys it admits and names none. The leak guard's script calls it in a later change.
+
+### Changed
+- Prodrome's pin follows its rewritten history (same tree).
+- `scripts/release.sh` commits and tags the release as the one public identity the publication uses, whatever `~/.gitconfig` holds, and reads the release commit and the tag with `scripts/public-scan.sh` before the push; a hit or a scan that did not run whole stops it with nothing pushed. `scripts/public-scan.sh --tag <name>` reads an annotated tag's text.
+- Screenshots of the Android app are a setting of the device, on by default. The Settings page shows a switch, "Allow screenshots of this app on this device", in the part about this device, and only when the page runs in the Android app. The app keeps the setting on the phone, applies it before the first page draws, and applies it again when the switch changes. While screenshots are allowed, the phone's list of recent apps shows the page. The installed app keeps blocking screenshots until a new APK is built and installed.
+- Every store's pull on a device is one machine in the store library (`replica::pull`), with no IO: the worker reports each event and performs each effect. `replicasync.ts` is the one host for the stores, the chains and the lines; `linesync.ts` keeps only the lines' own work, and `web/src/prodrome/pieces.ts` is deleted.
+- An answer from the box that does not read on the device is said once and asked again only when the box moves, the copy is reset or the page loads again; it was asked again every minute.
+- A move of a store the device did not keep is said and the pull goes on; for the stores of objects it cut the pull.
+- Every store reads another tab's appends when that tab wakes it; only the lines did.
+- A pull's answer that is not JSON at all offers a reload, as an answer of the wrong shape did; it was retried after a wait without a word.
+
+### Fixed
+- The web server answers a person at once while the box builds or tests: the units that answer a person run in a heavy-weight serving slice, and everything the box runs for itself (a train, the nightly, a deploy's build, the roots run, the plugin and follow syncs, the vault) runs in a light-weight background slice, with `nice` 19 and idle I/O. The two share the cores by weight only under contention, so a background job still uses all of an idle box.
+- A test that wrote a script and ran it could fail with "Text file busy"; a child process now writes the script.
+
 ## [2.1.315] - 2026-12-01
 
 ### Changed

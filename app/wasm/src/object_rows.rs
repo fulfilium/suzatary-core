@@ -15,7 +15,12 @@ use suzatary_store::{receipt, snapshot};
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
 use wasm_bindgen::JsError;
 
+use suzatary_store::replica::pull::{Settles, Shape};
+use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulling::Lands;
+
 use crate::line_rows::{Step, hashes, whole};
+use crate::pulls::{Puller, Stepped};
 use crate::{json, refused};
 
 /// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
@@ -32,7 +37,14 @@ pub struct Store<E: Schema, const SIGNATURES: bool = false> {
     /// The version a move last said moved: a piece that moves the policy alone is said by the
     /// landing after it.
     told: u32,
+    pull: Puller,
 }
+
+/// A store of objects lands each pull whole, and runs nothing of its own before.
+const SHAPE: Shape = Shape {
+    lands: Lands::Whole,
+    settles: Settles::Never,
+};
 
 impl<E: Opened, const SIGNATURES: bool> Default for Store<E, SIGNATURES> {
     fn default() -> Self {
@@ -41,11 +53,12 @@ impl<E: Opened, const SIGNATURES: bool> Default for Store<E, SIGNATURES> {
             read: OnceCell::new(),
             version: 0,
             told: 0,
+            pull: Puller::new(SHAPE),
         }
     }
 }
 
-fn said(moved: bool) -> &'static str {
+fn said_of(moved: bool) -> &'static str {
     if moved { "\"All\"" } else { "[]" }
 }
 
@@ -81,16 +94,6 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
             .behind(&heads))
     }
 
-    /// Whether `epoch` is later than either row heard.
-    pub fn overtaken(&self, epoch: f64) -> Result<bool, JsError> {
-        Ok(self.replica.rows().overtaken(whole(epoch, "epoch")?))
-    }
-
-    /// Whether `epoch` is earlier than the word held.
-    pub fn went_back(&self, epoch: f64) -> Result<bool, JsError> {
-        Ok(self.replica.rows().went_back(whole(epoch, "epoch")?))
-    }
-
     /// The box's answer kept as a piece beside the landed row: the frame. A store's answer and a
     /// chain's both hold its `ObjectsPayload`, which is all a piece reads.
     pub fn piece(&mut self, answer: &str, fetched_at: f64) -> Result<Vec<u8>, JsError> {
@@ -105,6 +108,32 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
         let fetched_at = whole(fetched_at, "fetched_at")?;
         let m = self.moved(|r| r.piece(said, policy, fetched_at));
         framed(&m)
+    }
+
+    /// The pull's effects for the event `kind` with `arg` (`pulls`), the box's answer in `text`.
+    pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
+        let mut puller = std::mem::replace(&mut self.pull, Puller::new(SHAPE));
+        // One machine for every schema: a store's step is the same code whatever it holds.
+        let replica: &mut dyn Pulled<Answer = ObjectsPayload, Step = Stepped, Refused = String> =
+            self;
+        let stepped = crate::pulls::step(&mut puller, replica, (kind, arg, text), at, answer);
+        self.pull = puller;
+        stepped
+    }
+
+    /// The frame the last pull's effect names by `index`.
+    pub fn frame(&self, index: usize) -> Result<Vec<u8>, JsError> {
+        self.pull.frame(index)
+    }
+
+    /// Whether a reading has asked for the store.
+    pub fn wanted(&self) -> bool {
+        self.pull.pull().wanted()
+    }
+
+    /// Whether a pull has ended whole since the store last started over.
+    pub fn ever_whole(&self) -> bool {
+        self.pull.pull().ever_whole()
     }
 
     /// `{untrusted, root}` as the latest word heard said them, or `null` before the box spoke.
@@ -357,6 +386,14 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
         .map_err(|e| format!("could not print the objects: {e}"))
     }
 
+    fn moved_step(&mut self, f: impl FnOnce(&mut Objects) -> Move) -> Stepped {
+        let m = self.moved(f);
+        Stepped {
+            frame: objects::frame(&m).map_err(|e| e.to_string()),
+            moved: self.said().to_owned(),
+        }
+    }
+
     fn step(&mut self, f: impl FnOnce(&mut Objects) -> Move) -> Result<Step, JsError> {
         let m = self.moved(f);
         Ok(Step::of(framed(&m)?, self.said().to_owned()))
@@ -366,7 +403,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     fn said(&mut self) -> &'static str {
         let news = self.version != self.told;
         self.told = self.version;
-        said(news)
+        said_of(news)
     }
 
     /// `f` done to the replica; a move of the standing objects or of the policy is a new version.
@@ -384,6 +421,92 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
             self.version = self.version.wrapping_add(1);
         }
         done
+    }
+}
+
+/// What a store's answer says of the pull beside its objects; a chain's answer is whole, with
+/// nothing behind it.
+#[derive(serde::Deserialize)]
+struct Behind {
+    #[serde(default)]
+    rest: u64,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    weight: u64,
+}
+
+fn answer(text: &str) -> Result<Piece<ObjectsPayload>, String> {
+    let objects: ObjectsPayload = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let behind: Behind = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let heads = objects
+        .heads
+        .iter()
+        .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+    Ok(Piece {
+        epoch: objects.epoch,
+        rest: behind.rest,
+        size: behind.size,
+        weight: behind.weight,
+        heads,
+        answer: objects,
+    })
+}
+
+impl<E: Opened, const SIGNATURES: bool> Pulled for Store<E, SIGNATURES> {
+    type Answer = ObjectsPayload;
+    type Step = Stepped;
+    type Refused = String;
+
+    fn since(&self) -> Since {
+        Since::of(self.replica.rows().holding().replica().frontier().digest())
+    }
+
+    fn heads(&self) -> std::collections::BTreeSet<Hash> {
+        self.replica.rows().holding().replica().read().heads()
+    }
+
+    fn generation(&self) -> u64 {
+        let rows = self.replica.rows();
+        rows.landed().generation().max(rows.pending().generation())
+    }
+
+    fn behind(&self, heads: &std::collections::BTreeSet<Hash>) -> bool {
+        self.replica.rows().holding().replica().read().behind(heads)
+    }
+
+    fn overtaken(&self, epoch: u64) -> bool {
+        self.replica.rows().overtaken(epoch)
+    }
+
+    fn went_back(&self, epoch: u64) -> bool {
+        self.replica.rows().went_back(epoch)
+    }
+
+    fn closed(&self) -> bool {
+        self.replica.closed()
+    }
+
+    fn piece(&mut self, answer: ObjectsPayload, fetched_at: u64) -> Result<Stepped, String> {
+        let policy = Policy {
+            untrusted: answer.untrusted.iter().cloned().collect(),
+            root: answer.root.clone(),
+        };
+        let said = object_stores::said::<E>(&E::vocabulary(), answer).map_err(|e| e.to_string())?;
+        let m = self.moved(|r| r.piece(said, policy, fetched_at));
+        Ok(Stepped {
+            frame: objects::frame(&m).map_err(|e| e.to_string()),
+            moved: said_of(false).to_owned(),
+        })
+    }
+
+    fn land(&mut self) -> Stepped {
+        self.moved_step(Objects::land)
+    }
+
+    fn start_over(&mut self) -> Stepped {
+        self.moved_step(Objects::start_over)
     }
 }
 
@@ -568,12 +691,6 @@ macro_rules! objects_store {
             pub fn behind(&self, heads: &str) -> Result<bool, wasm_bindgen::JsError> {
                 self.0.behind(heads)
             }
-            pub fn overtaken(&self, epoch: f64) -> Result<bool, wasm_bindgen::JsError> {
-                self.0.overtaken(epoch)
-            }
-            pub fn went_back(&self, epoch: f64) -> Result<bool, wasm_bindgen::JsError> {
-                self.0.went_back(epoch)
-            }
             pub fn piece(
                 &mut self,
                 answer: &str,
@@ -583,6 +700,26 @@ macro_rules! objects_store {
             }
             pub fn land(&mut self) -> Result<$crate::line_rows::Step, wasm_bindgen::JsError> {
                 self.0.land()
+            }
+            pub fn pull(
+                &mut self,
+                kind: &str,
+                arg: &str,
+                text: &str,
+                at: f64,
+            ) -> Result<String, wasm_bindgen::JsError> {
+                self.0.pull(kind, arg, text, at)
+            }
+            pub fn frame(&self, index: usize) -> Result<Vec<u8>, wasm_bindgen::JsError> {
+                self.0.frame(index)
+            }
+            #[must_use]
+            pub fn wanted(&self) -> bool {
+                self.0.wanted()
+            }
+            #[must_use]
+            pub fn ever_whole(&self) -> bool {
+                self.0.ever_whole()
             }
             pub fn start_over(&mut self) -> Result<$crate::line_rows::Step, wasm_bindgen::JsError> {
                 self.0.start_over()

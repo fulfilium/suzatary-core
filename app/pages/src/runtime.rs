@@ -145,8 +145,7 @@ pub enum Effect<A> {
     Go {
         href: String,
     },
-    /// Leave the app for a path the box serves (Google's consent through the box): a document
-    /// load, never a place of the app.
+    /// Leave the app for a path the box serves, as a document load.
     Leave {
         href: String,
     },
@@ -179,13 +178,24 @@ pub enum Effect<A> {
     Mark {
         name: String,
     },
-    /// Let this page's tile go: a pinned page, docked beside others, asks the shell to stop
-    /// holding it.
+    /// Let this page's tile go.
     Release,
+    /// Ask the Android shell to allow or block capture of its window.
+    Screenshots {
+        to: Screenshots,
+    },
     /// Let this page go, then give the page below it this key.
     Press {
         key: Keyed,
     },
+}
+
+/// The shell's setting for capture of its window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Screenshots {
+    Allowed,
+    Blocked,
 }
 
 /// A page's name for a source; the case is the input the source makes.
