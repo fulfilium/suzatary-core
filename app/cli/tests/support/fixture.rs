@@ -1187,6 +1187,7 @@ fn instance_file(
         upkeep: Some(crate::instance::Upkeep {
             chain: ChainName::new("suzatary").expect("a slug"),
         }),
+        github: None,
         cache: None,
         plugins: Vec::new(),
         signatures: crate::instance::Signatures {

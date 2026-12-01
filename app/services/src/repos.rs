@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::repositories::RepoFailure;
-use suzatary_base::repo_ids::{Owner, RepoName, RepoNameError};
+use suzatary_base::repo_ids::{Owner, Owners, RepoName, RepoNameError};
 
 /// The most a patch may be: what a person reads on a phone before tapping.
 pub(crate) const MAX_PATCH_BYTES: usize = 64 * 1024;
@@ -153,15 +153,15 @@ pub struct RepoTarget {
     pub public: bool,
 }
 
-/// The repositories the secretary may reach, all of one account; any other is refused by name.
+/// The repositories the secretary may reach; any other is refused by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Declared(BTreeMap<RepoName, RepoTarget>);
 
 impl Declared {
-    /// The list, each repository once and all of one owner.
+    /// The list, each repository once.
     ///
     /// # Errors
-    /// [`RepoNameError::Twice`] or [`RepoNameError::Accounts`].
+    /// [`RepoNameError::Twice`].
     pub fn new(
         entries: impl IntoIterator<Item = (RepoName, RepoTarget)>,
     ) -> Result<Self, RepoNameError> {
@@ -172,27 +172,20 @@ impl Declared {
             }
             declared.insert(repo, target);
         }
-        Self::one_account(declared)
+        Ok(Self(declared))
     }
 
     /// The list with `repo` reachable too, with no check unless it already had one.
-    ///
-    /// # Errors
-    /// [`RepoNameError::Accounts`] when `repo` is another account's.
-    pub fn with(self, repo: RepoName) -> Result<Self, RepoNameError> {
+    #[must_use]
+    pub fn with(self, repo: RepoName) -> Self {
         let mut declared = self.0;
         declared.entry(repo).or_default();
-        Self::one_account(declared)
+        Self(declared)
     }
 
-    fn one_account(declared: BTreeMap<RepoName, RepoTarget>) -> Result<Self, RepoNameError> {
-        let owners: BTreeSet<&Owner> = declared.keys().map(RepoName::owner).collect();
-        if owners.len() > 1 {
-            return Err(RepoNameError::Accounts(
-                owners.into_iter().cloned().collect(),
-            ));
-        }
-        Ok(Self(declared))
+    /// Every account a declared repository is in.
+    fn owners(&self) -> BTreeSet<&Owner> {
+        self.0.keys().map(RepoName::owner).collect()
     }
 
     /// What the instance file says about `repo`, or `None`: not declared, so not reachable.
@@ -218,6 +211,52 @@ impl Declared {
     /// Every declared repository with its target, by name.
     pub fn iter(&self) -> impl Iterator<Item = (&RepoName, &RepoTarget)> {
         self.0.iter()
+    }
+}
+
+/// Which accounts the declared repositories may be in, and so which the token may write to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Grant {
+    /// No `[github] accounts`: one account, whichever the repositories name.
+    One,
+    /// `[github] accounts`: each listed account and no other, each one in use.
+    Listed(Owners),
+}
+
+impl Grant {
+    /// `declared` as this grant allows it.
+    ///
+    /// # Errors
+    /// [`RepoNameError::Accounts`] under [`Grant::One`] when the repositories name two accounts
+    /// or more; under [`Grant::Listed`], [`RepoNameError::Unlisted`] naming each account not
+    /// listed, else [`RepoNameError::Unused`] naming each listed account no repository is in.
+    pub fn admits(&self, declared: Declared) -> Result<Declared, RepoNameError> {
+        let owners = declared.owners();
+        match self {
+            Grant::One if owners.len() > 1 => Err(RepoNameError::Accounts(
+                owners.into_iter().cloned().collect(),
+            )),
+            Grant::One => Ok(declared),
+            Grant::Listed(listed) => {
+                let unlisted: Vec<Owner> = owners
+                    .iter()
+                    .filter(|owner| !listed.contains(owner))
+                    .map(|owner| (*owner).clone())
+                    .collect();
+                let unused: Vec<Owner> = listed
+                    .iter()
+                    .filter(|owner| !owners.contains(owner))
+                    .cloned()
+                    .collect();
+                if !unlisted.is_empty() {
+                    Err(RepoNameError::Unlisted(unlisted))
+                } else if !unused.is_empty() {
+                    Err(RepoNameError::Unused(unused))
+                } else {
+                    Ok(declared)
+                }
+            }
+        }
     }
 }
 
@@ -275,34 +314,78 @@ mod tests {
         );
     }
 
+    fn declaring(names: &[&str]) -> Declared {
+        Declared::new(
+            names
+                .iter()
+                .map(|name| (named(name), RepoTarget::default())),
+        )
+        .expect("a list")
+    }
+
+    fn listed(names: &[&str]) -> Grant {
+        Grant::Listed(
+            Owners::try_from(
+                names
+                    .iter()
+                    .map(|name| Owner::try_from((*name).to_owned()).expect("an account"))
+                    .collect::<Vec<_>>(),
+            )
+            .expect("a list"),
+        )
+    }
+
+    fn owners(names: &[&str]) -> Vec<Owner> {
+        names
+            .iter()
+            .map(|name| Owner::try_from((*name).to_owned()).expect("an account"))
+            .collect()
+    }
+
     #[test]
-    fn the_declared_list_is_closed_and_of_one_account() {
-        let declared = Declared::new([
-            (named("bmabsout/cv"), RepoTarget::default()),
-            (named("bmabsout/site"), RepoTarget::default()),
-        ])
-        .expect("one account");
-        assert!(declared.target(&named("bmabsout/cv")).is_some());
-        assert!(declared.target(&named("bmabsout/other")).is_none());
-        assert!(matches!(
-            declared.clone().with(named("someorg/secrets")),
-            Err(RepoNameError::Accounts(owners))
-                if owners.iter().map(Owner::as_str).eq(["bmabsout", "someorg"])
-        ));
-        assert_eq!(
-            declared
-                .clone()
-                .with(named("bmabsout/cv"))
-                .expect("idempotent"),
-            declared
-        );
+    fn the_declared_list_is_closed_and_each_repository_once() {
+        let declared = declaring(&["ada/cv", "ada/site"]);
+        assert!(declared.target(&named("ada/cv")).is_some());
+        assert!(declared.target(&named("ada/other")).is_none());
+        assert_eq!(declared.clone().with(named("ada/cv")), declared);
         assert!(matches!(
             Declared::new([
-                (named("bmabsout/cv"), RepoTarget::default()),
-                (named("bmabsout/cv"), RepoTarget::default()),
+                (named("ada/cv"), RepoTarget::default()),
+                (named("ada/cv"), RepoTarget::default()),
             ]),
             Err(RepoNameError::Twice(_))
         ));
+    }
+
+    /// The security boundary: a model names repositories, and only the person's declaration
+    /// says which accounts a push may reach. Without `[github] accounts` that is one account.
+    #[test]
+    fn without_a_list_the_repositories_are_in_one_account() {
+        let one = declaring(&["ada/cv", "ada/site"]);
+        assert_eq!(Grant::One.admits(one.clone()), Ok(one));
+        assert_eq!(
+            Grant::One.admits(declaring(&["ada/cv", "example-org/app"])),
+            Err(RepoNameError::Accounts(owners(&["ada", "example-org"])))
+        );
+        assert_eq!(
+            Grant::One.admits(Declared::default()),
+            Ok(Declared::default())
+        );
+    }
+
+    #[test]
+    fn a_list_admits_its_accounts_and_names_each_other() {
+        let two = declaring(&["example-org/app", "ada/site", "ada/cv"]);
+        let grant = listed(&["ada", "example-org"]);
+        assert_eq!(grant.admits(two.clone()), Ok(two));
+        assert_eq!(
+            grant.admits(declaring(&["ada/cv", "example-org/app", "elsewhere/x"])),
+            Err(RepoNameError::Unlisted(owners(&["elsewhere"])))
+        );
+        assert_eq!(
+            grant.admits(declaring(&["ada/cv"])),
+            Err(RepoNameError::Unused(owners(&["example-org"])))
+        );
     }
 
     #[test]

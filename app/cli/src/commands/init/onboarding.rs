@@ -274,6 +274,7 @@ impl Onboarding {
             upkeep: Some(Upkeep {
                 chain: ChainName::new(UPKEEP)?,
             }),
+            github: None,
             cache: None,
             plugins: Vec::new(),
             signatures: crate::instance::Signatures { root: root.clone() },

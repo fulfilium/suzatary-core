@@ -1,6 +1,7 @@
 //! Every name comes from a model that reads attacker-controlled mail and becomes a `git`
 //! argument, so each constructor refuses an option or a path outside the repository.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -22,13 +23,23 @@ pub enum RepoNameError {
     /// Empty, too large, not a unified diff, or a binary change.
     #[error("{0}")]
     Patch(String),
+    #[error("an account is letters, digits, '-', '_' and '.', got {0:?}")]
+    Owner(String),
     #[error(
-        "every declared repository is in the owner's own account, but these name {}",
+        "[github] accounts names at least one account; without [github], the repositories are in one account"
+    )]
+    NoOwner,
+    /// No `[github] accounts`, and the repositories name more than one account.
+    #[error(
+        "the declared repositories name the accounts {}; list each one the token may write to \
+         in [github] accounts",
         list(.0)
     )]
     Accounts(Vec<Owner>),
-    #[error("an account is letters, digits, '-', '_' and '.', got {0:?}")]
-    Owner(String),
+    #[error("the declared repositories name {}, which [github] accounts does not list", list(.0))]
+    Unlisted(Vec<Owner>),
+    #[error("[github] accounts lists {}, which no declared repository is in", list(.0))]
+    Unused(Vec<Owner>),
     #[error("{0} is declared twice")]
     Twice(String),
 }
@@ -83,6 +94,46 @@ impl From<Owner> for String {
 impl fmt::Display for Owner {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// `[github] accounts`: the accounts the repositories' token may write to, at least one, each
+/// once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<Owner>", into = "Vec<Owner>")]
+pub struct Owners(BTreeSet<Owner>);
+
+impl Owners {
+    #[must_use]
+    pub fn contains(&self, owner: &Owner) -> bool {
+        self.0.contains(owner)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Owner> {
+        self.0.iter()
+    }
+}
+
+impl TryFrom<Vec<Owner>> for Owners {
+    type Error = RepoNameError;
+    fn try_from(listed: Vec<Owner>) -> Result<Self, Self::Error> {
+        if listed.is_empty() {
+            return Err(RepoNameError::NoOwner);
+        }
+        let mut owners = BTreeSet::new();
+        for owner in listed {
+            if owners.contains(&owner) {
+                return Err(RepoNameError::Twice(owner.0));
+            }
+            owners.insert(owner);
+        }
+        Ok(Self(owners))
+    }
+}
+
+impl From<Owners> for Vec<Owner> {
+    fn from(owners: Owners) -> Self {
+        owners.0.into_iter().collect()
     }
 }
 
@@ -328,5 +379,26 @@ mod tests {
         assert!(CommitId::try_from("a".repeat(40)).is_ok());
         assert!(CommitId::try_from("HEAD".to_owned()).is_err());
         assert!(CommitId::try_from("A".repeat(40)).is_err());
+    }
+
+    /// An empty `[github] accounts` says nothing a missing one does not, so it is refused.
+    #[test]
+    fn an_account_list_is_non_empty_and_each_once() {
+        let owners = |names: &[&str]| {
+            Owners::try_from(
+                names
+                    .iter()
+                    .map(|name| Owner::try_from((*name).to_owned()))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        };
+        let read = owners(&["ada", "example-org"]).expect("two accounts");
+        assert!(read.contains(&Owner::try_from("example-org".to_owned()).expect("a name")));
+        assert_eq!(owners(&[]), Err(RepoNameError::NoOwner));
+        assert_eq!(
+            owners(&["ada", "ada"]),
+            Err(RepoNameError::Twice("ada".to_owned()))
+        );
+        assert!(matches!(owners(&["a/b"]), Err(RepoNameError::Owner(_))));
     }
 }
