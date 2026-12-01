@@ -51,6 +51,9 @@
 #   SUZATARY_DEPLOY_REVERT_TIMEOUT   the revert's relink (600), its own bound so a failed forward wait never shortens it
 #   XDG_RUNTIME_DIR                  required: `systemctl --user` answers EMPTY without it
 set -euo pipefail
+# The deploy builds the next app while the units serve the last one: the build is background work.
+. "$(dirname "${BASH_SOURCE[0]}")/background.sh"
+background "$0" "$@"
 
 cache_timeout="${SUZATARY_DEPLOY_CACHE_TIMEOUT:-1200}"
 cache_appear="${SUZATARY_DEPLOY_CACHE_APPEAR:-120}"

@@ -7,6 +7,8 @@
 
 #[path = "guards/adopt_signatures.rs"]
 mod adopt_signatures;
+#[path = "guards/background.rs"]
+mod background;
 #[path = "guards/core_settings.rs"]
 mod core_settings;
 #[path = "guards/credential.rs"]
