@@ -23,10 +23,16 @@ export namespace pushtoken {
   // What the app's postWebMessage gives: no source window and an empty origin. A window or a frame of a page has an origin.
   export const fromApp = (source: unknown, origin: string): boolean => source === null && origin === ""
 
+  // What a message from the app says, or null: the shell posts one object of what it holds, whole each time.
+  export const said = (data: unknown, app: boolean): object | null => {
+    const v = !app || typeof data !== "string" ? null : json(data)
+    return typeof v === "object" ? v : null
+  }
+
   // The token a message from the app carries, or null.
   export const heard = (data: unknown, app: boolean): string | null => {
-    const v = !app || typeof data !== "string" ? null : json(data)
-    const token = typeof v === "object" && v !== null && "pushToken" in v ? v.pushToken : null
+    const v = said(data, app)
+    const token = v !== null && "pushToken" in v ? v.pushToken : null
     return typeof token === "string" && token.length > 0 && token.length <= MOST ? token : null
   }
 
@@ -59,7 +65,6 @@ export namespace pushtoken {
       )
     }
     const waiting = held.get(HELD)
-    held.drop(HELD)
     take(heard(waiting, true))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, fromApp(e.source, e.origin))))
   }
