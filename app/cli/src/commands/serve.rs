@@ -109,6 +109,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
             pairings: Arc::new(suzatary_io_local::pairing::Pairings::at(
                 instance.paths.pairing.clone(),
             )),
+            nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(&instance.paths.nodes)),
         },
         Performers {
             postman: Arc::new(serving.postman),

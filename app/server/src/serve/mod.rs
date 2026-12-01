@@ -1,6 +1,6 @@
 //! `suzatary serve`; `table` lists every route. It sends no CORS header, `gate` refuses any peer
 //! whois cannot name, and the only HTML it serves is `dist`'s files and typst's rendering.
-use crate::gate::Door;
+use crate::gate::{self, Door};
 use crate::portal::Portal;
 use crate::secretary::routes::{Cards, Perform, Post};
 use prodrome_memo::{Cache, Lru};
@@ -16,6 +16,7 @@ use suzatary_held::held_value::Reveal;
 use suzatary_held::vault::Vault;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::attachments::AttachmentStore;
+use suzatary_io_local::nodes::Nodes;
 use suzatary_io_local::requests::Requests;
 use suzatary_lines::parts::{Parts, part, scoped};
 use suzatary_lines::secretary::transcript::Retry;
@@ -122,11 +123,13 @@ pub struct Performers {
     pub acting: Arc<dyn Perform + Send + Sync>,
 }
 
-/// The signed requests kept, the box's refusals of signed objects, and the pairing codes.
+/// The signed requests kept, the box's refusals of signed objects, the pairing codes and the
+/// nodes devices sign from.
 pub struct Signed {
     pub requests: Arc<Requests>,
     pub asks: Arc<Objects<AskEvent>>,
     pub pairings: Arc<dyn Pairings>,
+    pub nodes: Arc<Nodes>,
 }
 
 /// Everything a handler reads.
@@ -180,6 +183,10 @@ pub struct Inner {
     /// Written only by the acceptance of a tab's objects.
     pub asks: Arc<Objects<AskEvent>>,
     pub pairings: Arc<dyn Pairings>,
+    /// The nodes trusted keys write from, and the nodes refused.
+    pub nodes: Arc<Nodes>,
+    /// The gate's snapshot of the refused nodes.
+    pub refused: Arc<gate::RefusedNodes>,
     /// So a request sent twice at once runs once.
     pub performing: asked::InFlight,
     /// Now, in UTC, since devices stamp UTC.
@@ -355,6 +362,7 @@ impl State {
             requests,
             asks,
             pairings,
+            nodes,
         }: Signed,
         Performers { postman, acting }: Performers,
         workers: Arc<Workers>,
@@ -419,6 +427,8 @@ impl State {
             requests,
             asks,
             pairings,
+            nodes,
+            refused: Arc::default(),
             performing: Arc::default(),
             wall: chrono::Utc::now,
             answered: Arc::new(answered),

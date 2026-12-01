@@ -3496,6 +3496,9 @@ impl Server {
                     held.root.join("secretary-asks"),
                 )),
                 pairings: pairings.clone(),
+                nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(
+                    &held.root.join("nodes"),
+                )),
             },
             serve::Performers { postman, acting },
             Arc::clone(&workers),
