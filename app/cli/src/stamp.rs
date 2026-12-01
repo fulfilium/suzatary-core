@@ -56,6 +56,15 @@ impl Package {
         }
     }
 
+    /// The churn seed the package carries; a cargo build carries none.
+    #[must_use]
+    pub fn junk_seed(&self) -> Option<PathBuf> {
+        match self {
+            Package::Installed(out) => Some(out.join("share/suzatary/junk-seed/domains.txt")),
+            Package::Dev => None,
+        }
+    }
+
     #[must_use]
     pub fn running() -> &'static Package {
         static PACKAGE: std::sync::OnceLock<Package> = std::sync::OnceLock::new();
