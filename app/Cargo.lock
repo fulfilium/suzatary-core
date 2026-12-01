@@ -5440,7 +5440,6 @@ dependencies = [
  "serde_json",
  "suzatary-api",
  "suzatary-base",
- "suzatary-connect",
  "suzatary-conversations",
  "suzatary-held",
  "suzatary-inbox",

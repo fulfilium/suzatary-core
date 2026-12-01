@@ -4,14 +4,15 @@
  * worker's measures and marks, and how many pulled bytes the first screen's conversations rest on, until the stream's
  * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words) and
  * until no read of the box's API is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync`
- * does, by name, and writes each pass's record and table to `<file>`.
+ * does, by name, and writes each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU, and
+ * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
  */
 
 import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import type { Conditions, Wired } from "./cdp"
+import type { Conditions, Page, Wired } from "./cdp"
 import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, suite, trustThisDevice } from "./harness"
 import { BULK } from "./longtasks"
 
@@ -19,6 +20,10 @@ const LINES_BASE = process.env["E2E_BASE_LINES"] ?? ""
 const LINES_INSTANCE = process.env["E2E_LINES_INSTANCE"] ?? ""
 const OUT = process.env["SUZATARY_COLDSYNC"] ?? ""
 const PASSES = Number(process.env["SUZATARY_COLDSYNC_PASSES"] ?? "1")
+// The page's CPU slowed this many times, as `bigstore.test.ts` slows it.
+const RATE = Number(process.env["SUZATARY_LINES_RATE"] ?? "1")
+// How many tabs of the device load at once; the first is measured.
+const TABS = Number(process.env["SUZATARY_COLDSYNC_TABS"] ?? "1")
 const NET: Conditions | null = process.env["SUZATARY_COLDSYNC_NET"] === "none" ? null : FAST_4G
 const PAGE = process.env["SUZATARY_COLDSYNC_PAGE"] === "conversations" ? "conversations" : "secretary"
 // What the page draws first: the stream's first round, or every row of the list with its words.
@@ -176,7 +181,7 @@ type Pass = {
   readonly firstScreen: { readonly conversations: number; readonly of: number; readonly skeletonBytes: number; readonly nameBytes: number; readonly skeletonOfDrawn: number; readonly contentBytes: number; readonly contentOfDrawn: number }
 }
 
-const pass = async (n: number): Promise<Pass> => {
+const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
   await app.page.attachWorkers()
   await app.page.network(NET)
@@ -184,7 +189,9 @@ const pass = async (n: number): Promise<Pass> => {
   const stop = await app.page.wire()
   const from = logged().length
   try {
+    const loaded = Promise.all(others.map((o) => o.navigate(`${LINES_BASE}/?cold${n}#/${PAGE}`)))
     await app.page.navigate(`${LINES_BASE}/?cold${n}#/${PAGE}`)
+    await loaded
     if (SEARCH !== "") {
       await app.page.waitFor(`window.__rowAt !== undefined && document.querySelector(".chatsearch") !== null`, { timeout: STEP_MS })
       await app.page.type(".chatsearch", SEARCH)
@@ -241,6 +248,7 @@ const pass = async (n: number): Promise<Pass> => {
     }
   } finally {
     await app.page.network(null)
+    await Promise.all(others.map((o) => o.navigate("about:blank")))
   }
 }
 
@@ -273,15 +281,26 @@ app.scene("a new device's first load of the conversations, measured", async () =
   const unobserve = await app.page.beforeEveryDocument(DRAWN_AT)
   const unsum = await app.page.beforeEveryWorker(SUMMED)
   await app.page.cold(true)
+  await app.page.throttle(RATE)
+  const others: Page[] = []
+  for (let t = 1; t < TABS; t += 1) {
+    const o = await app.tab()
+    await o.cold(true)
+    await o.throttle(RATE)
+    await o.attachWorkers()
+    await o.network(NET)
+    others.push(o)
+  }
   try {
     for (let n = 0; n < PASSES; n += 1) {
       await forget()
-      const p = await pass(n)
+      const p = await pass(n, others)
       each.push(p)
       console.log(table(p))
       console.log(JSON.stringify(p))
     }
   } finally {
+    await app.page.throttle(1)
     await app.page.cold(false)
     await unobserve()
     await unsum()

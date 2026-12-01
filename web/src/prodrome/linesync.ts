@@ -7,12 +7,9 @@ import content from "./content"
 import replicasync from "./replicasync"
 import copies from "./copies"
 import excluded from "./excluded"
-import type heads from "./heads"
 import ownlines from "./ownlines"
 import d from "../wire/decoder"
-import { CONTENT } from "./objects"
 import phases from "./phases"
-import pieces from "./pieces"
 import type progress from "./progress"
 import replicalog from "./replicalog"
 import lo from "../algebra/lo"
@@ -20,11 +17,9 @@ import once from "../algebra/once"
 import serial from "../algebra/serial"
 import idb from "../app/idb"
 import type rendered from "../app/rendered"
-import time from "../app/time"
-import { measure } from "../app/perf"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
-import type { SkeletonNode, SkeletonPayload, SkeletonScope } from "../wire/generated/wire"
+import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
 
 export namespace linesync {
   // Which conversations a move touched, or all of them after a reset or a later epoch.
@@ -79,24 +74,10 @@ export namespace linesync {
 
   const NAME = "lines"
   const KEPT = copies.kept(NAME)
-  // How long the lines stay unmoved before their log is compacted.
-  export const QUIET_MS = 30_000
-  // A pull that did not end whole is asked again after a wait that doubles from two seconds to a minute.
+  // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
 
-  // How a landing settled: it landed, or a later epoch replaced it before it did.
-  type Settled = "Landed" | "Replaced"
-  type Landing = { readonly once: Promise<Settled>; readonly done: (how: Settled) => void }
-  const awaited = (): Landing => {
-    let done = (_how: Settled): void => {}
-    const once = new Promise<Settled>(resolve => (done = resolve))
-    return { once, done }
-  }
-
   export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join): T => {
-    // The lines hold this tab's own lines too: an earlier build's copy is kept aside.
-    const log = replicalog.of(NAME, CONTENT, "OwnWrites")
-    const told = (why: string | null): void => fx.told(`row/${KEPT}`, copies.unread(NAME, why))
     const moved = (said: string): void => fx.moved(movedOf(said))
 
     let shown = false
@@ -114,13 +95,14 @@ export namespace linesync {
         return Promise.resolve()
       },
       // A husk stands where a print would: words that came, no move of the skeleton.
+      // Kept without waiting for the store's turn: a purge holds it while it fetches what it husks.
       husked: async husks => {
         const step = held.take_husks(JSON.stringify(husks))
         const [delta, said] = [step.delta, movedOf(step.moved)]
         step.free()
         if (said === "All") fx.moved(said)
         else if (said.length > 0) came(said)
-        await append(delta)
+        await engine.keep(delta)
       },
       shown: () => shown,
     })
@@ -167,95 +149,6 @@ export namespace linesync {
       void prefetch()
     }
 
-    // The core the log is read into, what each load or frame moved heard.
-    const reader: replicalog.Reader = {
-      load: (snapshot, frames) => moved(held.load(snapshot, frames)),
-      apply: bytes => moved(held.apply(bytes)),
-      form,
-    }
-    // A part that did not read in this build's form, set aside and named once with the reset that removes it.
-    const asideTold = (what: string | null): void => fx.told(`aside/${KEPT}`, copies.aside(NAME, what))
-    // Whether the box's own copy, pulled whole from nothing, is not closed under its parents: then it is held unchanged, said
-    // once, and never started over for that again.
-    let open = false
-    // What the log holds read into the core, part by part where the whole does not read (`replicalog.take`). Where frames
-    // were taken, rows that do not hold all a pull can leave start over.
-    // Whether it named a part it set aside.
-    const read = async (kept: replicalog.Kept): Promise<boolean> => {
-      const took = await log.take(kept, reader)
-      if (took.type === "Error") {
-        told(took.e)
-        return false
-      }
-      if (took.v.unread !== null) asideTold(took.v.unread)
-      if (took.v.taken && !open && !held.closed()) await startOver()
-      return took.v.unread !== null
-    }
-    // A pull, a purge, a compaction and a read of the log take turns. ⚠️ No frame of another tab is taken while a pull
-    // runs: another tab's landing replaces the pieces this pull kept and has not landed. A pull's own purge runs in the
-    // pull's turn, and its compaction once the pull ends.
-    let lane: Promise<unknown> = Promise.resolve()
-    const inTurn = <A>(run: () => Promise<A>): Promise<A> => {
-      const now = lane.then(run, run)
-      lane = now.catch(() => undefined)
-      return now
-    }
-    let pulling = false
-    let compactOwed = false
-
-    // What another tab wrote since this one last read the log, one read at a time.
-    const caughtUp = serial.of(async (): Promise<void> => {
-      if (!idb.available()) return
-      const kept = await log.since()
-      if (kept.type === "Error") return told(kept.e)
-      await read(kept.v)
-    })
-
-    // Where another tab's compaction came first, its snapshot is read, and this compacts again.
-    let quiet: ReturnType<typeof setTimeout> | undefined
-    const compactNow = serial.of(async (): Promise<void> => {
-      clearTimeout(quiet)
-      quiet = undefined
-      if (!idb.available()) return
-      for (let tries = 0; tries < 2; tries += 1) {
-        await caughtUp()
-        const start = performance.now()
-        const done = await log.compact(
-          frames => frames.forEach(f => moved(held.apply(f.bytes))),
-          () => held.snapshot(),
-          () => husksOf(held),
-          kept => blocks.swept(kept, admitsOf(held, kept)),
-        )
-        if (done.type === "Error") return
-        if (done.v === "Done") {
-          measure("compact:lines", start, { store: NAME })
-          phases.mark("lines snapshot written")
-          return
-        }
-      }
-    })
-    // A compaction in its own turn: when the lines are quiet, or the page is hidden.
-    const compact = (): Promise<void> => inTurn(compactNow)
-    const owe = (): void => {
-      clearTimeout(quiet)
-      quiet = setTimeout(() => void compact(), QUIET_MS)
-    }
-    const append = async (bytes: Uint8Array): Promise<void> => {
-      if (!idb.available()) return
-      const appended = await log.append(bytes)
-      if (appended.type === "Error") return told(`a move of the lines was not kept on this device (${appended.e}); the next load takes it again from the box`)
-      // The log began again: it is read whole.
-      if (appended.v === "BeganAgain") await caughtUp()
-      owe()
-    }
-    // A step the core took, its moves heard and its frame kept.
-    const stepped = async (step: { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }): Promise<void> => {
-      const [delta, said] = [step.delta, step.moved]
-      step.free()
-      moved(said)
-      await append(delta)
-    }
-
     // A purge that could not forget is said, once per change, and its keys stay owed until it can.
     let owed: string | null = null
     const owing = (failed: string | null): void => {
@@ -268,22 +161,21 @@ export namespace linesync {
     }
     // Every dead key let go: its lines' content fetched, so each line it leaves erased is husked; the compaction then
     // leaves no frame holding the key and deletes the husked lines' prints and every block the core no longer admits.
-    const purge = serial.of(async (): Promise<void> => {
-      const owed = owedOf(held, [])
-      const names = Object.keys(owed)
+    // In the store's turn, which `turn` writes in: one purge at a time.
+    const purge = async (turn: replicasync.Turn): Promise<void> => {
+      const names = Object.keys(owedOf(held, []))
       if (names.length === 0 && !held.husking()) return owing(null)
       try {
         await fetching("First", lackingIn(held, { type: "Naming", keys: names }))
       } catch (e: unknown) {
         return owing(lo.reason(e))
       }
-      const found = owedOf(held, [])
       // ⚠️ Kept as a frame first: a tab that compacts without it would write the keys back.
-      await stepped(held.forget(JSON.stringify(Object.keys(found))))
-      if (pulling) compactOwed = true
-      else await compactNow()
+      await turn.stepped(held.forget(JSON.stringify(Object.keys(owedOf(held, [])))))
+      await turn.compact()
       owing(null)
-    })
+    }
+    const purgeInTurn = (): Promise<void> => engine.exclusive(() => purge(engine.turn))
     // A purge reads the erasures in the prints, so it runs again as more come.
     let purgedAt = -1
     const purgeSoon = (): void => {
@@ -291,7 +183,7 @@ export namespace linesync {
       if (v === purgedAt) return
       purgedAt = v
       // On a later task, so the reading's answer goes out first.
-      setTimeout(() => void inTurn(purge), 0)
+      setTimeout(() => void purgeInTurn(), 0)
     }
 
     type Taken = { hash: string; literal: string; line: boolean }
@@ -387,144 +279,41 @@ export namespace linesync {
     const ownStepped = (step: { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }): Promise<void> =>
       ownlines.device(ownlines.LOCK, () => ownKeep([step]))
 
-    // One read of the device's log per page: the core loaded from it, before anything reads the lines.
-    const restored = once.of(async (): Promise<void> => {
-      phases.mark("lines restore")
-      if (idb.available()) {
-        const kept = await log.read()
-        let named = false
-        if (kept.type === "Error") told(kept.e)
-        else named = await read(kept.v)
-        // What an earlier load set aside, where this one set nothing aside of its own to name.
-        const aside = named ? null : await log.aside()
-        if (aside !== null && aside.type === "Val" && aside.v.unread) asideTold("parts of it, from an earlier load")
-      }
-      await ownRead()
-      phases.mark("lines restored")
-      // A wake lost is caught up before the next pull.
-      log.heard(() => void inTurn(caughtUp))
-    })
-
-    let landing = awaited()
-    // Whether a pull has ended whole since the lines last started over.
-    let everWhole = false
-    // A later epoch overtook what is held: every row reset, and a wait on a landing waits on the next.
-    const startOver = async (): Promise<void> => {
-      await stepped(held.start_over())
-      replaced()
-    }
-    const replaced = (): void => {
-      everWhole = false
-      titlesOwed = true
-      const was = landing
-      landing = awaited()
-      was.done("Replaced")
-      fx.replaced()
-      settled()
-    }
-
-    // After a landing: the content outside the plan let go, and the plan prefetched once a page reads the lines.
+    // After the last landing: the content outside the plan let go, and the plan prefetched once a page reads the lines.
     const landedNow = async (): Promise<void> => {
       const gone = await content.keepOnly(new Set((await planned()).keep), heldOf(held), drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
-      if (gone.type === "Error") fx.told(`row/${copies.kept("lines")}`, copies.unread("lines", gone.e))
-      if (wanted === "Yes") prefetched(held.heads())
+      if (gone.type === "Error") fx.told(`row/${KEPT}`, copies.unread(NAME, gone.e))
+      if (held.wanted()) prefetched(held.heads())
     }
 
-    let wait = AGAIN_MS.first
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const retry = (): void => {
-      clearTimeout(timer)
-      timer = setTimeout(() => void (wanted === "Yes" ? pullNow() : undefined), wait)
-      wait = Math.min(wait * 2, AGAIN_MS.most)
-    }
-    const settled = (): void => {
-      clearTimeout(timer)
-      wait = AGAIN_MS.first
-    }
-
-    // By pieces, each kept on the device as it comes; the purge runs before they land, so no reading reads a row whose
-    // keys are owed, and a piece of a later epoch starts the store over first.
-    const pullNow = serial.of(async (): Promise<boolean> => {
-      await restored.get()
-      let fromNothing = false
-      const ended = await inTurn(async (): Promise<pieces.Ended> => {
-        try {
-          await caughtUp()
-          fromNothing = held.since() === ""
-          pulling = true
-          return await pieces.pull<SkeletonPayload>({
-            ask: async () => {
-              const a = await storereads.skeleton(held.since())
-              if (!held.overtaken(a.epoch)) return a
-              await startOver()
-              return storereads.skeleton(held.since())
-            },
-            keep: async a => {
-              fx.told(`epoch/${KEPT}`, excluded.behind(KEPT, held.went_back(a.epoch)))
-              fx.bars({ type: "Piece", name: NAME, size: a.size, weight: a.weight })
-              const start = performance.now()
-              const frame = held.piece(JSON.stringify(a), JSON.stringify(a.keys), time.now())
-              measure("lines:piece", start, { nodes: a.nodes.length })
-              const kept = performance.now()
-              await append(frame)
-              measure("lines:kept", kept)
-              // Each piece lands as it comes: the box sends the newest conversation first, each
-              // piece closed under parents, so a reading draws from the first while the rest come.
-              // The landed row is behind the box's heads until the last; only a whole pull says a
-              // conversation is absent. The purge runs first, so no reading reads an owed key.
-              if (a.rest > 0) {
-                await purge()
-                await stepped(held.land())
-                landing.done("Landed")
-              }
-            },
-            land: async () => {
-              await purge()
-              await stepped(held.land())
-              landing.done("Landed")
-              await landedNow()
-              await purge()
-              await ownRead()
-            },
-            held: () => [held.since(), held.heads()],
-          })
-        } catch (e: unknown) {
-          return { type: "Cut", taken: 0, e }
-        } finally {
-          pulling = false
-        }
-      })
-      if (compactOwed) {
-        compactOwed = false
-        await compact()
-      }
-      fx.bars({ type: "Pulled", name: NAME })
-      if (ended.type === "Whole") {
-        // A reading that says whether a pull has ended whole (a window about a reference) reads differently once one
-        // has, whatever the pull moved.
-        if (!everWhole) fx.moved("All")
-        everWhole = true
-        // The box's own copy, taken whole from nothing, that is not closed under its parents: no start-over can close it,
-        // so it is held unchanged and said once.
-        if (fromNothing && !open && !held.closed()) {
-          open = true
-          fx.told(`open/${KEPT}`, copies.open(NAME, "the box's copy of the lines is not closed under its parents, so this device holds it unchanged and does not take it again for that"))
-        }
-        settled()
-        return true
-      }
-      retry()
-      return false
-    })
-
-    // Whether a reading wants the lines yet: before one does, nothing pulls them.
-    let wanted: "No" | "Yes" = "No"
-    const want = (): Promise<boolean> => {
-      wanted = "Yes"
-      return pullNow()
-    }
-    // A replaced landing is waited on through its replacement; a landed one ends the wait.
-    const whole = (): Promise<void> => (held.heard() ? Promise.resolve() : landing.once.then(how => (how === "Landed" ? undefined : whole())))
+    // The purge runs before each piece lands, so no reading reads a row whose keys are owed; after the last, the
+    // clean-up, the purge and the read of the own lines run in the same turn.
+    const engine = replicasync.of(
+      {
+        name: NAME,
+        held,
+        ask: storereads.skeletonText,
+        form,
+        // The lines hold this tab's own lines too: an earlier build's copy is kept aside.
+        holds: "OwnWrites",
+        own: {
+          settle: purge,
+          // In the pull's turn: a failure cuts the pull, which is asked again after a wait.
+          landed: async turn => {
+            await landedNow()
+            await purge(turn)
+            await ownRead()
+          },
+          restored: async () => void (await ownRead()),
+          // A reading that says whether a pull has ended whole reads differently once one has.
+          firstWhole: () => fx.moved("All"),
+          replaced: () => void (titlesOwed = true),
+          husked: () => husksOf(held),
+          swept: kept => blocks.swept(kept, admitsOf(held, kept)),
+        },
+      },
+      { told: fx.told, bars: e => fx.bars({ ...e, name: NAME }), moved, replaced: fx.replaced },
+    )
 
     // The scopes `asked` is fetching behind its answer, each once at a time; one whose fetch failed is asked again
     // after `wait`, which doubles to a minute.
@@ -563,37 +352,8 @@ export namespace linesync {
     }
 
     return {
-      engine: {
-        want,
-        wanted: () => wanted === "Yes",
-        heard: (box: heads.Heads) => {
-          if (wanted === "Yes" && held.behind(JSON.stringify(box))) void pullNow()
-        },
-        // A copy that does not read, or one the owner asked to take again: the log dropped and the lines started over.
-        // In one transaction (`replicalog.reset`): the lines started over in the core and their snapshot kept in place of
-        // every frame read, with what was aside gone.
-        reset: () =>
-          inTurn(async (): Promise<readonly string[]> => {
-            await caughtUp()
-            const step = held.start_over()
-            moved(step.moved)
-            step.free()
-            replaced()
-            const done = idb.available() ? await log.reset(() => held.snapshot()) : lo.val<replicalog.Folded>("Done")
-            const failed = done.type === "Error" ? [`the reset was not kept: ${done.e}`] : done.v === "Behind" ? ["the reset was not kept: another tab kept writing to the lines meanwhile"] : []
-            if (failed.length === 0) {
-              told(null)
-              asideTold(null)
-            }
-            return failed
-          }).then(async failed => {
-            // The core started over either way: a reset not kept pulls all the same, since the lines stand empty.
-            await want()
-            return failed
-          }),
-        sync: { restored, landed: () => held.heard(), whole },
-      },
-      earlier: () => restored.get().then(() => log.aside().then(a => a.type === "Val" && a.v.earlier)),
+      engine,
+      earlier: engine.earlier,
       over,
       asked: scope => {
         // Begun before `over` asks for the same names, so this is the call that reads them from the device.
@@ -601,23 +361,22 @@ export namespace linesync {
         behind(scope, AGAIN_MS.first)
         return device
       },
-      whole: () => everWhole,
+      whole: engine.everWhole,
       fetched: nodes => fetching("Behind", nodes),
       holds: id => held.holds(id),
       shown: on => {
         shown = on
-        if (!on) return compact()
-        fetcher.wake()
-        return Promise.resolve()
+        if (on) fetcher.wake()
+        return engine.shown(on)
       },
       lacking: scope => lacksIn(held, scope).lines,
       admit: {
-        admits: async (ks, s) => ((await log.behind(s)) ? "Behind" : admitsOf(held, ks)),
-        behind: () => inTurn(caughtUp),
+        admits: async (ks, s) => ((await engine.behind(s)) ? "Behind" : admitsOf(held, ks)),
+        behind: engine.caughtUp,
       },
       ownStepped,
       ownKeep,
-      ownHeard: () => inTurn(ownRead),
+      ownHeard: () => engine.exclusive(ownRead),
       ownNow,
     }
   }
