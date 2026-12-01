@@ -354,7 +354,6 @@ mod tests {
     use crate::scratch::Scratch;
     use proptest::prelude::*;
     use std::num::NonZeroUsize;
-    use std::os::unix::fs::PermissionsExt as _;
 
     /// A guard over invented fixtures, in `public-tree.sh`'s shape: `<out> <rev>` writes the tree
     /// kept under `trees/<rev>`; `--check --strict <dir>` exits 2 where a file holds `zzunrun`,
@@ -382,9 +381,20 @@ mkdir -p "$1" && cp -R "$(dirname "$0")/trees/$2/." "$1"
         fn new() -> Fixture {
             let scratch = Scratch::new().expect("a scratch");
             let path = scratch.path().join("guard");
-            std::fs::write(&path, GUARD).expect("the guard writes");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("the guard runs");
+            // Written by a child: a write handle in this process would be inherited by another
+            // test's fork, and exec of the guard would then fail with ETXTBSY.
+            let mut child = std::process::Command::new("sh")
+                .args(["-c", "cat >\"$1\" && chmod 755 \"$1\"", "sh"])
+                .arg(&path)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .expect("sh starts");
+            std::io::Write::write_all(
+                &mut child.stdin.take().expect("its stdin"),
+                GUARD.as_bytes(),
+            )
+            .expect("the guard reaches the child");
+            assert!(child.wait().expect("sh ends").success(), "the guard writes");
             let script = Script::stub(path);
             let matcher = Matcher::stub("/bin/false".into(), &script);
             Fixture {
