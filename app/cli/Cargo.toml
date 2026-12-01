@@ -78,6 +78,8 @@ prodrome_fpl.workspace = true
 prodrome_reading.workspace = true
 # The fixture's alone: its chain's topic memberships.
 prodrome_tags = { workspace = true, optional = true }
+# The fixture's alone: its fake Drive CLI.
+suzatary-testkit = { path = "../testkit", optional = true }
 clap = { version = "4", features = ["derive"] }
 # THE AGENT'S TOOLS, over stdio (§8.4).
 rmcp.workspace = true
@@ -111,7 +113,7 @@ rustix = { version = "1", features = ["process"] }
 # that sets an environment variable could reach, and removal is checkable.
 [features]
 default = []
-fixture = ["suzatary-secretary/fixture", "suzatary-io-access/fixture", "suzatary-server/fixture", "dep:prodrome_tags"]
+fixture = ["suzatary-secretary/fixture", "suzatary-io-access/fixture", "suzatary-server/fixture", "dep:prodrome_tags", "dep:suzatary-testkit"]
 
 # THE TEST TARGET THAT IS NOT ABOUT THIS CRATE. `tests/guards.rs` live-fires the
 # repository's containment scripts with `git` against throwaway repositories, which a build

@@ -7,6 +7,7 @@ pub mod attachment;
 pub mod enclosed;
 pub mod excerpt;
 pub mod file_read;
+pub mod finding;
 pub mod for_model;
 pub mod held_file;
 pub mod held_value;
