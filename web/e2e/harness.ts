@@ -289,11 +289,16 @@ export function askAtTheTerminal(id: string, text: string, instance = process.en
   );
 }
 
-/** `suzatary device pair` at the writer's box, with that server's own state directory, where it reads the code. */
-export function pairAtTheBox(): string {
+/** A command at the writer's box, with that server's own state directory, where its box-local stores live. */
+export function atTheBox(args: readonly string[]): string {
   const state = process.env["E2E_WRITE_STATE"];
   if (state === undefined) throw new Error("E2E_WRITE_STATE is unset — scripts/web-e2e.sh sets it");
-  const printed = atTheTerminal(["device", "pair"], undefined, { XDG_STATE_HOME: state });
+  return atTheTerminal(args, undefined, { XDG_STATE_HOME: state });
+}
+
+/** `suzatary device pair` at the writer's box, where it reads the code. */
+export function pairAtTheBox(): string {
+  const printed = atTheBox(["device", "pair"]);
   const code = /Pairing code for \S+: ([A-Z]{4}-[A-Z]{4})/.exec(printed)?.[1];
   if (code === undefined) throw new Error(`device pair printed no code: ${printed}`);
   return code;

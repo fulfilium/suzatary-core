@@ -1,13 +1,14 @@
 // The Android shell and this page. The shell keeps this device's screenshot setting and says it in the message it posts
-// to the page (`MainActivity.tell`); the page asks for a change through the one method the shell binds. A browser, and a
-// shell built before the setting, say nothing, so the page holds `Browser` and shows no switch.
+// to the page (`MainActivity.tell`); the page asks for a change, or for the shell to forget what it holds, through the
+// methods the shell binds (`MainActivity.Bridge`). A browser, and a shell built before the setting, say nothing, so the
+// page holds `Browser` and shows no switch.
 
 import pushtoken from "./pushtoken"
 import type { Portal, Screenshots } from "../wire/generated/pages"
 import kv from "./kv"
 
 export namespace portal {
-  // The name the shell binds in the page; its one method takes a boolean (`MainActivity.Bridge`).
+  // The name the shell binds in the page.
   export const BRIDGE = "SuzataryShell"
 
   export const browser: Portal = { type: "Browser" }
@@ -38,11 +39,19 @@ export namespace portal {
     })
   }
 
-  // Asks the shell to apply the setting, which then says the setting it holds; nothing here keeps a copy.
-  export const ask = (to: Screenshots, page: object = window): void => {
+  // Calls one of the shell's methods; a browser, and a shell built before the method, have none, and nothing happens.
+  const call = (page: object, method: string, args: readonly unknown[]): void => {
     const bridge: unknown = Reflect.get(page, BRIDGE)
-    if (typeof bridge === "object" && bridge !== null && "allowScreenshots" in bridge && typeof bridge.allowScreenshots === "function")
-      Reflect.apply(bridge.allowScreenshots, bridge, [to === "allowed"])
+    if (typeof bridge !== "object" || bridge === null) return
+    const f: unknown = Reflect.get(bridge, method)
+    if (typeof f === "function") Reflect.apply(f, bridge, args)
   }
+
+  // Asks the shell to apply the setting, which then says the setting it holds; nothing here keeps a copy.
+  export const ask = (to: Screenshots, page: object = window): void => call(page, "allowScreenshots", [to === "allowed"])
+
+  // A wipe tells the shell to forget what it holds natively: the widget's rows, the push token, the kept box and the
+  // WebView's storage. The tailnet identity stays, so a node the box refuses stays refused.
+  export const forget = (page: object = window): void => call(page, "forget", [])
 }
 export default portal

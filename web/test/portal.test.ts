@@ -30,3 +30,11 @@ test("a request reaches the shell's method as a boolean, and a page with no shel
   portal.ask("blocked", {})
   assert.deepEqual(asked, [false, true])
 })
+
+test("a wipe asks the shell to forget, and a page with no shell asks nothing", () => {
+  let forgot = 0
+  portal.forget({ [portal.BRIDGE]: { forget: () => void forgot++ } })
+  portal.forget({})
+  portal.forget({ [portal.BRIDGE]: {} })
+  assert.equal(forgot, 1)
+})

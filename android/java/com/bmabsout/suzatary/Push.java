@@ -1,38 +1,9 @@
 /*
- * PUSH WITHOUT ANYTHING RUNNING IN THE BACKGROUND.
- *
- * The owner, 2026-09-06: "I want our app to create notifications but properly and
- * not dependent on background running." On Android the only thing that can wake
- * a stopped app is Google's own push service, so this app registers with it and
- * then holds no thread, no service, no alarm and no socket. The box sends a
- * message to Google; Google wakes the process; PushReceiver draws a
- * notification; the process goes away again. Between two pushes this app costs
- * nothing at all, which is exactly what ntfy bought before (suzatary/notify.py)
- * at the price of a second app on the phone.
- *
- * NO FIREBASE SDK. firebase-messaging is thirty AARs resolved from Maven at
- * build time, and this APK is a pure derivation built by aapt2/javac/d8 with no
- * Gradle and no network (nix/apk.nix) — vendoring that tree would trade the
- * whole reproducibility argument for a convenience wrapper. What the SDK
- * actually does underneath is send ONE intent to Play Services and read ONE
- * broadcast back, and that is what this file does. The intent is the legacy
- * C2DM/GCM registration protocol, which FCM still speaks because every app
- * built before 2016 depends on it.
- *
- * THE PROTOCOL IS REVERSE-DOCUMENTED, NOT SPECIFIED. Google publishes the SDK,
- * not the wire format; every extra below is named with the source of the claim
- * and how confident it is. If a device answers with no token the app simply has
- * no push — it logs that and carries on, because a portal that crashed over a
- * notification would be worse than a portal with no notifications.
- *
- * IT CARRIES NO CREDENTIAL EITHER. The token is not a secret about the owner: it
- * is a name Google will deliver to, useful only to whoever holds the FCM key on
- * the box.
- *
- * THE PAGE REPORTS IT, NOT THIS CLASS. `POST /api/act/device` admits only a
- * request a trusted device key signs, and that key belongs to the page. So
- * this class keeps the token, and MainActivity hands it to the box's page,
- * which reports it with its own signature (web/src/app/pushtoken.ts).
+ * PUSH WITH NOTHING RUNNING: only Google's push service wakes a stopped app, so the app
+ * registers and holds no thread, service or socket. No Firebase SDK (nix/apk.nix has no
+ * Gradle): this file speaks the legacy C2DM/GCM registration the SDK still sends, each
+ * extra with its source. A device that answers no token is without push, logged. The token
+ * is no credential: the page reports it signed (web/src/app/pushtoken.ts).
  */
 package com.bmabsout.suzatary;
 
@@ -53,26 +24,15 @@ final class Push {
     static final String ACTION_REGISTRATION = "com.google.android.c2dm.intent.REGISTRATION";
     static final String ACTION_RECEIVE = "com.google.android.c2dm.intent.RECEIVE";
 
-    /**
-     * A request id GMS echoes back, so a reply can be matched to the request
-     * that asked for it. InstanceID's own format is `|ID|<n>|`; this app has
-     * exactly one outstanding request ever, so n is 1. CONFIDENCE: MEDIUM —
-     * the shape is from decompiled `com.google.android.gms.iid`, and the reply
-     * parser below treats the prefix as optional precisely because of that.
-     */
+    /** `|ID|1|`, the one request (decompiled `gms.iid`, MEDIUM); the parser takes the prefix as optional. */
     private static final String KID = "|ID|1|";
 
-    private static final String PREFS = "push";
+    static final String PREFS = "push";
     static final String KEY_TOKEN = "token";
     private static final String KEY_SENDER = "sender";
     private static final String KEY_AT = "token_at";
 
-    /**
-     * How long a token is believed before Play Services is asked again. FCM
-     * tokens do not expire on a schedule, but Google rotates them silently;
-     * asking weekly is the cheap half of that problem, and the box forgetting
-     * a token FCM calls dead is the other half.
-     */
+    /** Asked again weekly: Google rotates tokens silently, and the box forgets the ones FCM calls dead. */
     private static final long FRESH_MS = 7L * 24L * 60L * 60L * 1000L;
 
     private Push() {
@@ -82,16 +42,7 @@ final class Push {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /**
-     * Ask for a token unless the one on file is recent. Called off
-     * the main thread from MainActivity.onCreate — SharedPreferences is disk
-     * and startService is IPC, and neither belongs on the frame clock.
-     *
-     * NOTHING HERE BLOCKS ON AN ANSWER. GMS replies with a broadcast whenever
-     * it is ready, which may be after this process has gone; that is the whole
-     * point of the design and the reason there is no future, callback or
-     * timeout in this file.
-     */
+    /** Ask for a token unless the one on file is recent; off the main thread, and blocking on no answer. */
     static void ensure(Context ctx) {
         try {
             // A box that sends no push has no sender.
@@ -114,36 +65,13 @@ final class Push {
     }
 
     /**
-     * The registration intent, extra by extra. SOURCES, since none of this is
-     * documented by Google:
-     *
-     * - action REGISTER, package com.google.android.gms, extra `sender`, and
-     *   the REGISTRATION broadcast carrying `registration_id`: the original
-     *   C2DM/GCM protocol, from the pre-2016 `gcm.jar` helper and independently
-     *   reimplemented by microG's PushRegisterService. CONFIDENCE: HIGH.
-     * - extra `app`, a PendingIntent: how GMS learns the CALLER's package
-     *   without trusting a string in the body — it reads the creator package
-     *   off the token. Same source. CONFIDENCE: HIGH. It must be IMMUTABLE:
-     *   API 34 refuses a mutable PendingIntent wrapping an implicit intent, and
-     *   this one is deliberately empty because it is an identity, never
-     *   something to send.
-     * - extras `subtype` / `X-subtype`: InstanceID's own bundle. `subtype` is
-     *   the sender id for a plain FCM app, and GMS treats an `X-`-prefixed
-     *   extra as a message header when the request travels over the legacy
-     *   intent transport rather than the Messenger one. CONFIDENCE: MEDIUM —
-     *   from decompiled `com.google.android.gms.iid`, not from any spec. A
-     *   wrong or ignored extra here costs nothing: GMS ignores what it does not
-     *   read.
-     * - extra `scope`: "*" is what FirebaseInstanceId asks for (the constant
-     *   "GCM" is the older, narrower scope). CONFIDENCE: MEDIUM-HIGH. If a
-     *   device ever answers nothing at all, "FCM" and "GCM" are the two other
-     *   values worth trying before concluding the protocol has moved.
-     *
-     * TRANSPORT. GMS declares both a service and a receiver for this action.
-     * startService is the SDK's first choice; it returns null when no service
-     * matched and throws on API 26+ if the app were in the background, so the
-     * broadcast is the fallback for both. Sending it twice would at worst make
-     * GMS answer twice with the same token, which the receiver handles.
+     * The registration intent. None of it is documented by Google:
+     * - REGISTER to com.google.android.gms with `sender`, answered by `registration_id`: the
+     *   C2DM/GCM protocol (`gcm.jar`, microG's PushRegisterService). HIGH.
+     * - `app`, an empty IMMUTABLE PendingIntent: GMS reads the caller off it. HIGH.
+     * - `subtype` / `X-subtype`: InstanceID's bundle (decompiled `gms.iid`). MEDIUM.
+     * - `scope` "*", FirebaseInstanceId's. MEDIUM-HIGH; "FCM" and "GCM" are the next to try.
+     * startService first, the broadcast when it finds none or the app is in the background.
      */
     private static void register(Context ctx, String sender) {
         Intent i = new Intent(ACTION_REGISTER);
@@ -166,13 +94,7 @@ final class Push {
         Log.i(TAG, "asked Play Services for a token (service=" + started + ")");
     }
 
-    /**
-     * The reply. `registration_id` is the token, optionally prefixed with the
-     * `kid` we sent and a colon, and an error is delivered in that same field
-     * as `error=REASON` as well as in an `error` extra. CONFIDENCE: MEDIUM on
-     * the prefix and the inline error, which is why this parses defensively
-     * rather than asserting a shape.
-     */
+    /** The reply: `registration_id`, maybe `kid:`-prefixed, or `error=` (MEDIUM, so parsed defensively). */
     static String tokenOf(Intent intent) {
         String error = intent.getStringExtra("error");
         if (error != null && !error.isEmpty()) {
