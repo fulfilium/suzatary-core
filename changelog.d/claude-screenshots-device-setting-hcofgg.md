@@ -1,2 +1,0 @@
-### Changed
-- Screenshots of the Android app are a setting of the device, on by default. The Settings page shows a switch, "Allow screenshots of this app on this device", in the part about this device, and only when the page runs in the Android app. The app keeps the setting on the phone, applies it before the first page draws, and applies it again when the switch changes. While screenshots are allowed, the phone's list of recent apps shows the page. The installed app keeps blocking screenshots until a new APK is built and installed.
