@@ -790,6 +790,13 @@ units_for() {
   esac
 }
 
+# One file of each content in the directory <dir>, if there is one: a unit's passes record the
+# same reads on many trees, and each distinct set is narrowed and keyed once.
+distinct() {
+  [[ -d "$1" ]] || return 0
+  find "$1" -maxdepth 1 -type f -exec sha256sum {} + | sort -k1,1 -u | cut -c67-
+}
+
 # Sets `kept`/`units` and `todo_kept`/`todo_units` (no pass yet; empty: the step runs whole).
 plan_step() {
   local i="$1" lines unit skips path n=0 todo=0 k specs=() at reads narrowed
@@ -814,13 +821,12 @@ plan_step() {
       echo "${specs[k + 1]#all-but:}" >"$at"
       path=""
       if ((!full)); then
-        for reads in "$kept_dir/${s_name[i]}/${unit//\//%}/reads"/*; do
-          [[ -e "$reads" ]] || continue
+        while IFS= read -r reads; do
           narrowed="$(node scripts/gate-units.mjs narrow "$at" "$reads")" &&
             path="$(kept_at "${s_name[i]}" "$unit" "all-but:$narrowed")" || return 1
           [[ ! -s "$path" ]] || break
           path=""
-        done
+        done < <(distinct "$kept_dir/${s_name[i]}/${unit//\//%}/reads")
       fi
       n=$((n + 1)) units[i]+="$unit "
       if [[ -n "$path" ]]; then
