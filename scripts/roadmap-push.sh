@@ -26,8 +26,9 @@ scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bin="${SUZATARY_BIN:-}"
 [[ -n "$bin" ]] || bin="$("$scripts/app-bin.sh" --deployed)/bin/suzatary" \
   || die "there is no deployed app to draw the pictures with."
-export GIT_AUTHOR_NAME=Suzatary GIT_AUTHOR_EMAIL=publish@suzatary.invalid \
-  GIT_COMMITTER_NAME=Suzatary GIT_COMMITTER_EMAIL=publish@suzatary.invalid
+# shellcheck source=public-identity.sh
+source "$scripts/public-identity.sh"
+export "${public_identity[@]}"
 git=(git -C "$clone")
 
 # One pusher at a time per clone: the land and the data push both come here.

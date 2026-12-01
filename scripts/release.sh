@@ -18,6 +18,8 @@
 #      release, and one roadmap commit names it in `Shipped:` and the advanced roadmap todos in
 #      `Advances:`, read by door 2 and pushed (scripts/roadmap-push.sh).
 #
+# The release commit and the tag carry the fixed public identity (scripts/public-identity.sh), and
+# scripts/public-scan.sh reads the commit and the tag before the push: a hit stops the release.
 # The release commit names roadmap todos alone. Run inside `nix develop .#triage`, in a clean clone
 # of the public repository (`origin`), with the instance that mounts the roadmap; `gh` logged in.
 # Test seams, read by the train's guards too: SUZATARY_TRAIN_BIN (the app), SUZATARY_TRAIN_PIN
@@ -35,6 +37,8 @@ for tool in git flock "$gh"; do
   command -v "$tool" >/dev/null || die "$tool is not on PATH; run it inside nix develop .#triage. Nothing ran."
 done
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=public-identity.sh
+source "$scripts/public-identity.sh"
 root="$(git rev-parse --show-toplevel)" || die "run it inside a clone of the public repository."
 cd "$root"
 [[ -z "$(git status --porcelain)" ]] \
@@ -195,9 +199,16 @@ trailers=("Release: $version")
 ((${#public[@]} == 0)) || trailers+=("Completes: ${public[*]}")
 ((${#public_advances[@]} == 0)) || trailers+=("Advances: ${public_advances[*]}")
 trailers+=("Tasks: $tasks")
-git commit --quiet -m "release: $version" -m "$(printf '%s\n' "${trailers[@]}")" \
+# Both objects carry the public identity alone, whatever the machine's git configuration holds.
+env "${public_identity[@]}" git -c commit.gpgSign=false commit --quiet -m "release: $version" \
+  -m "$(printf '%s\n' "${trailers[@]}")" \
   || die "the release $version did not commit (a hook?). Nothing is released."
-git tag --force --annotate --message "Suzatary $version" "v$version" HEAD >/dev/null
+env "${public_identity[@]}" git -c tag.gpgSign=false tag --force --annotate --message "Suzatary $version" "v$version" HEAD >/dev/null
+# The release commit (files, message, identity) and the tag's text, as a pull request's commits are.
+SUZATARY_BIN="$bin" "$scripts/public-scan.sh" --tag "v$version" "$root" "$master..HEAD" >&2 || {
+  git tag --delete "v$version" >/dev/null
+  die "the leak guard did not clear the release $version (above: a hit, or a scan that did not run whole). Nothing is released."
+}
 if ! git push --quiet --atomic origin HEAD:refs/heads/master "refs/tags/v$version"; then
   git tag --delete "v$version" >/dev/null
   die "origin refused master and v$version (did master move?): run scripts/release.sh again. Nothing is released."
