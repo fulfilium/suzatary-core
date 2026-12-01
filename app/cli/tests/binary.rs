@@ -62,12 +62,10 @@ pub(crate) fn keyed() -> Command {
 pub(crate) fn keyed_script(script: &std::path::Path, code: &std::path::Path) -> Command {
     let app_bin = code.join("scripts").join("app-bin.sh");
     std::fs::create_dir_all(code.join("scripts")).expect("a code repository");
-    std::fs::write(&app_bin, format!("#!/bin/sh\nexec '{}' \"$@\"\n", path())).expect("app-bin.sh");
-    let mut permissions = std::fs::metadata(&app_bin)
-        .expect("app-bin.sh")
-        .permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&app_bin, permissions).expect("app-bin.sh runs");
+    suzatary_testkit::write_program(
+        &app_bin,
+        format!("#!/bin/sh\nexec '{}' \"$@\"\n", path()).as_bytes(),
+    );
     let mut command = run(std::path::Path::new("bash"));
     command
         .arg(script)

@@ -36,3 +36,29 @@ impl Drop for Scratch {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+
+#[cfg(test)]
+impl Scratch {
+    /// An executable file `name` holding `body`, written by a child process: a test that held
+    /// the file open for writing would see `ETXTBSY` when another thread's `fork` copies the
+    /// descriptor. The tool may depend on no workspace member, so this is not the testkit's.
+    pub(crate) fn program(&self, name: &str, body: &str) -> PathBuf {
+        use std::io::Write as _;
+        use std::process::{Command, Stdio};
+        let path = self.0.join(name);
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "cat >\"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(&path)
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("sh starts");
+        child
+            .stdin
+            .take()
+            .expect("a piped stdin")
+            .write_all(body.as_bytes())
+            .expect("the body reaches the child");
+        assert!(child.wait().expect("the child ends").success());
+        path
+    }
+}
