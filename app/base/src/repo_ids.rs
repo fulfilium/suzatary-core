@@ -24,11 +24,21 @@ pub enum RepoNameError {
     Patch(String),
     #[error(
         "every declared repository is in the owner's own account, but these name {}",
-        .0.join(", ")
+        list(.0)
     )]
-    Accounts(Vec<String>),
+    Accounts(Vec<Owner>),
+    #[error("an account is letters, digits, '-', '_' and '.', got {0:?}")]
+    Owner(String),
     #[error("{0} is declared twice")]
     Twice(String),
+}
+
+fn list(owners: &[Owner]) -> String {
+    owners
+        .iter()
+        .map(Owner::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn segment_ok(part: &str) -> bool {
@@ -41,18 +51,53 @@ fn segment_ok(part: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
+/// A GitHub account, a person's or an organization's: the `owner` of `owner/name`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Owner(String);
+
+impl Owner {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Owner {
+    type Error = RepoNameError;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if segment_ok(&text) {
+            Ok(Self(text))
+        } else {
+            Err(RepoNameError::Owner(text))
+        }
+    }
+}
+
+impl From<Owner> for String {
+    fn from(owner: Owner) -> Self {
+        owner.0
+    }
+}
+
+impl fmt::Display for Owner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// `owner/name`, as GitHub spells one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct RepoName {
-    owner: String,
+    owner: Owner,
     name: String,
 }
 
 impl RepoName {
-    /// The owner, the account the token belongs to.
+    /// The account the repository is in.
     #[must_use]
-    pub fn owner(&self) -> &str {
+    pub fn owner(&self) -> &Owner {
         &self.owner
     }
 
@@ -85,7 +130,7 @@ impl std::str::FromStr for RepoName {
             return Err(RepoNameError::Repository(text.to_owned()));
         }
         Ok(Self {
-            owner: owner.to_owned(),
+            owner: Owner(owner.to_owned()),
             name: name.to_owned(),
         })
     }
@@ -223,7 +268,7 @@ mod tests {
     #[test]
     fn a_repository_is_owner_and_name_and_nothing_git_reads_as_an_option() {
         let repo: RepoName = "bmabsout/resume_typst".parse().expect("parses");
-        assert_eq!(repo.owner(), "bmabsout");
+        assert_eq!(repo.owner().as_str(), "bmabsout");
         assert_eq!(repo.to_string(), "bmabsout/resume_typst");
         for bad in [
             "bmabsout", "/x", "a/b/c", "-x/y", "a/..", "a/.git", "a b/c", "a/",

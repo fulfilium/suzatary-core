@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::repositories::RepoFailure;
-use suzatary_base::repo_ids::{RepoName, RepoNameError};
+use suzatary_base::repo_ids::{Owner, RepoName, RepoNameError};
 
 /// The most a patch may be: what a person reads on a phone before tapping.
 pub(crate) const MAX_PATCH_BYTES: usize = 64 * 1024;
@@ -186,10 +186,10 @@ impl Declared {
     }
 
     fn one_account(declared: BTreeMap<RepoName, RepoTarget>) -> Result<Self, RepoNameError> {
-        let owners: BTreeSet<&str> = declared.keys().map(RepoName::owner).collect();
+        let owners: BTreeSet<&Owner> = declared.keys().map(RepoName::owner).collect();
         if owners.len() > 1 {
             return Err(RepoNameError::Accounts(
-                owners.into_iter().map(str::to_owned).collect(),
+                owners.into_iter().cloned().collect(),
             ));
         }
         Ok(Self(declared))
@@ -286,7 +286,8 @@ mod tests {
         assert!(declared.target(&named("bmabsout/other")).is_none());
         assert!(matches!(
             declared.clone().with(named("someorg/secrets")),
-            Err(RepoNameError::Accounts(owners)) if owners == ["bmabsout", "someorg"]
+            Err(RepoNameError::Accounts(owners))
+                if owners.iter().map(Owner::as_str).eq(["bmabsout", "someorg"])
         ));
         assert_eq!(
             declared
