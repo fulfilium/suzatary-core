@@ -46,6 +46,9 @@ enum Cli {
     Newer,
 }
 
+/// Every CLI, in the order the floors name them.
+const CLIS: [Cli; 2] = [Cli::Deployed, Cli::Newer];
+
 /// What a block of a request is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Part {
@@ -434,7 +437,9 @@ impl Running {
         held
     }
 
-    fn run(&self, turns: usize, pace: usize, life: Life, cli: Cli) -> Vec<Call> {
+    /// The calls of `turns` turns as each CLI in `clis` serves them, in that order. The stores
+    /// move alike whatever the CLI, so one run serves them all.
+    fn run(&self, turns: usize, pace: usize, life: Life, clis: &[Cli]) -> Vec<Vec<Call>> {
         let memories = self.memories();
         let topics = self.topics();
         let ask = Ask::Digest {
@@ -444,10 +449,11 @@ impl Running {
         };
         let other = ConversationId::new("c-2").expect("a slug");
         let mut second = 20_000_000;
-        let mut provider = Provider::default();
-        let mut served = Vec::new();
-        let mut record_before: Vec<String> = Vec::new();
-        let mut window_before = None;
+        // By CLI: its provider, the calls it served, and the record and window of its last call.
+        let mut by_cli: Vec<(Provider, Vec<Call>, Vec<String>, Option<_>)> = clis
+            .iter()
+            .map(|_| (Provider::default(), Vec::new(), Vec::new(), None))
+            .collect();
         let mut serve = |turn: usize, step: usize, second: usize| {
             let sent = asked(&ask, &self.stores, &self.id);
             let tail = sent
@@ -457,29 +463,33 @@ impl Running {
                 .filter(|block| !block.starts_with("TOPICS IN USE"))
                 .map(String::len)
                 .sum();
-            let blocks = blocks(&sent, cli);
-            let record: Vec<String> = blocks
-                .iter()
-                .filter(|block| block.part == Part::Record)
-                .map(|block| block.text.clone())
-                .collect();
-            let size = blocks.iter().map(|block| block.text.len()).sum();
             let read = transcript::read(self.stores.lines.conversations(), &self.id)
                 .expect("the conversation reads");
             let window =
                 suzatary_conversations::secretary::queue::window(read.stored(), &read.queued())
                     .first();
-            let crossed = record != record_before || window != window_before;
-            record_before = record;
-            window_before = window;
-            served.push(Call {
-                turn,
-                step,
-                served: provider.serve(&blocks, second, window),
-                size,
-                crossed,
-                tail,
-            });
+            for (&cli, (provider, served, record_before, window_before)) in
+                clis.iter().zip(&mut by_cli)
+            {
+                let blocks = blocks(&sent, cli);
+                let record: Vec<String> = blocks
+                    .iter()
+                    .filter(|block| block.part == Part::Record)
+                    .map(|block| block.text.clone())
+                    .collect();
+                let size = blocks.iter().map(|block| block.text.len()).sum();
+                let crossed = record != *record_before || window != *window_before;
+                *record_before = record;
+                *window_before = window;
+                served.push(Call {
+                    turn,
+                    step,
+                    served: provider.serve(&blocks, second, window),
+                    size,
+                    crossed,
+                    tail,
+                });
+            }
         };
         for turn in 0..turns {
             second += 120;
@@ -525,7 +535,7 @@ impl Running {
             }
             self.stores.summarise(pace, second);
         }
-        served
+        by_cli.into_iter().map(|(_, served, ..)| served).collect()
     }
 
     fn remember(&self, memories: &Memories<'_>, turn: usize, second: usize) {
@@ -700,8 +710,11 @@ fn lively_shape() -> Shape {
 /// One conversation of 1,000 lines, nothing else moving: 60 turns through each CLI.
 #[test]
 fn consecutive_turns_read_most_of_their_input_from_the_cache() {
-    for (cli, floor) in [(Cli::Deployed, QUIET_DEPLOYED), (Cli::Newer, QUIET_NEWER)] {
-        let calls = Running::of(quiet_shape()).run(60, 4, QUIET, cli);
+    let runs = Running::of(quiet_shape()).run(60, 4, QUIET, &CLIS);
+    for ((cli, floor), calls) in [(Cli::Deployed, QUIET_DEPLOYED), (Cli::Newer, QUIET_NEWER)]
+        .into_iter()
+        .zip(runs)
+    {
         let read = shares(&calls).all;
         eprintln!("{cli:?}: {read}% after the first call;{}", causes(&calls));
         assert!(
@@ -732,8 +745,11 @@ const ACROSS_A_STEP: usize = 30;
 /// writing and a topic each round.
 #[test]
 fn a_lively_store_still_reads_from_the_cache() {
-    for (cli, floor) in [(Cli::Deployed, LIVELY_DEPLOYED), (Cli::Newer, LIVELY_NEWER)] {
-        let calls = Running::of(lively_shape()).run(60, 4, LIVELY, cli);
+    let runs = Running::of(lively_shape()).run(60, 4, LIVELY, &CLIS);
+    for ((cli, floor), calls) in [(Cli::Deployed, LIVELY_DEPLOYED), (Cli::Newer, LIVELY_NEWER)]
+        .into_iter()
+        .zip(runs)
+    {
         let shares = shares(&calls);
         let tail = calls.iter().map(|call| call.tail);
         eprintln!(
@@ -803,12 +819,9 @@ fn the_cache_share_and_the_calls_size() {
             LIVELY,
         ),
     ] {
-        for cli in [Cli::Deployed, Cli::Newer] {
-            let running = Running::of(shape);
-            if cli == Cli::Deployed {
-                eprintln!("{name}: {}", shown_summaries(&running.stores));
-            }
-            let calls = running.run(120, 4, life, cli);
+        let running = Running::of(shape);
+        eprintln!("{name}: {}", shown_summaries(&running.stores));
+        for (cli, calls) in CLIS.into_iter().zip(running.run(120, 4, life, &CLIS)) {
             let sizes: Vec<usize> = calls.iter().map(|call| call.size).collect();
             let at_100 = calls
                 .iter()
@@ -832,7 +845,11 @@ fn the_cache_share_and_the_calls_size() {
             remembers: Some(every),
             ..QUIET
         };
-        let calls = Running::of(quiet_shape()).run(100, 4, life, Cli::Deployed);
+        let calls = Running::of(quiet_shape())
+            .run(100, 4, life, &[Cli::Deployed])
+            .into_iter()
+            .next()
+            .expect("a run for the one CLI asked");
         eprintln!(
             "a remember every {every} turns: {}% read;{}",
             share(&calls[1..]),
