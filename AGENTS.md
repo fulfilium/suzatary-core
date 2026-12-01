@@ -37,12 +37,10 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    `cargo run --manifest-path app/Cargo.toml -q --bin suzatary -- decision …`.
 5. Do not write to `memory/` yourself. To propose a lesson, put it on its own line of your pull
    request's description, for example `Lesson: a clean rebase can still fail to compile`. The
-   main session records the lesson, or not, when it reviews the pull request. After a land,
-   `scripts/train.sh land` prints each `Lesson:` line of the landed pull requests.
+   main session records the lesson, or not, when it reviews the pull request.
 6. The main session records with `suzatary decision record|revise|withdraw --store memory`,
    with `--at` set to the date the decision was made. The actor is `owner` or `assistant`,
    never a name. `memory/` is published with the code, so a decision holds nothing personal.
-   Each new decision is a new published path, which the main session admits at publish.
 7. A decision names the parts of the tree it governs with `--area <path>` (repeat it), for example
    `--area app/tiles`. The brief shows a decision whole when its area holds or lies in a path
    your task names, or when its title, body or rationale holds that path or word.
@@ -67,8 +65,7 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    they stand today. To move an admitted file, move the file within its area (among the test
    trees of its top-level directory, or else within its own directory) and
    replace the path in its manifest line and in its `.gitleaksignore` fingerprint, if it has one,
-   in the same change, and change nothing else of it: the train reads that as a move, not a new
-   admission.
+   in the same change, and change nothing else of it.
 
 The merge gate runs `cargo fmt --check`, Clippy at `pedantic` with `-D warnings`, the tests and
 the browser suite. Every crate is `#![forbid(unsafe_code)]`. A public Rust item with no doc
@@ -84,7 +81,29 @@ in the binary. In `web/`, use no framework and no npm.
   `suzatary_connect::cast` and `web/test/cast.ts`, at reserved domains like `example.test`.
 - Never put a secret's value in a file, a command line, a URL or a transcript.
 - Never add a tool or a code path that sends mail.
-- Never push to `master`. Code reaches `master` only through `scripts/train.sh`.
+- Never push to `master`. Code reaches `master` only through a pull request that the maintainer
+  merges.
+
+## How a change lands
+
+A change is a pull request to `master` of this repository. A coding session does this:
+
+1. Push a branch and open a pull request.
+2. Wait for GitHub's checks (`.github/workflows/gate.yml`), which run the tree half of the merge
+   gate. Fix every red check. A job that ends as `no verdict` says nothing of the tree: name it
+   in a comment.
+3. When the checks are green and the review items hold, write "Ready for review." in a comment.
+
+The maintainer runs three commands:
+
+1. Review the pull request. Then, on the box, in a clone of this repository, run
+   `nix develop .#triage -c scripts/pr-scan.sh <pr>`. It prints the place of each private term
+   that the pull request's commits or description hold. Merge only when it ends with "clean".
+2. Merge the pull request on GitHub when every required check is green.
+3. Before a deploy, on the box, run `nix develop .#triage -c scripts/release.sh`. It cuts the
+   release of what `master` holds, tags it and records it on the roadmap. It prints the
+   command for the next step, `scripts/deploy.sh <rev>`. The deploy runs the live half at that
+   revision and moves nothing unless the live half is green.
 
 ## Context budget
 
@@ -104,7 +123,7 @@ rules in every pull request:
    Git and the pull request hold the history.
 3. Do not merge a session report. A coding session writes its report under `docs/reports/` on
    its branch, where the poll reads it. The reviewer deletes the report in a commit on the
-   branch before the train lands it, and the guard `app/cli/tests/guards/reports.rs` refuses a
+   branch before it merges, and the guard `app/cli/tests/guards/reports.rs` refuses a
    report that the branch adds.
 4. When a plan's stages are done, cut the plan to its decisions and propose each decision for
    `memory/` (see "The project's memory"). Delete a dated plan that nothing cites.
@@ -450,9 +469,9 @@ changes and one line on how you tested them.
 
 ## Releases and `Completes:`
 
-The version is read from the public roadmap store and its `releases.toml`, and `scripts/train.sh`
+The version is read from the public roadmap store and its `releases.toml`, and `scripts/release.sh`
 writes it. Never change the version in `app/release.toml` or `app/Cargo.toml` (fixed at 0.0.0), and
-never edit `CHANGELOG.md`. A train writes both files in one release commit, whose `Tasks:` trailer
+never edit `CHANGELOG.md`. A release writes both files in one release commit, whose `Tasks:` trailer
 names the roadmap commit it was cut from.
 
 Write your changelog entry as a new file, `changelog.d/<branch>.md` (the branch's `/` as `-`):
@@ -467,9 +486,12 @@ When your pull request finishes a task, say so on its own line of the descriptio
 Completes: calendarlinks
 ```
 
-Name each todo by its id; separate several with spaces or commas. The train looks each id up on
-the roadmap, then on the deployment's upkeep chain, and skips a pull request that names a todo
-found in neither. When the train lands, it marks each todo done where it was found: a roadmap todo
-in the land's roadmap commit, listed first in the release's changelog section, and an upkeep todo
-on the private chain, named nowhere public. Name only a todo that your change finishes. A pull
-request that only moves a todo forward has no `Completes:` line.
+Name each todo by its id; separate several with spaces or commas. The release looks each id up on
+the roadmap, then on the deployment's upkeep chain, and stops on a todo found in neither, so the
+maintainer mends the description before the release. It marks each todo done where it was found: a
+roadmap todo in the release's roadmap commit, listed first in the release's changelog section, and
+an upkeep todo on the private chain. Name only a todo that your change finishes.
+
+When your pull request moves a task forward and does not finish it, write `Advances: <id>` in the
+same way. The release names each advanced roadmap todo in its commit and in its roadmap commit, and
+marks nothing done.

@@ -1,5 +1,6 @@
-//! The tree half on GitHub's runners (`scripts/train.sh gate --remote github`): the box's runs
-//! (`app/tooling/src/gating.rs`) and `.github/workflows/gate.yml`'s jobs hold every tree step.
+//! The tree half on GitHub's runners, for a pull request and for a train's gate branch: the box's
+//! runs (`app/tooling/src/gating.rs`) and `.github/workflows/gate.yml`'s jobs hold every tree step,
+//! and a pull request's `pr-` lanes run what the box runs for a train.
 
 use super::gate_list::steps;
 use super::merge_gate::MADE_AND_READ;
@@ -64,8 +65,12 @@ fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
         .collect()
 }
 
+/// The lanes that run on a pull request alone, in the box's place.
+const PR: &str = "pr-";
+
 /// Each step runs on the box or in a job, never both, beside what it reads from another; a step in
-/// more than one job is a job's own reader's read or an e2e part.
+/// more than one job is a job's own reader's read or an e2e part. A pull request's `pr-` lanes run
+/// exactly the box's steps.
 #[test]
 fn gate_yml_and_the_box_run_every_tree_step() {
     let tree: BTreeSet<String> = steps()
@@ -73,7 +78,9 @@ fn gate_yml_and_the_box_run_every_tree_step() {
         .filter(|s| s.half == "tree")
         .map(|s| s.name)
         .collect();
-    let jobs = jobs();
+    let (pr, jobs): (BTreeMap<_, _>, BTreeMap<_, _>) = jobs()
+        .into_iter()
+        .partition(|(lane, _)| lane.starts_with(PR));
     assert!(!jobs.is_empty(), "gate.yml names its jobs");
     let runs = box_runs();
     let on_box: BTreeSet<String> = runs.iter().flat_map(|(_, s)| s.clone()).collect();
@@ -96,8 +103,16 @@ fn gate_yml_and_the_box_run_every_tree_step() {
         0,
         "no step runs both on the box and in a job"
     );
+    let in_pr: Vec<String> = pr.values().flat_map(|(s, _)| s.clone()).collect();
+    assert_eq!(
+        in_pr.iter().cloned().collect::<BTreeSet<_>>(),
+        on_box,
+        "a pull request's lanes run the box's steps"
+    );
+    assert_eq!(in_pr.len(), on_box.len(), "each once");
     let places = jobs
         .iter()
+        .chain(&pr)
         .map(|(lane, (s, _))| (lane.as_str(), s.clone()))
         .chain(runs);
     for (place, held) in places {
@@ -183,6 +198,15 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
     );
 }
 
+/// gate.yml's `on:`: a train's gate branch, and a pull request to master.
+const GATE_ON: [&str; 5] = [
+    "push:",
+    "branches: [ 'gate/**' ]",
+    "pull_request:",
+    "branches: [ master ]",
+    "",
+];
+
 /// The lines under `on:`, trimmed.
 fn trigger(body: &str) -> Vec<&str> {
     body.lines()
@@ -200,14 +224,15 @@ fn values<'a>(body: &'a str, key: &str) -> BTreeSet<&'a str> {
         .collect()
 }
 
-/// No pull request event, a read-only token, a checkout with no credential, no binary cache pushed
+/// A pull request to master and a gate branch alone, never `pull_request_target` (which runs with
+/// the base's secrets), a read-only token, a checkout with no credential, no binary cache pushed
 /// and the Actions cache restored, never saved.
 #[test]
-fn gate_yml_runs_on_a_gate_branch_alone_holding_no_secret() {
+fn gate_yml_runs_on_a_pull_request_and_a_gate_branch_holding_no_secret() {
     let body = code(".github/workflows/gate.yml");
     let on = trigger(&body);
-    assert_eq!(on, ["push:", "branches: [ 'gate/**' ]", ""], "{on:?}");
-    assert!(!body.contains("pull_request"), "no pull request event");
+    assert_eq!(on, GATE_ON, "{on:?}");
+    assert!(!body.contains("pull_request_target"), "no base-branch run");
     assert!(
         body.contains("permissions:\n  contents: read\n"),
         "the token reads only"
@@ -538,8 +563,8 @@ fn publication_builds_what_the_live_web_step_reads() {
     );
 }
 
-/// Those whose every job skips in a private repository, and gate.yml's kind, which only a push to
-/// a `gate/**` branch starts (the train pushes those to core alone).
+/// Those whose every job skips in a private repository, and gate.yml's kind, which a push to a
+/// `gate/**` branch or a pull request starts.
 #[test]
 fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
     let settings = read("scripts/core-settings.sh");
@@ -556,7 +581,7 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
             .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
             .filter(|name| !name.starts_with(' '))
             .collect();
-        trigger(body) == ["push:", "branches: [ 'gate/**' ]", ""]
+        trigger(body) == GATE_ON
             || jobs.iter().all(|job| {
                 conjuncts(body, job)
                     .is_some_and(|all| all.contains("!github.event.repository.private"))

@@ -335,14 +335,11 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   the leak guard checks the public tree (→ `publictree`), and every published
   byte is plain text both checks read or is admitted by digest at a terminal
   (→ `publishedplaintext`). `memory/` is published, so the same guards read it.
-  `train.sh publish --admit` runs only at a terminal (`-t 0`), so cron and
-  `land` cannot admit a file, though a shell can (SECURITY.md). **An admission
-  is a person's word about BYTES; its path says where they stand today**: the
-  same bytes at a new path in their area (the test trees of their top-level
-  directory, or else their directory), gone from the old, need no second word (their fingerprint follows them), and the gate and the
-  land print `moved: <old> -> <new>`; a copy or any other bytes wait for a
-  person. To move an admitted file, move it, its line and its fingerprint,
-  nothing more.
+  The terms are the box's alone, so before a merge the maintainer runs
+  `scripts/pr-scan.sh <pr>` on the box, which prints each hit's place and never
+  the term. **An admission is a person's word about BYTES; its path says where
+  they stand today**: to move an admitted file, move it, its line and its
+  fingerprint, nothing more.
 
 ## Operations
 
@@ -387,21 +384,19 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   only through a green run of it (→ `mergegate`). `--no-live` is the tree half,
   `--only-live` the live half that reads the owner's stores; `--list`
   names each step's half, what it reads beside the tree, and its reads (→
-  `gatehalves`). A step's pass is kept by what it reads, a kept live step's,
-  under the train, also by the stores' digest; `memory/` and `docs/` are among
+  `gatehalves`). A step's pass is kept by what it reads; `memory/` and `docs/` are among
   the paths the cargo and web steps never read (→ `gatekeptpasses`,
   `gatebuildonce`, `codespacewarm`).
-- **The merge queue is `scripts/train.sh`**: reviewed PRs ride a TRAIN (`build`,
-  `gate`, `land`); a STACKED PR lands with its base or after it. Nobody merges a
-  train by hand. A live row names a digest of the stores beside the instance
-  file, taken before the run; a land reads the live half at its newest row's
-  digest (each file's last), a red and a green are a finding only at one digest,
-  and the land prints every set-aside and each red the stores moved past. A red traced
-  outside the tree is set aside only at a terminal, naming one row and a roadmap
-  task (→ `train`). `land` publishes the landed commit's public
-  tree to suzatary-core, which every deployment runs (→ `publication`).
+- **A change lands as a pull request to this repository**: GitHub's checks run
+  the tree half (`.github/workflows/gate.yml`), and the maintainer merges it
+  once it is reviewed, `scripts/pr-scan.sh <pr>` is clean and the checks are
+  green. No merge waits on the box. AGENTS.md's "How a change lands" holds the
+  maintainer's three commands.
 - **Deploy is a commit to the user repository, by `scripts/deploy.sh`, and
-  nothing else.** A rollback is a deploy of an earlier rev; committing or
+  nothing else.** It first runs the live half at exactly the revision it pins,
+  against the served stores, and a red live half or one with no verdict moves
+  nothing. The nightly gate runs both halves on master and files a todo on
+  red. A rollback is a deploy of an earlier rev; committing or
   pushing in a dev checkout deploys nothing. Never hand-roll the deploy's wait
   for a `suzatary-roots` run's `Result=success` (→
   `deploy`).
@@ -531,9 +526,9 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 
 - **THE VERSION IS A READING OF THE ROADMAP**: a release is a todo of the
   public roadmap store whose spec composes its items, declared in the
-  `releases.toml` beside that store; `scripts/train.sh` cuts it from the code
-  tree and one roadmap commit (`Tasks:`), and its land completes the
-  `Completes:` todos there. Never set
+  `releases.toml` beside that store; `scripts/release.sh` cuts it from master
+  and one roadmap commit (`Tasks:`), and completes there the `Completes:` todos
+  of the pull requests merged since the last release. Never set
   the version by hand; how a PR names what it
   completes is AGENTS.md's "Releases and `Completes:`" (→ `versionreading`).
   The version is no compiled input: the binary reads `app/release.toml` at run
@@ -544,7 +539,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   pull request's entry is its own fragment, `changelog.d/<branch>.md`, which
   the release cut folds and deletes; the merge gate's `changelog` step refuses
   an `app/` or `web/` change that adds no fragment, and any edit to
-  `CHANGELOG.md` outside a release (→ `train`).
-- **A release is a `v<version>` tag**, made by `train.sh land` alone. CI's
-  `quick.yml` runs on every push to master, and `release-apk.yml` only when the Android shell changed or a MAJOR starts (→
+  `CHANGELOG.md` outside a release.
+- **A release is a `v<version>` tag**, made by `scripts/release.sh` alone.
+  `release-apk.yml` runs only when the Android shell changed or a MAJOR starts (→
   `ciworkflows`).

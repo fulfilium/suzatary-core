@@ -172,7 +172,10 @@ esac
 /// `flake lock --override-input suzatary <url> path:<dir>` writes the url's rev as
 /// `<dir>`'s lock (or refuses, as Nix does, when `lock-refuses` exists); `eval` answers what
 /// `nix/app-input.nix` does (the origin the flake declares and its branch, the pin there, the
-/// locked tree) and the system; `build <tree>#<attr> -o <link>` links the tree's output (or fails, when
+/// locked tree) and the system; `develop .#triage --command <gate>` stands for the live half run in
+/// the triage shell of the tree it is in, logging that tree's commit, where it runs, the instance it
+/// reads and what it inherited, and exits with `live-half` (else 0, green);
+/// `build <tree>#<attr> -o <link>` links the tree's output (or fails, when
 /// `build-fails` exists; with `save-during-build`, the old web's settings save lands in the
 /// instance and is committed meanwhile, once; `rm-during-build` names a file the first build
 /// removes) and `develop --profile <p>` links a profile's generation, as Nix does.
@@ -209,6 +212,10 @@ fi
 if [ "$1" = path-info ]; then
   [ -f "$s/in-store" ]
   exit
+fi
+if [ "$1 $2" = "develop .#triage" ]; then
+  echo "live half at $(git rev-parse HEAD) in $PWD reading $SUZATARY_INSTANCE, inherited ${SUZATARY_DEPLOY_INTERVAL:-nothing}: ${*:3}" >>"$s/log"
+  exit "$(cat "$s/live-half" 2>/dev/null || echo 0)"
 fi
 if [ "$1" = develop ]; then
   profile="$(arg --profile)"
@@ -665,6 +672,66 @@ fn deploy_builds_before_it_moves_the_lock_and_the_run_links_the_same_paths() {
         })
         .collect();
     assert!(left.is_empty(), "the deploy's roots stay: {left:?}");
+}
+
+/// The live half runs at exactly the commit the lock will name, in the deploy's own worktree of it
+/// against the served instance and none of the caller's variables, before anything is built; the
+/// worktree is gone after.
+#[test]
+fn deploy_runs_the_live_half_at_the_rev_before_it_builds() {
+    let deployed = Box_::new("live-half");
+    deployed.set("next-result", "success");
+    let out = deployed.deploy(&[&deployed.new], &[]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let git_dir = run_git(&deployed.user(), &["rev-parse", "--absolute-git-dir"]);
+    let tree = format!("{git_dir}/suzatary-deploy-live");
+    let log = deployed.log();
+    let ran = log
+        .find(&format!(
+            "live half at {} in {tree} reading {}, inherited nothing: --command \
+             scripts/merge-gate.sh --only-live --full",
+            deployed.core(&deployed.new),
+            deployed.user().join("instance.toml").display()
+        ))
+        .unwrap_or_else(|| {
+            panic!(
+                "the live half runs at the rev, in its worktree:\n{log}\n{}",
+                text(&out.stderr)
+            )
+        });
+    let built = log.find("/roots/deploy-bin").expect("the deploy builds");
+    assert!(ran < built, "{log}");
+    assert!(!Path::new(&tree).exists(), "the worktree is gone");
+}
+
+/// A red live half, and one that gives no verdict, each stop the deploy before anything is built
+/// or moved, saying which.
+#[test]
+fn deploy_whose_live_half_is_not_green_moves_nothing() {
+    for (status, said) in [
+        ("1", "is RED"),
+        ("75", "gave NO VERDICT"),
+        ("2", "gave NO VERDICT"),
+    ] {
+        let deployed = Box_::new(&format!("live-half-{status}"));
+        deployed.set("next-result", "success");
+        deployed.set("live-half", status);
+        let out = deployed.deploy(&[&deployed.new], &[]);
+        assert!(!out.status.success());
+        let stderr = text(&out.stderr);
+        assert!(
+            stderr.contains(said) && stderr.contains("Nothing moved"),
+            "{stderr}"
+        );
+        assert_eq!(subject(&deployed.user()), "seed");
+        assert_eq!(deployed.origin_subject(), "seed");
+        assert_eq!(deployed.lock(), deployed.old);
+        let log = deployed.log();
+        assert!(
+            !log.contains("/roots/deploy-bin") && !log.contains("start --no-block"),
+            "{log}"
+        );
+    }
 }
 
 /// A build that fails stops the deploy before anything moves: no commit, no run, no revert.
