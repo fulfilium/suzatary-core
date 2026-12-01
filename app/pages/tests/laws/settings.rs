@@ -40,9 +40,9 @@ fn device() -> impl Strategy<Value = Value> {
     prop::sample::select(vec![
         json!(null),
         json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
-            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}, "earlier": []}),
+            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}, "portal": {"type": "Browser"}, "earlier": []}),
         json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6,
-            "signing": {"type": "Unreadable", "e": "it does not read"}, "earlier": ["topics", "chain/life"]}),
+            "signing": {"type": "Unreadable", "e": "it does not read"}, "portal": {"type": "Shell", "screenshots": "blocked"}, "earlier": ["topics", "chain/life"]}),
     ])
 }
 
@@ -73,6 +73,11 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
             .prop_flat_map(move |(w, v)| held(settings::Hold::Rows(w), Just(v)))
             .prop_map(host),
         card_ev().prop_map(|(k, ev)| settings::Msg::Card(k, ev)),
+        prop_oneof![
+            Just(suzatary_pages::runtime::Screenshots::Allowed),
+            Just(suzatary_pages::runtime::Screenshots::Blocked)
+        ]
+        .prop_map(settings::Msg::Screenshots),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
         settings_act().prop_map(settings::Msg::Run),
         (settings_act(), any::<bool>()).prop_map(move |(ask, done)| host(Input::Answered {

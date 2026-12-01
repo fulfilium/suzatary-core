@@ -34,10 +34,11 @@ pub enum Kind {
     Mark,
     Release,
     Press,
+    Screenshots,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 25] = [
+    pub const ALL: [Kind; 26] = [
         Kind::Again,
         Kind::AgainWindow,
         Kind::Rendered,
@@ -63,6 +64,7 @@ impl Kind {
         Kind::Mark,
         Kind::Release,
         Kind::Press,
+        Kind::Screenshots,
     ];
 
     /// Hidden, a page reads, writes and says how a write went; what moves the screen waits for it
@@ -73,7 +75,7 @@ impl Kind {
     pub const fn verdicts(self) -> Verdicts {
         match self {
             Kind::Post | Kind::NewKey | Kind::Act | Kind::Endorse => kept(Performs, Owing::Answer),
-            Kind::Toast | Kind::Offer => kept(Performs, Owing::Nothing),
+            Kind::Toast | Kind::Offer | Kind::Screenshots => kept(Performs, Owing::Nothing),
             Kind::Again
             | Kind::AgainWindow
             | Kind::Rendered
@@ -149,12 +151,12 @@ impl<A> Effect<A> {
             Effect::Mark { .. } => Kind::Mark,
             Effect::Release => Kind::Release,
             Effect::Press { .. } => Kind::Press,
+            Effect::Screenshots { .. } => Kind::Screenshots,
         }
     }
 }
 
-/// `VERDICTS`, the table `web/src/host` reads, in TypeScript; the type check refuses a table that
-/// leaves out an effect of the generated `Effect`.
+/// The TypeScript `VERDICTS` table that `web/src/host` reads, one row for each effect.
 #[must_use]
 pub fn typescript() -> String {
     let word = |v: &dyn std::fmt::Debug| format!("\"{v:?}\"");
@@ -211,7 +213,15 @@ mod tests {
         assert_eq!(named(hidden(Verdict::Waits)), ["Focus", "Scroll"]);
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
-            ["Post", "NewKey", "Act", "Endorse", "Toast", "Offer"]
+            [
+                "Post",
+                "NewKey",
+                "Act",
+                "Endorse",
+                "Toast",
+                "Offer",
+                "Screenshots"
+            ]
         );
         assert_eq!(
             named(|x| x.owing == Owing::Answer),

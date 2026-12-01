@@ -10,8 +10,8 @@ use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaLabel, Autocapitalize, Autocomplete, Class, Data, Href, Placeholder, Spellcheck, Type,
-    Value,
+    AriaLabel, AriaPressed, Autocapitalize, Autocomplete, Class, Data, Href, Placeholder,
+    Spellcheck, Type, Value,
 };
 use viewtree::kit::{Reading, button, disclosure, para};
 use viewtree::node::slot;
@@ -22,7 +22,8 @@ use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::intents::Intents;
 use crate::places::{Place, Question};
 use crate::runtime::{
-    self, Answer, Body, Context, Gate, Held, Listening, Local, Never, Slot, hold, read, watch,
+    self, Answer, Body, Context, Gate, Held, Listening, Local, Never, Screenshots, Slot, hold,
+    read, watch,
 };
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
@@ -49,6 +50,7 @@ pub struct Device {
     pub(crate) usage: Usage,
     pub(crate) budget: f64,
     pub(crate) signing: Signing,
+    pub(crate) portal: Portal,
     /// The copies this device keeps from before the last change of form, by store (`topics`,
     /// `topic-aliases`, `lines`) or chain (`chain/<name>`).
     pub(crate) earlier: Vec<String>,
@@ -60,6 +62,15 @@ pub(crate) enum Persist {
     Unsupported,
     Granted,
     Denied,
+}
+
+/// What this page runs in. The Android shell reports its setting by itself, so a browser, and a
+/// shell built before the setting, report none and the page shows no switch for it.
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum Portal {
+    Browser,
+    Shell { screenshots: Screenshots },
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, TS)]
@@ -174,6 +185,7 @@ pub enum Msg {
     Host(Box<Input>),
     Run(Act),
     Pairing(Pairing),
+    Screenshots(Screenshots),
     Retry,
     Card(card::Key, card::Ev),
 }
@@ -307,6 +319,7 @@ impl Program for Settings {
                 m.pairing = p;
                 Vec::new()
             }
+            Msg::Screenshots(to) => vec![Effect::Screenshots { to }],
             Msg::Retry => vec![again()],
             Msg::Card(key, ev) => {
                 let rows = m.rows.rows();
@@ -963,7 +976,7 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
         d.usage.count
     );
     let earlier = earlier(&d.earlier).map(|said| para("settingsmeta settingsearlier", said));
-    view! { Section "settingsdevice" [para("settingsmeta", kept), para("settingsmeta", persist), earlier, view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] }, acts] }
+    view! { Section "settingsdevice" [slot(capture(d.portal)), para("settingsmeta", kept), para("settingsmeta", persist), earlier, view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] }, acts] }
 }
 
 /// What the device keeps from before the last change of form, said once and quietly, and true: no
@@ -990,4 +1003,19 @@ fn earlier(copies: &[String]) -> Option<String> {
     Some(format!(
         "A copy of {which} from before the last update is kept on this device. A write made here offline before the update and not yet sent was not carried over: if one is missing, make it again. The copy is kept until the next update that changes how that store is kept."
     ))
+}
+
+/// The one switch of this device the shell holds. A browser has no window flag, so it shows none.
+fn capture(portal: Portal) -> Option<Node<Msg>> {
+    let Portal::Shell { screenshots } = portal else {
+        return None;
+    };
+    let (pressed, then) = match screenshots {
+        Screenshots::Allowed => ("true", Screenshots::Blocked),
+        Screenshots::Blocked => ("false", Screenshots::Allowed),
+    };
+    Some(view! { Div "settingscapture" [
+        view! { Button {Type => "button", Class => "pill", AriaPressed => pressed} @click(Msg::Screenshots(then)) ["Allow screenshots of this app on this device"] },
+        para("settingsmeta", "While screenshots are allowed, the phone's list of recent apps shows this page. Turn this off to keep screenshots and that preview blank. The choice is kept on this device alone."),
+    ] })
 }
