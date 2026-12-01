@@ -703,7 +703,7 @@ done
 # One `<unit>\t<the paths it skips>` line each, or a failure, saying why on stderr, when the graph
 # cannot be read. It reads the tree alone: the generated wire, which no checkout holds before
 # web-inputs, is external.
-generated_wire=('--external:*/generated/wire' '--external:*/generated/payload' '--external:*/generated/pages')
+generated_wire=('--external:*/generated/wire' '--external:*/generated/payload' '--external:*/generated/pages' '--external:*/generated/viewtree')
 units_for() {
   local i="$1" dir
   case "${s_reads[i]}" in
