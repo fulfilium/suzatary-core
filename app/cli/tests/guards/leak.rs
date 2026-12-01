@@ -879,6 +879,92 @@ fn public_tree_guard_takes_a_go_sum_line_only_in_its_shape() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "go.sum:2");
 }
 
+/// 64 hex characters, as a name, a public key or a hash is written.
+fn hex64(name: &str) -> String {
+    use sha2::Digest as _;
+    hex::encode(sha2::Sha256::digest(name.as_bytes()))
+}
+
+/// The key of a whole `Signed` literal is a public key and is admitted, counted and never named,
+/// on the first line, on a later one and inside a one-line JSON fixture; every other finding
+/// stands: the same key outside a literal, a signature or an object of the wrong length, and a
+/// secret on the same line as an admitted key.
+#[test]
+fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
+    let scratch = Scratch::new("public-tree-signed");
+    let instance = throwaway_deployment(&scratch);
+    let tree = scratch.join("tree");
+    std::fs::create_dir_all(&tree).expect("tree dir");
+    let signed = |n: u32, object: &str, signature: &str| {
+        format!(
+            "Signed(object='{object}', key='{}', signature='{signature}')",
+            hex64(&format!("key {n}"))
+        )
+    };
+    let whole = |n: u32| {
+        signed(
+            n,
+            &hex64("object"),
+            &format!("{}{}", hex64("a"), hex64("b")),
+        )
+    };
+    let secret = format!(
+        "{} = '{}'",
+        concat!("secret", "_key"),
+        noise(0x5163_ED01, 40)
+    );
+    let files = [
+        ("first.txt", format!("{}\nplain\n", whole(1))),
+        ("later.txt", format!("plain\n{}\n", whole(2))),
+        (
+            "fixture.json",
+            format!("{{\"answer\": \"{}\", \"n\": 1}}\n", whole(3)),
+        ),
+        (
+            "beside.json",
+            format!("{{\"answer\": \"{}\", \"{secret}\"}}\n", whole(4)),
+        ),
+        (
+            "short.txt",
+            format!("{}\n", signed(5, &hex64("object"), &hex64("a"))),
+        ),
+        (
+            "object.txt",
+            format!(
+                "{}\n",
+                signed(6, &hex64("object")[1..], &hex64("a").repeat(2))
+            ),
+        ),
+        ("bare.txt", format!("key='{}'\n", hex64("key 7"))),
+    ];
+    for (path, content) in &files {
+        std::fs::write(tree.join(path), content).expect("a file");
+    }
+    let out = public_tree(&[Path::new("--check"), &tree], Some(&instance));
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from([
+            "beside.json:1",
+            "short.txt:1",
+            "object.txt:1",
+            "bare.txt:1"
+        ]),
+    );
+    assert!(
+        stderr(&out).contains("4 finding(s) admitted as the key of a Signed literal"),
+        "{}",
+        stderr(&out)
+    );
+    let printed = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
+    assert!(
+        !printed.contains(&hex64("key 1")),
+        "the guard printed a key"
+    );
+}
+
 /// A sealed slot passes both checks only in its exact shape: a key beside it or elsewhere, and a
 /// slot of a near-miss shape, are still found.
 #[test]
