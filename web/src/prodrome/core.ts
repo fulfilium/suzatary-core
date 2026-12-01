@@ -118,13 +118,26 @@ export interface Written extends Posted {
   due: (ahead: number | undefined, now: number) => number | undefined;
 }
 
-/** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
-export interface Replicated extends Posted {
-  heads: () => string;
+/** A replica whose pull the core's machine decides (`replica::pull`): an event in, its effects out. */
+export interface Pulls {
+  /** The effects (JSON) for the event `kind` with its argument `arg`, the box's answer to an ask in `text`, heard at
+   * `at` (`pulls.rs`). */
+  pull: (kind: string, arg: string, text: string, at: number) => string;
+  /** The frame the last step's effect names by `delta`, read before the next step. */
+  frame: (index: number) => Uint8Array;
+  wanted: () => boolean;
+  ever_whole: () => boolean;
+  /** Whether the landed row has heard the box. */
   heard: () => boolean;
+  apply: (frame: Uint8Array) => string;
+  load: (bytes: Uint8Array | undefined, frames: Uint8Array) => string;
+  snapshot: () => Uint8Array;
+}
+
+/** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
+export interface Replicated extends Posted, Pulls {
+  heads: () => string;
   behind: (heads: string) => boolean;
-  overtaken: (epoch: number) => boolean;
-  went_back: (epoch: number) => boolean;
   piece: (answer: string, fetchedAt: number) => Uint8Array;
   land: () => LineStep;
   start_over: () => LineStep;
@@ -135,9 +148,6 @@ export interface Replicated extends Posted {
   append: (events: string) => string;
   /** The frame of `literals` (JSON) written as the tab's own, taken once kept (`apply`). */
   writing: (literals: string) => Uint8Array;
-  apply: (frame: Uint8Array) => string;
-  load: (bytes: Uint8Array | undefined, frames: Uint8Array) => string;
-  snapshot: () => Uint8Array;
   version: () => number;
   tips: () => string;
   free: () => void;
@@ -263,7 +273,7 @@ export interface Unheld {
 
 /** The lines a tab holds; a slot without its key reads as missing. What this tab wrote is handed over as every
  * store a tab writes is (`written`), each step of it the device's record of the own lines. */
-export interface Lines extends Written, Refusable {
+export interface Lines extends Written, Refusable, Pulls {
   /** `asked` sealed by `actor` at `at`, its keys drawn from `entropy`: kept unsent and read at once; or, where a pull
    * may cure what kept it from being sealed, that cause's sentence. */
   seal: (asked: string, at: string, actor: string, entropy: Uint8Array) => Sealed | Unheld;
@@ -291,11 +301,7 @@ export interface Lines extends Written, Refusable {
   version: () => number;
   since: () => string;
   heads: () => string;
-  heard: () => boolean;
   behind: (heads: string) => boolean;
-  /** Whether an answer of this epoch is later than either row heard: the store starts over first. */
-  overtaken: (epoch: number) => boolean;
-  went_back: (epoch: number) => boolean;
   /** A skeleton answer kept as a piece: its frame. */
   piece: (answer: string, keys: string, fetchedAt: number) => Uint8Array;
   land: () => LineStep;

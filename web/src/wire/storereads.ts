@@ -2,7 +2,7 @@
 // to it: plain requests, which the core's worker makes, so this module reads no state of the page.
 
 import type stores from "../prodrome/stores"
-import type { ContentPayload, ObjectsPayload, PostedObjects, ReceiptPayload, SkeletonPayload, StorePayload } from "./generated/wire"
+import type { ContentPayload, PostedObjects, ReceiptPayload } from "./generated/wire"
 import http from "./http"
 import wait from "./wait"
 import payload from "./generated/payload"
@@ -15,22 +15,21 @@ export namespace storereads {
   export const sinceIn = (path: string, since: string): string => (since === "" ? path : `${path}?since=${encodeURIComponent(since)}`)
 
   // A piece of what a replica of the inbox or the topics holding `since` lacks, the keys of the words it sends, and how
-  // much is left.
-  export const objects = (store: string, since: string): Promise<StorePayload> =>
-    http.get(sinceIn(`/api/stores/${encodeURIComponent(store)}/objects`, since), payload.StorePayload, BOUND)
+  // much is left, as its text, which the core reads whole.
+  export const objectsText = (store: string, since: string): Promise<string> =>
+    http.raw(sinceIn(`/api/stores/${encodeURIComponent(store)}/objects`, since), BOUND)
 
-  // A piece of the lines' skeleton a replica holding `since` lacks: each object without its literal.
-  // It carries the keys of the lines' words, so it is never kept beside the reads (`http.Keeping`).
-  export const skeleton = (since: string): Promise<SkeletonPayload> => http.get(sinceIn("/api/stores/lines/skeleton", since), payload.SkeletonPayload, BOUND, "Never")
+  // A piece of the lines' skeleton a replica holding `since` lacks, each object without its literal, as its text. It
+  // carries the keys of the lines' words, so it is never kept beside the reads (`http.Keeping`).
+  export const skeletonText = (since: string): Promise<string> => http.raw(sinceIn("/api/stores/lines/skeleton", since), BOUND, "Never")
 
   // The content of `hashes`, ascending with none twice, so one set has one URL. Never kept, by the browser or beside
   // the reads: it can hold the words of a line an erasure later lets go (then answered as its husk).
   export const content = (store: string, hashes: readonly string[]): Promise<ContentPayload> =>
     http.get(`/api/stores/${encodeURIComponent(store)}/content?hashes=${hashes.join(",")}`, payload.ContentPayload, BOUND, "Never")
 
-  // What a replica of the todo chain `chain` holding `since` lacks: one answer, nothing left behind it.
-  export const chain = (chain: string, since: string): Promise<ObjectsPayload> =>
-    http.get(sinceIn(`/api/${encodeURIComponent(chain)}/objects`, since), payload.ObjectsPayload, BOUND)
+  // What a replica of the todo chain `chain` holding `since` lacks, one answer with nothing behind it, as its text.
+  export const chainText = (chain: string, since: string): Promise<string> => http.raw(sinceIn(`/api/${encodeURIComponent(chain)}/objects`, since), BOUND)
 
   // What a replica of the todo chain `chain` holding `since` lacks on the box, taken as the actor the request was proven
   // for.

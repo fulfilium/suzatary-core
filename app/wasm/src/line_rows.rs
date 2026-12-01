@@ -21,7 +21,19 @@ use suzatary_store::replica::row::Row;
 use suzatary_store::snapshot;
 use wasm_bindgen::prelude::*;
 
+use suzatary_lines::wire::lines::Heads;
+use suzatary_store::replica::pull::{Settles, Shape};
+use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulling::Lands;
+
+use crate::pulls::{Puller, Stepped};
 use crate::secretary::Lines;
+
+/// The lines land each piece as it comes, after their purge of erased keys.
+pub(crate) const SHAPE: Shape = Shape {
+    lands: Lands::ByPiece,
+    settles: Settles::Around,
+};
 use crate::{json, refused};
 
 /// One move of the rows: its frame and what it moved. Free it once read.
@@ -54,6 +66,32 @@ impl Step {
 
 #[wasm_bindgen]
 impl Lines {
+    /// The pull's effects for the event `kind` with `arg` (`pulls`), the box's skeleton in `text`.
+    pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
+        let mut puller = std::mem::replace(&mut self.1, Puller::new(SHAPE));
+        let stepped = crate::pulls::step(&mut puller, self, (kind, arg, text), at, answer_of);
+        self.1 = puller;
+        stepped
+    }
+
+    /// The frame the last pull's effect names by `index`.
+    pub fn frame(&self, index: usize) -> Result<Vec<u8>, JsError> {
+        self.1.frame(index)
+    }
+
+    /// Whether a reading has asked for the lines.
+    #[must_use]
+    pub fn wanted(&self) -> bool {
+        self.1.pull().wanted()
+    }
+
+    /// Whether a pull has ended whole since the lines last started over: until then the skeleton
+    /// may not name every conversation.
+    #[must_use]
+    pub fn ever_whole(&self) -> bool {
+        self.1.pull().ever_whole()
+    }
+
     /// The frontier a pull names as `since`; `""` for none.
     #[must_use]
     pub fn since(&self) -> String {
@@ -92,18 +130,6 @@ impl Lines {
     pub fn behind(&self, heads: &str) -> Result<bool, JsError> {
         let heads = hashes(heads, "heads")?;
         Ok(self.0.rows().holding().replica().read().behind(&heads))
-    }
-
-    /// Whether an answer of `epoch` is of a later epoch than either row heard: the store starts
-    /// over before the answer is kept.
-    pub fn overtaken(&self, epoch: f64) -> Result<bool, JsError> {
-        Ok(self.0.rows().overtaken(whole(epoch, "epoch")?))
-    }
-
-    /// Whether an answer of `epoch` is of an earlier epoch than the word held: the box's count
-    /// went back.
-    pub fn went_back(&self, epoch: f64) -> Result<bool, JsError> {
-        Ok(self.0.rows().went_back(whole(epoch, "epoch")?))
     }
 
     /// The skeleton's answer (`SkeletonPayload` JSON) kept as a piece, holding the keys `keys`
@@ -229,6 +255,104 @@ impl Lines {
             "holding": row(&rows.holding()),
             "landings": rows.landings(),
         }))
+    }
+}
+
+fn answer_of(text: &str) -> Result<Piece<SkeletonPayload>, String> {
+    let a: SkeletonPayload = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let heads = match &a.heads {
+        // The heads the asker names: no move of the box's to compare a refusal against.
+        Heads::Held => BTreeSet::new(),
+        Heads::These { heads } => heads
+            .iter()
+            .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
+            .collect::<Result<_, _>>()?,
+    };
+    Ok(Piece {
+        epoch: a.epoch,
+        rest: a.rest as u64,
+        size: a.size as u64,
+        weight: a.weight as u64,
+        heads,
+        answer: a,
+    })
+}
+
+impl Pulled for Lines {
+    type Answer = SkeletonPayload;
+    type Step = Stepped;
+    type Refused = String;
+
+    fn since(&self) -> Since {
+        Since::of(self.0.rows().holding().replica().frontier().digest())
+    }
+
+    fn heads(&self) -> std::collections::BTreeSet<Hash> {
+        self.0.rows().holding().replica().read().heads()
+    }
+
+    fn generation(&self) -> u64 {
+        let rows = self.0.rows();
+        rows.landed().generation().max(rows.pending().generation())
+    }
+
+    fn behind(&self, heads: &BTreeSet<Hash>) -> bool {
+        self.0.rows().holding().replica().read().behind(heads)
+    }
+
+    fn overtaken(&self, epoch: u64) -> bool {
+        self.0.rows().overtaken(epoch)
+    }
+
+    fn went_back(&self, epoch: u64) -> bool {
+        self.0.rows().went_back(epoch)
+    }
+
+    fn closed(&self) -> bool {
+        self.0
+            .rows()
+            .closed(suzatary_store::replica::pulling::Lands::ByPiece)
+    }
+
+    /// The answer's own keys are the piece's.
+    fn piece(&mut self, answer: SkeletonPayload, fetched_at: u64) -> Result<Stepped, String> {
+        let keys: std::collections::BTreeMap<KeyName, String> = answer
+            .keys
+            .iter()
+            .map(|(k, v)| {
+                serde_json::from_value(serde_json::Value::String(k.clone()))
+                    .map(|k| (k, v.clone()))
+                    .map_err(|e| e.to_string())
+            })
+            .collect::<Result<_, _>>()?;
+        let delta = self
+            .0
+            .piece(answer, KeyRing::of(&keys), fetched_at)
+            .map_err(|e| e.to_string())?;
+        Ok(Stepped {
+            frame: line_form::frame(&LineFrame {
+                delta,
+                husked: Vec::new(),
+            })
+            .map_err(|e| e.to_string()),
+            moved: "[]".to_owned(),
+        })
+    }
+
+    fn land(&mut self) -> Stepped {
+        moved_step(&self.0.land())
+    }
+
+    fn start_over(&mut self) -> Stepped {
+        moved_step(&self.0.start_over())
+    }
+}
+
+/// A move's frame, and what it moved; were the conversations' names not to print, it moved all.
+fn moved_step(took: &Took) -> Stepped {
+    Stepped {
+        frame: line_form::frame(&took.frame).map_err(|e| e.to_string()),
+        moved: moved(&took.moved).unwrap_or_else(|_| "\"All\"".to_owned()),
     }
 }
 

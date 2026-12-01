@@ -70,11 +70,16 @@ export namespace http {
   // The box's own sentence for a refusal, shown verbatim: it names the field that was wrong.
   export const errorOf = (u: unknown): string | null => lo.withDefault(lo.map(payload.ErrorPayload(u), p => p.error), null)
 
+  // An answer of a shape this build cannot read is the box's newer build: said, and an error to throw or keep.
+  export const misread = (path: string, why: string): ApiError => {
+    stale()
+    return new ApiError(`${path} → unexpected shape (${why})`)
+  }
+
   const decoded = <A>(path: string, decoder: d.Decoder<A>, u: unknown): A => {
     const r = decoder(u)
     if (r.type === "Val") return r.v
-    stale()
-    throw new ApiError(`${path} → unexpected shape (${r.e})`)
+    throw misread(path, r.e)
   }
 
 
@@ -197,6 +202,9 @@ export namespace http {
 
   // The box's body as it came, for a reader that parses it itself.
   export const read = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<text.Text<unknown>> => body(path, bound, keeping).then(text.said)
+
+  // The box's body as text, for the core to read.
+  export const raw = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<string> => body(path, bound, keeping)
 
   const body = async (path: string, bound: Bound, keeping: Keeping): Promise<string> => {
     const timer = bound.type === "Wall" ? { signal: AbortSignal.timeout(wait.MS), heard: () => undefined, done: () => undefined } : silence(path, bound.ms)

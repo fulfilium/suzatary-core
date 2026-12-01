@@ -12,6 +12,10 @@ fn model(signing: &serde_json::Value) -> Model {
 }
 
 fn model_with(signing: &serde_json::Value, earlier: &[&str]) -> Model {
+    on(signing, earlier, &serde_json::json!({ "type": "Browser" }))
+}
+
+fn on(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value) -> Model {
     let (mut model, _) = Settings::init(Flags {
         context: Context {
             gate: Gate::Writes,
@@ -40,6 +44,7 @@ fn model_with(signing: &serde_json::Value, earlier: &[&str]) -> Model {
         "usage": { "bytes": 0.0, "count": 0 },
         "budget": 1.0,
         "signing": signing,
+        "portal": portal,
         "earlier": earlier
     });
     Settings::update(&mut model, held(Hold::Overview, overview));
@@ -140,4 +145,33 @@ fn an_untrusted_key_is_offered_the_code_from_the_box_and_a_trusted_or_revoked_on
     );
     assert_eq!(offered(&keyed("trusted"), "act-pair"), Vec::<String>::new());
     assert_eq!(offered(&keyed("revoked"), "act-pair"), Vec::<String>::new());
+}
+
+#[test]
+fn the_screenshot_switch_is_drawn_by_the_shell_and_asks_the_shell_for_the_other_setting() {
+    use suzatary_pages::runtime::{Effect, Screenshots};
+    let keyless = serde_json::json!({ "type": "Reads" });
+    let shell = |screenshots: &str| {
+        on(
+            &keyless,
+            &[],
+            &serde_json::json!({ "type": "Shell", "screenshots": screenshots }),
+        )
+    };
+    let browser = model(&keyless);
+    assert!(classed(&browser, "settingscapture").is_empty());
+    for (held, then) in [
+        ("allowed", Screenshots::Blocked),
+        ("blocked", Screenshots::Allowed),
+    ] {
+        let mut m = shell(held);
+        let said = classed(&m, "settingscapture");
+        assert_eq!(said.len(), 1);
+        assert!(said[0].starts_with("Allow screenshots of this app on this device"));
+        assert!(said[0].contains("recent apps shows this page"));
+        assert_eq!(
+            Settings::update(&mut m, Msg::Screenshots(then)),
+            vec![Effect::Screenshots { to: then }]
+        );
+    }
 }

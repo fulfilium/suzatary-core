@@ -1204,8 +1204,10 @@ export class Page {
     const at = (seconds: unknown): number => (typeof seconds === "number" ? seconds * 1000 + (offset ?? 0) : NaN);
     const key = (p: Record<string, unknown>, session?: string): string => `${session ?? ""}/${String(p["requestId"])}`;
     let on = true;
+    // The connection is the browser's, shared by every tab: only this page's requests and its workers' are counted.
+    const mine = (session?: string): boolean => session === this.session || (session !== undefined && this.workers.has(session));
     this.connection.on("Network.requestWillBeSent", (p, session) => {
-      if (!on) return;
+      if (!on || !mine(session)) return;
       if (offset === null && typeof p["wallTime"] === "number" && typeof p["timestamp"] === "number") offset = (p["wallTime"] - p["timestamp"]) * 1000;
       const r = p["request"] as { url?: string } | undefined;
       const from = session !== undefined && this.workers.has(session) ? "worker" : "page";

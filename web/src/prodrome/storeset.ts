@@ -17,7 +17,6 @@ import lo from "../algebra/lo"
 import once from "../algebra/once"
 import type rendered from "../app/rendered"
 import storereads from "../wire/storereads"
-import type { StorePayload } from "../wire/generated/wire"
 import type { Act, Sealing } from "../wire/generated/pages"
 import { measure } from "../app/perf"
 import d from "../wire/decoder"
@@ -106,13 +105,11 @@ export namespace storeset {
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
-      sync: replicasync.of<StorePayload>(
+      sync: replicasync.of(
         {
           name,
           held: store,
-          ask: since => storereads.objects(name, since),
-          piece: (a, at) => store.piece(JSON.stringify(a), at),
-          landed: () => Promise.resolve(),
+          ask: since => storereads.objectsText(name, since),
           form: bytes => replicalog.formOf(core.objects_form(bytes)),
           // A store this tab writes may hold a write not yet sent; the box alone writes the rest.
           holds: WRITTEN.some(w => w === name) ? "OwnWrites" : "BoxAlone",

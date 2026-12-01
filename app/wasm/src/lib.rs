@@ -16,6 +16,7 @@ mod memo;
 mod object_rows;
 mod own_row;
 mod prose;
+mod pulls;
 mod readings;
 mod receipt;
 mod rendering;

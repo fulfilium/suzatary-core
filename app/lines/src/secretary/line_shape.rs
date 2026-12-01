@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_base::repo_ids::CommitId;
-use suzatary_connect::connect::TemplateId;
+/// The connection a setup line names, as a sealing reads it.
+pub use suzatary_connect::connect::TemplateId;
 use suzatary_conversations::secretary::model::SessionId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{

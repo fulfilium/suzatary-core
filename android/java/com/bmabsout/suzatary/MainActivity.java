@@ -12,10 +12,11 @@
  * (android/route/).
  *
  * NATIVE ONLY FOR OS INTEGRATION a browser cannot do: deep links, the share
- * target, push and the widget. Each is a shell over the same HTTP API. A link
- * or a share is handed to the web app as an address (the route is in the
- * fragment, which no intent filter reads and the box never sees), and this
- * class parses none of it into a todo, a route or a fetch.
+ * target, push, the widget and the window's screenshot flag (Screenshots). Each
+ * is a shell over the same HTTP API. A link or a share is handed to the web app
+ * as an address (the route is in the fragment, which no intent filter reads and
+ * the box never sees), and this class parses none of it into a todo, a route or
+ * a fetch.
  *
  * THE BOX IS THE PROFILE'S OR THE PERSON'S (Box). An APK whose profile names a
  * box opens it at once; the generic APK shows the pairing screen and keeps the
@@ -43,8 +44,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
-import android.view.WindowManager;
 import android.webkit.HttpAuthHandler;
+import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -102,6 +103,9 @@ public final class MainActivity extends Activity {
 
     private static final int MAX_SUBJECT = 200;
 
+    /** The name the page finds the Bridge under (web/src/app/portal.ts). */
+    private static final String BRIDGE = "SuzataryShell";
+
     private WebView web;
     private View offline;
     private TextView reason;
@@ -140,7 +144,7 @@ public final class MainActivity extends Activity {
                 @Override
                 public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
                     if (Push.KEY_TOKEN.equals(key)) {
-                        handToken();
+                        tell();
                     }
                 }
             };
@@ -148,8 +152,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(final Bundle saved) {
         super.onCreate(saved);
-        // No screenshot of a page and no thumbnail of it in Recents: a page shows mail and held values.
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        // The stored setting is read before any page exists, so a phone set to secure never shows one unprotected.
+        Screenshots.apply(this, getWindow());
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -163,6 +167,7 @@ public final class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " " + AGENT);
         web.setWebViewClient(new Portal());
         web.setWebChromeClient(new Chooser());
+        web.addJavascriptInterface(new Bridge(), BRIDGE);
 
         offline = buildOfflineView();
         offline.setVisibility(View.GONE);
@@ -190,17 +195,24 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    /** THE TOKEN GOES TO THE PAGE, which reports it signed: this app holds no device key. postWebMessage delivers only to a main frame at the box's origin. */
-    private void handToken() {
-        String token = Push.token(this);
-        if (box == null || token == null) {
+    /**
+     * THE PAGE IS TOLD WHAT THIS APP HOLDS, whole each time: the push token, which the page reports
+     * signed since this app holds no device key, and the screenshot setting, whose value the page shows
+     * and never keeps. postWebMessage delivers only to a main frame at the box's origin.
+     */
+    private void tell() {
+        if (box == null) {
             return;
         }
+        String token = Push.token(this);
         try {
-            String said = new JSONObject().put("pushToken", token).toString();
-            web.postWebMessage(new WebMessage(said), Uri.parse("https://" + box.host));
+            JSONObject held = new JSONObject().put("screenshots", Screenshots.allowed(this));
+            if (token != null) {
+                held.put("pushToken", token);
+            }
+            web.postWebMessage(new WebMessage(held.toString()), Uri.parse("https://" + box.host));
         } catch (JSONException e) {
-            Log.w(Push.TAG, "the token could not be written for the page", e);
+            Log.w(Push.TAG, "what this app holds could not be written for the page", e);
         }
     }
 
@@ -572,6 +584,31 @@ public final class MainActivity extends Activity {
         return Math.round(units * getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * THE ONE THING A PAGE MAY ASK OF THIS APP: whether screenshots are allowed. A JavaScript interface
+     * reaches every page this WebView holds, and it holds only the box's, since each other address goes
+     * to the system (Portal) and the box's policy allows no foreign frame. The method takes one boolean
+     * and is checked again against the page now shown. A page that did get here could turn screenshots
+     * on or off and do nothing else.
+     */
+    private final class Bridge {
+        @JavascriptInterface
+        public void allowScreenshots(final boolean allowed) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String shown = web.getUrl();
+                    if (box == null || shown == null || !box.host.equals(Uri.parse(shown).getHost())) {
+                        return;
+                    }
+                    Screenshots.keep(MainActivity.this, allowed);
+                    Screenshots.apply(MainActivity.this, getWindow());
+                    tell();
+                }
+            });
+        }
+    }
+
     /** A WebView opens no picker for `<input type="file">` on its own. The system picker hands back content:// grants, so no storage permission is asked. */
     private final class Chooser extends WebChromeClient {
         @Override
@@ -671,7 +708,7 @@ public final class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             if (box != null && box.host.equals(Uri.parse(url).getHost())) {
-                handToken();
+                tell();
             }
         }
 
