@@ -47,6 +47,7 @@ usage() {
   echo "usage: scripts/merge-gate.sh [--full | --nightly] [--no-live | --only-live] [--steps <name>[,<name>...]] (in any order) | --list" >&2
   exit 64
 }
+arguments=("$@")
 halves=(tree live) list=0 full=0 nightly=0 half="" only="" given=$#
 while (($#)); do
   case "$1" in
@@ -82,6 +83,11 @@ case "${SUZATARY_WASM:=optimised}" in
 esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The steps build and test for the box itself: background work, whoever started the gate.
+if ((!list)); then
+  . "$root/scripts/background.sh"
+  background "$root/scripts/merge-gate.sh" "${arguments[@]}"
+fi
 cd "$root" || exit 1
 
 # Every tool the steps call is the .#triage shell's: a missing one stops the gate here, not at

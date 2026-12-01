@@ -17,11 +17,28 @@ let
   services = import ./services.nix { inherit pkgs; };
   inherit (services) runtimeDeps;
 
+  # THE TWO CLASSES of work on this box, and the one place that says what each is. A unit that
+  # answers a person (the web, the mail path) is SERVING; everything the box runs for itself is
+  # BACKGROUND. The weights split the cores and the disk only while the two compete, so a
+  # background job still uses all of an idle box. `unitOf` is the only way a unit is made, and
+  # `baseUnit`, which a new unit reaches for, is the background class: a unit is serving only by
+  # saying so. scripts/background.sh is the same class for a script run at a terminal.
+  classes = {
+    serving = {
+      Slice = "suzatary-serving.slice";
+    };
+    background = {
+      Slice = "suzatary-background.slice";
+      Nice = 19;
+      IOSchedulingClass = "idle";
+    };
+  };
+
   # ConditionUser: NixOS renders systemd.user.* into every user's manager, and root autologs in
   # on the console, where a second Proton Bridge would fight over vault.enc. The substituter gate
   # lives in the wrappers (nix/services.nix): `network-online.target` does not exist in a user
   # manager.
-  baseUnit = description: serviceConfig: {
+  unitOf = class: description: serviceConfig: {
     inherit description;
     path = runtimeDeps;
     unitConfig.ConditionUser = cfg.user;
@@ -35,12 +52,14 @@ let
       if cfg.junkSeed == null then null else "${cfg.junkSeed}/domains.txt";
     # These jobs write what quotes mail: files 0600 whatever a script forgets, and a /tmp of their
     # own.
-    serviceConfig = { PrivateTmp = true; UMask = "0077"; } // serviceConfig;
+    serviceConfig = { PrivateTmp = true; UMask = "0077"; } // classes.${class} // serviceConfig;
   };
+  baseUnit = unitOf "background";
+  servesUnit = unitOf "serving";
 
   # A long-running unit runs the app it started with, so it is PartOf the target scripts/deploy.sh
   # try-restarts; nix/module-check.nix fails on one that is not.
-  servingUnit = description: serviceConfig: baseUnit description serviceConfig // {
+  servingUnit = description: serviceConfig: servesUnit description serviceConfig // {
     partOf = [ "suzatary-app.target" ];
     wantedBy = [ "default.target" ];
   };
@@ -231,7 +250,20 @@ in
     # `git push` outside `nix develop` included.
     environment.systemPackages = with pkgs; [ secretspec pass gnupg notmuch ];
 
-    systemd.user.services.proton-bridge = lib.mkIf cfg.protonBridge.enable (baseUnit
+    # The user manager hands its units the cpu controller and, with this, the io one, which the
+    # slices' weights need; without a controller a weight is ignored.
+    systemd.services."user@".serviceConfig.Delegate = "io";
+
+    systemd.user.slices.suzatary-serving.sliceConfig = { CPUWeight = 800; IOWeight = 800; };
+    systemd.user.slices.suzatary-background.sliceConfig = { CPUWeight = 10; IOWeight = 10; };
+
+    # Nix builds run under the daemon, outside any user's slice: they are the box's own work too.
+    systemd.services.nix-daemon.serviceConfig = {
+      CPUWeight = lib.mkDefault 10;
+      IOWeight = lib.mkDefault 10;
+    };
+
+    systemd.user.services.proton-bridge = lib.mkIf cfg.protonBridge.enable (servesUnit
       "Proton Mail Bridge (localhost IMAP 1143 / SMTP 1025)"
       {
         # Bridge is Proton's only IMAP path, so every other mail job is downstream of it: always.
@@ -243,7 +275,8 @@ in
         wantedBy = [ "default.target" ];
       });
 
-    systemd.user.services.suzatary-triage = baseUnit
+    # Serving: a person waits for the mail this pass files, and its work is mostly the network.
+    systemd.user.services.suzatary-triage = servesUnit
       "Suzatary mail sync + triage (every 5 min)"
       {
         Type = "oneshot";
@@ -267,8 +300,6 @@ in
       "Suzatary plugin sync (calendars into the cache tier, every 15 min)"
       {
         Type = "oneshot";
-        # Nothing waits on it, so it never competes with the triage pass.
-        Nice = 10;
         ExecStart = "${services.plugins}/bin/suzatary-plugins";
       };
 
@@ -287,7 +318,6 @@ in
       "Suzatary followed stores' fetch (every hour)"
       {
         Type = "oneshot";
-        Nice = 10;
         ExecStart = "${services.follows}/bin/suzatary-follows";
       };
 
@@ -330,9 +360,6 @@ in
       "Suzatary roots: build the app the user repository's lock names"
       {
         Type = "oneshot";
-        # Never starves the triage timer or an agent's own cargo build.
-        Nice = 10;
-        IOSchedulingClass = "idle";
         # systemd coalesces PathChanged activations against an already-active unit, so this never
         # overlaps itself and needs no lock file.
         ExecStart = "${services.roots}/bin/suzatary-roots";
@@ -382,13 +409,10 @@ in
       unitConfig.ConditionUser = cfg.user;
       path = [ config.nix.package pkgs.git pkgs.bash pkgs.coreutils pkgs.util-linux pkgs.openssh pkgs.secretspec ];
       environment.SUZATARY_INSTANCE = "${cfg.userRepo}/instance.toml";
-      serviceConfig = {
+      serviceConfig = classes.background // {
         Type = "oneshot";
         WorkingDirectory = cfg.nightlyGate.checkout;
         ExecStart = "${config.nix.package}/bin/nix develop .#triage --command scripts/train.sh nightly";
-        # Behind the triage timer and the web, as the roots refresh is.
-        Nice = 10;
-        IOSchedulingClass = "idle";
         # A night's gate, and the wait for a train before it, ends by morning.
         TimeoutStartSec = "8h";
         PrivateTmp = true;

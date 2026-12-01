@@ -102,7 +102,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     std::fs::create_dir_all(root)?;
     std::fs::create_dir_all(root.join("briefings"))?;
     let scheme = served(root, tls.as_deref())?;
-    fake_drive(root)?;
+    fake_drive(root);
     let tip = build_chain(root)?;
     seed_chain(&root.join("events-suzatary"))?;
     seed_chain(&root.join(PUBLIC_EVENTS))?;
@@ -861,8 +861,7 @@ const FAKE_DRIVE: &str = "fake-proton-drive";
 
 /// A Drive CLI that answers only what keeping a private upload asks (the listings down to
 /// its folder, making a folder, an upload into `drive/`) and refuses the rest.
-fn fake_drive(root: &Path) -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
+fn fake_drive(root: &Path) {
     let kept = root.join("drive");
     let script = format!(
         "#!/bin/sh\n\
@@ -879,11 +878,7 @@ fn fake_drive(root: &Path) -> anyhow::Result<()> {
          esac\n",
         kept = kept.display()
     );
-    let path = root.join(FAKE_DRIVE);
-    std::fs::write(&path, script).context("writing the fixture's Drive CLI")?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-        .context("making the fixture's Drive CLI executable")?;
-    Ok(())
+    suzatary_testkit::write_program(&root.join(FAKE_DRIVE), script.as_bytes());
 }
 
 /// The public chain's store, chartered `public = true`: it holds no key, so the door asks it

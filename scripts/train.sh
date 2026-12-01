@@ -41,6 +41,9 @@
 # Test seams: the SUZATARY_TRAIN_ names of the tool's `TRAIN_READS`; a stub gate's verdicts are
 # keyed by its own bytes, so a stub's green never lands a train.
 set -euo pipefail
+# A train builds and tests for the box itself: all of it is background work, tool and gate included.
+. "$(dirname "${BASH_SOURCE[0]}")/background.sh"
+background "$0" "$@"
 
 die() {
   printf 'train: %b\n' "$*" >&2

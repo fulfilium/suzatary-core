@@ -380,22 +380,7 @@ mkdir -p "$1" && cp -R "$(dirname "$0")/trees/$2/." "$1"
     impl Fixture {
         fn new() -> Fixture {
             let scratch = Scratch::new().expect("a scratch");
-            let path = scratch.path().join("guard");
-            // Written by a child: a write handle in this process would be inherited by another
-            // test's fork, and exec of the guard would then fail with ETXTBSY.
-            let mut child = std::process::Command::new("sh")
-                .args(["-c", "cat >\"$1\" && chmod 755 \"$1\"", "sh"])
-                .arg(&path)
-                .stdin(std::process::Stdio::piped())
-                .spawn()
-                .expect("sh starts");
-            std::io::Write::write_all(
-                &mut child.stdin.take().expect("its stdin"),
-                GUARD.as_bytes(),
-            )
-            .expect("the guard reaches the child");
-            assert!(child.wait().expect("sh ends").success(), "the guard writes");
-            let script = Script::stub(path);
+            let script = Script::stub(scratch.program("guard", GUARD));
             let matcher = Matcher::stub("/bin/false".into(), &script);
             Fixture {
                 scratch,
