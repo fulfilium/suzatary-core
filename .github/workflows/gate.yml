@@ -6,6 +6,11 @@ name: Gate
 # of the pull request into master, and the `pr-` lanes also run the steps a train ran on the box
 # (app/tooling's BOX_BEFORE and BOX_AFTER). A guard test holds the lists to every step of the half.
 #
+# A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
+# changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
+# affected path", since master's verdict on what those steps read stands. A train's gate runs
+# every lane.
+#
 # THE VERDICT IS READ OFF THE STEPS, NOT THE RUN: `red` fails only when the gate exited 1, and any
 # other failure (a runner lost, a cancel, a timeout, an install that failed, a gate that did not
 # start) fails the job as `no verdict`, which says nothing of the tree.
@@ -46,26 +51,40 @@ jobs:
       matrix:
         include:
           - { lane: checks, steps: 'clippy,clippy-fixture,doc', part: '', builds: '', deps: true, wasm: optimised }
-          - { lane: tests, steps: 'build,fence-plugin,test,test-fixture,plugin-fence,plugin-sync', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: plugins, steps: 'build,fence-plugin,plugin-fence,plugin-sync', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: test, steps: 'test', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: test-fixture, steps: 'test-fixture', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: guards, steps: 'guards', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: script-guards, steps: 'script-guards', part: '', builds: '', deps: false, wasm: optimised }
     steps: &lane
-      # The gate does not start short of 12 GB, most of which the unused preinstalled toolchains hold.
-      - &free
-        name: Free the runner's disk
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
-            /usr/share/swift /usr/local/share/powershell /opt/hostedtoolcache || true
-          df -h /
-
       - &checkout
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          # A pull request's lanes read history: the changelog step compares it with master.
-          fetch-depth: ${{ github.job == 'gate-pr' && '0' || '1' }}
+          # The changelog step reads the history since master; every other job reads the merge's
+          # first parent, master, to name what the pull request changes.
+          fetch-depth: ${{ github.job == 'gate-pr' && '0' || '2' }}
+
+      # `run` is false only when the gate names none of the job's steps; a failed reading runs them.
+      - &affected
+        id: affected
+        name: affected
+        env:
+          STEPS: ${{ matrix.steps }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [[ "$EVENT" == pull_request ]]; then
+            if why="$(scripts/merge-gate.sh --affected HEAD^1 --no-live --steps "$STEPS")"; then
+              if [[ -z "$why" ]]; then run=false; echo "skipped: no affected path"; else echo "$why"; fi
+            else
+              echo "::warning::merge-gate.sh --affected failed, so the job runs"
+            fi
+          fi
+          echo "run=$run" >>"$GITHUB_OUTPUT"
 
       - &nix
+        if: steps.affected.outputs.run == 'true'
         uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
         with:
           extra_nix_config: |
@@ -77,22 +96,31 @@ jobs:
       # The key is gate-store.yml's, spelled the same (a guard test holds the two equal).
       - &store
         name: the store
+        if: steps.affected.outputs.run == 'true'
         uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         continue-on-error: true
         with:
           primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml') }}
           restore-prefixes-first-match: gate-store-${{ runner.os }}-${{ runner.arch }}-
 
+      # The operator's shell comes from cache.nixos.org while the caches below restore; the step
+      # `the shell` waits for it.
+      - name: the shell, fetched
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          { nix develop .#triage -c true; echo $? >"$RUNNER_TEMP/shell.code"; } \
+            </dev/null >"$RUNNER_TEMP/shell.log" 2>&1 &
+
       # The cargo lanes' dependency build (`matrix.deps`), which gate-store.yml keeps on master.
       - name: the dependency build
-        if: matrix.deps
+        if: steps.affected.outputs.run == 'true' && matrix.deps
         continue-on-error: true
         uses: ./.github/actions/cargo-target
         with: { for: gate, mode: restore }
 
       # A lane that finds none of its builds builds what it reads itself: slower, never red.
       - name: the builds
-        if: matrix.builds
+        if: steps.affected.outputs.run == 'true' && matrix.builds
         continue-on-error: true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -103,7 +131,7 @@ jobs:
       # it lacks fetched first from the signed substituters, so one rule holds for every build;
       # each path is then checked valid, and a miss fails this step by name.
       - name: the builds, in the store
-        if: matrix.builds
+        if: steps.affected.outputs.run == 'true' && matrix.builds
         continue-on-error: true
         run: |
           set -uo pipefail
@@ -128,6 +156,7 @@ jobs:
 
       # gate-passes.yml's; the key names this run, which no entry holds, so the newest one is read.
       - name: the passes
+        if: steps.affected.outputs.run == 'true'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         with:
@@ -137,15 +166,21 @@ jobs:
 
       # Into the checkout's git directory, where the gate keeps them, and out of its tree, which must be HEAD's.
       - name: the passes, where the gate reads them
+        if: steps.affected.outputs.run == 'true'
         run: if [ -d passes ]; then mv passes .git/gate; fi
 
       # Apart, so a download that fails stops the job before its gate, as no verdict; a shell the
       # tree cannot build is red on the box, whose public-tree step builds it.
       - name: the shell
-        run: nix develop .#triage -c true
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          until [[ -e "$RUNNER_TEMP/shell.code" ]]; do sleep 1; done
+          cat "$RUNNER_TEMP/shell.log"
+          exit "$(cat "$RUNNER_TEMP/shell.code")"
 
       - id: gate
         name: gate
+        if: steps.affected.outputs.run == 'true'
         env:
           STEPS: ${{ matrix.steps }}
           SUZATARY_E2E_PART: ${{ matrix.part }}
@@ -167,9 +202,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # What this job's gate kept, for gate-passes.yml, whatever the verdict: a red step keeps no pass.
+      # What a train's gate kept, for gate-passes.yml, whatever the verdict: a red step keeps no
+      # pass. gate-passes.yml keeps nothing a pull request's run made.
       - name: the passes kept
-        if: always()
+        if: always() && steps.gate.outputs.code != '' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: passes-${{ matrix.lane }}
@@ -183,7 +219,7 @@ jobs:
         run: exit 1
 
       - name: no verdict
-        if: always() && steps.gate.outputs.code != '0' && steps.gate.outputs.code != '1'
+        if: always() && steps.affected.outputs.run != 'false' && steps.gate.outputs.code != '0' && steps.gate.outputs.code != '1'
         env:
           CODE: ${{ steps.gate.outputs.code }}
         run: |
@@ -206,22 +242,24 @@ jobs:
     steps: *lane
 
   # ONE BUILD PER TREE, handed to the lanes that read it as a binary cache in the run's artifacts;
-  # a failed build is no verdict: each lane that reads it builds it, and is red there.
+  # a failed build is no verdict: each lane that reads it builds it, and is red there. It runs when
+  # a step of a lane that reads it is affected (`steps`, which a guard test holds to those lanes).
   build-web:
-    name: build (web)
+    name: build (${{ matrix.build }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     continue-on-error: true
     strategy:
       matrix:
         include:
-          - { build: web }
+          - { build: web, steps: 'web-inputs,build-web,e2e,nix-web,nix-module,release-free' }
     steps: &build
-      - *free
       - *checkout
+      - *affected
       - *nix
       - *store
       - name: build
+        if: steps.affected.outputs.run == 'true'
         env:
           BUILD: ${{ matrix.build }}
         run: |
@@ -233,7 +271,8 @@ jobs:
           nix copy --to "file://$RUNNER_TEMP/build?compression=zstd" "${paths[@]}"
           du -sh "$RUNNER_TEMP/build"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: steps.affected.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.build }}
           path: ${{ runner.temp }}/build
@@ -242,25 +281,25 @@ jobs:
           retention-days: 1
 
   build-web-dev:
-    name: build (web-dev)
+    name: build (${{ matrix.build }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     continue-on-error: true
     strategy:
       matrix:
         include:
-          - { build: web-dev }
+          - { build: web-dev, steps: 'web-inputs,web-test,build-web,e2e' }
     steps: *build
 
   build-fixture:
-    name: build (fixture)
+    name: build (${{ matrix.build }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     continue-on-error: true
     strategy:
       matrix:
         include:
-          - { build: fixture }
+          - { build: fixture, steps: 'web-inputs,build-web,e2e' }
     steps: *build
 
   # Each waits for its builds' jobs to end, whatever they ended as; the deploy's bundle (nix-web,
