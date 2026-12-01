@@ -129,7 +129,9 @@ fn admits<W: Whois + ?Sized>(
     }
     match whois.peer(knock.peer) {
         Ok(Peer::ThisBox) => operator(deployment, knock.operator),
-        Ok(Peer::Known(login)) if deployment.may_view(&login) => Ok(Admitted::Peer(login)),
+        Ok(Peer::Known { login, node }) if deployment.may_view(&login) => {
+            Ok(Admitted::Peer { login, node })
+        }
         // The login goes to the log, not the body, so a stranger learns no logins to claim.
         Ok(_) | Err(WhoisError::Unreachable { .. }) => {
             Err(Refusal::forbidden("not a viewer of this app"))
@@ -160,7 +162,7 @@ fn operator(deployment: &Deployment, claim: Option<Claim<'_>>) -> Result<Admitte
 pub(crate) fn writer_of(deployment: &Deployment, admitted: &Admitted) -> Result<Actor, Refusal> {
     match admitted {
         Admitted::Operator(actor) => Ok(actor.clone()),
-        Admitted::Peer(_) | Admitted::Local => actor_of(deployment, admitted),
+        Admitted::Peer { .. } | Admitted::Local => actor_of(deployment, admitted),
     }
 }
 
@@ -318,7 +320,7 @@ mod tests {
     use prodrome_data::policy::Untrusted;
 
     use super::*;
-    use suzatary_base::capability::Login;
+    use suzatary_base::capability::{Login, NodeId};
 
     /// A whois that names one address, plus an address it cannot reach.
     struct Daemon;
@@ -331,7 +333,10 @@ mod tests {
 
     impl Whois for Daemon {
         fn peer(&self, peer: IpAddr) -> Result<Peer, WhoisError> {
-            let named = |login: &str| Peer::Known(Login::from_whois(login));
+            let named = |login: &str| Peer::Known {
+                login: Login::from_whois(login),
+                node: node(),
+            };
             Ok(match peer.to_string().as_str() {
                 "100.64.0.1" => named(HERS),
                 THIS_BOX => Peer::ThisBox,
@@ -345,6 +350,10 @@ mod tests {
                 }
             })
         }
+    }
+
+    fn node() -> NodeId {
+        NodeId::new("nPHONE").expect("letters")
     }
 
     fn actor(name: &str) -> Actor {
@@ -415,7 +424,10 @@ mod tests {
         let deployed = deployment();
         assert_eq!(
             admit(&Daemon, &deployed, "100.64.0.1"),
-            Ok(Admitted::Peer(Login::from_whois(HERS)))
+            Ok(Admitted::Peer {
+                login: Login::from_whois(HERS),
+                node: node(),
+            })
         );
         let refused = admit(&Daemon, &deployed, "100.64.0.2").expect_err("a stranger is refused");
         assert_eq!(refused.message(), "not a viewer of this app");
@@ -474,7 +486,10 @@ mod tests {
         }
         assert_eq!(
             claiming(root.as_str(), "ada", "100.64.0.1"),
-            Ok(Admitted::Peer(Login::from_whois(HERS))),
+            Ok(Admitted::Peer {
+                login: Login::from_whois(HERS),
+                node: node(),
+            }),
             "a peer's claim is ignored"
         );
     }
@@ -485,13 +500,19 @@ mod tests {
         struct Everything;
         impl Whois for Everything {
             fn peer(&self, _peer: IpAddr) -> Result<Peer, WhoisError> {
-                Ok(Peer::Known(Login::from_whois(HERS)))
+                Ok(Peer::Known {
+                    login: Login::from_whois(HERS),
+                    node: node(),
+                })
             }
         }
         let deployed = deployment();
         assert_eq!(
             admit(&Everything, &deployed, "127.0.0.1"),
-            Ok(Admitted::Peer(Login::from_whois(HERS)))
+            Ok(Admitted::Peer {
+                login: Login::from_whois(HERS),
+                node: node(),
+            })
         );
     }
 
@@ -559,7 +580,13 @@ mod tests {
     fn only_a_named_peer_in_the_actor_mapping_may_write() {
         let deployed = deployment();
         assert_eq!(
-            actor_of(&deployed, &Admitted::Peer(Login::from_whois(HERS))),
+            actor_of(
+                &deployed,
+                &Admitted::Peer {
+                    login: Login::from_whois(HERS),
+                    node: node(),
+                }
+            ),
             Ok(actor("ada"))
         );
         assert_eq!(
@@ -569,7 +596,10 @@ mod tests {
         assert_eq!(
             actor_of(
                 &deployed,
-                &Admitted::Peer(Login::from_whois("reader@example.test"))
+                &Admitted::Peer {
+                    login: Login::from_whois("reader@example.test"),
+                    node: node(),
+                }
             )
             .unwrap_err()
             .message(),

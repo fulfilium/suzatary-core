@@ -14,6 +14,7 @@ pub mod frontiers;
 pub mod health_file;
 pub mod manuals;
 pub mod model_health;
+pub mod nodes;
 pub mod pairing;
 pub mod pdftotext;
 pub mod pulse;

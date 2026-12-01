@@ -532,10 +532,24 @@ impl Whois for FakeWhois {
         } else {
             self.named.get(&address).cloned().map_or(
                 suzatary_base::capability::Peer::Stranger,
-                suzatary_base::capability::Peer::Known,
+                |login| suzatary_base::capability::Peer::Known {
+                    login,
+                    node: node_at(address),
+                },
             )
         })
     }
+}
+
+/// The node the fake daemon names at `address`: one node per address.
+#[must_use]
+pub fn node_at(address: IpAddr) -> suzatary_base::capability::NodeId {
+    let digits: String = address
+        .to_string()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    suzatary_base::capability::NodeId::new(format!("n{digits}")).expect("letters and digits")
 }
 
 /// A settable clock, defaulting to `now()`, ticking one microsecond per read so a write is never

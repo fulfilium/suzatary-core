@@ -63,7 +63,10 @@ impl Whois for Peers {
             Peers::Daemon(daemon) => daemon.peer(address),
             // Every peer is the fixture's writer, so none is this box.
             #[cfg(feature = "fixture")]
-            Peers::Fixture(login) => Ok(Peer::Known(login.clone())),
+            Peers::Fixture(login) => Ok(Peer::Known {
+                login: login.clone(),
+                node: suzatary_base::capability::NodeId::new("nFIXTURE").expect("letters"),
+            }),
         }
     }
 }

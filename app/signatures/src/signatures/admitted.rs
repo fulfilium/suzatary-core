@@ -1,13 +1,13 @@
 use prodrome_data::event::Actor;
 
-use suzatary_base::capability::Login;
+use suzatary_base::capability::{Login, NodeId};
 
 /// Who got through the door; the box's own arm carries no login, so it can never write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Admitted {
-    /// A named tailnet peer, in this deployment's viewer roster.
-    Peer(Login),
-    /// This box's own node, named by whois by its stable identity; it carries no login.
+    /// A named tailnet peer, in this deployment's viewer roster, on its node.
+    Peer { login: Login, node: NodeId },
+    /// This box's own node, as whois names it by its stable identity, and therefore nameless.
     Local,
     /// This box's node naming the root key and an actor: the operator at its terminal. The gate
     /// does not prove the claim; the door proves the root's signature before any write
@@ -20,7 +20,7 @@ impl Admitted {
     #[must_use]
     pub fn login(&self) -> Option<&Login> {
         match self {
-            Admitted::Peer(login) => Some(login),
+            Admitted::Peer { login, .. } => Some(login),
             Admitted::Local | Admitted::Operator(_) => None,
         }
     }
@@ -40,7 +40,7 @@ impl Seat {
     pub fn of(admitted: &Admitted) -> Self {
         match admitted {
             Admitted::Operator(_) => Seat::Operator,
-            Admitted::Peer(_) | Admitted::Local => Seat::Device,
+            Admitted::Peer { .. } | Admitted::Local => Seat::Device,
         }
     }
 }
