@@ -599,15 +599,13 @@ fn merge_gate_declares_the_builds_heavy() {
 }
 
 /// A step that reads what another writes outside the tree is kept or run with it, so it never
-/// reads what a kept writer left from another tree.
+/// reads what a kept writer left from another tree; a reader kept by nothing runs every time.
 #[test]
 fn merge_gate_keeps_a_writer_and_its_readers_together() {
     let groups = togethers();
-    for (writer, reader) in [
-        ("build-web", "e2e"),
-        ("web-inputs", "web-test"),
-        ("web-inputs", "build-web"),
-    ] {
+    let all = steps();
+    let kept = |name: &str| all.iter().any(|s| s.name == name && s.reads != "unkept");
+    for &(writer, reader) in MADE_AND_READ.iter().filter(|(_, reader)| kept(reader)) {
         assert!(
             groups
                 .iter()

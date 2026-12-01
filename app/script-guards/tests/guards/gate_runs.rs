@@ -299,7 +299,6 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
             "nix-web",
             "nix-module",
             "public-tree",
-            "fence-plugin",
             "web-inputs",
             "changelog",
             "deployed-shape",
@@ -314,19 +313,13 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
     assert_eq!(gate.run(&[]), (false, reading("android/app.java")));
     assert_eq!(
         gate.run(&[]),
-        (
-            false,
-            names(&["nix-module", "fence-plugin", "changelog", "deployed-shape"])
-        ),
+        (false, names(&["nix-module", "changelog", "deployed-shape"])),
         "a failure is not kept, so a re-gate runs it again"
     );
     std::fs::remove_file(gate.scratch.join("red")).expect("green again");
     assert_eq!(
         gate.run(&[]),
-        (
-            true,
-            names(&["nix-module", "fence-plugin", "changelog", "deployed-shape"])
-        )
+        (true, names(&["nix-module", "changelog", "deployed-shape"]))
     );
 
     assert_eq!(
@@ -966,7 +959,6 @@ fn merge_gate_never_keeps_a_writer_without_its_reader() {
         "build-web",
         "e2e",
         "web-inputs",
-        "fence-plugin",
         "changelog",
         "deployed-shape",
     ]);
@@ -980,10 +972,7 @@ fn merge_gate_never_keeps_a_writer_without_its_reader() {
     assert_eq!(gate.run(&[]), (true, again));
     assert_eq!(
         gate.run(&[]),
-        (
-            true,
-            names(&["fence-plugin", "changelog", "deployed-shape"])
-        ),
+        (true, names(&["changelog", "deployed-shape"])),
         "kept together once all passed"
     );
 }

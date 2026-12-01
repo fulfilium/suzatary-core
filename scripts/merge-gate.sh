@@ -462,7 +462,7 @@ suzatary_fence() {
     { [[ -n "${SUZATARY_PLUGINS:-}" ]] || SUZATARY_PLUGINS="$(nix_out suzatary-plugins)"; } &&
     export SUZATARY_FENCE_PLUGINS SUZATARY_PLUGINS
 }
-step tree fence-plugin    unkept runners  suzatary_fence
+step tree fence-plugin    $rust runners   suzatary_fence
 # shellcheck disable=SC2329
 units_test() {
   local host
@@ -539,6 +539,8 @@ step tree e2e             files:web/e2e runners e2e_scenes
 # web-inputs writes web/src/wire/generated, which web-test and build-web read, and e2e serves the
 # bundle build-web writes to web/dist: none of it is in the tree.
 together web-inputs web-test build-web e2e
+# fence-plugin exports the components the plugin tests load.
+together fence-plugin plugin-fence plugin-sync
 lane=nix
 # HEAD's public tree, built as the roots run builds it, so a file it needs from the private history
 # is red here. It reads all but the export-ignore paths save the changelog and the attributes.
