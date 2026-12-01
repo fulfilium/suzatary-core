@@ -3,7 +3,6 @@
 use prodrome_data::instant::iso;
 use prodrome_fpl::breaks::linked_series_knots as knots;
 use prodrome_fpl::fpl;
-use prodrome_reading::view::Unlinked;
 use prodrome_wasm_exports::json;
 use prodrome_wasm_exports::linked::linked_json;
 use prodrome_wasm_exports::wire::{
@@ -27,10 +26,7 @@ pub fn fulfillment(term: &str, now: &str, env: &str) -> Result<Option<f64>, JsEr
         fpl::Standing::OnLoop => Ok(None),
         fpl::Standing::Unknown(nodes) => Err(refused(format!(
             "link: {}",
-            Unlinked {
-                nodes: &nodes,
-                home: &None
-            }
+            suzatary_signatures::believed::unlinked(&nodes, &None)
         ))),
     }
 }

@@ -11,6 +11,7 @@
                 "state": "completed",
                 "todo": "calendarlinks",
                 "unconfirmed": false,
+                "unlinked": "",
                 "value": 1.0
               },
               "title": "calendar links"
@@ -52,7 +53,7 @@
     {
       "value": {
         "html": "<h2>Plan</h2>",
-        "key": "5ee3d6b38e5a14b64942be7194885ee9dc793828ba13e5185ed72a0727bb2b4f 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
+        "key": "e5688b4fac38fa14a705145f9e65e16d9a4fe4a1489875d4a2e5a7dd10f4b3df 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
       },
       "maps": []
     }
@@ -3075,7 +3076,7 @@
                 "body": "Book the flight to Oslo",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd 2248e4d96ed708f9dbcaeab4f6eaa3f6615d2192aee2e74f297a044bb13fecf7",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 2248e4d96ed708f9dbcaeab4f6eaa3f6615d2192aee2e74f297a044bb13fecf7",
                   "detail": null,
                   "rationale": null,
                   "waiting_on": null
@@ -3107,6 +3108,7 @@
             ],
             "todo": "book-flight",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.55
           },
           {
@@ -3166,6 +3168,7 @@
             ],
             "todo": "email-harrow",
             "unconfirmed": true,
+            "unlinked": "",
             "value": 0.66
           },
           {
@@ -3188,9 +3191,9 @@
                 "body": "File the *permit* renewal",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd d0d0006316e0ab05b3ff3a150a8f82a3ce46f99481c41d1047f3c7b6188a8fae",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 d0d0006316e0ab05b3ff3a150a8f82a3ce46f99481c41d1047f3c7b6188a8fae",
                   "detail": null,
-                  "rationale": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd 830db6cc79b63407a2bdae7328e1637d57fca9dc7299340aba19d3e313d1c57a",
+                  "rationale": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 830db6cc79b63407a2bdae7328e1637d57fca9dc7299340aba19d3e313d1c57a",
                   "waiting_on": null
                 },
                 "rationale": "Missing it is not recoverable.",
@@ -3224,6 +3227,7 @@
             ],
             "todo": "file-permit",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.1285714285714286
           },
           {
@@ -3244,8 +3248,8 @@
                 "body": "Pack for the trip",
                 "detail": "After #link(\"todo:book-flight\")[the flight] is booked.",
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd ab997e8d05f1184515a135aae8992d5e00426695e0a6a8822645f02ad16bcc37",
-                  "detail": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd b4048bd3725d3218909d763d18681cc5e14eee76ee81331356e051b07f719c86",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 ab997e8d05f1184515a135aae8992d5e00426695e0a6a8822645f02ad16bcc37",
+                  "detail": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 b4048bd3725d3218909d763d18681cc5e14eee76ee81331356e051b07f719c86",
                   "rationale": null,
                   "waiting_on": null
                 },
@@ -3285,6 +3289,7 @@
             ],
             "todo": "pack-bags",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.86
           },
           {
@@ -3305,7 +3310,7 @@
                 "body": "Renew the library card",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd d7377e7ca95f87cf381a82995a35691e0e3d4be3ea2974d9b35b4684dad3c11a",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 d7377e7ca95f87cf381a82995a35691e0e3d4be3ea2974d9b35b4684dad3c11a",
                   "detail": null,
                   "rationale": null,
                   "waiting_on": null
@@ -3338,6 +3343,7 @@
             ],
             "todo": "renew-card",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 1.0
           },
           {
@@ -3358,7 +3364,7 @@
                 "body": "Water the plants",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd 268def1561738cf0be8b92e851da5021bcc72dede4c802b31aed9da62d033828",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 268def1561738cf0be8b92e851da5021bcc72dede4c802b31aed9da62d033828",
                   "detail": null,
                   "rationale": null,
                   "waiting_on": null
@@ -3390,6 +3396,7 @@
             ],
             "todo": "water-plants",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.88
           }
         ],
@@ -3462,7 +3469,7 @@
                 "body": "Book the flight to Oslo",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd 2248e4d96ed708f9dbcaeab4f6eaa3f6615d2192aee2e74f297a044bb13fecf7",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 2248e4d96ed708f9dbcaeab4f6eaa3f6615d2192aee2e74f297a044bb13fecf7",
                   "detail": null,
                   "rationale": null,
                   "waiting_on": null
@@ -3503,6 +3510,7 @@
             ],
             "todo": "book-flight",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.55
           },
           {
@@ -3562,6 +3570,7 @@
             ],
             "todo": "email-harrow",
             "unconfirmed": true,
+            "unlinked": "",
             "value": 0.66
           },
           {
@@ -3584,9 +3593,9 @@
                 "body": "File the *permit* renewal",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd d0d0006316e0ab05b3ff3a150a8f82a3ce46f99481c41d1047f3c7b6188a8fae",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 d0d0006316e0ab05b3ff3a150a8f82a3ce46f99481c41d1047f3c7b6188a8fae",
                   "detail": null,
-                  "rationale": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd 830db6cc79b63407a2bdae7328e1637d57fca9dc7299340aba19d3e313d1c57a",
+                  "rationale": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 830db6cc79b63407a2bdae7328e1637d57fca9dc7299340aba19d3e313d1c57a",
                   "waiting_on": null
                 },
                 "rationale": "Missing it is not recoverable.",
@@ -3620,6 +3629,7 @@
             ],
             "todo": "file-permit",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.1285714285714286
           },
           {
@@ -3640,8 +3650,8 @@
                 "body": "Pack for the trip",
                 "detail": "After #link(\"todo:book-flight\")[the flight] is booked.",
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd ab997e8d05f1184515a135aae8992d5e00426695e0a6a8822645f02ad16bcc37",
-                  "detail": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd b4048bd3725d3218909d763d18681cc5e14eee76ee81331356e051b07f719c86",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 ab997e8d05f1184515a135aae8992d5e00426695e0a6a8822645f02ad16bcc37",
+                  "detail": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 b4048bd3725d3218909d763d18681cc5e14eee76ee81331356e051b07f719c86",
                   "rationale": null,
                   "waiting_on": null
                 },
@@ -3681,6 +3691,7 @@
             ],
             "todo": "pack-bags",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.86
           },
           {
@@ -3701,7 +3712,7 @@
                 "body": "Renew the library card",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd d7377e7ca95f87cf381a82995a35691e0e3d4be3ea2974d9b35b4684dad3c11a",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 d7377e7ca95f87cf381a82995a35691e0e3d4be3ea2974d9b35b4684dad3c11a",
                   "detail": null,
                   "rationale": null,
                   "waiting_on": null
@@ -3734,6 +3745,7 @@
             ],
             "todo": "renew-card",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 1.0
           },
           {
@@ -3754,7 +3766,7 @@
                 "body": "Water the plants",
                 "detail": null,
                 "keys": {
-                  "body": "ca69706d196dc290e5756b4aedc972570e45a823c214729783ce794cbff075bd 268def1561738cf0be8b92e851da5021bcc72dede4c802b31aed9da62d033828",
+                  "body": "697946134bd5ad898b1bf48a8c0ccd81f60fee7c2ff954e182df296157c53770 268def1561738cf0be8b92e851da5021bcc72dede4c802b31aed9da62d033828",
                   "detail": null,
                   "rationale": null,
                   "waiting_on": null
@@ -3786,6 +3798,7 @@
             ],
             "todo": "water-plants",
             "unconfirmed": false,
+            "unlinked": "",
             "value": 0.88
           }
         ],
@@ -4857,6 +4870,7 @@
                 "state": "open",
                 "todo": "suzatarytwo",
                 "unconfirmed": false,
+                "unlinked": "",
                 "value": 0.42
               },
               "title": "Suzatary 2.0"
@@ -4869,6 +4883,7 @@
                     "state": "open",
                     "todo": "portsuites",
                     "unconfirmed": false,
+                    "unlinked": "",
                     "value": 0.55
                   },
                   "title": "ports as suites"
@@ -4884,6 +4899,7 @@
                     "state": "completed",
                     "todo": "calendarlinks",
                     "unconfirmed": false,
+                    "unlinked": "",
                     "value": 1.0
                   },
                   "title": "calendar links"
@@ -4899,6 +4915,7 @@
                     "state": "open",
                     "todo": "wireonce",
                     "unconfirmed": false,
+                    "unlinked": "",
                     "value": 0.6
                   },
                   "title": "the wire once"
@@ -4914,6 +4931,7 @@
                     "state": "cancelled",
                     "todo": "instancesplit",
                     "unconfirmed": false,
+                    "unlinked": "",
                     "value": 1.0
                   },
                   "title": "split the instance"
@@ -4929,6 +4947,7 @@
                     "state": "open",
                     "todo": "onboarding",
                     "unconfirmed": false,
+                    "unlinked": "",
                     "value": 0.5
                   },
                   "title": "onboarding"
@@ -5762,6 +5781,7 @@
           ],
           "todo": "email-harrow",
           "unconfirmed": true,
+          "unlinked": "",
           "value": 0.66
         },
         "links": {

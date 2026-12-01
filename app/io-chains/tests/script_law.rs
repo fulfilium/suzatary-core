@@ -34,7 +34,9 @@ use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said a
 use suzatary_memory::secretary::memory::{FactId, Kind as FactKind, Origin};
 use suzatary_memory::secretary::memory_event::{self, MemoryEvent, MemoryVocabulary};
 use suzatary_memory::secretary::salted_text::{Text, TextName};
-use suzatary_record::record::{MarkupSource, Record, TodoEvent, TodoVocabulary, mk_authored};
+use suzatary_record::record::{
+    ChainEvent, MarkupSource, Record, TodoEvent, chain_vocabulary, mk_authored, stored,
+};
 use suzatary_store::receipt::{Grounds, refused};
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
 use suzatary_stores::stores::Kind;
@@ -76,7 +78,11 @@ fn a_spec() -> impl Strategy<Value = Term> {
 }
 
 /// What the box, the phone and the triage write to a chain.
-pub(crate) fn a_todo_write(who: Who) -> impl Strategy<Value = TodoEvent> {
+pub(crate) fn a_todo_write(who: Who) -> impl Strategy<Value = ChainEvent> {
+    a_todo_event(who).prop_map(stored)
+}
+
+fn a_todo_event(who: Who) -> impl Strategy<Value = TodoEvent> {
     let actor = who.name();
     prop_oneof![
         3 => (one_of(&TODOS), a_minute(), prop::sample::select(vec!["todo", "decision"]), a_spec())
@@ -374,7 +380,7 @@ macro_rules! script_laws {
 }
 
 script_laws! {
-    chain: TodoVocabulary::default(), triage(), a_todo_write;
+    chain: chain_vocabulary(), triage(), a_todo_write;
     decisions: DecisionVocabulary::default(), Everything, a_decision_write;
     inbox: InboxVocabulary, Everything, an_inbox_write;
     memory: MemoryVocabulary::default(), Everything, a_memory_write;

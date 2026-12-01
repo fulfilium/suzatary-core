@@ -152,6 +152,7 @@ test("a wake two hours on lands two hours on, though a device in New York would 
 const entry = (spec: SpecNode | null): Entry => ({
   todo: "t",
   loop: null,
+  unlinked: "",
   state: "open",
   states: ["open"],
   at: "",

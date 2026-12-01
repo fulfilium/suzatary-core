@@ -5,7 +5,7 @@ use suzatary_base::persona::Persona;
 use suzatary_io_access::secrets::Declarations;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_typeset::render::Typst;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_server::portal::Portal;
 use suzatary_signatures::signatures;
 use suzatary_store::store;
@@ -393,7 +393,7 @@ impl Instance {
             .collect();
         if let (Some(keys), signatures::Keeping::Keyed(keyed)) = (signers.held(), &keeping) {
             let opened = keyed.map(|chain| crate::commands::store_of(chain));
-            let stores = opened.map(|store| store as &dyn store::Prodrome<TodoEvent>);
+            let stores = opened.map(|store| store as &dyn store::Prodrome<ChainEvent>);
             if let Err(why) = signatures::complete_revocations(&stores, keys.root()) {
                 failed.push(format!("completing a revocation across chains: {why}"));
             }
@@ -445,7 +445,7 @@ impl Instance {
         signers: &signatures::Signers,
         actor: &prodrome_data::event::Actor,
         opened: crate::commands::door::Opened,
-    ) -> Signing<Objects<TodoEvent>> {
+    ) -> Signing<Objects<ChainEvent>> {
         Signing::new(
             crate::commands::opened(chain, opened),
             match chain.charter {

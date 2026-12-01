@@ -7,7 +7,7 @@ use std::sync::Arc;
 use common::Fakes;
 use prodrome_data::event::{Hash, canonical_envelope, mk_sealed, seal_hash};
 use prodrome_todo::event::{mk_completed, mk_created, mk_reopened};
-use suzatary_record::record::Envelope;
+use suzatary_record::record::{Envelope, stored, todo_event};
 use suzatary_store::store::Reads as _;
 
 fn ada() -> suzatary_base::capability::Login {
@@ -35,7 +35,7 @@ fn events(caps: &Fakes) -> Vec<suzatary_record::record::TodoEvent> {
         .objects()
         .expect("reads")
         .into_iter()
-        .filter_map(|(_, envelope)| envelope.event().cloned())
+        .filter_map(|(_, envelope)| todo_event(&envelope).cloned())
         .collect()
 }
 
@@ -45,7 +45,7 @@ fn at(minute: u32) -> prodrome_data::literal::Datetime {
 }
 
 fn sealed(prev: Option<&Hash>, event: suzatary_record::record::TodoEvent) -> Envelope {
-    mk_sealed(prev.cloned(), event)
+    mk_sealed(prev.cloned(), stored(event))
 }
 
 fn signature(object: &Envelope) -> Envelope {

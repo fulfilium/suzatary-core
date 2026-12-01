@@ -4,6 +4,7 @@
 //! the secretary writes.
 
 use suzatary_base::writer::Writer;
+use suzatary_signatures::believed::ChainSides as _;
 mod call;
 mod holds;
 pub(crate) mod reads;
@@ -30,7 +31,7 @@ pub use reads::{CONTEXT_CAP, CONTEXT_HEADROOM, context, manual};
 
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_connect::deployment::Deployment;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_store::store::Reads;
 
 /// Who this surface is: a constant, never an argument. Its writes are cards, which the owner's
@@ -88,9 +89,10 @@ pub(crate) fn answered<T: serde::Serialize>(value: &T) -> Result<serde_json::Val
     serde_json::to_value(value).map_err(|failed| refused(&failed))
 }
 
-fn events_of(chain: &dyn Reads<TodoEvent>) -> Result<Vec<TodoEvent>, Refusal> {
-    let nodes = chain.nodes()?;
-    Ok(suzatary_todo::view::events_of(&nodes))
+fn events_of(chain: &dyn Reads<ChainEvent>) -> Result<Vec<TodoEvent>, Refusal> {
+    let sides = chain.sides()?;
+    let nodes = &sides.0;
+    Ok(suzatary_todo::view::events_of(nodes))
 }
 
 #[cfg(test)]

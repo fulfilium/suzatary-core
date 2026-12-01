@@ -15,12 +15,13 @@ import { basename, join, normalize } from "node:path";
 import type { Browser, Conditions, Journal, Page } from "./cdp";
 import { WAIT_MS, launch } from "./cdp";
 import type { Fulfillment } from "../src/wire/generated/wire";
+import * as box from "../src/wire/box";
 import http from "../src/wire/http";
-import shell from "../src/app/shell";
+import site from "../src/app/site";
 
-// The Typst module's name in the build under test, which names it by its bytes (`shell.BY_CONTENT`).
+// The Typst module's name in the build under test, which names it by its bytes (`site.manifest.content`).
 export const TYPST_MODULE: string = (() => {
-  const named = readdirSync("web/dist").find((f) => shell.byContent(f)?.plain === "typst_bg.wasm");
+  const named = readdirSync("web/dist").find((f) => site.byContent(f)?.plain === "typst_bg.wasm");
   if (named === undefined) throw new Error("web/dist holds no Typst module named by its bytes — run scripts/build-web.sh");
   return named;
 })();
@@ -46,6 +47,7 @@ export const WRITE_BASE = required("E2E_BASE_WRITE");
  * The headers a write from a page carries, as the app's own door sends them, as a JavaScript object literal; a spec
  * spells no write header of its own (`web-static.sh`), so a contract the box raises reaches every scene at once.
  */
+http.speak(box.dialect);
 export const WRITE_HEADERS = JSON.stringify(http.actRequest(null).headers);
 
 const SHOTS = process.env["SUZATARY_E2E_SHOTS"] ?? join(tmpdir(), "suzatary-e2e-shots");

@@ -1,7 +1,11 @@
 //! A page's view as data, the keyed diff that paints it, and the patches a painter applies.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "host")]
+pub mod answer;
 pub mod application;
+#[cfg(feature = "host")]
+pub mod contract;
 pub mod dom;
 #[cfg(feature = "host")]
 pub mod editing;
@@ -12,13 +16,23 @@ pub mod node;
 pub mod paint;
 pub mod patch;
 pub mod program;
+#[cfg(feature = "host")]
+pub mod scroll;
 pub mod subpatch;
 pub mod subs;
+#[cfg(feature = "host")]
+pub mod verdict;
 
+#[cfg(feature = "host")]
+pub use answer::{Answer, Beside, Text};
 pub use application::{Application, Navigate, Requested};
 pub use node::{Attr, Key, Kids, Listener, Node, On, Picked, Printed, Rows, Tag};
 pub use paint::Painter;
 pub use patch::Patch;
 pub use program::{Frame, Program, Runtime, Stepped};
+#[cfg(feature = "host")]
+pub use scroll::Scroll;
 pub use subpatch::SubPatch;
 pub use subs::Subs;
+#[cfg(feature = "host")]
+pub use verdict::{Owing, Verdict, Verdicts};

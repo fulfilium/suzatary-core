@@ -48,11 +48,10 @@ pub mod weather;
 
 use anyhow::Context;
 use suzatary_io_chains::objects::Objects;
-use suzatary_record::record::EventStore;
 
 use crate::instance::{ChainDir, Instance};
 
-pub(crate) fn store_of(chain: &ChainDir) -> Objects<suzatary_record::record::TodoEvent> {
+pub(crate) fn store_of(chain: &ChainDir) -> Objects<suzatary_record::record::ChainEvent> {
     opened(chain, door::Opened::ByTheBox)
 }
 
@@ -61,7 +60,7 @@ pub(crate) fn store_of(chain: &ChainDir) -> Objects<suzatary_record::record::Tod
 pub(crate) fn opened(
     chain: &ChainDir,
     opened: door::Opened,
-) -> Objects<suzatary_record::record::TodoEvent> {
+) -> Objects<suzatary_record::record::ChainEvent> {
     let store = chain_at(chain.events.clone(), chain.policy.untrusted.clone());
     match &chain.charter {
         crate::instance::Charted::Private => store,
@@ -80,8 +79,8 @@ pub(crate) fn opened(
 pub(crate) fn chain_at(
     events: std::path::PathBuf,
     untrusted: prodrome_data::policy::Untrusted,
-) -> Objects<suzatary_record::record::TodoEvent> {
-    Objects::chain(EventStore::new(events, untrusted))
+) -> Objects<suzatary_record::record::ChainEvent> {
+    Objects::chain(suzatary_record::record::open(events, untrusted))
 }
 
 /// Every chain this instance serves, each store read once: the set every row and proposal is
@@ -96,7 +95,7 @@ pub fn chains_read(instance: &Instance) -> suzatary_signatures::chain_set::Read 
     suzatary_signatures::chain_set::Read::of_stores(stores.iter().map(|(policy, store)| {
         (
             *policy,
-            store as &dyn suzatary_store::store::Prodrome<suzatary_record::record::TodoEvent>,
+            store as &dyn suzatary_store::store::Prodrome<suzatary_record::record::ChainEvent>,
         )
     }))
 }

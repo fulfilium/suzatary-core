@@ -13,7 +13,7 @@ use prodrome_dag::sign::{Registrar, Secret};
 use prodrome_data::event::{Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_todo::event::mk_completed;
 use suzatary_inbox::secretary::inbox;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_signatures::signatures::{BoxKeys, Enrolment, KEPT_CHECKS, Trust};
 use suzatary_store::store::Prodrome as _;
 use suzatary_store::store::Reads as _;
@@ -92,7 +92,7 @@ fn act(fakes: &Fakes, key: &Secret, todo: &str) -> (Hash, Vec<String>) {
         mk_completed(todo, at, "ada", "").expect("an event"),
     );
     let name = seal_hash(&change);
-    let signed: Envelope<TodoEvent> = Envelope::Signed(key.sign(&name));
+    let signed: Envelope<ChainEvent> = Envelope::Signed(key.sign(&name));
     (
         name,
         vec![canonical_envelope(&change), canonical_envelope(&signed)],
@@ -114,7 +114,7 @@ fn adopted(receipt: &serde_json::Value) -> usize {
 
 /// The tap on card `index` of the default conversation, carrying `key`'s endorsement.
 fn tap(base: &str, fakes: &Fakes, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
-    let history: Dag<TodoEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
+    let history: Dag<ChainEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
     let added = Enrolment {
         actor: common::actor("ada"),
         key: new.public(),
@@ -194,7 +194,7 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
         .expect("kept");
     assert_eq!(record.key, phone.public().as_str());
     assert!(record.verifies());
-    let written: Vec<Envelope<TodoEvent>> = fakes
+    let written: Vec<Envelope<ChainEvent>> = fakes
         .chain
         .objects()
         .expect("reads")
@@ -236,7 +236,7 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
             .is_some_and(|why| why.contains("revoked")),
         "{refused}"
     );
-    let history: Dag<TodoEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
+    let history: Dag<ChainEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
     let trust = Trust::of(
         &history,
         &Registrar::Roots([keys().root().public()].into_iter().collect()),
@@ -1221,7 +1221,7 @@ fn the_door_s_reading_by_chain_size() {
         let read = timed.elapsed();
         let count = objects.len();
         let timed = std::time::Instant::now();
-        let history: Dag<TodoEvent> = objects.into_iter().collect();
+        let history: Dag<ChainEvent> = objects.into_iter().collect();
         let built = timed.elapsed();
         let timed = std::time::Instant::now();
         let _cold = Trust::through(&history, &roots(), &Checks::new(KEPT_CHECKS));

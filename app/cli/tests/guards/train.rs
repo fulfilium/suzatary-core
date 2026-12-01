@@ -2852,7 +2852,7 @@ const PLAN: &str = "base = 1\n\n[[release]]\ntodo = \"alpha\"\nmajor = 1\nminor 
 /// its plan, the upkeep chain `ops`, the lists doors 1 and 2 read, and the instance naming them.
 pub(super) fn a_release_deployment(data: &Path) -> PathBuf {
     use prodrome_term::fpl;
-    use suzatary_record::record::{EventStore, GENESIS, MarkupSource, mk_authored};
+    use suzatary_record::record::{GENESIS, MarkupSource, mk_authored, open, stored};
     let at = prodrome_data::literal::Datetime::new(2026, 9, 1, 9, 0, 0, 0).expect("an instant");
     let todo = |id: &str, actor: &str, spec| {
         mk_authored(
@@ -2875,7 +2875,7 @@ pub(super) fn a_release_deployment(data: &Path) -> PathBuf {
         .expect("a record")
     };
     let roadmap = data.join("roadmap");
-    let store = EventStore::new(roadmap.clone(), prodrome_data::policy::Untrusted::none());
+    let store = open(roadmap.clone(), prodrome_data::policy::Untrusted::none());
     let items = ["alpha", "bravo", "calendarlinks"];
     let mut terms = vec![fpl::mk_flat(0.6).expect("a term")];
     terms.extend(
@@ -2895,18 +2895,14 @@ pub(super) fn a_release_deployment(data: &Path) -> PathBuf {
     );
     events.push(prodrome_todo::event::mk_completed("alpha", at, "adalogin", "").expect("an event"));
     for event in events {
-        suzatary_store::store::append_to(&store, GENESIS, event).expect("appends");
+        suzatary_store::store::append_to(&store, GENESIS, stored(event)).expect("appends");
     }
-    let ops = EventStore::new(
+    let ops = open(
         data.join("events-ops"),
         prodrome_data::policy::Untrusted::none(),
     );
-    suzatary_store::store::append_to(
-        &ops,
-        GENESIS,
-        todo("opsonly", "ada", fpl::mk_flat(0.7).expect("a term")),
-    )
-    .expect("appends");
+    let opsonly = stored(todo("opsonly", "ada", fpl::mk_flat(0.7).expect("a term")));
+    suzatary_store::store::append_to(&ops, GENESIS, opsonly).expect("appends");
     write(&roadmap, "charter.toml", "public = true\n");
     write(
         &roadmap,
@@ -3079,20 +3075,23 @@ pub(super) fn shipped(data: &Path, rev: &str) -> usize {
 
 /// The `Completed` events of `todo` in the store `dir` under `data`, as (actor, note).
 pub(super) fn completions(data: &Path, dir: &str, todo: &str) -> Vec<(String, String)> {
-    suzatary_record::record::EventStore::new(
-        data.join(dir),
-        prodrome_data::policy::Untrusted::none(),
-    )
-    .events()
-    .expect("the store reads")
-    .iter()
-    .filter_map(|e| match e {
-        suzatary_record::record::TodoEvent::Completed(done) if done.todo.as_str() == todo => {
-            Some((done.actor.as_str().to_owned(), done.note.clone()))
-        }
-        _ => None,
-    })
-    .collect()
+    suzatary_record::record::open(data.join(dir), prodrome_data::policy::Untrusted::none())
+        .events()
+        .expect("the store reads")
+        .iter()
+        .filter_map(|e| {
+            match <suzatary_record::record::ChainEvent as prodrome_reading::sides::Sided>::on_side(
+                e,
+            ) {
+                Some(suzatary_record::record::TodoEvent::Completed(done))
+                    if done.todo.as_str() == todo =>
+                {
+                    Some((done.actor.as_str().to_owned(), done.note.clone()))
+                }
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// The roadmap's origin's master written out, read as a store: what a visitor reads.
@@ -3693,20 +3692,24 @@ fn roadmap_push_refuses_a_range_door_2_refuses() {
         "nothing is pushed"
     );
     let filed = || -> Vec<String> {
-        suzatary_record::record::EventStore::new(
+        suzatary_record::record::open(
             data.join("events-ops"),
             prodrome_data::policy::Untrusted::none(),
         )
         .events()
         .expect("the upkeep chain reads")
         .iter()
-        .filter_map(|e| match e {
-            suzatary_record::record::TodoEvent::Authored(made)
-                if made.todo.as_str().starts_with("doortwo") =>
-            {
-                Some(made.payload.detail.as_str().to_owned())
+        .filter_map(|e| {
+            match <suzatary_record::record::ChainEvent as prodrome_reading::sides::Sided>::on_side(
+                e,
+            ) {
+                Some(suzatary_record::record::TodoEvent::Authored(made))
+                    if made.todo.as_str().starts_with("doortwo") =>
+                {
+                    Some(made.payload.detail.as_str().to_owned())
+                }
+                _ => None,
             }
-            _ => None,
         })
         .collect()
     };
@@ -3765,10 +3768,10 @@ fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
     before_the_mark(&roadmap);
     let elsewhere = published_roadmap(&data, "elsewhere");
     let at = prodrome_data::literal::Datetime::new(2026, 9, 2, 9, 0, 0, 0).expect("an instant");
-    suzatary_record::record::EventStore::new(&elsewhere, prodrome_data::policy::Untrusted::none())
-        .append(
+    suzatary_record::record::open(&elsewhere, prodrome_data::policy::Untrusted::none())
+        .append(suzatary_record::record::stored(
             prodrome_todo::event::mk_completed("calendarlinks", at, "ada", "").expect("an event"),
-        )
+        ))
         .expect("appended elsewhere");
     let drawn = Command::new(drawing(&data))
         .args(["prodrome", "draw", "--store", &elsewhere.to_string_lossy()])
@@ -4341,15 +4344,15 @@ impl Train {
     /// The todos the nightly gate filed on the fixture's chain stored at `events`, by id, with
     /// their details.
     fn nightly_todos_in(data: &Path, events: &str) -> std::collections::BTreeMap<String, String> {
-        suzatary_record::record::EventStore::new(
+        suzatary_record::record::open(
             data.join(events),
             prodrome_data::policy::Untrusted::none(),
         )
         .events()
         .expect("the chain reads")
         .iter()
-        .filter_map(|e| match e {
-            suzatary_record::record::TodoEvent::Authored(made)
+        .filter_map(|e| match <suzatary_record::record::ChainEvent as prodrome_reading::sides::Sided>::on_side(e) {
+            Some(suzatary_record::record::TodoEvent::Authored(made))
                 if made.todo.as_str().starts_with("nightly")
                     && made.actor.as_str() == "assistant" =>
             {

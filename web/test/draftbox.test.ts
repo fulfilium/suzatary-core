@@ -8,11 +8,11 @@ import draftbox from "../src/chat/draftbox"
 import drafts from "../src/chat/drafts"
 import ui from "../src/app/ui"
 import kv from "../src/app/kv"
-import { forAll, memoryStore } from "./gen"
+import { forAll, memoryStore, PREFIX } from "./gen"
 
 const two = () => {
   const m = memoryStore()
-  return [drafts.of(ui.over(kv.over(() => m), "wide"), "c"), drafts.of(ui.over(kv.over(() => m), "panel"), "c")] as const
+  return [drafts.of(ui.over(PREFIX, kv.over(() => m), "wide"), "c"), drafts.of(ui.over(PREFIX, kv.over(() => m), "panel"), "c")] as const
 }
 
 test("two boxes writing the same words, each hearing the other, then a keystroke: no conflict", () =>

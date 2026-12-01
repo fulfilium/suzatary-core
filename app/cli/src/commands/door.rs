@@ -15,13 +15,14 @@ use std::sync::Arc;
 use prodrome_data::event::Actor;
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Value;
+use prodrome_reading::sides::Sided as _;
 use suzatary_base::capability::{RenderError, Typeset};
 use suzatary_base::chains::ChainName;
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::reference::{Found, GenesisPrefix, GlobalTodo, Reference, mentioned, mentions};
 use suzatary_held::leak::{Matcher, Opaque, Scope};
 use suzatary_plan::wait::{Audience, Kept};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::chain_set::NotAMember;
 use suzatary_store::store::{Rule, Shut};
 
@@ -253,8 +254,11 @@ impl Door {
     }
 
     /// The store's rule: [`Door::judge`] over a batch of one.
-    pub(crate) fn rule(self) -> Rule<TodoEvent> {
+    pub(crate) fn rule(self) -> Rule<ChainEvent> {
         Box::new(move |event| {
+            let Some(event) = ChainEvent::on_side(event) else {
+                return Err(Shut::Refused("a chain takes no definition yet".to_owned()));
+            };
             let mut verdict = [Ok(())];
             self.judge(&[event], &mut verdict);
             let [verdict] = verdict;

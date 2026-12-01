@@ -1,5 +1,5 @@
 use suzatary_base::chains::{ChainName, ChainPolicy};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_store::store::{Prodrome, StoreError};
 
 // Test support, never production.
@@ -25,7 +25,7 @@ pub enum Keeping<T> {
 #[derive(Clone)]
 pub struct Keeper<'a> {
     pub name: ChainName,
-    pub store: &'a dyn Prodrome<TodoEvent>,
+    pub store: &'a dyn Prodrome<ChainEvent>,
 }
 
 /// A keyed chain that did not read: the box's failure, and no answer about any key.

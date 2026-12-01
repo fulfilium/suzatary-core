@@ -7,7 +7,7 @@ use std::path::Path;
 use prodrome_dag::sign::Secret;
 use prodrome_data::event::Envelope;
 use prodrome_data::sign::PublicKey;
-use suzatary_record::record::{EventStore, TodoEvent};
+use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::signatures::{AGENT_KEY, BOX_KEY};
 
 use super::todos::{a_chain, a_signing_instance, objects, scratch, signing};
@@ -28,7 +28,7 @@ fn seeds() -> [(&'static str, String); 3] {
     ]
 }
 
-fn count(root: &Path, kind: fn(&Envelope<TodoEvent>) -> bool) -> usize {
+fn count(root: &Path, kind: fn(&Envelope<ChainEvent>) -> bool) -> usize {
     objects(root).iter().filter(|object| kind(object)).count()
 }
 
@@ -81,12 +81,12 @@ fn adopting_again_refuses_an_unsigned_write_since_the_epoch_until_it_is_repaired
     ok(&signing(&instance, &["device", "init"], &seeds()));
     // What a crash between the append and its signature leaves.
     let unsigned = suzatary_store::store::append_to(
-        &EventStore::new(
+        &suzatary_record::record::open(
             root.join("events"),
             prodrome_data::policy::Untrusted::none(),
         ),
         suzatary_record::record::GENESIS,
-        done("parkingpermit", "ada"),
+        suzatary_record::record::stored(done("parkingpermit", "ada")),
     )
     .expect("an unsigned write");
 
@@ -210,7 +210,7 @@ fn device_init_repairs_a_box_adopted_before_custody() {
     let instance = trusting_everyone(&instance);
     let own = Secret::new(OWN).expect("a seed");
     {
-        let chain = suzatary_io_chains::objects::Objects::chain(EventStore::new(
+        let chain = suzatary_io_chains::objects::Objects::chain(suzatary_record::record::open(
             root.join("events"),
             prodrome_data::policy::Untrusted::none(),
         ));

@@ -16,12 +16,12 @@ use suzatary_inbox::coding::Task;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_record::record::{Authored, TodoEvent};
-use suzatary_signatures::believed::Believed;
+use suzatary_record::record::{Authored, ChainEvent};
+use suzatary_signatures::believed::{Believed, ChainSides as _};
 use suzatary_store::store::Prodrome;
 
 /// A chain the admission reads: its policy and its todos.
-pub type Chain<'a> = (&'a ChainPolicy, &'a dyn Prodrome<TodoEvent>);
+pub type Chain<'a> = (&'a ChainPolicy, &'a dyn Prodrome<ChainEvent>);
 
 /// How many todos may be in progress at once.
 pub(crate) const AT_ONCE: usize = 2;
@@ -114,7 +114,7 @@ fn open(chains: &[Chain<'_>], todo: &TodoRef, at: Datetime) -> Result<bool, Refu
     else {
         return Ok(true);
     };
-    Ok(Believed::of(&chain.nodes()?, at, &policy.untrusted)
+    Ok(Believed::of(&*chain.sides()?, at, &policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
         .is_open(&todo.id))
 }

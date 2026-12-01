@@ -16,7 +16,14 @@ fn at(minute: u32) -> Datetime {
 }
 
 fn change(genesis: &Hash, deps: Vec<Hash>, event: TodoEvent) -> Envelope {
-    Envelope::Change(mk_change(genesis.clone(), deps, event).expect("a change"))
+    Envelope::Change(
+        mk_change(
+            genesis.clone(),
+            deps,
+            suzatary_record::record::stored(event),
+        )
+        .expect("a change"),
+    )
 }
 
 /// What `held` and then a post of `posted` by ada answer of `completed`.

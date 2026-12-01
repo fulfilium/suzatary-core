@@ -5,6 +5,7 @@ import { loadCore } from "./core"
 import questions from "./questions"
 import signer from "./signer"
 import http from "../wire/http"
+import * as box from "../wire/box"
 import lo from "../algebra/lo"
 
 // The DOM's types name `self` a window; a dedicated worker's scope answers on the same port it listens on.
@@ -13,6 +14,7 @@ const say = (said: questions.Said): void => scope.postMessage({ said })
 
 // The worker's reads are signed with the key the page minted, read afresh and never minted here; what the box answers a
 // revoked key or an outdated build is the page's to act on.
+http.speak(box.dialect);
 http.signWith(async () => {
   const key = await signer.existing()
   return key === null ? null : { key: key.public, sign: (name: string) => signer.sign(key, name) }

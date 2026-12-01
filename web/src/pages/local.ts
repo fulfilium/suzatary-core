@@ -4,7 +4,7 @@ import type { Local, LocalAnswers, Register, Route } from "../wire/generated/pag
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
-import ui from "../app/ui"
+import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
 import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../prodrome/sync"
@@ -108,7 +108,7 @@ export namespace local {
   const boxOf = (id: string): { readonly draft: drafts.Draft; box: draftbox.T } => {
     const known = boxes.get(id)
     if (known !== undefined) return known
-    const draft = drafts.of(ui.tab, id)
+    const draft = drafts.of(tab.registers, id)
     const made = { draft, box: draftbox.open(draft) }
     boxes.set(id, made)
     return made
@@ -161,12 +161,12 @@ export namespace local {
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
-    const c = ui.cell(registers.kept, key)
+    const c = tab.cell(registers.kept, key)
     return reading.held(c.get, c.hear)
   }
 
   const page = (key: string): reading.Reading<unknown> => {
-    const c = ui.cell(registers.page, key)
+    const c = tab.cell(registers.page, key)
     return reading.held(c.get, c.hear)
   }
 
@@ -211,9 +211,9 @@ export namespace local {
         return
       }
       case "Ui":
-        return ui.cell(registers.page, r.key).set(value)
+        return tab.cell(registers.page, r.key).set(value)
       case "Kept":
-        return ui.cell(registers.kept, r.key).set(value)
+        return tab.cell(registers.kept, r.key).set(value)
     }
   }
 }

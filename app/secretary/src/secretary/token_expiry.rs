@@ -3,6 +3,7 @@
 //! earlier todo.
 
 use prodrome_data::event::Hash;
+use suzatary_signatures::believed::ChainSides as _;
 
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::Refusal;
@@ -22,15 +23,15 @@ fn prefix(name: &Settable) -> String {
     format!("token{}", name.handle())
 }
 
-/// The acts that bring `nodes` up to `expiring`. `settings` is the Settings page's address.
+/// The acts that bring `sides` up to `expiring`. `settings` is the Settings page's address.
 pub fn acts(
-    nodes: &[suzatary_record::record::Node],
+    sides: &suzatary_record::record::Sides,
     at: Datetime,
     untrusted: &prodrome_data::policy::Untrusted,
     expiring: &[(Settable, Instant)],
     (settings, category): (&str, &str),
 ) -> Result<Vec<Act>, Refusal> {
-    let open = suzatary_todo::todos::open_todos(nodes, at, untrusted)?;
+    let open = suzatary_todo::todos::open_todos(sides, at, untrusted)?;
     let mut acts = Vec::new();
     for (name, expires) in expiring {
         let day = expires.date();
@@ -44,7 +45,7 @@ pub fn acts(
                     note: format!("GitHub now says {label} expires on {day}, so it was replaced."),
                 }),
         );
-        if suzatary_todo::todos::current(nodes, at, &id).is_some() {
+        if suzatary_todo::todos::current(&sides.0, at, &id).is_some() {
             continue;
         }
         acts.push(Act::Add {
@@ -89,7 +90,7 @@ pub fn write(
     };
     let (caps, policy) = (&bound.caps, bound.policy);
     let at = caps.clock.now();
-    let nodes = caps.chain.nodes()?;
+    let sides = caps.chain.sides()?;
     let settings = format!("{}/#/settings", deployment.app_url.trim_end_matches('/'));
     // The least important category.
     let category = deployment
@@ -98,7 +99,7 @@ pub fn write(
         .max_by_key(|(_, rank)| **rank)
         .map_or("", |(name, _)| name.as_str());
     let acts = acts(
-        &nodes,
+        &sides,
         at,
         &policy.untrusted,
         expiring,
@@ -154,7 +155,7 @@ mod tests {
         let read = |chain: &mut Preview, expires: chrono::NaiveDate| -> Vec<Act> {
             let expiring = [(name.clone(), expires.and_hms_opt(8, 0, 0).expect("a time"))];
             let acts = acts(
-                chain.nodes(),
+                chain.sides(),
                 at,
                 &untrusted,
                 &expiring,
@@ -183,7 +184,7 @@ mod tests {
                 if *old == todo(&name, day(1)) && *new == todo(&name, day(20))),
             "{later:?}"
         );
-        let open = suzatary_todo::todos::open_todos(chain.nodes(), at, &untrusted).expect("folds");
+        let open = suzatary_todo::todos::open_todos(chain.sides(), at, &untrusted).expect("folds");
         let ids: Vec<&str> = open.iter().map(|todo| todo.id.as_str()).collect();
         assert_eq!(ids, [todo(&name, day(20))]);
     }

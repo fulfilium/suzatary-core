@@ -8,7 +8,7 @@ use std::process::Command;
 
 use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
-use suzatary_record::record::{EventStore, MarkupSource, mk_authored};
+use suzatary_record::record::{MarkupSource, mk_authored, stored};
 
 use super::todos::{a_chain, a_signing_instance, scratch, signing};
 
@@ -68,11 +68,12 @@ fn git(dir: &Path, args: &[&str]) {
 fn an_upstream(root: &Path, waiting_on: &str) -> PathBuf {
     let upstream = root.join("upstream");
     let store = upstream.join("roadmap");
-    let events = EventStore::new(store.clone(), prodrome_data::policy::Untrusted::none());
+    let events =
+        suzatary_record::record::open(store.clone(), prodrome_data::policy::Untrusted::none());
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        task("libtask", 0.9, waiting_on),
+        stored(task("libtask", 0.9, waiting_on)),
     )
     .expect("appends");
     std::fs::write(store.join("charter.toml"), "public = true\n").expect("a charter");
@@ -100,7 +101,8 @@ const MIRRORED: &str = "Authored(todo='gh-7', at=datetime(2026, 9, 18, 8, 0, 0),
 fn a_library_roadmap(root: &Path) -> String {
     let upstream = root.join("roadmap-upstream");
     let store = upstream.join("roadmap");
-    let events = EventStore::new(store.clone(), prodrome_data::policy::Untrusted::none());
+    let events =
+        suzatary_record::record::open(store.clone(), prodrome_data::policy::Untrusted::none());
     let day = |d: u32, h: u32| Datetime::new(2026, 9, d, h, 0, 0, 0).expect("an instant");
     let issue = |n: u32, title: &str, d: u32| {
         let id = format!("gh-{n}");
@@ -149,7 +151,7 @@ fn a_library_roadmap(root: &Path) -> String {
         .chain([reprice("maintainer", 0.4), reprice("pricing-bot", 0.05)])
         .collect();
     for event in written {
-        suzatary_store::store::append_to(&events, "roadmap", event).expect("appends");
+        suzatary_store::store::append_to(&events, "roadmap", stored(event)).expect("appends");
     }
     let objects: Vec<(String, String)> = std::fs::read_dir(store.join("objects"))
         .expect("the objects")
@@ -205,7 +207,7 @@ fn bytes(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 fn a_box(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let root = scratch(name);
     a_chain(&root);
-    let life = EventStore::new(
+    let life = suzatary_record::record::open(
         root.join("events"),
         prodrome_data::policy::Untrusted::none(),
     );
@@ -216,7 +218,7 @@ fn a_box(name: &str) -> (PathBuf, PathBuf, PathBuf) {
         suzatary_store::store::append_to(
             &life,
             suzatary_record::record::GENESIS,
-            task(id, price, waiting_on),
+            stored(task(id, price, waiting_on)),
         )
         .expect("appends");
     }

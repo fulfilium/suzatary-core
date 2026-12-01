@@ -14,7 +14,7 @@ use prodrome_data::policy::Untrusted;
 use prodrome_data::schema::Schema as _;
 use prodrome_data::sign::PublicKey;
 use suzatary_lines::parts::part;
-use suzatary_record::record::{Envelope, TodoEvent};
+use suzatary_record::record::{ChainEvent, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::signatures::{Trust, Trusting, Unproven};
 use suzatary_store::admission::Admission;
 
@@ -82,7 +82,7 @@ impl Objects {
 
 /// The todo a `decision` record is of; none for any other object.
 fn decision(envelope: &Envelope) -> Option<&TodoId> {
-    match envelope.event()? {
+    match todo_event(envelope)? {
         TodoEvent::Authored(record) => record.payload.is_decision().then_some(&record.todo),
         TodoEvent::Created(_)
         | TodoEvent::Completed(_)
@@ -113,6 +113,9 @@ pub enum Reason {
     Unproven(Unproven),
     /// A genesis, a key object or an epoch, which only the box writes.
     BoxOnly,
+    /// A `Defined`, which no program of this application writes yet: after the first, a program
+    /// that reads the chain at the todo schema alone refuses every write to it.
+    Definition,
     /// An object of this kind in a store that takes only changes.
     NotAChange(&'static str),
     /// A signature posted without the change it signs.
@@ -152,6 +155,7 @@ impl Reason {
             | Reason::SealedDecision
             | Reason::Unproven(Unproven::Forged | Unproven::Revoked { .. })
             | Reason::BoxOnly
+            | Reason::Definition
             | Reason::NotAChange(_)
             | Reason::Unaccompanied
             | Reason::Reported(_) => suzatary_signatures::wire::signatures::RefusalKind::Final,
@@ -188,6 +192,7 @@ impl Reason {
             Reason::BoxOnly => {
                 "prodromes, keys and epochs are the box's to begin and write".to_owned()
             }
+            Reason::Definition => "a chain takes no definition yet".to_owned(),
             Reason::NotAChange(kind) => format!("this store takes only changes, not a {kind}"),
             Reason::Unaccompanied => {
                 "a signature is taken only with the change it signs".to_owned()
@@ -302,12 +307,19 @@ fn placed(held: &Objects, posted: &[String], writer: &Actor) -> Placed {
                     });
                     continue;
                 }
+                if envelope.event().is_some() && todo_event(&envelope).is_none() {
+                    refused.push(Refused {
+                        name: Some(name),
+                        reason: Reason::Definition,
+                    });
+                    continue;
+                }
                 if let Some(
                     event @ (TodoEvent::Completed(_)
                     | TodoEvent::Cancelled(_)
                     | TodoEvent::Reopened(_)
                     | TodoEvent::Tended(_)),
-                ) = envelope.event()
+                ) = todo_event(&envelope)
                     && (held.is_decision(event.todo()) || decisions.contains(event.todo()))
                 {
                     refused.push(Refused {
@@ -859,7 +871,7 @@ fn proven(
     root: &PublicKey,
     policy: &Untrusted,
 ) -> (Vec<(Hash, String)>, Vec<Refused>) {
-    let union: Dag<TodoEvent> = held
+    let union: Dag<ChainEvent> = held
         .by_name
         .iter()
         .chain(taking)
@@ -970,13 +982,14 @@ fn about(finding: &prodrome_dag::dag::Finding) -> Option<&Hash> {
         | F::Leftover(_)
         | F::Quarantined(_)
         | F::Unignored(_)
-        | F::StaleHeads { .. } => None,
+        | F::StaleHeads { .. }
+        | F::Uncanonical(_) => None,
     }
 }
 
 /// Why an object carrying no event is not admitted.
 fn unasserted(
-    union: &Dag<TodoEvent>,
+    union: &Dag<ChainEvent>,
     trust: &Trust,
     name: &Hash,
     writer: &Actor,
@@ -1007,7 +1020,7 @@ fn rests_on<E>(envelope: &prodrome_data::event::Envelope<E>) -> Vec<Hash> {
 
 /// One literal parsed, reprinted and named by the hash of the print, never the client's name.
 fn named(literal: &str) -> Result<(Hash, String, Envelope), Reason> {
-    named_at(&suzatary_record::record::TodoVocabulary::default(), literal)
+    named_at(&suzatary_record::record::chain_vocabulary(), literal)
 }
 
 /// [`named`], at the schema `E`.
@@ -1030,6 +1043,7 @@ fn named_at<E: prodrome_data::schema::Schema>(
 mod tests {
     use prodrome_data::event::{Hash, mk_sealed, mk_woven};
     use prodrome_data::literal::Datetime;
+    use prodrome_reading::sides::Sided as _;
     use prodrome_store::store::{MemoryStore, Replica};
     use prodrome_todo::event::{mk_cancelled, mk_completed, mk_created, mk_reopened};
     use suzatary_record::record::TodoEvent;
@@ -1045,7 +1059,7 @@ mod tests {
     }
 
     fn sealed(prev: Option<&Hash>, event: TodoEvent) -> Envelope {
-        mk_sealed(prev.cloned(), event)
+        mk_sealed(prev.cloned(), suzatary_record::record::stored(event))
     }
 
     fn heads(set: &Objects) -> BTreeSet<Hash> {
@@ -1074,20 +1088,26 @@ mod tests {
 
     fn apply(held: &mut Objects, taken: &[(Hash, String)]) {
         for (name, literal) in taken {
-            let envelope =
-                parse_envelope(&suzatary_record::record::TodoVocabulary::default(), literal)
-                    .expect("we printed it");
+            let envelope = parse_envelope(&suzatary_record::record::chain_vocabulary(), literal)
+                .expect("we printed it");
             assert_eq!(&seal_hash(&envelope), name);
             held.insert(name.clone(), envelope);
         }
     }
 
     fn folded(set: &Objects) -> Vec<suzatary_record::record::Entry> {
-        let nodes = prodrome_dag::dag::Dag::from_iter(objects_of(set))
-            .nodes()
-            .expect("a closed set reads");
-        prodrome_reading::view::entries(&nodes, at(28), &prodrome_data::policy::Untrusted::none())
-            .expect("a closed set folds")
+        let (nodes, bodies) = suzatary_record::record::ChainEvent::sides(
+            prodrome_dag::dag::Dag::from_iter(objects_of(set))
+                .nodes()
+                .expect("a closed set reads"),
+        );
+        prodrome_reading::view::entries(
+            &nodes,
+            &bodies,
+            at(28),
+            &prodrome_data::policy::Untrusted::none(),
+        )
+        .expect("a closed set folds")
     }
 
     fn branch(from: Option<&Hash>, todo: &str, count: u32) -> Vec<Envelope> {
@@ -1099,7 +1119,7 @@ mod tests {
             } else {
                 mk_completed(todo, at(n + 1), "ada", "").expect("valid")
             };
-            let object = mk_sealed(prev.clone(), event);
+            let object = sealed(prev.as_ref(), event);
             prev = Some(seal_hash(&object));
             out.push(object);
         }
@@ -1475,8 +1495,7 @@ mod tests {
 
     fn name_of(print: &str) -> Hash {
         let object: Envelope =
-            parse_envelope(&suzatary_record::record::TodoVocabulary::default(), print)
-                .expect("a print");
+            parse_envelope(&suzatary_record::record::chain_vocabulary(), print).expect("a print");
         seal_hash(&object)
     }
 
@@ -1662,7 +1681,7 @@ mod tests {
             reasons(&outcome).as_slice(),
             [Reason::Unproven(Unproven::Revoked { .. }), ..]
         ));
-        let union: Dag<TodoEvent> = objects_of(&held).into_iter().collect();
+        let union: Dag<ChainEvent> = objects_of(&held).into_iter().collect();
         let trust = Trust::of(
             &union,
             &Registrar::Roots([root.public()].into_iter().collect()),
@@ -1732,6 +1751,41 @@ mod tests {
     }
 
     /// A genesis, a key or an epoch is the box's alone, refused before any signature is read.
+    /// No writer of this application writes a `Defined`: after the first, every program at the
+    /// todo schema alone refuses every write to the chain. The door refuses one from a replica.
+    #[test]
+    fn a_replica_may_not_post_a_definition() {
+        let (root, phone) = (seed('9'), seed('1'));
+        let (held, _, genesis) = signed_box(&root, &phone);
+        let defined = prodrome_term::definitions::mk_defined(
+            prodrome_term::word::Word::new("name", "claim").expect("a word"),
+            at(2),
+            actor("ada"),
+            prodrome_term::fpl::parse_body("Flat(value=Arg(index=0, sort='unit'))")
+                .expect("a body"),
+            "",
+        );
+        let change = Envelope::Change(
+            prodrome_data::change::mk_change(
+                genesis,
+                Vec::new(),
+                prodrome_data::schema::both::Both::of(prodrome_data::schema::side::Side::Right(
+                    defined,
+                )),
+            )
+            .expect("a change"),
+        );
+        let (_, text) = print(&change);
+        let outcome = receive(
+            &held,
+            &[text],
+            &actor("ada"),
+            &root.public(),
+            &Untrusted::none(),
+        );
+        assert_eq!(reasons(&outcome), vec![Reason::Definition]);
+    }
+
     #[test]
     fn a_genesis_a_key_or_an_epoch_is_refused_from_the_objects_alone() {
         let genesis = prodrome_data::genesis::mk_genesis("chain", &"7".repeat(32)).expect("one");
@@ -1787,7 +1841,7 @@ mod tests {
                     mk_completed(&todo, at(u32::try_from(n).unwrap_or(1) + 1), "ada", "")
                         .expect("valid")
                 };
-                let object = mk_sealed(prev, event);
+                let object = sealed(prev.as_ref(), event);
                 names.push(seal_hash(&object));
                 built.push(object);
             }

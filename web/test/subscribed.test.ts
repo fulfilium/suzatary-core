@@ -1,12 +1,12 @@
-// A program's listeners (`web/src/pages/subscribed.ts`), with fake sources: the listeners alive are the slots patched
+// A program's listeners (`web/src/host/subscribed.ts`), with fake sources: the listeners alive are the slots patched
 // in, a slot started again lets its earlier listener go, and a program let go keeps none.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import drain from "../src/pages/drain";
-import subscribed from "../src/pages/subscribed";
-import type { SubPatch } from "../src/wire/generated/pages";
+import drain from "../src/host/drain";
+import subscribed from "../src/host/subscribed";
+import type { SubPatch } from "../src/wire/generated/viewtree";
 import { forAll } from "./gen";
 import type { Rng } from "./gen";
 

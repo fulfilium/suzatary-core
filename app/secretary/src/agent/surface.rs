@@ -3,6 +3,7 @@
 //! `tests/mcp-surface.json` pins [`tools`] byte for byte, and `confirm` and `send` never appear.
 
 use serde_json::Value;
+use suzatary_signatures::believed::ChainSides as _;
 
 use super::verbs::{
     Context, Evaluate, HistoryArgs, Mark, New, NoiseAdd, Recall, ShowArgs, Sync, VerifyChain,
@@ -162,9 +163,10 @@ impl Holds for TriageSurface {
     fn write(call: &Call<'_>, act: Act, filing: Reasoned) -> Result<Value, Refusal> {
         let reasons = filing.reasons()?;
         let at = call.caps.clock.now();
-        let nodes = call.caps.chain.nodes()?;
+        let sides = call.caps.chain.sides()?;
+        let nodes = &sides.0;
         // A card about a todo the chain holds is priced as that todo is.
-        let serves = suzatary_todo::todos::current(&nodes, at, act.todo())
+        let serves = suzatary_todo::todos::current(nodes, at, act.todo())
             .map(|_| TodoId::new(act.todo()))
             .transpose()
             .map_err(|failed| Refusal::bad_request(failed.to_string()))?

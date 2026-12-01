@@ -6,6 +6,7 @@ pub mod candidates;
 use serde_json::{Map, Value};
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::spoken::asked_by_the_box;
+use suzatary_signatures::believed::ChainSides as _;
 
 use super::daily::{Run, begin};
 use super::review::{Noticed, noticed};
@@ -261,11 +262,12 @@ pub fn dry_run(
 
 fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded, Refusal> {
     let now = chain.caps.clock.now();
-    let nodes = chain.caps.chain.nodes()?;
-    let records = suzatary_record::decoration::records_of(&nodes);
-    let events = suzatary_todo::view::events_of(&nodes);
+    let sides = chain.caps.chain.sides()?;
+    let nodes = &sides.0;
+    let records = suzatary_record::decoration::records_of(nodes);
+    let events = suzatary_todo::view::events_of(nodes);
     let mut open = Vec::new();
-    for entry in prodrome_reading::view::entries(&nodes, now, &chain.policy.untrusted)
+    for entry in prodrome_reading::view::entries(nodes, &sides.1, now, &chain.policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
     {
         if one_outcome(entry.outcome()).is_some() {

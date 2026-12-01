@@ -330,7 +330,7 @@ impl Worth {
             Standing::Value(v) => Worth::Value(whole(v)),
             Standing::Absent => Worth::Absent,
             Standing::OnLoop(text) => Worth::OnLoop(text.to_owned()),
-            Standing::Unlinked => Worth::Unlinked(String::new()),
+            Standing::Unlinked(why) => Worth::Unlinked(why.to_owned()),
         }
     }
 
@@ -874,7 +874,7 @@ impl Model {
                         Standing::Value(v) => PlacedWorth::Value { v: Some(v) },
                         Standing::Absent => PlacedWorth::Value { v: None },
                         Standing::OnLoop(_) => PlacedWorth::OnLoop,
-                        Standing::Unlinked => PlacedWorth::Unlinked,
+                        Standing::Unlinked(_) => PlacedWorth::Unlinked,
                     },
                     specs,
                 })
@@ -1833,9 +1833,7 @@ fn worth_mark(w: &Worth) -> Node<Msg> {
             view! { Span "mark" {Title => format!("it refers into {chain}, which this device does not hold yet")} [chip("not yet priced", "")] }
         }
         Worth::OnLoop(text) => value_mark(Standing::OnLoop(text)),
-        Worth::Unlinked(why) => {
-            view! { Span "mark unlinked" {Role => "img", Title => why.clone(), AriaLabel => "no value"} }
-        }
+        Worth::Unlinked(why) => value_mark(Standing::Unlinked(why)),
     }
 }
 

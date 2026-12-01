@@ -15,6 +15,7 @@ use suzatary_inbox::secretary::changes;
 use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_record::todo::{Price, TodoFields};
+use suzatary_signatures::believed::ChainSides as _;
 
 /// What the proposed todo is priced: an account that does not sync hides its mail from triage,
 /// a real consequence within weeks.
@@ -85,8 +86,9 @@ pub fn propose_persistent(
         .health
         .healths()
         .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?;
-    let nodes = caps.chain.nodes()?;
-    let held = suzatary_todo::view::events_of(&nodes);
+    let sides = caps.chain.sides()?;
+    let nodes = &sides.0;
+    let held = suzatary_todo::view::events_of(nodes);
     let mut proposed = Vec::new();
     for (source, reading) in healths.readings() {
         let (SourceKey::Mail(account), Reading::Failing { words, since, .. }) = (source, &reading)

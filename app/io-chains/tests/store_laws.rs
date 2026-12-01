@@ -16,7 +16,7 @@ use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash}
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_declared::Declared;
-use prodrome_store::store::{EventStore, Replica as _};
+use prodrome_store::store::Replica as _;
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said as Inboxed};
@@ -26,7 +26,7 @@ use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_memory::secretary::memory::{FactId, Kind as FactKind, Origin};
 use suzatary_memory::secretary::memory_event::{MemoryEvent, forgotten, remembered};
 use suzatary_memory::secretary::salted_text::TextName;
-use suzatary_record::record::{MarkupSource, TodoEvent};
+use suzatary_record::record::{ChainEvent, MarkupSource};
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Hold, Prodrome};
 use suzatary_stores::stores::{Kind, Store};
@@ -184,8 +184,8 @@ fn untrusted() -> Untrusted {
 fn every_prodrome_keeps_the_store_laws() {
     let owners = || [Actor::new("ada").expect("an actor")].into();
     let covered: BTreeSet<Kind> = [
-        laws::<TodoEvent>("events", |root| {
-            Objects::chain(EventStore::new(root, untrusted()))
+        laws::<ChainEvent>("events", |root| {
+            Objects::chain(suzatary_record::record::open(root, untrusted()))
         }),
         laws::<InboxEvent>("inbox", Objects::open),
         laws::<LineEvent>("secretary-lines", Objects::open),

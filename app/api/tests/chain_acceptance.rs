@@ -17,7 +17,7 @@ use prodrome_todo::event::{mk_completed, mk_created};
 use suzatary_api::routes;
 use suzatary_base::capability::{Rejected, RenderError, Typeset};
 use suzatary_base::escape::Escaped;
-use suzatary_record::record::{Envelope, TodoEvent};
+use suzatary_record::record::{ChainEvent, Envelope, TodoEvent, chain_vocabulary, stored};
 use suzatary_store::store::{Prodrome as _, Reads as _};
 use suzatary_todo::render::{Html, Render};
 use suzatary_todo::template::Called;
@@ -68,7 +68,7 @@ fn adopted(phone: &Secret, root: &Secret) -> Vec<Envelope> {
         } else {
             mk_completed(&todo(n % TODOS), at(n), "ada", "").expect("valid")
         };
-        let object = mk_sealed(prev.clone(), event);
+        let object = mk_sealed(prev.clone(), stored(event));
         prev = Some(seal_hash(&object));
         all.push(object);
     }
@@ -86,7 +86,7 @@ fn adopted(phone: &Secret, root: &Secret) -> Vec<Envelope> {
     for n in 0..TODOS {
         let object = mk_sealed(
             after.clone(),
-            mk_completed(&todo(n), at(WRITES + n), "triage", "").expect("valid"),
+            stored(mk_completed(&todo(n), at(WRITES + n), "triage", "").expect("valid")),
         );
         after = Some(seal_hash(&object));
         all.push(object);
@@ -117,10 +117,13 @@ fn posts(count: usize, per: usize) -> Vec<std::time::Duration> {
         .iter()
         .map(|object| (seal_hash(object), canonical_envelope(object)))
         .collect();
-    let dag: Dag<TodoEvent> = all.iter().map(|o| (seal_hash(o), o.clone())).collect();
+    let dag: Dag<ChainEvent> = all.iter().map(|o| (seal_hash(o), o.clone())).collect();
     // Its legacy writes are ada's and unsigned, and her key rests on nothing, so the store's check
     // reports each: the store is built as one that holds findings.
-    let store = suzatary_stores::stores::InMemory::<TodoEvent, _>::faulty();
+    let store =
+        suzatary_stores::stores::InMemory::<ChainEvent, suzatary_stores::stores::Faulty>::at(
+            chain_vocabulary(),
+        );
     let ordered: Vec<(Hash, String)> = dag
         .linearise()
         .expect("linear")
@@ -201,7 +204,7 @@ fn the_chain_s_acceptance_measured() {
 
 /// Records, at each warm, whether the store already held `record`.
 struct Watching<'s> {
-    store: &'s suzatary_stores::stores::InMemory<TodoEvent, suzatary_stores::stores::Faulty>,
+    store: &'s suzatary_stores::stores::InMemory<ChainEvent, suzatary_stores::stores::Faulty>,
     record: Hash,
     held: std::sync::Mutex<Vec<bool>>,
 }
@@ -250,7 +253,7 @@ fn a_posted_record_is_rendered_before_the_chain_holds_it() {
         key: phone.public(),
     });
     let registered = Envelope::Signed(root.sign(&seal_hash(&added)));
-    let store = suzatary_stores::stores::InMemory::<TodoEvent, _>::faulty();
+    let store = suzatary_stores::stores::InMemory::<ChainEvent, _>::at(chain_vocabulary());
     store
         .accept(&[&genesis, &added, &registered].map(|o| (seal_hash(o), canonical_envelope(o))))
         .expect("held");
@@ -258,24 +261,26 @@ fn a_posted_record_is_rendered_before_the_chain_holds_it() {
         prodrome_data::change::mk_change(
             seal_hash(&genesis),
             Vec::new(),
-            mk_authored(
-                "renewthepassport",
-                at(0),
-                "ada",
-                "todo",
-                at(0),
-                MarkupSource::escaped("Renew the passport"),
-                prodrome_term::fpl::mk_absent(),
-                Vec::new(),
-                "",
-                "",
-                MarkupSource::escaped(""),
-                None,
-                Vec::new(),
-                Vec::new(),
-                "",
-            )
-            .expect("a record"),
+            stored(
+                mk_authored(
+                    "renewthepassport",
+                    at(0),
+                    "ada",
+                    "todo",
+                    at(0),
+                    MarkupSource::escaped("Renew the passport"),
+                    prodrome_term::fpl::mk_absent(),
+                    Vec::new(),
+                    "",
+                    "",
+                    MarkupSource::escaped(""),
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    "",
+                )
+                .expect("a record"),
+            ),
         )
         .expect("a change"),
     );
@@ -320,7 +325,7 @@ fn a_posted_record_is_rendered_before_the_chain_holds_it() {
 
 /// Whether `store` holds the object `name`.
 fn holds(
-    store: &suzatary_stores::stores::InMemory<TodoEvent, suzatary_stores::stores::Faulty>,
+    store: &suzatary_stores::stores::InMemory<ChainEvent, suzatary_stores::stores::Faulty>,
     name: &Hash,
 ) -> bool {
     store

@@ -392,7 +392,7 @@ web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/i
 web=all-but:android,docs,memory,$cli_only,$web_app_skips
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
-crate_reads=(suzatary-stores=app/plugin-ics suzatary=app suzatary=CLAUDE.md suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web)
+crate_reads=(suzatary-stores=app/plugin-ics suzatary=app suzatary=CLAUDE.md suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11)
 # What every unit skips unless it declares the path, and the step's reads when its graph cannot
 # be read.
 rust_skips="${rust#all-but:}" web_skips="${web#all-but:}"
@@ -407,7 +407,7 @@ declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]=
 # naming it; `<test>=<path>` is read by that unit alone (the bundle law builds the page's and the
 # worker's bundles from web/src and reads their modules).
 declare -A unit_scopes=([web/test]="web/src web/test web/e2e" [web/e2e]="web/src web/test web/e2e")
-declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts")
+declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src web/test/framework.test.ts=web/src" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts web/e2e/toy.test.ts=web/e2e/toyapp.ts")
 # A scene file's pass is keyed by its imports and what its tabs fetched (web/e2e/harness.ts,
 # SUZATARY_E2E_READS): a page fetches a chunk, or the pages' module (`scene_later`), when it runs it.
 observed=files:web/e2e

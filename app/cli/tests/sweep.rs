@@ -16,7 +16,7 @@ use suzatary_conversations::secretary::model;
 use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_lines::secretary::transcript;
-use suzatary_record::record::{EventStore, TodoEvent, mk_source};
+use suzatary_record::record::{EventStore, TodoEvent, mk_source, stored, todo_event};
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::sweep::{Swept, dry_run};
@@ -54,7 +54,7 @@ fn deployment() -> suzatary_connect::deployment::Deployment {
 }
 
 fn store(root: &std::path::Path) -> EventStore {
-    EventStore::new(
+    suzatary_record::record::open(
         root.join("events"),
         Untrusted::of([common::actor("triage")]),
     )
@@ -85,7 +85,7 @@ fn a_sourced_todo(events: &EventStore, id: &str, thread: &str, sender: &str) {
         &suzatary_io_typeset::typeset::InProcess,
     )
     .expect("a valid todo");
-    suzatary_store::store::append_to(events, suzatary_record::record::GENESIS, event)
+    suzatary_store::store::append_to(events, suzatary_record::record::GENESIS, stored(event))
         .expect("appends");
 }
 
@@ -114,7 +114,7 @@ fn a_plain_todo(events: &EventStore, id: &str, body: &str) {
         &suzatary_io_typeset::typeset::InProcess,
     )
     .expect("a valid todo");
-    suzatary_store::store::append_to(events, suzatary_record::record::GENESIS, event)
+    suzatary_store::store::append_to(events, suzatary_record::record::GENESIS, stored(event))
         .expect("appends");
 }
 
@@ -201,7 +201,7 @@ fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
     let chain_events: Vec<_> = caps.chain.objects().expect("the chain reads");
     assert!(
         !chain_events.iter().any(|(_, envelope)| matches!(
-            envelope.event(),
+            todo_event(envelope),
             Some(suzatary_record::record::TodoEvent::Completed(_))
         )),
         "the sweep proposes; it never appends"
@@ -291,7 +291,7 @@ fn completing_an_already_resolved_todo_is_refused_and_proposes_nothing() {
     suzatary_store::store::append_to(
         &events,
         suzatary_record::record::GENESIS,
-        mk_completed("alreadydone", common::now(), "ada", "done already").expect("valid"),
+        stored(mk_completed("alreadydone", common::now(), "ada", "done already").expect("valid")),
     )
     .expect("appends");
     let caps = Fakes::with_store("sweep-resolved", events)
@@ -394,7 +394,7 @@ fn a_todo_add_call_is_refused_by_the_verb_set() {
     let chain_events = caps.chain.objects().expect("the chain reads");
     let authored_ids: std::collections::BTreeSet<String> = chain_events
         .iter()
-        .filter_map(|(_, envelope)| match envelope.event() {
+        .filter_map(|(_, envelope)| match todo_event(envelope) {
             Some(suzatary_record::record::TodoEvent::Authored(record)) => {
                 Some(record.todo.as_str().to_owned())
             }
@@ -462,7 +462,7 @@ fn completing_an_open_todo_with_no_candidates_is_refused_and_proposes_nothing() 
     let chain_events = caps.chain.objects().expect("the chain reads");
     assert!(
         !chain_events.iter().any(|(_, envelope)| matches!(
-            envelope.event(),
+            todo_event(envelope),
             Some(suzatary_record::record::TodoEvent::Completed(_))
         )),
         "the sweep proposes; it never appends"
@@ -550,7 +550,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let objects = chain_reader.objects().expect("the chain reads");
     let completed_flightcheckin: Vec<_> = objects
         .iter()
-        .filter_map(|(_, envelope)| match envelope.event() {
+        .filter_map(|(_, envelope)| match todo_event(envelope) {
             Some(TodoEvent::Completed(lifecycle)) if lifecycle.todo.as_str() == "flightcheckin" => {
                 Some(lifecycle)
             }
@@ -570,7 +570,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
 
     assert!(
         !objects.iter().any(|(_, envelope)| matches!(
-            envelope.event(),
+            todo_event(envelope),
             Some(TodoEvent::Completed(lifecycle))
                 if lifecycle.todo.as_str() == "trainbooking"
         )),

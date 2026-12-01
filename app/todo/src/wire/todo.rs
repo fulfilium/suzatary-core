@@ -301,6 +301,8 @@ pub struct Entry {
     #[serde(rename = "loop")]
     #[ts(rename = "loop")]
     pub on_loop: Option<Loop>,
+    /// Why it does not link, in the library's words; `""` where it links.
+    pub unlinked: String,
     /// A pass restarts its price (`Tended`, "Did it") rather than completing it.
     pub recurring: bool,
     /// Provisional content, or a claim the trusted fold refuses.
@@ -325,6 +327,8 @@ pub struct Neighbour {
     #[serde(rename = "loop")]
     #[ts(rename = "loop")]
     pub on_loop: Option<Loop>,
+    /// Why it does not link, in the library's words; `""` where it links.
+    pub unlinked: String,
     pub unconfirmed: bool,
 }
 

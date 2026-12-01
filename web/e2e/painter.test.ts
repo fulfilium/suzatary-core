@@ -12,7 +12,7 @@ import { BASE, PHONE, suite } from "./harness";
 import { GROUPS, overviewLine, reshuffled, rng } from "../test/gen";
 import type { Rng } from "../test/gen";
 import type { Context, Device, SettingsFlags, SettingsHold } from "../src/wire/generated/pages";
-import type { Written } from "../src/painter/deliver";
+import type { Written } from "../src/pages/written";
 import type { Offer, Overview, OverviewLine } from "../src/wire/generated/wire";
 import type painterlaws from "./painterlaws";
 

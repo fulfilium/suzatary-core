@@ -3,7 +3,7 @@
 
 use prodrome_data::event::Actor;
 
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, chain_vocabulary, stored};
 use suzatary_signatures::signatures::{Asking, Request, Trusted, body_digest, request_name, trust};
 use suzatary_store::store::Prodrome as _;
 
@@ -16,7 +16,7 @@ use suzatary_store::store::Prodrome as _;
 pub fn scene(actor: &str) -> Trusted {
     use suzatary_connect::cast::keys;
     let actor = Actor::new(actor).expect("a roster name");
-    let chain: super::InMemory<TodoEvent> = super::InMemory::default();
+    let chain: super::InMemory<ChainEvent> = super::InMemory::at(chain_vocabulary());
     let begun = prodrome_todo::event::mk_completed(
         "scene",
         prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
@@ -24,7 +24,7 @@ pub fn scene(actor: &str) -> Trusted {
         "",
     )
     .expect("an event");
-    chain.append(begun).expect("begins");
+    chain.append(stored(begun)).expect("begins");
     let phone = keys::secret(keys::PHONE);
     trust(&chain, &keys::secret(keys::ROOT), &actor, &phone.public())
         .expect("the phone is trusted");
@@ -68,9 +68,10 @@ pub fn scene(actor: &str) -> Trusted {
 /// # Panics
 /// Never for the cast's keys.
 #[must_use]
-pub fn phone_trusted(actors: &[&str]) -> crate::stores::InMemory<TodoEvent> {
+pub fn phone_trusted(actors: &[&str]) -> crate::stores::InMemory<ChainEvent> {
     use suzatary_connect::cast::keys;
-    let chain: crate::stores::InMemory<TodoEvent> = crate::stores::InMemory::default();
+    let chain: crate::stores::InMemory<ChainEvent> =
+        crate::stores::InMemory::at(chain_vocabulary());
     let begun = prodrome_todo::event::mk_completed(
         "scene",
         prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
@@ -78,7 +79,7 @@ pub fn phone_trusted(actors: &[&str]) -> crate::stores::InMemory<TodoEvent> {
         "",
     )
     .expect("an event");
-    chain.append(begun).expect("begins");
+    chain.append(stored(begun)).expect("begins");
     for actor in actors {
         trust(
             &chain,

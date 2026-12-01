@@ -1,7 +1,7 @@
 use suzatary_base::capability::{Clock, Manuals};
 use suzatary_digest::secretary::recollection::Recollection;
 use suzatary_mail::mail::mailbox::Mailbox;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::ChainEvent;
 use suzatary_services::repository::Repository;
 use suzatary_store::store::Reads;
 use suzatary_todo::render::Render;
@@ -104,7 +104,7 @@ use suzatary_triage::mail::corpus::Corpus;
 #[derive(Clone, Copy)]
 pub struct Agent<'a> {
     /// The chain, which it reads: a [`Reads`], so no write is reachable from it.
-    pub chain: &'a dyn Reads<TodoEvent>,
+    pub chain: &'a dyn Reads<ChainEvent>,
     pub corpus: &'a dyn Corpus,
     /// The mail index, read-only.
     pub mail: &'a dyn Mailbox,

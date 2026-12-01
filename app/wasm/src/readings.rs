@@ -10,7 +10,6 @@ use std::collections::{HashMap, VecDeque};
 
 use prodrome_data::instant::{Instant, datetime_of, iso};
 use prodrome_fpl::fpl::{self, Env};
-use prodrome_reading::view::Unlinked;
 use prodrome_term::term::Term;
 use prodrome_wasm_exports::json;
 use prodrome_wasm_exports::wire::{object, parse_instant, parse_specs};
@@ -180,10 +179,7 @@ fn fresh(linker: &Linker, env: &Env, at: Instant, term: &Term) -> Priced {
         fpl::Standing::Unknown(nodes) => Priced::Refused {
             why: format!(
                 "link: {}",
-                Unlinked {
-                    nodes: &nodes,
-                    home: &None
-                }
+                suzatary_signatures::believed::unlinked(&nodes, &None)
             ),
         },
     }

@@ -7,15 +7,15 @@
 use std::path::PathBuf;
 
 use prodrome_data::policy::Untrusted;
-use suzatary_record::record::{EventStore, TodoEvent};
+use suzatary_record::record::ChainEvent;
 use suzatary_store::store::Only;
 
 use crate::objects::Objects;
 
-pub type Reading = Only<Objects<TodoEvent>>;
+pub type Reading = Only<Objects<ChainEvent>>;
 
 /// The chain at `root`, read under its own `policy`.
 #[must_use]
 pub fn chain(root: PathBuf, policy: Untrusted) -> Reading {
-    Only::new(Objects::chain(EventStore::new(root, policy)))
+    Only::new(Objects::chain(suzatary_record::record::open(root, policy)))
 }

@@ -351,8 +351,10 @@ fn a_note_on_his_own_todo_the_agent_claimed_done_stays_clean() {
     let (_, stamp, taint) = remember_after_a_note_on("acts-note-claimed", owners, &|fakes| {
         suzatary_store::store::Prodrome::append(
             &fakes.chain,
-            prodrome_todo::event::mk_completed(owners, common::now(), "triage", "")
-                .expect("an event"),
+            suzatary_record::record::stored(
+                prodrome_todo::event::mk_completed(owners, common::now(), "triage", "")
+                    .expect("an event"),
+            ),
         )
         .expect("the agent's claim appends");
     });

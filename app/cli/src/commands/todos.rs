@@ -310,6 +310,7 @@ fn line(row: &ListRow) -> String {
         Priority::Absent => "∅".to_owned(),
         Priority::OnLoop => "∅ on a loop".to_owned(),
         Priority::Unlinked => "—".to_owned(),
+        Priority::TooDeep => "— nests too deep".to_owned(),
     };
     let (price, raised) = match &row.reading {
         Urgency::Own => (own, String::new()),

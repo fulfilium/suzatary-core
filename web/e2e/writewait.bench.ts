@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs"
 
 import { atTheTerminal } from "./harness"
 import http from "../src/wire/http"
+import * as box from "../src/wire/box"
 import signer from "../src/prodrome/signer"
 
 const required = (name: string): string => {
@@ -30,11 +31,12 @@ const keyed = async (): Promise<signer.Key> => {
 
 // A write as the app sends it: stamped now, named by its content, signed by `key`.
 const post = async (key: signer.Key, path: string, body: unknown): Promise<{ readonly status: number; readonly json: unknown }> => {
+  http.speak(box.dialect)
   const init = http.actRequest(body)
   const sent = typeof init.body === "string" ? init.body : ""
   const at = new Date().toISOString()
   const nonce = hex(crypto.getRandomValues(new Uint8Array(16)).buffer)
-  const signature = await signer.sign(key, await http.requestName("POST", path, at, nonce, sent, key.public))
+  const signature = await signer.sign(key, await box.requestName("POST", path, at, nonce, sent, key.public))
   const r = await fetch(BASE + path, {
     ...init,
     headers: { ...init.headers, "X-Suzatary-At": at, "X-Suzatary-Nonce": nonce, "X-Suzatary-Key": key.public, "X-Suzatary-Signature": signature },

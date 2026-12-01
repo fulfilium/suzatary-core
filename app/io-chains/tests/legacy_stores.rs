@@ -11,10 +11,10 @@ use prodrome_data::event::{Actor, Hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_data::schema::Schema;
-use prodrome_todo::event::{TodoEvent, mk_completed, mk_reopened};
-use prodrome_todo::payload::Payload;
+use prodrome_todo::event::{mk_completed, mk_reopened};
 use suzatary_io_chains::objects::Objects;
-use suzatary_record::record::{EventStore, Record};
+use suzatary_record::record::{ChainEvent, stored};
+use suzatary_signatures::believed::ChainSides as _;
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
 
@@ -28,8 +28,8 @@ fn policy() -> Untrusted {
     Untrusted::of([Actor::new("triage").expect("an actor")])
 }
 
-fn chain(root: &Path) -> Objects<TodoEvent<Record>> {
-    Objects::chain(EventStore::new(root.to_path_buf(), policy()))
+fn chain(root: &Path) -> Objects<ChainEvent> {
+    Objects::chain(suzatary_record::record::open(root.to_path_buf(), policy()))
 }
 
 /// A day after the store's last event, so every reading is of the whole store.
@@ -54,9 +54,9 @@ fn names(names: &[Hash]) -> String {
 }
 
 /// Everything a reader takes from one store: its shape, its findings, and every entry.
-fn reading<P: Payload>(
+fn reading(
     label: &str,
-    store: &dyn Prodrome<TodoEvent<P>>,
+    store: &dyn Prodrome<ChainEvent>,
     untrusted: &Untrusted,
     at: Datetime,
 ) -> String {
@@ -69,8 +69,8 @@ fn reading<P: Payload>(
     for finding in store.verify() {
         writeln!(out, "finding {finding}").expect("a string");
     }
-    let nodes = store.nodes().expect("nodes");
-    for entry in prodrome_reading::view::entries(&nodes, at, untrusted).expect("entries") {
+    let (nodes, bodies) = &*store.sides().expect("nodes");
+    for entry in prodrome_reading::view::entries(nodes, bodies, at, untrusted).expect("entries") {
         let value = match entry.value() {
             Ok(Some(value)) => format!("{value:.9}"),
             Ok(None) => "absent".to_owned(),
@@ -169,12 +169,12 @@ fn writes_on_a_legacy_chain() {
     let reopened = mk_reopened("renew-card", instant, "ada", "").expect("an event");
     let mut written = Vec::new();
     for event in [done.clone(), reopened] {
-        let name = store.append(event).expect("appends");
+        let name = store.append(stored(event)).expect("appends");
         assert!(store.tips().expect("tips").contains(&name), "a head");
         written.push(name);
     }
     assert_eq!(
-        store.append(done).expect("a replay answers"),
+        store.append(stored(done)).expect("a replay answers"),
         written[0],
         "a replay is the object already written"
     );
@@ -214,4 +214,39 @@ fn writes_on_a_legacy_chain() {
     }) {
         assert!(pinned.contains(line), "moved after the writes: {line}");
     }
+}
+
+/// `fixtures/written-0.11/events` was written through the box's append at Prodrome 0.11.0, which
+/// read it as `readings.txt` at each instant there (an instant, a todo, its reading). The box reads
+/// it at the composed schema row for row the same (SPEC law 110), and so does the browser's module
+/// (`suzatary-wasm`'s `a_chain_the_last_pin_wrote_reads_the_same_in_the_tab`).
+#[test]
+fn a_chain_the_last_pin_wrote_reads_the_same_at_the_composed_schema() {
+    let written = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/written-0.11");
+    let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
+    let dir = suzatary_testkit::scratch("written-0.11");
+    copy(&written.join("events"), dir.path());
+    let store = chain(dir.path());
+    let (nodes, bodies) = &*store.sides().expect("reads");
+    let instants: std::collections::BTreeSet<&str> = pinned
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .collect();
+    let mut read = Vec::new();
+    for instant in instants {
+        let at = prodrome_data::instant::datetime_of(
+            prodrome_data::instant::parse_iso(instant).expect("an instant"),
+        )
+        .expect("an instant");
+        for entry in prodrome_reading::view::entries(nodes, bodies, at, &policy()).expect("folds") {
+            let reading = match entry.value() {
+                Ok(Some(value)) => format!("{value:.12}"),
+                Ok(None) => "absent".to_owned(),
+                Err(why) => format!("does not link ({why})"),
+            };
+            read.push(format!("{instant}\t{}\t{reading}", entry.key));
+        }
+    }
+    read.sort();
+    assert_eq!(read.join("\n") + "\n", pinned);
 }

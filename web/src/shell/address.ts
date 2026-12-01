@@ -105,7 +105,11 @@ export namespace address {
 
   // A part of a page that opens a page and is no link (a card) asks for it with this event, from its own element: the
   // tile that holds it asks for the page from itself, as for a link, and outside every tile the document asks.
-  const OPEN = "suzatary:open"
+  let OPEN = "open"
+  // The event is named for the application, `<name>:open`, once at the start.
+  export const named = (name: string): void => {
+    OPEN = `${name}:open`
+  }
   export const open = (from: Element, href: string): void =>
     void from.dispatchEvent(new CustomEvent<string>(OPEN, { bubbles: true, cancelable: true, detail: href }))
   const asked = (e: Event): string | null => (e instanceof CustomEvent && typeof e.detail === "string" && !e.defaultPrevented ? e.detail : null)

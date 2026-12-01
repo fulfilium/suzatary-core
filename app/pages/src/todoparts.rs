@@ -1,9 +1,9 @@
 //! What every page says of a todo: its acts, its title, its number and its chips.
 
 use serde::{Deserialize, Serialize};
-use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop};
+use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
 use ts_rs::TS;
-use viewtree::Attr::{Class, Title};
+use viewtree::Attr::{AriaLabel, Class, Role, Title};
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct, percent, pie};
@@ -172,41 +172,52 @@ pub(crate) enum Standing<'a> {
     Absent,
     /// On a loop: the Prodrome's sentence, which names the path and the revise that ends it.
     OnLoop(&'a str),
-    Unlinked,
+    /// Does not link: the Prodrome's sentence, which names each todo the set does not hold, each
+    /// call that did not expand, and a term deeper than the bound.
+    Unlinked(&'a str),
 }
 
 impl<'a> Standing<'a> {
-    /// A row's standing from its wire value and loop; a row on a loop reads `∅`.
+    /// A row's standing from its wire value, loop and sentence; a row on a loop reads `∅`.
     #[must_use]
-    pub(crate) fn of(value: Option<Fulfillment>, on_loop: Option<&'a Loop>) -> Standing<'a> {
+    pub(crate) fn of(
+        value: Option<Fulfillment>,
+        on_loop: Option<&'a Loop>,
+        unlinked: &'a str,
+    ) -> Standing<'a> {
         match (on_loop, value) {
             (Some(on_loop), _) => Standing::OnLoop(&on_loop.text),
             (None, Some(Fulfillment::Number(v))) => Standing::Value(v),
             (None, Some(Fulfillment::Absent(_))) => Standing::Absent,
-            (None, None) => Standing::Unlinked,
+            (None, None) => Standing::Unlinked(unlinked),
         }
     }
 
     #[must_use]
     pub(crate) fn of_entry(e: &'a Entry) -> Standing<'a> {
-        Standing::of(e.value, e.on_loop.as_ref())
+        Standing::of(e.value, e.on_loop.as_ref(), &e.unlinked)
+    }
+
+    #[must_use]
+    pub(crate) fn of_neighbour(n: &'a Neighbour) -> Standing<'a> {
+        Standing::of(n.value, n.on_loop.as_ref(), &n.unlinked)
     }
 }
 
-/// A standing in words: its percentage, `unpriced` for `∅`, the loop's sentence, or `does not
-/// link`.
+/// A standing in words: its percentage, `unpriced` for `∅`, or the Prodrome's sentence for a loop
+/// or a function that does not link.
 #[must_use]
 pub(crate) fn worded(s: Standing<'_>) -> String {
     match s {
         Standing::Value(v) => pct(v),
         Standing::Absent => "unpriced".to_owned(),
         Standing::OnLoop(text) => text.to_owned(),
-        Standing::Unlinked => "does not link".to_owned(),
+        Standing::Unlinked(why) => why.to_owned(),
     }
 }
 
-/// A standing as its pie with its number on hover, or a chip for one with no number; a loop's
-/// chip carries its sentence on hover.
+/// A standing as its pie with its number on hover, or a chip for one with no number; the chip of
+/// a loop or of a function that does not link carries the Prodrome's sentence on hover.
 #[must_use]
 pub(crate) fn mark<M>(s: Standing<'_>) -> Node<M> {
     match s {
@@ -214,7 +225,10 @@ pub(crate) fn mark<M>(s: Standing<'_>) -> Node<M> {
         Standing::OnLoop(text) => {
             view! { Span "mark onloop" {Title => text} [chip("on a loop", "")] }
         }
-        Standing::Absent | Standing::Unlinked => view! { Span "mark" [chip(&worded(s), "")] },
+        Standing::Unlinked(why) => {
+            view! { Span "mark unlinked" {Role => "img", Title => why, AriaLabel => "no value"} }
+        }
+        Standing::Absent => view! { Span "mark" [chip(&worded(s), "")] },
     }
 }
 

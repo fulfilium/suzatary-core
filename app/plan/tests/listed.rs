@@ -23,7 +23,7 @@ use suzatary_base::reference::{Reference, TodoRef};
 use suzatary_plan::listed::{ListRow, Store, Units, Unresolved, Urgency, listed};
 use suzatary_plan::wait::{Audience, Kept, Missing};
 use suzatary_record::decoration::records_of;
-use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::shown::{Priority, open_rows, percent};
 
@@ -190,7 +190,10 @@ fn first(generated: &Stores, store: usize) -> Envelope {
         }
         Shape::Legacy => mk_sealed(
             None,
-            mk_created(&format!("root{origin}"), at(1), "ada", "the root", "").expect("a creation"),
+            stored(
+                mk_created(&format!("root{origin}"), at(1), "ada", "the root", "")
+                    .expect("a creation"),
+            ),
         ),
     }
 }
@@ -286,9 +289,9 @@ fn objects(generated: &Stores, store: usize, names: &[&str]) -> Vec<(Hash, Envel
     let put = |event: TodoEvent, deps: Vec<Hash>, objects: &mut Vec<(Hash, Envelope)>| {
         let envelope = match shape {
             Shape::Genesis => {
-                Envelope::Change(mk_change(home.clone(), deps, event).expect("a change"))
+                Envelope::Change(mk_change(home.clone(), deps, stored(event)).expect("a change"))
             }
-            Shape::Legacy => mk_sealed(deps.into_iter().next(), event),
+            Shape::Legacy => mk_sealed(deps.into_iter().next(), stored(event)),
         };
         let name = seal_hash(&envelope);
         objects.push((name.clone(), envelope));
@@ -438,7 +441,7 @@ proptest! {
             let chain = name(store);
             let restricted: Vec<_> =
                 list.iter().filter(|row| row.chain == chain).map(|row| row.row.clone()).collect();
-            let nodes = set.held(&chain).expect("held").nodes;
+            let nodes = &set.held(&chain).expect("held").sides.0;
             let own = open_rows(&set.entries(&chain).expect("rows"), &records_of(nodes));
             prop_assert_eq!(restricted, own);
         }
@@ -563,7 +566,10 @@ proptest! {
                     Urgency::Raised { percent, .. } => Some(percent.clone()),
                     Urgency::Own => match &row.row.priority {
                         Priority::Percent { percent } => Some(percent.clone()),
-                        Priority::Absent | Priority::OnLoop | Priority::Unlinked => None,
+                        Priority::Absent
+                        | Priority::OnLoop
+                        | Priority::Unlinked
+                        | Priority::TooDeep => None,
                     },
                 });
                 prop_assert_eq!(read, Some(least.map(percent)), "{} t{}", label, task);

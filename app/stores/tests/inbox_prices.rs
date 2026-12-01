@@ -22,7 +22,7 @@ use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, TodoEvent, chain_vocabulary, stored};
 use suzatary_signatures::chain_set::{ChainSet, Read};
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
@@ -208,12 +208,12 @@ enum Broken {
 const BREAKS: [Broken; 3] = [Broken::Unread, Broken::Dangling, Broken::TwoGeneses];
 
 /// A legacy chain whose one object rests on a parent it does not hold.
-fn dangling() -> Vec<(Hash, Envelope<TodoEvent>)> {
+fn dangling() -> Vec<(Hash, Envelope<ChainEvent>)> {
     let priced = |todo: &str| {
         mk_spec_revised(todo, at(0), "ada", mk_flat(0.5).expect("a flat"), "").expect("an event")
     };
-    let missing = seal_hash(&mk_sealed(None, priced("elsewhere")));
-    let object = mk_sealed(Some(missing), priced("orphan"));
+    let missing = seal_hash(&mk_sealed(None, stored(priced("elsewhere"))));
+    let object = mk_sealed(Some(missing), stored(priced("orphan")));
     vec![(seal_hash(&object), object)]
 }
 
@@ -223,11 +223,11 @@ fn broken_chain() -> ChainName {
 }
 
 /// A chain begun twice: no one prodrome, so a member that fails.
-fn two_geneses() -> Vec<(Hash, Envelope<TodoEvent>)> {
+fn two_geneses() -> Vec<(Hash, Envelope<ChainEvent>)> {
     ["one", "two"]
         .into_iter()
         .map(|label| {
-            let genesis: Envelope<TodoEvent> = Envelope::Genesis(
+            let genesis: Envelope<ChainEvent> = Envelope::Genesis(
                 prodrome_data::genesis::mk_genesis(label, &"0".repeat(32)).expect("a genesis"),
             );
             (seal_hash(&genesis), genesis)
@@ -241,11 +241,11 @@ fn actor(name: &str) -> Actor {
 
 /// The legacy chain `life`: each object sealed on the one before.
 #[derive(Default)]
-struct Legacy(Vec<(Hash, Envelope<TodoEvent>)>);
+struct Legacy(Vec<(Hash, Envelope<ChainEvent>)>);
 
 impl Legacy {
     fn push(&mut self, event: TodoEvent) {
-        let object = mk_sealed(self.0.last().map(|(name, _)| name.clone()), event);
+        let object = mk_sealed(self.0.last().map(|(name, _)| name.clone()), stored(event));
         self.0.push((seal_hash(&object), object));
     }
 }
@@ -254,7 +254,7 @@ impl Legacy {
 /// does not believe the scout.
 struct Chains {
     life: Legacy,
-    project: InMemory<TodoEvent>,
+    project: InMemory<ChainEvent>,
     names: (ChainName, ChainName),
     policies: (Untrusted, Untrusted),
 }
@@ -263,7 +263,7 @@ impl Chains {
     fn new() -> Chains {
         Chains {
             life: Legacy::default(),
-            project: InMemory::default(),
+            project: InMemory::at(chain_vocabulary()),
             names: (
                 ChainName::new("life").expect("a slug"),
                 ChainName::new("suzatary").expect("a slug"),
@@ -388,7 +388,7 @@ impl World {
                 self.referred |= refers(told);
                 self.chains
                     .project
-                    .append(event("suzatary", todo, told, hour, *by))
+                    .append(stored(event("suzatary", todo, told, hour, *by)))
                     .expect("appends");
             }
             Step::Asked(n, serving) => {

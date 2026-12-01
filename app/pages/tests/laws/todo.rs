@@ -10,13 +10,13 @@ fn todo_entry() -> impl Strategy<Value = Value> {
         any::<bool>(),
         any::<bool>(),
     )
-        .prop_map(|(state, unconfirmed, rendered, (value, on_loop), subs, waiting, conflicted)| {
+        .prop_map(|(state, unconfirmed, rendered, (value, on_loop, unlinked), subs, waiting, conflicted)| {
             let html = |v: &str| if rendered { json!(format!("<p>{v}</p>")) } else { Value::Null };
             let key = |v: &str| if unconfirmed { Value::Null } else { json!(format!("k-{v}")) };
             json!({
                 "todo": "renewcard", "state": state, "states": if conflicted { json!([state, "open"]) } else { json!([state]) },
                 "at": if state == "open" { "" } else { "2026-09-02T10:00:00" }, "claimed": "", "value": value,
-                "loop": on_loop, "recurring": false, "unconfirmed": unconfirmed,
+                "loop": on_loop, "unlinked": unlinked, "recurring": false, "unconfirmed": unconfirmed,
                 "conflicts": if conflicted { json!({"Authored": ["a1", "a2"]}) } else { json!({}) },
                 "authored": {
                     "rich": {"body": html("Renew"), "detail": html("Soon"), "rationale": Value::Null, "waiting_on": Value::Null,
@@ -50,7 +50,7 @@ fn todo_payload() -> impl Strategy<Value = Value> {
                     "actor": "ada", "at": "2026-08-02T09:00:00", "note": "", "reverses": {"kind": "undo", "of": "a1"}},
             ],
             "diffs": {"a1": [{"field": "body", "before": "", "after": "'Renew'"}]},
-            "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "unconfirmed": false}], "in": []},
+            "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "unlinked": "", "unconfirmed": false}], "in": []},
             "builder": if builder { json!("build") } else { Value::Null },
         })
     })
@@ -163,6 +163,36 @@ proptest! {
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         let shown = classed(&seen, "todopct").expect("the page draws its standing");
         prop_assert_eq!(text_of(std::slice::from_ref(shown)), on_loop.text.clone());
+        prop_assert!(classed(&seen, "pie").is_none(), "no number is drawn: {:?}", seen);
+    }
+
+    /// Law: a todo that does not link draws the library's sentence byte for byte (an unknown
+    /// todo, a call that did not expand, a term deeper than the bound) and no number.
+    #[test]
+    fn a_todo_that_does_not_link_shows_the_librarys_sentence_and_no_number(
+        why in crate::common::an_unlinked(),
+        payload in todo_payload(),
+        writes: bool,
+    ) {
+        let mut payload = payload;
+        payload["entry"]["value"] = Value::Null;
+        payload["entry"]["loop"] = Value::Null;
+        payload["entry"]["unlinked"] = json!(why);
+        payload["links"] = json!({"out": [], "in": []});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(writes),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            ask: todo::Hold::Page,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
+            behind: None,
+        })));
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+        let shown = classed(&seen, "todopct").expect("the page draws its standing");
+        prop_assert_eq!(text_of(std::slice::from_ref(shown)), why);
         prop_assert!(classed(&seen, "pie").is_none(), "no number is drawn: {:?}", seen);
     }
 }

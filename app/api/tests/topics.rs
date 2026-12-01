@@ -456,7 +456,7 @@ static TRUSTING: std::sync::LazyLock<suzatary_signatures::signatures::Trusting> 
     });
 
 fn trusting_of(
-    chains: &[&dyn suzatary_store::store::Prodrome<suzatary_record::record::TodoEvent>],
+    chains: &[&dyn suzatary_store::store::Prodrome<suzatary_record::record::ChainEvent>],
 ) -> suzatary_signatures::signatures::Trusting {
     suzatary_signatures::signatures::Trusting::held(
         &suzatary_signatures::signatures::Keeping::stores(chains),

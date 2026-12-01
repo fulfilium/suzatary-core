@@ -181,7 +181,7 @@ scripts = []
 name = "record"
 path = "app/record"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-reading", "prodrome-store", "prodrome-term", "prodrome-todo"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-term", "prodrome-todo"]
 scripts = []
 
 [[unit]]
@@ -427,7 +427,7 @@ name = "viewtree"
 path = "app/viewtree"
 shape = "crate"
 depends = []
-scripts = []
+scripts = ["scripts/wire.sh"]
 
 [[unit]]
 name = "tiles"
@@ -491,6 +491,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 "wire/generated/wire" = "api"
 "wire/generated/payload" = "api"
 "wire/generated/pages" = "pages"
+"wire/generated/viewtree" = "viewtree"
 "views_bg.wasm" = "pages"
 "prodrome_bg.wasm" = "wasm"
 "typst_bg.wasm" = "prodrome-typst-wasm"
@@ -504,14 +505,14 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "cf4e9ea590de1dddaa31d563c076cfb6594e68a9"
+rev = "f8c863df3e7888e490d16569d399046171f1f300"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "prodrome-data"
 path = "data"
 shape = "crate"
-use = 26206
+use = 27406
 
 [[library.external]]
 name = "prodrome-memo"
@@ -525,7 +526,7 @@ path = "dag"
 shape = "crate"
 # Its `fold`, `policy` and `sign` re-export the data crate's modules of those names.
 reexports = ["prodrome-data"]
-use = 14555
+use = 16556
 
 [[library.external]]
 name = "prodrome-declared"
@@ -539,7 +540,7 @@ path = "store"
 shape = "crate"
 # Its `store` re-exports the data crate's husk types and `Sender`, its `snapshot` the data crate's.
 reexports = ["prodrome-data"]
-use = 18216
+use = 19203
 
 [[library.external]]
 name = "prodrome-tags"
@@ -566,7 +567,7 @@ shape = "crate"
 # Its `fpl` re-exports the data crate's `Instant`, `instant_of`, `datetime_of`, `iso`, `parse_iso` and `FplError`.
 # The library's own figure, by its `scripts/face.py --lines`, is 6,914.
 reexports = ["prodrome-data"]
-use = 10828
+use = 22607
 
 [[library.external]]
 name = "prodrome-fpl"
@@ -575,7 +576,7 @@ shape = "crate"
 # Its `fpl` re-exports the term crate's `fpl`.
 # The library's own figure is 5,705.
 reexports = ["prodrome-term"]
-use = 12847
+use = 18658
 
 [[library.external]]
 name = "prodrome-todo"
@@ -584,7 +585,7 @@ shape = "crate"
 # Its `event` re-exports the data crate's.
 # The library's own figure is 5,043.
 reexports = ["prodrome-data"]
-use = 5880
+use = 6802
 
 [[library.external]]
 name = "prodrome-reading"
@@ -593,7 +594,7 @@ shape = "crate"
 # Its `fold` re-exports the DAG crate's, its `schema` the data crate's and its `todo` the todo crate's.
 # The library's own figure is 4,077.
 reexports = ["prodrome-data", "prodrome-dag", "prodrome-todo"]
-use = 6840
+use = 14059
 
 [[library.external]]
 name = "prodrome-core"
@@ -602,13 +603,13 @@ shape = "crate"
 # Every item of the twelve crates above is also at its old path in the core.
 # The law kit, behind the feature `laws`, is the core's own; the library's figure for the face is 13,392.
 reexports = ["prodrome-data", "prodrome-memo", "prodrome-dag", "prodrome-declared", "prodrome-store", "prodrome-tags", "prodrome-nest", "prodrome-digest", "prodrome-term", "prodrome-fpl", "prodrome-todo", "prodrome-reading"]
-use = 11249
+use = 12266
 
 [[library.external]]
 name = "prodrome-wasm-exports"
 path = "wasm/exports"
 shape = "crate"
-use = 7025
+use = 7873
 
 [[library.external]]
 name = "prodrome-typst-wasm"

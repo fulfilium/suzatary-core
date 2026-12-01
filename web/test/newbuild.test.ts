@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs"
 import newbuild from "../src/app/newbuild"
 import inflight from "../src/app/inflight"
 import http from "../src/wire/http"
+import * as wire from "../src/wire/box"
 import type shell from "../src/app/shell"
 import { forAll, rng } from "./gen"
 
@@ -39,9 +40,10 @@ const box = (build: string, announced: string[] = []) => {
 test("this build writes by a contract the box takes", () => {
   const box: unknown = JSON.parse(readFileSync("app/api/tests/web/client.json", "utf8"))
   const min = typeof box === "object" && box !== null && "min" in box ? Number(box.min) : NaN
-  assert.ok(http.CLIENT >= min, `the bundle keeps contract ${http.CLIENT}, the box takes ${min} or later`)
+  assert.ok(wire.CLIENT >= min, `the bundle keeps contract ${wire.CLIENT}, the box takes ${min} or later`)
+  http.speak(wire.dialect)
   const headers = new Headers(http.actRequest({}).headers)
-  assert.equal(headers.get(http.CLIENT_HEADER), String(http.CLIENT), "every write names it")
+  assert.equal(headers.get(wire.CLIENT_HEADER), String(wire.CLIENT), "every write names it")
 })
 
 test("/api/about is read as two strings, so it is never misread, whatever the box answers: a misread answer asks it once, never in a loop", () =>

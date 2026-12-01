@@ -1,11 +1,11 @@
 //! The verbs that only look.
 
 use prodrome_fpl::fpl;
-use prodrome_reading::view;
 use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::believed::Believed;
+use suzatary_signatures::believed::ChainSides as _;
 
 use super::events_of;
 use crate::agent::Agent;
@@ -22,7 +22,7 @@ use suzatary_todo::todos;
 use suzatary_todo::wire::todo::Fulfillment;
 
 pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Value, Refusal> {
-    let open = todos::open_todos(&caps.chain.nodes()?, caps.clock.now(), &chain.untrusted)?;
+    let open = todos::open_todos(&*caps.chain.sides()?, caps.clock.now(), &chain.untrusted)?;
     Ok(Value::Array(
         open.iter()
             .map(|t| {
@@ -190,15 +190,16 @@ pub(crate) fn todo_show(
     chain: &ChainPolicy,
     todo_id: &str,
 ) -> Result<Value, Refusal> {
-    let nodes = caps.chain.nodes()?;
+    let sides = caps.chain.sides()?;
+    let nodes = &sides.0;
     let now = caps.clock.now();
-    let Some(found) = todos::current(&nodes, now, todo_id) else {
+    let Some(found) = todos::current(nodes, now, todo_id) else {
         return Ok(json!({
             "ok": false,
             "error": format!("no todo with id {} on the chain", shown(todo_id)),
         }));
     };
-    let block = todos::render_current(&nodes, now, &chain.untrusted, &found)?;
+    let block = todos::render_current(&sides, now, &chain.untrusted, &found)?;
     Ok(json!({
         "ok": true,
         "todo_id": todo_id,
@@ -237,7 +238,7 @@ pub(crate) fn todo_show(
     }))
 }
 
-pub(crate) fn history(chain: &dyn Reads<TodoEvent>, todo: &str) -> Result<Value, Refusal> {
+pub(crate) fn history(chain: &dyn Reads<ChainEvent>, todo: &str) -> Result<Value, Refusal> {
     let events = events_of(chain)?;
     let lines: Vec<String> = events
         .iter()
@@ -306,7 +307,7 @@ pub(crate) fn evaluate(
             }
         },
     };
-    let believed = Believed::of(&caps.chain.nodes()?, at, &chain.untrusted)
+    let believed = Believed::of(&*caps.chain.sides()?, at, &chain.untrusted)
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
     let env = &believed.env;
     let now = fpl::instant_of(at);
@@ -317,7 +318,7 @@ pub(crate) fn evaluate(
             return Ok(json!({"at": fpl::iso(now), "value": Fulfillment::of_value(None)}));
         }
         fpl::Standing::Unknown(nodes) => {
-            let why = view::Unlinked { nodes, home: &None };
+            let why = suzatary_signatures::believed::unlinked(nodes, &None);
             return Ok(json!({"error": format!("the spec does not link: {why}")}));
         }
     };
@@ -328,7 +329,7 @@ pub(crate) fn evaluate(
     }))
 }
 
-pub(crate) fn verify_chain(chain: &dyn Reads<TodoEvent>) -> String {
+pub(crate) fn verify_chain(chain: &dyn Reads<ChainEvent>) -> String {
     let problems = chain.verify();
     if problems.is_empty() {
         "healthy".to_owned()

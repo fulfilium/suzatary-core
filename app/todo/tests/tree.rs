@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use prodrome_data::event::{Hash, TodoId, mk_sealed, seal_hash};
+use prodrome_data::event::TodoId;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
@@ -16,8 +16,8 @@ use prodrome_term::term::Term;
 use suzatary_record::record::Entry;
 
 use suzatary_base::tree::{By, Classifier, Members, Monoid, Place, Segment, Tree};
-use suzatary_record::record::{Envelope, TodoEvent, mk_authored};
-use suzatary_signatures::believed::Believed;
+use suzatary_record::record::{TodoEvent, mk_authored};
+use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::view::{self, Row};
 
 fn at(day: u32) -> Datetime {
@@ -71,23 +71,17 @@ struct Folded {
     env: fpl::Env,
 }
 
-fn folded(events: Vec<TodoEvent>) -> Folded {
+fn folded(events: &[TodoEvent]) -> Folded {
     folded_at(events, at(20))
 }
 
-fn folded_at(events: Vec<TodoEvent>, now: Datetime) -> Folded {
-    let mut objects: Vec<(Hash, Envelope)> = Vec::new();
-    for event in events {
-        let envelope = mk_sealed(objects.last().map(|(name, _)| name.clone()), event);
-        objects.push((seal_hash(&envelope), envelope));
-    }
-    let nodes = prodrome_dag::dag::Dag::from_iter(objects.clone())
-        .nodes()
-        .expect("a closed set reads");
+fn folded_at(events: &[TodoEvent], now: Datetime) -> Folded {
+    let preview = Preview::chain(events);
+    let (nodes, bodies) = preview.sides();
     let none = Untrusted::none();
-    let entries = prodrome_reading::view::entries(&nodes, now, &none).expect("a fold");
-    let members = view::members(&entries, &view::by_hash(&objects));
-    let believed = Believed::of(&nodes, now, &none).expect("functions");
+    let entries = prodrome_reading::view::entries(nodes, bodies, now, &none).expect("a fold");
+    let members = view::members(&entries, &view::by_hash(preview.objects()));
+    let believed = Believed::of(preview.sides(), now, &none).expect("functions");
     Folded {
         functions: believed.functions,
         env: believed.env,
@@ -126,7 +120,7 @@ fn todo_node<'a>(tree: &'a Tree<Row>, id: &str) -> &'a Row {
 /// Three categories, a parent with two subtodos (one completed), a
 /// grandchild.
 fn household() -> Folded {
-    folded(vec![
+    folded(&[
         todo("permit", "work", with(0.4, &["forms", "photos"])),
         todo("forms", "work", with(0.6, &["scan"])),
         todo("photos", "work", flat(0.3)),
@@ -139,7 +133,7 @@ fn household() -> Folded {
 
 #[test]
 fn a_group_of_one_is_its_todo() {
-    let one = folded(vec![todo("alone", "home", flat(0.42))]);
+    let one = folded(&[todo("alone", "home", flat(0.42))]);
     let tree = one.tree(&by(&[By::Category, By::Ancestry]));
     let [home] = tree.children.as_slice() else {
         panic!("one group")
@@ -237,16 +231,15 @@ fn a_subtodo_sits_under_its_parent_and_a_group_holds_the_root() {
 
 #[test]
 fn an_unknown_reference_carries_the_nodes_it_meets() {
-    let house = folded(vec![
+    let house = folded(&[
         todo("parent", "home", with(0.5, &["ghost"])),
         todo("fine", "home", flat(0.9)),
     ]);
     let tree = house.tree(&by(&[By::Category, By::Ancestry]));
-    let unknown = Standing::Unknown(
-        [fpl::Node::new(fpl::Prodrome::Legacy, "ghost")]
-            .into_iter()
-            .collect(),
-    );
+    let unknown = Standing::Unknown(fpl::Unknown::node(fpl::Node::new(
+        fpl::Prodrome::Legacy,
+        "ghost",
+    )));
     assert_eq!(todo_node(&tree, "parent").worth, unknown);
     assert_eq!(tree.children[0].node.worth, unknown, "the group");
     assert_eq!(tree.node.worth, unknown, "the root");
@@ -255,7 +248,7 @@ fn an_unknown_reference_carries_the_nodes_it_meets() {
 
 #[test]
 fn a_todo_on_a_loop_carries_its_path_and_a_group_reads_it_as_absent() {
-    let house = folded(vec![
+    let house = folded(&[
         todo("hen", "home", with(0.5, &["egg"])),
         todo("egg", "home", with(0.5, &["hen"])),
     ]);
@@ -319,7 +312,7 @@ fn a_shift_of_the_longest_span_prices_beside_both_ends_of_the_axis() {
     ];
     for term in terms {
         for end in &ends {
-            let house = folded_at(vec![todo_at("far", "home", term.clone(), *end)], *end);
+            let house = folded_at(&[todo_at("far", "home", term.clone(), *end)], *end);
             let tree = house.tree(&by(&[By::Ancestry]));
             assert_eq!(
                 todo_node(&tree, "far").worth,

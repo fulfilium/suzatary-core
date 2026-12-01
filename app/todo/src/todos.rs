@@ -10,7 +10,7 @@ use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl::Outcome;
 use prodrome_term::term::Term;
 use prodrome_todo::payload::Payload as _;
-use suzatary_record::record::{Authored, Node};
+use suzatary_record::record::{Authored, Node, Sides};
 use suzatary_signatures::believed::{Believed, one_outcome, records};
 
 use suzatary_base::escape::markup_text;
@@ -36,12 +36,12 @@ pub(crate) fn render_todo(
 
 /// `a` as its block shows it now, priced against the chain's history with its lifecycle.
 pub fn render_current(
-    nodes: &[Node],
+    sides: &Sides,
     at: Datetime,
     untrusted: &Untrusted,
     a: &Authored,
 ) -> Result<String, Refusal> {
-    let believed = Believed::of(nodes, at, untrusted)
+    let believed = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
     render_todo(
         a,
@@ -76,11 +76,11 @@ pub struct OpenTodo {
 /// Every todo the chain holds content for and confirmed history has not closed, as of `at`,
 /// ordered by id.
 pub fn open_todos(
-    nodes: &[Node],
+    sides: &Sides,
     at: Datetime,
     untrusted: &Untrusted,
 ) -> Result<Vec<OpenTodo>, Refusal> {
-    let believed = Believed::of(nodes, at, untrusted)
+    let believed = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
     let stores = believed.stores();
     Ok(believed
@@ -208,7 +208,7 @@ mod tests {
             prodrome_todo::event::mk_completed("filething", at(8), "triage", "").expect("an event"),
         ];
         let open = open_todos(
-            suzatary_signatures::believed::Preview::chain(&events).nodes(),
+            suzatary_signatures::believed::Preview::chain(&events).sides(),
             at(9),
             &untrusted(),
         )
