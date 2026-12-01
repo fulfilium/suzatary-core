@@ -323,23 +323,15 @@ mod tests {
         .expect("a list")
     }
 
-    fn listed(names: &[&str]) -> Grant {
-        Grant::Listed(
-            Owners::try_from(
-                names
-                    .iter()
-                    .map(|name| Owner::try_from((*name).to_owned()).expect("an account"))
-                    .collect::<Vec<_>>(),
-            )
-            .expect("a list"),
-        )
-    }
-
     fn owners(names: &[&str]) -> Vec<Owner> {
         names
             .iter()
             .map(|name| Owner::try_from((*name).to_owned()).expect("an account"))
             .collect()
+    }
+
+    fn listed(names: &[&str]) -> Grant {
+        Grant::Listed(Owners::try_from(owners(names)).expect("a list"))
     }
 
     #[test]
