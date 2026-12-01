@@ -129,8 +129,10 @@ store_path() {
 # gitleaks, offline, with scripts/secret-rules.toml, three decodings deep. It reads a copy with
 # every file named by a number, so gitleaks's default path allowlist (`*.svg`, lock files,
 # `node_modules/`) passes over nothing; sealed slots are placeholders (`suzatary leaks
-# scan-copy`). `.gitleaksignore` fingerprints admit; `gitleaks:allow` admits nothing. Prints
-# `file:line`, never the secret. gitleaks exits 0 or 3 (found) when it ran.
+# scan-copy`). `.gitleaksignore` fingerprints admit; `gitleaks:allow` admits nothing. `suzatary
+# leaks scan-report` reads the findings, and admits a `generic-api-key` one only where it is the key
+# of a whole `Signed(object, key, signature)` literal: a public key. Prints `file:line`, never the
+# secret, and how many keys it admitted. gitleaks exits 0 or 3 (found) when it ran.
 secrets() {
   local code=0
   mkdir "$found.tree"
@@ -143,16 +145,13 @@ secrets() {
           print n[substr(r, 1, RSTART - 1)] substr(r, RSTART) }' \
       "$found.index" "$1/.gitleaksignore" >"$found.ignore" || return 2
   fi
-  printf '{{ range . }}{{ .File }}\t{{ .StartLine }}\t{{ .RuleID }}\n{{ end }}' >"$found.template"
+  printf '{{ range . }}{{ .File }}\t{{ .StartLine }}\t{{ .StartColumn }}\t{{ .EndColumn }}\t{{ .RuleID }}\n{{ end }}' >"$found.template"
   (cd "$found.tree" && gitleaks dir . --config "$REPO/scripts/secret-rules.toml" --no-banner --no-color \
     --log-level error --redact --max-decode-depth 3 --ignore-gitleaks-allow --exit-code 3 \
     --gitleaks-ignore-path "$found.ignore" --report-format template \
     --report-template "$found.template" --report-path "$found.secrets") || code=$?
   [ "$code" -eq 0 ] || [ "$code" -eq 3 ] || return 2
-  awk -F'\t' 'NR == FNR { p[$1] = $2; next } {
-      f = $1; sub(/^\.\//, "", f)
-      print p[f] ":" $2; printf "public-tree: %s:%s holds a secret (gitleaks rule %s)\n", p[f], $2, $3 > "/dev/stderr" }' \
-    "$found.index" "$found.secrets"
+  "$bin" leaks scan-report "$found.index" "$found.tree" <"$found.secrets"
 }
 
 terms_of() {
