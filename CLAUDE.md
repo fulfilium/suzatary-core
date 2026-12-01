@@ -164,8 +164,11 @@ confirm. Everything below derives from this.
 - **Signatures are the deployment's, from `[signatures] root`**: every writer
   signs, every write route asks `Trust::admits`, the one door, and the
   readings still fold under `Untrusted`. A key is revoked at the terminal alone
-  (`suzatary device revoke`); the wipe (`410`) clears a device's copy, and
-  removing the device from the tailnet is the real cut-off. A tab that has not
+  (`suzatary device revoke`), which drops its push tokens and refuses the tailnet
+  node it last asked from, unless a trusted key still asks from there, until
+  `device admit`; the wipe (`410`) clears the tab's copy and the portal's native
+  stores. Removing the device from the tailnet is still the real cut-off: its
+  login can join again as a new node. A tab that has not
   heard the box for `lease.DAYS` days and holds no unsent act wipes when it next
   runs, and then downloads the whole store again (a cold sync, slow: todo
   `coldsyncslow`); until then, and on a phone whose page never runs again, the
