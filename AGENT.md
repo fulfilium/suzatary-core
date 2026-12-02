@@ -573,8 +573,9 @@ $ cd ~/src/suzatary && git fetch upstream
 $ scripts/deploy.sh "$(git rev-parse upstream/master)"
 ```
 
-`deploy.sh` builds first, runs the new binary's `verify` against the live instance, then
-commits, restarts and pushes. If any of that fails, it moves nothing. A rollback is a
+`deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's `verify`
+against the live instance, then commits, restarts and pushes. If any of that fails, it moves
+nothing. A rollback is a
 deploy of an earlier commit.
 
 - Check: its last line reads `deploy: <rev> is live; …/api/about answers 200 from the
