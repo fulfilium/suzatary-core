@@ -60,6 +60,32 @@ export namespace reading {
     },
   })
 
+  // `first` until it holds a value, then from the next `again` `next` of that value, with its hearers, handing the old
+  // value until the new reading holds one.
+  export const after = <V>(first: Reading<V>, next: (v: V) => Reading<V> | undefined): Reading<V> => {
+    let current = first
+    let shown: lo.T<V> = lo.loading
+    const ears = new Map<() => void, () => void>()
+    const again = (): void => {
+      const held = first.now()
+      const moved = current === first && held.type === "Val" ? next(held.v) : undefined
+      if (moved !== undefined) {
+        for (const [ear, unhear] of ears) (unhear(), ears.set(ear, moved.hear(ear)))
+        current = moved
+      }
+      current.again()
+    }
+    return {
+      now: () => {
+        const l = current.now()
+        return l.type === "Loading" && shown.type === "Val" ? shown : (shown = l)
+      },
+      hear: ear => (ears.set(ear, current.hear(ear)), () => (ears.get(ear)?.(), void ears.delete(ear))),
+      again,
+      behind: () => current.behind(),
+    }
+  }
+
   // The same reading, handing back the value it handed before while what it reads now is `same` as that.
   export const settled = <V>(r: Reading<V>, same: (a: V, b: V) => boolean): Reading<V> => {
     let was: lo.T<V> | null = null
