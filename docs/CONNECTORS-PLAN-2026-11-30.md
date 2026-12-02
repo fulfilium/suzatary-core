@@ -1,0 +1,616 @@
+# Every connector a plugin, and the plugins outside this repository (2026-11-30)
+
+Status: open. A design; no stage is built. It extends `docs/PLUGINS-PLAN-2026-10-02.md`, whose
+§6 said a path moves "only when touching it anyway pays for the move". The maintainer has now
+decided that every connector moves. The maintainer prefers that connectors live outside this
+repository, "just so that we can test the separation, so it's easy for people to add their own
+connectors for different parts". Connectors for anyone go in the public repository
+`fulfilium/suzatary-plugins`. A connector for one deployment goes in that deployment's data
+repository, under `plugins/` (PLUGINS-PLAN stage 5). Suzatary keeps the host, the worlds (WIT),
+the protocols the host speaks and the admission check. It keeps no connector.
+
+Words used here:
+
+- A **connector** is the code and the data that know one provider: its endpoints, how it signs
+  in, how it names folders and what its answers look like.
+- A **protocol** is what the host speaks to many providers: HTTPS, IMAP, SMTP and git. A
+  protocol is not a connector.
+- A **world** is a WIT world: the operations that a component may import, and the one function
+  that it exports.
+- A **grant** is one named authority that the host holds for a plugin: a credential, an OAuth
+  grant or a password. A grant also states the places it may be sent and what it is for (read
+  or send). The plugin names a grant. The host resolves the grant, and the plugin never sees its
+  value.
+- A **bundle** is what a deployment installs: one manifest, zero or more components (each named
+  by its sha256), the schemas the components write, and a declared setup form.
+
+## 1. Inventory
+
+Every built-in connector today, read at `origin/master` of 2026-11-30.
+
+| Connector | What it does | How | Credentials | What it writes | Setup (template, card) |
+|---|---|---|---|---|---|
+| ICS calendar (the one plugin) | reads each calendar's secret iCal link and emits occurrences 7 days back and 60 days ahead | `source` component; `fetch` GET through the host (`app/plugin-ics/src/sync.rs`, `app/plugin/src/host.rs`) | `PLUGIN_ICS_<LABEL>`, a URL whose value is the secret (`app/services/src/plugin/fetch.rs`) | cache store `cache/plugins/ics/store` at `app/plugin-ics/ics.schema` | `ICS` template, one secret step per link (`app/connect/src/connect/catalog.rs:41`) |
+| Gmail through lieer (`Sync::Gmail`) | pulls the account's mail; lieer maps labels to notmuch tags | external tool `gmi sync` in the account's maildir (`app/io-mail/src/pullers.rs:125`) | lieer's own grant file in the maildir | maildir `<subdir>/`, notmuch index | `GMAIL` template, a terminal step `gmi init` (`catalog.rs:64`) |
+| Gmail send (lieer grant) | sends one tapped message | Gmail API `messages.send` with a token minted from lieer's file (`app/io-mail/src/gmail.rs`, `app/io-mail/src/smtp.rs:322`) | lieer's grant (`gmail.modify`) | nothing; the sent copy comes back through the pull | as above |
+| Google account (`Sync::Google`) | mail through lieer on the box's grant; calendars through the Calendar API; one event written per tap | lieer, plus HTTPS with a bearer token (`app/io-mail/src/google.rs`, `app/google/src/google/calendar.rs`) | the box's Google Cloud client (`CLIENT_ID`, `CLIENT_SECRET`) and one refresh grant per account, from an authorization code with PKCE (`app/google/src/google/flow.rs`) | maildir; the calendar's cache store as actor `google` | `GOOGLE` template: `GoogleClient` and `AuthCode` steps; `google_client` and `google_sign_in` acts (`app/inbox/src/secretary/acts.rs`), `app/cards/src/secretary/google_sign_in.rs` |
+| Gmail send (box grant) | sends one tapped message | Gmail API with the box's token (`smtp.rs:340`) | the account's Google grant; its scopes decide if it may send (`app/inbox/src/secretary/sending.rs:61`) | nothing | as above |
+| Older Gmail search | pulls at most 25 older messages per account for `search_older` | Gmail API search (`app/io-mail/src/older.rs`) | lieer's or the box's grant | `<subdir>/older-all-mail` | none of its own |
+| Microsoft mail (`Sync::MsImap`) | pulls every declared folder and the sent folder | in-process IMAP over rustls, XOAUTH2 (`app/io-mail/src/imap.rs`, `pullers.rs`) | device-code refresh grant in the IMAP slot (`app/mail/src/mail/oauth.rs`, `app/io-mail/src/oauth.rs`, `app/mail/src/mail/slot.rs`) | maildir, one leaf per folder; state files | `MS_IMAP` template: `Consent(Imap)`, `Consent(Smtp)` steps (`catalog.rs:88`) |
+| Microsoft IDLE | triggers the 5-minute timer early | IMAP IDLE (`app/mail/src/mail/idle.rs`, `suzatary mail idle`) | the IMAP grant | nothing | none |
+| Microsoft junk sweep | reads the Junk folder once a month | IMAP `EXAMINE` (`app/io-mail/src/junk.rs`) | the IMAP grant | a junk leaf | none |
+| Older Microsoft search | as Gmail's | IMAP `EXAMINE` and `SEARCH` (`older.rs`) | the IMAP grant | `<subdir>/older-inbox` | none |
+| Microsoft send | sends one tapped message | SMTP submission with XOAUTH2 through `lettre` (`smtp.rs:53`, `app/io-mail/src/smtp/submission.rs`) | the separate SMTP-slot grant | nothing | the `Consent(Smtp)` step |
+| Microsoft calendars | reads calendars; writes one event per tap | Microsoft Graph over HTTPS with a bearer token (`app/google/src/microsoft.rs`, `app/io-mail/src/graph.rs`) | a third device-code grant, the calendar slot | the calendar's cache store as actor `microsoft` | the owner's choice; no template step |
+| Proton mail (`Sync::Proton`) | pulls Inbox, custom folders and Sent | external tool `mbsync` against the local Proton Bridge's IMAP on 127.0.0.1:1143 (`pullers.rs`, the data repository's `mbsyncrc`) | `PROTON_BRIDGE_PASSWORD`; the Bridge's certificate | maildir | `PROTON` template: three terminal steps (Bridge login, password, `mbsyncrc`) (`catalog.rs:100`) |
+| Proton send | sends from any address the account holds | SMTP to the Bridge on 127.0.0.1:1025, written by hand (`smtp.rs:174`) | the Bridge password | nothing | as above |
+| Proton Drive | lists and reads folders in `drive_allow`; writes the owner's confirmed upload to the vault | external tool, the Proton Drive CLI, a closed enum of two reads and two writes (`app/io-sources/src/drive.rs`, `app/services/src/drive.rs`) | the CLI's own session, signed in at a terminal | redacted reads to the model; vault uploads | `DRIVE_CLI` template, a terminal step (`catalog.rs:26`) |
+| Web search | one search for the secretary | HTTPS GET of `html.duckduckgo.com`, its HTML read (`app/services/src/web.rs`, `app/io-sources/src/web.rs`) | none | nothing; tainted text to the model | none |
+| Web fetch | one URL for the secretary | HTTPS GET over `Ureq::public_only` | none | nothing | none |
+| Weather | one line for the briefing | HTTPS GET of `wttr.in` (`app/io-sources/src/weather.rs`, `app/services/src/weather.rs`) | none | nothing | none |
+| ntfy | wakes the phone | HTTPS POST to `ntfy.sh` (`app/io-sources/src/notify/ntfy.rs`) | `NTFY_TOPIC` | nothing | `NTFY` template (`catalog.rs:132`) |
+| FCM | wakes the phone | a service-account JWT buys a bearer, then one POST per device (`app/io-sources/src/notify/fcm.rs`) | `FCM_SERVICE_ACCOUNT_B64` | nothing | `FCM` template (`catalog.rs:148`) |
+| GitHub repositories | bare mirrors read for the secretary; a patch pushed on a tap; a coding session fired | `git` subprocesses with the token in `GIT_CONFIG_*` (`app/io-sources/src/repos.rs`) | the deployment's GitHub tokens (`app/io-access/src/github_tokens.rs`) | bare mirrors | `[repos]`, `[coding]` |
+| Model usage | reads the subscription's allowance | HTTPS (`app/services/src/usage.rs`) | the model's sign-in | nothing | `MODEL` template |
+
+Two facts from the inventory shape the rest of this note:
+
+- **The provider-specific code is mostly data around four protocols.** Microsoft and Proton
+  mail are the same protocol (IMAP to read, SMTP to send). They differ in an endpoint, a way to
+  sign in and folder names. The Google and Microsoft calendars and the ICS feed are the same
+  operation (GET some JSON or iCal and read occurrences out of it). The files this table names hold
+  14,848 lines. Most of that is protocol code or flow code that stays in the host as general
+  pieces. The rest is provider code, which moves.
+- **Provider choices live in closed sums today.** These are `Sync` and `Sender`
+  (`app/mail/src/mail/account.rs`), `Provider` (`app/google/src/calendar/provider.rs`), `Slot`,
+  `TemplateId` and the `CATALOG` array. Each new provider would be one more arm in each of
+  them. After the move, a provider is a value that the host reads from a bundle. These sums
+  shrink to what the host itself must distinguish: the protocols and the grant flows.
+
+## 2. The worlds
+
+### 2.1 The powers each connector needs
+
+| Connector | Read | Act outward | Sign-in |
+|---|---|---|---|
+| ICS | GET a URL that is itself the secret | none | none |
+| Google Calendar, Graph calendars | GET JSON with headers and a bearer token | write one event, after a tap | OAuth: authorization code with PKCE (Google), device code (Microsoft) |
+| Gmail | GET JSON (history, raw messages, search) with a bearer token | send one message, after a tap | the Google grant |
+| Microsoft mail | IMAP `LIST`, `EXAMINE`, `SEARCH`, `FETCH BODY.PEEK[]`, `IDLE` | SMTP submission, after a tap | device code, two slots |
+| Proton mail | the same IMAP commands, against a loopback Bridge with a pinned certificate | SMTP submission to the Bridge | a password |
+| Weather | GET | none | none |
+| Web search | GET with a query | none | none |
+| ntfy, FCM | none | POST a printed push | a topic name; a service-account key that signs a JWT bearer |
+| Proton Drive | an external CLI with its own session | upload to the vault, after a tap | at a terminal |
+
+### 2.2 Four worlds and one kept interface
+
+Each world names the operations it lets a component ask for. The manifest's grants say how far
+each operation reaches. An import with no grant in the manifest reaches nothing. For example,
+`fetch` with no declared origin refuses every request, as it does today. So a world is the
+smallest record of operations that its connectors share. A world is never widened for one
+connector. A connector that needs a new operation gets a new world, or a new version of a
+world, stated in its own stage.
+
+**`source`** (exists). It exports `sync(cursor, grants) -> (items, cursor)` and imports
+`fetch`. Items are events of the schema that the manifest names, and they go into the plugin's
+cache store. Calendars, weather and later data providers use it.
+
+`fetch` changes once, at contract 0.6 (stage 4):
+
+- A request may carry headers.
+- A request may name a grant, whose bearer the host adds as `Authorization`.
+- The method stays GET. Every read that today's connectors make is a GET, and the token
+  refresh is the host's own POST.
+- What a plugin may reach is an origin plus path prefixes, not only an origin.
+- `Authorization`, `Cookie`, `Host`, `Proxy-*` and hop-by-hop headers are refused.
+
+What the change permits a malicious source:
+
+- **Headers.** A plugin can put its own bytes into headers that go to an allowed place. It can
+  already do that with the URL's query, so no new data leaves through headers. It cannot set
+  the headers that carry an identity.
+- **A bearer token by name.** A plugin can read everything the grant reaches. That is the
+  purpose of the grant. It cannot learn the token. It cannot send the token anywhere except the
+  grant's declared prefixes, because the host attaches the token only to a request that the
+  grant admits. The host also withholds an answer that echoes the token's value, as it does for
+  link credentials today.
+- **Prefixes, not origins.** One origin can serve many APIs. For example,
+  `www.googleapis.com` also serves Cloud Storage's JSON API. A source with that whole origin
+  could GET `/storage/v1/b/<an attacker's bucket>/o/<data>` and leak data into the attacker's
+  access log. With prefixes such as `/calendar/v3/`, it can only call the API that the owner
+  agreed to.
+- **Limits.** `MAX_FETCHES` (64), the 8 MiB answer cap, the `Budget` of time and memory, no
+  redirects and `Ureq::public_only` all stay. A request that a bound stops is a typed refusal,
+  and the run is recorded.
+
+**`mailbox`** (new). It exports `pull(ask, cursor) -> (messages, cursor, searched)` and imports
+`fetch` and `imap`.
+
+- `ask` is `routine(since)`, `older(query)` or `junk`. One export serves the 5-minute sync, the
+  secretary's `search_older` and the monthly junk sweep. Today these are three code paths
+  (`sync.rs`, `older.rs` and `junk.rs`, about 2,100 lines).
+- A message is `{ leaf, seen, raw }`. `leaf` is one of the account's declared folders, and
+  `raw` holds RFC 5322 bytes.
+- The host writes each message into the maildir, skips one whose canonical hash the leaf already
+  holds, adds `+inbox` by the account's declared inbox leaves, and indexes once.
+- `searched` names what the call covered, so "found nothing" still says "here is what I
+  searched".
+
+The new import is `imap`. Its `open()` gives a session resource for the account's declared
+endpoint, signed in by the host with the declared grant. A session can only `list`,
+`examine(folder)`, `search(criteria)`, `fetch-peek(uids)` and `idle`. There is no `SELECT`,
+`STORE`, `APPEND`, `COPY`, `MOVE` or `EXPUNGE`. So a mailbox plugin cannot change the server.
+This is the `consenttype` rule ("a backfill EXAMINEs") made true for every pull. The plugin
+never writes protocol bytes. The host's IMAP client sends every command, so a session can only
+speak IMAP.
+
+What `mailbox` permits a malicious plugin, and the bounds:
+
+- **Read the whole account.** That is the purpose. No new channel leaves the box: `fetch` has
+  the same bounds as above, and `imap` reaches one declared endpoint.
+- **Reach a service on this box.** Proton's endpoint is 127.0.0.1:1143. The host opens a
+  loopback endpoint only when the manifest declares it, and the owner's Connect card names it
+  ("this plugin reads a service on this box, port 1143"). The connection speaks IMAP through the
+  host's client and checks the declared certificate pin. A service that is not IMAP fails at its
+  greeting.
+- **Land forged mail.** This is the one new power that matters. A plugin could put a "message"
+  that no server sent into the corpus, and triage would read it. Bound: a **provenance law**,
+  checked by the host for each message before it lands. The bytes are the body of an IMAP
+  literal that the host received in this call, or the base64url of the bytes appears in a body
+  that `fetch` returned in this call. Gmail's `format=raw` answers have that form. The host
+  keeps a digest set of what it received in the call, which the existing answer caps bound. A
+  message that fails the law is refused by name, and the run learns nothing.
+- **Fill the disk.** Bound: the call's answer caps, and a per-call count of landed messages
+  stated in the manifest, at most the host's ceiling.
+
+**`sink`** (new). It exports `render(object) -> list<request>` and imports nothing.
+
+- `object` is a content-addressed value that the core printed: a `Push`, or a tapped
+  `CalendarEvent`'s `NewEvent`.
+- A request is `{ method, url, headers, body, grant }`.
+- The host checks each request: an allowed prefix, a grant declared for writing, POST or PUT,
+  and the size caps. The host then performs each object at most once (`effectsframe`).
+- What the sink did is confirmed by reading it back. The calendar's source reads the event
+  again, and a mismatch files a failing card that names the plugin. The provider's answer does
+  not confirm it.
+
+What `sink` permits a malicious plugin:
+
+- It cannot leak anything except the object. It imports nothing, runs in a fresh instance and
+  is given only the object.
+- It can only write to its declared places, only when the host performs, and only once per
+  object.
+- The remaining risk: it can render the object wrongly. For example, it could add an attendee
+  to an event, so that the provider sends an invitation. The read-back exposes that afterwards,
+  and the review of the plugins repository and the owner's admission of the digest prevent it
+  beforehand. A sink whose requests could reach third parties must say so in its manifest
+  (`reaches = "others"`), and its Connect card says so too.
+
+**`lookup`** (new, staged last). It exports `ask(query) -> items` and imports `fetch`. It is an
+answer on demand for one reader and stores nothing. Web search uses it: the DuckDuckGo HTML
+reader moves out, and the host's `web` verb keeps its tainted marking. It has the same bounds as
+`source`.
+
+**`actor`** (kept as an interface, still unhosted). It is unchanged, and nothing in this plan
+needs it.
+
+### 2.3 What is deliberately not a world
+
+- **Sending mail.** The brief suggested an `actor` behind the tap. I depart from that.
+
+  A component in the send path would have to be held to sending exactly the tapped message:
+  the envelope `to + cc` and the composed bytes (`conformance::transport`). That leaves it
+  nothing to decide, so it would add risk and no function. So sending stays the host's protocol:
+
+  - The bundle *declares* how its account submits: `smtp { endpoint, tls, auth = <grant> }`,
+    or `raw-post { url, field, encoding = base64url, grant }` for Gmail's `messages.send`.
+  - `commands::mail::deliver` stays the one file that names the transport. It reads the
+    submission out of the bundle instead of matching `Sender`.
+  - The `Agent` record still holds nothing that sends.
+  - A grant used to send must be declared for sending (`purpose = ["send"]`). The host refuses
+    to put a read grant on a submission, and a send grant on a read. This is the
+    `Slot::Imap`/`Slot::Smtp` separation, stated once for every provider. A provider with one
+    credential for both, such as the Proton Bridge password or Google's one grant, declares
+    both purposes, and its Connect card says so, as `Sending::granting` does today.
+- **Signing in.** The device-code flow, the authorization-code flow with PKCE and the
+  service-account JWT bearer flow (RFC 7523, for FCM) are three host flows. A bundle selects
+  one with data: the endpoints, the scopes, the client (by grant name) and the redirect, which
+  the host derives. `Consent` keeps its two constructors. Google's `CLIENT_STEPS` and `CONSOLE`,
+  Microsoft's `Authority` and the scope tables become the bundle's data. A plugin never starts a
+  consent.
+- **Proton Drive.** See §6.
+
+### 2.4 The worlds as a count of concepts
+
+Today a reader must hold these: one world, one import, and the provider sums `Sync`, `Sender`,
+`Provider`, `Slot` and `TemplateId` with the arms each one adds.
+
+After the plan, a reader must hold these: four worlds and two imports (`fetch` and `imap`;
+`sink` imports nothing); one `Grant` with a flow, a purpose and its reach; two submissions;
+and three sign-in flows. Every provider is a value of those. A new provider adds no arm anywhere.
+
+## 3. The separation
+
+### 3.1 The contract, published
+
+The contract is two things, versioned together as the WIT package's version
+(`suzatary:plugin@0.4.0` today):
+
+- `app/wit/*.wit`;
+- the **reading schemas**: the registers a Suzatary reading looks for in a plugin's store.
+  Today the calendar reads "every store whose schema has the calendar's registers"
+  (`calendarplugin`), so those registers are part of the contract. They move to
+  `app/wit/schemas/calendar.schema`, and later `weather.schema`.
+
+Publication:
+
+- Development happens in this repository, and `scripts/release.sh` cuts each release as a
+  `v<version>` tag on master. The contract needs no channel of its own: a plugin pins it by
+  that tag and the sha256 of the tree `app/wit/` (the WIT and the reading schemas), read from
+  the tagged commit by git. `publication.yml` fills the binary cache with the builds of each
+  master commit, and from stage 1 those builds include `.#plugin-check`, so an author
+  substitutes the harness and does not compile it.
+- The contract's version is not the app's version. Most app releases do not touch it.
+- A gate step compares `app/wit/` with the text of the last release's contract, and refuses a
+  changed text at an unchanged version.
+
+**How the host refuses another version.** A component's import and export names carry their
+package version (`suzatary:plugin/fetch@0.4.0`). Before it links anything, `Host::load` reads
+the component's type (`Component::component_type`) and returns
+`LoadError::Contract { built: <version>, hosts: <versions> }`. Today such a component fails as
+`NotASource` with wasmtime's linker text. While the version is 0.x, every minor version is a
+break. The host links a set of versions, normally one.
+
+**How a change of the contract reaches the plugins.** In two phases, so no deployment has a gap:
+
+1. A core release links version N+1 beside N, using one generated binding per version.
+2. The plugins repository moves its pin to that tag, and its publication builds components for
+   N+1. The box moves when a deploy names those digests.
+3. A later core release drops N. The host refuses any N component by name, which is why the
+   bundles must have moved first.
+
+The plugins repository's nightly CI also runs every plugin against core's `master`
+`plugin-check`. A coming break is then a red there before the core release, not after it.
+
+**How a plugin pins the contract.** The plugins repository vendors `app/wit/` at
+`wit/deps/suzatary-plugin/`, with a `wit/contract.lock` that names the core tag and the tree's
+sha256. CI refuses vendored text that does not match the lock.
+
+### 3.2 The harness: the admission laws on a machine with no box
+
+The flake output `.#plugin-check`, substituted from the binary cache, runs the
+host's own code: the same `Host::load`, `Target::admit` and `plugin::admit`, and the same
+`Trial` laws. It does not run a copy.
+
+    plugin-check <bundle-dir>                 # every law, offline, against the bundle's tapes
+    plugin-check <bundle-dir> --live --grant PLUGIN_X_Y=env:VAR
+                          # one run against real origins; prints the items, writes nothing
+    plugin-check <bundle-dir> --compare <maildir|store>
+                          # the run's messages or items against an existing copy, by hash
+
+It checks, in order, and stops at the first law that fails:
+
+1. The manifest parses.
+2. The component's world and contract version are hosted.
+3. It imports nothing outside its world.
+4. The schema passes the Prodrome's eight laws.
+5. Every **tape** replays. A tape is a recorded list of request and answer pairs in the
+   bundle's `tapes/`. A request that is not on the tape is refused, as an origin that is not
+   allowed is refused. The tape stands in for the network.
+6. The `Trial` laws hold: every item parses and prints back the same; the run is
+   deterministic; the run is idempotent from its own cursor.
+7. For a mailbox, the provenance law holds.
+8. For a sink, every request is within its grants.
+
+It prints the **admission record**: the digests, the contract version, each law and when. The
+box keeps the same record in the plugin's ledger and shows it in Settings. So the author of a
+plugin and the owner read the same words.
+
+The harness reads no store, secret store or instance file of a deployment. `--live` resolves
+grants only from the environment names that the author gives. A tape is plain text: each
+answer's body is stored as UTF-8, and `plugin-check` refuses a tape with a binary body, so
+every byte of a tape is readable by a scan and none needs an admission. A tape recorded from a
+real account must be cut down to synthetic data before it is committed, and the repository's
+README says so.
+
+**For a new connector's author**, the path is:
+
+1. Clone `fulfilium/suzatary-plugins`.
+2. Copy `examples/source/` (or `mailbox/`, `sink/`). Each holds a manifest, a schema, a pure
+   `sync.rs` with native tests, the guest glue in `lib.rs`, and one tape.
+3. Write the pure step from (cursor, answers) to (items, cursor), as `app/plugin-ics` does
+   today. Test it with `cargo test`.
+4. Build with `nix build .#<name>`.
+5. Run `nix run .#check -- plugins/<name>`. It passes when it prints an admission record.
+6. Open a pull request.
+
+The author never reads Suzatary's code. The WIT, the reading schemas and `plugin-check` are the
+whole interface.
+
+### 3.3 The plugins repository
+
+The layout of `fulfilium/suzatary-plugins`:
+
+    wit/                       the vendored contract and contract.lock
+    plugins/<name>/            one bundle each: plugin.toml, src/, <name>.schema, tapes/, README.md
+    examples/{source,mailbox,sink}/
+    flake.nix                  one package per plugin, the check, the wasm32-wasip2 toolchain
+
+Its CI, for every pull request:
+
+- build every plugin reproducibly, twice, and compare the bytes;
+- run `plugin-check` with the pinned contract;
+- run `cargo test` and `clippy` for the pure crates.
+
+**Its gate before a merge is the box's, as for this repository.** CI runs on GitHub and does
+not know the deployment's private terms. So before every merge to `fulfilium/suzatary-plugins`,
+the maintainer runs `scripts/pr-scan.sh <pr>` on the box, in a clone of that repository. The
+scan reads each commit's files, message and identity, and the pull request's text. A hit or a
+scan that did not run whole stops the merge. Tapes are the riskiest files: an author records
+one from a real account, and it can hold names, addresses and subjects. Because a tape is
+plain text, the scan reads all of it, and no `--admit` is taken for a tape.
+
+The repository has the same `publication.yml` shape as this one: a push to master builds every
+plugin's component into the binary cache. A version is a tag `<name>-v<version>`, and the
+digests of its components are in a `SHA256SUMS` file at the tagged commit. The repository has
+the same rules as this one: public, plain text, nothing personal. A plugin may depend on the
+Prodrome's data crate and on published crates. It may not depend on a Suzatary crate. The ICS
+plugin's one Suzatary dependency, `suzatary-address`'s `AttendeeName`, is handled in stage 1.
+
+### 3.4 How a deployment names, gets and admits a plugin
+
+`[[plugins]]` gains three keys and loses the bundle paths:
+
+    [[plugins]]
+    name = "ics"
+    from = "plugins:<commit>"          # or "data:plugins/ics" in the data repository
+    component = "sha256:<hex>"         # one per component a bundle holds, by its world
+    schema = "sha256:<hex>"
+
+- **The box compiles no plugin**, as it compiles none of the app (`scripts/deploy.sh`).
+- A `plugins:` bundle is the plugins repository's flake output at that commit. The deploy
+  fetches it from the binary cache that the repository's publication filled, with the same
+  bounded wait it uses for the app's builds. When no cache holds the output, the deploy refuses
+  and moves nothing.
+- A `data:` bundle is private, so it never enters the public cache, and no public CI builds it.
+  Its author builds the component with the data repository's own flake, on a machine that is
+  not the box. The author runs `plugin-check` there and commits the `.wasm` beside its
+  manifest, schema and tapes, under `plugins/<name>/`. The data push carries it to the box like
+  any other file of the data tree, so `safe-push.sh`'s allowlist gains `plugins/` in stage 1.
+  The box reads the committed bytes, and the digest in the instance must match them. The data
+  repository is private and has no public scan, but its tapes are the same risk as above: they
+  stay in `plugins/<name>/tapes/`. A bundle that moves to the public repository moves without
+  its tapes, which are recorded again from synthetic data and pass `pr-scan.sh` there.
+- Either way, the deploy refuses bytes with another digest. It runs `plugin check` against the
+  box's host before it moves any unit. The digests bring back PLUGINS-PLAN stage 5's
+  `component_sha256`, which the current manifest no longer has.
+- So a bundle that fails admission fails the deploy, not the 15-minute timer, and a rollback is
+  a deploy of the earlier digests.
+- **Adding a bundle, or moving one to another digest, is the owner's tap.** The Connect card,
+  which already writes a connection's table (`connections`), lists the bundle's authorities: the
+  world, each grant with its flow, purpose and reach, each loopback endpoint, `reaches`, and the
+  digest. Who wrote the bundle does not change the check (PLUGINS-PLAN §5).
+
+## 4. The settings cards
+
+A bundle brings its setup as data in its manifest, under `[setup]`. The host renders it with the
+cards it already has. This works because `Template` is already data (`connections`,
+`setupagentguided`): a group, a title, a table and steps of a closed `StepShape`. The change is
+that a template is read from a bundle, not taken from the `CATALOG` constant. `CATALOG` keeps
+only what no bundle provides: the data repository's remote and the model.
+
+    [setup]
+    group = "mail"                          # the closed Group
+    title = "a Proton Mail account"
+    params = [
+      { name = "email", kind = "address" },
+      { name = "send_addresses", kind = "addresses" },
+      { name = "inbox_folders", kind = "folders", default = ["Inbox"] },
+    ]
+    steps = [
+      { secret = "BRIDGE_PASSWORD", label = "the Bridge password", text = "...",
+        purpose = ["read", "send"] },
+    ]
+
+Step kinds are the existing ones, and each takes its words from the bundle:
+
+- `secret`, set by the card or at the terminal;
+- `consent { grant }`, a device code;
+- `oauth-client { grant }`, today's `GoogleClient`;
+- `auth-code { grant }`;
+- `choice`, a closed list the bundle declares, such as Microsoft's `organizations` or
+  `consumers`.
+
+Rules the host keeps, whatever a manifest says:
+
+- **Secret names.** A bundle names a secret only in `PLUGIN_<NAME>_`, so the app's own keys stay
+  out of reach. The value is entered only in the card's write-only field or at the terminal,
+  never in a chat (`secretask`).
+- **Send secrets.** A secret declared with purpose `send` is set at the terminal only. The host
+  spells the command (`suzatary secret set PLUGIN_PROTON_BRIDGE_PASSWORD`), and it never takes
+  a command from a manifest. This is today's rule that "a mail transport's secret is set at a
+  terminal", now keyed by the grant's purpose instead of by a list of names.
+- **No terminal commands from a manifest.** A plugin cannot ask the owner to run a command. Its
+  text is shown as text, never as markup, at most 2 KiB a step. This blocks a manifest that tries
+  to make the owner paste a command.
+- **Failing connections.** These keep their cards by class (`failingconnection`). A plugin's
+  refusal already has a typed class (`Fault`, `Refusal`), so the fix card is a function of the
+  class and the step that the bundle declared for it.
+
+## 5. The stages
+
+Each stage is one or more pull requests, gated in full. Each core stage deletes the built-in
+code it replaces. Every mail stage keeps continuity in the same way:
+
+1. **Compare before the switch.** At the box's terminal, `plugin-check --live --compare
+   <the account's maildir>` must show the same message set, by canonical hash, over the
+   routine window.
+2. **Switch in one deploy.** One deploy moves the code pin and the account's table together. A
+   rollback is a deploy of the earlier rev, with the earlier table.
+3. **Duplicates are harmless.** The first pull after the switch starts from an empty cursor. The
+   host skips a message whose hash the leaf holds, and the triage queue is gated by hash
+   (`hashgatedqueue`), so a message pulled twice is triaged once.
+4. **Grants resolve before the switch.** The new grant names are set, or the stored refresh
+   grants are moved, before the switch. The deploy's `doctor` refuses an instance with a declared
+   name that does not resolve.
+
+**Stage 1. ICS moves to `fulfilium/suzatary-plugins`, unchanged.** This stage is the proof that
+the separation works.
+
+- 1a, in core:
+  - add `plugin-check` (built into the binary cache by `publication.yml`),
+    `LoadError::Contract`, digests and `from` in the manifest, the deploy's fetch from the cache
+    and its admission, `plugins/` in `safe-push.sh`'s allowlist, and `[setup]` with `secret`
+    steps only (all ICS needs);
+  - publish the calendar's registers as `app/wit/schemas/calendar.schema`;
+  - give `app/plugin-fence` an `emit` mode that turns a fetched fixture body into
+    calendar-schema items. Then the host's tests (`app/plugin/tests/fence.rs`), the CLI's
+    `tests/plugin.rs` and the web end-to-end calendar fixtures need no connector.
+- 1b, in the new repository:
+  - move `app/plugin-ics` with its history (a filtered `git subtree split`);
+  - give it CI, its own `publication.yml` and the `pr-scan.sh` gate, and tag `ics-v0.1.0`.
+  - Its dependency on `suzatary-address` goes. I propose that the host's door enforces the rule
+    that "an attendee is a name, never an address", because it is a rule of the calendar's
+    reading. The door refuses an item whose attendee is an address. The plugin then keeps a copy
+    of the 65-line check of `AttendeeName` so that it emits no refused items. I state this copy
+    here instead of making the plugins repository depend on a core crate.
+- 1c, in core and the data repository:
+  - the instance names the bundle at the commit `ics-v0.1.0` tags, by digest;
+  - delete `app/plugin-ics`, the flake's `.#suzatary-plugins`, `ICS_PLUGIN` and the `ICS`
+    template, and the `SUZATARY_PLUGINS` default. After this, no file in this repository names
+    the ICS plugin.
+- **Risk:** low. The store is cache tier, so it rebuilds by syncing.
+- **Continuity:** the same schema and code give the same items. Before 1c, `plugin-check
+  --compare cache/plugins/ics/store` must show no difference, and the cursor carries over
+  because the plugin's name is unchanged.
+
+**Stage 2. The `mailbox` world, the `imap` capability, grants as data, and submissions as
+data**, at contract 0.5.
+
+- The host gains a `Grant` with a flow, a purpose and its reach. The flows are a password and a
+  device code; the authorization code and the JWT bearer wait for stage 4.
+- The host gains the read-only IMAP session. It is built from `app/mail/src/mail/imap.rs` and
+  `app/io-mail/src/imap.rs`, which leave the mail crates for the host.
+- The host gains the provenance law and the generic maildir lander, which takes the lander out
+  of `pullers.rs`.
+- The host gains `Submission::Smtp`. Microsoft's `lettre` path and the Bridge's hand-written
+  path become one, held to `conformance::transport`. The hand-written Bridge path was written
+  for the Bridge's own behaviour, so this stage runs the transport laws against a recorded
+  Bridge session before it deletes the path.
+- The host links 0.4 and 0.5 together, the ICS plugin is rebuilt for 0.5, and then 0.4 is
+  dropped.
+- The plugins repository gains `imap-mailbox`: one component of the folder-by-folder pull
+  strategy (UID windows in the cursor), which Microsoft and Proton both use.
+- **Risk:** this is the largest new power (forged mail), so the provenance law and its tests
+  land first, before any world can land a message.
+
+**Stage 3. Proton.**
+
+- The `proton` bundle holds: the `imap-mailbox` component by digest; the Bridge endpoint
+  127.0.0.1:1143 with STARTTLS and a certificate pin; the grant `BRIDGE_PASSWORD` with purposes
+  read and send; the submission `smtp 127.0.0.1:1025`; and the params `send_addresses` and
+  `inbox_folders`.
+- **Deleted:** `Sync::Proton`, `Sender::Proton`, the `mbsync` puller and `MBSYNC`, `BRIDGE`,
+  the `PROTON` template, `mbsyncrc` and the test that pins its `Patterns` to `inbox_folders`. The
+  folders are now stated in one place.
+- **Gained:** IDLE for Proton through the same session.
+- **Risk:** the Bridge's IMAP quirks.
+- **Continuity:** the compare at the terminal; the secret renamed from `PROTON_BRIDGE_PASSWORD`
+  to `PLUGIN_PROTON_BRIDGE_PASSWORD` before the switch.
+
+**Stage 4. `fetch` at 0.6:** headers, grants by name, path prefixes, and the
+authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow.rs` and
+`pkce.rs` leaves for the host's grant module, and `scope.rs` becomes bundle data.
+
+**Stage 5. Microsoft.**
+
+- The `microsoft` bundle holds:
+  - `imap-mailbox` with the endpoint `outlook.office365.com:993`;
+  - a `graph-calendar` source;
+  - grants `imap` (read), `smtp` (send) and `calendar` (read and write), each a device code;
+  - the param `authority` as a `choice`.
+- **Deleted:** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
+  `app/google/src/microsoft.rs`, `app/io-mail/src/graph.rs`, the Microsoft half of `older.rs`,
+  and `junk.rs`. The junk sweep becomes `ask = junk`.
+- `mail idle` becomes the host's IDLE over every IMAP account.
+- **Continuity:** the stored device-code refresh grants are moved to the bundle's grant names
+  by a migration that the deploy runs once. This changes a stored format, so it gets a test
+  (AGENTS.md §8). The migration is deleted in the next stage.
+- **Risk:** Graph's calendar answers. These are pinned today by fixture readings, which become
+  the plugin's tapes.
+
+**Stage 6. Google.**
+
+- The `google` bundle holds:
+  - a `gmail` mailbox over `fetch` (history, `format=raw`, search);
+  - a `google-calendar` source;
+  - one grant from an authorization code with PKCE, with its client by grant name;
+  - the submission `raw-post` to `messages.send`.
+- **lieer is retired.** A `Sync::Gmail` account moves by signing in with Google once, which is
+  today's `GOOGLE` path.
+- **Deleted:** `Sync` (its last arms), `Sender`, `Provider`, `app/google` (3,714 lines;
+  what is general already left in stage 4), `app/io-mail/src/{gmail,google,pullers,older}.rs`,
+  the `GMAIL` and `GOOGLE` templates, and the `google_client` and `google_sign_in` acts. These
+  acts become the generic `oauth-client` and `auth-code` acts over a grant.
+- **Risk:** `gmi sync` is two-way and pushes changed notmuch tags back to Gmail as labels. The
+  plugin pushes nothing. This stage measures what the box pushes today and says in its
+  changelog fragment what stops.
+- **Continuity:** the compare. lieer's maildir names files by Gmail id, and the plugin names
+  them the same way, so a file that is already held is not fetched again.
+- **Google today does not change the order.** The box's Google Cloud client was deleted, and
+  two Google accounts have not synced since 2026-11-25. The box already reads that failure as
+  its own class (`Lapse::DeletedClient`, printed `deleted_client`). The repair is the old path,
+  now: the owner makes a new client in the Google Cloud console, pastes it into the existing
+  `google_client` card, and signs each account in again through `google_sign_in`. Waiting for
+  stage 4's grant shape would leave two accounts without mail for weeks, and nothing in the
+  repair depends on that shape. The client that the owner makes now is what the console makes
+  under either shape: a web client with the box's redirect. So stage 6 does not ask for it
+  again. Stage 6 moves `CLIENT_ID`, `CLIENT_SECRET` and each account's refresh grant to the
+  bundle's grant names, by the same kind of one-time migration as stage 5, with a test.
+  Stage 4 also keeps `deleted_client` as a class of its generic grant, so a deleted client
+  still files a card that names its fix, whatever the provider.
+
+**Stage 7. The `sink` world.** The calendar event inserts (Google, Graph), ntfy and FCM move to
+sinks. **Deleted:** `app/io-sources/src/notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM`
+templates. `Push` stays the core's printed closed sum.
+
+**Stage 8. The `lookup` world and weather.**
+
+- Web search becomes a `lookup` plugin, and weather becomes a `source` at
+  `app/wit/schemas/weather.schema`. The briefing reads the weather store by its registers, as the
+  calendar does. The pure `verdict` stays in core, because it is the briefing's policy.
+- **Deleted:** `app/io-sources/src/weather.rs`, the wttr.in parser in `app/services/src/weather.rs`,
+  and the DuckDuckGo reader.
+
+**Stage 9. Cleanup.** Drop the last old contract version. Run `context.sh` and record the fall
+in the reading set. Look again for any arm of a provider sum that is left.
+
+## 6. What does not move
+
+- **The corpus:** notmuch, the maildir, `state.json`, the triage queue and its dedup. A mailbox
+  plugin feeds the corpus, and the corpus is how the rest of the app reads mail
+  (`mailreads`, `hashgatedqueue`, `dedupkey`).
+- **The protocols and flows:** HTTPS (`Ureq::public_only`), the read-only IMAP client, SMTP
+  submission, the three sign-in flows, `Consent`, the secret store and the token store. They are
+  general and keyed by data, and a provider is a value of them.
+- **Web fetch of one URL.** It is a protocol with no provider. Only search has a provider.
+- **The model:** the `claude` CLI and its usage endpoint (`claudealone`).
+- **The deployment's own git:** the data repository's remote, and the GitHub mirrors, patches
+  and coding sessions under `[repos]` and `[coding]`. These are the box's own code host, and
+  their provider part is already data (an origin and a token name). A second forge would be the
+  reason for a `forge` world.
+- **Proton Drive, for now.** It has no API that a component could call without holding the
+  account's decryption keys, and a plugin never holds a secret. It stays the host's CLI behind
+  `drive::Port`. That port's conformance laws (`app/connect/src/conformance/drive.rs`) become
+  the contract of a later `drive` world, which a Google Drive or OneDrive plugin over `fetch`
+  could implement first. Redaction of SSN, ITIN, TIN and EIN stays the host's, whatever
+  implements the port.
+- **The box itself:** tailnet whois and device push tokens.
+
+**Upstream placement.** The `source` host is general over a declared schema: load a component,
+check the Prodrome's laws, and learn its items. So are `plugin-check`'s replay and the `Trial`
+laws. They name no Suzatary concept except the `PLUGIN_` credential namespace. They are a
+candidate for a Prodrome module (`prodrome-source`) once the grant module no longer depends on
+app crates. This plan keeps them free of Suzatary types so that they can move, but it does not
+move them.
