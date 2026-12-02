@@ -239,6 +239,15 @@ builds, and says which way it went:
   seconds (120), or GitHub could not be asked: the box builds them itself,
   as it always did.
 
+The first fetch that misses leaves a miss in the host's nix-daemon, which keeps it for
+`narinfo-cache-negative-ttl` (Nix's default is 3600 s). A deploy runs as an untrusted user,
+and the daemon honours that option only from a trusted one, so no option on the
+fetch clears the miss. After a run succeeded the deploy therefore fetches again
+every `SUZATARY_DEPLOY_FETCH_RETRY` seconds (20), for at most
+`SUZATARY_DEPLOY_FETCH_BOUND` seconds (300), and refuses past that, naming the
+host's TTL. A host sets `nix.settings.narinfo-cache-negative-ttl = 60;`, so the
+miss ends well inside the bound.
+
 A commit deployed with `--ref <branch>` is not on `master`, so no run builds
 it and the box does.
 

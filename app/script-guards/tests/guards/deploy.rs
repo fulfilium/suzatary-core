@@ -170,8 +170,9 @@ esac
 
 /// `nix`: a build under `--max-jobs 0` is a fetch from the binary cache, which holds every output
 /// unless `uncached` exists; a fetch that misses fails as Nix does, its `--dry-run` says the output
-/// `will be built`, and the miss is remembered, so a later fetch misses again unless it passes
-/// `narinfo-cache-negative-ttl 0`, as Nix's narinfo cache does for an hour. Any other build of an
+/// `will be built`, and once the run succeeded, the file `remembered` holds how many more fetches miss as the
+/// daemon's memory of a miss does, though the cache serves the path (the option that would clear
+/// it is the trusted users' alone), and `config show` answers the TTL, 60. Any other build of an
 /// output no fetch put in the store logs `compiled <output>`.
 /// `flake lock --override-input suzatary <url> path:<dir>` writes the url's rev as
 /// `<dir>`'s lock (or refuses, as Nix does, when `lock-refuses` exists); `eval` answers what
@@ -189,6 +190,10 @@ echo "nix $*" >>"$s/log"
 args=("$@")
 last="${args[-1]}"
 arg() { for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[i]}" = "$1" ] && echo "${args[i + 1]}"; done; }
+if [ "$1 $2" = "config show" ]; then
+  echo 60
+  exit 0
+fi
 if [ "$1 $2" = "flake lock" ]; then
   [ -f "$s/lock-refuses" ] && { echo "error: Cannot find Git revision in ref 'master'" >&2; exit 1; }
   url="$(arg --override-input suzatary 2>/dev/null; arg suzatary)"
@@ -210,14 +215,15 @@ if [ "$1" = build ]; then
     *) exit 64 ;;
   esac
   if [ "$3" = --dry-run ]; then
-    [ ! -f "$s/uncached" ] || echo "this derivation will be built: $out.drv" >&2
+    [ ! -f "$s/uncached" ] && [ ! -f "$s/remembered-now" ] || echo "this derivation will be built: $out.drv" >&2
     exit 0
   fi
   held="$s/held-$(basename "$out")"
   case " $* " in
     *" --max-jobs 0 "*)
-      if [ -f "$s/uncached" ] || { [ -f "$s/missed" ] && [[ " $* " != *" --option narinfo-cache-negative-ttl 0 "* ]]; }; then
-        : >"$s/missed"
+      rm -f "$s/remembered-now"
+      if [ -f "$s/uncached" ] || [ "$(cat "$s/remembered" 2>/dev/null || echo 0)" -gt 0 ]; then
+        [ -f "$s/uncached" ] || { echo $(($(cat "$s/remembered") - 1)) >"$s/remembered"; : >"$s/remembered-now"; }
         echo "error: $out is not in any binary cache, and --max-jobs 0 builds nothing" >&2
         exit 1
       fi
@@ -2300,6 +2306,35 @@ fn deploy_fetches_its_builds_and_waits_for_the_publication_run_to_fill_the_cache
     assert!(
         asked < live,
         "the live half runs once the cache is full:\n{log}"
+    );
+}
+
+/// The nix-daemon of an untrusted user keeps the first fetch's miss for its TTL, so the fetch is
+/// repeated every 20 s, at most 100 s here: a memory that ends within the bound lets the deploy
+/// through, and one that outlasts it is refused, naming the bound and the TTL.
+#[test]
+fn deploy_fetches_again_while_the_daemon_remembers_a_miss_and_refuses_past_the_bound() {
+    let state = [("runs", "completed success"), ("remembered", "3")];
+    let bound = [("SUZATARY_DEPLOY_FETCH_BOUND", "100")];
+    let (deployed, out) = awaiting("memory-fits", &state, &bound);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(deployed.lock_holds(), deployed.core(&deployed.new));
+    assert_eq!(
+        stderr.matches("fetching again after").count(),
+        3,
+        "{stderr}"
+    );
+    assert!(!deployed.log().contains("compiled "));
+
+    let state = [("runs", "completed success"), ("remembered", "9")];
+    let (deployed, out) = awaiting("memory-outlasts", &state, &bound);
+    refused("outlasts", &deployed, &out, "still lacked a build of");
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.contains("after 100s of fetching every 20s")
+            && stderr.contains("narinfo-cache-negative-ttl is 60 seconds"),
+        "{stderr}"
     );
 }
 
