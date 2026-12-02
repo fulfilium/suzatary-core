@@ -3,7 +3,10 @@
 # A failed fact fails evaluation with its name; the derivation is the witness.
 #
 #   nix build .#checks.<system>.suzatary-module
-{ nixpkgs, system, module }:
+#
+# `workspace` is a derivation every cargo build of the app depends on; `anAppBuild` is one such
+# build, planted in a second host to show that the closure scan finds it.
+{ nixpkgs, system, module, workspace, anAppBuild }:
 let
   inherit (nixpkgs) lib;
   pkgs = nixpkgs.legacyPackages.${system};
@@ -97,6 +100,33 @@ let
     (name: unit: runsTheApp unit && longRunning unit && !(serving set ? ${name}))
     set);
 
+  # The class of every unit the module makes, written out: a new unit fails the check below
+  # until it is named here, and a unit made without a class is the background one.
+  classOf = {
+    proton-bridge = "serving";
+    suzatary-follows = "background";
+    suzatary-mail-idle = "serving";
+    suzatary-nightly-gate = "background";
+    suzatary-plugins = "background";
+    suzatary-roots = "background";
+    suzatary-triage = "serving";
+    suzatary-vault = "background";
+    suzatary-web = "serving";
+  };
+  everyUnitOn = {
+    services.suzatary = {
+      protonBridge.enable = true;
+      vault.enable = true;
+      web.tlsDomain = "box.example.ts.net";
+      nightlyGate.checkout = "/home/ada/src/suzatary";
+    };
+  };
+  everyUnit = (host everyUnitOn).config.systemd.user.services;
+  classed = lib.mapAttrs (_: unit: unit.serviceConfig.Slice or null)
+    (lib.filterAttrs (name: _: classOf ? ${name}) everyUnit);
+  sliceOf = class: "suzatary-${class}.slice";
+  systemd = config.systemd;
+
   evaluates = extra:
     (builtins.tryEval (builtins.deepSeq (host extra).config.services.suzatary.userRepo true)).success;
 
@@ -107,8 +137,6 @@ let
       config.systemd.user.paths.suzatary-roots.pathConfig.PathChanged == [ "${userRepo}/flake.lock" ];
     "the roots refresh runs the one reader of the lock" =
       lib.hasSuffix "/bin/suzatary-roots" (execOf units.suzatary-roots);
-    "the roots refresh runs at Nice=10, behind the triage timer" =
-      units.suzatary-roots.serviceConfig.Nice == 10;
     "the roots run reads only a committed lock" =
       before "show HEAD:flake.lock" "app-input.nix";
     "the roots run builds only a revision a deploy pinned on the branch this box follows, checked first" =
@@ -152,6 +180,30 @@ let
         (lib.attrValues units);
     "the hourly pass has every program door 2 runs on its path, so a public store's push is scanned" =
       lib.all (program: lib.elem program units.suzatary-triage.path) (lib.attrValues services.doorTwo);
+    "every unit of the module is named in the class table, and runs in the slice of its class" =
+      lib.attrNames classed == lib.attrNames classOf
+      && lib.sort lib.lessThan (lib.attrNames (ours everyUnit) ++ [ "suzatary-nightly-gate" ]) == lib.attrNames classOf
+      && lib.all (name: classed.${name} == sliceOf classOf.${name}) (lib.attrNames classOf);
+    "a background unit runs at nice 19 with idle I/O" =
+      lib.all
+        (name: let unit = everyUnit.${name}.serviceConfig; in
+          unit.Nice == 19 && unit.IOSchedulingClass == "idle")
+        (lib.filter (name: classOf.${name} == "background") (lib.attrNames classOf));
+    "a serving unit is never niced, so the web keeps the default priority within its slice" =
+      lib.all
+        (name: !(everyUnit.${name}.serviceConfig ? Nice) && !(everyUnit.${name}.serviceConfig ? IOSchedulingClass))
+        (lib.filter (name: classOf.${name} == "serving") (lib.attrNames classOf));
+    "the serving slice outweighs the background slice, for the CPU and for the disk" =
+      let
+        serving = systemd.user.slices.suzatary-serving.sliceConfig;
+        background = systemd.user.slices.suzatary-background.sliceConfig;
+      in
+      serving.CPUWeight > 10 * background.CPUWeight && serving.IOWeight > 10 * background.IOWeight;
+    "the user manager delegates the io controller, which the slices' IOWeight needs" =
+      systemd.services."user@".serviceConfig.Delegate == "io";
+    "the Nix daemon's builds run at the background weight, unless the host sets another" =
+      systemd.services.nix-daemon.serviceConfig.CPUWeight == 10
+      && systemd.services.nix-daemon.serviceConfig.IOWeight == 10;
     "the web runs its wrapper" =
       lib.hasSuffix "/bin/suzatary-web" (execOf units.suzatary-web);
     "a minimal host (enable, user, userRepo) runs the core units and nothing else" =
@@ -227,8 +279,42 @@ let
   };
 
   failed = lib.attrNames (lib.filterAttrs (_: holds: !holds) facts);
+
+  # A host's system as its `.drv` alone, an input that brings every `.drv` it rests on and no
+  # output; pure evaluation reads no `.drv`, and `exportReferencesGraph` adds outputs.
+  systemOf = extra: builtins.unsafeDiscardOutputDependency
+    (host extra).config.system.build.toplevel.drvPath;
+  planted = { systemd.user.services.suzatary-web.environment.PLANTED = "${anAppBuild}"; };
 in
 if failed == [ ] then
-  pkgs.writeText "suzatary-module-check" (lib.concatLines (lib.attrNames facts))
+  pkgs.runCommand "suzatary-module-check"
+    {
+      facts = lib.concatLines (lib.attrNames facts);
+      host = systemOf everyUnitOn;
+      planted = systemOf planted;
+      # A name to look for, not an input: the check builds nothing of the app.
+      workspace = builtins.unsafeDiscardStringContext workspace.drvPath;
+    } ''
+    # Prints every .drv reachable from $1's, each file read once.
+    derivations() {
+      test -f "$1"
+      printf '%s\n' "$1" > reached
+      cp reached frontier
+      while [ -s frontier ]; do
+        xargs grep -ohE '/nix/store/[a-z0-9]{32}-[^"]*\.drv' < frontier | sort -u | comm -23 - reached > new
+        sort -u reached new -o reached
+        mv new frontier
+      done
+      cat reached
+    }
+    derivations "$planted" > planted.drvs
+    derivations "$host" > host.drvs
+    grep -qxF "$workspace" planted.drvs \
+      || { echo "the closure scan misses a build of the app that a unit names" >&2; exit 1; }
+    ! grep -qxF "$workspace" host.drvs \
+      || { echo "a host's system closure holds a build of the app, so its rebuild compiles one" >&2; exit 1; }
+    echo "the host's system rests on $(wc -l < host.drvs) derivations, none of the app's" >&2
+    printf '%s%s\n' "$facts" "a host's system closure holds no build of the app" > $out
+  ''
 else
   throw "the NixOS module, evaluated, breaks: ${lib.concatStringsSep "; " failed}"

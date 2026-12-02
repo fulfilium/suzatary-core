@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Everything a unit's start needs from an app tree, built and rooted under one prefix; shared by
-# the roots run and scripts/deploy.sh so both build the same derivations.
+# Everything a unit's start needs from an app tree, built and rooted under one prefix: the one
+# list, which the roots run, scripts/deploy.sh and the gate's live half all run.
 #
 #   scripts/app-builds.sh [--cached] <app> <prefix>
 #
@@ -9,7 +9,8 @@
 # --cached: the app, the web bundle and the plugins come from a binary cache (`--max-jobs 0`),
 # never a build here (publication.yml fills the cache), and one no cache holds exits 75, no
 # verdict; the operator's shell is not made, since `nix develop` builds its environment here and
-# no cache carries its unfree package: the roots run makes it at the deploy.
+# no cache carries its unfree package. Each --cached run asks the cache again: Nix otherwise
+# remembers a miss for an hour, and a deploy fetches again once the publication run filled it.
 set -euo pipefail
 
 # Without --cached a failed build is the build's own red. The roots unit runs this file alone from
@@ -17,7 +18,7 @@ set -euo pipefail
 missed() { return 1; }
 fetched=()
 if [[ "${1:-}" == --cached ]]; then
-  fetched=(--max-jobs 0)
+  fetched=(--max-jobs 0 --option narinfo-cache-negative-ttl 0)
   # shellcheck source=scripts/nix-out.sh
   . "$(dirname "${BASH_SOURCE[0]}")/nix-out.sh"
   shift

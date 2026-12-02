@@ -168,11 +168,18 @@ case "$*" in
 esac
 "#;
 
-/// `nix`: `path-info` answers whether the store holds the builds (`in-store`);
+/// `nix`: a build under `--max-jobs 0` is a fetch from the binary cache, which holds every output
+/// unless `uncached` exists; a fetch that misses fails as Nix does, its `--dry-run` says the output
+/// `will be built`, and the miss is remembered, so a later fetch misses again unless it passes
+/// `narinfo-cache-negative-ttl 0`, as Nix's narinfo cache does for an hour. Any other build of an
+/// output no fetch put in the store logs `compiled <output>`.
 /// `flake lock --override-input suzatary <url> path:<dir>` writes the url's rev as
 /// `<dir>`'s lock (or refuses, as Nix does, when `lock-refuses` exists); `eval` answers what
 /// `nix/app-input.nix` does (the origin the flake declares and its branch, the pin there, the
-/// locked tree) and the system; `build <tree>#<attr> -o <link>` links the tree's output (or fails, when
+/// locked tree) and the system; `develop .#triage --command <gate>` stands for the live half run in
+/// the triage shell of the tree it is in, logging that tree's commit, where it runs, the instance it
+/// reads and what it inherited, and exits with `live-half` (else 0, green);
+/// `build <tree>#<attr> -o <link>` links the tree's output (or fails, when
 /// `build-fails` exists; with `save-during-build`, the old web's settings save lands in the
 /// instance and is committed meanwhile, once; `rm-during-build` names a file the first build
 /// removes) and `develop --profile <p>` links a profile's generation, as Nix does.
@@ -202,13 +209,28 @@ if [ "$1" = build ]; then
     suzatary-plugins) out="${2%#*}-plugins" ;;
     *) exit 64 ;;
   esac
+  if [ "$3" = --dry-run ]; then
+    [ ! -f "$s/uncached" ] || echo "this derivation will be built: $out.drv" >&2
+    exit 0
+  fi
+  held="$s/held-$(basename "$out")"
+  case " $* " in
+    *" --max-jobs 0 "*)
+      if [ -f "$s/uncached" ] || { [ -f "$s/missed" ] && [[ " $* " != *" --option narinfo-cache-negative-ttl 0 "* ]]; }; then
+        : >"$s/missed"
+        echo "error: $out is not in any binary cache, and --max-jobs 0 builds nothing" >&2
+        exit 1
+      fi
+      : >"$held" ;;
+    *) [ -f "$held" ] || { echo "compiled $out" >>"$s/log"; : >"$held"; } ;;
+  esac
   ln -sfn "$out" "$(arg -o)"
   echo "$out"
   exit 0
 fi
-if [ "$1" = path-info ]; then
-  [ -f "$s/in-store" ]
-  exit
+if [ "$1 $2" = "develop .#triage" ]; then
+  echo "live half at $(git rev-parse HEAD) in $PWD reading $SUZATARY_INSTANCE, builds ${SUZATARY_GATE_BUILDS:-unset}, inherited ${SUZATARY_DEPLOY_INTERVAL:-nothing}: ${*:3}" >>"$s/log"
+  exit "$(cat "$s/live-half" 2>/dev/null || echo 0)"
 fi
 if [ "$1" = develop ]; then
   profile="$(arg --profile)"
@@ -252,14 +274,22 @@ exit $status
 
 /// `gh`: `run list …` answers the first line of `runs` as `<url> <status> <conclusion>`,
 /// dropping it while another follows, so the last line stands; nothing where there is no `runs`,
-/// as GitHub answers for a commit no run built; and fails as an unreachable GitHub with `gh-down`.
+/// as GitHub answers for a commit no run built, and a `completed success` fills the binary cache;
+/// `run view` answers how the run's build step concluded, from `build-step`; and both fail as an
+/// unreachable GitHub with `gh-down`.
 const GH: &str = r#"#!/usr/bin/env bash
 s="$DEPLOY_STATE"
 echo "gh $*" >>"$s/log"
 [ ! -f "$s/gh-down" ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+if [ "$1 $2" = "run view" ]; then
+  cat "$s/build-step" 2>/dev/null
+  exit 0
+fi
 [ "$1 $2" = "run list" ] || exit 64
 [ -s "$s/runs" ] || exit 0
-echo "https://github.test/runs/7 $(head -n 1 "$s/runs")"
+answer="$(head -n 1 "$s/runs")"
+[ "$answer" != "completed success" ] || rm -f "$s/uncached"
+echo "https://github.test/runs/7 $answer"
 [ "$(wc -l <"$s/runs")" -le 1 ] || sed -i 1d "$s/runs"
 "#;
 
@@ -622,9 +652,19 @@ fn deploy_builds_before_it_moves_the_lock_and_the_run_links_the_same_paths() {
     let deployed = Box_::new("builds-first");
     deployed.set("next-result", "success");
     deployed.set("path-unit", "");
-    let out = deployed.deploy(&[&deployed.new], &[]);
-    assert!(out.status.success(), "{}", text(&out.stderr));
+    let publications = [("SUZATARY_DEPLOY_PUBLICATIONS", "owner/core")];
+    let out = deployed.deploy(&[&deployed.new], &publications);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("the binary cache held every build"),
+        "{stderr}"
+    );
     let log = deployed.log();
+    assert!(
+        !log.contains("gh "),
+        "a held cache asks GitHub nothing:\n{log}"
+    );
     let built = log
         .find("/roots/deploy-bin")
         .expect("the deploy builds the binary");
@@ -635,6 +675,10 @@ fn deploy_builds_before_it_moves_the_lock_and_the_run_links_the_same_paths() {
         .find(&format!("show lock={}", deployed.core(&deployed.new)))
         .expect("the lock moves");
     assert!(built < moved && shell < moved, "{log}");
+    assert!(
+        !log.contains("compiled "),
+        "the deploy and the run fetch:\n{log}"
+    );
     let checked = log
         .find(&format!(
             "suzatary --instance {} verify from {}",
@@ -667,16 +711,80 @@ fn deploy_builds_before_it_moves_the_lock_and_the_run_links_the_same_paths() {
     assert!(left.is_empty(), "the deploy's roots stay: {left:?}");
 }
 
-/// A build that fails stops the deploy before anything moves: no commit, no run, no revert.
+/// The live half runs at exactly the commit the lock will name, in the deploy's own worktree of it
+/// against the served instance and none of the caller's variables, after the fetch and before the
+/// shell is built, and its builds too come from the cache; the worktree is gone after.
 #[test]
-fn deploy_whose_build_fails_moves_nothing() {
+fn deploy_runs_the_live_half_at_the_rev_between_the_fetch_and_the_shell() {
+    let deployed = Box_::new("live-half");
+    deployed.set("next-result", "success");
+    let out = deployed.deploy(&[&deployed.new], &[]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let git_dir = run_git(&deployed.user(), &["rev-parse", "--absolute-git-dir"]);
+    let tree = format!("{git_dir}/suzatary-deploy-live");
+    let log = deployed.log();
+    let ran = log
+        .find(&format!(
+            "live half at {} in {tree} reading {}, builds cache, inherited nothing: --command \
+             scripts/merge-gate.sh --only-live --full",
+            deployed.core(&deployed.new),
+            deployed.user().join("instance.toml").display()
+        ))
+        .unwrap_or_else(|| {
+            panic!(
+                "the live half runs at the rev, in its worktree:\n{log}\n{}",
+                text(&out.stderr)
+            )
+        });
+    let fetched = log.find("/roots/deploy-bin").expect("the deploy fetches");
+    let shell = log
+        .find("/roots/deploy-shell")
+        .expect("the deploy makes the shell");
+    assert!(fetched < ran && ran < shell, "{log}");
+    assert!(!Path::new(&tree).exists(), "the worktree is gone");
+}
+
+/// A red live half, and one that gives no verdict, each stop the deploy before the shell is built
+/// or anything moved, saying which.
+#[test]
+fn deploy_whose_live_half_is_not_green_moves_nothing() {
+    for (status, said) in [
+        ("1", "is RED"),
+        ("75", "gave NO VERDICT"),
+        ("2", "gave NO VERDICT"),
+    ] {
+        let deployed = Box_::new(&format!("live-half-{status}"));
+        deployed.set("next-result", "success");
+        deployed.set("live-half", status);
+        let out = deployed.deploy(&[&deployed.new], &[]);
+        assert!(!out.status.success());
+        let stderr = text(&out.stderr);
+        assert!(
+            stderr.contains(said) && stderr.contains("Nothing moved"),
+            "{stderr}"
+        );
+        assert_eq!(subject(&deployed.user()), "seed");
+        assert_eq!(deployed.origin_subject(), "seed");
+        assert_eq!(deployed.lock(), deployed.old);
+        let log = deployed.log();
+        assert!(
+            !log.contains("/roots/deploy-shell") && !log.contains("start --no-block"),
+            "{log}"
+        );
+    }
+}
+
+/// A fetch that fails for another reason than a miss stops the deploy before anything moves: no
+/// commit, no run, no revert.
+#[test]
+fn deploy_whose_fetch_fails_moves_nothing() {
     let deployed = Box_::new("build-fails");
     deployed.set("next-result", "success");
     deployed.set("build-fails", "");
     let out = deployed.deploy(&[&deployed.new], &[]);
     assert!(!out.status.success());
     let stderr = text(&out.stderr);
-    assert!(stderr.contains("the build of"), "{stderr}");
+    assert!(stderr.contains("could not fetch the builds of"), "{stderr}");
     assert!(stderr.contains("Nothing moved"), "{stderr}");
     assert_eq!(subject(&deployed.user()), "seed");
     assert_eq!(deployed.origin_subject(), "seed");
@@ -2134,103 +2242,141 @@ fn the_roots_run_builds_only_what_a_deploy_pinned() {
     );
 }
 
-/// A publication run the deploy waits for, as the stub `gh` answers it.
-struct PublicationRun {
-    case: &'static str,
-    /// The run's status in turn, one per question; none when no run appears.
-    answers: Option<&'static str>,
-    /// The deploy's bounds for a run to appear and to end.
-    appear: &'static str,
-    end: &'static str,
-    says: &'static str,
+/// A deploy of `new` whose binary cache holds none of its builds until a publication run succeeds,
+/// the stubs reading the state files `state` (without `runs`, no run appears), with `env` beside
+/// the publications.
+fn awaiting(name: &str, state: &[(&str, &str)], env: &[(&str, &str)]) -> (Box_, Output) {
+    let deployed = Box_::new(name);
+    deployed.set("next-result", "success");
+    deployed.set("uncached", "");
+    for (file, value) in state {
+        deployed.set(file, value);
+    }
+    let mut all = vec![("SUZATARY_DEPLOY_PUBLICATIONS", "owner/core")];
+    all.extend_from_slice(env);
+    let out = deployed.deploy(&[&deployed.new], &all);
+    (deployed, out)
 }
 
-/// Each bound is the number of questions after the first, and each is the least its case's
-/// answers need: one question fewer would end the wait before the last answer.
-const PUBLICATION_RUNS: [PublicationRun; 4] = [
-    PublicationRun {
-        case: "cache-success",
-        answers: Some("queued \nin_progress \ncompleted success"),
-        appear: "0",
-        end: "2",
-        says: "succeeded: its builds come from the binary cache",
-    },
-    PublicationRun {
-        case: "cache-failure",
-        answers: Some("in_progress \ncompleted failure"),
-        appear: "0",
-        end: "1",
-        says: "ended failure (https://github.test/runs/7): building it here",
-    },
-    PublicationRun {
-        case: "cache-silence",
-        answers: None,
-        appear: "1",
-        end: "1",
-        says: "appeared within 1s: building it here",
-    },
-    PublicationRun {
-        case: "cache-slow",
-        answers: Some("in_progress "),
-        appear: "1",
-        end: "2",
-        says: "was still in_progress after 2s (https://github.test/runs/7): building it here",
-    },
+/// A deploy compiles none of the app: on 2026-12-02 one built the release on the box's two cores
+/// for over 40 minutes while publication.yml built the same paths. Where the cache holds every
+/// build it asks GitHub nothing; where it does not yet, it waits for the commit's publication run
+/// of either event, saying so every 180 s, and fetches once the run succeeded, past Nix's memory
+/// of the first miss. Neither the deploy nor the roots run after it compiles an output.
+#[test]
+fn deploy_fetches_its_builds_and_waits_for_the_publication_run_to_fill_the_cache() {
+    let runs = "queued \nin_progress \nin_progress \nin_progress \ncompleted success";
+    let poll = [
+        ("SUZATARY_DEPLOY_CACHE_POLL", "90"),
+        ("SUZATARY_DEPLOY_CACHE_TIMEOUT", "360"),
+    ];
+    let (deployed, out) = awaiting("cache-filled", &[("runs", runs)], &poll);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let core = deployed.core(&deployed.new);
+    assert_eq!(deployed.lock_holds(), core);
+    let short = &core[..12];
+    for said in [
+        format!("after 0s, the publication run of {short} is queued"),
+        format!("after 180s, the publication run of {short} is in_progress"),
+        "succeeded (https://github.test/runs/7): fetching its builds".to_owned(),
+    ] {
+        assert!(stderr.contains(&said), "{said}:\n{stderr}");
+    }
+    assert_eq!(
+        stderr.matches("publication-run: after").count(),
+        2,
+        "{stderr}"
+    );
+    let log = deployed.log();
+    assert!(
+        log.contains("gh run list --repo owner/core --workflow publication.yml --limit 50 ")
+            && log.contains(&format!("Publication cache {core}")),
+        "the run of either event, found by its run-name:\n{log}"
+    );
+    assert!(!log.contains("compiled "), "{log}");
+    let asked = log.find("gh run list").expect("asked");
+    let live = log.find("live half at").expect("the live half runs");
+    assert!(
+        asked < live,
+        "the live half runs once the cache is full:\n{log}"
+    );
+}
+
+/// Each case: the run's status in turn, one per question (none: no run appears), how its build
+/// step concluded as `gh run view` answers, and the words of the refusal. Bounds: 1 s to
+/// appear, 2 s to end.
+const REFUSALS: [(&str, Option<&str>, &str, &str); 4] = [
+    (
+        "cache-failure",
+        Some("in_progress \ncompleted failure"),
+        "success",
+        "ended failure (https://github.test/runs/7) without filling the binary cache. \
+         Re-run it (gh run rerun 7 --repo owner/core --failed)",
+    ),
+    (
+        "cache-unbuilt",
+        Some("completed failure"),
+        "failure",
+        "failed in its build step (https://github.test/runs/7)",
+    ),
+    (
+        "cache-silence",
+        None,
+        "",
+        "appeared within 1s. Start one (gh workflow run publication.yml --repo owner/core \
+         --ref master -f commit=",
+    ),
+    (
+        "cache-slow",
+        Some("in_progress "),
+        "",
+        "was still in_progress after 2s (https://github.test/runs/7). Deploy again",
+    ),
 ];
 
-/// Where the publication run that builds the pinned commit succeeded, the deploy waits for it
-/// and its build downloads; where that run failed, never came, or GitHub could not be asked, it
-/// builds here and says which. Either way it deploys. A deploy whose builds the store holds
-/// asks GitHub nothing.
-#[test]
-fn deploy_waits_for_the_publication_run_and_says_where_its_builds_come_from() {
-    for PublicationRun {
-        case: name,
-        answers: runs,
-        appear,
-        end: timeout,
-        says: said,
-    } in PUBLICATION_RUNS
-    {
-        let deployed = Box_::new(name);
-        deployed.set("next-result", "success");
-        if let Some(runs) = runs {
-            deployed.set("runs", runs);
-        }
-        let core = deployed.core(&deployed.new);
-        let out = deployed.deploy(
-            &[&deployed.new],
-            &[
-                ("SUZATARY_DEPLOY_PUBLICATIONS", "owner/core"),
-                ("SUZATARY_DEPLOY_CACHE_APPEAR", appear),
-                ("SUZATARY_DEPLOY_CACHE_TIMEOUT", timeout),
-            ],
-        );
-        let stderr = text(&out.stderr);
-        assert!(out.status.success(), "{name}: {stderr}");
-        assert!(stderr.contains(said), "{name}: {stderr}");
-        assert_eq!(deployed.lock_holds(), core, "{name}");
-        let log = deployed.log();
-        let asked = log
-            .find(
-                "gh run list --repo owner/core --workflow publication.yml --event push --limit 50 ",
-            )
-            .unwrap_or_else(|| panic!("{name}: the run of the publication is asked for:\n{log}"));
-        assert!(
-            log.contains(&format!("Publication cache {core}")),
-            "{name}: the run is found by its run-name, which names the commit:\n{log}"
-        );
-        let built = log
-            .find("nix build")
-            .unwrap_or_else(|| panic!("{name}: the deploy builds:\n{log}"));
-        assert!(
-            asked < built,
-            "{name}: the wait comes before the build:\n{log}"
-        );
-    }
+/// Asserts that `out` refused before the live half with `says`, and that nothing moved or compiled.
+fn refused(name: &str, deployed: &Box_, out: &Output, says: &str) {
+    let stderr = text(&out.stderr);
+    assert!(!out.status.success(), "{name}: {stderr}");
+    assert!(
+        stderr.contains(says) && stderr.contains("Nothing moved"),
+        "{name}: {stderr}"
+    );
+    assert_eq!(subject(&deployed.user()), "seed", "{name}");
+    assert_eq!(deployed.lock(), deployed.old, "{name}");
+    let log = deployed.log();
+    assert!(
+        !log.contains("compiled ")
+            && !log.contains("live half at")
+            && !log.contains("start --no-block"),
+        "{name}:\n{log}"
+    );
+}
 
+/// A publication run that fails, fails to build, never comes or outlasts the bound moves nothing
+/// and is named, with what to do: the deploy never builds the app in its place.
+#[test]
+fn deploy_refuses_a_publication_run_that_did_not_fill_the_cache_by_its_run() {
+    let bounds = [
+        ("SUZATARY_DEPLOY_CACHE_APPEAR", "1"),
+        ("SUZATARY_DEPLOY_CACHE_TIMEOUT", "2"),
+    ];
+    for (case, runs, build_step, says) in REFUSALS {
+        let mut state = vec![("build-step", build_step)];
+        state.extend(runs.map(|runs| ("runs", runs)));
+        let (deployed, out) = awaiting(case, &state, &bounds);
+        refused(case, &deployed, &out, says);
+    }
+}
+
+/// Where GitHub cannot be asked, or the input is not on GitHub, no run can fill the cache, and
+/// the deploy refuses rather than build.
+#[test]
+fn deploy_refuses_when_no_publication_run_can_be_asked_for() {
     let deployed = Box_::new("cache-unasked");
     deployed.set("next-result", "success");
+    deployed.set("uncached", "");
     deployed.set("gh-down", "");
     let out = deployed.deploy(
         &[&deployed.new],
@@ -2239,38 +2385,18 @@ fn deploy_waits_for_the_publication_run_and_says_where_its_builds_come_from() {
             ("SUZATARY_DEPLOY_CACHE_POLL", "0"),
         ],
     );
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(
-        text(&out.stderr).contains("could not ask GitHub for the publication run")
-            && text(&out.stderr).contains("error connecting to api.github.com"),
-        "{}",
-        text(&out.stderr)
+    refused(
+        "unasked",
+        &deployed,
+        &out,
+        "could not ask GitHub for the publication run",
     );
+    assert!(text(&out.stderr).contains("error connecting to api.github.com"));
 
-    let deployed = Box_::new("cache-held");
-    deployed.set("next-result", "success");
-    deployed.set("in-store", "");
-    let out = deployed.deploy(
-        &[&deployed.new],
-        &[("SUZATARY_DEPLOY_PUBLICATIONS", "owner/core")],
-    );
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(
-        text(&out.stderr).contains("the store holds the builds"),
-        "{}",
-        text(&out.stderr)
-    );
-    assert!(!deployed.log().contains("gh "), "{}", deployed.log());
-
-    // An input off GitHub has no publication run to ask for.
     let deployed = Box_::new("cache-elsewhere");
     deployed.set("next-result", "success");
+    deployed.set("uncached", "");
     let out = deployed.deploy(&[&deployed.new], &[]);
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(
-        text(&out.stderr).contains("is not on GitHub"),
-        "{}",
-        text(&out.stderr)
-    );
+    refused("elsewhere", &deployed, &out, "is not on GitHub");
     assert!(!deployed.log().contains("gh "), "{}", deployed.log());
 }

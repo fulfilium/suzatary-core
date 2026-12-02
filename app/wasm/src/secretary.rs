@@ -5,6 +5,7 @@
 use crate::topics::TopicReading;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::pulls::Puller;
 use prodrome_dag::dag::Unread;
 use prodrome_data::event::Hash;
 use prodrome_data::instant::datetime_of;
@@ -88,14 +89,14 @@ impl Proposals {
 /// The lines this replica holds, each print decoded once as it is held. A slot whose key is not
 /// held reads as missing, and one an erasure names as erased.
 #[wasm_bindgen]
-pub struct Lines(pub(crate) HeldReplica);
+pub struct Lines(pub(crate) HeldReplica, pub(crate) Puller);
 
 #[wasm_bindgen]
 impl Lines {
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new() -> Lines {
-        Lines(HeldReplica::default())
+        Lines(HeldReplica::default(), Puller::new(crate::line_rows::SHAPE))
     }
 
     /// `add`, `[{hash, text}]`, each hashed against its name and held, and `drop`,

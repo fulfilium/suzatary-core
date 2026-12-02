@@ -10,8 +10,16 @@
 # Only the branch's first-parent chain went through a gate. A carried instance is read once; the
 # move refuses if the live instance was committed again while the build ran.
 #
-# It builds first (scripts/app-builds.sh, rooted under `deploy-`). A failed build, or a live
-# instance the new binary refuses to `verify`, moves nothing. The previous app stays rooted under
+# It compiles none of the app. It fetches every output a unit start needs (scripts/app-builds.sh
+# --cached, rooted under `deploy-`) from the binary cache publication.yml fills; where the cache
+# lacks one, it waits, bounded, for that commit's publication run, asked through `gh`, which alone
+# tells a run under way from a failed one, and fetches again. A failed, missing or unfinished run
+# moves nothing and is named. Then it runs the live half: <rev>'s own
+# `merge-gate.sh --only-live --full` under SUZATARY_GATE_BUILDS=cache, in <rev>'s own `.#triage`
+# shell, in a worktree of the deploy's mirror at exactly the commit the lock will name, against the
+# stores the units serve. A red live half, or one that gives no verdict, moves nothing, and the
+# deploy says which. Then app-builds.sh makes the operator's shell, which no cache carries. A live
+# instance the new binary refuses to `verify` moves nothing. The previous app stays rooted under
 # `previous-` until success.
 #
 # The lock is committed through the deploy's own index under safe-push's push lock, then checked
@@ -38,18 +46,21 @@
 # Environment (seconds unless named):
 #   SUZATARY_APP_URL                 where /api/about answers; default: `app_url` in suzatary-web's instance
 #   SUZATARY_DEPLOY_INTERVAL         between two looks of a wait (5; the restarted units' 3)
-#   SUZATARY_DEPLOY_ROOTS_TIMEOUT    the roots run (600); the build itself has no timeout
+#   SUZATARY_DEPLOY_ROOTS_TIMEOUT    the roots run (600); the fetch and the shell have no timeout
 #   SUZATARY_DEPLOY_UNITS_TIMEOUT    the restarted units to run the new app (600)
 #   SUZATARY_DEPLOY_RUNS_TIMEOUT     the runs under way of another app to end before the move (1800)
-#   SUZATARY_DEPLOY_CACHE_TIMEOUT    the publication run filling the binary cache (1200)
-#   SUZATARY_DEPLOY_CACHE_APPEAR     such a run to appear (120); past either it builds here
+#   SUZATARY_DEPLOY_CACHE_TIMEOUT    the publication run filling the binary cache (3600)
+#   SUZATARY_DEPLOY_CACHE_APPEAR     such a run to appear (120); past either the deploy moves nothing
 #   SUZATARY_DEPLOY_CACHE_POLL       between two questions about that run (10)
 #   SUZATARY_DEPLOY_PUBLICATIONS     owner/name whose publication runs are asked; default: the input's github.com URL
 #   SUZATARY_DEPLOY_REVERT_TIMEOUT   the revert's relink (600), its own bound so a failed forward wait never shortens it
 #   XDG_RUNTIME_DIR                  required: `systemctl --user` answers EMPTY without it
 set -euo pipefail
+# The deploy fetches and checks the next app while the units serve the last one: background work.
+. "$(dirname "${BASH_SOURCE[0]}")/background.sh"
+background "$0" "$@"
 
-cache_timeout="${SUZATARY_DEPLOY_CACHE_TIMEOUT:-1200}"
+cache_timeout="${SUZATARY_DEPLOY_CACHE_TIMEOUT:-3600}"
 cache_appear="${SUZATARY_DEPLOY_CACHE_APPEAR:-120}"
 cache_poll="${SUZATARY_DEPLOY_CACHE_POLL:-10}"
 roots_timeout="${SUZATARY_DEPLOY_ROOTS_TIMEOUT:-600}"
@@ -94,11 +105,15 @@ while (($#)); do
   esac
   shift 2
 done
-say "bounds: the binary cache ${cache_timeout}s, each of three looks for a run of another app ${runs_timeout}s, the roots run ${roots_timeout}s, the restarted units ${units_timeout}s, a revert's relink ${revert_timeout}s; the build has none"
+say "bounds: the binary cache ${cache_timeout}s, each of three looks for a run of another app ${runs_timeout}s, the roots run ${roots_timeout}s, the restarted units ${units_timeout}s, a revert's relink ${revert_timeout}s; the fetch has none"
 # Removed on every exit, signals included.
 scratch="$(mktemp -d)"
-beside=""
-cleanup() { rm -rf "$scratch"; [[ -z "$beside" ]] || rm -f "$beside"; }
+beside="" live_tree=""
+cleanup() {
+  rm -rf "$scratch"
+  [[ -z "$beside" ]] || rm -f "$beside"
+  [[ -z "$live_tree" ]] || git -C "$mirror" worktree remove --force "$live_tree" 2>/dev/null || true
+}
 # The timers and the watcher the deploy stopped, started again when it ends. Each start is tried
 # whatever the others did, and no signal cuts the starts short. False when one is not running
 # again, after saying which and how to start it.
@@ -140,7 +155,6 @@ declared() { nix eval --raw --file "$app_input" --argstr flake "$scratch/flake.n
 [[ -n "${XDG_RUNTIME_DIR:-}" ]] \
   || die "XDG_RUNTIME_DIR is unset, so systemctl --user would answer empty; export XDG_RUNTIME_DIR=/run/user/$(id -u). Nothing moved."
 
-# Read off the unit rather than assumed.
 unit_env="$(systemctl --user show -p Environment --value suzatary-web.service)" \
   || die "could not read suzatary-web's environment from systemctl --user. Nothing moved."
 read -ra pairs <<<"$unit_env"
@@ -221,6 +235,39 @@ fi
 git -C "$mirror" cat-file -e "$core:nix/app-input.nix" 2>/dev/null \
   || die "$rev predates deploys by lock (${core:0:12} has no nix/app-input.nix); deploy a later rev. Nothing moved."
 
+# The instance the new app reads: a carried file is put beside the live one, so its relative
+# paths resolve alike, until `verify` has read it.
+checked="$unit_instance"
+if [[ -n "$carried" ]]; then
+  beside="$(dirname "$unit_instance")/.deploy-instance-$$.toml"
+  cp "$carried" "$beside"
+  checked="$beside"
+fi
+
+# The worktree has one path, so cargo's fingerprints, which name it, hold from one deploy to the
+# next; the target lives beside it. Every variable a gate's steps read is the shell's, never the
+# caller's (as scripts/train.sh refuses one), but the instance and the target.
+live_half() {
+  local status=0 drop=() name
+  live_tree="$git_dir/suzatary-deploy-live"
+  git -C "$mirror" worktree remove --force "$live_tree" 2>/dev/null || true
+  rm -rf "$live_tree"
+  git -C "$mirror" worktree prune
+  git -C "$mirror" worktree add --quiet --detach "$live_tree" "$core" \
+    || die "could not write ${core:0:12} out to run its live half. Nothing moved."
+  for name in ${!SUZATARY_@} ${!CARGO@} ${!RUST@} ${!PROPTEST_@} ${!TYPST@} NODE_OPTIONS LD_PRELOAD LD_LIBRARY_PATH LIBRARY_PATH; do
+    drop+=(-u "$name")
+  done
+  say "running the live half of ${core:0:12} against the stores of $checked (no verdict is kept from another run)"
+  (cd "$live_tree" && env "${drop[@]}" SUZATARY_INSTANCE="$checked" CARGO_TARGET_DIR="$git_dir/suzatary-deploy-target" \
+    SUZATARY_GATE_BUILDS=cache nix develop .#triage --command scripts/merge-gate.sh --only-live --full) >&2 || status=$?
+  case "$status" in
+    0) say "the live half of ${core:0:12} is green" ;;
+    1) die "the live half of ${core:0:12} is RED (its failing steps above), so ${rev:0:12} does not go live. Nothing moved." ;;
+    *) die "the live half of ${core:0:12} gave NO VERDICT (merge-gate.sh exited $status, above), so ${rev:0:12} does not go live. Nothing moved." ;;
+  esac
+}
+
 # Computed beside the user repository: locking it in place would copy its tracked files, the
 # stores among them, into the Nix store.
 pin="$(declared --argstr rev "$core" pinned)" || die "could not pin the input the flake declares. Nothing moved."
@@ -230,45 +277,49 @@ nix flake lock --override-input suzatary "$pin" "path:$scratch" \
 app="$(lock_read "$scratch/flake.lock" source.outPath)" \
   || die "could not read the app the new lock names. Nothing moved."
 
-# .github/workflows/publication.yml pushes master's builds to the binary cache this box
-# substitutes from.
 publications="${SUZATARY_DEPLOY_PUBLICATIONS:-}"
 if [[ -z "$publications" && "$remote" =~ ^https://github\.com/([^/]+)/([^/]+)$ ]]; then
   publications="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
 fi
-if nix path-info "$app#suzatary" "$app#suzatary-web" "$app#suzatary-plugins" >/dev/null 2>&1; then
-  say "the store holds the builds of ${rev:0:12} already"
-elif [[ "$branch" != master ]]; then
-  say "${core:0:12} is a commit of $branch, and publication runs build master alone: building it here"
-elif [[ -z "$publications" ]]; then
-  say "$remote is not on GitHub, so no publication run builds ${core:0:12}: building it here"
-else
-  say "waiting for the publication run of ${core:0:12} in $publications (at most ${cache_timeout}s)"
-  run="$("$here/scripts/publication-run.sh" gh "$publications" push "$core" "$cache_appear" "$cache_timeout" "$cache_poll")"
-  read -r run run_url detail <<<"$run"
+# fetch: 0 once every output is in the store, 75 when a cache lacks one, else nix's own failure.
+fetch() { "$here/scripts/app-builds.sh" --cached "$app" "$roots/deploy-"; }
+# A run of either event: a commit no push run built (inside a train's push, or on a --ref branch)
+# is built by a dispatched one.
+published() {
+  local run url="" detail=""
+  [[ -n "$publications" ]] \
+    || die "no binary cache holds the builds of ${rev:0:12}, and no publication run fills it: $remote is not on GitHub (see SUZATARY_DEPLOY_PUBLICATIONS). Nothing moved."
+  say "no binary cache holds every build of ${rev:0:12} yet: waiting for the publication run of ${core:0:12} in $publications (at most ${cache_timeout}s)"
+  run="$("$here/scripts/publication-run.sh" gh "$publications" any "$core" "$cache_appear" "$cache_timeout" "$cache_poll")"
+  read -r run url detail <<<"$run"
   case "$run" in
-    success) say "the publication run of ${core:0:12} succeeded: its builds come from the binary cache" ;;
-    failed) say "the publication run of ${core:0:12} ended $detail ($run_url): building it here" ;;
-    none) say "no publication run of ${core:0:12} appeared within ${cache_appear}s: building it here" ;;
-    running) say "the publication run of ${core:0:12} was still $detail after ${cache_timeout}s ($run_url): building it here" ;;
-    unasked) say "could not ask GitHub for the publication run of ${core:0:12} (gh's words above): building it here" ;;
+    success) say "the publication run of ${core:0:12} succeeded ($url): fetching its builds" ;;
+    unbuilt) die "the publication run of ${core:0:12} failed in its build step ($url). Nothing moved." ;;
+    failed) die "the publication run of ${core:0:12} ended $detail ($url) without filling the binary cache. Re-run it (gh run rerun ${url##*/} --repo $publications --failed), then deploy again. Nothing moved." ;;
+    none) die "no publication run of ${core:0:12} appeared within ${cache_appear}s. Start one (gh workflow run publication.yml --repo $publications --ref master -f commit=$core), then deploy again. Nothing moved." ;;
+    running) die "the publication run of ${core:0:12} was still $detail after ${cache_timeout}s ($url). Deploy again once it has ended. Nothing moved." ;;
+    unasked) die "could not ask GitHub for the publication run of ${core:0:12} (gh's words above). Nothing moved." ;;
   esac
-fi
+}
+status=0
+fetch || status=$?
+case "$status" in
+  0) say "the binary cache held every build of ${rev:0:12}" ;;
+  75)
+    published
+    fetch || die "the publication run of ${core:0:12} succeeded, but the binary cache lacks a build of ${rev:0:12} (above). Nothing moved."
+    ;;
+  *) die "could not fetch the builds of ${rev:0:12}; see nix's message above. Nothing moved." ;;
+esac
 
-# No timeout: the units serve the app they ran until the lock moves.
-say "building ${rev:0:12} ($app) before moving the lock"
+live_half
+
+# Every output but the shell is in the store, so this builds the operator's shell alone.
 "$here/scripts/app-builds.sh" "$app" "$roots/deploy-" \
-  || die "the build of ${rev:0:12} failed; see nix's message above. Nothing moved."
+  || die "the operator's shell of ${rev:0:12} did not build; see nix's message above. Nothing moved."
 
 # `verify` writes nothing. An instance or store the new app refuses would crash-loop every unit
-# once the web restarted. A carried file is checked beside the live one, so its relative paths
-# resolve alike.
-checked="$unit_instance"
-if [[ -n "$carried" ]]; then
-  beside="$(dirname "$unit_instance")/.deploy-instance-$$.toml"
-  cp "$carried" "$beside"
-  checked="$beside"
-fi
+# once the web restarted.
 status=0
 said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" verify 2>&1)" || status=$?
 [[ -z "$beside" ]] || { rm -f "$beside"; beside=""; }

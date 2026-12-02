@@ -3,7 +3,10 @@
 # public repository, its messages and the pull request's text. Prints where a hit is, never
 # what it holds.
 #
-#   scripts/public-scan.sh [--admit <path>]... <repo> <range> [<pr>]
+#   scripts/public-scan.sh [--tag <name>] [--admit <path>]... <repo> <range> [<pr>]
+#
+# `--tag <name>` also reads that annotated tag's text, its tagger line and message, as a text of
+# its own (`tag`); a tag that is not annotated is a scan that did not run.
 #
 # An opaque file, or one with a finding `.gitleaksignore` admits, is a hit until `--admit
 # <path>`, taken only at a terminal, admits every version of it the range holds by digest. A
@@ -17,11 +20,18 @@ set -Eeuo pipefail
 trap 'exit 2' ERR
 
 usage() {
-  echo "usage: public-scan.sh [--admit <path>]... <repo> <range> [<pr>]" >&2
+  echo "usage: public-scan.sh [--tag <name>] [--admit <path>]... <repo> <range> [<pr>]" >&2
   exit 2
 }
 admits=()
-while [[ "${1:-}" == --admit ]]; do
+tag=""
+while [[ "${1:-}" == --admit || "${1:-}" == --tag ]]; do
+  if [[ "$1" == --tag ]]; then
+    (($# >= 2)) || usage
+    tag="$2"
+    shift 2
+    continue
+  fi
   (($# >= 2)) || usage
   [[ -t 0 ]] || {
     echo "public-scan: --admit $2 is a person's word that they looked at it, so it is taken at a terminal and never from a script" >&2
@@ -52,7 +62,8 @@ mkdir -p "$scan/tree"
 
 # One tree per commit (a push publishes every commit, so a term added then removed still
 # leaks): the files it changes and its `.gitleaksignore`. Messages, authors and committers
-# (`%an`, not the mailmap's `%aN`) and the PR text are trees of their own. An unreadable file is
+# (`%an`, not the mailmap's `%aN`) and the PR text are trees of their own; a hit in the PR text
+# reads `pull-request: description:<line>`, its title the first line. An unreadable file is
 # a scan that did not run (2), never a file skipped.
 empty="$(git -C "$repo" hash-object -t tree /dev/null)"
 git -C "$repo" rev-list --reverse "$range" >"$scan/commits"
@@ -152,13 +163,21 @@ if [ -n "$pr" ]; then
     exit 2
   }
   mkdir -p "$scan/text/pull-request"
-  gh pr view "$pr" --repo "$slug" --json title,body --jq '.title + "\n" + .body' >"$scan/text/pull-request/pull-request" || {
+  gh pr view "$pr" --repo "$slug" --json title,body --jq '.title + "\n" + .body' >"$scan/text/pull-request/description" || {
     echo "public-scan: could not read pull request $pr, so the scan did not run whole" >&2
     exit 2
   }
 fi
 
-# A message or the PR text is never admitted.
+if [ -n "$tag" ]; then
+  mkdir -p "$scan/text/tag"
+  git -C "$repo" cat-file tag "refs/tags/$tag" >"$scan/text/tag/text" || {
+    echo "public-scan: tag $tag is not an annotated tag of the repository, so its text is unread" >&2
+    exit 2
+  }
+fi
+
+# A message, the PR text or a tag's text is never admitted.
 for path in "${admits[@]}"; do
   touched=""
   for tree in "$scan"/files/*; do

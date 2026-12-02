@@ -8,7 +8,122 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
-## [2.1.313] - 2026-11-30
+## [2.1.321] - 2026-12-02
+
+### Changed
+- **The routine's prompt describes `fulfilium/suzatary-core`, a public repository.** It asks for no
+  name of a person, place or organisation and no session link, trailer or footer, names the
+  merge gate's tree half as the gate, and puts the session's report in its pull request's
+  description. A reported card shows the branch's commits and diff stat.
+- **A coding session fired before this change is no longer followed.** Its stored line reads as
+  retired, because it pushed to the repository the routine named before, which the poll no
+  longer reads.
+
+### Security
+- **A coding session's branch is found by a random link, never by a session link.** Each fire
+  draws a link of 12 hex digits and sends it before the task. The routine's prompt tells the
+  session to name its branch `claude/<link>-<slug>`, and the poll reports the session by the
+  branch whose name carries its link. The session writes no report file that names its URL, so
+  nothing it pushes to a public repository points at a private session.
+
+## [2.1.320] - 2026-12-02
+
+### Fixed
+- **A secretary reply with words around its JSON is read.** The box now reads the envelope out of a
+  reply that holds one anywhere: after a sentence, before one, in a fence with or without a `json`
+  tag, or as the last of several. The words outside the envelope are dropped, and every call in it
+  runs. Before, such a reply ended the round and showed the owner its raw JSON.
+- **A reply whose envelope does not read is asked again once.** The model is told why the reply
+  does not read. When the second reply does not read either, the round ends with "the secretary's
+  reply could not be read", and the server logs the error at `warn`.
+
+## [2.1.319] - 2026-12-02
+
+### Changed
+- **A deploy compiles none of the app.** `scripts/deploy.sh` fetches the binary, the web bundle
+  and the plugins from the binary cache that the release's publication run fills. When the cache
+  does not hold them yet, it waits for that run (at most an hour, with a line every three
+  minutes) and then fetches. A failed, missing or unfinished run stops the deploy with the run's
+  address and what to do; the box never builds the app in its place. The live half's builds
+  come from the cache too. Run the deploy right after `scripts/release.sh`.
+
+### Security
+- **A coding session for a public repository receives no private term.** Before a tapped coding
+  session fires, the box reads the visibility of the `[coding]` repository. When it is public, the
+  task is read with the leak guard's matcher, over the box-local term lists and this deployment's
+  own words, as door 1 reads a write to a public store. A task that names one is not sent, and the
+  tap's outcome says how many lines of the task do, never which words. When the visibility cannot
+  be read, nothing is sent. The routine now takes only a task that passed this check.
+
+## [2.1.318] - 2026-12-02
+
+### Fixed
+- **Opening a conversation reads its window once.** The page asked for the
+  newest turns, then at once asked again from the first turn it was given,
+  so that a new turn would grow the window instead of sliding it. That
+  second ask read the whole window again (690 KB at the live size) and drew
+  nothing new. The tab now holds a newest window from its first turn itself,
+  from the next time the store moves, and the page asks once.
+
+### Security
+- **A revoked device's node is refused at the door.** The box records which tailnet node each
+  trusted device key asks from. `suzatary device revoke` now refuses that node: a read naming
+  any key revoked there is answered with the wipe, every other API request is refused, and only
+  the static shell still loads. When another key still trusted last asked from the same node,
+  revoke leaves the node admitted and names that key, unless `--whole-node` is given.
+  `suzatary device nodes` lists the refused nodes and `suzatary device admit <node>` admits one
+  again.
+- **Revoking a key drops the push tokens its device registered.** Each push token is now kept
+  beside the device key that registered it. Run `suzatary device migrate-push` once after the
+  deploy: it drops the registrations that name no key and says how many; each phone registers
+  again when its app next opens.
+- **The Android portal forgets natively on a wipe** (with the next APK release): the widget's
+  rows, the push token, the kept box and the WebView's storage. The tailnet identity stays, so a
+  refused node stays refused.
+
+## [2.1.317] - 2026-12-02
+
+### Added
+- An instance can declare repositories in more than one GitHub account: `[github] accounts` lists
+  each account the repositories' token may write to. Without the list, every declared repository
+  is still in one account.
+
+### Changed
+- The leak guard admits the key field of a whole `Signed(object, key, signature)` literal as a public key: counted, never printed.
+- A host's rebuild with the NixOS module compiles nothing of the app: the app's package carries the Junk churn seed, and the module's `junkSeed` option is gone.
+- A pull request's checks run only the lanes whose steps read a path it changes: `scripts/merge-gate.sh --affected <rev>` names them from the same declarations that key the kept passes, and a lane it does not name ends green at once with "skipped: no affected path". The Rust tests run in three lanes instead of one, and each lane no longer frees disk, fetches its shell before its caches, or uploads passes on a pull request.
+
+### Fixed
+- The web tests and the browser scenes are split into units again on GitHub's runners: the gate's import graph now leaves out the generated `viewtree` wire, which no checkout holds before `web-inputs`, so the graph no longer fails and runs both steps whole.
+
+## [2.1.316] - 2026-12-01
+
+### Added
+- `suzatary leaks scan-report` reads the secret scanner's report and admits a `generic-api-key` finding only where it is the `key` field of a whole `Signed(object, key, signature)` literal, a public key. It counts the keys it admits and names none. The leak guard's script calls it in a later change.
+
+### Changed
+- Prodrome's pin follows its rewritten history (same tree).
+- `scripts/release.sh` commits and tags the release as the one public identity the publication uses, whatever `~/.gitconfig` holds, and reads the release commit and the tag with `scripts/public-scan.sh` before the push; a hit or a scan that did not run whole stops it with nothing pushed. `scripts/public-scan.sh --tag <name>` reads an annotated tag's text.
+- Screenshots of the Android app are a setting of the device, on by default. The Settings page shows a switch, "Allow screenshots of this app on this device", in the part about this device, and only when the page runs in the Android app. The app keeps the setting on the phone, applies it before the first page draws, and applies it again when the switch changes. While screenshots are allowed, the phone's list of recent apps shows the page. The installed app keeps blocking screenshots until a new APK is built and installed.
+- Every store's pull on a device is one machine in the store library (`replica::pull`), with no IO: the worker reports each event and performs each effect. `replicasync.ts` is the one host for the stores, the chains and the lines; `linesync.ts` keeps only the lines' own work, and `web/src/prodrome/pieces.ts` is deleted.
+- An answer from the box that does not read on the device is said once and asked again only when the box moves, the copy is reset or the page loads again; it was asked again every minute.
+- A move of a store the device did not keep is said and the pull goes on; for the stores of objects it cut the pull.
+- Every store reads another tab's appends when that tab wakes it; only the lines did.
+- A pull's answer that is not JSON at all offers a reload, as an answer of the wrong shape did; it was retried after a wait without a word.
+
+### Fixed
+- The web server answers a person at once while the box builds or tests: the units that answer a person run in a heavy-weight serving slice, and everything the box runs for itself (a train, the nightly, a deploy's build, the roots run, the plugin and follow syncs, the vault) runs in a light-weight background slice, with `nice` 19 and idle I/O. The two share the cores by weight only under contention, so a background job still uses all of an idle box.
+- A test that wrote a script and ran it could fail with "Text file busy"; a child process now writes the script.
+
+## [2.1.315] - 2026-12-01
+
+### Changed
+- A pull request to master runs the tree half of the merge gate on GitHub's runners, with the steps a train ran on the box.
+- `scripts/deploy.sh <rev>` runs the live half at that revision, in a worktree of its own, before it builds or moves anything, and refuses a red live half or one with no verdict.
+- `scripts/pr-scan.sh <pr>` reads a pull request's commits, messages and description against the deployment's private terms and prints only where each hit is; a hit in the description reads `pull-request: description:<line>`.
+- `scripts/release.sh` cuts the release of what master holds, tags it, and records on the roadmap the `Completes:` and `Advances:` lines of the pull requests merged since the last release.
+
+## [2.1.314] - 2026-11-30
 
 The first public release. What exists:
 

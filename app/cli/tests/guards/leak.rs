@@ -879,6 +879,92 @@ fn public_tree_guard_takes_a_go_sum_line_only_in_its_shape() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "go.sum:2");
 }
 
+/// 64 hex characters, as a name, a public key or a hash is written.
+fn hex64(name: &str) -> String {
+    use sha2::Digest as _;
+    hex::encode(sha2::Sha256::digest(name.as_bytes()))
+}
+
+/// The key of a whole `Signed` literal is a public key and is admitted, counted and never named,
+/// on the first line, on a later one and inside a one-line JSON fixture; every other finding
+/// stands: the same key outside a literal, a signature or an object of the wrong length, and a
+/// secret on the same line as an admitted key.
+#[test]
+fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
+    let scratch = Scratch::new("public-tree-signed");
+    let instance = throwaway_deployment(&scratch);
+    let tree = scratch.join("tree");
+    std::fs::create_dir_all(&tree).expect("tree dir");
+    let signed = |n: u32, object: &str, signature: &str| {
+        format!(
+            "Signed(object='{object}', key='{}', signature='{signature}')",
+            hex64(&format!("key {n}"))
+        )
+    };
+    let whole = |n: u32| {
+        signed(
+            n,
+            &hex64("object"),
+            &format!("{}{}", hex64("a"), hex64("b")),
+        )
+    };
+    let secret = format!(
+        "{} = '{}'",
+        concat!("secret", "_key"),
+        noise(0x5163_ED01, 40)
+    );
+    let files = [
+        ("first.txt", format!("{}\nplain\n", whole(1))),
+        ("later.txt", format!("plain\n{}\n", whole(2))),
+        (
+            "fixture.json",
+            format!("{{\"answer\": \"{}\", \"n\": 1}}\n", whole(3)),
+        ),
+        (
+            "beside.json",
+            format!("{{\"answer\": \"{}\", \"{secret}\"}}\n", whole(4)),
+        ),
+        (
+            "short.txt",
+            format!("{}\n", signed(5, &hex64("object"), &hex64("a"))),
+        ),
+        (
+            "object.txt",
+            format!(
+                "{}\n",
+                signed(6, &hex64("object")[1..], &hex64("a").repeat(2))
+            ),
+        ),
+        ("bare.txt", format!("key='{}'\n", hex64("key 7"))),
+    ];
+    for (path, content) in &files {
+        std::fs::write(tree.join(path), content).expect("a file");
+    }
+    let out = public_tree(&[Path::new("--check"), &tree], Some(&instance));
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from([
+            "beside.json:1",
+            "short.txt:1",
+            "object.txt:1",
+            "bare.txt:1"
+        ]),
+    );
+    assert!(
+        stderr(&out).contains("4 finding(s) admitted as the key of a Signed literal"),
+        "{}",
+        stderr(&out)
+    );
+    let printed = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
+    assert!(
+        !printed.contains(&hex64("key 1")),
+        "the guard printed a key"
+    );
+}
+
 /// A sealed slot passes both checks only in its exact shape: a key beside it or elsewhere, and a
 /// slot of a near-miss shape, are still found.
 #[test]
@@ -1785,4 +1871,75 @@ fn public_tree_guard_reads_a_text_as_a_tree_of_one_file() {
         let printed = format!("{said:?}{}", stderr(&out)).to_lowercase();
         assert!(!printed.contains("zzperson"), "{name}: {printed}");
     }
+}
+
+/// `scripts/pr-scan.sh <pr>` reads what a pull request adds to master and its description, and
+/// names each hit by its place alone: a file and line, or the description's line. A pull request
+/// origin lacks is a scan that did not run (2), never a clean one.
+#[test]
+fn pr_scan_names_the_place_of_each_hit_and_never_the_term() {
+    let scratch = Scratch::new("pr-scan");
+    let instance = throwaway_deployment(&scratch);
+    let (origin, work) = (scratch.join("origin.git"), scratch.join("work"));
+    let git = |dir: &Path, args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
+    };
+    git(
+        &scratch,
+        &["init", "-q", "--bare", "-b", "master", "origin.git"],
+    );
+    git(&scratch, &["init", "-q", "-b", "master", "work"]);
+    git(
+        &work,
+        &["remote", "add", "origin", &origin.display().to_string()],
+    );
+    std::fs::write(work.join("start.md"), "nothing\n").expect("a file");
+    git(&work, &["add", "."]);
+    git(&work, &["commit", "-q", "-m", "start"]);
+    git(&work, &["push", "-q", "origin", "master"]);
+    git(&work, &["checkout", "-q", "-b", "change"]);
+    std::fs::write(work.join("note.md"), "a line\na note about zzperson\n").expect("a term");
+    git(&work, &["add", "."]);
+    git(&work, &["commit", "-q", "-m", "a quiet message"]);
+    git(&work, &["push", "-q", "origin", "HEAD:refs/pull/7/head"]);
+    git(&work, &["checkout", "-q", "master"]);
+    let gh = suzatary_testkit::fake_program(
+        &scratch.join("bin"),
+        "gh",
+        "#!/bin/sh\nprintf 'A title\\n\\nsome words\\nnames zzcontext here\\n'\n",
+    );
+    let path = format!(
+        "{}:{}",
+        gh.parent().expect("the stub's directory").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let scan = |pr: &str| {
+        Command::new(repo().join("scripts/pr-scan.sh"))
+            .arg(pr)
+            .current_dir(&work)
+            .env(suzatary_cli::instance::ENV, &instance)
+            .env("SUZATARY_BIN", binary::path())
+            .env("PATH", &path)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("pr-scan.sh runs")
+    };
+    let out = scan("7");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    for place in ["note.md:2", "pull-request: description:4"] {
+        assert!(said.contains(place), "{place}: {said}");
+    }
+    for term in ["zzperson", "zzcontext"] {
+        assert!(!said.contains(term), "the scan prints {term}: {said}");
+    }
+    let unknown = scan("8");
+    assert_eq!(unknown.status.code(), Some(2), "{}", stderr(&unknown));
 }

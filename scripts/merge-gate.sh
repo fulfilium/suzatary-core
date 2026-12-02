@@ -30,6 +30,9 @@
 #   scripts/merge-gate.sh --nightly ... --full, every zone and the live half's web suite whole
 #   scripts/merge-gate.sh --no-live --steps fmt,doc   those steps alone
 #   scripts/merge-gate.sh --list        every step: half, reads beside the tree, lane, reads (needs no shell)
+#   scripts/merge-gate.sh --affected <rev> --no-live --steps a,b
+#                                       each of those steps that reads a path HEAD changes from <rev>,
+#                                       or reads beside the tree, with the path (needs no shell)
 #
 # --steps runs only the named steps (an unknown name is 64); name a step's writers beside it.
 #
@@ -44,10 +47,11 @@
 set -uo pipefail
 
 usage() {
-  echo "usage: scripts/merge-gate.sh [--full | --nightly] [--no-live | --only-live] [--steps <name>[,<name>...]] (in any order) | --list" >&2
+  echo "usage: scripts/merge-gate.sh [--full | --nightly] [--no-live | --only-live] [--steps <name>[,<name>...]] (in any order) | --list | --affected <rev> [--no-live | --only-live] [--steps ...]" >&2
   exit 64
 }
-halves=(tree live) list=0 full=0 nightly=0 half="" only="" given=$#
+arguments=("$@")
+halves=(tree live) list=0 full=0 nightly=0 half="" only="" affected="" given=$#
 while (($#)); do
   case "$1" in
     --full) ((!full)) || usage; full=1 ;;
@@ -55,12 +59,17 @@ while (($#)); do
     --no-live | --only-live) [[ -z "$half" ]] || usage; half="$1" ;;
     --steps) [[ -z "$only" && -n "${2:-}" ]] || usage; only="$2"; shift ;;
     --list) list=1 ;;
+    --affected) [[ -z "$affected" && -n "${2:-}" ]] || usage; affected="$2"; shift ;;
     *) usage ;;
   esac
   shift
 done
 case "$half" in --no-live) halves=(tree) ;; --only-live) halves=(live) ; ;; esac
 ((!list || (given == 1))) || usage
+[[ -z "$affected" ]] || ((!full)) || usage
+# --list and --affected read the declarations and run nothing.
+planning=0
+[[ -z "$affected" ]] && ((!list)) || planning=1
 # Unset after reading so no key names it: the order changes no verdict.
 case "${SUZATARY_GATE_SERIAL:-}" in
   "") lanes=weighted ;;
@@ -82,11 +91,16 @@ case "${SUZATARY_WASM:=optimised}" in
 esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The steps build and test for the box itself: background work, whoever started the gate.
+if ((!planning)); then
+  . "$root/scripts/background.sh"
+  background "$root/scripts/merge-gate.sh" "${arguments[@]}"
+fi
 cd "$root" || exit 1
 
 # Every tool the steps call is the .#triage shell's: a missing one stops the gate here, not at
 # its step an hour in. A stub run calls only what it names.
-if ((!list)); then
+if ((!planning)); then
   tools=(git flock)
   [[ -n "${SUZATARY_GATE_RUN:-}" ]] || tools+=(nix nix-store setsid setpriv script curl cargo rustfmt
     cargo-clippy mold node esbuild tsc chromium brotli typst pdftotext gitleaks actionlint notmuch gpg journalctl)
@@ -120,7 +134,7 @@ kept_dir="$(git rev-parse --path-format=absolute --git-common-dir)/gate"
 # (screenshots, the fixture servers' output). It holds a deployment's page text, so only this user
 # reads it, a green step's is removed, and the newest `evidence_kept` stay.
 evidence_kept=10
-if [[ -n "${SUZATARY_GATE_EVIDENCE:-}" ]] && ((!list)); then
+if [[ -n "${SUZATARY_GATE_EVIDENCE:-}" ]] && ((!planning)); then
   mkdir -p "$SUZATARY_GATE_EVIDENCE" && chmod 700 "$SUZATARY_GATE_EVIDENCE" || exit 75
   evidence_head="$(git rev-parse HEAD)" && evidence_head="${evidence_head:0:12}" || exit 75
 fi
@@ -157,24 +171,31 @@ snapshot() {
   git ls-tree -r --full-tree HEAD >"$logs/tree" && { environment && ignored_inputs; } >"$logs/env"
 }
 
-# kept_at <name> <unit> <spec>: where that pass is kept. A path in a spec covers what is under it.
-kept_at() {
-  local name="$1" unit="$2" spec="$3" key mode=all paths=""
-  case "$spec" in
-    all-but:*) mode=skip paths="${spec#all-but:}" ;;
-    only:*) mode=only paths="${spec#only:} scripts flake.nix flake.lock" ;;
+# read_by <spec> [<file>]: the lines whose last tab-separated field is a path the spec reads. A
+# path in a spec covers what is under it.
+read_by() {
+  local mode=all paths=""
+  case "$1" in
+    all-but:*) mode=skip paths="${1#all-but:}" ;;
+    only:*) mode=only paths="${1#only:} scripts flake.nix flake.lock" ;;
   esac
+  awk -F'\t' -v mode="$mode" -v paths="$paths" '
+    BEGIN { n = split(paths, p, " "); for (k = 1; k <= n; k++) set[p[k]] }
+    function named(path,   d) {
+      if (path in set) return 1
+      d = path
+      while (sub(/\/[^\/]*$/, "", d)) if (d in set) return 1
+      return 0
+    }
+    mode == "all" || (mode == "skip") != named($NF)
+  ' "${@:2}"
+}
+
+# kept_at <name> <unit> <spec>: where that pass is kept.
+kept_at() {
+  local name="$1" unit="$2" spec="$3" key
   key="$({
-    awk -F'\t' -v mode="$mode" -v paths="$paths" '
-      BEGIN { n = split(paths, p, " "); for (k = 1; k <= n; k++) set[p[k]] }
-      function named(path,   d) {
-        if (path in set) return 1
-        d = path
-        while (sub(/\/[^\/]*$/, "", d)) if (d in set) return 1
-        return 0
-      }
-      mode == "all" || (mode == "skip") != named($2)
-    ' "$logs/tree" && cat "$logs/env" &&
+    read_by "$spec" "$logs/tree" && cat "$logs/env" &&
       { [[ "${s_half_of[$name]:-}" != live ]] || echo "data ${SUZATARY_GATE_DATA:-}"; }
   } | sha256sum | cut -c1-40)" && printf '%s/%s/%s%s\n' "$kept_dir" "$name" "${unit:+${unit//\//%}/}" "$key"
 }
@@ -360,7 +381,7 @@ run_half() {
 # shellcheck source=scripts/nix-out.sh
 . "$root/scripts/nix-out.sh"
 
-if ((!list)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
+if ((!planning)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
   export CARGO_PROFILE_DEV_DEBUG=line-tables-only
   export CARGO_PROFILE_TEST_DEBUG=line-tables-only
 
@@ -407,7 +428,7 @@ declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]=
 # naming it; `<test>=<path>` is read by that unit alone (the bundle law builds the page's and the
 # worker's bundles from web/src and reads their modules).
 declare -A unit_scopes=([web/test]="web/src web/test web/e2e" [web/e2e]="web/src web/test web/e2e")
-declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts")
+declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src web/test/framework.test.ts=web/src web/test/stored14.test.ts=web/test/v14" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts web/e2e/toy.test.ts=web/e2e/toyapp.ts")
 # A scene file's pass is keyed by its imports and what its tabs fetched (web/e2e/harness.ts,
 # SUZATARY_E2E_READS): a page fetches a chunk, or the pages' module (`scene_later`), when it runs it.
 observed=files:web/e2e
@@ -456,7 +477,7 @@ suzatary_fence() {
     { [[ -n "${SUZATARY_PLUGINS:-}" ]] || SUZATARY_PLUGINS="$(nix_out suzatary-plugins)"; } &&
     export SUZATARY_FENCE_PLUGINS SUZATARY_PLUGINS
 }
-step tree fence-plugin    unkept runners  suzatary_fence
+step tree fence-plugin    $rust runners   suzatary_fence
 # shellcheck disable=SC2329
 units_test() {
   local host
@@ -533,6 +554,8 @@ step tree e2e             files:web/e2e runners e2e_scenes
 # web-inputs writes web/src/wire/generated, which web-test and build-web read, and e2e serves the
 # bundle build-web writes to web/dist: none of it is in the tree.
 together web-inputs web-test build-web e2e
+# fence-plugin exports the components the plugin tests load.
+together fence-plugin plugin-fence plugin-sync
 lane=nix
 # HEAD's public tree, built as the roots run builds it, so a file it needs from the private history
 # is red here. It reads all but the export-ignore paths save the changelog and the attributes.
@@ -694,10 +717,43 @@ for name in ${only//,/ }; do
   exit 64
 done
 
+# What a step's units read together: each skips its kind's base but the paths a unit declares.
+# A step that is no unit step reads what it declares.
+as_one() {
+  local p d kept=()
+  case "$1" in
+    crates)
+      for p in ${unit_base[crates]}; do
+        for d in "${crate_reads[@]#*=}"; do [[ "$p" == "$d" || "$p" == "$d/"* ]] && continue 2; done
+        kept+=("$p")
+      done
+      echo "all-but:${kept[*]}"
+      ;;
+    files:*) echo "all-but:${unit_base[$1]}" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# --affected: a chosen step's verdict can differ from <rev>'s only if it reads a path HEAD changes
+# from it, or reads beside the tree (`unkept`). A path git quotes matches no skip, so it is read.
+if [[ -n "$affected" ]]; then
+  changed="$(git -c core.quotePath=false diff --no-renames --name-only "$affected" HEAD)" || exit 75
+  for i in "${!s_name[@]}"; do
+    chosen "$i" || continue
+    if [[ "${s_reads[i]}" == unkept ]]; then
+      echo "${s_name[i]} reads beside the tree"
+    elif [[ -n "$changed" ]]; then
+      read_paths="$(read_by "$(as_one "${s_reads[i]}")" <<<"$changed")" || exit 75
+      [[ -z "$read_paths" ]] || echo "${s_name[i]} reads ${read_paths%%$'\n'*}"
+    fi
+  done
+  exit 0
+fi
+
 # One `<unit>\t<the paths it skips>` line each, or a failure, saying why on stderr, when the graph
 # cannot be read. It reads the tree alone: the generated wire, which no checkout holds before
 # web-inputs, is external.
-generated_wire=('--external:*/generated/wire' '--external:*/generated/payload' '--external:*/generated/pages')
+generated_wire=('--external:*/generated/wire' '--external:*/generated/payload' '--external:*/generated/pages' '--external:*/generated/viewtree')
 units_for() {
   local i="$1" dir
   case "${s_reads[i]}" in
@@ -734,6 +790,13 @@ units_for() {
   esac
 }
 
+# One file of each content in the directory <dir>, if there is one: a unit's passes record the
+# same reads on many trees, and each distinct set is narrowed and keyed once.
+distinct() {
+  [[ -d "$1" ]] || return 0
+  find "$1" -maxdepth 1 -type f -exec sha256sum {} + | sort -k1,1 -u | cut -c67-
+}
+
 # Sets `kept`/`units` and `todo_kept`/`todo_units` (no pass yet; empty: the step runs whole).
 plan_step() {
   local i="$1" lines unit skips path n=0 todo=0 k specs=() at reads narrowed
@@ -758,13 +821,12 @@ plan_step() {
       echo "${specs[k + 1]#all-but:}" >"$at"
       path=""
       if ((!full)); then
-        for reads in "$kept_dir/${s_name[i]}/${unit//\//%}/reads"/*; do
-          [[ -e "$reads" ]] || continue
+        while IFS= read -r reads; do
           narrowed="$(node scripts/gate-units.mjs narrow "$at" "$reads")" &&
             path="$(kept_at "${s_name[i]}" "$unit" "all-but:$narrowed")" || return 1
           [[ ! -s "$path" ]] || break
           path=""
-        done
+        done < <(distinct "$kept_dir/${s_name[i]}/${unit//\//%}/reads")
       fi
       n=$((n + 1)) units[i]+="$unit "
       if [[ -n "$path" ]]; then

@@ -101,13 +101,13 @@
         "narHash": "sha256-4lHpxaqjLjtNfZPAIidDL+XweqPHs3HmhRO926Kxswc=",
         "owner": "fulfilium",
         "repo": "prodrome",
-        "rev": "f8c863df3e7888e490d16569d399046171f1f300",
+        "rev": "7049bdd06977aa8656f2bafa9b91fd9685d2b54f",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prodrome",
-        "rev": "f8c863df3e7888e490d16569d399046171f1f300",
+        "rev": "7049bdd06977aa8656f2bafa9b91fd9685d2b54f",
         "type": "github"
       }
     },

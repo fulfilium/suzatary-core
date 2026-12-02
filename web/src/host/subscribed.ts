@@ -3,7 +3,7 @@
 // data and `start` is the one place that turns it into a listener, handing it the program's own `send`. A program let go
 // keeps none: what it had stops, and a patch that reaches it later is dropped.
 
-import type { SubPatch } from "../wire/generated/pages"
+import type { SubPatch } from "../wire/generated/viewtree"
 import drain from "./drain"
 
 export namespace subscribed {

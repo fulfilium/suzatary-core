@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
@@ -16,6 +16,7 @@ use axum::http::uri::{Authority, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use prodrome_data::event::Actor;
+use prodrome_data::sign::PublicKey;
 use suzatary_base::capability::{Peer, Whois, WhoisError};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_connect::deployment::Deployment;
@@ -129,7 +130,9 @@ fn admits<W: Whois + ?Sized>(
     }
     match whois.peer(knock.peer) {
         Ok(Peer::ThisBox) => operator(deployment, knock.operator),
-        Ok(Peer::Known(login)) if deployment.may_view(&login) => Ok(Admitted::Peer(login)),
+        Ok(Peer::Known { login, node }) if deployment.may_view(&login) => {
+            Ok(Admitted::Peer { login, node })
+        }
         // The login goes to the log, not the body, so a stranger learns no logins to claim.
         Ok(_) | Err(WhoisError::Unreachable { .. }) => {
             Err(Refusal::forbidden("not a viewer of this app"))
@@ -160,8 +163,29 @@ fn operator(deployment: &Deployment, claim: Option<Claim<'_>>) -> Result<Admitte
 pub(crate) fn writer_of(deployment: &Deployment, admitted: &Admitted) -> Result<Actor, Refusal> {
     match admitted {
         Admitted::Operator(actor) => Ok(actor.clone()),
-        Admitted::Peer(_) | Admitted::Local => actor_of(deployment, admitted),
+        Admitted::Peer { .. } | Admitted::Local => actor_of(deployment, admitted),
     }
+}
+
+/// What the door answers a request from a node refused by `suzatary device revoke`, until
+/// `device admit`: the static shell loads (it holds no words); a request naming a key revoked
+/// there gets the wipe; everything else, a new key's reads included, is refused.
+pub fn revoked_node(
+    path: &str,
+    named: Option<&str>,
+    revoked: &std::collections::BTreeSet<PublicKey>,
+) -> Result<(), Refusal> {
+    if !path.starts_with("/api/") {
+        return Ok(());
+    }
+    if revoked.iter().any(|key| named == Some(key.as_str())) {
+        return Err(Refusal::wipe(
+            "this device's key was revoked at the box; this device deletes what it holds",
+        ));
+    }
+    Err(Refusal::forbidden(
+        "this device was revoked at the box; it reads nothing until it is admitted again there",
+    ))
 }
 
 /// The actor this request writes as, from the deployment's mapping and never from the body.
@@ -281,6 +305,20 @@ pub(crate) async fn admit(
         &state.door,
         &knock,
     );
+    let admitted = match admitted {
+        Ok(who) => {
+            let path = request.uri().path().to_owned();
+            let named = request
+                .headers()
+                .get(crate::serve::asked::KEY_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            refused_node(&state, &who, &path, named.as_deref())
+                .await
+                .map(|()| who)
+        }
+        Err(refusal) => Err(refusal),
+    };
     match admitted {
         Err(refusal) => {
             // Named in the log, not the body, so a stranger learns no logins.
@@ -291,6 +329,71 @@ pub(crate) async fn admit(
             request.extensions_mut().insert(who);
             next.run(request).await
         }
+    }
+}
+
+async fn refused_node(
+    state: &State,
+    who: &Admitted,
+    path: &str,
+    named: Option<&str>,
+) -> Result<(), Refusal> {
+    let Admitted::Peer { node, .. } = who else {
+        return Ok(());
+    };
+    if !path.starts_with("/api/") {
+        return Ok(());
+    }
+    let refused = state.refused.read(&state.nodes).await;
+    match refused.get(node) {
+        None => Ok(()),
+        Some(keys) => revoked_node(path, named, keys),
+    }
+}
+
+/// The refused nodes as last read, reread when their directory changed. A failed read keeps the
+/// last snapshot, so an unreadable store never refuses the owner's own devices.
+#[derive(Debug, Default)]
+pub struct RefusedNodes(tokio::sync::Mutex<Snapshot>);
+
+#[derive(Debug, Default)]
+struct Snapshot {
+    changed: Option<std::time::SystemTime>,
+    refused: Arc<suzatary_io_local::nodes::Refused>,
+}
+
+impl RefusedNodes {
+    async fn read(
+        &self,
+        nodes: &Arc<suzatary_io_local::nodes::Nodes>,
+    ) -> Arc<suzatary_io_local::nodes::Refused> {
+        let mut held = self.0.lock().await;
+        let (nodes, last) = (Arc::clone(nodes), held.changed);
+        let read = tokio::task::spawn_blocking(move || {
+            let changed = nodes.changed();
+            (changed != last).then(|| (changed, nodes.refused()))
+        })
+        .await;
+        match read {
+            Ok(None) => {}
+            Ok(Some((changed, Ok(refused)))) => {
+                *held = Snapshot {
+                    changed,
+                    refused: Arc::new(refused),
+                };
+            }
+            Ok(Some((_, Err(failed)))) => {
+                tracing::warn!(
+                    "gate: the refused nodes could not be read, the last read stands: {failed}"
+                );
+            }
+            Err(failed) => {
+                tracing::warn!(
+                    "gate: reading the refused nodes stopped, the last read stands: {failed}"
+                );
+            }
+        }
+        Arc::clone(&held.refused)
     }
 }
 
@@ -318,7 +421,7 @@ mod tests {
     use prodrome_data::policy::Untrusted;
 
     use super::*;
-    use suzatary_base::capability::Login;
+    use suzatary_base::capability::{Login, NodeId};
 
     /// A whois that names one address, plus an address it cannot reach.
     struct Daemon;
@@ -331,7 +434,10 @@ mod tests {
 
     impl Whois for Daemon {
         fn peer(&self, peer: IpAddr) -> Result<Peer, WhoisError> {
-            let named = |login: &str| Peer::Known(Login::from_whois(login));
+            let named = |login: &str| Peer::Known {
+                login: Login::from_whois(login),
+                node: node(),
+            };
             Ok(match peer.to_string().as_str() {
                 "100.64.0.1" => named(HERS),
                 THIS_BOX => Peer::ThisBox,
@@ -345,6 +451,10 @@ mod tests {
                 }
             })
         }
+    }
+
+    fn node() -> NodeId {
+        NodeId::new("nPHONE").expect("letters")
     }
 
     fn actor(name: &str) -> Actor {
@@ -415,7 +525,10 @@ mod tests {
         let deployed = deployment();
         assert_eq!(
             admit(&Daemon, &deployed, "100.64.0.1"),
-            Ok(Admitted::Peer(Login::from_whois(HERS)))
+            Ok(Admitted::Peer {
+                login: Login::from_whois(HERS),
+                node: node(),
+            })
         );
         let refused = admit(&Daemon, &deployed, "100.64.0.2").expect_err("a stranger is refused");
         assert_eq!(refused.message(), "not a viewer of this app");
@@ -474,7 +587,10 @@ mod tests {
         }
         assert_eq!(
             claiming(root.as_str(), "ada", "100.64.0.1"),
-            Ok(Admitted::Peer(Login::from_whois(HERS))),
+            Ok(Admitted::Peer {
+                login: Login::from_whois(HERS),
+                node: node(),
+            }),
             "a peer's claim is ignored"
         );
     }
@@ -485,13 +601,19 @@ mod tests {
         struct Everything;
         impl Whois for Everything {
             fn peer(&self, _peer: IpAddr) -> Result<Peer, WhoisError> {
-                Ok(Peer::Known(Login::from_whois(HERS)))
+                Ok(Peer::Known {
+                    login: Login::from_whois(HERS),
+                    node: node(),
+                })
             }
         }
         let deployed = deployment();
         assert_eq!(
             admit(&Everything, &deployed, "127.0.0.1"),
-            Ok(Admitted::Peer(Login::from_whois(HERS)))
+            Ok(Admitted::Peer {
+                login: Login::from_whois(HERS),
+                node: node(),
+            })
         );
     }
 
@@ -559,7 +681,13 @@ mod tests {
     fn only_a_named_peer_in_the_actor_mapping_may_write() {
         let deployed = deployment();
         assert_eq!(
-            actor_of(&deployed, &Admitted::Peer(Login::from_whois(HERS))),
+            actor_of(
+                &deployed,
+                &Admitted::Peer {
+                    login: Login::from_whois(HERS),
+                    node: node(),
+                }
+            ),
             Ok(actor("ada"))
         );
         assert_eq!(
@@ -569,7 +697,10 @@ mod tests {
         assert_eq!(
             actor_of(
                 &deployed,
-                &Admitted::Peer(Login::from_whois("reader@example.test"))
+                &Admitted::Peer {
+                    login: Login::from_whois("reader@example.test"),
+                    node: node(),
+                }
             )
             .unwrap_err()
             .message(),
@@ -607,6 +738,42 @@ mod tests {
             ("not a url", "100.64.0.9:443"),
         ] {
             assert!(door_at(url, at(bound)).is_err(), "{url} at {bound}");
+        }
+    }
+
+    /// Law: a node refused at the box reads nothing. Every API path is refused, with the wipe
+    /// for a request naming any key revoked there (a second revoke keeps the first key's wipe);
+    /// the static shell, which holds no words, loads.
+    #[test]
+    fn a_revoked_node_reads_nothing_and_is_wiped_by_each_old_key() {
+        use suzatary_base::refusal::Status;
+        use suzatary_connect::cast::keys;
+        let first = keys::secret(keys::PHONE).public();
+        let second = keys::secret(keys::ROOT).public();
+        let other = keys::secret(keys::AGENT).public();
+        let revoked = BTreeSet::from([first.clone(), second.clone()]);
+        let status = |path: &str, named: Option<&str>| {
+            revoked_node(path, named, &revoked).map_err(|refusal| refusal.status())
+        };
+        for path in [
+            "/api/fold?limit=5",
+            "/api/chain",
+            "/api/secretary/conversations",
+            "/api/me",
+        ] {
+            for old in [&first, &second] {
+                assert_eq!(
+                    status(path, Some(old.as_str())),
+                    Err(Status::Wipe),
+                    "{path}"
+                );
+            }
+            for named in [None, Some(other.as_str())] {
+                assert_eq!(status(path, named), Err(Status::Forbidden), "{path}");
+            }
+        }
+        for path in ["/", "/index.html", "/b/1/app.js"] {
+            assert_eq!(status(path, Some(first.as_str())), Ok(()), "{path}");
         }
     }
 }

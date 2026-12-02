@@ -6,6 +6,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use suzatary_held::finding::{Finding, Verdict};
 use suzatary_held::leak::{Admitted, Findings, Matcher, Opaque, Scope, Vouch, placeheld};
 
 /// The rules a scan applies, as `--scope` spells them.
@@ -34,19 +35,29 @@ pub enum AdmitBy {
 #[command(args_conflicts_with_subcommands = true)]
 pub struct Args {
     #[command(subcommand)]
-    copy: Option<Copy>,
+    copy: Option<Scanner>,
     #[command(flatten)]
     scan: Option<Scan>,
 }
 
 #[derive(Debug, clap::Subcommand)]
-enum Copy {
+enum Scanner {
     /// Write the copy the secret scanner reads: stdin is NUL-separated paths, each written to
     /// `<dir>/<n>` (a name no path rule of the scanner reads) with its sealed slots a
     /// placeholder, and `<n>\t<path>` printed for each. A symbolic link is left out: the guard
     /// refuses it on its own.
     ScanCopy {
         /// The empty directory the copy is written to.
+        dir: PathBuf,
+    },
+    /// Read the scanner's report on stdin, one `<n>\t<line>\t<start>\t<end>\t<rule>` row a
+    /// finding, over the copy `scan-copy` wrote, and print each finding that stands as
+    /// `path:line`. A `generic-api-key` finding that is the key field of a whole `Signed`
+    /// literal is a public key and is counted, never printed.
+    ScanReport {
+        /// The index `scan-copy` printed.
+        index: PathBuf,
+        /// The directory `scan-copy` wrote.
         dir: PathBuf,
     },
 }
@@ -90,7 +101,8 @@ struct Scan {
 
 pub fn run(args: &Args) -> anyhow::Result<()> {
     match (&args.copy, &args.scan) {
-        (Some(Copy::ScanCopy { dir }), _) => scan_copy(dir),
+        (Some(Scanner::ScanCopy { dir }), _) => scan_copy(dir),
+        (Some(Scanner::ScanReport { index, dir }), _) => scan_report(index, dir),
         (None, Some(scan)) => matched(scan),
         (None, None) => anyhow::bail!("leaks reads files with --terms, --words and --links"),
     }
@@ -208,6 +220,42 @@ fn scan_copy(dir: &Path) -> anyhow::Result<()> {
         std::fs::write(dir.join(n.to_string()), copy)
             .with_context(|| format!("writing the copy of {}", path.display()))?;
         println!("{n}\t{}", path.display());
+    }
+    Ok(())
+}
+
+/// Print the findings of the scanner's report on stdin that stand, by the path of the copy's
+/// index and their line, and say how many public keys were admitted, never which.
+fn scan_report(index: &Path, dir: &Path) -> anyhow::Result<()> {
+    let index = std::fs::read_to_string(index).context("reading the copy's index")?;
+    let paths: std::collections::BTreeMap<&str, &str> = index
+        .lines()
+        .filter_map(|row| row.split_once('\t'))
+        .collect();
+    let mut report = String::new();
+    std::io::stdin().read_to_string(&mut report)?;
+    let mut admitted = 0;
+    for row in report.lines() {
+        let (file, finding) = Finding::parse(row)?;
+        let number = file.strip_prefix("./").unwrap_or(file);
+        let path = paths
+            .get(number)
+            .with_context(|| format!("a finding of a file the copy does not hold: {number}"))?;
+        let bytes = std::fs::read(dir.join(number))
+            .with_context(|| format!("reading the copy of {path}"))?;
+        match finding.judge(&String::from_utf8_lossy(&bytes)) {
+            Verdict::SignedKey => admitted += 1,
+            Verdict::Stands => {
+                println!("{path}:{}", finding.line);
+                eprintln!(
+                    "public-tree: {path}:{} holds a secret (gitleaks rule {})",
+                    finding.line, finding.rule
+                );
+            }
+        }
+    }
+    if admitted > 0 {
+        eprintln!("public-tree: {admitted} finding(s) admitted as the key of a Signed literal");
     }
     Ok(())
 }

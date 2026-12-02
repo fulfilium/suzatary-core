@@ -354,7 +354,6 @@ mod tests {
     use crate::scratch::Scratch;
     use proptest::prelude::*;
     use std::num::NonZeroUsize;
-    use std::os::unix::fs::PermissionsExt as _;
 
     /// A guard over invented fixtures, in `public-tree.sh`'s shape: `<out> <rev>` writes the tree
     /// kept under `trees/<rev>`; `--check --strict <dir>` exits 2 where a file holds `zzunrun`,
@@ -381,11 +380,7 @@ mkdir -p "$1" && cp -R "$(dirname "$0")/trees/$2/." "$1"
     impl Fixture {
         fn new() -> Fixture {
             let scratch = Scratch::new().expect("a scratch");
-            let path = scratch.path().join("guard");
-            std::fs::write(&path, GUARD).expect("the guard writes");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("the guard runs");
-            let script = Script::stub(path);
+            let script = Script::stub(scratch.program("guard", GUARD));
             let matcher = Matcher::stub("/bin/false".into(), &script);
             Fixture {
                 scratch,

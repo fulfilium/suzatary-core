@@ -159,7 +159,7 @@ differs.
   Off: Disable the vault timer and set no `drive_cli`; then a lost box loses what only it held.
 
 - **The coding routine: `https://api.anthropic.com`, the one Claude Code routine `[coding]` names.**
-  Receives: The task text of a coding session you tapped, and nothing else.
+  Receives: The task text of a coding session you tapped, and nothing else. When `[coding] repo` is public, the tap first reads the task with the leak guard's matcher (the box-local term lists and this deployment's own words) and refuses a task that names one, saying how many lines do and never which words; when its visibility cannot be read, the tap sends nothing.
   Off: Leave out `[coding]`.
 
 - **Your mail providers, each account's own IMAP and SMTP.**
@@ -516,7 +516,10 @@ If the code expired, was used or was mistyped five times, the phone says so: run
 pair` again for a new one. Every later device can do the same, or ask with **Ask to trust
 this device** and be tapped in the Inbox on a device that is already trusted.
 `./suzatary device trust <key>` trusts a key typed whole, and withdraws its card.
-Revoking a key is done at the terminal only: `./suzatary device revoke <key>`.
+Revoking a key is done at the terminal only: `./suzatary device revoke <key>`. It drops
+the key's push tokens and refuses the tailnet node the key last asked from;
+`./suzatary device nodes` lists refused nodes and `./suzatary device admit <node>` admits
+one again.
 
 - Check: Settings' **This device** reads `…which the chain trusts`, and adding a todo
   from the phone works.
@@ -570,8 +573,9 @@ $ cd ~/src/suzatary && git fetch upstream
 $ scripts/deploy.sh "$(git rev-parse upstream/master)"
 ```
 
-`deploy.sh` builds first, runs the new binary's `verify` against the live instance, then
-commits, restarts and pushes. If any of that fails, it moves nothing. A rollback is a
+`deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's `verify`
+against the live instance, then commits, restarts and pushes. If any of that fails, it moves
+nothing. A rollback is a
 deploy of an earlier commit.
 
 - Check: its last line reads `deploy: <rev> is live; …/api/about answers 200 from the

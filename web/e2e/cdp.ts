@@ -10,7 +10,7 @@ import type { ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import http from "../src/wire/http";
+import * as box from "../src/wire/box";
 import { BASELINE_MS, WAIT_MS } from "./budget";
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -721,7 +721,7 @@ export class Page {
       const headers =
         typeof sent === "object" && sent !== null && "headers" in sent && typeof sent.headers === "object" && sent.headers !== null
           ? Object.entries(sent.headers)
-              .filter(([name]) => name.toLowerCase() !== http.CLIENT_HEADER.toLowerCase())
+              .filter(([name]) => name.toLowerCase() !== box.CLIENT_HEADER.toLowerCase())
               .map(([name, value]) => ({ name, value: String(value) }))
           : [];
       void this.command("Fetch.continueRequest", { requestId: id, headers }).catch(() => {});
@@ -1204,8 +1204,10 @@ export class Page {
     const at = (seconds: unknown): number => (typeof seconds === "number" ? seconds * 1000 + (offset ?? 0) : NaN);
     const key = (p: Record<string, unknown>, session?: string): string => `${session ?? ""}/${String(p["requestId"])}`;
     let on = true;
+    // The connection is the browser's, shared by every tab: only this page's requests and its workers' are counted.
+    const mine = (session?: string): boolean => session === this.session || (session !== undefined && this.workers.has(session));
     this.connection.on("Network.requestWillBeSent", (p, session) => {
-      if (!on) return;
+      if (!on || !mine(session)) return;
       if (offset === null && typeof p["wallTime"] === "number" && typeof p["timestamp"] === "number") offset = (p["wallTime"] - p["timestamp"]) * 1000;
       const r = p["request"] as { url?: string } | undefined;
       const from = session !== undefined && this.workers.has(session) ? "worker" : "page";

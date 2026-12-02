@@ -4,7 +4,6 @@ use axum::Json;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-use prodrome_data::event::Actor;
 use prodrome_data::sign::PublicKey;
 use suzatary_api::clienterror::{MAX_BODY_BYTES, Report, Sent};
 use suzatary_api::{routes, wire};
@@ -16,7 +15,7 @@ use suzatary_signatures::wire::signatures::Registering;
 
 use super::body::{Body, MAX_ACT_BYTES};
 use super::call::Call;
-use super::guard::{Asker, Mapped, Reader, Reporter};
+use super::guard::{Asker, Mapped, Reader, Registrant, Reporter};
 use super::params::{Asked, Params};
 use super::reply::refused;
 use super::{Chained, State};
@@ -167,10 +166,11 @@ pub(crate) fn client_errors(call: &Call<Reporter, (), Report>) -> StatusCode {
 
 /// `POST /api/act/device`: the phone saying "wake me here"; nothing on the chain.
 pub(crate) fn device(
-    call: &Call<Actor, (), Registering>,
+    call: &Call<Registrant, (), Registering>,
 ) -> Result<Json<suzatary_signatures::wire::signatures::DevicePayload>, Refusal> {
     let caps = call.chain.caps;
-    devices::register_device(caps.devices, caps.secretary.clock, &call.body, &call.guard).map(Json)
+    let Registrant(actor, key) = &call.guard;
+    devices::register_device(caps.devices, caps.secretary.clock, &call.body, actor, key).map(Json)
 }
 
 pub(crate) struct DeviceKey(PublicKey);

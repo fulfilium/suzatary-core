@@ -9,17 +9,17 @@ use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-use suzatary_cli::commands::coding::Firing;
+use suzatary_cli::commands::coding::{Audience, Firing};
 use suzatary_connect::cast::CAST;
 use suzatary_conversations::secretary::store;
+use suzatary_held::leak::{Matcher, Scope};
 use suzatary_inbox::secretary::inbox;
 use suzatary_lines::secretary::conversations;
+use suzatary_services::repos::Visibility;
 
 const TOKEN: &str = "sk-ant-routine-fake";
 /// What the fake routine answers, in the `cse_` spelling the live one answers.
 const URL: &str = "https://claude.ai/code/cse_01fake";
-/// What the fake session writes in its report, in the `session_` spelling the live one writes.
-const WRITTEN: &str = "https://claude.ai/code/session_01fake";
 
 fn owner() -> suzatary_base::capability::Login {
     common::login("ada@example.com")
@@ -94,6 +94,36 @@ fn fake_routine() -> (String, std::thread::JoinHandle<(Vec<String>, String)>) {
 
 const TASK: &str = "Retitle the CV to Principal investigator.\\nRun the gates.";
 
+/// The fire sent the link the fired `coding` session holds, a blank line and [`TASK`], and
+/// nothing that names the session.
+fn sent_task(body: &str, coding: &serde_json::Value) {
+    assert_eq!(
+        sent(body, &TASK.replace("\\n", "\n")),
+        coding["link"].as_str().expect("a fired session's link"),
+        "{coding}"
+    );
+    assert!(!body.contains("cse_01fake"), "{body}");
+}
+
+/// The link a fire's `body` sent: the payload is `Link: <link>`, a blank line and `task`, and
+/// nothing else.
+fn sent(body: &str, task: &str) -> String {
+    let payload = serde_json::from_str::<serde_json::Value>(body).expect("json");
+    let text = payload["text"].as_str().expect("a text");
+    assert_eq!(
+        payload,
+        serde_json::json!({ "text": text }),
+        "only the text"
+    );
+    let (link, sent) = text
+        .strip_prefix("Link: ")
+        .and_then(|rest| rest.split_once("\n\n"))
+        .expect("the link's line, then the task");
+    assert_eq!(sent, task, "the task as the card holds it");
+    suzatary_inbox::coding::Link::try_from(link.to_owned()).expect("a link");
+    link.to_owned()
+}
+
 fn scene(tag: &str, firing: Firing) -> (String, Arc<Fakes>) {
     let (running, fakes) = served(
         tag,
@@ -150,6 +180,12 @@ fn proposed_in(base: &str, title: &str) -> (String, serde_json::Value) {
 
 fn conversation(base: &str, id: &str) -> serde_json::Value {
     common::reading(base, id, &[])
+}
+
+/// The link the first proposal's fired session holds.
+fn link_of(base: &str, id: &str) -> String {
+    let coding = &conversation(base, id)["proposals"][0]["coding"];
+    coding["link"].as_str().expect("a link").to_owned()
 }
 
 fn answer(base: &str, id: &str, verb: &str, body: &serde_json::Value) -> (u16, serde_json::Value) {
@@ -209,7 +245,7 @@ fn a_round_that_read_mail_proposes_no_session() {
 
 /// The session the fire answers is the proposal's, as `fired`.
 #[test]
-fn a_tapped_session_fires_the_routine_with_the_task_alone() {
+fn a_tapped_session_fires_the_routine_with_its_link_and_the_task() {
     let (routine, served) = fake_routine();
     let (base, _fakes) = scene(
         "coding-fire",
@@ -217,6 +253,7 @@ fn a_tapped_session_fires_the_routine_with_the_task_alone() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, payload) = proposed(&base);
@@ -235,6 +272,7 @@ fn a_tapped_session_fires_the_routine_with_the_task_alone() {
     assert_eq!(proposal["state"], "acted", "{proposal}");
     assert_eq!(proposal["coding"]["state"], "fired");
     assert_eq!(proposal["coding"]["url"], URL);
+    let coding = proposal["coding"].clone();
 
     let (head, body) = served.join().expect("the fake ran");
     assert_eq!(
@@ -250,11 +288,85 @@ fn a_tapped_session_fires_the_routine_with_the_task_alone() {
         lower.contains(&"anthropic-beta: experimental-cc-routine-2026-04-01".to_owned()),
         "{head:?}"
     );
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&body).expect("json"),
-        serde_json::json!({ "text": TASK.replace("\\n", "\n") }),
-        "the payload is the task and nothing else"
+    sent_task(&body, &coding);
+}
+
+/// The `[coding]` repository read as `visibility`, with `terms` the deployment's private terms.
+fn audience(visibility: Result<Visibility, String>, terms: &'static [&'static str]) -> Audience {
+    Audience {
+        repo: "bmabsout/cv".parse().expect("a repository"),
+        visibility: Arc::new(move || visibility.clone()),
+        terms: Arc::new(move || {
+            let terms: Vec<String> = terms.iter().map(|&term| term.to_owned()).collect();
+            Ok(Matcher::new(&terms, &[], &[], Scope::Whole))
+        }),
+    }
+}
+
+/// A private repository: any task is sent, and the terms are never read.
+fn private() -> Audience {
+    Audience {
+        terms: Arc::new(|| panic!("a private repository's task is not scanned")),
+        ..audience(Ok(Visibility::Private), &[])
+    }
+}
+
+/// A public repository's session receives a task only when it names no private term; a
+/// visibility the box cannot read counts as public. A refused tap names no term, and the
+/// routine at an unreachable address is never dialled (a dial would answer "may have gone").
+#[test]
+fn a_public_repository_receives_only_a_task_that_names_no_private_term() {
+    let (routine, served) = fake_routine();
+    let (base, _fakes) = scene(
+        "coding-public-clean",
+        Firing::Endpoint {
+            base: routine,
+            routine: "trig_01fake".parse().expect("a routine id"),
+            secrets: Arc::new(Holding),
+            audience: audience(Ok(Visibility::Public), &["Ada"]),
+        },
     );
+    let (id, _) = proposed(&base);
+    let (status, after) = answer(&base, &id, "tap", &serde_json::json!({}));
+    assert_eq!(status, 200, "{after}");
+    assert_eq!(after["proposals"][0]["coding"]["state"], "fired", "{after}");
+    drop(served.join().expect("the fake ran"));
+
+    for (tag, audience, said) in [
+        (
+            "coding-public-named",
+            audience(Ok(Visibility::Public), &["Ada", "CV"]),
+            "1 line(s) of the task name what this deployment keeps private",
+        ),
+        (
+            "coding-public-unread",
+            audience(Err("GitHub answered 502".to_owned()), &[]),
+            "could not be read (GitHub answered 502), so it counts as public",
+        ),
+    ] {
+        let (base, _fakes) = scene(
+            tag,
+            Firing::Endpoint {
+                base: "http://127.0.0.1:9".to_owned(),
+                routine: "trig_01fake".parse().expect("a routine id"),
+                secrets: Arc::new(Holding),
+                audience,
+            },
+        );
+        let (id, _) = proposed(&base);
+        let (status, after) = answer(&base, &id, "tap", &serde_json::json!({}));
+        assert_eq!(status, 200, "{after}");
+        let proposal = &after["proposals"][0];
+        assert_eq!(proposal["state"], "failed", "{tag}: {proposal}");
+        assert_eq!(
+            proposal["coding"],
+            serde_json::Value::Null,
+            "{tag}: {proposal}"
+        );
+        let outcome = proposal["outcome"].as_str().expect("the refusal in words");
+        assert!(outcome.contains(said), "{tag}: {outcome}");
+        assert!(!outcome.contains("CV"), "{tag}: {outcome}");
+    }
 }
 
 /// The terminal's tap fires the routine through a device's route, and the box records it under
@@ -269,6 +381,7 @@ fn an_operators_tap_starts_a_session() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
         common::FakeWhois::new(),
         common::loopback_is_this_box(),
@@ -300,10 +413,7 @@ fn an_operators_tap_starts_a_session() {
     assert_eq!(proposal["state"], "acted", "{proposal}");
     assert_eq!(proposal["coding"]["state"], "fired");
     let (_, body) = served_routine.join().expect("the fake ran");
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&body).expect("json"),
-        serde_json::json!({ "text": TASK.replace("\\n", "\n") })
-    );
+    sent_task(&body, &proposal["coding"]);
 
     let record = running
         .requests
@@ -329,8 +439,8 @@ fn git(dir: &std::path::Path, args: &[&str]) {
     );
 }
 
-/// The whole life: fired, reported by the branch whose report names it, then merged; a drop of
-/// a merged session is refused.
+/// The whole life: fired, reported by the branch whose name carries its link, then merged; a
+/// drop of a merged session is refused.
 #[test]
 fn a_session_is_reported_then_merged() {
     let (routine, served) = fake_routine();
@@ -340,6 +450,7 @@ fn a_session_is_reported_then_merged() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed(&base);
@@ -357,39 +468,34 @@ fn a_session_is_reported_then_merged() {
     let work = root.join("cv-work");
     let remote = root.join("remotes/bmabsout/cv.git");
     let remote = remote.to_str().expect("a utf-8 path");
-    git(&work, &["checkout", "-q", "-b", "claude/retitle"]);
-    std::fs::create_dir_all(work.join("docs/reports")).expect("reports");
-    std::fs::write(
-        work.join("docs/reports/retitle.md"),
-        format!("# Retitle\n\nSession: {WRITTEN}\n\nGates: cargo test green.\n"),
-    )
-    .expect("a report");
+    let branch = format!("claude/{}-retitle", link_of(&base, &id));
+    git(&work, &["checkout", "-q", "-b", &branch]);
     std::fs::write(work.join("cv.typ"), "= Ada Quill\nPrincipal investigator\n").expect("cv");
     git(&work, &["add", "."]);
-    git(&work, &["commit", "-q", "-m", "Retitle"]);
-    git(&work, &["push", "-q", remote, "claude/retitle"]);
+    git(
+        &work,
+        &["commit", "-q", "-m", "Retitle\n\nGates: cargo test green."],
+    );
+    git(&work, &["push", "-q", remote, &branch]);
     let fresh = || common::local_mirrors(&root);
     let moved = poll(&fresh());
     assert_eq!(moved.len(), 1);
     let coding = conversation(&base, &id)["proposals"][0]["coding"].clone();
     assert_eq!(coding["state"], "reported", "{coding}");
-    assert_eq!(coding["branch"], "claude/retitle");
-    assert_eq!(coding["path"], "docs/reports/retitle.md");
+    assert_eq!(coding["branch"], branch.as_str());
     assert!(
         coding["report"]
             .as_str()
             .unwrap_or_default()
-            .contains("Gates")
+            .contains("Retitle\n\nGates: cargo test green."),
+        "{coding}"
     );
     assert_eq!(
         coding["stat"],
-        serde_json::json!([
-            {"path": "cv.typ", "added": 1, "removed": 1},
-            {"path": "docs/reports/retitle.md", "added": 5, "removed": 0},
-        ])
+        serde_json::json!([{"path": "cv.typ", "added": 1, "removed": 1}])
     );
     git(&work, &["checkout", "-q", "main"]);
-    git(&work, &["merge", "-q", "--ff-only", "claude/retitle"]);
+    git(&work, &["merge", "-q", "--ff-only", &branch]);
     git(&work, &["push", "-q", remote, "main"]);
     assert_eq!(poll(&fresh()).len(), 1);
     let coding = conversation(&base, &id)["proposals"][0]["coding"].clone();
@@ -403,7 +509,7 @@ fn a_session_is_reported_then_merged() {
 
 /// The server's poll tick never takes the server down: a repository the instance does not
 /// declare (the fixture world's) and one whose remote is gone are each logged and move nothing,
-/// the server still answers, and the next tick reads a report that is not UTF-8.
+/// the server still answers, and the next tick reads a commit message that is not UTF-8.
 #[test]
 fn a_poll_that_fails_leaves_the_server_answering() {
     let (routine, served) = fake_routine();
@@ -413,6 +519,7 @@ fn a_poll_that_fails_leaves_the_server_answering() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed(&base);
@@ -451,21 +558,19 @@ fn a_poll_that_fails_leaves_the_server_answering() {
     let _ = common::local_repos(&root);
     let work = root.join("cv-work");
     let remote = root.join("remotes/bmabsout/cv.git");
-    git(&work, &["checkout", "-q", "-b", "claude/retitle"]);
-    std::fs::create_dir_all(work.join("docs/reports")).expect("reports");
-    let mut report = format!("# Retitle\n\nSession: {WRITTEN}\n\n").into_bytes();
-    report.extend_from_slice(b"Gates: \xff\xfe green.\n");
-    std::fs::write(work.join("docs/reports/retitle.md"), report).expect("a report");
+    let branch = format!("claude/{}-retitle", link_of(&base, &id));
+    git(&work, &["checkout", "-q", "-b", &branch]);
+    std::fs::write(work.join("cv.typ"), "= Ada Quill\nPrincipal investigator\n").expect("cv");
+    let message = root.join("message");
+    std::fs::write(&message, b"Retitle\n\nGates: \xff\xfe green.\n").expect("a message");
     git(&work, &["add", "."]);
-    git(&work, &["commit", "-q", "-m", "Retitle"]);
     git(
         &work,
-        &[
-            "push",
-            "-q",
-            remote.to_str().expect("utf-8"),
-            "claude/retitle",
-        ],
+        &["commit", "-q", "-F", message.to_str().expect("utf-8")],
+    );
+    git(
+        &work,
+        &["push", "-q", remote.to_str().expect("utf-8"), &branch],
     );
     assert_eq!(tick(common::local_mirrors(&root), "bmabsout/cv"), 1);
     assert_eq!(
@@ -474,8 +579,9 @@ fn a_poll_that_fails_leaves_the_server_answering() {
     );
 }
 
-/// A `cse_` session of an untitled conversation is reported by the one `claude/` branch whose
-/// only change is a report naming its `session_` URL, on a base the default branch moved past.
+/// A session of an untitled conversation is reported by the one `claude/` branch whose name
+/// carries its link, on a base the default branch moved past; a branch carrying another
+/// session's link, or none, is never read as its.
 #[test]
 fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
     let (routine, served) = fake_routine();
@@ -485,6 +591,7 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed_in(&base, "");
@@ -496,39 +603,23 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
     let work = root.join("cv-work");
     let remote = root.join("remotes/bmabsout/cv.git");
     let remote = remote.to_str().expect("a utf-8 path");
-    let report = |name: &str, text: &str| {
-        std::fs::create_dir_all(work.join("docs/reports")).expect("reports");
-        std::fs::write(work.join(format!("docs/reports/{name}.md")), text).expect("a report");
-    };
-    git(&work, &["checkout", "-q", "-b", "claude/changelog-typo"]);
-    report(
-        "changelog-typo",
-        &format!("# Report: changelog-typo\n\nSession: {WRITTEN}\n\n## The task\n"),
-    );
+    let link = link_of(&base, &id);
+    let ours = format!("claude/{link}-changelog-typo");
+    git(&work, &["checkout", "-q", "-b", &ours]);
+    std::fs::write(work.join("CHANGES.md"), "A typo fixed.\n").expect("a file");
     git(&work, &["add", "."]);
-    git(
-        &work,
-        &[
-            "commit",
-            "-q",
-            "-m",
-            "docs: report the changelog typo check",
-        ],
-    );
-    git(&work, &["push", "-q", remote, "claude/changelog-typo"]);
+    git(&work, &["commit", "-q", "-m", "Fix the changelog's typo"]);
+    git(&work, &["push", "-q", remote, &ours]);
+    // Each other branch carries another session's link, a longer word holding ours, or none.
     for n in 0..24 {
-        let branch = format!("claude/other-{n:02}");
+        let branch = match n % 3 {
+            0 => format!("claude/{n:012x}-other"),
+            1 => format!("claude/{link}0-other-{n:02}"),
+            _ => format!("claude/other-{n:02}"),
+        };
         git(&work, &["checkout", "-q", "main"]);
         git(&work, &["checkout", "-q", "-b", &branch]);
-        match n % 3 {
-            0 => report(
-                &format!("other-{n:02}"),
-                &format!("Session: https://claude.ai/code/session_01other{n:02}\n"),
-            ),
-            1 => std::fs::write(work.join(format!("other-{n:02}.txt")), "no report\n")
-                .expect("a file"),
-            _ => report(&format!("other-{n:02}"), "Session: none written\n"),
-        }
+        std::fs::write(work.join(format!("other-{n:02}.txt")), "another change\n").expect("a file");
         git(&work, &["add", "."]);
         git(&work, &["commit", "-q", "-m", &branch]);
         git(&work, &["push", "-q", remote, &branch]);
@@ -545,18 +636,12 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
         .expect("explains");
     let said = explained.join("\n");
     assert!(
-        said.contains(&format!("{id} proposal 0: fired 01fake")),
+        said.contains(&format!("{id} proposal 0: fired cse_01fake, link {link}")),
         "{said}"
     );
     assert!(said.contains("25 branch(es) seen"), "{said}");
     assert!(
-        said.contains("docs/reports/changelog-typo.md names session_01fake"),
-        "{said}"
-    );
-    assert!(
-        said.contains(&format!(
-            "{id} proposal 0: reported by claude/changelog-typo in docs/reports/changelog-typo.md"
-        )),
+        said.contains(&format!("{id} proposal 0: reported by {ours}")),
         "{said}"
     );
     let moved =
@@ -564,7 +649,7 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
     assert_eq!(moved.len(), 1, "{said}");
     let coding = conversation(&base, &id)["proposals"][0]["coding"].clone();
     assert_eq!(coding["state"], "reported", "{coding}");
-    assert_eq!(coding["branch"], "claude/changelog-typo");
+    assert_eq!(coding["branch"], ours.as_str());
 }
 
 /// A drop needs a reason, and the reason is what the session ends on.
@@ -577,6 +662,7 @@ fn a_fired_session_is_dropped_with_a_reason() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed(&base);
@@ -666,6 +752,7 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         })
         .start()
         .base;
@@ -704,11 +791,7 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
 
     assert_eq!(answered(0, "tap", serde_json::json!({})), 200);
     let (_, body) = served.join().expect("the fake ran");
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&body).expect("json"),
-        serde_json::json!({ "text": task }),
-        "the tap sends the card's task and nothing else"
-    );
+    sent(&body, &task);
     assert_eq!(
         card(1)["state"],
         "standing",
@@ -823,10 +906,7 @@ fn a_refused_session_starts_again_in_a_fresh_conversation() {
         "fired"
     );
     let (_, body) = served_routine.join().expect("the fake ran");
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&body).expect("json"),
-        serde_json::json!({ "text": TASK.replace("\\n", "\n") })
-    );
+    sent_task(&body, &started.conversation["proposals"][0]["coding"]);
 }
 
 /// A box whose loopback is its own terminal, firing at `routine`, with a model that searches
@@ -863,6 +943,7 @@ fn afresh_box(routine: String) -> (common::Running, Arc<Fakes>) {
         base: routine,
         routine: "trig_01fake".parse().expect("a routine id"),
         secrets: Arc::new(Holding),
+        audience: private(),
     })
     .start();
     (running, fakes)

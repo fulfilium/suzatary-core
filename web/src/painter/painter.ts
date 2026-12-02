@@ -1,16 +1,30 @@
 // The DOM painter: applies a program's patches (`app/viewtree/src/patch.rs`) and reports events by element id.
 
-import { richOrText } from "../rich"
-import { EVENTS, OP, TAGS } from "../wire/generated/pages"
+import { EVENTS, OP, TAGS } from "../wire/generated/viewtree"
 import files from "./files"
 
 export namespace painter {
   export type Foreign = (kind: string, key: string, props: string) => Node
   // True when the host brought a part to new props in place; false when the painter is to draw it anew.
   export type Refresh = (node: Node, kind: string, key: string, props: string) => boolean
-  // The HTML the host holds for a block's key, or null. It is placed only through `rich.ts`, the one door from a string
-  // to markup, and the block shows its plain text until then.
-  export type Blocks = (key: string) => Promise<string | null>
+  // What the host gives for a block (a part of the view that is the host's own content, kept under a key) and for the
+  // addresses a view may name. A block shows `plain` of its fallback text at first. `held` answers the content the
+  // host holds for its key, or null, and the block shows `placed` of it if it still shows that key then, so a block
+  // given up costs nothing. `owns` says whether a path is the application's own: only such a path loads as an `src`,
+  // and one opens in a new tab as a link.
+  export type Door = {
+    readonly plain: (text: string) => HTMLElement
+    readonly held: (key: string) => Promise<string | null>
+    readonly placed: (content: string, fallback: string) => HTMLElement
+    readonly owns: (path: string) => boolean
+  }
+  // A door for a host that draws no block and owns no path.
+  export const PLAIN: Door = {
+    plain: text => Object.assign(document.createElement("div"), { textContent: text }),
+    held: () => Promise.resolve(null),
+    placed: (_content, fallback) => PLAIN.plain(fallback),
+    owns: () => false,
+  }
   // Answers whether the view took it: an event no handler takes (a key left to the browser) keeps its own effect.
   export type Report = (id: number, on: number, words: string) => boolean
   export type T = { readonly apply: (patches: Uint8Array) => void; readonly destroy: () => void }
@@ -42,12 +56,11 @@ export namespace painter {
     return s
   }
 
-  // Only an address inside the app, an `http(s):` or `mailto:` one, or a path on the box is a link; anything else is
-  // dropped. An outside one or a box's path opens a new tab with no handle back on this one, whatever the view asked.
+  // Only an address inside the app, an `http(s):` or `mailto:` one, or a path the door owns is a link; anything else is
+  // dropped. An outside one or an owned path opens a new tab with no handle back on this one, whatever the view asked.
   type Href = "Inside" | "Outside" | "Refused"
-  const onTheBox = (path: string): boolean => path.startsWith("/api/") && !path.startsWith("//")
-  const hrefOf = (href: string): Href =>
-    href.startsWith("#") ? "Inside" : /^(https?:|mailto:)/i.test(href) || onTheBox(href) ? "Outside" : "Refused"
+  const hrefOf = (href: string, owns: Door["owns"]): Href =>
+    href.startsWith("#") ? "Inside" : /^(https?:|mailto:)/i.test(href) || owns(href) ? "Outside" : "Refused"
 
   const field = (e: Element): e is HTMLInputElement | HTMLTextAreaElement => e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement
 
@@ -69,7 +82,7 @@ export namespace painter {
   export const create = (
     root: HTMLElement,
     foreign: Foreign,
-    blocks: Blocks,
+    door: Door,
     report: Report,
     gone: (n: Node) => void = () => {},
     refresh: Refresh = () => false,
@@ -142,13 +155,13 @@ export namespace painter {
       return was
     }
 
-    // `fallback` now, and the host's HTML for `key` once it answers, if the block still shows `key` then.
+    // `fallback` now, and the door's element for `key` once it answers, if the block still shows `key` then.
     const block = (id: number, key: string, fallback: string): HTMLElement => {
       keys.set(id, key)
-      void blocks(key).then(html => {
-        if (html !== null && keys.get(id) === key) replaced(id, richOrText(html, fallback, { class: "block" }))
+      void door.held(key).then(content => {
+        if (content !== null && keys.get(id) === key) replaced(id, door.placed(content, fallback))
       })
-      return richOrText(null, fallback, { class: "block" })
+      return door.plain(fallback)
     }
 
     const set = (e: Element, name: string, value: string): void => {
@@ -157,11 +170,11 @@ export namespace painter {
       } else if (name === "checked" && e instanceof HTMLInputElement) {
         e.checked = true
       } else if (name === "src") {
-        if (onTheBox(value)) e.setAttribute(name, value)
+        if (door.owns(value)) e.setAttribute(name, value)
         else e.removeAttribute(name)
       } else if (name !== "href") e.setAttribute(name, value)
       else {
-        const h = hrefOf(value)
+        const h = hrefOf(value, door.owns)
         if (h === "Refused") return e.removeAttribute(name)
         e.setAttribute(name, value)
         if (h === "Outside") (e.setAttribute("target", "_blank"), e.setAttribute("rel", "noopener noreferrer"))

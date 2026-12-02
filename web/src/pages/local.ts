@@ -4,7 +4,8 @@ import type { Local, LocalAnswers, Register, Route } from "../wire/generated/pag
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
-import ui from "../app/ui"
+import tab from "../app/tab"
+import portal from "../app/portal"
 import registers from "../app/registers"
 import time from "../app/time"
 import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../prodrome/sync"
@@ -49,7 +50,12 @@ export namespace local {
   // The copies kept from before the last change of form, said where the device's copies are listed.
   const earlier = reading.againOn(asked.question(() => storesync.earlier().catch((): readonly string[] => [])), storesync.watch)
 
-  const here = reading.map(reading.both(reading.both(kept, signing), earlier), ([[k, s], e]) => (k === null ? null : { ...k, signing: s, earlier: e }))
+  // What the shell last said of itself: the shell holds the setting, and the page reads it from there.
+  const shell = reading.held(portal.now, portal.hear)
+
+  const here = reading.map(reading.both(reading.both(reading.both(kept, signing), earlier), shell), ([[[k, s], e], p]) =>
+    k === null ? null : { ...k, signing: s, earlier: e, portal: p },
+  )
 
   // The worker says what it was priced without as the inbox's reader.
   const proposals = reading.againOn(
@@ -79,13 +85,44 @@ export namespace local {
   )
 
   type Window = Extract<Local, { type: "Window" }>
+  // A window is asked in the lane of the page that watches it, which for the window pinned to its first turn is the
+  // newest window's, the one the page named.
+  type Asking = { readonly w: Window; readonly lane: lanes.Lane }
   const windows = asked.family(
-    (w: Window) => JSON.stringify([w.id, w.window]),
-    (w: Window) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), laneOf(w)),
+    ({ w }: Asking) => JSON.stringify([w.id, w.window]),
+    ({ w, lane }: Asking) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), lane),
   )
 
+  type Windowed = reading.Reading<text.Text<Answer<"Window">>>
+  const key = (l: Window): string => JSON.stringify([l.id, l.window])
+  const windowAsk = (l: Window): Asking => ({ w: l, lane: laneOf(l) })
+
+  // The first turn a window read holds, read from its text once, as the one switch below needs it.
+  const firstOf = (t: text.Text<Answer<"Window">>): number | undefined => {
+    const w: Answer<"Window"> = JSON.parse(new TextDecoder().decode(t.bytes))
+    return w.type === "Read" ? w.payload.read.first : undefined
+  }
+
+  // The newest window each page last opened: asking it again asks the reading the page holds, which is no longer the
+  // family's once it has moved to its first turn.
+  const newest = new Map<string, Windowed>()
+
+  // A newest window, once read, is read from its first turn on the next move, so a new turn grows it, not slides it.
+  const fromFirst = (l: Window): Windowed => {
+    if (l.window.from !== undefined || l.window.about !== undefined) return windows(windowAsk(l))
+    const r = reading.after(windows(windowAsk(l)), t => {
+      const first = firstOf(t)
+      return first === undefined ? undefined : windows({ w: { ...l, window: { from: first } }, lane: laneOf(l) })
+    })
+    newest.set(key(l), r)
+    return r
+  }
+
   // The window asked once more, as a reader that has just come asks it.
-  export const againWindow = (id: string, window: Window["window"]): void => windows({ type: "Window", id, window }).again()
+  export const againWindow = (id: string, window: Window["window"]): void => {
+    const l: Window = { type: "Window", id, window }
+    ;(newest.get(key(l)) ?? windows(windowAsk(l))).again()
+  }
 
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
@@ -108,7 +145,7 @@ export namespace local {
   const boxOf = (id: string): { readonly draft: drafts.Draft; box: draftbox.T } => {
     const known = boxes.get(id)
     if (known !== undefined) return known
-    const draft = drafts.of(ui.tab, id)
+    const draft = drafts.of(tab.registers, id)
     const made = { draft, box: draftbox.open(draft) }
     boxes.set(id, made)
     return made
@@ -161,12 +198,12 @@ export namespace local {
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
-    const c = ui.cell(registers.kept, key)
+    const c = tab.cell(registers.kept, key)
     return reading.held(c.get, c.hear)
   }
 
   const page = (key: string): reading.Reading<unknown> => {
-    const c = ui.cell(registers.page, key)
+    const c = tab.cell(registers.page, key)
     return reading.held(c.get, c.hear)
   }
 
@@ -182,7 +219,7 @@ export namespace local {
     Conversations: () => printed(listed),
     Search: l => printed(searches(l)),
     Stream: l => reading.againOn(streams(l), storesync.watch),
-    Window: l => reading.againOn(windows(l), heard => storesync.watchConversation(l.id, heard)),
+    Window: l => reading.againOn(fromFirst(l), heard => storesync.watchConversation(l.id, heard)),
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
     Intents: () => printed(asking),
@@ -211,9 +248,9 @@ export namespace local {
         return
       }
       case "Ui":
-        return ui.cell(registers.page, r.key).set(value)
+        return tab.cell(registers.page, r.key).set(value)
       case "Kept":
-        return ui.cell(registers.kept, r.key).set(value)
+        return tab.cell(registers.kept, r.key).set(value)
     }
   }
 }

@@ -36,6 +36,7 @@ pub use roots::{CodeRoot, DataRoot, Roots};
 use crate::paths::{Env, Paths};
 use std::path::{Path, PathBuf};
 use suzatary_services::plugin::Plugins;
+use suzatary_services::repos::Grant;
 
 use anyhow::{Context, bail};
 use prodrome_data::event::Actor;
@@ -522,13 +523,15 @@ impl Instance {
         let follows = Followed::of(path, &plugins.cache, file.follows, &chains)?;
         let secretary = file.secretary.rooted(&code, &data);
         let repos = match &coding {
-            Some(coding) => secretary
-                .repos
-                .clone()
-                .with(coding.repo.clone())
-                .map_err(|e| anyhow::anyhow!("{}: [coding] repo: {e}", path.display()))?,
+            Some(coding) => secretary.repos.clone().with(coding.repo.clone()),
             None => secretary.repos.clone(),
         };
+        let grant = file
+            .github
+            .map_or(Grant::One, |github| Grant::Listed(github.accounts));
+        let repos = grant
+            .admits(repos)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let persona = Persona {
             prose: local.prose()?,
             ..file.persona
@@ -1003,13 +1006,6 @@ sent_folder = "Sent Items"
             Some("typst compile cv.typ")
         );
         assert!(toml::from_str::<Secretary>("[[repos]]\nname = \"nope\"\n").is_err());
-        assert!(
-            toml::from_str::<Secretary>(
-                "[[repos]]\nname = \"bmabsout/cv\"\n\n[[repos]]\nname = \"someorg/cv\"\n"
-            )
-            .is_err(),
-            "another account's repository is refused when the file is read"
-        );
     }
 
     #[test]

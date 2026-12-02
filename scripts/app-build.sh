@@ -13,6 +13,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# A build for the box itself: background work (scripts/background.sh).
+. "$root/scripts/background.sh"
+background "$0" "$@"
 
 target_dir="$root/app/target"
 if [[ "${1:-}" == "--fixture" ]]; then

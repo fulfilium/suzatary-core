@@ -15,12 +15,13 @@ import { basename, join, normalize } from "node:path";
 import type { Browser, Conditions, Journal, Page } from "./cdp";
 import { WAIT_MS, launch } from "./cdp";
 import type { Fulfillment } from "../src/wire/generated/wire";
+import * as box from "../src/wire/box";
 import http from "../src/wire/http";
-import shell from "../src/app/shell";
+import site from "../src/app/site";
 
-// The Typst module's name in the build under test, which names it by its bytes (`shell.BY_CONTENT`).
+// The Typst module's name in the build under test, which names it by its bytes (`site.manifest.content`).
 export const TYPST_MODULE: string = (() => {
-  const named = readdirSync("web/dist").find((f) => shell.byContent(f)?.plain === "typst_bg.wasm");
+  const named = readdirSync("web/dist").find((f) => site.byContent(f)?.plain === "typst_bg.wasm");
   if (named === undefined) throw new Error("web/dist holds no Typst module named by its bytes — run scripts/build-web.sh");
   return named;
 })();
@@ -46,6 +47,7 @@ export const WRITE_BASE = required("E2E_BASE_WRITE");
  * The headers a write from a page carries, as the app's own door sends them, as a JavaScript object literal; a spec
  * spells no write header of its own (`web-static.sh`), so a contract the box raises reaches every scene at once.
  */
+http.speak(box.dialect);
 export const WRITE_HEADERS = JSON.stringify(http.actRequest(null).headers);
 
 const SHOTS = process.env["SUZATARY_E2E_SHOTS"] ?? join(tmpdir(), "suzatary-e2e-shots");
@@ -287,11 +289,16 @@ export function askAtTheTerminal(id: string, text: string, instance = process.en
   );
 }
 
-/** `suzatary device pair` at the writer's box, with that server's own state directory, where it reads the code. */
-export function pairAtTheBox(): string {
+/** A command at the writer's box, with that server's own state directory, where its box-local stores live. */
+export function atTheBox(args: readonly string[]): string {
   const state = process.env["E2E_WRITE_STATE"];
   if (state === undefined) throw new Error("E2E_WRITE_STATE is unset — scripts/web-e2e.sh sets it");
-  const printed = atTheTerminal(["device", "pair"], undefined, { XDG_STATE_HOME: state });
+  return atTheTerminal(args, undefined, { XDG_STATE_HOME: state });
+}
+
+/** `suzatary device pair` at the writer's box, where it reads the code. */
+export function pairAtTheBox(): string {
+  const printed = atTheBox(["device", "pair"]);
   const code = /Pairing code for \S+: ([A-Z]{4}-[A-Z]{4})/.exec(printed)?.[1];
   if (code === undefined) throw new Error(`device pair printed no code: ${printed}`);
   return code;

@@ -300,6 +300,7 @@ fn conversation(script: &[(Step, u32)]) -> Vec<Entry> {
                     session: coding::Session::Fired {
                         id: "session_1".parse().expect("a session id"),
                         url: "https://claude.ai/code/session_1".parse().expect("a url"),
+                        link: "0123456789ab".to_owned().try_into().expect("a link"),
                         at: stamp(at),
                     },
                 }
@@ -828,6 +829,7 @@ proptest! {
                 session: coding::Session::Fired {
                     id: "session_1".parse().expect("a session id"),
                     url: "https://claude.ai/code/session_1".parse().expect("a url"),
+                    link: "0123456789ab".to_owned().try_into().expect("a link"),
                     at: stamp(at(3599)),
                 },
             }),

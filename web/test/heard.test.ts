@@ -70,3 +70,33 @@ test("once arrives once, however often it is heard", async () => {
   assert.equal(arrived, 1)
   offs.forEach(o => o())
 })
+
+test("law: after reads first until again, then moves its hearers to the next reading and hands the old value until it holds one", () =>
+  forAll(200, r => {
+    const held = r.int(100)
+    const first = cell(lo.val(held))
+    const then = cell<number>(lo.loading)
+    const stays = r.bool()
+    const made: number[] = []
+    const a = reading.after(first.r, v => (made.push(v), stays ? undefined : then.r))
+    let heard = 0
+    a.hear(() => (heard += 1))
+    const was = a.now()
+    assert.deepEqual(was, first.r.now(), "first is read before any again")
+    a.again()
+    assert.deepEqual(made, [held], "next is made of the value first held")
+    if (stays) {
+      first.set(lo.val(r.int(100)))
+      assert.equal(heard, 1, "with no next reading, its hearers stay on first")
+      return
+    }
+    assert.equal(a.now(), was, "the old value, the same object, until the next reading holds one")
+    first.set(lo.val(r.int(100)))
+    assert.equal(heard, 0, "first no longer wakes them")
+    const w = state(r)
+    then.set(w)
+    assert.equal(heard, 1, "the next reading wakes them")
+    assert.deepEqual(a.now(), w.type === "Loading" ? was : w)
+    a.again()
+    assert.deepEqual(made.length, 1, "it moves once")
+  }))

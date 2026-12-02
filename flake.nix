@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/f8c863df3e7888e490d16569d399046171f1f300";
+    prodrome.url = "github:fulfilium/prodrome/7049bdd06977aa8656f2bafa9b91fd9685d2b54f";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -251,6 +251,7 @@
           ln -s ${pkgs.gitleaks}/bin/gitleaks $out/libexec/suzatary/gitleaks
           ln -s ${mailToolsBin}/bin $out/libexec/suzatary/bin
           ln -s ${typstPackages} $out/share/suzatary/typst-packages
+          ln -s ${suzatary-junk-seed} $out/share/suzatary/junk-seed
           [ "$($out/bin/suzatary --version)" = "suzatary ${appVersion}" ] \
             || { echo "the binary does not read its release file as ${appVersion}" >&2; exit 1; }
         '';
@@ -464,16 +465,18 @@
             runHook preBuild
             mkdir -p $out
             TS_RS_EXPORT_DIR=$out cargo test --offline -p suzatary-pages --test boundary -- generates
+            TS_RS_EXPORT_DIR=$out cargo test --offline -p viewtree --features host --test contract
             runHook postBuild
           '';
           installPhase = ''
             runHook preInstall
             test -s $out/pages.ts
+            test -s $out/viewtree.ts
             runHook postInstall
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # What `scripts/wire.sh` copies into web/src/wire/generated: the wire's files and the pages'.
+        # What `scripts/wire.sh` copies into web/src/wire/generated: the wire's files, the pages' and the view tree's.
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
           paths = [ suzatary-wire-ts suzatary-pages-ts ];
@@ -550,8 +553,9 @@
           meta.description = "fpl/series conformance vectors, regenerated from prodrome's own literal grammar for web/test/wasm.test.ts";
         };
 
-        # THE MONTHLY JUNK SWEEP'S CHURN SEED, read through `SUZATARY_JUNK_SEED`;
-        # `suzatary_triage::mail::junk::normalize_seed_file` is the one normaliser.
+        # THE MONTHLY JUNK SWEEP'S CHURN SEED, which `.#suzatary` links at `share/suzatary/junk-seed`
+        # so the deployed binary reads its own; `suzatary_triage::mail::junk::normalize_seed_file`
+        # is the one normaliser.
         suzatary-junk-seed = appCrate {
           pname = "suzatary-junk-seed";
           doCheck = false;
@@ -668,6 +672,10 @@
           suzatary-module = import ./nix/module-check.nix {
             inherit nixpkgs system;
             module = self.nixosModules.default;
+            # Every cargo build of the workspace reads the vendored lock, so a closure that holds a
+            # build of the app holds this.
+            workspace = cargoVendorDir;
+            anAppBuild = suzatary-junk-seed;
           };
         };
 

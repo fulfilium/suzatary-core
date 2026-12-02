@@ -2,10 +2,13 @@
 //! authority stays on this side; the model is the least trusted author in the application.
 
 pub mod laws;
+pub mod said;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+pub use said::Said;
 
 use crate::secretary::tool_name::ToolName;
 use suzatary_base::call_log::TokenUsage;
@@ -56,7 +59,7 @@ pub enum Turn {
     },
 }
 
-/// One tool call the model wants made: a name resolved by the dispatcher, and arguments.
+/// One tool call the model wants made.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolCall {
     pub verb: ToolName,
@@ -126,63 +129,26 @@ impl Conversation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
-    /// What to say to the owner; empty when the model only wants a call.
-    pub say: String,
-    pub calls: Vec<ToolCall>,
+    pub said: Said,
     /// What the model said this turn cost; `None` when unreported.
     pub usage: Option<TokenUsage>,
 }
 
-/// A plain-path answer and what it cost.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plain {
     pub text: String,
     pub usage: Option<TokenUsage>,
 }
 
-/// The envelope the model answers in: `{"say": "...", "calls": [{"verb": "...", "args": {...}}]}`.
-#[derive(Debug, Deserialize)]
-struct Envelope {
-    #[serde(default)]
-    say: String,
-    #[serde(default)]
-    calls: Vec<RawCall>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawCall {
-    verb: String,
-    #[serde(default)]
-    args: BTreeMap<String, serde_json::Value>,
-}
-
 impl Reply {
-    /// Read the envelope out of whatever the model said, unwrapping a fenced block first.
-    ///
-    /// Total: text that is not the envelope becomes `say` with no calls.
+    /// `text` read by [`Said::parse`], its cost unreported.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let candidate = unfence(text.trim());
-        match serde_json::from_str::<Envelope>(candidate) {
-            Ok(envelope) => Self {
-                say: envelope.say,
-                calls: envelope
-                    .calls
-                    .into_iter()
-                    .map(|call| ToolCall {
-                        verb: call.verb.into(),
-                        args: call.args,
-                    })
-                    .collect(),
-                usage: None,
-            },
-            Err(_) => Self {
-                say: text.trim().to_owned(),
-                calls: Vec::new(),
-                usage: None,
-            },
+        Self {
+            said: Said::parse(text),
+            usage: None,
         }
     }
 
@@ -191,19 +157,6 @@ impl Reply {
         self.usage = usage;
         self
     }
-}
-
-/// The inside of a fenced code block, or the text unchanged.
-fn unfence(text: &str) -> &str {
-    let Some(rest) = text.strip_prefix("```") else {
-        return text;
-    };
-    let Some((_, body)) = rest.split_once('\n') else {
-        return text;
-    };
-    body.trim_end()
-        .strip_suffix("```")
-        .map_or(text, str::trim_end)
 }
 
 /// The model could not be asked, or did not answer.
@@ -385,7 +338,7 @@ pub trait Model: Sync {
     /// that cannot stream answers whole, and one that cannot be stopped says so by ignoring it.
     ///
     /// # Errors
-    /// [`ModelError::Halted`] when `halt` is pulled. Unparseable text is not an error.
+    /// [`ModelError::Halted`] when `halt` is pulled. A reply that does not read is no error.
     fn streamed(
         &self,
         conversation: &Conversation,
@@ -446,14 +399,6 @@ pub trait Picker: Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A call with no `verb` fails the whole envelope, so the text stands as prose.
-    #[test]
-    fn a_call_without_a_verb_is_not_half_read() {
-        let reply = Reply::parse(r#"{"say": "x", "calls": [{"args": {}}]}"#);
-        assert!(reply.calls.is_empty());
-        assert!(reply.say.contains("calls"));
-    }
 
     #[test]
     fn a_turn_round_trips_through_its_stored_shape() {

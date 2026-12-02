@@ -8,7 +8,7 @@ import lo from "../src/algebra/lo"
 import d from "../src/wire/decoder"
 import ui from "../src/app/ui"
 import kv from "../src/app/kv"
-import { forAll, memoryStore, type Rng } from "./gen"
+import { forAll, memoryStore, type Rng, PREFIX } from "./gen"
 
 const REPLICAS = ["ada", "grace", "edsger"]
 
@@ -80,8 +80,8 @@ const DRAFT = ui.kind<string>({ name: "draft", tier: "Owner", initial: "", value
 test("law: a synced draft typed on two devices reads as a conflict on both once they meet, never a loss", () =>
   forAll(100, r => {
     const [m1, m2] = [memoryStore(), memoryStore()]
-    const phone = ui.over(kv.over(() => m1), "phone")
-    const desk = ui.over(kv.over(() => m2), "desk")
+    const phone = ui.over(PREFIX, kv.over(() => m1), "phone")
+    const desk = ui.over(PREFIX, kv.over(() => m2), "desk")
     const [x, y] = [`a${r.int(99)}`, `b${r.int(99)}`]
     phone.cell(DRAFT, "c1").set(x)
     desk.cell(DRAFT, "c1").set(y)
@@ -95,7 +95,7 @@ test("law: a synced draft typed on two devices reads as a conflict on both once 
 
 test("two tabs over one storage are two writers of one register: each reads what the other wrote", () => {
   const m = memoryStore()
-  const [one, two] = [ui.over(kv.over(() => m), "one"), ui.over(kv.over(() => m), "two")]
+  const [one, two] = [ui.over(PREFIX, kv.over(() => m), "one"), ui.over(PREFIX, kv.over(() => m), "two")]
   let heard = 0
   two.cell(DRAFT, "c").hear(() => (heard += 1))
   one.cell(DRAFT, "c").set("hello")
@@ -109,7 +109,7 @@ test("two tabs over one storage are two writers of one register: each reads what
 test("law: tabs interleaving at random never lose a write — each rests on what its writer saw, so a stale one conflicts", () =>
   forAll(300, r => {
     const m = memoryStore()
-    const tabs = ["t1", "t2", "t3"].map(by => ({ by, ui: ui.over(kv.over(() => m), by), basis: register.EMPTY as register.T<string> }))
+    const tabs = ["t1", "t2", "t3"].map(by => ({ by, ui: ui.over(PREFIX, kv.over(() => m), by), basis: register.EMPTY as register.T<string> }))
     // Every write made, with the past its writer passed: the only writes it may supersede.
     const made: { by: string; n: number; saw: register.Clock }[] = []
     const clock = (t: register.T<string>): register.Clock =>
@@ -144,7 +144,7 @@ test("law: cutting a frontier changes neither its reading nor its join with any 
 test("a Device register's stored past names only the replicas its frontier holds, however many tabs wrote it", () => {
   const m = memoryStore()
   const theme = ui.kind<string>({ name: "look", tier: "Device", initial: "", value: d.str })
-  for (let i = 0; i < 40; i += 1) ui.over(kv.over(() => m), `tab${i}`).cell(theme).set(`look ${i}`)
+  for (let i = 0; i < 40; i += 1) ui.over(PREFIX, kv.over(() => m), `tab${i}`).cell(theme).set(`look ${i}`)
   const stored = JSON.parse(m.getItem("suzatary.ui.look/") ?? "[]") as { seen: Record<string, number> }[]
   assert.deepEqual(stored.map(w => Object.keys(w.seen)), [["tab39"]])
 })

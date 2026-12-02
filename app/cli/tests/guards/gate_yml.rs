@@ -1,5 +1,6 @@
-//! The tree half on GitHub's runners (`scripts/train.sh gate --remote github`): the box's runs
-//! (`app/tooling/src/gating.rs`) and `.github/workflows/gate.yml`'s jobs hold every tree step.
+//! The tree half on GitHub's runners, for a pull request and for a train's gate branch: the box's
+//! runs (`app/tooling/src/gating.rs`) and `.github/workflows/gate.yml`'s jobs hold every tree step,
+//! and a pull request's `pr-` lanes run what the box runs for a train.
 
 use super::gate_list::steps;
 use super::merge_gate::MADE_AND_READ;
@@ -64,8 +65,12 @@ fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
         .collect()
 }
 
+/// The lanes that run on a pull request alone, in the box's place.
+const PR: &str = "pr-";
+
 /// Each step runs on the box or in a job, never both, beside what it reads from another; a step in
-/// more than one job is a job's own reader's read or an e2e part.
+/// more than one job is a job's own reader's read or an e2e part. A pull request's `pr-` lanes run
+/// exactly the box's steps.
 #[test]
 fn gate_yml_and_the_box_run_every_tree_step() {
     let tree: BTreeSet<String> = steps()
@@ -73,7 +78,9 @@ fn gate_yml_and_the_box_run_every_tree_step() {
         .filter(|s| s.half == "tree")
         .map(|s| s.name)
         .collect();
-    let jobs = jobs();
+    let (pr, jobs): (BTreeMap<_, _>, BTreeMap<_, _>) = jobs()
+        .into_iter()
+        .partition(|(lane, _)| lane.starts_with(PR));
     assert!(!jobs.is_empty(), "gate.yml names its jobs");
     let runs = box_runs();
     let on_box: BTreeSet<String> = runs.iter().flat_map(|(_, s)| s.clone()).collect();
@@ -96,8 +103,16 @@ fn gate_yml_and_the_box_run_every_tree_step() {
         0,
         "no step runs both on the box and in a job"
     );
+    let in_pr: Vec<String> = pr.values().flat_map(|(s, _)| s.clone()).collect();
+    assert_eq!(
+        in_pr.iter().cloned().collect::<BTreeSet<_>>(),
+        on_box,
+        "a pull request's lanes run the box's steps"
+    );
+    assert_eq!(in_pr.len(), on_box.len(), "each once");
     let places = jobs
         .iter()
+        .chain(&pr)
         .map(|(lane, (s, _))| (lane.as_str(), s.clone()))
         .chain(runs);
     for (place, held) in places {
@@ -183,6 +198,15 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
     );
 }
 
+/// gate.yml's `on:`: a train's gate branch, and a pull request to master.
+const GATE_ON: [&str; 5] = [
+    "push:",
+    "branches: [ 'gate/**' ]",
+    "pull_request:",
+    "branches: [ master ]",
+    "",
+];
+
 /// The lines under `on:`, trimmed.
 fn trigger(body: &str) -> Vec<&str> {
     body.lines()
@@ -200,14 +224,15 @@ fn values<'a>(body: &'a str, key: &str) -> BTreeSet<&'a str> {
         .collect()
 }
 
-/// No pull request event, a read-only token, a checkout with no credential, no binary cache pushed
+/// A pull request to master and a gate branch alone, never `pull_request_target` (which runs with
+/// the base's secrets), a read-only token, a checkout with no credential, no binary cache pushed
 /// and the Actions cache restored, never saved.
 #[test]
-fn gate_yml_runs_on_a_gate_branch_alone_holding_no_secret() {
+fn gate_yml_runs_on_a_pull_request_and_a_gate_branch_holding_no_secret() {
     let body = code(".github/workflows/gate.yml");
     let on = trigger(&body);
-    assert_eq!(on, ["push:", "branches: [ 'gate/**' ]", ""], "{on:?}");
-    assert!(!body.contains("pull_request"), "no pull request event");
+    assert_eq!(on, GATE_ON, "{on:?}");
+    assert!(!body.contains("pull_request_target"), "no base-branch run");
     assert!(
         body.contains("permissions:\n  contents: read\n"),
         "the token reads only"
@@ -538,8 +563,8 @@ fn publication_builds_what_the_live_web_step_reads() {
     );
 }
 
-/// Those whose every job skips in a private repository, and gate.yml's kind, which only a push to
-/// a `gate/**` branch starts (the train pushes those to core alone).
+/// Those whose every job skips in a private repository, and gate.yml's kind, which a push to a
+/// `gate/**` branch or a pull request starts.
 #[test]
 fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
     let settings = read("scripts/core-settings.sh");
@@ -556,7 +581,7 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
             .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
             .filter(|name| !name.starts_with(' '))
             .collect();
-        trigger(body) == ["push:", "branches: [ 'gate/**' ]", ""]
+        trigger(body) == GATE_ON
             || jobs.iter().all(|job| {
                 conjuncts(body, job)
                     .is_some_and(|all| all.contains("!github.event.repository.private"))
@@ -580,5 +605,95 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
             "on:\n  push:\n    branches: [ master ]\njobs:\n  a:\n    if: ${{ github.event.repository.private }}\n"
         ),
         "a workflow that skips in the public repository is not one"
+    );
+}
+
+/// By build job: the steps it runs for, and by lane, the builds it reads (a glob).
+fn builds() -> (BTreeMap<String, BTreeSet<String>>, BTreeMap<String, String>) {
+    let body = read(".github/workflows/gate.yml");
+    let steps = |line: &str| -> BTreeSet<String> {
+        field(line, "steps")
+            .expect("its steps")
+            .split(',')
+            .map(str::to_owned)
+            .collect()
+    };
+    let built = body
+        .lines()
+        .filter(|line| line.trim_start().starts_with("- { build: "))
+        .map(|line| {
+            (
+                field(line, "build").expect("a build").to_owned(),
+                steps(line),
+            )
+        })
+        .collect();
+    let read = body
+        .lines()
+        .filter(|line| line.trim_start().starts_with("- { lane: "))
+        .map(|line| {
+            let lane = field(line, "lane").expect("a lane").to_owned();
+            (lane, field(line, "builds").expect("its builds").to_owned())
+        })
+        .collect();
+    (built, read)
+}
+
+/// A build runs when a lane that reads it may run, so its `steps` are every step of those lanes:
+/// with fewer, an affected lane would find no build; with more, a build would run for nothing.
+#[test]
+fn gate_yml_a_build_runs_for_the_steps_of_its_readers() {
+    let (built, read) = builds();
+    let lanes = jobs();
+    assert_eq!(
+        built.len(),
+        3,
+        "the web, web-dev and fixture builds: {built:?}"
+    );
+    for (build, steps) in &built {
+        let name = format!("build-{build}");
+        let readers: BTreeSet<String> = read
+            .iter()
+            .filter(|(_, glob)| {
+                glob.strip_suffix('*').map_or(**glob == name, |prefix| {
+                    !glob.is_empty() && name.starts_with(prefix)
+                })
+            })
+            .flat_map(|(lane, _)| lanes[lane].0.clone())
+            .collect();
+        assert_eq!(
+            steps, &readers,
+            "{name} runs for the steps of the lanes that read it"
+        );
+    }
+}
+
+/// Each job decides first whether its steps are affected, and every step after that runs only when
+/// they are, or reads the gate's own verdict; so a skipped lane is green and ends at once.
+#[test]
+fn gate_yml_a_lane_no_change_affects_ends_green() {
+    let gate = code(".github/workflows/gate.yml");
+    let start = gate.find("      - &affected").expect("the affected step");
+    let end = gate.find("      - name: red").expect("the red step");
+    let after = &gate[gate[start..]
+        .find("\n      - ")
+        .map(|at| start + at)
+        .expect("a step after")..end];
+    for item in after.split("\n      - ").skip(1) {
+        assert!(
+            item.contains("steps.affected.outputs.run") || item.contains("steps.gate.outputs.code"),
+            "a step after `affected` runs only when it says so: {item}"
+        );
+    }
+    assert!(gate.contains("scripts/merge-gate.sh --affected HEAD^1 --no-live --steps \"$STEPS\""));
+    assert!(gate.contains("echo \"skipped: no affected path\""));
+    assert!(
+        gate.contains("steps.affected.outputs.run != 'false' && steps.gate.outputs.code != '0'"),
+        "a skipped gate is no `no verdict`"
+    );
+    assert_eq!(
+        gate.matches("- *affected").count(),
+        1,
+        "the build jobs decide too"
     );
 }

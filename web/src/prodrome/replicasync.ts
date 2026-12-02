@@ -1,61 +1,62 @@
-// One store whose replica the core holds, as the core's worker drives it: restored from the device's log of the core's
-// frames (`replicalog`), pulled from the box by pieces asked from the frontier the core names, and landed in one step,
-// each move kept as the frame the core printed. It holds no object, word or frontier of its own; every question is the
-// core's. Another tab's frames are read back before each pull, each a join; a compaction, after a quiet or when the page
-// is hidden, is the one way bytes leave the device. The inbox, the topic stores and the chains are its instances.
+// One store whose replica the core holds, as the core's worker hosts it: the core's pull machine (`replica::pull`)
+// decides, and this reports each event and performs each effect, in the order given, on one lane. Each move is kept as
+// the frame the core printed in the device's log (`replicalog`); the inbox, the topic stores, the chains and the lines
+// are its instances.
 //
 // ONE OWNER: every step that reads the core or the log and then writes either runs alone, in the order asked
-// (`exclusive`), and no step holds that turn across a request to the box. A move this tab makes of its own writes is
-// kept on the device before the core holds it (`kept`), so a write the device could not keep is no write at all.
+// (`exclusive`). A pull's ask holds no turn: its answer is a new turn. The store's own work around a landing does hold
+// it, requests to the box among it (the lines' purge fetches the content it husks), so nothing reads or writes the
+// store until that work is done. A move this tab makes of its own writes is kept on the device before the core holds it
+// (`kept`), so a write the device could not keep is no write at all.
 
-import type { LineStep } from "./core"
+import type { LineStep, Pulls } from "./core"
 import { CONTENT } from "./objects"
 import copies from "./copies"
 import excluded from "./excluded"
 import type heads from "./heads"
 import phases from "./phases"
-import pieces from "./pieces"
 import replicalog from "./replicalog"
 import once from "../algebra/once"
-import serial from "../algebra/serial"
 import idb from "../app/idb"
 import time from "../app/time"
+import d from "../wire/decoder"
+import http from "../wire/http"
+import lo from "../algebra/lo"
 
 export namespace replicasync {
-  // The core's handle on a store's replica: the questions a pull asks and the moves it makes. Each move answers its
-  // frame, and what it moved as the core says it.
-  export interface Held {
-    since: () => string
-    heads: () => string
-    heard: () => boolean
-    behind: (heads: string) => boolean
-    overtaken: (epoch: number) => boolean
-    went_back: (epoch: number) => boolean
-    land: () => LineStep
-    start_over: () => LineStep
-    apply: (frame: Uint8Array) => string
-    load: (bytes: Uint8Array | undefined, frames: Uint8Array) => string
-    snapshot: () => Uint8Array
-    closed: () => boolean
-  }
-
-  // One piece the box answered, as far as a pull reads it.
-  export type Piece = { readonly rest: number; readonly epoch: number; readonly size: number; readonly weight: number }
-
   // A pull's progress, by the bytes its pieces say.
   export type Pulled = { readonly type: "Piece"; readonly size: number; readonly weight: number } | { readonly type: "Pulled" }
 
-  // What differs between stores: the log's name (a store's, or a chain's as `chain/<name>`), the handle, how a piece is
-  // asked for and handed to the core, and what follows a landing.
-  export type Spec<A extends Piece> = {
+  // What differs between stores: the log's name (a store's, or a chain's as `chain/<name>`), the core's handle, where a
+  // piece is asked, and the store's own work at a landing and in a compaction.
+  export type Spec = {
     readonly name: string
-    readonly held: Held
-    readonly ask: (since: string) => Promise<A>
-    readonly piece: (answer: A, at: number) => Uint8Array
-    readonly landed: () => Promise<void>
-    // The form of a snapshot's or a frame's bytes, and what an earlier build's copy of the store can hold.
+    readonly held: Pulls
+    // The box's answer from `since`, as its text.
+    readonly ask: (since: string) => Promise<string>
     readonly form: (bytes: Uint8Array) => replicalog.Form
     readonly holds: replicalog.Holds
+    readonly own?: Own
+  }
+
+  // A store's own work: before each landing (`settle`), after a pull's last landing (`landed`), once the log is read,
+  // after the first whole pull since the store started over, and what a compaction deletes beside the frames.
+  export type Own = {
+    // `settle` and `landed` run in the pull's turn, which each holds until it is done: what they write goes through
+    // `turn`. One that throws cuts the pull, which is asked again after a wait.
+    readonly settle: (turn: Turn) => Promise<void>
+    readonly landed: (turn: Turn) => Promise<void>
+    readonly restored: () => Promise<void>
+    readonly firstWhole: () => void
+    readonly replaced: () => void
+    readonly husked: () => readonly string[]
+    readonly swept: (blocks: readonly string[]) => readonly string[]
+  }
+
+  // The store's writes inside a turn its caller holds.
+  export type Turn = {
+    readonly stepped: (step: LineStep) => Promise<void>
+    readonly compact: () => Promise<void>
   }
 
   // Who hears the store: a reading's leavings by reader, a pull's progress, what a move moved as the core said it, and a
@@ -82,7 +83,7 @@ export namespace replicasync {
     readonly resetAfter: (first: () => Promise<readonly string[]>) => Promise<readonly string[]>
     // What another tab of the device kept since this one last read the log, taken, in its turn.
     readonly caughtUp: () => Promise<void>
-    // The same, inside a turn the caller holds: what a plan made in that turn is made over.
+    // The same, inside a turn the caller holds.
     readonly read: () => Promise<void>
     // A move of this tab's own writes the core planned: kept on the device, then taken by the core. Throws, the core
     // unmoved, where the device did not keep it.
@@ -93,12 +94,93 @@ export namespace replicasync {
     readonly earlier: () => Promise<boolean>
     // The page is shown or hidden; a page hidden may be closed, so the log is compacted now, settling once it is.
     readonly shown: (on: boolean) => Promise<void>
+    // The store's own work asks for a compaction.
+    readonly compact: () => Promise<void>
+    // Whether a pull has ended whole since the store last started over.
+    readonly everWhole: () => boolean
+    // A frame of a move the core already took, kept outside the store's turn; one not kept is said.
+    readonly keep: (frame: Uint8Array) => Promise<void>
+    // Whether, in `s`, the log's store in a transaction of the caller's, another tab wrote what this tab has not taken.
+    readonly behind: (s: IDBObjectStore) => Promise<boolean>
+    // The store's writes, for a caller inside `exclusive`.
+    readonly turn: Turn
   }
 
-  // How long a store stays unmoved before its log is compacted: a burst of landings is compacted once.
-  export const QUIET_MS = 30_000
-  // A pull that did not end whole is asked again after a wait that doubles from two seconds to a minute.
-  const AGAIN_MS = { first: 2_000, most: 60_000 }
+  // The machine's effects (`pulls.rs`), `delta` naming a frame of the step's `Effects`.
+  type Said =
+    | { readonly type: "Epoch"; readonly wentBack: boolean }
+    | { readonly type: "Keep"; readonly why: string | null }
+    | { readonly type: "Open" }
+    | { readonly type: "Refused"; readonly why: string | null }
+    | { readonly type: "Reset"; readonly why: string | null }
+    | { readonly type: "Work"; readonly why: string | null }
+  type Timer = "Again" | "Quiet"
+  type Effect =
+    | { readonly type: "CatchUp" }
+    | { readonly type: "Ask"; readonly since: string }
+    | { readonly type: "Keep"; readonly delta: number; readonly moved: string }
+    | { readonly type: "Piece"; readonly delta: number }
+    | { readonly type: "Moved"; readonly moved: string }
+    | { readonly type: "ResetLog" }
+    | { readonly type: "Unread"; readonly why: string }
+    | { readonly type: "Say"; readonly said: Said }
+    | { readonly type: "Bar"; readonly bar: Pulled }
+    | { readonly type: "Began" }
+    | { readonly type: "Settle"; readonly work: "Before" | "After" }
+    | { readonly type: "Landed"; readonly last: boolean }
+    | { readonly type: "Replaced" }
+    | { readonly type: "Ended"; readonly ended: "Whole" | "Cut" | "Refused"; readonly first: boolean }
+    | { readonly type: "Compact" }
+    | { readonly type: "Wait"; readonly timer: Timer; readonly ms: number; readonly arming: number }
+    | { readonly type: "Clear"; readonly timer: Timer }
+  const TIMER = d.oneOf<Timer>({ Again: null, Quiet: null })
+  const MOVE = { delta: d.num, moved: d.str }
+  // The event that says an effect failed, as the core names it (`Failure`), its why the host's.
+  type Failing = { readonly kind: string; readonly arg: string }
+  // Each effect beside its failure event, read apart: an effect this shell cannot read is reported failed by it.
+  const Printed = d.json(d.arr(d.obj<{ f: unknown; failed: Failing | null }>({ f: d.unknown, failed: d.nullable(d.obj<Failing>({ kind: d.str, arg: d.str })) })))
+  const EffectOf = d.sum<Effect, "type">("type", {
+        CatchUp: {},
+        Ask: { since: d.str },
+        Keep: MOVE,
+        Piece: { delta: d.num },
+        Moved: { moved: d.str },
+        ResetLog: {},
+        Unread: { why: d.str },
+        Say: {
+          said: d.sum<Said, "type">("type", {
+            Epoch: { wentBack: d.bool },
+            Keep: { why: d.nullable(d.str) },
+            Open: {},
+            Refused: { why: d.nullable(d.str) },
+            Reset: { why: d.nullable(d.str) },
+            Work: { why: d.nullable(d.str) },
+          }),
+        },
+        Bar: { bar: d.sum<Pulled, "type">("type", { Piece: { size: d.num, weight: d.num }, Pulled: {} }) },
+        Began: {},
+        Settle: { work: d.oneOf({ Before: null, After: null }) },
+        Landed: { last: d.bool },
+        Replaced: {},
+        Ended: { ended: d.oneOf({ Whole: null, Cut: null, Refused: null }), first: d.bool },
+        Compact: {},
+        Wait: { timer: TIMER, ms: d.num, arming: d.num },
+        Clear: { timer: TIMER },
+      })
+
+  // The events the machine hears, as `pulls.rs` reads them: a kind and its one argument.
+  type Took = "Nothing" | "Frames"
+  type Event =
+    | { readonly type: "Restored" | "CaughtUp"; readonly arg: Took }
+    | { readonly type: "Want" | "Wake" | "Hidden" | "Compact" | "Reset" }
+    | { readonly type: "Settled"; readonly arg: "Done" | "Failed" }
+    | { readonly type: "Heard"; readonly arg: string }
+    | { readonly type: "Answered" | "Failed"; readonly arg: string }
+    | { readonly type: "Appended"; readonly arg: "Kept" | "BeganAgain" | "NotKept" }
+    // The arming in the text: one cleared after it fired moves nothing.
+    | { readonly type: "Due"; readonly arg: Timer }
+    | { readonly type: "Compacted"; readonly arg: "Done" | "Behind" | "Failed" }
+    | { readonly type: "ResetLogged"; readonly arg: "Done" | "Behind" | "Failed" }
 
   // How a landing settled: it landed, or a later epoch replaced it before it did.
   type Settled = "Landed" | "Replaced"
@@ -109,15 +191,29 @@ export namespace replicasync {
     return { once, done }
   }
 
-  export const of = <A extends Piece>(spec: Spec<A>, fx: Effects): T => {
+  // The event as the core reads it: a kind and its one argument.
+  const named = (e: Event): Failing => ({ kind: e.type, arg: "arg" in e ? e.arg : "" })
+
+  const NO_OWN: Own = {
+    settle: () => Promise.resolve(),
+    landed: () => Promise.resolve(),
+    restored: () => Promise.resolve(),
+    firstWhole: () => {},
+    replaced: () => {},
+    husked: () => [],
+    swept: () => [],
+  }
+
+  export const of = (spec: Spec, fx: Effects): T => {
     const { name, held } = spec
+    const own = spec.own ?? NO_OWN
     const KEPT = copies.kept(name)
     // Its objects carry their literals, so it holds no print and husks none.
     const log = replicalog.of(name, CONTENT, spec.holds)
     const told = (why: string | null): void => fx.told(`row/${KEPT}`, copies.unread(name, why))
-    // A pull's keep that failed, said until one is kept: nothing to reset, the next pull takes it again.
-    const keepTold = (why: string | null): void =>
-      fx.told(`keep/${KEPT}`, excluded.left(excluded.NONE, [], why === null ? [] : [{ chain: KEPT, why, cure: "None" }]))
+    const asideTold = (what: string | null): void => fx.told(`aside/${KEPT}`, copies.aside(name, what))
+    const row = (reader: string, why: string | null): void =>
+      fx.told(`${reader}/${KEPT}`, excluded.left(excluded.NONE, [], why === null ? [] : [{ chain: KEPT, why, cure: "None" }]))
 
     // Each step after the last asked, alone.
     let turn: Promise<unknown> = Promise.resolve()
@@ -127,239 +223,300 @@ export namespace replicasync {
       return run
     }
 
-    // The core a log is read into, what each load or frame moved heard.
     const reader: replicalog.Reader = {
       load: (snapshot, frames) => fx.moved(held.load(snapshot, frames)),
       apply: bytes => fx.moved(held.apply(bytes)),
       form: spec.form,
     }
-    // A part that did not read in this build's form, set aside and named once with the reset that removes it.
-    const asideTold = (what: string | null): void => fx.told(`aside/${KEPT}`, copies.aside(name, what))
-    // Whether the box's own copy, pulled whole from nothing, is not closed under its parents: then it is held unchanged, said
-    // once, and never started over for that again.
-    let open = false
-    // What the log holds read into the core, part by part where the whole does not read (`replicalog.take`). Where frames
-    // were taken, rows that do not hold all a pull can leave start over: a frame a tab appended before the device was
-    // cleared under it can rest on what the clearing took.
-    // Whether it named a part it set aside.
-    const read = async (kept: replicalog.Kept): Promise<boolean> => {
-      const took = await log.take(kept, reader)
-      if (took.type === "Error") {
-        told(took.e)
-        return false
+
+    // What waits on a pull: the next pull to begin (`pending`), and the one that runs (`current`).
+    type Waiter = (whole: boolean) => void
+    let pending: Waiter[] = []
+    let current: Waiter[] = []
+    let landing = awaited()
+    const timers: { [T in Timer]: ReturnType<typeof setTimeout> | undefined } = { Again: undefined, Quiet: undefined }
+    // A reset's failure, said by the reset that asked for it.
+    let resetFailed: readonly string[] = []
+
+    // The machine's answer to `e`, in the store's turn: each effect performed in order, and an event an effect causes
+    // stepped after the effects of the step that caused it, so no effect a step decided is performed over a state a
+    // later event made. Every way a performed effect ends is an event: one that throws, or that this shell cannot read,
+    // is reported by the failure event the core printed beside it, so nothing leaves the machine waiting on an event
+    // that never comes. A step the machine refuses moved nothing, and is said; once it moved, nothing it answers throws
+    // (a frame that did not print is a keep that failed, heard in the same call).
+    type Heard = { readonly e: Failing; readonly text: string; readonly at: number }
+    const queued: Heard[] = []
+    let draining = false
+    const report = (e: Event, text = "", at = 0): Promise<void> => reported(named(e), text, at)
+    const reported = async (e: Failing, text: string, at: number): Promise<void> => {
+      queued.push({ e, text, at })
+      if (draining) return
+      draining = true
+      try {
+        for (let next = queued.shift(); next !== undefined; next = queued.shift()) await step(next.e, next.text, next.at)
+      } finally {
+        draining = false
       }
-      if (took.v.unread !== null) asideTold(took.v.unread)
-      if (took.v.taken && !open && !held.closed()) await startOver()
-      return took.v.unread !== null
     }
-    const caughtUp = async (): Promise<void> => {
-      if (!idb.available()) return
-      const kept = await log.since()
-      if (kept.type === "Error") return told(kept.e)
-      await read(kept.v)
+    const step = async (e: Failing, text: string, at: number): Promise<void> => {
+      let printed: readonly { readonly f: unknown; readonly failed: Failing | null }[]
+      try {
+        const read = Printed(held.pull(e.kind, e.arg, text, at))
+        if (read.type === "Error") throw new Error(`its effects did not read (${read.e})`)
+        printed = read.v
+      } catch (x: unknown) {
+        return row("pull", `this tab's pull of it heard what it could not take (${e.kind}: ${lo.reason(x)})`)
+      }
+      for (const { f, failed } of printed) {
+        try {
+          const read = EffectOf(f)
+          if (read.type === "Error") throw new Error(`an effect did not read (${read.e})`)
+          const effect = read.v
+          await perform(effect, effect.type === "Keep" || effect.type === "Piece" ? held.frame(effect.delta) : null)
+        } catch (x: unknown) {
+          const why = lo.reason(x)
+          if (failed === null) row("host", `a step of its pull failed on this device (${why})`)
+          else await reported(failed, why, 0)
+        }
+      }
+    }
+    // A turn of its own: what an answer, a timer or another tab says.
+    const later = (e: Event, text = "", at = 0): void => void exclusive(() => report(e, text, at))
+
+    // A frame kept on the device, and how, as the machine hears it.
+    type Kept = { readonly how: "Kept" | "BeganAgain" | "NotKept"; readonly why: string }
+    const appended = async (bytes: Uint8Array): Promise<Kept> => {
+      if (!idb.available()) return { how: "Kept", why: "" }
+      const done = await log.append(bytes)
+      return done.type === "Error" ? { how: "NotKept", why: done.e } : { how: done.v === "BeganAgain" ? "BeganAgain" : "Kept", why: "" }
+    }
+    // In the store's turn. The machine hears how where it was not simply kept, or where the frame is this tab's own
+    // (`own`), which the machine did not ask for.
+    const append = async (bytes: Uint8Array, own: boolean): Promise<Kept> => {
+      const kept = await appended(bytes)
+      if (own || kept.how !== "Kept") await report({ type: "Appended", arg: kept.how }, kept.why)
+      return kept
     }
 
-    // The log compacted: what another tab appended read first, then the core's snapshot kept and every frame up to it
-    // deleted. A frame appended between the two that the core does not read stops the compaction, so nothing unread is
-    // folded away.
-    let quiet: ReturnType<typeof setTimeout> | undefined
-    const compact = async (): Promise<void> => {
-      clearTimeout(quiet)
-      quiet = undefined
-      if (!idb.available()) return
-      for (let tries = 0; tries < 2; tries += 1) {
-        await caughtUp()
-        const done = await log.compact(frames => frames.forEach(f => fx.moved(held.apply(f.bytes))), () => held.snapshot(), () => [])
-        if (done.type === "Error") return
-        if (done.v === "Done") return void phases.mark(`${name} snapshot written`)
+    const catchUp = async (): Promise<void> => {
+      if (!idb.available()) return report({ type: "CaughtUp", arg: "Nothing" })
+      const kept = await log.since()
+      if (kept.type === "Error") {
+        told(kept.e)
+        return report({ type: "CaughtUp", arg: "Nothing" })
+      }
+      const took = await log.take(kept.v, reader)
+      if (took.type === "Error") told(took.e)
+      else if (took.v.unread !== null) asideTold(took.v.unread)
+      return report({ type: "CaughtUp", arg: took.type === "Val" && took.v.taken ? "Frames" : "Nothing" })
+    }
+
+    const compactNow = async (): Promise<void> => {
+      if (!idb.available()) return report({ type: "Compacted", arg: "Done" })
+      const done = await log.compact(frames => frames.forEach(f => fx.moved(held.apply(f.bytes))), () => held.snapshot(), own.husked, own.swept)
+      if (done.type === "Val" && done.v === "Done") phases.mark(`${name} snapshot written`)
+      return report({ type: "Compacted", arg: done.type === "Error" ? "Failed" : done.v })
+    }
+
+    const resetLog = async (): Promise<void> => {
+      if (!idb.available()) return report({ type: "ResetLogged", arg: "Done" })
+      const done = await log.reset(() => held.snapshot())
+      return done.type === "Error" ? report({ type: "ResetLogged", arg: "Failed" }, done.e) : report({ type: "ResetLogged", arg: done.v })
+    }
+
+    // The store's writes in a turn its caller holds.
+    const turnOf: Turn = {
+      stepped: async step => {
+        const [delta, said] = [step.delta, step.moved]
+        step.free()
+        fx.moved(said)
+        await keptOwn(delta)
+      },
+      compact: () => report({ type: "Compact" }),
+    }
+
+    const ask = (since: string): void => {
+      phases.mark(`${name} asked`)
+      spec.ask(since).then(
+        text => later({ type: "Answered", arg: since }, text, time.now()),
+        () => later({ type: "Failed", arg: since }),
+      )
+    }
+
+    const say = (s: Said): void => {
+      switch (s.type) {
+        case "Epoch":
+          return fx.told(`epoch/${KEPT}`, excluded.behind(KEPT, s.wentBack))
+        case "Keep":
+          return row("keep", s.why === null ? null : `a move of it was not kept on this device (${s.why}); the next load takes it again from the box`)
+        case "Open":
+          return fx.told(`open/${KEPT}`, copies.open(name, "the box's copy of it is not closed under its parents, so this device holds it unchanged and does not take it again for that"))
+        case "Refused":
+          return row("refused", s.why === null ? null : `the box's answer for it does not read on this device (${s.why}); it is asked again once the box moves, or the copy is reset`)
+        case "Work":
+          return row("work", s.why === null ? null : `its own work around a landing failed on this device (${s.why}); the pull is asked again after a wait`)
+        case "Reset":
+          if (s.why === null) {
+            told(null)
+            asideTold(null)
+            resetFailed = []
+          } else resetFailed = [`the reset was not kept: ${s.why}`]
+          return
       }
     }
-    // A frame kept on the device, or why it was not: a log that began again is read whole.
-    const append = async (bytes: Uint8Array): Promise<void> => {
-      if (!idb.available()) return
-      const appended = await log.append(bytes)
-      if (appended.type === "Error") throw new Error(`this device did not keep a move of ${name} (${appended.e})`)
-      if (appended.v === "BeganAgain") await caughtUp()
-      clearTimeout(quiet)
-      quiet = setTimeout(() => void exclusive(compact), QUIET_MS)
-    }
-    const stepped = async (step: LineStep): Promise<void> => {
-      const [delta, said] = [step.delta, step.moved]
-      step.free()
-      fx.moved(said)
-      await append(delta)
-    }
-    const kept = async (frame: Uint8Array): Promise<void> => {
-      await append(frame)
-      fx.moved(held.apply(frame))
+
+    const perform = async (f: Effect, frame: Uint8Array | null): Promise<void> => {
+      switch (f.type) {
+        case "CatchUp":
+          return catchUp()
+        case "Ask":
+          return ask(f.since)
+        case "Keep":
+          fx.moved(f.moved)
+          if (frame !== null) await append(frame, false)
+          return
+        case "Piece":
+          if (frame !== null) await append(frame, false)
+          return
+        case "Moved":
+          return fx.moved(f.moved)
+        case "ResetLog":
+          return resetLog()
+        case "Unread":
+          return void http.misread(`the box's answer to a pull of ${name}`, f.why)
+        case "Say":
+          return say(f.said)
+        case "Bar":
+          return fx.bars(f.bar)
+        case "Began":
+          current = [...current, ...pending]
+          pending = []
+          return
+        case "Settle":
+          // In this turn: no other step reads or writes the store until the work is done.
+          await (f.work === "Before" ? own.settle(turnOf) : own.landed(turnOf))
+          return report({ type: "Settled", arg: "Done" })
+        case "Landed":
+          return landing.done("Landed")
+        case "Replaced": {
+          const was = landing
+          landing = awaited()
+          was.done("Replaced")
+          own.replaced()
+          fx.replaced()
+          return
+        }
+        case "Ended": {
+          const ended = current
+          current = []
+          if (f.ended === "Whole" && f.first) own.firstWhole()
+          const whole = f.ended === "Whole"
+          return ended.forEach(w => w(whole))
+        }
+        case "Compact":
+          return compactNow()
+        case "Wait":
+          clearTimeout(timers[f.timer])
+          timers[f.timer] = setTimeout(() => later({ type: "Due", arg: f.timer }, String(f.arming)), f.ms)
+          return
+        case "Clear":
+          clearTimeout(timers[f.timer])
+          timers[f.timer] = undefined
+          return
+      }
     }
 
     // One read of the device's log per page: the core loaded from it, before anything reads the store.
-    const restored = once.of(() =>
-      exclusive(async (): Promise<void> => {
+    const restored = once.of(async (): Promise<void> => {
+      await exclusive(async (): Promise<void> => {
         phases.mark(`${name} restore`)
+        let took: Took = "Nothing"
         if (idb.available()) {
           const kept = await log.read()
           let named = false
           if (kept.type === "Error") told(kept.e)
-          else named = await read(kept.v)
+          else {
+            const read = await log.take(kept.v, reader)
+            if (read.type === "Error") told(read.e)
+            else {
+              if (read.v.taken) took = "Frames"
+              if (read.v.unread !== null) {
+                asideTold(read.v.unread)
+                named = true
+              }
+            }
+          }
           // What an earlier load set aside, where this one set nothing aside of its own to name.
           const aside = named ? null : await log.aside()
           if (aside !== null && aside.type === "Val" && aside.v.unread) asideTold("parts of it, from an earlier load")
         }
-        phases.mark(`${name} restored`)
-      }),
-    )
-
-    let landing = awaited()
-    let wait = AGAIN_MS.first
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const settled = (): void => {
-      clearTimeout(timer)
-      wait = AGAIN_MS.first
-    }
-    // A later epoch overtook what is held, or the log lost its early frames: every row reset, in the generation after,
-    // and what waited on a landing waits on the next.
-    const startOver = async (): Promise<void> => {
-      await stepped(held.start_over())
-      replaced()
-    }
-    const replaced = (): void => {
-      const was = landing
-      landing = awaited()
-      was.done("Replaced")
-      fx.replaced()
-      settled()
-    }
-
-    // By pieces, each asked from what the core holds, landed and not, and kept on the device as it comes, each step in its
-    // turn and no turn held across a request: a piece answered from a frontier the core no longer stands at (a reset or
-    // another tab's landing came between) is passed over and the next is asked from where it stands.
-    const pullNow = serial.of(async (): Promise<boolean> => {
-      await restored.get()
-      const once = async (): Promise<{ readonly ended: pieces.Ended; readonly passed: number; readonly fromNothing: boolean }> => {
-        let passed = 0
-        let fromNothing = false
-        try {
-          await exclusive(caughtUp)
-          fromNothing = held.since() === ""
-          let asked = ""
-          const ended = await pieces.pull<A>({
-            ask: async () => {
-              asked = held.since()
-              const a = await spec.ask(asked)
-              if (!held.overtaken(a.epoch)) return a
-              await exclusive(startOver)
-              asked = held.since()
-              return spec.ask(asked)
-            },
-            keep: a =>
-              exclusive(async () => {
-                if (held.since() !== asked) return void (passed += 1)
-                fx.told(`epoch/${KEPT}`, excluded.behind(KEPT, held.went_back(a.epoch)))
-                fx.bars({ type: "Piece", size: a.size, weight: a.weight })
-                await append(spec.piece(a, time.now())).then(
-                  () => keepTold(null),
-                  (e: unknown) => {
-                    keepTold(`a piece of it pulled from the box was not kept on this device (${e instanceof Error ? e.message : String(e)}); the next pull takes it again`)
-                    throw e
-                  },
-                )
-              }),
-            land: () =>
-              exclusive(async () => {
-                await stepped(held.land())
-                landing.done("Landed")
-                await spec.landed()
-              }),
-            held: () => [held.since(), held.heads()],
-          })
-          return { ended, passed, fromNothing }
-        } catch (e: unknown) {
-          return { ended: { type: "Cut", taken: 0, e }, passed, fromNothing }
-        }
-      }
-      // A pull a piece of which was passed over asks again from where the core now stands.
-      let run = await once()
-      while (run.ended.type === "Whole" && run.passed > 0) run = await once()
-      const ended = run.ended
-      fx.bars({ type: "Pulled" })
-      if (ended.type === "Whole") {
-        // The box's own copy, taken whole from nothing, that is not closed under its parents: no start-over can close it,
-        // so it is held unchanged and said once.
-        if (run.fromNothing && !open && !held.closed()) {
-          open = true
-          fx.told(`open/${KEPT}`, copies.open(name, "the box's copy of it is not closed under its parents, so this device holds it unchanged and does not take it again for that"))
-        }
-        settled()
-        return true
-      }
-      clearTimeout(timer)
-      timer = setTimeout(() => void (wanted === "Yes" ? pullNow() : undefined), wait)
-      wait = Math.min(wait * 2, AGAIN_MS.most)
-      return false
+        await report({ type: "Restored", arg: took })
+      })
+      await own.restored()
+      phases.mark(`${name} restored`)
+      // Another tab's append is read in this tab's turn.
+      log.heard(() => later({ type: "Wake" }))
     })
 
-    // The log read, then `first` in the same turn (what it answers stops the reset), then the store started over in the
-    // core and kept in one transaction (`replicalog.reset`): the frames read deleted and the snapshot of the store as it
-    // starts over written in their place, what this tab wrote and the box has not taken in it, and what was aside gone.
-    // Nothing the reset keeps lives only in memory between its steps. A frame another tab appended meanwhile is read and
-    // the reset kept again over it.
-    const reset = async (first: () => Promise<readonly string[]>): Promise<readonly string[]> => {
+    const waiting = (): Promise<boolean> => new Promise<boolean>(done => (pending = [...pending, done]))
+    const want = async (): Promise<boolean> => {
       await restored.get()
-      // Whether the core started over: a reset not kept then pulls all the same, since the store stands empty.
-      let startedOver = false
-      const stopped = await exclusive(async (): Promise<readonly string[]> => {
-        await caughtUp()
-        const no = await first()
-        if (no.length > 0) return no
-        startedOver = true
-        const step = held.start_over()
-        fx.moved(step.moved)
-        step.free()
-        replaced()
-        if (!idb.available()) return []
-        for (let tries = 0; tries < 2; tries += 1) {
-          const done = await log.reset(() => held.snapshot())
-          if (done.type === "Error") return [`the reset was not kept: ${done.e}`]
-          if (done.v === "Done") {
-            told(null)
-            asideTold(null)
-            return []
-          }
-          await caughtUp()
-        }
-        return ["the reset was not kept: another tab kept writing to this store meanwhile"]
-      })
-      if (startedOver) await want()
-      return stopped
+      const ended = waiting()
+      await exclusive(() => report({ type: "Want" }))
+      return ended
     }
 
-    // Whether a reading wants the store yet: before one does, nothing pulls it.
-    let wanted: "No" | "Yes" = "No"
-    const want = (): Promise<boolean> => {
-      wanted = "Yes"
-      return pullNow()
+    // The log read, then `first` in the same turn (what it answers stops the reset), then the store started over in the
+    // core and kept in one transaction (`replicalog.reset`); the pull that follows is what the reset waits on.
+    const reset = async (first: () => Promise<readonly string[]>): Promise<readonly string[]> => {
+      await restored.get()
+      const ended = waiting()
+      const stopped = await exclusive(async (): Promise<readonly string[] | null> => {
+        await catchUp()
+        const no = await first()
+        if (no.length > 0) return no
+        await report({ type: "Reset" })
+        return null
+      })
+      // A reset stopped begins no pull: its wait is the next pull's.
+      if (stopped !== null) return stopped
+      await ended
+      return resetFailed
     }
+
     // A replaced landing is waited on again through the one that replaced it; a landed one ends the wait, even empty.
     const whole = (): Promise<void> => (held.heard() ? Promise.resolve() : landing.once.then(how => (how === "Landed" ? undefined : whole())))
 
+    const keptOwn = async (frame: Uint8Array): Promise<void> => {
+      const kept = await append(frame, true)
+      if (kept.how === "NotKept") throw new Error(`this device did not keep a move of ${name} (${kept.why})`)
+    }
+
     return {
       want,
-      wanted: () => wanted === "Yes",
+      wanted: () => held.wanted(),
       earlier: () => restored.get().then(() => log.aside().then(a => a.type === "Val" && a.v.earlier)),
-      heard: box => {
-        if (wanted === "Yes" && held.behind(JSON.stringify(box))) void pullNow()
-      },
+      heard: box => later({ type: "Heard", arg: JSON.stringify(box) }),
       reset: () => reset(async () => []),
       resetAfter: reset,
       sync: { restored, landed: () => held.heard(), whole },
       exclusive: f => restored.get().then(() => exclusive(f)),
-      caughtUp: () => restored.get().then(() => exclusive(caughtUp)),
-      read: caughtUp,
-      kept,
-      stepped,
-      shown: on => (on ? Promise.resolve() : restored.get().then(() => exclusive(compact))),
+      caughtUp: () => restored.get().then(() => exclusive(catchUp)),
+      read: catchUp,
+      kept: async frame => {
+        await keptOwn(frame)
+        fx.moved(held.apply(frame))
+      },
+      stepped: turnOf.stepped,
+      shown: on => (on ? Promise.resolve() : restored.get().then(() => exclusive(() => report({ type: "Hidden" })))),
+      compact: () => restored.get().then(() => exclusive(() => report({ type: "Compact" }))),
+      everWhole: () => held.ever_whole(),
+      keep: async frame => {
+        const kept = await appended(frame)
+        later({ type: "Appended", arg: kept.how }, kept.why)
+      },
+      behind: s => log.behind(s),
+      turn: turnOf,
     }
   }
 }

@@ -1,6 +1,6 @@
 // A device whose key was revoked deletes what it holds: every database of this origin (the replica, the rendered
-// text, the key), every cache of it (each build's, the content cache, the build last heard) and the browser's key-value
-// storage, then loads afresh as a new device. A wipe is marked in that storage before it deletes anything. Every other
+// text, the key), every cache of it (each build's, the content cache, the build last heard), the browser's key-value
+// storage and, in the Android portal, what its native code holds, then loads afresh as a new device. A wipe is marked in that storage before it deletes anything. Every other
 // tab hears the mark and, by the mark as it reads it then, wipes too or loads afresh, so no tab writes the revoked
 // device's acts back; a page that loads with the mark finishes the wipe, so a reload mid-wipe leaves no new key beside
 // the old device's storage.
@@ -8,6 +8,7 @@
 import { DB_NAME } from "../prodrome/objects"
 import signer from "../prodrome/signer"
 import kv from "./kv"
+import portal from "./portal"
 import rendered from "./rendered"
 
 export namespace wipe {
@@ -29,6 +30,8 @@ export namespace wipe {
     readonly caches: () => Promise<readonly string[]>
     readonly uncache: (name: string) => Promise<void>
     readonly forget: () => void
+    // The Android portal's native stores; nothing in a browser.
+    readonly native: () => void
     readonly mark: () => void
     readonly marked: () => Mark
     readonly reload: () => void
@@ -55,6 +58,7 @@ export namespace wipe {
     const dropped = await Promise.all([...new Set([...known(), ...listed])].map(n => fx.drop(n).then(() => true, () => false)))
     await Promise.all((await fx.caches().catch(() => [])).map(n => fx.uncache(n).catch(() => {})))
     fx.forget()
+    fx.native()
     if (dropped.every(d => d)) return fx.reload()
     fx.mark()
     return why === "Resumed" ? fx.stuck() : fx.reload()
@@ -91,6 +95,7 @@ export namespace wipe {
         }
       }
     },
+    native: () => portal.forget(),
     mark: () => kv.local.set(MARK, "1"),
     marked: () => markOf(kv.local.get(MARK)),
     reload: () => window.location.reload(),

@@ -102,7 +102,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     std::fs::create_dir_all(root)?;
     std::fs::create_dir_all(root.join("briefings"))?;
     let scheme = served(root, tls.as_deref())?;
-    fake_drive(root)?;
+    fake_drive(root);
     let tip = build_chain(root)?;
     seed_chain(&root.join("events-suzatary"))?;
     seed_chain(&root.join(PUBLIC_EVENTS))?;
@@ -691,9 +691,8 @@ fn a_coding_session(root: &Path) -> anyhow::Result<()> {
     let inbox = read.inbox_store();
     let id = ConversationId::new(CODING_CONVERSATION)?;
     let now = SystemClock.now();
-    // As the live ones do: the routine answers the `cse_` spelling, and the session names
-    // itself `session_` in its report.
     let url = "https://claude.ai/code/cse_01fixture";
+    let link: suzatary_inbox::coding::Link = "c0dec0dec0de".to_owned().try_into()?;
     let asking = serde_json::json!({
         "say": "A session would do it.",
         "calls": [{"verb": "propose_coding_session", "args": {
@@ -725,50 +724,41 @@ fn a_coding_session(root: &Path) -> anyhow::Result<()> {
     let owner = prodrome_data::event::Actor::new(CAST.owner.actor)?;
     inbox::submit(&inbox, object, &owner, now, |_| {
         Ok(Performed::Done(Done::Acted {
-            what: format!("started a coding session: {url}"),
+            what: format!("started a coding session; its branch carries the link {link}"),
         }))
     })
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     let fired = Fired {
         id: "cse_01fixture".parse()?,
         url: url.parse()?,
+        link: link.clone(),
     };
     suzatary_topics::secretary::coding::fired(store.conversations(), &id, 0, fired, now)?;
-    let seen = the_branch_back("https://claude.ai/code/session_01fixture")?;
+    let seen = the_branch_back(&link)?;
     suzatary_topics::secretary::coding::advance(store.conversations(), &[seen], now)?;
     Ok(())
 }
 
-/// The `claude/` branch [`a_coding_session`]'s poll sees: its report names
-/// `url`, and it is not merged.
-fn the_branch_back(url: &str) -> anyhow::Result<suzatary_inbox::coding::Seen> {
-    use suzatary_inbox::coding::{ReportFile, Seen};
+/// The `claude/` branch [`a_coding_session`]'s poll sees: its name carries `link`, and it is
+/// not merged.
+fn the_branch_back(
+    link: &suzatary_inbox::coding::Link,
+) -> anyhow::Result<suzatary_inbox::coding::Seen> {
+    use suzatary_inbox::coding::Seen;
     use suzatary_memory::coding_report::{FileStat, Lines};
     let path = |text: &str| suzatary_base::repo_ids::RepoPath::try_from(text.to_owned());
     Ok(Seen {
-        branch: "claude/retitle".parse()?,
+        branch: format!("claude/{link}-retitle").parse()?,
         tip: suzatary_base::repo_ids::CommitId::try_from("c0de".repeat(10))?,
         merged: false,
-        reports: vec![ReportFile::read(
-            path("docs/reports/retitle.md")?,
-            format!("# Retitle\n\nSession: {url}\n\nGates: cargo test and web-test green.\n"),
-        )],
-        stat: vec![
-            FileStat {
-                path: path("cv.typ")?,
-                lines: Lines::Text {
-                    added: 1,
-                    removed: 1,
-                },
+        commits: "c0dec0d Retitle the CV\n\nGates: cargo test and web-test green.\n".to_owned(),
+        stat: vec![FileStat {
+            path: path("cv.typ")?,
+            lines: Lines::Text {
+                added: 1,
+                removed: 1,
             },
-            FileStat {
-                path: path("docs/reports/retitle.md")?,
-                lines: Lines::Text {
-                    added: 5,
-                    removed: 0,
-                },
-            },
-        ],
+        }],
     })
 }
 
@@ -861,8 +851,7 @@ const FAKE_DRIVE: &str = "fake-proton-drive";
 
 /// A Drive CLI that answers only what keeping a private upload asks (the listings down to
 /// its folder, making a folder, an upload into `drive/`) and refuses the rest.
-fn fake_drive(root: &Path) -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
+fn fake_drive(root: &Path) {
     let kept = root.join("drive");
     let script = format!(
         "#!/bin/sh\n\
@@ -879,11 +868,7 @@ fn fake_drive(root: &Path) -> anyhow::Result<()> {
          esac\n",
         kept = kept.display()
     );
-    let path = root.join(FAKE_DRIVE);
-    std::fs::write(&path, script).context("writing the fixture's Drive CLI")?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-        .context("making the fixture's Drive CLI executable")?;
-    Ok(())
+    suzatary_testkit::write_program(&root.join(FAKE_DRIVE), script.as_bytes());
 }
 
 /// The public chain's store, chartered `public = true`: it holds no key, so the door asks it
@@ -1192,6 +1177,7 @@ fn instance_file(
         upkeep: Some(crate::instance::Upkeep {
             chain: ChainName::new("suzatary").expect("a slug"),
         }),
+        github: None,
         cache: None,
         plugins: Vec::new(),
         signatures: crate::instance::Signatures {

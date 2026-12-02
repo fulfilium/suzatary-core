@@ -1,7 +1,8 @@
 //! `suzatary coding`: a coding session's two effects on this box.
 //!
 //! The fire is reached only by the owner's tap (`Coder` is in no effect record); the
-//! poll reads `claude/` branches for a report and never merges, builds or promotes one.
+//! poll reads `claude/` branches for a fired session's link and never merges, builds or
+//! promotes one.
 
 use crate::commands::secretary::ActingConversations;
 use std::path::Path;
@@ -15,7 +16,12 @@ use suzatary_server::serve::Workers;
 use suzatary_base::capability::Clock as _;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::RoutineId;
-use suzatary_inbox::coding::{Fired, Task};
+use suzatary_held::leak::Matcher;
+use suzatary_inbox::coding::cleared::{Cleared, Withheld};
+use suzatary_inbox::coding::{Fired, Link, Task};
+use suzatary_services::repos::Visibility;
+
+use crate::commands::door::Lists;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_io_access::routine::{Endpoint, FireError};
 use suzatary_io_access::secrets::Resolves;
@@ -36,10 +42,10 @@ pub struct Args {
 
 #[derive(Debug, clap::Subcommand)]
 enum Verb {
-    /// Read the `claude/` branches once and move every session a report or merge speaks for.
+    /// Read the `claude/` branches once and move every session a link or merge speaks for.
     Poll {
-        /// Move nothing: print each waiting session, each branch seen with its reports and the
-        /// sessions they name, and how the poll reads each session.
+        /// Move nothing: print each waiting session with its link, each branch seen, and how
+        /// the poll reads each session.
         #[arg(long)]
         explain: bool,
     },
@@ -55,7 +61,41 @@ pub enum Firing {
         routine: RoutineId,
         /// Where the token is read from: secretspec.
         secrets: Arc<dyn Resolves + Send + Sync>,
+        audience: Audience,
     },
+}
+
+/// A value read afresh at each call; `Err` says why it could not be read.
+pub type Reading<T> = Arc<dyn Fn() -> Result<T, String> + Send + Sync>;
+
+/// The repository a session pushes to, and how each fire reads who can read it and what the
+/// deployment keeps private.
+pub struct Audience {
+    pub repo: RepoName,
+    /// Its visibility, as the secretary's repositories read it.
+    pub visibility: Reading<Visibility>,
+    /// The leak guard's matcher over the deployment's term lists, as door 1 reads them.
+    pub terms: Reading<Matcher>,
+}
+
+impl Audience {
+    fn of(instance: &Instance, repo: &RepoName) -> Self {
+        let (mirrors, named) = (crate::interpreters::mirrors(instance), repo.clone());
+        let lists = Lists::of(&instance.local, instance.code(), &instance.path);
+        Audience {
+            repo: repo.clone(),
+            visibility: Arc::new(move || {
+                mirrors
+                    .visibility(&named)
+                    .map_err(|failed| failed.to_string())
+            }),
+            terms: Arc::new(move || lists.matcher()),
+        }
+    }
+
+    fn clear(&self, task: &Task) -> Result<Cleared, Withheld> {
+        Cleared::of(&self.repo, task, (self.visibility)(), || (self.terms)())
+    }
 }
 
 impl Firing {
@@ -69,6 +109,7 @@ impl Firing {
                 base: suzatary_io_access::routine::API.to_owned(),
                 routine: coding.routine.clone(),
                 secrets: Arc::new(instance.secrets()),
+                audience: Audience::of(instance, &coding.repo),
             })
     }
 
@@ -82,14 +123,24 @@ impl Firing {
                 base,
                 routine,
                 secrets,
-            } => Endpoint::resolve_over(
-                base.clone(),
-                routine.clone(),
-                secrets.as_ref(),
-                suzatary_io_access::http::Ureq::new(),
-            )
-            .and_then(|endpoint| endpoint.fire(task))
-            .map_err(|failed| failed_fire(&failed)),
+                audience,
+            } => {
+                let cleared = audience.clear(task).map_err(|withheld| {
+                    Performed::Tried(Tried::NotSent {
+                        reason: withheld.to_string(),
+                    })
+                })?;
+                let link = Link::drawn(&suzatary_io_local::texts::SystemEntropy)
+                    .map_err(|reason| Performed::Tried(Tried::NotSent { reason }))?;
+                Endpoint::resolve_over(
+                    base.clone(),
+                    routine.clone(),
+                    secrets.as_ref(),
+                    suzatary_io_access::http::Ureq::new(),
+                )
+                .and_then(|endpoint| endpoint.fire(&cleared, link))
+                .map_err(|failed| failed_fire(&failed))
+            }
         }
     }
 }
@@ -125,7 +176,7 @@ impl Coder {
             Ok(fired) => fired,
             Err(failed) => return failed,
         };
-        let url = fired.url.to_string();
+        let link = fired.link.clone();
         match suzatary_topics::secretary::coding::fired(
             self.conversations.conversations(),
             id,
@@ -134,12 +185,13 @@ impl Coder {
             SystemClock.now(),
         ) {
             Ok(_) => Performed::Done(Done::Acted {
-                what: format!("started a coding session: {url}"),
+                what: format!("started a coding session; its branch carries the link {link}"),
             }),
             // The session is running either way, so the outcome still names it.
             Err(refused) => Performed::Done(Done::MayHaveGone {
                 reason: format!(
-                    "the session started at {url}, but its line was not written: {}",
+                    "the session whose branch carries the link {link} started, but its line \
+                     was not written: {}",
                     refused.message()
                 ),
             }),

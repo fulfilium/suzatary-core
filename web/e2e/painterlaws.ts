@@ -4,7 +4,8 @@
 
 import painter from "../src/painter/painter";
 import run from "../src/painter/run";
-import deliver, { type Written, written } from "../src/painter/deliver";
+import deliver from "../src/painter/deliver";
+import { type Written, written } from "../src/pages/written";
 
 
 export namespace painterlaws {
@@ -79,7 +80,7 @@ export namespace painterlaws {
   };
 
   // The device holds no block: a block shows its plain text, in both draws alike.
-  const held: painter.Blocks = () => Promise.resolve(null);
+  const held: painter.Door = painter.PLAIN;
 
   // A scroll box whose height is ten times the nodes painted under `root`, and which logs every read of its height and
   // place and every place set, with the values: `[h, height]`, `[t, top]`, `[set, top]`.

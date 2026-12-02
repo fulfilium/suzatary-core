@@ -1000,11 +1000,6 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                 about,
             };
             m.shown.read(fresh, before, now);
-            // From its first turn on, so a new turn grows the window instead of sliding it.
-            let pinned = asking(m, 0);
-            if pinned.from != m.asked.from {
-                m.asked = pinned;
-            }
             effects.extend(seen(m));
             effects.extend(taken_back(m));
             // The question just sent is the last person turn the box holds once it holds it.
@@ -2353,9 +2348,10 @@ mod tests {
         assert_eq!(titles(&named), titles(&unnamed) + 1, "{unnamed}");
     }
 
-    /// A turn the box adds grows the held window instead of sliding the oldest out.
+    /// A reading asks for no second window: the host holds a newest window from its first turn
+    /// (`web/src/pages/local.ts`), so a turn the box adds grows it instead of sliding the oldest out.
     #[test]
-    fn the_window_is_held_from_its_first_turn() {
+    fn a_reading_asks_for_no_second_window() {
         let mut rt = page();
         let from = |rt: &Runtime<Conversation>| match rt.active().get(&Slot::Held(Hold::Window)) {
             Some(runtime::Sub::Watch {
@@ -2364,11 +2360,10 @@ mod tests {
             other => panic!("the window is read: {other:?}"),
         };
         assert_eq!(from(&rt), None, "the first window starts where it is");
-        let held = rt.send(window(3));
-        assert_eq!(from(&rt), Some(0), "and is pinned to the first turn");
-        assert!(!held.subs.is_empty(), "the pinned window is asked");
+        rt.send(window(3));
+        assert_eq!(from(&rt), None, "and stays there, for the host holds it");
         let grown = rt.send(window(4));
-        assert_eq!(from(&rt), Some(0));
+        assert_eq!(from(&rt), None);
         assert_eq!(grown.subs, Vec::new(), "a turn more asks nothing again");
     }
 

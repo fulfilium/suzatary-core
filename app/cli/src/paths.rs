@@ -115,6 +115,8 @@ pub struct Paths {
     pub frontiers: PathBuf,
     /// The last pairing code's state, per instance and never pushed.
     pub pairing: PathBuf,
+    /// The tailnet nodes devices sign from, and the nodes revoked at the door, per instance.
+    pub nodes: PathBuf,
     /// Rendered markup, by the hash of its source.
     pub markup_cache: PathBuf,
     /// Bare mirrors of the owner's repositories.
@@ -156,6 +158,7 @@ impl Paths {
             pairing: state
                 .join("pairing")
                 .join(format!("{}.json", instance_key(data))),
+            nodes: state.join("nodes").join(instance_key(data)),
             markup_cache: cache.join("markup"),
             repos: cache.join("repos"),
             github_tokens: cache.join("github-tokens"),

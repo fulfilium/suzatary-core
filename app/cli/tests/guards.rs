@@ -39,10 +39,12 @@ mod lists;
 mod merge_gate;
 #[path = "guards/publication.rs"]
 mod publication;
+#[path = "guards/release.rs"]
+mod release;
 #[path = "guards/rendering.rs"]
 mod rendering;
-#[path = "guards/reports.rs"]
-mod reports;
+#[path = "guards/routine.rs"]
+mod routine;
 #[path = "guards/template.rs"]
 mod template;
 #[path = "this_box.rs"]

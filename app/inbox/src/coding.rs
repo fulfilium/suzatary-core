@@ -1,24 +1,25 @@
 //! A coding session in the cloud, started by the owner's tap: the box never runs a shell over
 //! a repository for the secretary, a routine with no route to the tailnet does.
 //!
-//! The routine's saved prompt is the containment, so the payload is the [`Task`] text alone
-//! and the box adds nothing to it.
+//! The routine's saved prompt is the containment, so the payload is the [`Task`] text and the
+//! session's [`Link`], and nothing else.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use suzatary_base::repo_ids::{CommitId, RepoPath};
+use suzatary_base::capability::Entropy;
+use suzatary_base::repo_ids::CommitId;
 use suzatary_connect::parsed;
 use suzatary_memory::coding_report::{FileStat, Report};
 use suzatary_memory::secretary::words;
+
+pub mod cleared;
 
 pub(crate) const MAX_TASK_BYTES: usize = 4096;
 
 /// The prefix every branch a routine may push carries.
 pub const BRANCH_PREFIX: &str = "claude/";
-
-pub const REPORTS_DIR: &str = "docs/reports";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CodingError {
@@ -36,6 +37,8 @@ pub enum CodingError {
     Url(String),
     #[error("a session's branch is claude/…, a plain git ref, got {0:?}")]
     Branch(String),
+    #[error("a session's link is {LINK_DIGITS} lowercase hex digits, got {0:?}")]
+    Link(String),
 }
 
 /// What a session is asked to do: plain text, trimmed, at most
@@ -45,7 +48,7 @@ pub enum CodingError {
 pub struct Task(String);
 
 impl Task {
-    /// The text, exactly as the fire sends it.
+    /// The text, exactly as the person's card holds it.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -90,115 +93,89 @@ fn token(text: &str, max: usize) -> bool {
         && !text.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-/// The two prefixes one session's id is spelled with: the routine API answers `cse_…`, and the
-/// session names itself `session_…`, both with the same body.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Spelling {
-    Cse,
-    Session,
-}
-
-impl Spelling {
-    const ALL: [Self; 2] = [Self::Cse, Self::Session];
-
-    const fn prefix(self) -> &'static str {
-        match self {
-            Self::Cse => "cse_",
-            Self::Session => "session_",
-        }
-    }
-}
-
 fn id_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
 }
 
-/// The body of a session id: what both spellings share, and all that says which session it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct SessionKey(String);
-
-/// A session's id in either spelling: two ids are the same session exactly when their bodies
-/// are equal, and the spelling is kept only to print the id back.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct SessionId {
-    spelling: Spelling,
-    key: SessionKey,
-}
-
-impl SessionId {
-    #[must_use]
-    pub fn is(&self, other: &Self) -> bool {
-        self.key == other.key
-    }
-
-    #[must_use]
-    pub fn body(&self) -> &str {
-        &self.key.0
-    }
-}
-
-impl TryFrom<String> for SessionId {
-    type Error = CodingError;
-    fn try_from(text: String) -> Result<Self, Self::Error> {
-        let parsed = Spelling::ALL.into_iter().find_map(|spelling| {
-            text.strip_prefix(spelling.prefix())
-                .filter(|body| !body.is_empty() && body.len() <= 256 && body.chars().all(id_char))
-                .map(|body| Self {
-                    spelling,
-                    key: SessionKey(body.to_owned()),
-                })
-        });
-        parsed.ok_or(CodingError::Session(text))
-    }
-}
-
-impl std::str::FromStr for SessionId {
-    type Err = CodingError;
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        Self::try_from(text.to_owned())
-    }
-}
-
-impl From<SessionId> for String {
-    fn from(id: SessionId) -> Self {
-        id.to_string()
-    }
-}
-
-impl fmt::Display for SessionId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}{}", self.spelling.prefix(), self.key.0)
-    }
-}
-
-/// A report names its session by this page's URL, so the poll reads only ids that follow it.
-pub const SESSION_PAGE: &str = "https://claude.ai/code/";
-
-/// Every session `text` names by its page's URL. The id is the whole run of id characters
-/// after the page, so `…_1` is never read out of `…_12`, and a URL that goes on with `/`
-/// names some other page.
-fn sessions_named(text: &str) -> Vec<SessionId> {
-    text.match_indices(SESSION_PAGE)
-        .filter_map(|(at, page)| {
-            let rest = &text[at + page.len()..];
-            let end = rest.find(|c| !id_char(c)).unwrap_or(rest.len());
-            if rest[end..].starts_with('/') {
-                None
-            } else {
-                rest[..end].parse().ok()
-            }
+parsed!(
+    /// A session's id as the routine API answers it: `cse_…` or `session_…`, then up to 256 id
+    /// characters.
+    SessionId,
+    CodingError,
+    CodingError::Session,
+    |text| {
+        ["cse_", "session_"].into_iter().any(|prefix| {
+            text.strip_prefix(prefix).is_some_and(|body| {
+                !body.is_empty() && body.len() <= 256 && body.chars().all(id_char)
+            })
         })
-        .collect()
-}
+    }
+);
 
 parsed!(
-    /// `claude_code_session_url`: an https URL on claude.ai, one token.
+    /// `claude_code_session_url`: an https URL on claude.ai, one token; only the card shows it.
     SessionUrl,
     CodingError,
     CodingError::Url,
     |text| text.starts_with("https://claude.ai/") && token(text, 512)
 );
+
+/// The payload's first line begins so; the routine's prompt names it.
+pub const LINK_LINE: &str = "Link: ";
+
+/// How many bytes of entropy a [`Link`] holds, and how many hex digits spell it.
+const LINK_BYTES: usize = 6;
+const LINK_DIGITS: usize = 2 * LINK_BYTES;
+
+/// Ties a fired session to its branch: 12 random hex digits, naming no person or session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Link(String);
+
+impl Link {
+    /// # Errors
+    /// The generator's failure, in words.
+    pub fn drawn(entropy: &dyn Entropy) -> Result<Self, String> {
+        let mut bytes = [0u8; LINK_BYTES];
+        entropy.fill(&mut bytes)?;
+        Ok(Self(hex::encode(bytes)))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// What the fire sends: [`LINK_LINE`] and the link, a blank line, then the task.
+    #[must_use]
+    pub fn payload(&self, task: &Task) -> String {
+        format!("{LINK_LINE}{}\n\n{}", self.0, task.as_str())
+    }
+}
+
+impl TryFrom<String> for Link {
+    type Error = CodingError;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text.len() == LINK_DIGITS && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            Ok(Self(text))
+        } else {
+            Err(CodingError::Link(text))
+        }
+    }
+}
+
+impl From<Link> for String {
+    fn from(link: Link) -> Self {
+        link.0
+    }
+}
+
+impl fmt::Display for Link {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 parsed!(
     /// A branch a routine pushed: `claude/…`, a ref `git` reads as a name and
@@ -221,19 +198,33 @@ parsed!(
     }
 );
 
+impl Branch {
+    /// Whether `link` is a whole word of the name after `claude/`, split at `/-_.`.
+    #[must_use]
+    pub fn carries(&self, link: &Link) -> bool {
+        self.as_str()[BRANCH_PREFIX.len()..]
+            .split(['/', '-', '_', '.'])
+            .any(|word| word == link.as_str())
+    }
+}
+
+/// What the routine API answered to one fire, and the link the fire sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fired {
     pub id: SessionId,
     pub url: SessionUrl,
+    pub link: Link,
 }
 
-/// Stored beside the proposal that started it; nothing infers a session's life from branch names.
+/// Stored beside the proposal that started it; the poll finds its branch by the link alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Session {
     Fired {
         id: SessionId,
         url: SessionUrl,
+        /// The word its branch's name carries.
+        link: Link,
         at: String,
     },
     Reported {
@@ -252,7 +243,6 @@ pub enum Session {
         reason: words::Words<String>,
     },
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     Report {
@@ -332,65 +322,21 @@ pub struct Seen {
     pub branch: Branch,
     pub tip: CommitId,
     pub merged: bool,
-    /// Every report the branch adds or changes under [`REPORTS_DIR`], whole.
-    pub reports: Vec<ReportFile>,
+    /// The branch's own commits, oldest first, as `git log` prints each one's message.
+    pub commits: String,
     /// Its diff against the default branch.
     pub stat: Vec<FileStat>,
-}
-
-/// One report file as a branch carries it, and the sessions its text names, read once.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReportFile {
-    path: RepoPath,
-    text: String,
-    names: Vec<SessionId>,
-}
-
-impl ReportFile {
-    #[must_use]
-    pub fn read(path: RepoPath, text: String) -> Self {
-        let names = sessions_named(&text);
-        Self { path, text, names }
-    }
-
-    #[must_use]
-    pub const fn path(&self) -> &RepoPath {
-        &self.path
-    }
-
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    #[must_use]
-    pub(crate) fn speaks_for(&self, id: &SessionId) -> bool {
-        self.names.iter().any(|named| named.is(id))
-    }
-
-    #[must_use]
-    pub fn names(&self) -> &[SessionId] {
-        &self.names
-    }
 }
 
 /// How the poll reads one session: the step it takes, or why it takes none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reading<'a> {
-    /// A fired session's report is on this branch.
-    Reported {
-        found: &'a Seen,
-        file: &'a ReportFile,
-    },
+    /// A fired session's link is on this branch.
+    Reported { found: &'a Seen },
     /// A reported session's branch is on the default branch.
-    Merged {
-        /// The branch.
-        found: &'a Seen,
-    },
-    /// A fired session, and no branch the poll saw carries a report.
-    NoReport,
-    /// A fired session, and every report the poll saw names other sessions or none.
-    OtherSessions,
+    Merged { found: &'a Seen },
+    /// A fired session, and no branch the poll saw carries its link.
+    Unpushed,
     /// A reported session whose branch the poll did not see.
     NotSeen,
     /// A reported session whose branch is not on the default branch yet.
@@ -402,16 +348,11 @@ pub enum Reading<'a> {
 impl fmt::Display for Reading<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Reported { found, file } => {
-                write!(f, "reported by {} in {}", found.branch, file.path.as_str())
-            }
+            Self::Reported { found } => write!(f, "reported by {}", found.branch),
             Self::Merged { found } => {
                 write!(f, "merged: {} is on the default branch", found.branch)
             }
-            Self::NoReport => {
-                f.write_str(&format!("no branch carries a report under {REPORTS_DIR}"))
-            }
-            Self::OtherSessions => f.write_str("every report names another session, or none"),
+            Self::Unpushed => f.write_str("no branch carries its link"),
             Self::NotSeen => f.write_str("its branch is not among the branches seen"),
             Self::NotMerged => f.write_str("its branch is not on the default branch yet"),
             Self::Ended => f.write_str("it has ended, so the poll leaves it"),
@@ -420,27 +361,15 @@ impl fmt::Display for Reading<'_> {
 }
 
 /// How the poll reads `session` against `seen`: a fired one is reported by the first branch
-/// whose report names its id; a reported one is merged once its own branch's tip is on the
+/// that carries its link; a reported one is merged once its own branch's tip is on the
 /// default branch.
 #[must_use]
 pub fn read<'a>(session: &Session, seen: &'a [Seen]) -> Reading<'a> {
     match session {
-        Session::Fired { id, .. } => seen
+        Session::Fired { link, .. } => seen
             .iter()
-            .find_map(|found| {
-                found
-                    .reports
-                    .iter()
-                    .find(|file| file.speaks_for(id))
-                    .map(|file| Reading::Reported { found, file })
-            })
-            .unwrap_or_else(|| {
-                if seen.iter().all(|found| found.reports.is_empty()) {
-                    Reading::NoReport
-                } else {
-                    Reading::OtherSessions
-                }
-            }),
+            .find(|found| found.branch.carries(link))
+            .map_or(Reading::Unpushed, |found| Reading::Reported { found }),
         Session::Reported { branch, .. } => match seen.iter().find(|found| &found.branch == branch)
         {
             None => Reading::NotSeen,
@@ -454,18 +383,14 @@ pub fn read<'a>(session: &Session, seen: &'a [Seen]) -> Reading<'a> {
 #[must_use]
 pub fn next(session: &Session, seen: &[Seen]) -> Option<Step> {
     match read(session, seen) {
-        Reading::Reported { found, file } => Some(Step::Report {
+        Reading::Reported { found } => Some(Step::Report {
             branch: found.branch.clone(),
-            report: Report::new(file.path.clone(), &file.text, found.stat.clone()),
+            report: Report::new(&found.commits, found.stat.clone()),
         }),
         Reading::Merged { found } => Some(Step::Merge {
             sha: found.tip.clone(),
         }),
-        Reading::NoReport
-        | Reading::OtherSessions
-        | Reading::NotSeen
-        | Reading::NotMerged
-        | Reading::Ended => None,
+        Reading::Unpushed | Reading::NotSeen | Reading::NotMerged | Reading::Ended => None,
     }
 }
 
@@ -478,25 +403,30 @@ prodrome_data::text_literal!(
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use suzatary_base::repo_ids::RepoPath;
 
     fn task(text: &str) -> Result<Task, CodingError> {
         Task::try_from(text.to_owned())
     }
 
+    fn link(text: &str) -> Link {
+        text.to_owned().try_into().expect("a link")
+    }
+
+    const OURS: &str = "0123456789ab";
+
     fn fired() -> Session {
         Session::Fired {
-            id: "session_01abc".parse().expect("an id"),
-            url: "https://claude.ai/code/session_01abc"
-                .parse()
-                .expect("a url"),
+            id: "cse_01abc".parse().expect("an id"),
+            url: "https://claude.ai/code/cse_01abc".parse().expect("a url"),
+            link: link(OURS),
             at: "2026-09-27T09:00:00".to_owned(),
         }
     }
 
     fn report() -> Report {
         Report::new(
-            RepoPath::try_from("docs/reports/readme.md".to_owned()).expect("a path"),
-            "Session: https://claude.ai/code/session_01abc\nGates: green",
+            "Fix the README's typo\n\nGates: green",
             vec![FileStat {
                 path: RepoPath::try_from("README.md".to_owned()).expect("a path"),
                 lines: suzatary_memory::coding_report::Lines::Text {
@@ -508,7 +438,9 @@ mod tests {
     }
 
     fn branch() -> Branch {
-        "claude/readme-typo".parse().expect("a branch")
+        format!("claude/{OURS}-readme-typo")
+            .parse()
+            .expect("a branch")
     }
 
     fn sha() -> CommitId {
@@ -563,34 +495,6 @@ mod tests {
         ] {
             assert!(bad.parse::<Branch>().is_err(), "{bad}");
         }
-    }
-
-    fn file(text: &str) -> ReportFile {
-        ReportFile::read(
-            RepoPath::try_from("docs/reports/x.md".to_owned()).expect("a path"),
-            text.to_owned(),
-        )
-    }
-
-    fn id(text: &str) -> SessionId {
-        text.parse().expect("a session id")
-    }
-
-    /// The routine API and the session spell one id two ways, and a report in either spelling
-    /// speaks for the session; the spelling still prints back as it came.
-    #[test]
-    fn both_spellings_of_an_id_are_one_session() {
-        let answered = id("cse_01T8xs3hEcBw7tQfi7Hzu3mG");
-        let written = id("session_01T8xs3hEcBw7tQfi7Hzu3mG");
-        assert!(answered.is(&written) && written.is(&answered));
-        assert_ne!(answered, written);
-        assert_eq!(answered.to_string(), "cse_01T8xs3hEcBw7tQfi7Hzu3mG");
-        let line = serde_json::to_string(&written).expect("serialises");
-        assert_eq!(line, "\"session_01T8xs3hEcBw7tQfi7Hzu3mG\"");
-        assert_eq!(
-            serde_json::from_str::<SessionId>(&line).expect("reads"),
-            written
-        );
         for bad in [
             "01abc",
             "cse_",
@@ -603,21 +507,50 @@ mod tests {
         }
     }
 
-    /// A report names a session only by its page's URL with the id whole, and punctuation
-    /// after it still names it.
+    /// A link is 12 lowercase hex digits, drawn from the entropy it is given, and it reads back
+    /// from its stored text; the payload leads with it and then carries the task unchanged.
     #[test]
-    fn a_report_names_a_session_only_whole() {
-        let one = id("cse_1");
-        assert!(file("Session: https://claude.ai/code/session_1").speaks_for(&one));
-        assert!(file("(https://claude.ai/code/cse_1).").speaks_for(&one));
-        assert!(!file("https://claude.ai/code/session_12").speaks_for(&one));
-        assert!(!file("https://claude.ai/code/session_1/other").speaks_for(&one));
-        assert!(!file("Session: session_1").speaks_for(&one));
-        assert!(!file("https://claude.ai/code/session_2").speaks_for(&one));
-        assert!(
-            file("https://claude.ai/code/session_12 https://claude.ai/code/session_1")
-                .speaks_for(&one)
+    fn a_link_is_drawn_parsed_and_sent_before_the_task() {
+        struct Fixed;
+        impl Entropy for Fixed {
+            fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
+                bytes.copy_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab]);
+                Ok(())
+            }
+        }
+        let drawn = Link::drawn(&Fixed).expect("drawn");
+        assert_eq!(drawn, link(OURS));
+        let line = serde_json::to_string(&drawn).expect("serialises");
+        assert_eq!(serde_json::from_str::<Link>(&line).expect("reads"), drawn);
+        for bad in [
+            "",
+            "0123456789a",
+            "0123456789abc",
+            "0123456789AB",
+            "0123456789ag",
+        ] {
+            assert!(Link::try_from(bad.to_owned()).is_err(), "{bad:?}");
+        }
+        let task = task("Fix the typo.\nRun the gates.").expect("a task");
+        assert_eq!(
+            drawn.payload(&task),
+            "Link: 0123456789ab\n\nFix the typo.\nRun the gates."
         );
+    }
+
+    /// A branch carries a link only as a whole word of its name, wherever the session put it.
+    #[test]
+    fn a_branch_carries_a_link_only_whole() {
+        let ours = link(OURS);
+        let carries = |name: &str| name.parse::<Branch>().expect("a branch").carries(&ours);
+        assert!(carries("claude/0123456789ab-readme-typo"));
+        assert!(carries("claude/0123456789ab"));
+        assert!(carries("claude/readme-typo-0123456789ab"));
+        assert!(carries("claude/readme/0123456789ab.2"));
+        assert!(!carries("claude/0123456789abc-readme"));
+        assert!(!carries("claude/x0123456789ab-readme"));
+        assert!(!carries("claude/readme-typo"));
+        assert!(!carries("claude/ba9876543210-readme"));
     }
 
     #[test]
@@ -643,81 +576,52 @@ mod tests {
         }
     }
 
-    fn seen(branch: &str, merged: bool, report: &str) -> Seen {
+    fn seen(branch: &str, merged: bool) -> Seen {
         Seen {
             branch: branch.parse().expect("a branch"),
             tip: sha(),
             merged,
-            reports: vec![file(report)],
+            commits: "Fix the README's typo\n".to_owned(),
             stat: Vec::new(),
         }
     }
 
-    /// The poll reports a fired session only by a report naming its id, in either spelling,
-    /// and merges a reported one only on its own branch's merge.
+    /// The poll reports a fired session only by the branch carrying its own link, never by
+    /// another session's or by a branch carrying none, and merges a reported one only on its
+    /// own branch's merge.
     #[test]
-    fn the_poll_reports_by_the_id_and_merges_by_the_branch() {
-        let other = seen(
-            "claude/other",
-            false,
-            "https://claude.ai/code/session_01abcd",
+    fn the_poll_reports_by_the_link_and_merges_by_the_branch() {
+        let other = seen("claude/ba9876543210-readme-typo", false);
+        let unlinked = seen("claude/readme-typo", false);
+        let ours = seen(branch().as_str(), false);
+        assert_eq!(next(&fired(), &[other.clone(), unlinked.clone()]), None);
+        assert_eq!(
+            read(&fired(), &[other.clone(), unlinked.clone()]),
+            Reading::Unpushed
         );
-        let ours = seen(
-            "claude/readme-typo",
-            false,
-            "Session https://claude.ai/code/session_01abc",
-        );
-        assert_eq!(next(&fired(), std::slice::from_ref(&other)), None);
-        let Some(Step::Report { branch: found, .. }) = next(&fired(), &[other.clone(), ours])
+        let Some(Step::Report {
+            branch: found,
+            report: told,
+        }) = next(&fired(), &[other, unlinked, ours])
         else {
-            panic!("the naming branch reports it");
+            panic!("the branch carrying the link reports it");
         };
         assert_eq!(found, branch());
+        assert_eq!(told.text, "Fix the README's typo\n");
         let reported = fired()
             .step(Step::Report {
                 branch: branch(),
                 report: report(),
             })
             .expect("reports");
-        let merged_elsewhere = seen("claude/other", true, "");
-        assert_eq!(next(&reported, &[merged_elsewhere]), None);
         assert_eq!(
-            next(&reported, &[seen("claude/readme-typo", true, "")]),
+            next(&reported, &[seen("claude/ba9876543210-other", true)]),
+            None
+        );
+        assert_eq!(
+            next(&reported, &[seen(branch().as_str(), true)]),
             Some(Step::Merge { sha: sha() })
         );
-    }
-
-    /// As on the live box: the fire answered `cse_…`, the session wrote `session_…`, and the
-    /// reverse; a report naming another id reports nothing.
-    #[test]
-    fn a_report_in_the_other_spelling_reports_the_session() {
-        let fired_as = |spelling: &str| Session::Fired {
-            id: id(&format!("{spelling}01T8")),
-            url: format!("https://claude.ai/code/{spelling}01T8")
-                .parse()
-                .expect("a url"),
-            at: "2026-11-01T09:00:00".to_owned(),
-        };
-        for (answered, written) in [("cse_", "session_"), ("session_", "cse_")] {
-            let back = seen(
-                "claude/changelog-typo",
-                false,
-                &format!("Session: https://claude.ai/code/{written}01T8\n"),
-            );
-            assert!(
-                matches!(
-                    next(&fired_as(answered), std::slice::from_ref(&back)),
-                    Some(Step::Report { .. })
-                ),
-                "{answered} fired, {written} written"
-            );
-            let elsewhere = seen(
-                "claude/other",
-                false,
-                &format!("Session: https://claude.ai/code/{written}01T9\n"),
-            );
-            assert_eq!(next(&fired_as(answered), &[elsewhere]), None);
-        }
     }
 
     fn any_step() -> impl Strategy<Value = Step> {

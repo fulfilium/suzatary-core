@@ -412,14 +412,14 @@ scripts = ["scripts/plugin-sync.sh"]
 name = "cli"
 path = "app/cli"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "todo", "tooling", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
 scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"]
 
 [[unit]]
 name = "wasm"
 path = "app/wasm"
 shape = "crate"
-depends = ["api", "base", "connect", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "store", "stores", "todo", "topics"]
+depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "store", "stores", "todo", "topics"]
 scripts = ["scripts/web-inputs.sh"]
 
 [[unit]]
@@ -427,7 +427,7 @@ name = "viewtree"
 path = "app/viewtree"
 shape = "crate"
 depends = []
-scripts = []
+scripts = ["scripts/wire.sh"]
 
 [[unit]]
 name = "tiles"
@@ -491,6 +491,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 "wire/generated/wire" = "api"
 "wire/generated/payload" = "api"
 "wire/generated/pages" = "pages"
+"wire/generated/viewtree" = "viewtree"
 "views_bg.wasm" = "pages"
 "prodrome_bg.wasm" = "wasm"
 "typst_bg.wasm" = "prodrome-typst-wasm"
@@ -504,7 +505,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "f8c863df3e7888e490d16569d399046171f1f300"
+rev = "7049bdd06977aa8656f2bafa9b91fd9685d2b54f"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

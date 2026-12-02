@@ -111,6 +111,7 @@ fn fired(id: &str) -> suzatary_inbox::coding::Session {
         url: format!("https://claude.ai/code/{id}")
             .parse()
             .expect("a url"),
+        link: "0123456789ab".to_owned().try_into().expect("a link"),
         at: "2026-09-09T09:06:00".to_owned(),
     }
 }
@@ -144,6 +145,43 @@ fn a_coding_line_folds_last_wins_by_index_and_refuses_a_phantom() {
         Stored::of(&id(), &[opened(), coding(0, fired("session_1"))]),
         Err(NotAConversation::Phantom { id: id(), index: 0 })
     );
+}
+
+/// An unlinked fired line, read as retired, leaves no session behind; a later line of the same
+/// session still folds as its state.
+#[test]
+fn an_unlinked_fired_line_folds_as_nothing() {
+    let retired = Entry::Retired {
+        at: suzatary_base::capability::Datetime::new(2026, 9, 9, 9, 6, 0, 0).expect("an instant"),
+        retired: super::Retired::Unlinked,
+    };
+    let alone = Stored::of(
+        &id(),
+        &[opened(), proposed("2026-09-09T09:05:00"), retired.clone()],
+    )
+    .expect("folds");
+    assert!(alone.coding.is_empty(), "{:?}", alone.coding);
+    let dropped = fired("session_1")
+        .step(suzatary_inbox::coding::Step::Drop {
+            reason: "not now".to_owned(),
+        })
+        .expect("drops");
+    let later = Stored::of(
+        &id(),
+        &[
+            opened(),
+            proposed("2026-09-09T09:05:00"),
+            retired,
+            Entry::Coding {
+                at: suzatary_base::capability::Datetime::new(2026, 9, 9, 9, 7, 0, 0)
+                    .expect("an instant"),
+                proposal: 0,
+                session: dropped.clone(),
+            },
+        ],
+    )
+    .expect("folds");
+    assert_eq!(later.coding.get(&0), Some(&dropped));
 }
 
 #[test]

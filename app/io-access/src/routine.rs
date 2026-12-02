@@ -8,7 +8,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use suzatary_base::capability::Secret;
 use suzatary_connect::connect::{ROUTINE_TOKEN, RoutineId};
-use suzatary_inbox::coding::{Fired, SessionId, SessionUrl, Task};
+use suzatary_inbox::coding::cleared::Cleared;
+use suzatary_inbox::coding::{Fired, Link, SessionId, SessionUrl};
 
 use crate::http::{Http, Req, Ureq};
 use crate::secrets::Resolves;
@@ -89,8 +90,9 @@ struct Answer {
 }
 
 impl<H: Http> Endpoint<H> {
-    /// Start one session on `task`, and answer which.
-    pub fn fire(&self, task: &Task) -> Result<Fired, FireError> {
+    /// Start one session on `task`, cleared for the repository it pushes to, with `link` for
+    /// its branch to carry, and answer which.
+    pub fn fire(&self, task: &Cleared, link: Link) -> Result<Fired, FireError> {
         let url = format!(
             "{}/v1/claude_code/routines/{}/fire",
             self.base.trim_end_matches('/'),
@@ -99,7 +101,7 @@ impl<H: Http> Endpoint<H> {
         let resp = self
             .http
             .send(
-                Req::json(url, &json!({ "text": task.as_str() }))
+                Req::json(url, &json!({ "text": link.payload(task.task()) }))
                     .header("Authorization", format!("Bearer {}", self.token.expose()))
                     .header("anthropic-beta", BETA)
                     .header("anthropic-version", VERSION)
@@ -107,7 +109,7 @@ impl<H: Http> Endpoint<H> {
             )
             .map_err(|failed| FireError::Unreachable(failed.to_string()))?;
         match resp.status {
-            200..=299 => fired(&resp.text()),
+            200..=299 => fired(&resp.text(), link),
             401 | 403 => Err(FireError::Unauthorized(resp.status)),
             429 => Err(FireError::Throttled(
                 resp.header("retry-after").map(str::to_owned),
@@ -120,7 +122,7 @@ impl<H: Http> Endpoint<H> {
     }
 }
 
-fn fired(text: &str) -> Result<Fired, FireError> {
+fn fired(text: &str, link: Link) -> Result<Fired, FireError> {
     let malformed = |why: String| FireError::Malformed(why);
     let answer: Answer =
         serde_json::from_str(text).map_err(|failed| malformed(failed.to_string()))?;
@@ -129,6 +131,7 @@ fn fired(text: &str) -> Result<Fired, FireError> {
             .map_err(|failed| malformed(failed.to_string()))?,
         url: SessionUrl::try_from(answer.claude_code_session_url)
             .map_err(|failed| malformed(failed.to_string()))?,
+        link,
     })
 }
 
@@ -173,8 +176,22 @@ mod tests {
         "trig_01fake".parse().expect("a routine id")
     }
 
-    fn task() -> Task {
-        Task::try_from("Fix the typo in the README.\nRun the gates.".to_owned()).expect("a task")
+    /// A task for a private repository, which is never scanned.
+    fn task() -> Cleared {
+        let task = suzatary_inbox::coding::Task::try_from(
+            "Fix the typo in the README.\nRun the gates.".to_owned(),
+        )
+        .expect("a task");
+        let repo = "owner/notes".parse().expect("a repository");
+        let private = Ok(suzatary_services::repos::Visibility::Private);
+        Cleared::of(&repo, &task, private, || {
+            Err("a private repository is not scanned".to_owned())
+        })
+        .expect("a private repository clears any task")
+    }
+
+    fn link() -> Link {
+        "0123456789ab".to_owned().try_into().expect("a link")
     }
 
     const ANSWER: &str = r#"{"claude_code_session_id":"cse_01fake","claude_code_session_url":"https://claude.ai/code/cse_01fake"}"#;
@@ -190,7 +207,7 @@ mod tests {
     #[test]
     fn a_fire_is_exactly_the_documented_request_and_reads_its_answer() {
         let endpoint = over(answering(200, ANSWER));
-        let fired = endpoint.fire(&task()).expect("fires");
+        let fired = endpoint.fire(&task(), link()).expect("fires");
         assert_eq!(fired.id.to_string(), "cse_01fake");
         assert_eq!(fired.url.as_str(), "https://claude.ai/code/cse_01fake");
         let sent = endpoint.http.sent();
@@ -212,7 +229,11 @@ mod tests {
             Some(VERSION)
         );
         let body: Value = serde_json::from_slice(&req.body).expect("json");
-        assert_eq!(body, json!({ "text": task().as_str() }));
+        assert_eq!(
+            body,
+            json!({ "text": "Link: 0123456789ab\n\nFix the typo in the README.\nRun the gates." })
+        );
+        assert_eq!(fired.link, link(), "the answer keeps the link it sent");
     }
 
     #[test]
@@ -247,7 +268,7 @@ mod tests {
         ];
         for (status, body, expected) in cases {
             let failed = over(answering(status, body))
-                .fire(&task())
+                .fire(&task(), link())
                 .expect_err("refused");
             assert_eq!(failed, expected);
             assert!(!failed.to_string().contains(TOKEN));
@@ -257,7 +278,7 @@ mod tests {
             "connection refused".to_owned(),
         ))));
         assert_eq!(
-            unreachable.fire(&task()),
+            unreachable.fire(&task(), link()),
             Err(FireError::Unreachable("connection refused".to_owned()))
         );
         assert!(!format!("{:?}", over(answering(200, ANSWER))).contains(TOKEN));
@@ -300,7 +321,7 @@ mod tests {
         });
         let endpoint = Endpoint::resolve_over(base, routine(), &Holding(Some(TOKEN)), Ureq::new())
             .expect("a token");
-        let fired = endpoint.fire(&task()).expect("fires over the wire");
+        let fired = endpoint.fire(&task(), link()).expect("fires over the wire");
         assert_eq!(fired.id.to_string(), "cse_01fake");
         let (head, body) = server.join().expect("the server ran");
         assert_eq!(
@@ -317,7 +338,7 @@ mod tests {
         }
         assert_eq!(
             serde_json::from_str::<Value>(&body).expect("json"),
-            json!({ "text": task().as_str() })
+            json!({ "text": link().payload(task().task()) })
         );
     }
 }

@@ -38,7 +38,7 @@ export namespace desk {
     const dom = painter.create(
       root,
       (_kind, _key, props) => (part(props), document.createTextNode("")),
-      () => Promise.resolve(null),
+      painter.PLAIN,
       () => false,
       () => {},
       (_n, _kind, _key, props) => (part(props), true),

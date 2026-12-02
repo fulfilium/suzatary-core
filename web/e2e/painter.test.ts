@@ -12,7 +12,7 @@ import { BASE, PHONE, suite } from "./harness";
 import { GROUPS, overviewLine, reshuffled, rng } from "../test/gen";
 import type { Rng } from "../test/gen";
 import type { Context, Device, SettingsFlags, SettingsHold } from "../src/wire/generated/pages";
-import type { Written } from "../src/painter/deliver";
+import type { Written } from "../src/pages/written";
 import type { Offer, Overview, OverviewLine } from "../src/wire/generated/wire";
 import type painterlaws from "./painterlaws";
 
@@ -47,6 +47,7 @@ const device = (r: Rng): Device => ({
   usage: { bytes: r.int(10_000_000), count: r.int(3) },
   budget: 50_000_000,
   earlier: r.pick([[], ["topics"], ["topics", "topic-aliases"]]),
+  portal: r.pick([{ type: "Browser" }, { type: "Shell", screenshots: "allowed" }, { type: "Shell", screenshots: "blocked" }] as const),
   signing: r.pick([
     { type: "Unheard" },
     { type: "Reads" },

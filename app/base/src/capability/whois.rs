@@ -20,7 +20,33 @@ pub enum Peer {
     /// This box's own node at any address: it reads like loopback, never writes, and its login
     /// is not kept.
     ThisBox,
-    Known(Login),
+    /// Another node, owned by this login.
+    Known { login: Login, node: NodeId },
+}
+
+/// A tailnet node's stable identity (`Node.StableID`), which outlives its addresses; the node
+/// store names its file by the id's hex.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NodeId(String);
+
+impl NodeId {
+    /// Any printable text tailscaled names a node by, up to 128 characters.
+    pub fn new(text: impl Into<String>) -> Result<Self, String> {
+        let text = text.into();
+        if !text.is_empty() && text.chars().count() <= 128 && !text.chars().any(char::is_control) {
+            Ok(Self(text))
+        } else {
+            Err(format!(
+                "a node's stable id is printable text, got {}",
+                crate::refusal::shown(&text)
+            ))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 pub trait Whois: Sync {

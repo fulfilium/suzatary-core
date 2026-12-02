@@ -299,7 +299,6 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
             "nix-web",
             "nix-module",
             "public-tree",
-            "fence-plugin",
             "web-inputs",
             "changelog",
             "deployed-shape",
@@ -314,19 +313,13 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
     assert_eq!(gate.run(&[]), (false, reading("android/app.java")));
     assert_eq!(
         gate.run(&[]),
-        (
-            false,
-            names(&["nix-module", "fence-plugin", "changelog", "deployed-shape"])
-        ),
+        (false, names(&["nix-module", "changelog", "deployed-shape"])),
         "a failure is not kept, so a re-gate runs it again"
     );
     std::fs::remove_file(gate.scratch.join("red")).expect("green again");
     assert_eq!(
         gate.run(&[]),
-        (
-            true,
-            names(&["nix-module", "fence-plugin", "changelog", "deployed-shape"])
-        )
+        (true, names(&["nix-module", "changelog", "deployed-shape"]))
     );
 
     assert_eq!(
@@ -966,7 +959,6 @@ fn merge_gate_never_keeps_a_writer_without_its_reader() {
         "build-web",
         "e2e",
         "web-inputs",
-        "fence-plugin",
         "changelog",
         "deployed-shape",
     ]);
@@ -980,10 +972,7 @@ fn merge_gate_never_keeps_a_writer_without_its_reader() {
     assert_eq!(gate.run(&[]), (true, again));
     assert_eq!(
         gate.run(&[]),
-        (
-            true,
-            names(&["fence-plugin", "changelog", "deployed-shape"])
-        ),
+        (true, names(&["changelog", "deployed-shape"])),
         "kept together once all passed"
     );
 }
@@ -1324,4 +1313,91 @@ fn merge_gate_keys_the_kept_live_steps_by_the_stores_digest() {
         tree_unkept,
         "the digest moves no tree step's key"
     );
+}
+
+/// `--affected <rev>` names each step whose verdict a change from `<rev>` can move: each a re-gate
+/// runs for it, but the partners it runs together with, which read nothing it changed. A path no
+/// step declares it skips is read by every step, and a step kept by nothing is always named. A unit
+/// step reads what its units read, so the fixture's units are ones the gate can read.
+#[test]
+fn merge_gate_affected_names_every_step_a_change_reruns() {
+    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
+        eprintln!(
+            "merge_gate_affected_names_every_step_a_change_reruns: no esbuild, cargo or node"
+        );
+        return;
+    }
+    let tree: BTreeSet<String> = steps()
+        .into_iter()
+        .filter(|s| s.half == "tree")
+        .map(|s| s.name)
+        .collect();
+    let groups = togethers();
+    let gate = Gate::new();
+    units_fixture(&gate);
+    gate.run(&[]);
+    let affected = |rev: &str| -> BTreeSet<String> {
+        let out = Command::new(gate.scratch.join("scripts/merge-gate.sh"))
+            .args(["--affected", rev, "--no-live"])
+            .current_dir(&*gate.scratch)
+            .output()
+            .expect("the gate runs");
+        assert!(out.status.success(), "--affected {rev}: {out:?}");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|line| line.split_once(' ').expect("a step and why").0.to_owned())
+            .collect()
+    };
+    let beside = names(&["changelog", "deployed-shape"]);
+    assert_eq!(
+        affected("HEAD"),
+        beside,
+        "no change moves only what reads beside the tree"
+    );
+    for (path, want) in [
+        ("web/test/b.test.ts", None),
+        ("docs/plan.md", Some(names(&["guards", "nix-module"]))),
+        ("android/app.java", Some(names(&["guards", "nix-module"]))),
+        ("unknown/new.txt", Some(tree.clone())),
+        ("scripts/new.sh", Some(tree.clone())),
+    ] {
+        let line = if path.starts_with("web/") {
+            "import { b } from \"../src/b\"\nconsole.log(b, 3)\n"
+        } else {
+            "a changed line\n"
+        };
+        gate.write(path, line);
+        gate.commit();
+        let named = affected("HEAD^");
+        let ran = gate.run(&[]).1;
+        let partners: BTreeSet<&String> = groups
+            .iter()
+            .filter(|g| g.iter().any(|n| named.contains(n)))
+            .flatten()
+            .collect();
+        for step in &ran {
+            assert!(
+                named.contains(step) || partners.contains(step),
+                "{path} reran {step}, which --affected does not name: {named:?}"
+            );
+        }
+        match want {
+            Some(want) => assert_eq!(named, &want | &beside, "a change to {path}"),
+            None => {
+                for rust in [
+                    "fmt",
+                    "clippy",
+                    "build",
+                    "test",
+                    "test-fixture",
+                    "plugin-fence",
+                ] {
+                    assert!(
+                        !named.contains(rust),
+                        "a change under web/test moves no {rust}"
+                    );
+                }
+            }
+        }
+    }
 }

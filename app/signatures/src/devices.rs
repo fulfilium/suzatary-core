@@ -13,6 +13,8 @@ pub struct Device {
     /// The push service's name for this app on this phone: not a secret.
     pub token: String,
     pub registered: Datetime,
+    /// The device key whose signed request registered it, so revoking the key drops it.
+    pub key: prodrome_data::sign::PublicKey,
 }
 
 /// An actor's phones: each token once, where it was first registered, as its latest line says.
@@ -60,6 +62,7 @@ pub fn register_device(
     clock: &dyn suzatary_base::capability::Clock,
     registering: &crate::wire::signatures::Registering,
     actor: &prodrome_data::event::Actor,
+    key: &prodrome_data::sign::PublicKey,
 ) -> Result<crate::wire::signatures::DevicePayload, Refusal> {
     let token = registering.token.trim().to_owned();
     if token.is_empty() || token.len() > MAX_TOKEN || token.chars().any(char::is_whitespace) {
@@ -70,6 +73,7 @@ pub fn register_device(
         platform: registering.platform.as_str().to_owned(),
         token,
         registered: clock.now(),
+        key: key.clone(),
     };
     devices.edit(&actor, &mut |_| Ok(Edit::Push(line.clone())))?;
     let count = Phones::of(&devices.lines_if_any(&actor)?).0.len();
@@ -90,7 +94,25 @@ pub fn everyone(devices: &dyn Log<String, Device>) -> Result<BTreeMap<String, Ph
         .collect()
 }
 
-/// Drops a token the push service called dead.
+/// Drop every token device `key` registered, for every actor, and say how many.
+pub fn forget_device(
+    devices: &dyn Log<String, Device>,
+    key: &prodrome_data::sign::PublicKey,
+) -> Result<usize, Refusal> {
+    let mut dropped = 0;
+    for actor in devices.keys()? {
+        devices.edit(&actor, &mut |lines| {
+            let Phones(mut phones) = Phones::of(lines);
+            let before = phones.len();
+            phones.retain(|phone| phone.key != *key);
+            dropped += before - phones.len();
+            Ok(Edit::Replace(phones))
+        })?;
+    }
+    Ok(dropped)
+}
+
+/// Drop a token the push service called dead, leaving the actor's other phones as they fold.
 pub fn forget(devices: &dyn Log<String, Device>, actor: &str, token: &str) -> Result<(), Refusal> {
     devices.edit(&actor.to_owned(), &mut |lines| {
         let Phones(mut phones) = Phones::of(lines);

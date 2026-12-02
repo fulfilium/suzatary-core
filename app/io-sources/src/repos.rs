@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use suzatary_base::capability::Secret;
 use suzatary_base::repo_ids::{CommitId, RepoName, RepoPath, Rev};
-use suzatary_inbox::coding::{BRANCH_PREFIX, Branch, REPORTS_DIR, ReportFile, Seen};
+use suzatary_inbox::coding::{BRANCH_PREFIX, Branch, Seen};
 use suzatary_memory::coding_report::{FileStat, Lines};
 use suzatary_services::repos::{Declared, Patch, RepoRow, RepoTarget, TOKEN, Visibility};
 use suzatary_services::repositories::{InBranch, MAX_FILE_BYTES, RepoFailure, Repositories};
@@ -108,7 +108,7 @@ impl Mirrors {
 
     fn dir(&self, repo: &RepoName) -> PathBuf {
         self.root
-            .join(repo.owner())
+            .join(repo.owner().as_str())
             .join(format!("{}.git", repo.name()))
     }
 
@@ -250,41 +250,22 @@ impl Mirrors {
             )
             .map_err(|e| RepoFailure::Unavailable(e.to_string()))?
             .ok();
-            let range = if merged {
-                format!(
-                    "{}...{}",
-                    Self::before_merge(&dir, &tip, &default)?,
-                    tip.as_str()
-                )
+            let base = if merged {
+                Self::before_merge(&dir, &tip, &default)?
             } else {
-                format!("{default}...{}", tip.as_str())
+                default.clone()
             };
-            let reports = lines(&Self::local(
+            let range = format!("{base}...{}", tip.as_str());
+            let commits = Self::local(
                 &dir,
                 &[
-                    "diff",
-                    "--name-only",
-                    &range,
-                    "--",
-                    &format!("{REPORTS_DIR}/"),
+                    "log",
+                    "--reverse",
+                    "--format=%h %B",
+                    &format!("{base}..{}", tip.as_str()),
                 ],
-            )?)
-            .into_iter()
-            .filter(|path| {
-                Path::new(path)
-                    .extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
-            })
-            .filter_map(|path| {
-                let text = Self::local(
-                    &dir,
-                    &["cat-file", "blob", &format!("{}:{path}", tip.as_str())],
-                )
-                .map_err(RepoFailure::from)
-                .ok()?;
-                Some(ReportFile::read(RepoPath::try_from(path).ok()?, text.out()))
-            })
-            .collect();
+            )?
+            .out();
             let stat = lines(&Self::local(&dir, &["diff", "--numstat", &range])?)
                 .iter()
                 .filter_map(|line| file_stat(line))
@@ -293,7 +274,7 @@ impl Mirrors {
                 branch,
                 tip,
                 merged,
-                reports,
+                commits,
                 stat,
             });
         }
@@ -432,6 +413,15 @@ impl Mirrors {
     #[must_use]
     pub fn target(&self, repo: &RepoName) -> Option<RepoTarget> {
         self.declared.target(repo).cloned()
+    }
+
+    /// Who can read `repo`, from the same listing the secretary's repositories read.
+    ///
+    /// # Errors
+    /// [`RepoFailure::Unknown`] for a repository the instance does not declare or the token
+    /// does not list; [`RepoFailure::Unavailable`] when the listing could not be read.
+    pub fn visibility(&self, repo: &RepoName) -> Result<Visibility, RepoFailure> {
+        self.row(repo).map(|row| row.visibility)
     }
 
     /// Publish `patch` as a pull request on a new `branch`, never forced; nothing lands on the
@@ -782,7 +772,7 @@ impl Mirrors {
             ),
             Source::Local { base, .. } => (
                 None,
-                base.join(repo.owner())
+                base.join(repo.owner().as_str())
                     .join(format!("{}.git", repo.name()))
                     .display()
                     .to_string(),
@@ -867,7 +857,7 @@ impl Repositories for Mirrors {
                 .iter()
                 .map(|(repo, _)| repo)
                 .filter(|repo| {
-                    base.join(repo.owner())
+                    base.join(repo.owner().as_str())
                         .join(format!("{}.git", repo.name()))
                         .is_dir()
                 })
@@ -1238,23 +1228,24 @@ mod tests {
         ));
     }
 
+    /// The link a fired session's branch carries in these tests.
+    const LINK: &str = "0123456789ab";
+
     #[test]
-    fn a_claude_branch_is_seen_with_its_report_and_then_merged() {
+    fn a_claude_branch_is_seen_with_its_commits_and_then_merged() {
         let (temp, mirrors, repo) = fixture("coding");
         let work = temp.path().join("work");
         let remote = temp.path().join("remotes/bmabsout/coding.git");
         let remote = remote.to_str().expect("a utf-8 path");
-        run(&work, &["checkout", "-q", "-b", "claude/retitle"]);
-        std::fs::create_dir_all(work.join("docs/reports")).expect("reports dir");
-        std::fs::write(
-            work.join("docs/reports/retitle.md"),
-            "Session: https://claude.ai/code/session_01fake\nGates: green\n",
-        )
-        .expect("report");
+        let named = format!("claude/{LINK}-retitle");
+        run(&work, &["checkout", "-q", "-b", &named]);
         std::fs::write(work.join("cv.typ"), "= Ada\nPrincipal investigator\n").expect("cv");
         run(&work, &["add", "."]);
-        run(&work, &["commit", "-q", "-m", "retitle"]);
-        run(&work, &["push", "-q", remote, "claude/retitle"]);
+        run(
+            &work,
+            &["commit", "-q", "-m", "Retitle the CV\n\nGates: green."],
+        );
+        run(&work, &["push", "-q", remote, &named]);
         run(
             &work,
             &["push", "-q", remote, "main:refs/heads/not-a-session"],
@@ -1263,11 +1254,12 @@ mod tests {
         let seen = mirrors.seen(&repo).expect("seen");
         assert_eq!(seen.len(), 1, "only claude/ branches: {seen:?}");
         let branch = &seen[0];
-        assert_eq!(branch.branch.as_str(), "claude/retitle");
+        assert_eq!(branch.branch.as_str(), named);
         assert!(!branch.merged);
-        assert_eq!(branch.reports.len(), 1);
-        assert_eq!(branch.reports[0].path().as_str(), "docs/reports/retitle.md");
-        assert!(branch.reports[0].text().contains("session_01fake"));
+        assert!(
+            branch.commits.contains("Retitle the CV\n\nGates: green."),
+            "{branch:?}"
+        );
         let files: Vec<(&str, Lines)> = branch
             .stat
             .iter()
@@ -1275,26 +1267,17 @@ mod tests {
             .collect();
         assert_eq!(
             files,
-            [
-                (
-                    "cv.typ",
-                    Lines::Text {
-                        added: 1,
-                        removed: 1
-                    }
-                ),
-                (
-                    "docs/reports/retitle.md",
-                    Lines::Text {
-                        added: 2,
-                        removed: 0
-                    }
-                ),
-            ]
+            [(
+                "cv.typ",
+                Lines::Text {
+                    added: 1,
+                    removed: 1
+                }
+            )]
         );
 
         run(&work, &["checkout", "-q", "main"]);
-        run(&work, &["merge", "-q", "--ff-only", "claude/retitle"]);
+        run(&work, &["merge", "-q", "--ff-only", &named]);
         run(&work, &["push", "-q", remote, "main"]);
         let refetched = Mirrors::new(
             temp.path().join("mirrors"),
@@ -1315,45 +1298,42 @@ mod tests {
         let work = temp.path().join("work");
         let remote = temp.path().join("remotes/bmabsout/merged-first.git");
         let remote = remote.to_str().expect("a utf-8 path");
-        run(&work, &["checkout", "-q", "-b", "claude/retitle"]);
-        std::fs::create_dir_all(work.join("docs/reports")).expect("reports dir");
-        std::fs::write(
-            work.join("docs/reports/retitle.md"),
-            "Session: https://claude.ai/code/session_01fake\nGates: green\n",
-        )
-        .expect("report");
+        let branch = format!("claude/{LINK}-retitle");
+        run(&work, &["checkout", "-q", "-b", &branch]);
+        std::fs::write(work.join("NOTES.md"), "Retitled\n").expect("notes");
         run(&work, &["add", "."]);
-        run(&work, &["commit", "-q", "-m", "report"]);
+        run(&work, &["commit", "-q", "-m", "Note the retitle"]);
         std::fs::write(work.join("cv.typ"), "= Ada\nPrincipal investigator\n").expect("cv");
-        run(&work, &["commit", "-qam", "retitle"]);
+        run(&work, &["commit", "-qam", "Retitle the CV"]);
         run(&work, &["checkout", "-q", "main"]);
         std::fs::write(work.join("docs/notes.md"), "notes, later\n").expect("notes");
         run(&work, &["commit", "-qam", "meanwhile"]);
-        run(
-            &work,
-            &["merge", "-q", "--no-ff", "-m", "merge", "claude/retitle"],
-        );
+        run(&work, &["merge", "-q", "--no-ff", "-m", "merge", &branch]);
         std::fs::write(work.join("docs/notes.md"), "notes, after\n").expect("notes");
         run(&work, &["commit", "-qam", "after"]);
-        run(&work, &["push", "-q", remote, "main", "claude/retitle"]);
+        run(&work, &["push", "-q", remote, "main", &branch]);
 
         let seen = mirrors.seen(&repo).expect("seen");
         assert_eq!(seen.len(), 1, "{seen:?}");
-        let branch = &seen[0];
-        assert!(branch.merged, "the tip is on main");
-        assert_eq!(branch.reports.len(), 1, "{branch:?}");
-        let files: Vec<&str> = branch.stat.iter().map(|file| file.path.as_str()).collect();
+        let found = &seen[0];
+        assert!(found.merged, "the tip is on main");
+        let subjects: Vec<&str> = found
+            .commits
+            .lines()
+            .filter_map(|line| line.split_once(' ').map(|(_, subject)| subject))
+            .collect();
         assert_eq!(
-            files,
-            ["cv.typ", "docs/reports/retitle.md"],
-            "its own diff alone"
+            subjects,
+            ["Note the retitle", "Retitle the CV"],
+            "its own commits alone, oldest first: {found:?}"
         );
+        let files: Vec<&str> = found.stat.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(files, ["NOTES.md", "cv.typ"], "its own diff alone");
 
         let fired = Session::Fired {
-            id: "session_01fake".parse().expect("an id"),
-            url: "https://claude.ai/code/session_01fake"
-                .parse()
-                .expect("a url"),
+            id: "cse_01fake".parse().expect("an id"),
+            url: "https://claude.ai/code/cse_01fake".parse().expect("a url"),
+            link: LINK.to_owned().try_into().expect("a link"),
             at: "2026-11-04T09:00:00Z".to_owned(),
         };
         let Some(step @ Step::Report { .. }) = next(&fired, &seen) else {
