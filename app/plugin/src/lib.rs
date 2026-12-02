@@ -9,15 +9,24 @@
 //! environment, an empty standard input and a bounded standard error; a plugin that exceeds a
 //! bound is stopped with a [`RunError`] and the host carries on. Nothing a plugin computes
 //! survives a call except the cursor it returns.
+//!
+//! A [`Tape`] stands in for the network and the clock, so a [`Trial`] holds a source to its
+//! [`Law`]s offline, as `suzatary plugin check` does.
 
 #![forbid(unsafe_code)]
 
 mod budget;
 mod call;
 mod clock;
+mod contract;
 mod host;
 mod run;
+mod tape;
+mod trial;
 
 pub use budget::Budget;
+pub use contract::HOSTED;
 pub use host::{Host, HostError, LoadError, Source};
-pub use run::{Effects, Fetch, Run, RunError, Synced};
+pub use run::{Effects, Fetch, Run, RunError, Synced, Wall};
+pub use tape::{Tape, TapeError};
+pub use trial::{Broken, Law, Trial};

@@ -448,9 +448,10 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
   if [[ " $* " == *" --model unanswered "* ]]; then
     serve_env+=("PATH=$fake_bin:$PATH")
   fi
+  # The calendar the lapsed connections declare is the fence plugin's `emit` mode: no connector.
   if [[ " $* " == *" --connections lapsed "* ]]; then
-    { [[ -n "${SUZATARY_PLUGINS:-}" ]] || SUZATARY_PLUGINS="$(nix_out suzatary-plugins)"; }
-    serve_env+=("SUZATARY_PLUGINS=$SUZATARY_PLUGINS")
+    { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; }
+    serve_env+=("SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
   fi
   printf '%s\0' "${serve_env[@]}" "$fixture_bin" serve \
     --instance "$work/$name/instance.toml" \

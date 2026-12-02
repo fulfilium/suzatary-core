@@ -26,9 +26,26 @@ struct Fence;
 
 impl Guest for Fence {
     fn sync(cursor: Option<Vec<u8>>, credentials: Vec<String>) -> Result<Synced, String> {
-        let cursor = String::from_utf8(cursor.unwrap_or_default()).map_err(|_| "not text")?;
+        let cursor = String::from_utf8(cursor.unwrap_or_else(|| b"emit".to_vec()))
+            .map_err(|_| "not text")?;
         let (mode, argument) = cursor.split_once(' ').unwrap_or((&cursor, ""));
         match mode {
+            // A source with no connector: each lent credential's body, one item per line, so a
+            // test's fixture says what the store learns. A link the host refuses adds nothing.
+            "emit" => Ok(Synced {
+                items: credentials
+                    .iter()
+                    .filter_map(|name| fetch::fetch(&Target::Credential(name.clone())).ok())
+                    .flat_map(|response| {
+                        let lines = response.body.split(|byte| *byte == b'\n');
+                        lines
+                            .filter(|line| !line.is_empty())
+                            .map(<[u8]>::to_vec)
+                            .collect::<Vec<_>>()
+                    })
+                    .collect(),
+                cursor: b"emit".to_vec(),
+            }),
             // The honest path, and a URL whose origin the manifest may not allow.
             "get" => lines(&fetch::fetch(&Target::Url(argument.to_owned()))?),
             // A credential named as the URL itself, whatever the manifest says of it.

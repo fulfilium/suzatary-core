@@ -25,8 +25,8 @@ fn hosted(events: &[Vec<u8>]) -> Result<Calendar, String> {
     use suzatary_store::store::Reads;
     use suzatary_stores::stores::InMemory;
     let ics = PluginName::parse("ics").map_err(|refused| refused.to_string())?;
-    let schema =
-        Declaration::admit(include_str!("../ics.schema")).map_err(|refused| refused.to_string())?;
+    let schema = Declaration::admit(suzatary_google::calendar::SCHEMA)
+        .map_err(|refused| refused.to_string())?;
     if schema.name().as_str() != SCHEMA || !Occurrence::reads(&schema) {
         return Err("the schema is not the calendar's under its name".to_owned());
     }
@@ -648,7 +648,7 @@ fn the_host_learns_each_item_as_the_calendar_keeps_it() {
     hostile.attendees.push(address.clone());
     let mut unreadable = fine.clone();
     unreadable.uid = String::new();
-    let schema = Declaration::admit(include_str!("../ics.schema")).expect("the schema");
+    let schema = Declaration::admit(suzatary_google::calendar::SCHEMA).expect("the schema");
     let ics = PluginName::parse("ics").expect("a name");
     let items: Vec<Declared> = [fine, hostile, unreadable]
         .iter()

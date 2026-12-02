@@ -1,7 +1,10 @@
-//! A source plugin that tries to break the plugin host's fences, one mode per call.
+//! A source plugin that tries to break the plugin host's fences, one mode per call, and stands in
+//! for a connector in the tests that need a source.
 //!
 //! The cursor names the mode and its argument, `<mode> <argument>`, so one component carries
-//! every attack and `app/plugin/tests/fence.rs` picks one per test. Its world adds the WASI
+//! every attack and `app/plugin/tests/fence.rs` picks one per test. With no cursor the mode is
+//! `emit`: each lent credential's body, line by line, is the items, so a test's fixture feed holds
+//! the events of a published reading schema (`app/wit/schemas/`) and no connector is built. Its world adds the WASI
 //! monotonic clock to the source world, so one mode can sleep. Built with the `escapee`
 //! feature it targets a world that also imports a filesystem and a network, which the host must
 //! refuse to load at all.

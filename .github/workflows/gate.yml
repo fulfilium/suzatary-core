@@ -51,7 +51,7 @@ jobs:
       matrix:
         include:
           - { lane: checks, steps: 'clippy,clippy-fixture,doc', part: '', builds: '', deps: true, wasm: optimised }
-          - { lane: plugins, steps: 'build,fence-plugin,plugin-fence,plugin-sync', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: plugins, steps: 'build,fence-plugin,plugin-fence,plugin-sync,plugin-check', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: test, steps: 'test', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: test-fixture, steps: 'test-fixture', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: guards, steps: 'guards', part: '', builds: '', deps: true, wasm: optimised }

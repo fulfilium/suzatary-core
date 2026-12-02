@@ -1,6 +1,7 @@
 //! What one call of a plugin is lent, and what it did.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 use suzatary_io_access::http::Http;
@@ -17,6 +18,18 @@ pub struct Effects {
     pub http: Arc<dyn Http>,
     /// The secret store, asked by name only for a credential the manifest declares.
     pub secrets: Arc<dyn Resolves + Send + Sync>,
+    /// The wall clock the plugin reads.
+    pub wall: Wall,
+}
+
+/// The wall clock a call reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wall {
+    /// This box's.
+    System,
+    /// Stopped at this long after the Unix epoch: a tape's run is replayed at the instant it
+    /// names, so what the plugin computes from today is the same on every replay.
+    At(Duration),
 }
 
 /// What a source returned: its items, unparsed, and the cursor the next call starts from.

@@ -558,18 +558,11 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   changelog fragment what stops.
 - **Continuity:** the compare. lieer's maildir names files by Gmail id, and the plugin names
   them the same way, so a file that is already held is not fetched again.
-- **Google today does not change the order.** The box's Google Cloud client was deleted, and
-  two Google accounts have not synced since 2026-11-25. The box already reads that failure as
-  its own class (`Lapse::DeletedClient`, printed `deleted_client`). The repair is the old path,
-  now: the owner makes a new client in the Google Cloud console, pastes it into the existing
-  `google_client` card, and signs each account in again through `google_sign_in`. Waiting for
-  stage 4's grant shape would leave two accounts without mail for weeks, and nothing in the
-  repair depends on that shape. The client that the owner makes now is what the console makes
-  under either shape: a web client with the box's redirect. So stage 6 does not ask for it
-  again. Stage 6 moves `CLIENT_ID`, `CLIENT_SECRET` and each account's refresh grant to the
-  bundle's grant names, by the same kind of one-time migration as stage 5, with a test.
-  Stage 4 also keeps `deleted_client` as a class of its generic grant, so a deleted client
-  still files a card that names its fix, whatever the provider.
+- **The existing Google client stays.** Stage 6 does not ask the owner for a new client. It moves
+  `CLIENT_ID`, `CLIENT_SECRET` and each account's refresh grant to the bundle's grant names, by
+  the same kind of one-time migration as stage 5, with a test. Stage 4 keeps `deleted_client` as
+  a class of its generic grant, so a deleted client still files a card that names its fix,
+  whatever the provider.
 
 **Stage 7. The `sink` world.** The calendar event inserts (Google, Graph), ntfy and FCM move to
 sinks. **Deleted:** `app/io-sources/src/notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM`

@@ -171,7 +171,7 @@ mod tests {
     use super::*;
     use crate::calendar::CalendarName;
 
-    /// The calendar plugin's schema, byte for byte (`cli/tests/google.rs` holds the two equal).
+    /// The calendar's reading schema.
     pub(crate) fn schema() -> Declaration {
         Declaration::admit(crate::calendar::SCHEMA).expect("lawful")
     }
