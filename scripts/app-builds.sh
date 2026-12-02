@@ -18,7 +18,7 @@ set -euo pipefail
 missed() { return 1; }
 fetched=()
 if [[ "${1:-}" == --cached ]]; then
-  fetched=(--max-jobs 0 --option narinfo-cache-negative-ttl 0)
+  fetched=(--max-jobs 0)
   # shellcheck source=scripts/nix-out.sh
   . "$(dirname "${BASH_SOURCE[0]}")/nix-out.sh"
   shift
