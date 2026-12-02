@@ -93,11 +93,20 @@ export namespace local {
   // The window asked once more, as a reader that has just come asks it.
   export const againWindow = (id: string, window: Window["window"]): void => windows({ type: "Window", id, window }).again()
 
+  // The first turn a window read holds, read from its text once, as the one switch below needs it.
+  const firstOf = (t: text.Text<Answer<"Window">>): number | undefined => {
+    const w: Answer<"Window"> = JSON.parse(new TextDecoder().decode(t.bytes))
+    return w.type === "Read" ? w.payload.read.first : undefined
+  }
+
   // A newest window, once read, is read from its first turn on the next move, so a new turn grows it, not slides it.
-  const fromFirst = (l: Window): reading.Reading<Answer<"Window">> =>
+  const fromFirst = (l: Window): reading.Reading<text.Text<Answer<"Window">>> =>
     l.window.from !== undefined || l.window.about !== undefined
       ? windows(l)
-      : reading.after(windows(l), w => (w.type === "Read" ? windows({ ...l, window: { from: w.payload.first } }) : undefined))
+      : reading.after(windows(l), t => {
+          const first = firstOf(t)
+          return first === undefined ? undefined : windows({ ...l, window: { from: first } })
+        })
 
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
