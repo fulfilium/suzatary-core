@@ -691,9 +691,8 @@ fn a_coding_session(root: &Path) -> anyhow::Result<()> {
     let inbox = read.inbox_store();
     let id = ConversationId::new(CODING_CONVERSATION)?;
     let now = SystemClock.now();
-    // As the live ones do: the routine answers the `cse_` spelling, and the session names
-    // itself `session_` in its report.
     let url = "https://claude.ai/code/cse_01fixture";
+    let link: suzatary_inbox::coding::Link = "c0dec0dec0de".to_owned().try_into()?;
     let asking = serde_json::json!({
         "say": "A session would do it.",
         "calls": [{"verb": "propose_coding_session", "args": {
@@ -725,50 +724,41 @@ fn a_coding_session(root: &Path) -> anyhow::Result<()> {
     let owner = prodrome_data::event::Actor::new(CAST.owner.actor)?;
     inbox::submit(&inbox, object, &owner, now, |_| {
         Ok(Performed::Done(Done::Acted {
-            what: format!("started a coding session: {url}"),
+            what: format!("started a coding session; its branch carries the link {link}"),
         }))
     })
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     let fired = Fired {
         id: "cse_01fixture".parse()?,
         url: url.parse()?,
+        link: link.clone(),
     };
     suzatary_topics::secretary::coding::fired(store.conversations(), &id, 0, fired, now)?;
-    let seen = the_branch_back("https://claude.ai/code/session_01fixture")?;
+    let seen = the_branch_back(&link)?;
     suzatary_topics::secretary::coding::advance(store.conversations(), &[seen], now)?;
     Ok(())
 }
 
-/// The `claude/` branch [`a_coding_session`]'s poll sees: its report names
-/// `url`, and it is not merged.
-fn the_branch_back(url: &str) -> anyhow::Result<suzatary_inbox::coding::Seen> {
-    use suzatary_inbox::coding::{ReportFile, Seen};
+/// The `claude/` branch [`a_coding_session`]'s poll sees: its name carries `link`, and it is
+/// not merged.
+fn the_branch_back(
+    link: &suzatary_inbox::coding::Link,
+) -> anyhow::Result<suzatary_inbox::coding::Seen> {
+    use suzatary_inbox::coding::Seen;
     use suzatary_memory::coding_report::{FileStat, Lines};
     let path = |text: &str| suzatary_base::repo_ids::RepoPath::try_from(text.to_owned());
     Ok(Seen {
-        branch: "claude/retitle".parse()?,
+        branch: format!("claude/{link}-retitle").parse()?,
         tip: suzatary_base::repo_ids::CommitId::try_from("c0de".repeat(10))?,
         merged: false,
-        reports: vec![ReportFile::read(
-            path("docs/reports/retitle.md")?,
-            format!("# Retitle\n\nSession: {url}\n\nGates: cargo test and web-test green.\n"),
-        )],
-        stat: vec![
-            FileStat {
-                path: path("cv.typ")?,
-                lines: Lines::Text {
-                    added: 1,
-                    removed: 1,
-                },
+        commits: "c0dec0d Retitle the CV\n\nGates: cargo test and web-test green.\n".to_owned(),
+        stat: vec![FileStat {
+            path: path("cv.typ")?,
+            lines: Lines::Text {
+                added: 1,
+                removed: 1,
             },
-            FileStat {
-                path: path("docs/reports/retitle.md")?,
-                lines: Lines::Text {
-                    added: 5,
-                    removed: 0,
-                },
-            },
-        ],
+        }],
     })
 }
 

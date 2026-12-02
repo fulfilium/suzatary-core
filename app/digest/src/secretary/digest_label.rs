@@ -98,7 +98,11 @@ impl Kind {
             | Entry::Scoped { .. }
             | Entry::Resealed { .. }
             | Entry::Began { .. } => Kind::Session,
-            Entry::Coding { .. } => Kind::Coding,
+            Entry::Coding { .. }
+            | Entry::Retired {
+                retired: Retired::Unlinked,
+                ..
+            } => Kind::Coding,
             Entry::Erased { .. } => Kind::Erased,
         }
     }

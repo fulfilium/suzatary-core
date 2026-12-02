@@ -701,17 +701,15 @@ fn coding(s: &CodingSession, shown: &Shown, ui: &Ui, key: &Key, writes: bool) ->
         (None, _) | (_, None) => "binary".to_owned(),
     };
     let body: Vec<Node<Ev>> = match s {
-        CodingSession::Fired { url, .. } => {
-            vec![view! { P [view! { A "codingurl" {Href => url} [url.as_str()] }] }]
-        }
-        CodingSession::Reported {
-            path, report, stat, ..
-        } => {
+        CodingSession::Fired { url, link, .. } => vec![
+            view! { P [view! { A "codingurl" {Href => url} [url.as_str()] }] },
+            view! { P "codinglink" ["Its branch carries ", view! { Code [link.as_str()] }] },
+        ],
+        CodingSession::Reported { report, stat, .. } => {
             let (files, added, removed) = stat.iter().fold((0, 0, 0), |(n, a, r), f| {
                 (n + 1, a + f.added.unwrap_or(0), r + f.removed.unwrap_or(0))
             });
             vec![
-                view! { P "codingpath" [view! { Code [path.as_str()] }] },
                 view! { Div "codingstat" [
                     para("codingtotal", format!("{files} file{}, +{added} −{removed}", if files == 1 { "" } else { "s" })),
                     view! { Ul "codingfiles" [stat.iter().map(|f| view! { Li [view! { Code [f.path.as_str()] }, " ", view! { Span "codinglines" [lines(f)] }] }).collect::<Vec<_>>()] },

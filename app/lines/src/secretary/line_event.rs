@@ -1729,6 +1729,62 @@ mod tests {
         }
     }
 
+    /// THE CODING LINE'S MIGRATION: a fired line stores its session's link under the word
+    /// `started` and reads back as itself; a line stored as `fired` before a fire drew a link
+    /// reads, from its stored bytes, as [`Retired::Unlinked`], so its session leaves the fold.
+    #[test]
+    fn a_fired_line_carries_its_link_and_an_unlinked_one_reads_as_retired() {
+        use crate::secretary::line_shape::CodingShape;
+        use suzatary_conversations::secretary::store::Retired;
+        use suzatary_inbox::coding::Session;
+        let fired = CodingShape::Fired {
+            id: "cse_01fixture".parse().expect("an id"),
+            url: "https://claude.ai/code/cse_01fixture"
+                .parse()
+                .expect("a url"),
+            link: "0123456789ab".to_owned().try_into().expect("a link"),
+            at: "2026-11-30T23:38:36.133167".to_owned(),
+        };
+        let line = LineEvent {
+            conversation: id(),
+            at: at(),
+            actor: Actor::new("assistant").expect("an actor"),
+            held: 7,
+            carried: Carried::Written,
+            shape: LineShape::Coding {
+                proposal: 0,
+                session: fired.clone(),
+            },
+            words: Vec::new(),
+        };
+        let print = canonical(&line);
+        let stored = serde_json::to_string(&fired).expect("serialises");
+        assert!(
+            stored.starts_with(r#"{"state":"started","#) && print.contains(&stored),
+            "{print}"
+        );
+        let read: LineEvent = parse_event(&LineVocabulary, &print).expect("a fired line reads");
+        assert_eq!(read, line);
+        assert!(matches!(
+            read.entry(&opened_by(&[])),
+            Entry::Coding {
+                session: Session::Fired { .. },
+                ..
+            }
+        ));
+
+        let unlinked = r#"{"state":"fired","id":"cse_01fixture","url":"https://claude.ai/code/cse_01fixture","at":"2026-11-30T23:38:36.133167"}"#;
+        let old: LineEvent = parse_event(&LineVocabulary, &print.replace(&stored, unlinked))
+            .expect("an unlinked fired line reads");
+        assert_eq!(
+            old.entry(&opened_by(&[])),
+            Entry::Retired {
+                at: at(),
+                retired: Retired::Unlinked,
+            }
+        );
+    }
+
     #[test]
     fn an_erasure_prints_and_reads_back() {
         let line = LineEvent::erasure(

@@ -26,12 +26,11 @@ pub struct FileStat {
     pub lines: Lines,
 }
 
-/// A session's report: the file, its text and the branch's diff stat.
+/// A session's report: its branch's commit messages and its diff stat. The session's own
+/// account of its work is its pull request's description, which the box does not read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
-    /// `docs/reports/<slug>.md`.
-    pub path: RepoPath,
-    /// What the session wrote: commits, gates, open questions.
+    /// The branch's commits, oldest first.
     pub text: String,
     pub stat: Vec<FileStat>,
 }
@@ -40,7 +39,7 @@ impl Report {
     /// A report, its text cut to `MAX_REPORT_BYTES` at a character boundary with a line saying
     /// where.
     #[must_use]
-    pub fn new(path: RepoPath, text: &str, stat: Vec<FileStat>) -> Self {
+    pub fn new(text: &str, stat: Vec<FileStat>) -> Self {
         let text = if text.len() <= MAX_REPORT_BYTES {
             text.to_owned()
         } else {
@@ -54,6 +53,6 @@ impl Report {
                 text.len()
             )
         };
-        Self { path, text, stat }
+        Self { text, stat }
     }
 }
