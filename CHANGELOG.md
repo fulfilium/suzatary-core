@@ -8,6 +8,24 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.319] - 2026-12-02
+
+### Changed
+- **A deploy compiles none of the app.** `scripts/deploy.sh` fetches the binary, the web bundle
+  and the plugins from the binary cache that the release's publication run fills. When the cache
+  does not hold them yet, it waits for that run (at most an hour, with a line every three
+  minutes) and then fetches. A failed, missing or unfinished run stops the deploy with the run's
+  address and what to do; the box never builds the app in its place. The live half's builds
+  come from the cache too. Run the deploy right after `scripts/release.sh`.
+
+### Security
+- **A coding session for a public repository receives no private term.** Before a tapped coding
+  session fires, the box reads the visibility of the `[coding]` repository. When it is public, the
+  task is read with the leak guard's matcher, over the box-local term lists and this deployment's
+  own words, as door 1 reads a write to a public store. A task that names one is not sent, and the
+  tap's outcome says how many lines of the task do, never which words. When the visibility cannot
+  be read, nothing is sent. The routine now takes only a task that passed this check.
+
 ## [2.1.318] - 2026-12-02
 
 ### Fixed

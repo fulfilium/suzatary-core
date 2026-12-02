@@ -166,7 +166,13 @@ fn destinations() -> Vec<Destination> {
                 "The coding routine: `{}`, the one Claude Code routine `[coding]` names.",
                 suzatary_io_access::routine::API
             ),
-            receives: "The task text of a coding session you tapped, and nothing else.".to_owned(),
+            receives: "The task text of a coding session you tapped, and nothing else. When \
+                       `[coding] repo` is public, the tap first reads the task with the leak \
+                       guard's matcher (the box-local term lists and this deployment's own \
+                       words) and refuses a task that names one, saying how many lines do and \
+                       never which words; when its visibility cannot be read, the tap sends \
+                       nothing."
+                .to_owned(),
             off: "Leave out `[coding]`.".to_owned(),
         },
         Destination {

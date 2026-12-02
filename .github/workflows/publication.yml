@@ -3,7 +3,8 @@
 # pushed to the `bmabsout` Cachix the box substitutes from. A push to master builds that commit;
 # the train dispatches master's copy with a gate commit as its input `commit`, and
 # scripts/deploy.sh and scripts/train.sh wait, bounded, for that run (scripts/publication-run.sh,
-# by the run-name), the box building itself when the run failed or never came.
+# by the run-name). When the run failed or never came, the train builds on the box and the deploy
+# refuses: a deploy compiles none of the app.
 #
 # Left out: the operator's shell (`.#triage`), which holds an unfree package this cache must not
 # redistribute, and the Android portal, whose build bakes in the box's name and Firebase project

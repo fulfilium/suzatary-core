@@ -217,4 +217,4 @@ released="$(git rev-parse HEAD)"
 git fetch --quiet origin master
 printf 'released: %s, master is %s, tagged v%s\n' "$version" "$released" "$version"
 record "$released"
-printf 'next, by the maintainer:\n  scripts/deploy.sh %s\n' "$released"
+printf 'next, by the maintainer, now: the deploy waits for the publication run to fill the binary cache, and builds none of the app\n  scripts/deploy.sh %s\n' "$released"
