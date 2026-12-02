@@ -172,7 +172,9 @@ fn step(replica: &mut Objects, all: &[Object], op: &Op) -> Move {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(20_000))]
+    // What the suite affords: 61 s at 20,000 cases, the count `lawsat20000` runs once before an
+    // act joins these laws.
+    #![proptest_config(ProptestConfig::with_cases(2_048))]
 
     /// The frames of a history, shuffled and each taken twice, rebuild the replica that made
     /// them, and its snapshot and frames read back to what they printed.
