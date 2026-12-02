@@ -159,7 +159,7 @@ differs.
   Off: Disable the vault timer and set no `drive_cli`; then a lost box loses what only it held.
 
 - **The coding routine: `https://api.anthropic.com`, the one Claude Code routine `[coding]` names.**
-  Receives: The task text of a coding session you tapped, and nothing else.
+  Receives: The task text of a coding session you tapped, and nothing else. When `[coding] repo` is public, the tap first reads the task with the leak guard's matcher (the box-local term lists and this deployment's own words) and refuses a task that names one, saying how many lines do and never which words; when its visibility cannot be read, the tap sends nothing.
   Off: Leave out `[coding]`.
 
 - **Your mail providers, each account's own IMAP and SMTP.**
