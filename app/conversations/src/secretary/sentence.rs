@@ -65,6 +65,7 @@ pub enum Sentence {
     Bound(usize),
     Silent,
     SilentAfter(Named),
+    Unread,
     TooLong,
     TooLongAfter(Named),
     TimedOut(Duration),
@@ -170,6 +171,9 @@ impl Sentence {
                  to narrow it.",
                 verb.said()
             ),
+            Sentence::Unread => "I could not finish: the secretary's reply could not be read, \
+                 even when the model was asked again. Ask again."
+                .to_owned(),
             Sentence::TooLong => "I could not finish: this message, with what it brought, is \
                  longer than the model reads. Ask again in smaller parts. Nothing is cut: your \
                  next message is sent with this one whole, a long answer it brought by its \
@@ -241,6 +245,7 @@ mod tests {
             (Closing::Own(Sentence::Bound(7)), "a verb 7 times"),
             (Closing::silent(None), "nothing to say"),
             (Closing::silent(Some(&verb)), "after show answered"),
+            (Closing::Own(Sentence::Unread), "reply could not be read"),
             (Closing::too_long(None), "longer than the model reads"),
             (Closing::too_long(Some(&verb)), "show answered more"),
             (

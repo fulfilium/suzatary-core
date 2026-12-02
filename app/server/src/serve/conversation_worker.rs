@@ -474,7 +474,7 @@ async fn round(id: &ConversationId, state: &Arc<State>) {
                 Ending::Ended { why } => {
                     tracing::warn!(
                         "secretary: {logged} ended without an answer: {}",
-                        why.said()
+                        why.logged()
                     );
                 }
             }

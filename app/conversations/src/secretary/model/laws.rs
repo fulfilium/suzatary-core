@@ -73,11 +73,9 @@ pub fn check<R: Rig>(
             .turn(conversation, tools)
             .map_err(|failed| Broken::of(Law::Faithful, failed.to_string()))?;
         let said = Reply::parse(answer);
-        hold(
-            Law::Faithful,
-            reply.say == said.say && reply.calls == said.calls,
-            || format!("the far end said {answer:?}, and the model answered {reply:?}"),
-        )?;
+        hold(Law::Faithful, reply.said == said.said, || {
+            format!("the far end said {answer:?}, and the model answered {reply:?}")
+        })?;
 
         let heard = rig.heard(&model);
         let words = std::iter::once(conversation.system.as_str())
