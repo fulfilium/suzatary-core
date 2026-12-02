@@ -513,15 +513,18 @@ suzatary_fence() {
 step tree fence-plugin    $rust runners   suzatary_fence
 # shellcheck disable=SC2329
 units_test() {
-  local host
+  local host code=0
   host="$(rustc -vV | sed -n 's/^host: //p')"
+  local -x SUZATARY_TEST_POOL
+  SUZATARY_TEST_POOL="$(mktemp -d "$logs/pool.XXXXXX")"
   cargo_app test -q --workspace --no-fail-fast "$@" \
-    --config "target.$host.runner=['$root/scripts/test-units.sh']"
+    --config "target.$host.runner=['$root/scripts/test-units.sh']" || code=$?
+  "$root/scripts/test-units.sh" --wait "$SUZATARY_TEST_POOL" || code=$?
+  return "$code"
 }
 # Doc tests run apart and whole: rustdoc runs a merged doc test in one process under a runner.
 # shellcheck disable=SC2329
 rust_test() {
-  [[ -n "${SUZATARY_GATE_UNITS:-}" ]] || { cargo_app test -q --workspace --no-fail-fast; return; }
   local code=0
   units_test --tests || code=$?
   cargo_app test -q --workspace --no-fail-fast --doc || code=$?
@@ -529,10 +532,7 @@ rust_test() {
 }
 step tree test            crates nothing  rust_test
 # shellcheck disable=SC2329
-rust_test_fixture() {
-  [[ -n "${SUZATARY_GATE_UNITS:-}" ]] || { cargo_app test -q --workspace --no-fail-fast "${fixture_tests[@]}"; return; }
-  units_test "${fixture_tests[@]}"
-}
+rust_test_fixture() { units_test "${fixture_tests[@]}"; }
 step tree test-fixture    crates nothing  rust_test_fixture
 # The script guards build their crate and the testkit: they skip other members but manifests.
 script_guards_reads="$rust,$(git ls-files -- app | awk -F/ 'NF > 2 && $2 != "script-guards" && $2 != "testkit" && $3 != "Cargo.toml" { print $1 "/" $2 "/" $3 }' | LC_ALL=C sort -u | paste -sd, -)"
