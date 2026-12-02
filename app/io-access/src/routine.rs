@@ -8,7 +8,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use suzatary_base::capability::Secret;
 use suzatary_connect::connect::{ROUTINE_TOKEN, RoutineId};
-use suzatary_inbox::coding::{Fired, SessionId, SessionUrl, Task};
+use suzatary_inbox::coding::cleared::Cleared;
+use suzatary_inbox::coding::{Fired, SessionId, SessionUrl};
 
 use crate::http::{Http, Req, Ureq};
 use crate::secrets::Resolves;
@@ -89,8 +90,8 @@ struct Answer {
 }
 
 impl<H: Http> Endpoint<H> {
-    /// Start one session on `task`, and answer which.
-    pub fn fire(&self, task: &Task) -> Result<Fired, FireError> {
+    /// Start one session on `task`, cleared for the repository it pushes to, and answer which.
+    pub fn fire(&self, task: &Cleared) -> Result<Fired, FireError> {
         let url = format!(
             "{}/v1/claude_code/routines/{}/fire",
             self.base.trim_end_matches('/'),
@@ -99,7 +100,7 @@ impl<H: Http> Endpoint<H> {
         let resp = self
             .http
             .send(
-                Req::json(url, &json!({ "text": task.as_str() }))
+                Req::json(url, &json!({ "text": task.task().as_str() }))
                     .header("Authorization", format!("Bearer {}", self.token.expose()))
                     .header("anthropic-beta", BETA)
                     .header("anthropic-version", VERSION)
@@ -173,8 +174,18 @@ mod tests {
         "trig_01fake".parse().expect("a routine id")
     }
 
-    fn task() -> Task {
-        Task::try_from("Fix the typo in the README.\nRun the gates.".to_owned()).expect("a task")
+    /// A task for a private repository, which is never scanned.
+    fn task() -> Cleared {
+        let task = suzatary_inbox::coding::Task::try_from(
+            "Fix the typo in the README.\nRun the gates.".to_owned(),
+        )
+        .expect("a task");
+        let repo = "owner/notes".parse().expect("a repository");
+        let private = Ok(suzatary_services::repos::Visibility::Private);
+        Cleared::of(&repo, &task, private, || {
+            Err("a private repository is not scanned".to_owned())
+        })
+        .expect("a private repository clears any task")
     }
 
     const ANSWER: &str = r#"{"claude_code_session_id":"cse_01fake","claude_code_session_url":"https://claude.ai/code/cse_01fake"}"#;
@@ -212,7 +223,7 @@ mod tests {
             Some(VERSION)
         );
         let body: Value = serde_json::from_slice(&req.body).expect("json");
-        assert_eq!(body, json!({ "text": task().as_str() }));
+        assert_eq!(body, json!({ "text": task().task().as_str() }));
     }
 
     #[test]
@@ -317,7 +328,7 @@ mod tests {
         }
         assert_eq!(
             serde_json::from_str::<Value>(&body).expect("json"),
-            json!({ "text": task().as_str() })
+            json!({ "text": task().task().as_str() })
         );
     }
 }
