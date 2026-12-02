@@ -251,6 +251,7 @@
           ln -s ${pkgs.gitleaks}/bin/gitleaks $out/libexec/suzatary/gitleaks
           ln -s ${mailToolsBin}/bin $out/libexec/suzatary/bin
           ln -s ${typstPackages} $out/share/suzatary/typst-packages
+          ln -s ${suzatary-junk-seed} $out/share/suzatary/junk-seed
           [ "$($out/bin/suzatary --version)" = "suzatary ${appVersion}" ] \
             || { echo "the binary does not read its release file as ${appVersion}" >&2; exit 1; }
         '';
@@ -552,8 +553,9 @@
           meta.description = "fpl/series conformance vectors, regenerated from prodrome's own literal grammar for web/test/wasm.test.ts";
         };
 
-        # THE MONTHLY JUNK SWEEP'S CHURN SEED, read through `SUZATARY_JUNK_SEED`;
-        # `suzatary_triage::mail::junk::normalize_seed_file` is the one normaliser.
+        # THE MONTHLY JUNK SWEEP'S CHURN SEED, which `.#suzatary` links at `share/suzatary/junk-seed`
+        # so the deployed binary reads its own; `suzatary_triage::mail::junk::normalize_seed_file`
+        # is the one normaliser.
         suzatary-junk-seed = appCrate {
           pname = "suzatary-junk-seed";
           doCheck = false;
@@ -670,6 +672,10 @@
           suzatary-module = import ./nix/module-check.nix {
             inherit nixpkgs system;
             module = self.nixosModules.default;
+            # Every cargo build of the workspace reads the vendored lock, so a closure that holds a
+            # build of the app holds this.
+            workspace = cargoVendorDir;
+            anAppBuild = suzatary-junk-seed;
           };
         };
 

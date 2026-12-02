@@ -8,7 +8,8 @@
 # It must be under /etc/systemd/user.
 #
 # The units run the app the user repository's flake.lock names (`userRepo`); a deploy is a
-# commit that moves the lock (scripts/deploy.sh).
+# commit that moves the lock (scripts/deploy.sh). So nothing here names a build of the app:
+# nix/module-check.nix fails on a host whose system closure holds one.
 { config, lib, pkgs, ... }:
 
 let
@@ -47,9 +48,6 @@ let
     environment.SUZATARY_INSTANCE = "${cfg.userRepo}/instance.toml";
     # The units' root links; unset, scripts link into `roots-dev`, so a dev build never repoints them.
     environment.SUZATARY_ROOTS = cfg.rootsDir;
-    # The junk sweep's churn seed; unset when the option is null, which the binary reads as no seed.
-    environment.SUZATARY_JUNK_SEED =
-      if cfg.junkSeed == null then null else "${cfg.junkSeed}/domains.txt";
     # These jobs write what quotes mail: files 0600 whatever a script forgets, and a /tmp of their
     # own.
     serviceConfig = { PrivateTmp = true; UMask = "0077"; } // classes.${class} // serviceConfig;
@@ -105,22 +103,6 @@ in
         each long-running unit's serving roots), set as `SUZATARY_ROOTS` for
         every unit. A shell without it links into `roots-dev` beside it, so
         a dev build cannot repoint what the units run.
-      '';
-    };
-
-    junkSeed = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
-      default = null;
-      description = ''
-        The `suzatary-junk-seed` derivation's store path — the consuming
-        flake's `self.packages.<system>.suzatary-junk-seed` (this module has
-        no `self` of its own: every flake output it needs arrives as a plain
-        option the consumer sets). When set, every unit's `SUZATARY_JUNK_SEED` points at its
-        `domains.txt`, so a Junk digest's churn list is a maintained public
-        seed unioned with this deployment's own `[mail.junk] churn`, minus
-        `[mail.junk] keep`. Null (the default: a dev shell, or a host that
-        has not wired this yet) leaves the variable unset, which the binary
-        reads as no seed — a real state, not an error.
       '';
     };
 
