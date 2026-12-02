@@ -505,11 +505,7 @@ impl Lists {
     /// where nothing matched, refused for its first markup field that does not draw. `Err` says
     /// why the lists could not be read.
     fn judge(&self, events: &[Reading], begun: &[Hash]) -> Result<Vec<Result<(), Shut>>, String> {
-        let words: Vec<String> = super::instance::words(&self.instance)
-            .map_err(|e| format!("the deployment's own words cannot be read ({e})"))?
-            .into_iter()
-            .collect();
-        let matcher = Matcher::new(&self.terms()?, &words, &[], Scope::Whole);
+        let matcher = self.matcher()?;
         let mut verdicts: Vec<Result<(), Shut>> = events
             .iter()
             .map(|reading| matched(&matcher, reading, begun))
@@ -562,6 +558,17 @@ impl Lists {
     }
 
     /// Both lists' terms, read as `scripts/public-tree.sh` reads them.
+    /// Every rule of the leak guard over the term lists and the deployment's own words, read
+    /// now: what a word bound for a public place must not match. `Err` says why a list could
+    /// not be read.
+    pub(crate) fn matcher(&self) -> Result<Matcher, String> {
+        let words: Vec<String> = super::instance::words(&self.instance)
+            .map_err(|e| format!("the deployment's own words cannot be read ({e})"))?
+            .into_iter()
+            .collect();
+        Ok(Matcher::new(&self.terms()?, &words, &[], Scope::Whole))
+    }
+
     fn terms(&self) -> Result<Vec<String>, String> {
         let mut terms = Vec::new();
         for path in &self.terms {
