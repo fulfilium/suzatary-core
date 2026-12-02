@@ -1,9 +1,6 @@
 /*
- * THE BOX THIS APP OPENS. An APK built with a profile that names a box opens
- * that box and asks nothing (Profile.java, written by nix/apk.nix). The
- * generic APK names none: it asks at first launch (MainActivity's pairing
- * screen), asks that box how it wakes the phone (Pairing), and keeps both
- * answers here. Every class that reaches the box asks this one.
+ * THE BOX THIS APP OPENS: a profiled APK's (Profile.java, nix/apk.nix), or the one the
+ * generic APK was given at its pairing screen and Pairing confirmed.
  */
 package com.bmabsout.suzatary;
 
@@ -21,7 +18,7 @@ final class Box {
     /** The Firebase project's number Play Services registers against; null when the box sends no push. */
     final String sender;
 
-    private static final String PREFS = "box";
+    static final String PREFS = "box";
     private static final String KEY_HOST = "host";
     private static final String KEY_SENDER = "sender";
 
@@ -55,12 +52,7 @@ final class Box {
         return host.isEmpty() ? null : new Box(host, prefs.getString(KEY_SENDER, null));
     }
 
-    /**
-     * Keep `box` as this app's box. Called only once the box has answered
-     * Pairing, so a name that is not a Suzatary box is never kept. commit,
-     * not apply: the app opens the box right after, and a process killed
-     * before the write lands would ask again with nothing to show for it.
-     */
+    /** Keep `box`, once it answered Pairing; commit, since the app opens it right after. */
     static void keep(Context context, Box box) {
         SharedPreferences.Editor edit = prefs(context).edit().putString(KEY_HOST, box.host);
         if (box.sender == null) {

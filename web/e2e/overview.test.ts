@@ -3,7 +3,7 @@
  * isolated `secretspec` store each, never this box's `pass`: only what is connected is drawn, no key name reaches the
  * page, the overview's answer or a card's row, a read-only login sees no control, and storing the failing calendar's
  * link heals its line with the value in the tap's request alone. A key revoked at the terminal is answered with the
- * wipe, which the next load finishes if a reload cut it short.
+ * wipe, which the next load finishes if a reload cut it short, and its node reads nothing until it is admitted again.
  */
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { atTheTerminal, BASE, PHONE, suite, WRITE_BASE } from "./harness";
+import { atTheBox, atTheTerminal, BASE, PHONE, suite, WRITE_BASE } from "./harness";
 
 const app = await suite("overview");
 
@@ -212,16 +212,22 @@ app.scene("a key revoked at the terminal is answered with the wipe, and the devi
   const deaf = await other.holdRequests(["/api/"]);
 
   // This browser's own key revoked: its next signed request, the reload's, is answered with the wipe, which reloads the
-  // page once more, and it comes back as a new device whose key the replica it pulls does not trust.
+  // page once more as a new device. Its node was refused with the key, so the new key reads nothing, the widget's fold
+  // included, until the node is admitted at the terminal.
   await app.page.evaluate(`localStorage.setItem("suzatary.e2e.kept", "1")`);
-  atTheTerminal(["device", "revoke", key]);
+  const said = atTheBox(["device", "revoke", key]);
   await app.page.reload();
   await other.waitFor(`performance.timeOrigin !== ${otherOrigin} && document.readyState === "complete"`, { timeout: 15000 });
   await deaf();
   await other.close();
-  await app.page.waitFor(`/^[0-9a-f]{64}$/.test(${shown}) && ${shown} !== ${JSON.stringify(key)}`, { timeout: 15000 });
+  await app.page.waitFor(`document.body.textContent.includes("revoked at the box")`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string | null>(`localStorage.getItem("suzatary.e2e.kept")`), null, "its storage went with it");
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".settingskey").textContent.includes("not trusted yet")`), true);
+  assert.equal(await app.page.evaluate<number>(`fetch("/api/fold?limit=5").then((r) => r.status)`), 403, said);
+  const [node] = atTheBox(["device", "nodes"]).trim().split("\t");
+  atTheBox(["device", "admit", node ?? ""]);
+  await app.page.reload();
+  await app.page.waitFor(`/^[0-9a-f]{64}$/.test(${shown}) && ${shown} !== ${JSON.stringify(key)}`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".settingskey").textContent.includes("not trusted yet")`, { timeout: 15000 });
 
   // Trusted at the terminal while the page stays open: the box moves first and the replica takes the key's object after,
   // and the section says so when the replica does, with no reload.

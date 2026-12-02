@@ -541,6 +541,7 @@ fn devices(root: &Path) {
             &serde_json::from_value(serde_json::json!({"platform": platform, "token": token}))
                 .expect("a registration"),
             &Actor::new(actor).expect("an actor"),
+            &suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         )
         .expect("registers");
     };

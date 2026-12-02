@@ -239,6 +239,7 @@ mod tests {
             platform: "android".to_owned(),
             token: token.to_owned(),
             registered: at,
+            key: suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         };
         devices
             .edit(&"ada".to_owned(), &mut |_| {

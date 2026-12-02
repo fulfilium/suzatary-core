@@ -516,7 +516,10 @@ If the code expired, was used or was mistyped five times, the phone says so: run
 pair` again for a new one. Every later device can do the same, or ask with **Ask to trust
 this device** and be tapped in the Inbox on a device that is already trusted.
 `./suzatary device trust <key>` trusts a key typed whole, and withdraws its card.
-Revoking a key is done at the terminal only: `./suzatary device revoke <key>`.
+Revoking a key is done at the terminal only: `./suzatary device revoke <key>`. It drops
+the key's push tokens and refuses the tailnet node the key last asked from;
+`./suzatary device nodes` lists refused nodes and `./suzatary device admit <node>` admits
+one again.
 
 - Check: Settings' **This device** reads `…which the chain trusts`, and adding a todo
   from the phone works.
