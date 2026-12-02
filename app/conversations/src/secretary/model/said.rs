@@ -1,0 +1,223 @@
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::secretary::model::ToolCall;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    Envelope(Envelope),
+    /// The reply trimmed, when nothing in it is shaped like the envelope.
+    Plain(String),
+    /// Shaped like the envelope, and not one: no answer to show the owner.
+    Malformed(Malformed),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Envelope {
+    pub say: String,
+    pub calls: Vec<ToolCall>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Malformed {
+    pub text: String,
+    /// serde's words, which can quote the reply.
+    pub error: String,
+}
+
+/// The envelope as it arrives; a key it does not name is ignored, in a call too.
+#[derive(Deserialize)]
+struct Wire {
+    #[serde(default)]
+    say: String,
+    #[serde(default)]
+    calls: Vec<WireCall>,
+}
+
+#[derive(Deserialize)]
+struct WireCall {
+    verb: String,
+    #[serde(default)]
+    args: BTreeMap<String, Value>,
+}
+
+/// The key that makes text shaped like the envelope even where no object around it reads.
+const CALLS: &str = "\"calls\"";
+
+impl Said {
+    /// The OBJECTS of `text` are the JSON objects at its top level, fences and prose between
+    /// them; one is SHAPED when it has a `say` or `calls` key. The last shaped object that reads
+    /// is the envelope, and the text outside it is dropped. Else a shaped object, or a `"calls"`
+    /// in no object, makes it malformed; else it is plain.
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        // The prose around an envelope is the model's note to itself ("Search mail for …"); the
+        // owner reads `say`, and joining the two would show a step or the answer twice.
+        let shaped: Vec<Map<String, Value>> = objects(text)
+            .into_iter()
+            .filter(|object| object.contains_key("say") || object.contains_key("calls"))
+            .collect();
+        let mut last_error = None;
+        for object in shaped.into_iter().rev() {
+            match serde_json::from_value::<Wire>(Value::Object(object)) {
+                Ok(wire) => return Said::Envelope(wire.into()),
+                Err(error) => last_error = last_error.or_else(|| Some(error.to_string())),
+            }
+        }
+        // A `"calls"` in no object is an envelope cut off or broken: the error is the syntax
+        // error at the `{` that opens it.
+        match last_error.or_else(|| broken(text)) {
+            Some(error) => Said::Malformed(Malformed {
+                text: text.to_owned(),
+                error,
+            }),
+            None => Said::Plain(text.trim().to_owned()),
+        }
+    }
+
+    /// A plain answer is words with no call.
+    ///
+    /// # Errors
+    /// The malformed reply.
+    pub fn answer(self) -> Result<Envelope, Malformed> {
+        match self {
+            Said::Envelope(envelope) => Ok(envelope),
+            Said::Plain(say) => Ok(Envelope {
+                say,
+                calls: Vec::new(),
+            }),
+            Said::Malformed(malformed) => Err(malformed),
+        }
+    }
+}
+
+impl From<Wire> for Envelope {
+    fn from(wire: Wire) -> Self {
+        Self {
+            say: wire.say,
+            calls: wire
+                .calls
+                .into_iter()
+                .map(|call| ToolCall {
+                    verb: call.verb.into(),
+                    args: call.args,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The objects at the top level of `text`, in order.
+fn objects(text: &str) -> Vec<Map<String, Value>> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(open) = text[at..].find('{').map(|offset| at + offset) {
+        let mut stream = serde_json::Deserializer::from_str(&text[open..]).into_iter::<Value>();
+        match stream.next() {
+            Some(Ok(Value::Object(object))) => {
+                found.push(object);
+                at = open + stream.byte_offset();
+            }
+            Some(Ok(_) | Err(_)) | None => at = open + 1,
+        }
+    }
+    found
+}
+
+/// The syntax error of the object that opens the first `"calls"` in `text`, or what says there
+/// is none; nothing when `text` holds no `"calls"`.
+fn broken(text: &str) -> Option<String> {
+    let calls = text.find(CALLS)?;
+    Some(text[..calls].rfind('{').map_or_else(
+        || "`\"calls\"` stands outside any object".to_owned(),
+        |open| match serde_json::from_str::<Value>(&text[open..]) {
+            Err(error) => error.to_string(),
+            Ok(_) => "the object holding `\"calls\"` is not one object".to_owned(),
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn envelope(said: Said) -> Envelope {
+        match said {
+            Said::Envelope(envelope) => envelope,
+            other => panic!("not an envelope: {other:?}"),
+        }
+    }
+
+    /// The reply of 2026-12-02: a sentence, a blank line, then the envelope, whose first call
+    /// has a key no call names (`query_note`), which is ignored.
+    #[test]
+    fn a_sentence_before_the_envelope_is_dropped_and_every_call_runs() {
+        let reply = concat!(
+            "Search mail for building/package notices.\n\n",
+            r#"{"say": "Searching your mail for building notices about packages and the package room.", "calls": [{"verb": "search", "query_note": "", "args": {"query": "package room", "limit": 15}}, {"verb": "search", "args": {"query": "(packages OR parcel OR mailroom OR \"package room\") AND (building OR residents OR management OR concierge)", "limit": 15}}, {"verb": "recall", "args": {"query": "package room"}}]}"#,
+        );
+        let read = envelope(Said::parse(reply));
+        assert_eq!(
+            read.say,
+            "Searching your mail for building notices about packages and the package room."
+        );
+        let verbs: Vec<&str> = read.calls.iter().map(|call| call.verb.as_str()).collect();
+        assert_eq!(verbs, ["search", "search", "recall"]);
+        assert_eq!(read.calls[0].args.get("limit"), Some(&Value::from(15)));
+    }
+
+    #[test]
+    fn prose_after_the_envelope_is_dropped() {
+        let read = envelope(Said::parse(
+            "{\"say\": \"Done.\", \"calls\": []}\n\nLet me know if you need more.",
+        ));
+        assert_eq!(read.say, "Done.");
+        assert!(read.calls.is_empty());
+    }
+
+    #[test]
+    fn of_two_fenced_envelopes_the_last_is_read() {
+        let read = envelope(Said::parse(
+            "First:\n```\n{\"say\": \"one\"}\n```\nThen:\n```\n{\"say\": \"two\"}\n```\n",
+        ));
+        assert_eq!(read.say, "two");
+    }
+
+    #[test]
+    fn a_fence_with_a_language_tag_is_read() {
+        let read = envelope(Said::parse(
+            "```json\n{\"say\": \"x\", \"calls\": [{\"verb\": \"weather\"}]}\n```",
+        ));
+        assert_eq!(read.say, "x");
+        assert_eq!(read.calls[0].verb.as_str(), "weather");
+        assert!(read.calls[0].args.is_empty());
+    }
+
+    /// A call with no `verb` fails the whole envelope: no call of it is half read.
+    #[test]
+    fn a_call_without_a_verb_is_malformed() {
+        let text = r#"{"say": "x", "calls": [{"args": {}}]}"#;
+        match Said::parse(text) {
+            Said::Malformed(malformed) => {
+                assert_eq!(malformed.text, text);
+                assert!(malformed.error.contains("verb"), "{}", malformed.error);
+            }
+            other => panic!("not malformed: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_envelope_cut_off_is_malformed() {
+        let said = Said::parse("Here:\n{\"say\": \"x\", \"calls\": [{\"verb\": \"search\"}");
+        assert!(matches!(said, Said::Malformed(_)), "{said:?}");
+    }
+
+    /// An object that is not shaped like the envelope is prose, whatever its keys.
+    #[test]
+    fn prose_with_an_unshaped_object_is_a_plain_answer() {
+        let text = "  The form takes {\"name\": \"Ada\"} as its body.  ";
+        assert_eq!(Said::parse(text), Said::Plain(text.trim().to_owned()));
+    }
+}

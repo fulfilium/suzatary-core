@@ -417,10 +417,9 @@ impl Model for Named {
         suzatary_conversations::secretary::model::Reply,
         suzatary_conversations::secretary::model::ModelError,
     > {
-        Ok(suzatary_conversations::secretary::model::Reply {
-            say: format!("answered by {}", self.0),
-            ..suzatary_conversations::secretary::model::Reply::default()
-        })
+        Ok(suzatary_conversations::secretary::model::Reply::parse(
+            &format!("answered by {}", self.0),
+        ))
     }
 }
 

@@ -100,7 +100,13 @@ pub fn run(
     let reply = model
         .turn(&asked, &serde_json::json!([]))
         .map_err(|failed| Refusal::unprocessable(failed.to_string()))?;
-    let title = from_answer(&reply.say).map_err(|refused| {
+    let said = reply.said.answer().map_err(|malformed| {
+        Refusal::unprocessable(format!(
+            "the title job's reply could not be read: {}",
+            malformed.error
+        ))
+    })?;
+    let title = from_answer(&said.say).map_err(|refused| {
         Refusal::unprocessable(format!("the title job answered no title: {refused}"))
     })?;
     if !owed(&conversations::read(conversations, id)?) {

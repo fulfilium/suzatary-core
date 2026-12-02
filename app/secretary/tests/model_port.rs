@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use proptest::prelude::*;
 use suzatary_conversations::secretary::model::laws::{Case, Law, Rig, check};
 use suzatary_conversations::secretary::model::{
-    Conversation, Model, ModelError, Reply, ToolCall, Turn,
+    Conversation, Model, ModelError, Reply, Said, ToolCall, Turn,
 };
 use suzatary_secretary::secretary::answering::Answering;
 
@@ -142,12 +142,17 @@ impl Model for Eager {
         _on_delta: &dyn Fn(&str),
         _halt: &suzatary_conversations::secretary::model::Halt,
     ) -> Result<Reply, ModelError> {
-        self.0.turn(conversation, tools).map(|mut reply| {
-            reply.calls.push(ToolCall {
-                verb: "context".into(),
-                args: std::collections::BTreeMap::new(),
-            });
-            reply
+        let reply = self.0.turn(conversation, tools)?;
+        let Ok(mut envelope) = reply.said.answer() else {
+            return Err(ModelError::Failed("an unread reply".to_owned()));
+        };
+        envelope.calls.push(ToolCall {
+            verb: "context".into(),
+            args: std::collections::BTreeMap::new(),
+        });
+        Ok(Reply {
+            said: Said::Envelope(envelope),
+            usage: reply.usage,
         })
     }
 }

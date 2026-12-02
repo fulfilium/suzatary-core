@@ -2241,7 +2241,7 @@ fn brief(
     if let Some(Ending::Ended { why }) = answered.as_ref().map(|answered| &answered.ending) {
         eprintln!(
             "secretary: the round ended without an answer: {}",
-            why.said()
+            why.logged()
         );
     }
     if json {
