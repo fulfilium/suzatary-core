@@ -6,10 +6,13 @@ its grant.
 ## Use
 
 - `Host::new` holds one wasmtime engine and linker; `Host::load` loads a component and refuses
-  one that imports a WASI filesystem or sockets.
+  one built against another contract version (`LoadError::Contract`) or one that imports a WASI
+  filesystem or sockets.
 - Each call runs in a fresh store under a `Budget` of time and memory. `fetch` crosses
   `suzatary_services::plugin::Target::admit`, and a credential is resolved by name inside the host.
 - `Run` and `Synced` describe a call's result; `RunError` says why a call stopped.
+- A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
+  source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.
 
 ## Depends on
 

@@ -16,4 +16,6 @@ The Prodrome, and `wit-bindgen` for the component glue in `guest`.
 
 ## Develop
 
-`cargo test -p suzatary-plugin-ics` tests the plain Rust natively; the flake builds the component.
+`cargo test -p suzatary-plugin-ics` tests the plain Rust natively. The flake builds the bundle,
+`.#suzatary-plugins`: `plugin.toml`, `ics.wasm`, the schema and `tapes/`. `nix run .#plugin-check --
+<that output>` holds it to the host's laws over its tapes.
