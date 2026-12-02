@@ -20,7 +20,7 @@ GitHub's runners there.
 | `public-tree` | the box, after `publication.yml` | it builds the public tree from this private repository (`public-tree.sh --store HEAD`), substituting from the Cachix |
 | `deployed-shape` | the box, after `publication.yml` | it runs the binary `public-tree` built |
 | `clippy`, `clippy-fixture`, `doc` | core, job `checks` | |
-| `build`, `fence-plugin`, `test`, `test-fixture`, `plugin-fence`, `plugin-sync` | core, job `tests` | |
+| `build`, `fence-plugin`, `test`, `test-fixture`, `plugin-fence`, `plugin-sync`, `plugin-check` | core, job `tests` | |
 | `guards` | core, job `guards` | |
 | `web-inputs`, `web-test`, `build-web` | core, job `web` | |
 | `e2e` (with `web-inputs` and `build-web` again) | core, jobs `e2e-1` to `e2e-4` | each runs a quarter of the scenes (`scripts/e2e-part.sh`) |

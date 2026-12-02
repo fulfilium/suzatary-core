@@ -1,6 +1,8 @@
 //! `suzatary plugin sync`: run each declared plugin and learn what it reports into the cache
 //! tier; learning is idempotent, and the cursor is saved after the learning, so a run cut short
-//! is run again.
+//! is run again. `suzatary plugin check` holds a bundle to the host's laws offline.
+
+mod check;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,6 +42,15 @@ enum Command {
     /// Sync each named plugin into the cache tier (every declared one, and every Google
     /// account's calendars and the Drive's probe, when none is named).
     Sync(SyncArgs),
+    /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
+    /// its admission record; reads no instance file, store or secret store.
+    Check(CheckArgs),
+}
+
+#[derive(Debug, ClapArgs)]
+pub struct CheckArgs {
+    /// The bundle's directory: `plugin.toml`, its component, its schema and `tapes/`.
+    bundle: PathBuf,
 }
 
 #[derive(Debug, ClapArgs)]
@@ -56,6 +67,7 @@ pub struct SyncArgs {
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     match &args.command {
         Command::Sync(args) => sync_all(path, args),
+        Command::Check(args) => check::check(&args.bundle),
     }
 }
 

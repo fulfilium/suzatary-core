@@ -420,11 +420,14 @@
           '';
           installPhaseCommand = ''
             mkdir -p "$out"
+            # A bundle: its manifest, its component, the calendar's reading schema it writes, and
+            # the tapes `plugin check` replays it over.
+            cp "$src/app/plugin-ics/plugin.toml" "$out/plugin.toml"
             cp target/wasm32-wasip2/release/suzatary_plugin_ics.wasm "$out/ics.wasm"
-            # Its declared schema ships beside it; the host admits it at load.
             cp "$src/app/wit/schemas/calendar.schema" "$out/ics.schema"
+            cp -r "$src/app/plugin-ics/tapes" "$out/tapes"
           '';
-          meta.description = "Suzatary's reference plugin as a component: ics.wasm, the calendar, beside ics.schema";
+          meta.description = "Suzatary's reference plugin as a bundle: the calendar's ics.wasm, its schema, manifest and tapes";
         });
         # TYPST FOR THE TAB: the Prodrome's `typst-wasm` at `inputs.prodrome`'s revision, copied
         # beside `prodrome_bg.wasm` and loaded when a Typst view is first drawn.
@@ -653,6 +656,12 @@
           inherit suzatary-wasm-dev suzatary-views-wasm-dev;
           inherit suzatary-plugin-fence;
           inherit suzatary-plugins;
+          # THE HOST'S ADMISSION LAWS FOR A PLUGIN'S AUTHOR, the host's own code: `nix run
+          # .#plugin-check -- <bundle>` checks a bundle offline over its tapes and reads no
+          # deployment. The binary alone, so a substitute holds no mail tool or design system.
+          plugin-check = pkgs.writeShellScriptBin "plugin-check" ''
+            exec ${suzatary-bin}/bin/suzatary plugin check "$@"
+          '' // { meta.mainProgram = "plugin-check"; };
           inherit suzatary-typst-wasm;
           inherit suzatary-fixture;
           inherit suzatary-junk-seed;

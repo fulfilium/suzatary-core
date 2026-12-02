@@ -506,6 +506,11 @@ step tree script-guards   "$script_guards_reads" nothing cargo_app test -q --wor
 step tree guards          all nothing     cargo_app test -q --workspace --test guards
 step tree plugin-fence    $rust nothing   cargo_app test -q --workspace --test fence
 step tree plugin-sync     $rust nothing   cargo_app test -q --workspace --test plugin
+# The reference plugin's bundle, held to the host's admission laws over its tapes by the tree's own
+# binary, as a plugin's author runs `.#plugin-check`.
+# shellcheck disable=SC2329
+plugin_check() { tree_app plugin check "$(nix_out suzatary-plugins)"; }
+step tree plugin-check    $rust runners   plugin_check
 lane=web
 # Exported to the lane's later steps; Nix builds them, outside the cargo lock. The dependency
 # builds the store holds are rooted too: no output holds them.
