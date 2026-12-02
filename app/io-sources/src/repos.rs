@@ -108,7 +108,7 @@ impl Mirrors {
 
     fn dir(&self, repo: &RepoName) -> PathBuf {
         self.root
-            .join(repo.owner())
+            .join(repo.owner().as_str())
             .join(format!("{}.git", repo.name()))
     }
 
@@ -782,7 +782,7 @@ impl Mirrors {
             ),
             Source::Local { base, .. } => (
                 None,
-                base.join(repo.owner())
+                base.join(repo.owner().as_str())
                     .join(format!("{}.git", repo.name()))
                     .display()
                     .to_string(),
@@ -867,7 +867,7 @@ impl Repositories for Mirrors {
                 .iter()
                 .map(|(repo, _)| repo)
                 .filter(|repo| {
-                    base.join(repo.owner())
+                    base.join(repo.owner().as_str())
                         .join(format!("{}.git", repo.name()))
                         .is_dir()
                 })

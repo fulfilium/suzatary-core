@@ -541,6 +541,7 @@ fn devices(root: &Path) {
             &serde_json::from_value(serde_json::json!({"platform": platform, "token": token}))
                 .expect("a registration"),
             &Actor::new(actor).expect("an actor"),
+            &suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         )
         .expect("registers");
     };
@@ -1905,173 +1906,239 @@ fn fresh_reads(root: &Path) -> BTreeSet<Hash> {
     read_by(&Objects::<LineEvent>::open(root))
 }
 
-proptest::proptest! {
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(
-        std::env::var("SUZATARY_WATCH_CASES").ok().and_then(|cases| cases.parse().ok()).unwrap_or(20_000)
-    ))]
-
-    /// LAW (the box's watch over the lines' store, opened as its program's alone, through
-    /// `Objects`): an outside change to `objects/` is drawn at every point of a script of the
-    /// box's lines (before the first, inside a hold, in the same tick as one, after the last),
-    /// with or without a git checkout whose stamp the door moves, and with or without another
-    /// handle's hold and a read of the warm handle just before it. The hold that first reads it
-    /// rests on what is there: it names an added line among its parents, and not a removed one.
-    /// Where no hold of the box can read it, one record (what the push runs where `verify` finds
-    /// the heads stale) heals it. Nothing is lost but a removed line and the lines rested on it
-    /// before it was read, which `verify` then names as a chain broken at the removed line.
-    #[test]
-    fn the_watch_reads_an_outside_change_before_the_next_line_or_at_the_push(
-        lines in 1usize..=5,
-        at in 0usize..=5,
-        outside in proptest::prop_oneof![
-            proptest::strategy::Just(Outside::Added),
-            proptest::strategy::Just(Outside::Removed),
-        ],
-        when in proptest::prop_oneof![
-            proptest::strategy::Just(When::Between),
-            proptest::strategy::Just(When::InsideAHold),
-            proptest::strategy::Just(When::SameTick),
-        ],
-        checkout in proptest::bool::ANY,
-        other in proptest::bool::ANY,
-    ) {
-        let at = at.min(lines);
-        // Nothing to remove before any line: a removal there is an addition.
-        let outside = match (outside, at, other) {
-            (Outside::Removed, 0, false) => Outside::Added,
-            (chosen, _, _) => chosen,
-        };
-        let seen_at = when.seen_at(at, checkout, other);
-        let script = script();
-        let dir = quick_scratch();
-        let root = dir.path().join(LINES);
-        let objects = root.join("objects");
-        std::fs::create_dir_all(&objects).expect("a store");
-        std::fs::write(objects.join(&script.genesis.0), &script.genesis.1).expect("its genesis");
-        let branch = dir.path().join(".git/refs/heads/main");
-        let warm = if checkout {
-            std::fs::create_dir_all(branch.parent().expect("a parent")).expect("a git directory");
-            std::fs::write(dir.path().join(".git/HEAD"), "ref: refs/heads/main\n").expect("HEAD");
-            std::fs::write(&branch, "0\n").expect("a branch");
-            Objects::<LineEvent>::open(&root)
-                .in_checkout(suzatary_io_access::repository::Checkout::new(dir.path()))
-        } else {
-            Objects::<LineEvent>::open(&root)
-        };
-        let (door_event, other_event) = (script.events[8].clone(), script.events[7].clone());
-
-        let written: std::cell::RefCell<Vec<Hash>> = std::cell::RefCell::new(Vec::new());
-        let door: std::cell::RefCell<Option<Hash>> = std::cell::RefCell::new(None);
-        let removed: std::cell::RefCell<Option<(Hash, usize)>> = std::cell::RefCell::new(None);
-        let open = || {
-            if checkout {
-                std::fs::write(&branch, "1\n").expect("the branch moved");
-            }
-            match outside {
-                Outside::Added => {
-                    let elsewhere = quick_scratch();
-                    let theirs = elsewhere.path().join(LINES);
-                    copy(&objects, &theirs.join("objects"));
-                    let name = Objects::<LineEvent>::open(&theirs)
-                        .append(door_event.clone())
-                        .expect("written elsewhere");
-                    let file = format!("{}.py", name.as_str());
-                    std::fs::copy(theirs.join("objects").join(&file), objects.join(&file)).expect("copied in");
-                    *door.borrow_mut() = Some(name);
-                }
-                Outside::Removed => {
-                    let written = written.borrow();
-                    let newest = written.last().expect("a line").clone();
-                    std::fs::remove_file(objects.join(format!("{}.py", newest.as_str()))).expect("removed");
-                    *removed.borrow_mut() = Some((newest, written.len()));
-                }
-            }
-        };
-        let mut seen_line = None;
-        // `lines` lines, then the line after the script.
-        for k in 0..=lines + 1 {
-            if k == at {
-                if other {
-                    let name = Objects::<LineEvent>::open(&root)
-                        .append(other_event.clone())
-                        .expect("another handle's line");
-                    written.borrow_mut().push(name);
-                    drop(warm.objects().expect("a warm read"));
-                }
-                let before = objects_time(&objects);
-                match when {
-                    When::Between => {
-                        open();
-                        set_time(&objects, before + std::time::Duration::from_secs(1));
+/// LAW (the box's watch over the lines' store, opened as its program's alone, through
+/// `Objects`): an outside change to `objects/` is made at every point of a script of the box's
+/// lines (before the first, inside a hold, in the same tick as one, after the last), with or
+/// without a git checkout whose stamp the door moves, and with or without another handle's hold
+/// and a read of the warm handle just before it. The hold that first reads it rests on what is
+/// there: it names an added line among its parents, and not a removed one. Where no hold of the
+/// box can read it, one record (what the push runs where `verify` finds the heads stale) heals
+/// it. Nothing is lost but a removed line and the lines rested on it before it was read, which
+/// `verify` then names as a chain broken at the removed line. The cases are every one of the 720
+/// the parameters make, each once.
+#[test]
+fn the_watch_reads_an_outside_change_before_the_next_line_or_at_the_push() {
+    for lines in 1usize..=5 {
+        for at in 0usize..=5 {
+            for outside in [Outside::Added, Outside::Removed] {
+                for when in [When::Between, When::InsideAHold, When::SameTick] {
+                    for checkout in [false, true] {
+                        for other in [false, true] {
+                            if let Err(failed) =
+                                watch_case(lines, at, outside, when, checkout, other)
+                            {
+                                panic!(
+                                    "{lines} lines, at {at}, {outside:?} {when:?}, checkout \
+                                     {checkout}, other {other}: {failed}"
+                                );
+                            }
+                        }
                     }
-                    When::SameTick => {
-                        open();
-                        set_time(&objects, before);
-                    }
-                    When::InsideAHold => {}
                 }
-            }
-            if k == lines + 1 && seen_at.is_none() {
-                proptest::prop_assert!(stale(dir.path()), "verify finds what no hold read");
-                drop(Objects::<LineEvent>::open(&root).inner().record_heads().expect("the push's record"));
-            }
-            let mut event = Some(script.events[k].clone());
-            let inside = k == at && matches!(when, When::InsideAHold);
-            let mut next = || {
-                if inside && event.is_some() {
-                    open();
-                }
-                Ok(event.take())
-            };
-            let name = warm.append_each(&mut next).expect("appends").pop().expect("a line");
-            if seen_at.unwrap_or(lines + 1) == k {
-                let rested = parents(&root, &name);
-                if let Some(door) = door.borrow().as_ref() {
-                    proptest::prop_assert!(rested.contains(door), "the line that reads it rests on the added one");
-                }
-                if let Some((removed, _)) = removed.borrow().as_ref() {
-                    proptest::prop_assert!(!rested.contains(removed), "and not on the removed one");
-                }
-                seen_line = Some(written.borrow().len());
-            }
-            written.borrow_mut().push(name);
-        }
-
-        let (written, door, removed) = (written.into_inner(), door.into_inner(), removed.into_inner());
-        let seen_line = seen_line.expect("a line read it");
-        let read = fresh_reads(&root);
-        proptest::prop_assert!(read.contains(written.last().expect("lines")), "the last line is read");
-        if let Some(door) = &door {
-            proptest::prop_assert!(read.contains(door), "an added line is never lost");
-        }
-        let lost: Vec<&Hash> = written.iter().filter(|name| !read.contains(*name)).collect();
-        let found: Vec<String> = Objects::<LineEvent>::open(&root)
-            .inner()
-            .verify()
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        match &removed {
-            None => {
-                proptest::prop_assert!(lost.is_empty(), "nothing lost: {lost:?}");
-                proptest::prop_assert!(found.is_empty(), "{found:?}");
-            }
-            Some((removed, from)) => {
-                let rested_on_it = &written[*from..seen_line];
-                for name in &lost {
-                    proptest::prop_assert!(
-                        *name == removed || rested_on_it.contains(name),
-                        "only the removed line and lines rested on it before it was read"
-                    );
-                }
-                proptest::prop_assert!(
-                    found.iter().all(|finding| finding.contains(removed.as_str())),
-                    "{found:?}"
-                );
-                proptest::prop_assert_eq!(found.is_empty(), lost.len() == 1, "{:?}", found);
             }
         }
     }
+}
+
+/// One case of the law above.
+fn watch_case(
+    lines: usize,
+    at: usize,
+    outside: Outside,
+    when: When,
+    checkout: bool,
+    other: bool,
+) -> Result<(), proptest::test_runner::TestCaseError> {
+    let at = at.min(lines);
+    // Nothing to remove before any line: a removal there is an addition.
+    let outside = match (outside, at, other) {
+        (Outside::Removed, 0, false) => Outside::Added,
+        (chosen, _, _) => chosen,
+    };
+    let seen_at = when.seen_at(at, checkout, other);
+    let script = script();
+    let dir = quick_scratch();
+    let root = dir.path().join(LINES);
+    let objects = root.join("objects");
+    let branch = dir.path().join(".git/refs/heads/main");
+    let warm = watched_store(dir.path(), checkout);
+    let (door_event, other_event) = (script.events[8].clone(), script.events[7].clone());
+
+    let written: std::cell::RefCell<Vec<Hash>> = std::cell::RefCell::new(Vec::new());
+    let door: std::cell::RefCell<Option<Hash>> = std::cell::RefCell::new(None);
+    let removed: std::cell::RefCell<Option<(Hash, usize)>> = std::cell::RefCell::new(None);
+    let open = || {
+        if checkout {
+            std::fs::write(&branch, "1\n").expect("the branch moved");
+        }
+        match outside {
+            Outside::Added => *door.borrow_mut() = Some(added(&objects, &door_event)),
+            Outside::Removed => {
+                let written = written.borrow();
+                *removed.borrow_mut() = Some((removed_newest(&objects, &written), written.len()));
+            }
+        }
+    };
+    let mut seen_line = None;
+    // `lines` lines, then the line after the script.
+    for k in 0..=lines + 1 {
+        if k == at {
+            if other {
+                let name = Objects::<LineEvent>::open(&root)
+                    .append(other_event.clone())
+                    .expect("another handle's line");
+                written.borrow_mut().push(name);
+                drop(warm.objects().expect("a warm read"));
+            }
+            let before = objects_time(&objects);
+            match when {
+                When::Between => {
+                    open();
+                    set_time(&objects, before + std::time::Duration::from_secs(1));
+                }
+                When::SameTick => {
+                    open();
+                    set_time(&objects, before);
+                }
+                When::InsideAHold => {}
+            }
+        }
+        if k == lines + 1 && seen_at.is_none() {
+            proptest::prop_assert!(stale(dir.path()), "verify finds what no hold read");
+            drop(
+                Objects::<LineEvent>::open(&root)
+                    .inner()
+                    .record_heads()
+                    .expect("the push's record"),
+            );
+        }
+        let mut event = Some(script.events[k].clone());
+        let inside = k == at && matches!(when, When::InsideAHold);
+        let mut next = || {
+            if inside && event.is_some() {
+                open();
+            }
+            Ok(event.take())
+        };
+        let name = warm
+            .append_each(&mut next)
+            .expect("appends")
+            .pop()
+            .expect("a line");
+        if seen_at.unwrap_or(lines + 1) == k {
+            let rested = parents(&root, &name);
+            if let Some(door) = door.borrow().as_ref() {
+                proptest::prop_assert!(
+                    rested.contains(door),
+                    "the line that reads it rests on the added one"
+                );
+            }
+            if let Some((removed, _)) = removed.borrow().as_ref() {
+                proptest::prop_assert!(!rested.contains(removed), "and not on the removed one");
+            }
+            seen_line = Some(written.borrow().len());
+        }
+        written.borrow_mut().push(name);
+    }
+
+    settled(
+        &root,
+        &written.into_inner(),
+        door.into_inner().as_ref(),
+        removed.into_inner().as_ref(),
+        seen_line.expect("a line read it"),
+    )
+}
+
+/// `event` written by another clone of the store at `objects`, its file copied in: its name.
+fn added(objects: &Path, event: &LineEvent) -> Hash {
+    let elsewhere = quick_scratch();
+    let theirs = elsewhere.path().join(LINES);
+    copy(objects, &theirs.join("objects"));
+    let name = Objects::<LineEvent>::open(&theirs)
+        .append(event.clone())
+        .expect("written elsewhere");
+    let file = format!("{}.py", name.as_str());
+    std::fs::copy(theirs.join("objects").join(&file), objects.join(&file)).expect("copied in");
+    name
+}
+
+/// The newest of `written` removed from `objects`, as `git clean` removes it: its name.
+fn removed_newest(objects: &Path, written: &[Hash]) -> Hash {
+    let newest = written.last().expect("a line").clone();
+    std::fs::remove_file(objects.join(format!("{}.py", newest.as_str()))).expect("removed");
+    newest
+}
+
+/// The store at `dir` holding the script's genesis, and the box's handle of it, watching the
+/// checkout at `dir` where there is one.
+fn watched_store(dir: &Path, checkout: bool) -> Objects<LineEvent> {
+    let root = dir.join(LINES);
+    let objects = root.join("objects");
+    std::fs::create_dir_all(&objects).expect("a store");
+    std::fs::write(objects.join(&script().genesis.0), &script().genesis.1).expect("its genesis");
+    if checkout {
+        let branch = dir.join(".git/refs/heads/main");
+        std::fs::create_dir_all(branch.parent().expect("a parent")).expect("a git directory");
+        std::fs::write(dir.join(".git/HEAD"), "ref: refs/heads/main\n").expect("HEAD");
+        std::fs::write(&branch, "0\n").expect("a branch");
+        Objects::<LineEvent>::open(&root)
+            .in_checkout(suzatary_io_access::repository::Checkout::new(dir))
+    } else {
+        Objects::<LineEvent>::open(&root)
+    }
+}
+
+/// The store at `root` after a case: the box wrote `written`, the door added `door` or removed the
+/// line at the index it names, and the first hold to read the door wrote line `seen_line`.
+fn settled(
+    root: &Path,
+    written: &[Hash],
+    door: Option<&Hash>,
+    removed: Option<&(Hash, usize)>,
+    seen_line: usize,
+) -> Result<(), proptest::test_runner::TestCaseError> {
+    let read = fresh_reads(root);
+    proptest::prop_assert!(
+        read.contains(written.last().expect("lines")),
+        "the last line is read"
+    );
+    if let Some(door) = door {
+        proptest::prop_assert!(read.contains(door), "an added line is never lost");
+    }
+    let lost: Vec<&Hash> = written
+        .iter()
+        .filter(|name| !read.contains(*name))
+        .collect();
+    let found: Vec<String> = Objects::<LineEvent>::open(root)
+        .inner()
+        .verify()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    match removed {
+        None => {
+            proptest::prop_assert!(lost.is_empty(), "nothing lost: {lost:?}");
+            proptest::prop_assert!(found.is_empty(), "{found:?}");
+        }
+        Some((removed, from)) => {
+            let rested_on_it = &written[*from..seen_line];
+            for name in &lost {
+                proptest::prop_assert!(
+                    *name == removed || rested_on_it.contains(name),
+                    "only the removed line and lines rested on it before it was read"
+                );
+            }
+            proptest::prop_assert!(
+                found
+                    .iter()
+                    .all(|finding| finding.contains(removed.as_str())),
+                "{found:?}"
+            );
+            proptest::prop_assert_eq!(found.is_empty(), lost.len() == 1, "{:?}", found);
+        }
+    }
+    Ok(())
 }
 
 /// `git` in `dir`, as a person runs it there, failing the test where it fails.

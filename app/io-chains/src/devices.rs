@@ -1,8 +1,5 @@
 //! The phones that asked to be woken: one `<actor>.tsv` per actor of `platform`, `token`,
-//! `registered-at` lines, interpreted by [`Lines`].
-//!
-//! The format is fixed: a change would orphan every registered phone. A ragged line is dropped,
-//! costing one phone a re-registration rather than the file.
+//! `registered-at`, `key` lines. A ragged line is dropped, costing one phone a re-registration.
 
 use std::path::PathBuf;
 
@@ -18,6 +15,37 @@ impl Devices {
     pub fn open(dir: PathBuf) -> Self {
         Lines::new(dir, &LAYOUT, &CODEC)
     }
+}
+
+/// The migration to keyed registrations: drop and count every line naming no key. Delete it once
+/// run.
+pub fn drop_unkeyed(dir: &std::path::Path) -> std::io::Result<usize> {
+    let mut dropped = 0;
+    let Some(entries) = suzatary_os::present::Present::present(std::fs::read_dir(dir))? else {
+        return Ok(0);
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().is_none_or(|extension| extension != "tsv") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)?;
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|line| line.split('\t').count() == 4)
+            .collect();
+        dropped += text.lines().count() - kept.len();
+        let mut rewritten = kept.join("\n");
+        if !rewritten.is_empty() {
+            rewritten.push('\n');
+        }
+        suzatary_os::durable::replace(
+            &path,
+            rewritten.as_bytes(),
+            suzatary_os::durable::Mode::Private,
+        )?;
+    }
+    Ok(dropped)
 }
 
 /// An actor's file is named for it through the one door, so a stem is always its own key.
@@ -42,24 +70,28 @@ const CODEC: Codec<Device> = Codec {
             return Err("a device token is one line".to_owned());
         }
         Ok(format!(
-            "{}\t{}\t{}",
+            "{}\t{}\t{}\t{}",
             device.platform,
             device.token,
-            iso(instant_of(device.registered))
+            iso(instant_of(device.registered)),
+            device.key.as_str()
         ))
     },
     parse: |line| {
         let parts: Vec<&str> = line.split('\t').collect();
-        let [platform, token, at] = parts.as_slice() else {
+        let [platform, token, at, key] = parts.as_slice() else {
             return Ok(None);
         };
+        let key = prodrome_data::sign::PublicKey::new(*key).ok();
         Ok(parse_iso(at)
             .ok()
             .and_then(|instant| datetime_of(instant).ok())
-            .map(|registered| Device {
+            .zip(key)
+            .map(|(registered, key)| Device {
                 platform: (*platform).to_owned(),
                 token: (*token).to_owned(),
                 registered,
+                key,
             }))
     },
 };
@@ -99,6 +131,7 @@ mod tests {
             platform: platform.to_owned(),
             token: token.to_owned(),
             registered: at(day),
+            key: suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         };
         store
             .edit(&actor.to_owned(), &mut |_| Ok(Edit::Push(line.clone())))
@@ -136,6 +169,24 @@ mod tests {
         assert_eq!(read[0].token, "tok-1");
     }
 
+    /// Law: the migration drops exactly the lines that name no key, says how many, and leaves
+    /// every keyed registration readable.
+    #[test]
+    fn the_migration_drops_the_unkeyed_lines_and_counts_them() {
+        let dir = tempfile::tempdir().expect("a scratch dir");
+        let store = Devices::open(dir.path().to_path_buf());
+        register(&store, "ada", "android", "tok-keyed", 1);
+        let path = store.path(&"ada".to_owned());
+        let mut text = std::fs::read_to_string(&path).expect("reads");
+        text.push_str("android\ttok-old\t2026-09-01T12:00:00\n");
+        std::fs::write(&path, text).expect("writes");
+        assert_eq!(drop_unkeyed(dir.path()).expect("migrates"), 1);
+        assert_eq!(drop_unkeyed(dir.path()).expect("migrates again"), 0);
+        let read = phones(&store, "ada");
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].token, "tok-keyed");
+    }
+
     #[test]
     fn a_tab_in_a_token_is_refused() {
         let dir = suzatary_testkit::scratch("devices");
@@ -144,6 +195,7 @@ mod tests {
             platform: platform.to_owned(),
             token: token.to_owned(),
             registered: at(1),
+            key: suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         };
         for bad in [line("android", "tok\t1"), line("android\t", "tok-1")] {
             assert!(

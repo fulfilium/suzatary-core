@@ -607,3 +607,93 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
         "a workflow that skips in the public repository is not one"
     );
 }
+
+/// By build job: the steps it runs for, and by lane, the builds it reads (a glob).
+fn builds() -> (BTreeMap<String, BTreeSet<String>>, BTreeMap<String, String>) {
+    let body = read(".github/workflows/gate.yml");
+    let steps = |line: &str| -> BTreeSet<String> {
+        field(line, "steps")
+            .expect("its steps")
+            .split(',')
+            .map(str::to_owned)
+            .collect()
+    };
+    let built = body
+        .lines()
+        .filter(|line| line.trim_start().starts_with("- { build: "))
+        .map(|line| {
+            (
+                field(line, "build").expect("a build").to_owned(),
+                steps(line),
+            )
+        })
+        .collect();
+    let read = body
+        .lines()
+        .filter(|line| line.trim_start().starts_with("- { lane: "))
+        .map(|line| {
+            let lane = field(line, "lane").expect("a lane").to_owned();
+            (lane, field(line, "builds").expect("its builds").to_owned())
+        })
+        .collect();
+    (built, read)
+}
+
+/// A build runs when a lane that reads it may run, so its `steps` are every step of those lanes:
+/// with fewer, an affected lane would find no build; with more, a build would run for nothing.
+#[test]
+fn gate_yml_a_build_runs_for_the_steps_of_its_readers() {
+    let (built, read) = builds();
+    let lanes = jobs();
+    assert_eq!(
+        built.len(),
+        3,
+        "the web, web-dev and fixture builds: {built:?}"
+    );
+    for (build, steps) in &built {
+        let name = format!("build-{build}");
+        let readers: BTreeSet<String> = read
+            .iter()
+            .filter(|(_, glob)| {
+                glob.strip_suffix('*').map_or(**glob == name, |prefix| {
+                    !glob.is_empty() && name.starts_with(prefix)
+                })
+            })
+            .flat_map(|(lane, _)| lanes[lane].0.clone())
+            .collect();
+        assert_eq!(
+            steps, &readers,
+            "{name} runs for the steps of the lanes that read it"
+        );
+    }
+}
+
+/// Each job decides first whether its steps are affected, and every step after that runs only when
+/// they are, or reads the gate's own verdict; so a skipped lane is green and ends at once.
+#[test]
+fn gate_yml_a_lane_no_change_affects_ends_green() {
+    let gate = code(".github/workflows/gate.yml");
+    let start = gate.find("      - &affected").expect("the affected step");
+    let end = gate.find("      - name: red").expect("the red step");
+    let after = &gate[gate[start..]
+        .find("\n      - ")
+        .map(|at| start + at)
+        .expect("a step after")..end];
+    for item in after.split("\n      - ").skip(1) {
+        assert!(
+            item.contains("steps.affected.outputs.run") || item.contains("steps.gate.outputs.code"),
+            "a step after `affected` runs only when it says so: {item}"
+        );
+    }
+    assert!(gate.contains("scripts/merge-gate.sh --affected HEAD^1 --no-live --steps \"$STEPS\""));
+    assert!(gate.contains("echo \"skipped: no affected path\""));
+    assert!(
+        gate.contains("steps.affected.outputs.run != 'false' && steps.gate.outputs.code != '0'"),
+        "a skipped gate is no `no verdict`"
+    );
+    assert_eq!(
+        gate.matches("- *affected").count(),
+        1,
+        "the build jobs decide too"
+    );
+}

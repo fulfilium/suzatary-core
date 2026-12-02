@@ -1,11 +1,6 @@
-//! Who is on the other end, asked of tailscaled's local API over its unix socket with one
-//! hand-rolled HTTP/1.0 GET.
-//!
-//! HTTP/1.0 because its server may not answer it chunked: the body is the bytes after the head,
-//! read to the close, so no transfer coding is decoded here.
-//!
-//! It fails closed: a peer without both a login and a node name is not admitted, and a
-//! [`Peer::Stranger`] is kept apart from a daemon that did not answer (`Err`).
+//! Who is on the other end, asked of tailscaled's local API with one HTTP/1.0 GET, which its
+//! server never answers chunked. It fails closed: a peer without both a login and a node name is
+//! not admitted, and a [`Peer::Stranger`] is kept apart from a daemon that did not answer (`Err`).
 
 use std::io::{Read, Write};
 use std::net::IpAddr;
@@ -13,7 +8,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use suzatary_base::capability::{Login, Peer, Whois, WhoisError};
+use suzatary_base::capability::{Login, NodeId, Peer, Whois, WhoisError};
 
 /// Long enough for a slow netmap read, short enough that a wedged daemon does not hang a request.
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -50,11 +45,14 @@ impl Whois for Tailscaled {
         let node = node_of(&whois).ok_or_else(|| broken("node identity"))?;
         let status = self.get("/localapi/v0/status?peers=false", address)?;
         let own = own_node(&status).ok_or_else(|| broken("identity of this box"))?;
-        Ok(if node == own {
-            Peer::ThisBox
-        } else {
-            Peer::Known(login)
-        })
+        if node == own {
+            return Ok(Peer::ThisBox);
+        }
+        let node = NodeId::new(node).map_err(|why| WhoisError::Unreachable {
+            peer: address,
+            reason: why,
+        })?;
+        Ok(Peer::Known { login, node })
     }
 }
 
@@ -238,7 +236,10 @@ mod tests {
     /// The owner's phone, the same login on another node, is not the box.
     #[test]
     fn a_peer_is_this_box_by_its_node_s_identity_not_its_address() {
-        let owner = || Peer::Known(Login::from_whois("ada.login@example.com"));
+        let owner = || Peer::Known {
+            login: Login::from_whois("ada.login@example.com"),
+            node: NodeId::new("nPHONE").expect("letters"),
+        };
         for (whois, expected) in [(WHOIS_BOX, Peer::ThisBox), (WHOIS_PHONE, owner())] {
             let path = scratch_socket(if expected == Peer::ThisBox {
                 "box"

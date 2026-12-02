@@ -6,7 +6,9 @@ export namespace pushtoken {
   export type Kept = { type: "None" } | { type: "Reported"; token: string; at: number }
 
   export const FRESH_MS = 7 * 24 * 60 * 60 * 1000
-  export const KEY = "suzatary.pushtoken"
+  // Named for the box's device log that keeps each token beside the key that registered it, so a page that reported
+  // under the old name reports again.
+  export const KEY = "suzatary.pushtoken.keyed"
   export const HELD = "suzatary.pushtoken.held"
   export const MOST = 4096
 

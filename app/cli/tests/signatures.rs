@@ -12,6 +12,7 @@ use prodrome_dag::sign::Checks;
 use prodrome_dag::sign::{Registrar, Secret};
 use prodrome_data::event::{Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_todo::event::mk_completed;
+use suzatary_cli::commands::device::{NodeFate, revoke_key};
 use suzatary_inbox::secretary::inbox;
 use suzatary_record::record::ChainEvent;
 use suzatary_signatures::signatures::{BoxKeys, Enrolment, KEPT_CHECKS, Trust};
@@ -1245,4 +1246,154 @@ fn the_door_s_reading_by_chain_size() {
              new write the store's read {reread:?}, then the door {moved:?}; unmoved {unmoved:?}"
         );
     }
+}
+
+/// `suzatary device revoke` as the verb runs it ([`revoke_key`]), for ada on the chain.
+fn revoked(r: &Replaying, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
+    let chain: &dyn suzatary_store::store::Prodrome<ChainEvent> = &r.fakes.chain;
+    revoke_key(
+        &[("life", chain)],
+        keys().root(),
+        &std::collections::BTreeSet::from([common::actor("ada")]),
+        &key.public(),
+        &suzatary_io_chains::devices::Devices::open(r.fakes.root.join("devices")),
+        &suzatary_io_local::nodes::Nodes::open(&r.fakes.root.join("nodes")),
+        whole_node,
+    )
+    .expect("revokes")
+}
+
+/// `key` registers a push token from its node, which a trusted write records.
+fn registered(r: &Replaying, key: &Secret, token: &str) {
+    let mut answer = common::act_signed(
+        &r.url("/api/act/device"),
+        &serde_json::json!({ "platform": "android", "token": token }),
+        key,
+    );
+    assert_eq!(
+        common::status(&answer),
+        200,
+        "{}",
+        common::body_json(&mut answer)
+    );
+}
+
+/// Law: after the owner revokes a stolen phone's key, its node reads nothing. The old key is told
+/// to wipe, any other is refused, the shell loads, and another node of the login still reads.
+#[test]
+fn a_revoked_device_s_node_reads_nothing_until_it_is_admitted_again() {
+    let r = replaying("signatures-revoked-node");
+    registered(&r, &r.phone, "tok-stolen");
+    let nodes = suzatary_io_local::nodes::Nodes::open(&r.fakes.root.join("nodes"));
+    let elsewhere = common::node_at("100.64.0.9".parse().expect("an address"));
+    nodes
+        .refuse(&elsewhere, &seed('3').public())
+        .expect("refuses");
+    let fold = r.url("/api/fold?limit=5");
+    assert_eq!(
+        common::status(&common::get(&fold)),
+        200,
+        "another node's refusal is its own"
+    );
+
+    let (dropped, fate) = revoked(&r, &r.phone, false);
+    assert_eq!(dropped, 1, "the phone's token goes with its key");
+    let node = common::node_at(common::v4());
+    assert_eq!(fate, NodeFate::Refused(node.clone()));
+    assert!(
+        suzatary_signatures::signatures::trusted_for(
+            &r.fakes.chain,
+            &keys().root().public(),
+            &r.phone.public()
+        )
+        .expect("reads")
+        .is_empty(),
+        "the key is revoked on the chain"
+    );
+    assert_eq!(common::status(&common::get_signed(&fold, &r.phone)), 410);
+    for url in [
+        fold.clone(),
+        r.url("/api/chain"),
+        r.url("/api/secretary/conversations"),
+    ] {
+        assert_eq!(common::status(&common::get(&url)), 403, "{url}");
+    }
+    assert_ne!(
+        common::status(&common::get(&r.url("/"))),
+        403,
+        "the shell loads"
+    );
+    assert!(nodes.admit(&node).expect("admits"));
+    assert_eq!(common::status(&common::get(&fold)), 200);
+}
+
+/// Law: a trusted key's signed read records its node as a write does, so a phone that only ever
+/// read is refused when its key is revoked.
+#[test]
+fn a_device_that_only_read_is_refused_by_its_node() {
+    let r = replaying("signatures-read-node");
+    let fold = r.url("/api/fold?limit=5");
+    assert_eq!(common::status(&common::get_signed(&fold, &r.phone)), 200);
+    let (_, fate) = revoked(&r, &r.phone, false);
+    assert_eq!(fate, NodeFate::Refused(common::node_at(common::v4())));
+    assert_eq!(common::status(&common::get(&fold)), 403);
+}
+
+/// Law: revoking a stale key leaves its node admitted while another trusted key last asked from
+/// it, and names that key; only `whole_node` refuses it then.
+#[test]
+fn a_stale_key_s_revoke_spares_a_live_key_s_node() {
+    let r = replaying("signatures-stale-revoke");
+    let live = seed('3');
+    suzatary_signatures::signatures::trust(
+        &r.fakes.chain,
+        keys().root(),
+        &common::actor("ada"),
+        &live.public(),
+    )
+    .expect("trusted at the terminal");
+    registered(&r, &r.phone, "tok-old");
+    registered(&r, &live, "tok-live");
+    let node = common::node_at(common::v4());
+    let (_, fate) = revoked(&r, &r.phone, false);
+    assert_eq!(
+        fate,
+        NodeFate::Spared {
+            node: node.clone(),
+            live: vec![live.public()]
+        }
+    );
+    let fold = r.url("/api/fold?limit=5");
+    assert_eq!(
+        common::status(&common::get_signed(&fold, &live)),
+        200,
+        "the live key reads"
+    );
+    let (_, fate) = revoked(&r, &live, true);
+    assert_eq!(fate, NodeFate::Refused(node));
+    assert_eq!(common::status(&common::get(&fold)), 403);
+    assert_eq!(
+        common::status(&common::get_signed(&fold, &r.phone)),
+        410,
+        "the first key still wipes"
+    );
+}
+
+/// Law: the box's own node is never refused, whatever the node store holds.
+#[test]
+fn the_box_s_own_node_is_never_refused() {
+    let whois = common::FakeWhois::new()
+        .naming(common::v4(), ada())
+        .this_box_at(common::v4());
+    let fakes = Arc::new(Fakes::new("signatures-own-node").whois(whois));
+    let root = fakes.root.clone();
+    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
+    let base = common::start(fakes, deployment, vec![]);
+    suzatary_io_local::nodes::Nodes::open(&root.join("nodes"))
+        .refuse(&common::node_at(common::v4()), &seed('3').public())
+        .expect("refuses");
+    assert_eq!(
+        common::status(&common::get(&format!("{base}/api/fold?limit=5"))),
+        200
+    );
 }

@@ -29,7 +29,7 @@ pub use manuals::{Manual, Manuals};
 pub use nothing::{Nothing, Parses, Recorded, Recording};
 pub use render_error::RenderError;
 pub use typeset::{Diagnostic, Rejected, Typeset, parsed};
-pub use whois::{Peer, Whois, WhoisError};
+pub use whois::{NodeId, Peer, Whois, WhoisError};
 
 /// The instant a [`Clock`] hands back: the Prodrome's own literal, data and never an order.
 pub type Datetime = prodrome_data::literal::Datetime;

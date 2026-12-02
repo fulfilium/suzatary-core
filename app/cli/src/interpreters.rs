@@ -63,7 +63,10 @@ impl Whois for Peers {
             Peers::Daemon(daemon) => daemon.peer(address),
             // Every peer is the fixture's writer, so none is this box.
             #[cfg(feature = "fixture")]
-            Peers::Fixture(login) => Ok(Peer::Known(login.clone())),
+            Peers::Fixture(login) => Ok(Peer::Known {
+                login: login.clone(),
+                node: suzatary_base::capability::NodeId::new("nFIXTURE").expect("letters"),
+            }),
         }
     }
 }
@@ -460,14 +463,14 @@ pub fn drive_vault(instance: &Instance) -> DriveVault {
 
 pub type Junk = OutlookJunk<SignedIn>;
 
-/// The roster's Microsoft accounts' Junk, with `[mail.junk]`'s churn; `SUZATARY_JUNK_SEED` names a
-/// seed reread per digest, and the token is minted silently from the grant store or not at all.
+/// The roster's Microsoft accounts' Junk, with `[mail.junk]`'s churn and the package's seed,
+/// reread per digest; the token is minted silently from the grant store or not at all.
 #[must_use]
 pub fn junk(instance: &Instance) -> Junk {
     OutlookJunk::new(
         &instance.mail.accounts,
         instance.mail.junk.clone(),
-        std::env::var_os("SUZATARY_JUNK_SEED").map(std::path::PathBuf::from),
+        crate::stamp::Package::running().junk_seed(),
         SignedIn::new(crate::commands::mail::tokens(instance)),
     )
 }

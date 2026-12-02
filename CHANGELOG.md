@@ -8,6 +8,21 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.317] - 2026-12-02
+
+### Added
+- An instance can declare repositories in more than one GitHub account: `[github] accounts` lists
+  each account the repositories' token may write to. Without the list, every declared repository
+  is still in one account.
+
+### Changed
+- The leak guard admits the key field of a whole `Signed(object, key, signature)` literal as a public key: counted, never printed.
+- A host's rebuild with the NixOS module compiles nothing of the app: the app's package carries the Junk churn seed, and the module's `junkSeed` option is gone.
+- A pull request's checks run only the lanes whose steps read a path it changes: `scripts/merge-gate.sh --affected <rev>` names them from the same declarations that key the kept passes, and a lane it does not name ends green at once with "skipped: no affected path". The Rust tests run in three lanes instead of one, and each lane no longer frees disk, fetches its shell before its caches, or uploads passes on a pull request.
+
+### Fixed
+- The web tests and the browser scenes are split into units again on GitHub's runners: the gate's import graph now leaves out the generated `viewtree` wire, which no checkout holds before `web-inputs`, so the graph no longer fails and runs both steps whole.
+
 ## [2.1.316] - 2026-12-01
 
 ### Added

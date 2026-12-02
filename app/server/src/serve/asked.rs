@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use prodrome_data::event::Hash;
 use prodrome_data::sign::PublicKey;
 use suzatary_base::refusal::Refusal;
+use suzatary_io_local::nodes::Nodes;
 use suzatary_signatures::signatures::Admitted;
 use suzatary_signatures::signatures::{
     Answer, Asking, Keeper, Keeping, Proven, Request, Requested, Unadmitted, refused,
@@ -88,7 +89,24 @@ pub(crate) async fn asked<P: Proof>(
     let proof =
         blocking(move || P::proved(Some(asking), &trusting, &root).map_err(|why| refused(&why)))
             .await?;
+    if let (Asks::Trusted, Some(proven)) = (P::ASKS, proof.proven()) {
+        let (nodes, key, from) = (
+            Arc::clone(&state.nodes),
+            proven.device().clone(),
+            admitted.clone(),
+        );
+        blocking(move || seen(&nodes, &key, &from)).await?;
+    }
     Ok((Body::from(bytes), proof))
+}
+
+/// Records the node a trusted key's request came from, so `suzatary device revoke` can refuse it.
+/// The box's own node is never recorded.
+fn seen(nodes: &Nodes, key: &PublicKey, from: &Admitted) -> Result<(), Refusal> {
+    match from {
+        Admitted::Peer { node, .. } => Ok(nodes.saw(key, node)?),
+        Admitted::Local | Admitted::Operator(_) => Ok(()),
+    }
 }
 
 /// A signed read whose signature proves a key revoked for the gate's actor is answered
@@ -132,11 +150,14 @@ async fn read_by_a_kept_key(
     ) else {
         return Ok(());
     };
-    let chains = trusting.clone();
-    let root = root.clone();
+    let (chains, root) = (trusting.clone(), root.clone());
+    let (nodes, from) = (Arc::clone(&state.nodes), admitted.clone());
     blocking(move || match asking.revoked(&chains, &root) {
         Ok(Some(why)) => Err(refused(&why.into())),
-        Ok(None) => Ok(()),
+        Ok(None) => match asking.trusted(&chains, &root) {
+            Ok(trusted) => seen(&nodes, trusted.proven().device(), &from),
+            Err(_) => Ok(()),
+        },
         Err(unread) => Err(refused(&Unadmitted::Unread(unread))),
     })
     .await

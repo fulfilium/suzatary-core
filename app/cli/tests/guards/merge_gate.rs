@@ -599,15 +599,13 @@ fn merge_gate_declares_the_builds_heavy() {
 }
 
 /// A step that reads what another writes outside the tree is kept or run with it, so it never
-/// reads what a kept writer left from another tree.
+/// reads what a kept writer left from another tree; a reader kept by nothing runs every time.
 #[test]
 fn merge_gate_keeps_a_writer_and_its_readers_together() {
     let groups = togethers();
-    for (writer, reader) in [
-        ("build-web", "e2e"),
-        ("web-inputs", "web-test"),
-        ("web-inputs", "build-web"),
-    ] {
+    let all = steps();
+    let kept = |name: &str| all.iter().any(|s| s.name == name && s.reads != "unkept");
+    for &(writer, reader) in MADE_AND_READ.iter().filter(|(_, reader)| kept(reader)) {
         assert!(
             groups
                 .iter()
@@ -2096,4 +2094,30 @@ fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
         gate.contains("guards/on-the-box.txt"),
         "the live half runs the listed guards"
     );
+}
+
+/// The units' import graph leaves out each file scripts/wire.sh generates, which no checkout
+/// holds before web-inputs: one it misses fails the graph, and web-test and e2e then run whole.
+#[test]
+fn merge_gate_leaves_every_generated_file_out_of_the_units_graph() {
+    let wire = std::fs::read_to_string(repo().join("scripts/wire.sh")).expect("reads");
+    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
+    let files: Vec<&str> = wire
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("for file in ")?
+                .strip_suffix("; do")
+        })
+        .expect("wire.sh names the files it copies")
+        .split_whitespace()
+        .collect();
+    assert!(files.len() >= 4, "{files:?}");
+    for file in files {
+        let name = file.strip_suffix(".ts").expect("a TypeScript file");
+        assert!(
+            gate.contains(&format!("'--external:*/generated/{name}'")),
+            "merge-gate.sh's generated_wire leaves out {file}"
+        );
+    }
 }

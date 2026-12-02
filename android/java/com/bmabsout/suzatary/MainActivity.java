@@ -1,29 +1,12 @@
 /*
- * SUZATARY ON ANDROID IS A PORTAL, NOT A SECOND CLIENT.
- *
- * The app opens the web client at the box's tailnet address and holds no fold,
- * no fulfillment, no chain verifier and no HTML: each exists once, in the box
- * or the web app, and a Java copy would be a second evaluator.
- *
- * IDENTITY IS THE TAILNET'S. The app carries no credential and no token: the
- * box admits a peer because `tailscale whois` names its login, so this WebView
- * and Chrome on the same phone are the same actor, and removing the device from
- * the tailnet removes the app. HOW the WebView reaches the tailnet is a Route
- * (android/route/).
- *
- * NATIVE ONLY FOR OS INTEGRATION a browser cannot do: deep links, the share
- * target, push, the widget and the window's screenshot flag (Screenshots). Each
- * is a shell over the same HTTP API. A link or a share is handed to the web app
- * as an address (the route is in the fragment, which no intent filter reads and
- * the box never sees), and this class parses none of it into a todo, a route or
- * a fetch.
- *
- * THE BOX IS THE PROFILE'S OR THE PERSON'S (Box). An APK whose profile names a
- * box opens it at once; the generic APK shows the pairing screen and keeps the
- * name only once that box has answered Pairing: until then nothing loads.
- *
- * THIS CLASS AUTHORS NO HTML: the failure screen is Android widgets, so nothing
- * this app composes is parsed as a document.
+ * A PORTAL, NOT A SECOND CLIENT: web/ at the box's tailnet address, with no
+ * fold, fulfillment, verifier or HTML of its own. Identity is the tailnet's
+ * (a Route, android/route/); the app holds no credential. Native only for
+ * deep links, the share target, the widget, push, the window's screenshot flag
+ * (Screenshots) and forgetting what it holds when the page wipes. A link or a
+ * share reaches the web app as an address, parsed by none of this class. Until
+ * a box has answered Pairing (Box), nothing loads. The failure screen is
+ * Android widgets.
  */
 package com.bmabsout.suzatary;
 
@@ -44,6 +27,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
 import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
@@ -53,6 +37,7 @@ import android.webkit.WebMessage;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -69,26 +54,19 @@ import java.io.IOException;
 
 public final class MainActivity extends Activity {
 
-    /**
-     * The unverifiable half of the link surface (AndroidManifest.xml): `suzatary://todo/<id>` is
-     * the box's home page plus "#/todo/<id>". The mapping lives here and nowhere else.
-     */
+    /** `suzatary://todo/<id>` is the home page plus "#/todo/<id>"; mapped here alone. */
     private static final String SCHEME = "suzatary";
 
     /**
-     * What this WebView adds to its user agent, which the box reads on a Google consent
-     * (`google_sign_in::APP_AGENT`): a consent opened from here ends with a link only this app
-     * handles. A client that sends the word by hand gains only a redirect for its own callback.
+     * Added to this WebView's user agent, which the box reads on a Google consent
+     * (`google_sign_in::APP_AGENT`): the consent then ends with a link only this app handles.
      */
     private static final String AGENT = "SuzataryPortal";
 
     /** The box's route that sends the owner to Google (`suzatary_google::google::CONSENT`). */
     private static final String CONSENT = "/api/oauth/google/consent/";
 
-    /**
-     * The authority of the link the box ends a consent with: `suzatary://google/<card>/<outcome>`.
-     * It carries a card and a word, never a code, token, address or account.
-     */
+    /** The authority of the link a consent ends with; it carries a card and a word, never a code or token. */
     private static final String GOOGLE = "google";
 
     private static final java.util.regex.Pattern CARD = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -123,19 +101,19 @@ public final class MainActivity extends Activity {
     /** Between onStart and onStop: a box paired then opens its route at once. */
     private boolean foreground;
 
-    /** What load() last asked for, fragment and all: the retry button reloads THIS, since an error never carries the fragment back. A restored WebView does not go through load(). */
+    /** What load() last asked for, fragment included: retry reloads this, since an error drops the fragment. */
     private String current;
 
     /** The way to the box (android/route/), opened while the activity is in the foreground. */
     private Route route;
 
-    /** The first page (a link, a restored history, or home) until the route reaches the box; null once shown. Nothing loads before then. */
+    /** The first page, held until the route reaches the box; null once shown. */
     private Runnable first;
 
     /** The request code of the one file chooser this app starts. */
     private static final int CHOOSE_FILES = 2;
 
-    /** The page waiting on the system picker, or null: answered exactly once on every path, cancel included, or its file input stays dead. */
+    /** The page waiting on the picker; answered once on every path, or its file input dies. */
     private ValueCallback<Uri[]> choosing;
 
     /** Hands each token Play Services gives to the page; held here, since preferences hold listeners weakly. */
@@ -158,9 +136,9 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
-        // localStorage IS the app's offline cache (web/src/app/cache.ts): without DOM storage a dropped tailnet is a blank screen.
+        // localStorage is the offline cache (web/src/app/cache.ts).
         s.setDomStorageEnabled(true);
-        // Nothing in web/ reads a file or a content:// URI, so the WebView may not either.
+        // Nothing in web/ reads a file or a content:// URI.
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(true);
@@ -216,11 +194,22 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** A wipe the page ran: the app's own stores go too. The tailnet identity stays, so a refused node stays refused. */
+    private void forget() {
+        for (String prefs : new String[] {Widget.PREFS, Push.PREFS, Box.PREFS}) {
+            getSharedPreferences(prefs, MODE_PRIVATE).edit().clear().commit();
+        }
+        WebStorage.getInstance().deleteAllData();
+        CookieManager.getInstance().removeAllCookies(null);
+        web.clearCache(true);
+        Widget.refresh(this);
+        recreate();
+    }
+
     /** The box is known: the first page waits for the route, and push is asked for. */
     private void begin(final Bundle saved) {
         current = box.https();
-        // A link the OS handed us wins over restored state; with none, a restore keeps the page and
-        // the scroll; with neither, the app opens home.
+        // A link the OS handed us wins over restored state; with neither, home.
         final String target = targetOf(getIntent());
         first = new Runnable() {
             @Override
@@ -241,8 +230,7 @@ public final class MainActivity extends Activity {
             }
         });
 
-        // PUSH IS A STARTUP ERRAND, NOT A SERVICE: the token is refreshed when the app opens, off the
-        // main thread because SharedPreferences is disk and startService is IPC.
+        // Push is a startup errand, not a service: the token is refreshed at launch, off the main thread.
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -269,7 +257,7 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
 
-    /** Ask the typed box off the main thread; it is kept only from Pairing's answer. */
+    /** Ask the typed box off the main thread; only Pairing's answer is kept, never the typed name. */
     private void pair() {
         final String host = Box.hostOf(typed.getText());
         if (host == null) {
@@ -330,11 +318,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /**
-     * The runtime half of POST_NOTIFICATIONS (API 33+), asked once per launch while unanswered,
-     * with the rationale before the second ask. The permission string is spelled out because
-     * Manifest.permission only exists from API 33.
-     */
+    /** POST_NOTIFICATIONS (API 33+), once per launch; the OS stops asking after two refusals. */
     private void askToNotify() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return; // below 33 the manifest declaration is the whole of it
@@ -349,7 +333,7 @@ public final class MainActivity extends Activity {
         requestPermissions(new String[] {permission}, 1);
     }
 
-    /** A link tapped or a share made while the app runs: singleTask reuses this activity, and `targetOf` decides what the intent names. */
+    /** A link or share while running (singleTask): loaded into the same WebView. */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -374,11 +358,9 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * The page an incoming intent names, or null if it names none. An https URL for this host
-     * loads AS GIVEN, fragment included, since `#/todo/<id>` lives there; `suzatary://todo/<id>`
-     * is rewritten to the same route, encoded forms kept. Any other host is refused: a filter is
-     * not the only way an intent arrives, and a stranger's intent must not point the WebView at a
-     * stranger's page.
+     * The page an intent names, or null. This host's URL loads as given, fragment kept; the
+     * scheme's authority and path are the hash route, encoded forms kept. Any other host is
+     * refused: an intent can arrive without our filter.
      */
     private String targetOf(Intent intent) {
         if (intent == null) {
@@ -413,11 +395,7 @@ public final class MainActivity extends Activity {
         return route.isEmpty() ? box.https() : box.https() + "#/" + route;
     }
 
-    /**
-     * THE END OF A GOOGLE CONSENT: `suzatary://google/<card>/<outcome>` opens the inbox with that
-     * card open. The outcome word is checked and not needed, since the card's own state is the
-     * answer; a link not well formed opens the home page.
-     */
+    /** The end of a Google consent, `suzatary://google/<card>/<outcome>`: opens the inbox at that card; a malformed link opens home. */
     private String signedIn(Uri data) {
         java.util.List<String> parts = data.getPathSegments();
         if (parts.size() != 2 || !CARD.matcher(parts.get(0)).matches() || !OUTCOMES.contains(parts.get(1))) {
@@ -427,9 +405,8 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * A share, spelled as the add form's address: EXTRA_TEXT and EXTRA_SUBJECT travel as `#/add`
-     * query fields. They are read as CharSequence, since getStringExtra drops styled text, and
-     * encoded once, because the web side decodes once.
+     * A share, as `#/add`'s query fields. getCharSequenceExtra, since getStringExtra drops
+     * styled text; encoded once, because the web side decodes once. An empty share opens home.
      */
     private String shared(Intent intent) {
         String text = capped(intent.getCharSequenceExtra(Intent.EXTRA_TEXT), MAX_SHARED);
@@ -585,37 +562,55 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * THE ONE THING A PAGE MAY ASK OF THIS APP: whether screenshots are allowed. A JavaScript interface
-     * reaches every page this WebView holds, and it holds only the box's, since each other address goes
-     * to the system (Portal) and the box's policy allows no foreign frame. The method takes one boolean
-     * and is checked again against the page now shown. A page that did get here could turn screenshots
-     * on or off and do nothing else.
+     * WHAT A PAGE MAY ASK OF THIS APP: to allow or block screenshots, and to forget what it holds. A
+     * JavaScript interface reaches every page this WebView holds, and it holds only the box's, since
+     * each other address goes to the system (Portal) and the box's policy allows no foreign frame. Each
+     * call is checked again against the page now shown. A page that did get here could turn screenshots
+     * on or off, or empty this app's own stores, and do nothing else.
      */
     private final class Bridge {
         @JavascriptInterface
         public void allowScreenshots(final boolean allowed) {
-            runOnUiThread(new Runnable() {
+            fromTheBox(new Runnable() {
                 @Override
                 public void run() {
-                    String shown = web.getUrl();
-                    if (box == null || shown == null || !box.host.equals(Uri.parse(shown).getHost())) {
-                        return;
-                    }
                     Screenshots.keep(MainActivity.this, allowed);
                     Screenshots.apply(MainActivity.this, getWindow());
                     tell();
                 }
             });
         }
+
+        @JavascriptInterface
+        public void forget() {
+            fromTheBox(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.forget();
+                }
+            });
+        }
+
+        /** Runs on the main thread, and only while the page shown is the box's. */
+        private void fromTheBox(final Runnable asked) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String shown = web.getUrl();
+                    if (box != null && shown != null && box.host.equals(Uri.parse(shown).getHost())) {
+                        asked.run();
+                    }
+                }
+            });
+        }
     }
 
-    /** A WebView opens no picker for `<input type="file">` on its own. The system picker hands back content:// grants, so no storage permission is asked. */
+    /** The picker for `<input type="file">`, which a WebView lacks; content:// grants need no permission. */
     private final class Chooser extends WebChromeClient {
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             answerChooser(null);
-            // Built here rather than by params.createIntent(), which some WebView
-            // versions give only the first accept type ("image/*,application/pdf").
+            // Not params.createIntent(), which some WebViews give only the first accept type.
             Intent pick = new Intent(Intent.ACTION_GET_CONTENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*")
@@ -699,7 +694,7 @@ public final class MainActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (ActivityNotFoundException e) {
-                // Nothing on the phone handles the scheme: stay put rather than crash on a bad link.
+                // Nothing handles the scheme: stay put.
             }
             return true;
         }
@@ -728,14 +723,7 @@ public final class MainActivity extends Activity {
             showOffline(error.getDescription() + " — " + request.getUrl());
         }
 
-        /**
-         * NEVER proceed(), and NEVER downgrade. An SSL error on the tailnet means
-         * the certificate is not the one `tailscale cert` minted, or there is
-         * none yet; accepting it, or retrying over plain http, would make this
-         * app the weakest reader of a chain whose whole point is that readers
-         * check, and would carry the owner's mail in the clear. The offline
-         * screen says so, and its retry asks over https again.
-         */
+        /** NEVER proceed() and NEVER downgrade: a bad certificate is not the one `tailscale cert` minted. */
         @Override
         public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
             handler.cancel();

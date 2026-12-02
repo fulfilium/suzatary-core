@@ -1,43 +1,8 @@
 /*
- * THE HOME SCREEN, SHOWING WHAT IS MOST OWED.
- *
- * A WIDGET IS A RENDERING OF THE BOX'S FOLD AND NOTHING ELSE. Every number
- * below came out of `GET /api/fold?limit=5` as a string and is put on the
- * screen as that string; every line of text is `Authored.body` as the chain
- * stores it. This class holds no fold, no FPL interpreter, no spec, no clock
- * arithmetic and no idea what "fulfillment" means — which is the same rule
- * MainActivity states for the WebView (no fold, no fulfillment, no verifier)
- * one surface further out, and the rule this repository has already enforced
- * twice by deleting a second evaluator.
- *
- * THE NUMBER IS NOT TURNED INTO A PERCENTAGE HERE. `value * 100` looks like
- * formatting and is arithmetic on a fulfillment, and the moment this file does
- * one piece of that it is a place where the number on a phone can disagree
- * with the number on the box. The web app has ONE renderer for a fulfillment
- * (`web/src/view/format.ts`), it is in TypeScript, and there is nothing on the box
- * to reuse from Java — so this prints what the JSON spells, and the reader who
- * wants it as a percentage taps the row and gets the app.
- *
- * IDENTITY IS THE TAILNET'S, exactly as for the WebView. The request carries no
- * credential and no token: `tailscale whois` names the phone's login, so a fold
- * this widget can read is a fold a browser tab on the same phone can read, and
- * removing the device from the tailnet takes both. It sends NO
- * `X-Suzatary-Act` header, because that header is the CSRF half of a WRITE
- * (`gate::check_csrf`) and this widget never writes anything at all. HTTPS
- * only, like Push and the WebView: a widget
- * that cannot reach the box shows the rows it last saw and says how old they
- * are, which is a better answer than downgrading a connection nobody is
- * watching.
- *
- * NOTHING OF OURS RUNS BETWEEN TWO UPDATES. This is a BroadcastReceiver, like
- * PushReceiver: the system wakes the process, the fetch happens on a thread
- * held open by goAsync, the rows are handed to the launcher and the process
- * goes away. No service, no job, no alarm — the same requirement push was
- * built to satisfy, and the reason updatePeriodMillis (res/xml/widget_info.xml)
- * is the system's batched wake-up rather than a timer of ours.
- *
- * EVERY ANDROID DETAIL BELOW IS REVERSE-DOCUMENTED OR DOCUMENTED, and each one
- * says which and how confident, the way Push.java does for the C2DM protocol.
+ * THE HOME SCREEN'S FIVE MOST OWED, a rendering of `GET /api/fold?limit=5`: every number is
+ * the box's string, never multiplied (`web/src/view/format.ts` is the one renderer of a
+ * fulfillment), every line the stored body. HTTPS, no credential, no writes. Offline, it
+ * shows its last rows and their age; the page's wipe deletes them (MainActivity.forget).
  */
 package com.bmabsout.suzatary;
 
@@ -71,21 +36,10 @@ public final class Widget extends AppWidgetProvider {
 
     private static final String TAG = "SuzataryWidget";
 
-    /**
-     * How many rows. FIVE, and the number is spent in the QUERY rather than in
-     * a loop here: the box orders the fold and cuts it (`routes::most_owed`),
-     * so the phone never holds a list it is about to throw away and never
-     * decides which five those are.
-     */
+    /** Five, cut by the box (`routes::most_owed`), never here. */
     private static final int ROWS = 5;
 
-    /**
-     * The fold this widget draws, a path under the box's home page.
-     *
-     * `limit` is `suzatary_api::query::fold_limit` and it means "the lowest
-     * fulfillments, ascending, open only" — pinned by `app/cli/tests/reads.rs`
-     * so this widget's contract is a test on the box and not a hope here.
-     */
+    /** `limit` is `query::fold_limit`, pinned by `app/cli/tests/reads.rs`. */
     private static final String ENDPOINT = "api/fold?limit=" + ROWS;
 
     /** A five-entry fold is a few kilobytes. Anything past this is not one. */
@@ -94,26 +48,11 @@ public final class Widget extends AppWidgetProvider {
     /** One line of a todo, on a home screen. Cut, not wrapped. */
     private static final int MAX_LINE = 160;
 
-    private static final String PREFS = "widget";
+    static final String PREFS = "widget";
     private static final String KEY_FOLD = "fold";
     private static final String KEY_AT = "fetched_at";
 
-    /**
-     * ASK THE WIDGETS TO REDRAW. Called from PushReceiver when the box wakes
-     * this app: a push means the chain moved, and the chain moving is exactly
-     * when the five most-owed todos are wrong.
-     *
-     * A BROADCAST AND NOT A FETCH. This runs on PushReceiver's main thread and
-     * must not touch the network; sending the update intent puts the work back
-     * through onUpdate below, which already knows how to hold the process open
-     * for it. The component is NAMED, so the intent reaches this receiver even
-     * though the manifest does not export it — an explicit intent from our own
-     * package needs no export. CONFIDENCE: HIGH, documented.
-     *
-     * Nothing is sent when no widget is on a home screen: `getAppWidgetIds`
-     * answers the empty array, and waking a process to draw nothing is the
-     * cost this whole design exists to avoid.
-     */
+    /** Ask the widgets to redraw (a push means the chain moved): a broadcast, since the caller may not fetch. */
     static void refresh(Context context) {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
@@ -127,27 +66,12 @@ public final class Widget extends AppWidgetProvider {
                             .setComponent(us)
                             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids));
         } catch (Throwable e) {
-            // A widget that did not refresh is a widget half an hour out of
-            // date. A notification that crashed is a notification nobody got.
+            // A failed refresh must not crash the notification.
             Log.w(TAG, "could not ask the widgets to refresh", e);
         }
     }
 
-    /**
-     * ⚠️ onUpdate IS THE MAIN THREAD, and the platform kills the process about
-     * ten seconds after onReceive returns. goAsync holds it open for the HTTPS
-     * read and finish() releases it — the same one place PushReceiver is
-     * allowed to outlive a callback, and it ends by construction.
-     *
-     * goAsync is called HERE rather than in an overridden onReceive because
-     * AppWidgetProvider.onReceive dispatches to onUpdate synchronously, so this
-     * is still inside the onReceive the platform requires it to be called
-     * during. CONFIDENCE: MEDIUM-HIGH — the requirement is documented on
-     * BroadcastReceiver; that AppWidgetProvider's dispatch is synchronous is
-     * read off its source rather than promised by a spec. If it ever were not,
-     * goAsync would throw IllegalStateException and the catch below would log
-     * it rather than crashing the launcher's push.
-     */
+    /** ⚠️ The main thread: goAsync holds the process for the read, and finish() releases it. */
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] widgets) {
         final PendingResult pending = goAsync();
@@ -170,15 +94,7 @@ public final class Widget extends AppWidgetProvider {
                 .start();
     }
 
-    /**
-     * Fetch, or fall back to the last fold this phone saw, and hand the
-     * launcher a picture either way.
-     *
-     * THE CACHE IS THE FAILURE MODE. A widget that showed an error would spend
-     * a home screen saying nothing useful; five todos that were true twenty
-     * minutes ago plus a line saying so is strictly more information, and it is
-     * the same local-first bargain `web/src/app/cache.ts` makes one client in.
-     */
+    /** Fetch, or draw the last fold this phone saw: the cache is the failure mode, as in `web/src/app/cache.ts`. */
     private static void draw(Context context, int[] ids) {
         Box box = Box.of(context);
         if (box == null) {
@@ -211,17 +127,13 @@ public final class Widget extends AppWidgetProvider {
 
         List<Row> rows = rowsOf(payload);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
-        // The frame ships with no rows and this is called on every update, so
-        // the previous fold's rows are removed rather than appended to.
+        // The previous fold's rows are removed, not appended to.
         views.removeAllViews(R.id.widget_rows);
         for (Row row : rows) {
             views.addView(R.id.widget_rows, row.draw(context, box));
         }
         views.setViewVisibility(R.id.widget_note, rows.isEmpty() || stale ? View.VISIBLE : View.GONE);
-        // The three things that can be true, most specific first: this phone
-        // has never reached the box, these rows are old, or the list really is
-        // empty. "Stale" beats "nothing open" because a cache that happened to
-        // be empty is not evidence about today.
+        // Never reached, stale, or empty, in that order: an empty cache says nothing about today.
         if (payload.isEmpty()) {
             views.setTextViewText(R.id.widget_note, context.getString(R.string.widget_unreachable));
         } else if (stale) {
@@ -229,8 +141,7 @@ public final class Widget extends AppWidgetProvider {
         } else if (rows.isEmpty()) {
             views.setTextViewText(R.id.widget_note, context.getString(R.string.widget_nothing));
         }
-        // The heading opens the whole list, so a widget with no rows on it is
-        // still a way into the app.
+        // The heading opens the list.
         views.setOnClickPendingIntent(R.id.widget_heading, opens(context, box.https(), 0));
         AppWidgetManager.getInstance(context).updateAppWidget(ids, views);
     }
@@ -243,15 +154,7 @@ public final class Widget extends AppWidgetProvider {
         return android.text.format.DateFormat.getTimeFormat(context).format(new Date(at));
     }
 
-    /**
-     * One row, as three strings the box sent.
-     *
-     * `value` IS THE JSON'S OWN SPELLING of `Entry.value` — read back out of
-     * the parsed number with String.valueOf and never multiplied, rounded or
-     * suffixed. See this file's header for why that is a rule and not an
-     * oversight. A todo with no number does not reach here: the box's `limit`
-     * drops it, because it is not among the lowest of anything.
-     */
+    /** One row, as the box's strings; `value` is never rounded (see the header). */
     private static final class Row {
 
         private final String todo;
@@ -265,20 +168,8 @@ public final class Widget extends AppWidgetProvider {
         }
 
         /**
-         * A TAP OPENS THE TODO through the same deep-link path a notification
-         * uses: ACTION_VIEW at `#/todo/<id>`, with the class NAMED rather than
-         * left to App Link verification, which needs the site up on 443 and may
-         * simply not have happened (PushReceiver says the same). The route is
-         * in the fragment, so MainActivity hands the WebView the URI whole and
-         * the web app's router reads it — this class never learns what an id is
-         * for.
-         *
-         * addView RATHER THAN addStableView, which is the API 31 replacement
-         * and the app's floor is 26. The cost is that a row's view identity is
-         * its position, so a redraw with different todos re-binds rather than
-         * animating; a widget that redraws twice an hour has nothing to
-         * animate. CONFIDENCE: HIGH — both are documented, addStableView's
-         * `since` is documented.
+         * A tap opens `#/todo/<id>` with the class named, not left to App Link verification.
+         * addView, not addStableView (API 31; the floor is 26).
          */
         private RemoteViews draw(Context context, Box box) {
             RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_row);
@@ -291,16 +182,7 @@ public final class Widget extends AppWidgetProvider {
         }
     }
 
-    /**
-     * A PendingIntent that opens one of this app's pages.
-     *
-     * FLAG_IMMUTABLE because nothing may rewrite the address between here and
-     * the tap, and FLAG_UPDATE_CURRENT because the fold moves: yesterday's
-     * PendingIntent for the same request code must start pointing at today's
-     * todo rather than silently keeping the old extras. The request code is the
-     * todo's own hash for the same reason PushReceiver uses the click URL's —
-     * two rows must not share one PendingIntent.
-     */
+    /** IMMUTABLE, and UPDATE_CURRENT since the fold moves; the todo's hash keeps rows apart. */
     private static PendingIntent opens(Context context, String url, int code) {
         Intent open =
                 new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClass(context, MainActivity.class);
@@ -314,18 +196,7 @@ public final class Widget extends AppWidgetProvider {
         return PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /**
-     * The fold, parsed with `org.json` — WHICH IS IN THE PLATFORM. No Gson, no
-     * Moshi, no Jackson: this APK is a Gradle-free derivation with no Maven
-     * (nix/apk.nix), and the one parser Android already ships is the one this
-     * app can have. It is also the parser Push.java builds its report with, so
-     * there is one JSON library on this side and not two.
-     *
-     * DEFENSIVE ON EVERY FIELD. `opt*` throughout: a payload that is missing
-     * something is a row skipped, never an exception thrown inside a broadcast
-     * the launcher is waiting on. A row with no id could not be tapped and is
-     * dropped rather than drawn dead.
-     */
+    /** `org.json`, the platform's parser (no Maven in nix/apk.nix); `opt*` throughout, so a bad row is skipped. */
     private static List<Row> rowsOf(String payload) {
         List<Row> rows = new ArrayList<>();
         if (payload.isEmpty()) {
@@ -355,26 +226,13 @@ public final class Widget extends AppWidgetProvider {
         return rows;
     }
 
-    /**
-     * `Entry.value`, as the box printed it. `opt` gives back the Double the
-     * tokeniser read and String.valueOf prints it; a null (a todo the chain
-     * mentions but never priced) is an empty cell rather than the word "null".
-     */
+    /** `Entry.value` as printed; null is an empty cell. */
     private static String number(JSONObject entry) {
         Object value = entry.opt("value");
         return value == null || JSONObject.NULL.equals(value) ? "" : String.valueOf(value);
     }
 
-    /**
-     * A todo's FIRST LINE, capped.
-     *
-     * IT IS TYPST MARKUP SOURCE and it is shown as source, backslashes and all.
-     * `Authored.rich.body` beside it is typst's HTML, and rendering that would
-     * make this app a document renderer — the one thing MainActivity's header
-     * says it must never become. Showing the source is exactly what
-     * `web/src/rich.ts` falls back to when typst has not compiled a body yet,
-     * so this widget is the app's own degraded rendering rather than a new one.
-     */
+    /** The first line, capped, shown as Typst source: rendering `rich.body` would make this a document renderer. */
     private static String line(String body) {
         int cut = body.indexOf('\n');
         String first = (cut < 0 ? body : body.substring(0, cut)).trim();
@@ -400,12 +258,7 @@ public final class Widget extends AppWidgetProvider {
         }
     }
 
-    /**
-     * A capped read of a body this app is about to PARSE — which is why it is
-     * not Push.read, whose 512 bytes are a refusal to put in a log. Same idea,
-     * different size and different purpose, and sharing one would mean one of
-     * the two callers getting the wrong cap.
-     */
+    /** A capped read of a body to parse (not Push.read, whose cap is for a log). */
     private static String read(InputStream in) throws IOException {
         if (in == null) {
             return "";

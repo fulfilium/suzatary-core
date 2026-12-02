@@ -10,12 +10,12 @@ import type signer from "../src/prodrome/signer"
 import { SLUG, forAll } from "./gen"
 import type { Rng } from "./gen"
 
-type Seen = { dropped: string[]; uncached: string[]; forgot: number; reloaded: number; sealed: number; sealedFirst: boolean; marked: boolean; stuck: number }
+type Seen = { dropped: string[]; uncached: string[]; forgot: number; native: number; reloaded: number; sealed: number; sealedFirst: boolean; marked: boolean; stuck: number }
 
 const KEY = "a".repeat(64)
 
 const effects = (listed: readonly string[], cached: readonly string[], failing: ReadonlySet<string>, kept: signer.Kept = { type: "Kept", key: KEY }) => {
-  const seen: Seen = { dropped: [], uncached: [], forgot: 0, reloaded: 0, sealed: 0, sealedFirst: false, marked: false, stuck: 0 }
+  const seen: Seen = { dropped: [], uncached: [], forgot: 0, native: 0, reloaded: 0, sealed: 0, sealedFirst: false, marked: false, stuck: 0 }
   const fx: wipe.Effects = {
     seal: () => void ((seen.sealed += 1), (seen.sealedFirst = seen.dropped.length === 0 && seen.uncached.length === 0 && seen.forgot === 0)),
     databases: () => Promise.resolve(listed),
@@ -23,6 +23,7 @@ const effects = (listed: readonly string[], cached: readonly string[], failing: 
     caches: () => Promise.resolve(cached),
     uncache: n => (seen.uncached.push(n), Promise.resolve()),
     forget: () => void ((seen.forgot += 1), (seen.marked = false)),
+    native: () => void seen.native++,
     mark: () => void (seen.marked = true),
     marked: () => (seen.marked ? { type: "Begun" } : { type: "Clear" }),
     reload: () => void seen.reloaded++,
@@ -33,7 +34,7 @@ const effects = (listed: readonly string[], cached: readonly string[], failing: 
   return { fx, seen }
 }
 
-test("law: every database it holds and every cache go, a failing one stops none and keeps the mark, and it reloads after", async () => {
+test("law: every database it holds and every cache go, a failing one stops none and keeps the mark, the portal is told to forget, and it reloads after", async () => {
   const runs: Promise<void>[] = []
   forAll(200, r => {
     const names = r.array(r.int(5), () => r.string(SLUG, 1 + r.int(8)))
@@ -46,6 +47,7 @@ test("law: every database it holds and every cache go, a failing one stops none 
         assert.deepEqual(new Set(seen.dropped), new Set([...every].filter(n => !failing.has(n))))
         assert.deepEqual(new Set(seen.uncached), new Set(cached))
         assert.equal(seen.forgot, 2, "the storage is cleared before the first deletion and after the last")
+        assert.equal(seen.native, 1, "the Android portal is told once to forget its native stores")
         assert.equal(seen.marked, failing.size > 0, "the mark stays exactly when a database would not go")
         assert.equal(seen.reloaded, 1)
         assert.equal(seen.sealedFirst, true, "no database opens again once the first is deleted")
@@ -81,6 +83,7 @@ const page = (b: Browser, cut: number) => {
     caches: () => (live() ? Promise.resolve([...b.caches]) : never),
     uncache: n => (live() ? (b.caches.delete(n), Promise.resolve()) : never),
     forget: () => void (live() && b.storage.clear()),
+    native: () => void live(),
     mark: () => void (live() && b.storage.set(wipe.MARK, "1")),
     marked: () => wipe.markOf(b.storage.get(wipe.MARK) ?? null),
     reload: () => void (live() && (b.reloads += 1)),
