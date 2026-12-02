@@ -46,36 +46,29 @@ pub fn waiting(conversations: Conversations<'_>) -> Result<Vec<Advanced>, Refusa
 pub fn explained(waiting: &[Advanced], seen: &[Seen]) -> Vec<String> {
     let mut lines = vec![format!("{} waiting session(s):", waiting.len())];
     lines.extend(waiting.iter().map(|advanced| {
+        let link = match &advanced.session {
+            Session::Fired { link, .. } => format!(", link {link}"),
+            Session::Reported { .. } | Session::Merged { .. } | Session::Dropped { .. } => {
+                String::new()
+            }
+        };
         format!(
-            "  {} proposal {}: {} {}",
+            "  {} proposal {}: {} {}{link}",
             advanced.conversation,
             advanced.index,
             advanced.session.word(),
-            advanced.session.id().body()
+            advanced.session.id()
         )
     }));
     lines.push(format!("{} branch(es) seen:", seen.len()));
-    for found in seen {
-        lines.push(format!(
-            "  {} at {}{}: {} report(s)",
+    lines.extend(seen.iter().map(|found| {
+        format!(
+            "  {} at {}{}",
             found.branch,
             found.tip.short(),
-            if found.merged { ", merged" } else { "" },
-            found.reports.len()
-        ));
-        lines.extend(found.reports.iter().map(|file| {
-            let names: Vec<String> = file.names().iter().map(ToString::to_string).collect();
-            format!(
-                "    {} names {}",
-                file.path().as_str(),
-                if names.is_empty() {
-                    "no session".to_owned()
-                } else {
-                    names.join(", ")
-                }
-            )
-        }));
-    }
+            if found.merged { ", merged" } else { "" }
+        )
+    }));
     lines.push("how the poll reads each:".to_owned());
     lines.extend(waiting.iter().map(|advanced| {
         format!(
@@ -97,12 +90,13 @@ pub fn fired(
     at: Datetime,
 ) -> Result<Session, Refusal> {
     let text = format!(
-        "the coding session of proposal {index} started: {}",
-        fired.url
+        "the coding session of proposal {index} started; its branch carries the link {}",
+        fired.link
     );
     let session = Session::Fired {
         id: fired.id,
         url: fired.url,
+        link: fired.link,
         at: stamp(at),
     };
     written(conversations, id, index, &session, at, text)?;
@@ -126,10 +120,9 @@ pub fn advance(
             continue;
         };
         let text = match &step {
-            Step::Report { branch, report } => format!(
-                "the coding session of proposal {index} reported on {branch}: {}",
-                report.path.as_str()
-            ),
+            Step::Report { branch, .. } => {
+                format!("the coding session of proposal {index} reported on {branch}")
+            }
             Step::Merge { sha } => format!(
                 "the coding session of proposal {index} is merged at {}",
                 sha.short()

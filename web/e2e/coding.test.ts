@@ -1,6 +1,6 @@
 /**
  * A reported coding session's card, over the conversation the fixture's `a_coding_session` seeds on the write server:
- * it shows the branch, the diff stat's total and the report whole, and dropping needs a reason and ends the session.
+ * it shows the branch, the diff stat's total and the branch's commits whole, and dropping needs a reason and ends the session.
  * Nothing is fired here; the fixture's routine is unreachable by construction.
  */
 
@@ -26,8 +26,8 @@ app.scene("a reported session shows its report, then is dropped", async () => {
 
   const text = (selector: string): Promise<string> =>
     app.page.evaluate<string>(`document.querySelector('${selector}')?.textContent ?? ""`);
-  assert.equal(await text(`${SESSION} .codinghead`), "Reported on claude/retitle");
-  assert.equal(await text(`${SESSION} .codingtotal`), "2 files, +6 −1");
+  assert.equal(await text(`${SESSION} .codinghead`), "Reported on claude/c0dec0dec0de-retitle");
+  assert.equal(await text(`${SESSION} .codingtotal`), "1 file, +1 −1");
   assert.match(await text(`${SESSION} .codingreport`), /Gates: cargo test and web-test green\./);
   assert.match(await text(".proposal .proposaloutcome"), /started a coding session/);
 

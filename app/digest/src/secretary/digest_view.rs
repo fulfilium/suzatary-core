@@ -288,7 +288,11 @@ pub fn whole(entry: &Entry) -> String {
             retired: Retired::Unheard { model },
             ..
         } => format!("A line of retired bookkeeping about a turn {model} said."),
-        Entry::Coding { .. } => "A coding session moved on.".to_owned(),
+        Entry::Coding { .. }
+        | Entry::Retired {
+            retired: Retired::Unlinked,
+            ..
+        } => "A coding session moved on.".to_owned(),
         Entry::Began { covers, .. } => format!(
             "The secretary began answering {} turn{}.",
             covers.len(),

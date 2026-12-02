@@ -1,4 +1,5 @@
-//! The lines a resumed model session's bookkeeping wrote. A stored line rests on the line before
+//! The lines a resumed model session's bookkeeping wrote, and the fired lines of coding sessions
+//! that carried no link. A stored line rests on the line before
 //! it, so these stay in every store that holds them; nothing writes them now, no reader folds
 //! them into a conversation, and no page draws them.
 
@@ -12,4 +13,6 @@ pub enum Retired {
     Session,
     /// `model` said a turn the session never heard.
     Unheard { model: String },
+    /// A coding session was fired before a fire drew a link for its branch to carry.
+    Unlinked,
 }

@@ -3642,7 +3642,7 @@ h1[tabindex="-1"]:focus {
 
 .codingurl,
 .codingfiles code,
-.codingpath code {
+.codinglink code {
   font-family: var(--f-mono);
   word-break: break-all;
 }
