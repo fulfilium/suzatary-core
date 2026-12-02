@@ -444,8 +444,9 @@ fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
     );
 }
 
-/// One action keeps both (one key, one list of paths) and drops the workspace's own units before
-/// it saves, so an entry holds only what cargo identifies by what it was built from.
+/// One action keeps both (one key, one list of paths), records the tree a build was made from
+/// before it saves, and marks only that tree's unchanged files old when it restores, so cargo
+/// builds again whatever a pull request changed.
 #[test]
 fn gate_yml_restores_the_dependency_build_gate_store_saves() {
     let store = code(".github/workflows/gate-store.yml");
@@ -465,8 +466,14 @@ fn gate_yml_restores_the_dependency_build_gate_store_saves() {
         "gate-store.yml restores, builds, then saves"
     );
     assert!(
-        at(&action, "target-deps.sh") < at(&action, "uses: actions/cache/save@"),
-        "the members' units dropped, then saved"
+        at(&action, "git diff --quiet") < at(&action, ">app/target/built-from")
+            && at(&action, ">app/target/built-from") < at(&action, "uses: actions/cache/save@"),
+        "a tree no step changed recorded, then saved"
+    );
+    assert!(
+        at(&action, "uses: actions/cache/restore@") < at(&action, "comm -12 -z")
+            && at(&action, "comm -12 -z") < at(&action, "touch -ch -d"),
+        "restored, then only the files equal to the build's made old"
     );
 }
 
