@@ -434,6 +434,15 @@ impl Mirrors {
         self.declared.target(repo).cloned()
     }
 
+    /// Who can read `repo`, from the same listing the secretary's repositories read.
+    ///
+    /// # Errors
+    /// [`RepoFailure::Unknown`] for a repository the instance does not declare or the token
+    /// does not list; [`RepoFailure::Unavailable`] when the listing could not be read.
+    pub fn visibility(&self, repo: &RepoName) -> Result<Visibility, RepoFailure> {
+        self.row(repo).map(|row| row.visibility)
+    }
+
     /// Publish `patch` as a pull request on a new `branch`, never forced; nothing lands on the
     /// default branch.
     pub fn publish(

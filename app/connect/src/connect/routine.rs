@@ -9,7 +9,10 @@ pub const ROUTINE_TOKEN: &str = "SUZATARY_ROUTINE_TOKEN";
 #[serde(deny_unknown_fields)]
 pub struct Coding {
     pub routine: RoutineId,
-    /// The repository the routine's saved prompt names; the poll reads its branches.
+    /// The repository the routine's saved prompt names; the poll reads its branches. Each tap
+    /// reads its visibility with `SUZATARY_REPOS_TOKEN`: when it is public, a task that names a
+    /// term of the box-local lists or a word of this deployment is not sent, and when it cannot
+    /// be read, no task is.
     pub repo: RepoName,
 }
 

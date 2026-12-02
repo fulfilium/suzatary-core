@@ -9,11 +9,13 @@ use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-use suzatary_cli::commands::coding::Firing;
+use suzatary_cli::commands::coding::{Audience, Firing};
 use suzatary_connect::cast::CAST;
 use suzatary_conversations::secretary::store;
+use suzatary_held::leak::{Matcher, Scope};
 use suzatary_inbox::secretary::inbox;
 use suzatary_lines::secretary::conversations;
+use suzatary_services::repos::Visibility;
 
 const TOKEN: &str = "sk-ant-routine-fake";
 /// What the fake routine answers, in the `cse_` spelling the live one answers.
@@ -217,6 +219,7 @@ fn a_tapped_session_fires_the_routine_with_the_task_alone() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, payload) = proposed(&base);
@@ -257,6 +260,84 @@ fn a_tapped_session_fires_the_routine_with_the_task_alone() {
     );
 }
 
+/// The `[coding]` repository read as `visibility`, with `terms` the deployment's private terms.
+fn audience(visibility: Result<Visibility, String>, terms: &'static [&'static str]) -> Audience {
+    Audience {
+        repo: "bmabsout/cv".parse().expect("a repository"),
+        visibility: Arc::new(move || visibility.clone()),
+        terms: Arc::new(move || {
+            let terms: Vec<String> = terms.iter().map(|&term| term.to_owned()).collect();
+            Ok(Matcher::new(&terms, &[], &[], Scope::Whole))
+        }),
+    }
+}
+
+/// A private repository: any task is sent, and the terms are never read.
+fn private() -> Audience {
+    Audience {
+        terms: Arc::new(|| panic!("a private repository's task is not scanned")),
+        ..audience(Ok(Visibility::Private), &[])
+    }
+}
+
+/// A public repository's session receives a task only when it names no private term; a
+/// visibility the box cannot read counts as public. A refused tap names no term, and the
+/// routine at an unreachable address is never dialled (a dial would answer "may have gone").
+#[test]
+fn a_public_repository_receives_only_a_task_that_names_no_private_term() {
+    let (routine, served) = fake_routine();
+    let (base, _fakes) = scene(
+        "coding-public-clean",
+        Firing::Endpoint {
+            base: routine,
+            routine: "trig_01fake".parse().expect("a routine id"),
+            secrets: Arc::new(Holding),
+            audience: audience(Ok(Visibility::Public), &["Ada"]),
+        },
+    );
+    let (id, _) = proposed(&base);
+    let (status, after) = answer(&base, &id, "tap", &serde_json::json!({}));
+    assert_eq!(status, 200, "{after}");
+    assert_eq!(after["proposals"][0]["coding"]["state"], "fired", "{after}");
+    drop(served.join().expect("the fake ran"));
+
+    for (tag, audience, said) in [
+        (
+            "coding-public-named",
+            audience(Ok(Visibility::Public), &["Ada", "CV"]),
+            "1 line(s) of the task name what this deployment keeps private",
+        ),
+        (
+            "coding-public-unread",
+            audience(Err("GitHub answered 502".to_owned()), &[]),
+            "could not be read (GitHub answered 502), so it counts as public",
+        ),
+    ] {
+        let (base, _fakes) = scene(
+            tag,
+            Firing::Endpoint {
+                base: "http://127.0.0.1:9".to_owned(),
+                routine: "trig_01fake".parse().expect("a routine id"),
+                secrets: Arc::new(Holding),
+                audience,
+            },
+        );
+        let (id, _) = proposed(&base);
+        let (status, after) = answer(&base, &id, "tap", &serde_json::json!({}));
+        assert_eq!(status, 200, "{after}");
+        let proposal = &after["proposals"][0];
+        assert_eq!(proposal["state"], "failed", "{tag}: {proposal}");
+        assert_eq!(
+            proposal["coding"],
+            serde_json::Value::Null,
+            "{tag}: {proposal}"
+        );
+        let outcome = proposal["outcome"].as_str().expect("the refusal in words");
+        assert!(outcome.contains(said), "{tag}: {outcome}");
+        assert!(!outcome.contains("CV"), "{tag}: {outcome}");
+    }
+}
+
 /// The terminal's tap fires the routine through a device's route, and the box records it under
 /// the root key, which no device holds.
 #[test]
@@ -269,6 +350,7 @@ fn an_operators_tap_starts_a_session() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
         common::FakeWhois::new(),
         common::loopback_is_this_box(),
@@ -340,6 +422,7 @@ fn a_session_is_reported_then_merged() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed(&base);
@@ -413,6 +496,7 @@ fn a_poll_that_fails_leaves_the_server_answering() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed(&base);
@@ -485,6 +569,7 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed_in(&base, "");
@@ -577,6 +662,7 @@ fn a_fired_session_is_dropped_with_a_reason() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         },
     );
     let (id, _) = proposed(&base);
@@ -666,6 +752,7 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
             base: routine,
             routine: "trig_01fake".parse().expect("a routine id"),
             secrets: Arc::new(Holding),
+            audience: private(),
         })
         .start()
         .base;
@@ -863,6 +950,7 @@ fn afresh_box(routine: String) -> (common::Running, Arc<Fakes>) {
         base: routine,
         routine: "trig_01fake".parse().expect("a routine id"),
         secrets: Arc::new(Holding),
+        audience: private(),
     })
     .start();
     (running, fakes)
