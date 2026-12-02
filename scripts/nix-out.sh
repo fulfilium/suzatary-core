@@ -41,6 +41,6 @@ missed() {
   ((${#fetched[@]})) || return 1
   said="$(nix build "$@" --dry-run 2>&1)" || return 1
   [[ "$said" == *'will be built'* ]] || return 1
-  echo "nix: no binary cache holds $*, and this machine builds nothing for a gate on GitHub's runners: no verdict. Let the commit's publication run fill the cache (gh workflow run publication.yml), then gate again." >&2
+  echo "nix: no binary cache holds $*, and a fetch builds nothing here: no verdict until the commit's publication run (publication.yml) fills the cache." >&2
   exit 75
 }
