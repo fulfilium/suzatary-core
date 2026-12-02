@@ -31,10 +31,20 @@ impl Step {
     /// The paths the step declares it never reads, as one unit.
     #[must_use]
     pub fn skips(&self) -> Vec<&str> {
+        self.all_but().filter(|p| !p.starts_with('!')).collect()
+    }
+
+    /// The paths the step reads though a path it skips holds them: of scripts/, those it runs.
+    #[must_use]
+    pub fn but(&self) -> Vec<&str> {
+        self.all_but().filter_map(|p| p.strip_prefix('!')).collect()
+    }
+
+    fn all_but(&self) -> impl Iterator<Item = &str> {
         self.whole()
             .strip_prefix("all-but:")
-            .map(|paths| paths.split(',').collect())
-            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|paths| paths.split(','))
     }
 
     /// The paths an `only:` step reads, beside the gate's own scripts and flake.
@@ -48,12 +58,15 @@ impl Step {
     /// Whether a kept step, as one unit, reads `path`.
     #[must_use]
     pub fn reads_path(&self, path: &str) -> bool {
-        match self.only() {
-            Some(only) => ["scripts", "flake.nix", "flake.lock"]
+        let under = |p: &&str| path == *p || path.starts_with(&format!("{p}/"));
+        if let Some(only) = self.only() {
+            ["scripts", "flake.nix", "flake.lock"]
                 .iter()
                 .chain(only.iter())
-                .any(|p| path == *p || path.starts_with(&format!("{p}/"))),
-            None => self.reads != "unkept" && !self.skips().iter().any(|p| path.starts_with(p)),
+                .any(under)
+        } else {
+            self.reads != "unkept"
+                && (!self.skips().iter().any(under) || self.but().iter().any(under))
         }
     }
 }

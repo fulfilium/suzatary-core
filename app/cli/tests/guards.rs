@@ -25,6 +25,8 @@ mod citations;
 mod context;
 #[path = "guards/door_two.rs"]
 mod door_two;
+#[path = "guards/gate_scripts.rs"]
+mod gate_scripts;
 #[path = "guards/gate_yml.rs"]
 mod gate_yml;
 #[path = "guards/guide.rs"]
