@@ -245,9 +245,12 @@ The contract is two things, versioned together as the WIT package's version
 
 Publication:
 
-- `train.sh land` already publishes the public tree to this repository. The release that
-  carries a contract change also attaches `suzatary-plugin-wit-<contract>.tar` (the WIT
-  directory and the reading schemas) and its sha256.
+- Development happens in this repository, and `scripts/release.sh` cuts each release as a
+  `v<version>` tag on master. The contract needs no channel of its own: a plugin pins it by
+  that tag and the sha256 of the tree `app/wit/` (the WIT and the reading schemas), read from
+  the tagged commit by git. `publication.yml` fills the binary cache with the builds of each
+  master commit, and from stage 1 those builds include `.#plugin-check`, so an author
+  substitutes the harness and does not compile it.
 - The contract's version is not the app's version. Most app releases do not touch it.
 - A gate step compares `app/wit/` with the text of the last release's contract, and refuses a
   changed text at an unchanged version.
@@ -261,23 +264,22 @@ break. The host links a set of versions, normally one.
 
 **How a change of the contract reaches the plugins.** In two phases, so no deployment has a gap:
 
-1. A core release links version N+1 beside N, using one generated binding per version, and
-   attaches N+1's tarball.
-2. The plugins repository moves its pin, rebuilds and releases components for N+1. The box
-   moves when a deploy names those digests.
+1. A core release links version N+1 beside N, using one generated binding per version.
+2. The plugins repository moves its pin to that tag, and its publication builds components for
+   N+1. The box moves when a deploy names those digests.
 3. A later core release drops N. The host refuses any N component by name, which is why the
    bundles must have moved first.
 
 The plugins repository's nightly CI also runs every plugin against core's `master`
 `plugin-check`. A coming break is then a red there before the core release, not after it.
 
-**How a plugin pins the contract.** The plugins repository vendors the tarball at
-`wit/deps/suzatary-plugin/`, with a `wit/contract.lock` that names the core tag and the
-tarball's sha256. CI refuses vendored text that does not match the lock.
+**How a plugin pins the contract.** The plugins repository vendors `app/wit/` at
+`wit/deps/suzatary-plugin/`, with a `wit/contract.lock` that names the core tag and the tree's
+sha256. CI refuses vendored text that does not match the lock.
 
 ### 3.2 The harness: the admission laws on a machine with no box
 
-The flake output `.#plugin-check` (and an attached Linux binary on each release) runs the
+The flake output `.#plugin-check`, substituted from the binary cache, runs the
 host's own code: the same `Host::load`, `Target::admit` and `plugin::admit`, and the same
 `Trial` laws. It does not run a copy.
 
@@ -306,8 +308,9 @@ box keeps the same record in the plugin's ledger and shows it in Settings. So th
 plugin and the owner read the same words.
 
 The harness reads no store, secret store or instance file of a deployment. `--live` resolves
-grants only from the environment names that the author gives. Recorded tapes are files that
-the author commits, so the plugins repository's leak guard reads them. A tape recorded from a
+grants only from the environment names that the author gives. A tape is plain text: each
+answer's body is stored as UTF-8, and `plugin-check` refuses a tape with a binary body, so
+every byte of a tape is readable by a scan and none needs an admission. A tape recorded from a
 real account must be cut down to synthetic data before it is committed, and the repository's
 README says so.
 
@@ -338,14 +341,22 @@ Its CI, for every pull request:
 
 - build every plugin reproducibly, twice, and compare the bytes;
 - run `plugin-check` with the pinned contract;
-- run the leak guard over every tracked file, tapes included;
 - run `cargo test` and `clippy` for the pure crates.
 
-A release is a tag `<name>-v<version>`. It attaches `<name>.wasm`, the manifest, the schema and
-`SHA256SUMS`. The repository has the same rules as this one: public, plain text, nothing
-personal. A plugin may depend on the Prodrome's data crate and on published crates. It may not
-depend on a Suzatary crate. The ICS plugin's one Suzatary dependency, `suzatary-address`'s
-`AttendeeName`, is handled in stage 1.
+**Its gate before a merge is the box's, as for this repository.** CI runs on GitHub and does
+not know the deployment's private terms. So before every merge to `fulfilium/suzatary-plugins`,
+the maintainer runs `scripts/pr-scan.sh <pr>` on the box, in a clone of that repository. The
+scan reads each commit's files, message and identity, and the pull request's text. A hit or a
+scan that did not run whole stops the merge. Tapes are the riskiest files: an author records
+one from a real account, and it can hold names, addresses and subjects. Because a tape is
+plain text, the scan reads all of it, and no `--admit` is taken for a tape.
+
+The repository has the same `publication.yml` shape as this one: a push to master builds every
+plugin's component into the binary cache. A version is a tag `<name>-v<version>`, and the
+digests of its components are in a `SHA256SUMS` file at the tagged commit. The repository has
+the same rules as this one: public, plain text, nothing personal. A plugin may depend on the
+Prodrome's data crate and on published crates. It may not depend on a Suzatary crate. The ICS
+plugin's one Suzatary dependency, `suzatary-address`'s `AttendeeName`, is handled in stage 1.
 
 ### 3.4 How a deployment names, gets and admits a plugin
 
@@ -353,15 +364,26 @@ depend on a Suzatary crate. The ICS plugin's one Suzatary dependency, `suzatary-
 
     [[plugins]]
     name = "ics"
-    from = "release:ics-v0.1.0"        # or "data:plugins/ics" in the data repository
+    from = "plugins:<commit>"          # or "data:plugins/ics" in the data repository
     component = "sha256:<hex>"         # one per component a bundle holds, by its world
     schema = "sha256:<hex>"
 
-- The box does not build a plugin. `scripts/deploy.sh` fetches a `release:` bundle from the
-  plugins repository's release, over the host allowlist that holds `github.com` alone, into
-  `cache/components/<sha256>.wasm`. It refuses bytes with another digest, and it runs
-  `plugin check` against the box's host before it moves any unit. A `data:` bundle is read
-  from the data repository by the same digests. This brings back PLUGINS-PLAN stage 5's
+- **The box compiles no plugin**, as it compiles none of the app (`scripts/deploy.sh`).
+- A `plugins:` bundle is the plugins repository's flake output at that commit. The deploy
+  fetches it from the binary cache that the repository's publication filled, with the same
+  bounded wait it uses for the app's builds. When no cache holds the output, the deploy refuses
+  and moves nothing.
+- A `data:` bundle is private, so it never enters the public cache, and no public CI builds it.
+  Its author builds the component with the data repository's own flake, on a machine that is
+  not the box. The author runs `plugin-check` there and commits the `.wasm` beside its
+  manifest, schema and tapes, under `plugins/<name>/`. The data push carries it to the box like
+  any other file of the data tree, so `safe-push.sh`'s allowlist gains `plugins/` in stage 1.
+  The box reads the committed bytes, and the digest in the instance must match them. The data
+  repository is private and has no public scan, but its tapes are the same risk as above: they
+  stay in `plugins/<name>/tapes/`. A bundle that moves to the public repository moves without
+  its tapes, which are recorded again from synthetic data and pass `pr-scan.sh` there.
+- Either way, the deploy refuses bytes with another digest. It runs `plugin check` against the
+  box's host before it moves any unit. The digests bring back PLUGINS-PLAN stage 5's
   `component_sha256`, which the current manifest no longer has.
 - So a bundle that fails admission fails the deploy, not the 15-minute timer, and a rollback is
   a deploy of the earlier digests.
@@ -437,23 +459,24 @@ code it replaces. Every mail stage keeps continuity in the same way:
 the separation works.
 
 - 1a, in core:
-  - add `plugin-check`, the contract tarball, `LoadError::Contract`, digests and `from` in the
-    manifest, the deploy's fetch and admission, and `[setup]` with `secret` steps only (all ICS
-    needs);
+  - add `plugin-check` (built into the binary cache by `publication.yml`),
+    `LoadError::Contract`, digests and `from` in the manifest, the deploy's fetch from the cache
+    and its admission, `plugins/` in `safe-push.sh`'s allowlist, and `[setup]` with `secret`
+    steps only (all ICS needs);
   - publish the calendar's registers as `app/wit/schemas/calendar.schema`;
   - give `app/plugin-fence` an `emit` mode that turns a fetched fixture body into
     calendar-schema items. Then the host's tests (`app/plugin/tests/fence.rs`), the CLI's
     `tests/plugin.rs` and the web end-to-end calendar fixtures need no connector.
 - 1b, in the new repository:
   - move `app/plugin-ics` with its history (a filtered `git subtree split`);
-  - give it CI and release `ics-v0.1.0`.
+  - give it CI, its own `publication.yml` and the `pr-scan.sh` gate, and tag `ics-v0.1.0`.
   - Its dependency on `suzatary-address` goes. I propose that the host's door enforces the rule
     that "an attendee is a name, never an address", because it is a rule of the calendar's
     reading. The door refuses an item whose attendee is an address. The plugin then keeps a copy
     of the 65-line check of `AttendeeName` so that it emits no refused items. I state this copy
     here instead of making the plugins repository depend on a core crate.
 - 1c, in core and the data repository:
-  - the deploy names `release:ics-v0.1.0` by digest;
+  - the instance names the bundle at the commit `ics-v0.1.0` tags, by digest;
   - delete `app/plugin-ics`, the flake's `.#suzatary-plugins`, `ICS_PLUGIN` and the `ICS`
     template, and the `SUZATARY_PLUGINS` default. After this, no file in this repository names
     the ICS plugin.
@@ -508,8 +531,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   - grants `imap` (read), `smtp` (send) and `calendar` (read and write), each a device code;
   - the param `authority` as a `choice`.
 - **Deleted:** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
-  `app/google/src/microsoft.rs`, `app/io-mail/src/graph.rs`, the Microsoft half of `older.rs`, and `junk.rs`. The junk sweep
-  becomes `ask = junk`.
+  `app/google/src/microsoft.rs`, `app/io-mail/src/graph.rs`, the Microsoft half of `older.rs`,
+  and `junk.rs`. The junk sweep becomes `ask = junk`.
 - `mail idle` becomes the host's IDLE over every IMAP account.
 - **Continuity:** the stored device-code refresh grants are moved to the bundle's grant names
   by a migration that the deploy runs once. This changes a stored format, so it gets a test
@@ -535,6 +558,18 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   changelog fragment what stops.
 - **Continuity:** the compare. lieer's maildir names files by Gmail id, and the plugin names
   them the same way, so a file that is already held is not fetched again.
+- **Google today does not change the order.** The box's Google Cloud client was deleted, and
+  two Google accounts have not synced since 2026-11-25. The box already reads that failure as
+  its own class (`Lapse::DeletedClient`, printed `deleted_client`). The repair is the old path,
+  now: the owner makes a new client in the Google Cloud console, pastes it into the existing
+  `google_client` card, and signs each account in again through `google_sign_in`. Waiting for
+  stage 4's grant shape would leave two accounts without mail for weeks, and nothing in the
+  repair depends on that shape. The client that the owner makes now is what the console makes
+  under either shape: a web client with the box's redirect. So stage 6 does not ask for it
+  again. Stage 6 moves `CLIENT_ID`, `CLIENT_SECRET` and each account's refresh grant to the
+  bundle's grant names, by the same kind of one-time migration as stage 5, with a test.
+  Stage 4 also keeps `deleted_client` as a class of its generic grant, so a deleted client
+  still files a card that names its fix, whatever the provider.
 
 **Stage 7. The `sink` world.** The calendar event inserts (Google, Graph), ntfy and FCM move to
 sinks. **Deleted:** `app/io-sources/src/notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM`
