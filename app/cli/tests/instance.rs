@@ -485,6 +485,26 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "name = \"bmabsout/resume_typst\"",
         "name = \"someorg/resume_typst\"",
     ),
+    (
+        "two listed accounts, a repository in each",
+        "trig_01fake\"\nrepo = \"bmabsout/Suzatary\"",
+        "trig_01fake\"\nrepo = \"someorg/app\"\n\n[github]\naccounts = [\"bmabsout\", \"someorg\"]",
+    ),
+    (
+        "a repository in an account the list does not name",
+        "trig_01fake\"\nrepo = \"bmabsout/Suzatary\"",
+        "trig_01fake\"\nrepo = \"someorg/app\"\n\n[github]\naccounts = [\"bmabsout\"]",
+    ),
+    (
+        "a listed account no repository is in",
+        "trig_01fake\"\nrepo = \"bmabsout/Suzatary\"",
+        "trig_01fake\"\nrepo = \"bmabsout/Suzatary\"\n\n[github]\naccounts = [\"bmabsout\", \"someorg\"]",
+    ),
+    (
+        "an empty account list",
+        "trig_01fake\"\nrepo = \"bmabsout/Suzatary\"",
+        "trig_01fake\"\nrepo = \"bmabsout/Suzatary\"\n\n[github]\naccounts = []",
+    ),
 ];
 
 fn edited(from: &str, to: &str) -> String {

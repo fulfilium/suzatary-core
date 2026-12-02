@@ -13,6 +13,7 @@ use suzatary_base::capability::Login;
 use suzatary_base::chains::ChainName;
 use suzatary_base::drive_path::DrivePath;
 use suzatary_base::persona::Persona;
+use suzatary_base::repo_ids::Owners;
 use suzatary_connect::connect::Coding;
 use suzatary_digest::model_name::ModelName;
 use suzatary_mail::mail::account::Roster;
@@ -55,6 +56,9 @@ pub(crate) struct File {
     /// Absent, the box files no todo about itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) upkeep: Option<Upkeep>,
+    /// Absent, every declared repository is in one account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) github: Option<GitHub>,
     /// The cache tier's root under the data root (`cache` when absent): box-local, never pushed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) cache: Option<PathBuf>,
@@ -72,6 +76,14 @@ pub(crate) struct File {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Upkeep {
     pub(crate) chain: ChainName,
+}
+
+/// `[github]`: `accounts`, every account the repositories' token may write to. Each repository
+/// `[[secretary.repos]]` and `[coding] repo` name is in one of them, and each of them holds one.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GitHub {
+    pub(crate) accounts: Owners,
 }
 
 /// `[signatures]`: the public root key. Its seed, `SUZATARY_BOX_KEY` in secretspec, is never
