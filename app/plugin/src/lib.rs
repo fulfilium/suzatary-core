@@ -15,9 +15,11 @@
 mod budget;
 mod call;
 mod clock;
+mod contract;
 mod host;
 mod run;
 
 pub use budget::Budget;
+pub use contract::HOSTED;
 pub use host::{Host, HostError, LoadError, Source};
 pub use run::{Effects, Fetch, Run, RunError, Synced};

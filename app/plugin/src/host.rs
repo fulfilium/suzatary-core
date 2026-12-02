@@ -14,6 +14,7 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use crate::budget::{Limits, TICK};
 use crate::call::{Call, Source as World, SourcePre};
+use crate::contract;
 use crate::{Budget, Effects, Run, RunError, Synced};
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
@@ -53,6 +54,14 @@ pub enum LoadError {
     /// Not a WebAssembly component this engine compiles.
     #[error("not a component: {0}")]
     NotAComponent(String),
+    /// Built against a version of the contract that this host does not link.
+    #[error("built against the plugin contract {built}, and this host links {}", hosts.join(", "))]
+    Contract {
+        /// The version the component's names carry.
+        built: String,
+        /// The versions this host links.
+        hosts: &'static [&'static str],
+    },
     /// It imports what the host does not link, or does not export `sync`, so it never runs.
     #[error("not a source this host runs: {0}")]
     NotASource(String),
@@ -99,9 +108,10 @@ impl Host {
 
     /// Admit `schema`, the plugin's declared schema, then compile `component` and prepare it.
     ///
-    /// A component that imports anything the linker does not hold is refused here, before
-    /// anything of it runs: the linker's imports are the plugin's whole authority, and its schema
-    /// the whole shape of what it may write.
+    /// A component built against a contract version this host does not link is refused by its
+    /// version before linking. One that imports anything else the linker does not hold is refused
+    /// next, before anything of it runs: the linker's imports are the plugin's whole authority,
+    /// and its schema the whole shape of what it may write.
     pub fn load(
         &self,
         manifest: Manifest,
@@ -111,6 +121,13 @@ impl Host {
         let schema = Declaration::admit(schema)?;
         let compiled = Component::from_binary(&self.engine, component)
             .map_err(|e| LoadError::NotAComponent(e.to_string()))?;
+        let names = contract::names(&self.engine, &compiled);
+        if let Some(built) = contract::unhosted(names.iter().map(String::as_str)) {
+            return Err(LoadError::Contract {
+                built,
+                hosts: contract::HOSTED,
+            });
+        }
         let pre = self
             .linker
             .instantiate_pre(&compiled)
