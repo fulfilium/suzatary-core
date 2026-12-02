@@ -8,6 +8,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use suzatary_base::capability::Entropy;
 use suzatary_base::repo_ids::{CommitId, RepoPath};
 use suzatary_connect::parsed;
 use suzatary_memory::coding_report::{FileStat, Report};
@@ -38,6 +39,8 @@ pub enum CodingError {
     Url(String),
     #[error("a session's branch is claude/…, a plain git ref, got {0:?}")]
     Branch(String),
+    #[error("a session's link is {LINK_DIGITS} lowercase hex digits, got {0:?}")]
+    Link(String),
 }
 
 /// What a session is asked to do: plain text, trimmed, at most
@@ -202,6 +205,68 @@ parsed!(
     |text| text.starts_with("https://claude.ai/") && token(text, 512)
 );
 
+/// How a fire's payload begins: the routine's prompt names this line.
+pub const LINK_LINE: &str = "Link: ";
+
+/// How many bytes of entropy a [`Link`] holds, and how many hex digits spell it.
+const LINK_BYTES: usize = 6;
+const LINK_DIGITS: usize = 2 * LINK_BYTES;
+
+/// The word that ties a fired session to the branch it pushes: 12 lowercase hex digits the box
+/// draws when it fires. It is not secret, and it says nothing about the person or the session,
+/// so a branch of a public repository may carry it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Link(String);
+
+impl Link {
+    /// A fresh link from `entropy`.
+    ///
+    /// # Errors
+    /// The generator's failure, in words.
+    pub fn drawn(entropy: &dyn Entropy) -> Result<Self, String> {
+        let mut bytes = [0u8; LINK_BYTES];
+        entropy.fill(&mut bytes)?;
+        Ok(Self(hex::encode(bytes)))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// What the fire sends: [`LINK_LINE`] and the link, a blank line, then the task. The
+    /// routine's prompt reads the first line and names the branch `claude/<link>-<slug>`.
+    #[must_use]
+    pub fn payload(&self, task: &Task) -> String {
+        format!("{LINK_LINE}{}\n\n{}", self.0, task.as_str())
+    }
+}
+
+impl TryFrom<String> for Link {
+    type Error = CodingError;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text.len() == LINK_DIGITS && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            Ok(Self(text))
+        } else {
+            Err(CodingError::Link(text))
+        }
+    }
+}
+
+impl From<Link> for String {
+    fn from(link: Link) -> Self {
+        link.0
+    }
+}
+
+impl fmt::Display for Link {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 parsed!(
     /// A branch a routine pushed: `claude/…`, a ref `git` reads as a name and
     /// never as an option or a range.
@@ -222,6 +287,18 @@ parsed!(
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '.'))
     }
 );
+
+impl Branch {
+    /// Whether the branch carries `link` as one whole word of its name after `claude/`, the
+    /// words split at `/`, `-`, `_` and `.`, so `claude/<link>-<slug>` carries it wherever a
+    /// session put it, and a link is never read out of a longer word.
+    #[must_use]
+    pub fn carries(&self, link: &Link) -> bool {
+        self.as_str()[BRANCH_PREFIX.len()..]
+            .split(['/', '-', '_', '.'])
+            .any(|word| word == link.as_str())
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fired {
@@ -485,6 +562,12 @@ mod tests {
         Task::try_from(text.to_owned())
     }
 
+    fn link(text: &str) -> Link {
+        text.to_owned().try_into().expect("a link")
+    }
+
+    const OURS: &str = "0123456789ab";
+
     fn fired() -> Session {
         Session::Fired {
             id: "session_01abc".parse().expect("an id"),
@@ -565,6 +648,52 @@ mod tests {
         ] {
             assert!(bad.parse::<Branch>().is_err(), "{bad}");
         }
+    }
+
+    /// A link is 12 lowercase hex digits, drawn from the entropy it is given, and it reads back
+    /// from its stored text; the payload leads with it and then carries the task unchanged.
+    #[test]
+    fn a_link_is_drawn_parsed_and_sent_before_the_task() {
+        struct Fixed;
+        impl Entropy for Fixed {
+            fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
+                bytes.copy_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab]);
+                Ok(())
+            }
+        }
+        let drawn = Link::drawn(&Fixed).expect("drawn");
+        assert_eq!(drawn, link(OURS));
+        let line = serde_json::to_string(&drawn).expect("serialises");
+        assert_eq!(serde_json::from_str::<Link>(&line).expect("reads"), drawn);
+        for bad in [
+            "",
+            "0123456789a",
+            "0123456789abc",
+            "0123456789AB",
+            "0123456789ag",
+        ] {
+            assert!(Link::try_from(bad.to_owned()).is_err(), "{bad:?}");
+        }
+        let task = task("Fix the typo.\nRun the gates.").expect("a task");
+        assert_eq!(
+            drawn.payload(&task),
+            "Link: 0123456789ab\n\nFix the typo.\nRun the gates."
+        );
+    }
+
+    /// A branch carries a link only as a whole word of its name, wherever the session put it.
+    #[test]
+    fn a_branch_carries_a_link_only_whole() {
+        let ours = link(OURS);
+        let carries = |name: &str| name.parse::<Branch>().expect("a branch").carries(&ours);
+        assert!(carries("claude/0123456789ab-readme-typo"));
+        assert!(carries("claude/0123456789ab"));
+        assert!(carries("claude/readme-typo-0123456789ab"));
+        assert!(carries("claude/readme/0123456789ab.2"));
+        assert!(!carries("claude/0123456789abc-readme"));
+        assert!(!carries("claude/x0123456789ab-readme"));
+        assert!(!carries("claude/readme-typo"));
+        assert!(!carries("claude/ba9876543210-readme"));
     }
 
     fn file(text: &str) -> ReportFile {
