@@ -142,8 +142,7 @@ pub enum CodingShape {
         link: Link,
         at: String,
     },
-    /// A session fired before a fire drew a link, read as retired: it pushed to the repository
-    /// the routine named then, which no poll reads now, so it can never report.
+    /// Fired before links; read as retired, since no poll reads the repository it pushed to.
     #[serde(rename = "fired")]
     Unlinked {},
     /// Reported on a branch.

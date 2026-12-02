@@ -113,31 +113,26 @@ parsed!(
 );
 
 parsed!(
-    /// `claude_code_session_url`: an https URL on claude.ai, one token. Only the owner's card
-    /// shows it; no payload or branch carries it.
+    /// `claude_code_session_url`: an https URL on claude.ai, one token; only the card shows it.
     SessionUrl,
     CodingError,
     CodingError::Url,
     |text| text.starts_with("https://claude.ai/") && token(text, 512)
 );
 
-/// How a fire's payload begins: the routine's prompt names this line.
+/// The payload's first line begins so; the routine's prompt names it.
 pub const LINK_LINE: &str = "Link: ";
 
 /// How many bytes of entropy a [`Link`] holds, and how many hex digits spell it.
 const LINK_BYTES: usize = 6;
 const LINK_DIGITS: usize = 2 * LINK_BYTES;
 
-/// The word that ties a fired session to the branch it pushes: 12 lowercase hex digits the box
-/// draws when it fires. It is not secret, and it says nothing about the person or the session,
-/// so a branch of a public repository may carry it.
+/// Ties a fired session to its branch: 12 random hex digits, naming no person or session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Link(String);
 
 impl Link {
-    /// A fresh link from `entropy`.
-    ///
     /// # Errors
     /// The generator's failure, in words.
     pub fn drawn(entropy: &dyn Entropy) -> Result<Self, String> {
@@ -151,8 +146,7 @@ impl Link {
         &self.0
     }
 
-    /// What the fire sends: [`LINK_LINE`] and the link, a blank line, then the task. The
-    /// routine's prompt reads the first line and names the branch `claude/<link>-<slug>`.
+    /// What the fire sends: [`LINK_LINE`] and the link, a blank line, then the task.
     #[must_use]
     pub fn payload(&self, task: &Task) -> String {
         format!("{LINK_LINE}{}\n\n{}", self.0, task.as_str())
@@ -205,9 +199,7 @@ parsed!(
 );
 
 impl Branch {
-    /// Whether the branch carries `link` as one whole word of its name after `claude/`, the
-    /// words split at `/`, `-`, `_` and `.`, so `claude/<link>-<slug>` carries it wherever a
-    /// session put it, and a link is never read out of a longer word.
+    /// Whether `link` is a whole word of the name after `claude/`, split at `/-_.`.
     #[must_use]
     pub fn carries(&self, link: &Link) -> bool {
         self.as_str()[BRANCH_PREFIX.len()..]

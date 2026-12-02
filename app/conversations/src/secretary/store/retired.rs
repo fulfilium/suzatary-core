@@ -13,6 +13,6 @@ pub enum Retired {
     Session,
     /// `model` said a turn the session never heard.
     Unheard { model: String },
-    /// A coding session was fired before a fire drew a link for its branch to carry.
+    /// A coding session fired before links.
     Unlinked,
 }
