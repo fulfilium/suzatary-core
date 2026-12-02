@@ -85,13 +85,17 @@ export namespace local {
   )
 
   type Window = Extract<Local, { type: "Window" }>
+  // A window is asked in the lane of the page that watches it, which for the window pinned to its first turn is the
+  // newest window's, the one the page named.
+  type Asking = { readonly w: Window; readonly lane: lanes.Lane }
   const windows = asked.family(
-    (w: Window) => JSON.stringify([w.id, w.window]),
-    (w: Window) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), laneOf(w)),
+    ({ w }: Asking) => JSON.stringify([w.id, w.window]),
+    ({ w, lane }: Asking) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), lane),
   )
 
-  // The window asked once more, as a reader that has just come asks it.
-  export const againWindow = (id: string, window: Window["window"]): void => windows({ type: "Window", id, window }).again()
+  type Windowed = reading.Reading<text.Text<Answer<"Window">>>
+  const key = (l: Window): string => JSON.stringify([l.id, l.window])
+  const windowAsk = (l: Window): Asking => ({ w: l, lane: laneOf(l) })
 
   // The first turn a window read holds, read from its text once, as the one switch below needs it.
   const firstOf = (t: text.Text<Answer<"Window">>): number | undefined => {
@@ -99,14 +103,26 @@ export namespace local {
     return w.type === "Read" ? w.payload.read.first : undefined
   }
 
+  // The newest window each page last opened: asking it again asks the reading the page holds, which is no longer the
+  // family's once it has moved to its first turn.
+  const newest = new Map<string, Windowed>()
+
   // A newest window, once read, is read from its first turn on the next move, so a new turn grows it, not slides it.
-  const fromFirst = (l: Window): reading.Reading<text.Text<Answer<"Window">>> =>
-    l.window.from !== undefined || l.window.about !== undefined
-      ? windows(l)
-      : reading.after(windows(l), t => {
-          const first = firstOf(t)
-          return first === undefined ? undefined : windows({ ...l, window: { from: first } })
-        })
+  const fromFirst = (l: Window): Windowed => {
+    if (l.window.from !== undefined || l.window.about !== undefined) return windows(windowAsk(l))
+    const r = reading.after(windows(windowAsk(l)), t => {
+      const first = firstOf(t)
+      return first === undefined ? undefined : windows({ w: { ...l, window: { from: first } }, lane: laneOf(l) })
+    })
+    newest.set(key(l), r)
+    return r
+  }
+
+  // The window asked once more, as a reader that has just come asks it.
+  export const againWindow = (id: string, window: Window["window"]): void => {
+    const l: Window = { type: "Window", id, window }
+    ;(newest.get(key(l)) ?? windows(windowAsk(l))).again()
+  }
 
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
