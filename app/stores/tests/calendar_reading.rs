@@ -12,7 +12,7 @@ use suzatary_store::store::learn;
 use suzatary_stores::stores::InMemory;
 
 fn schema() -> Declaration {
-    Declaration::admit(include_str!("../../plugin-ics/ics.schema")).expect("lawful")
+    Declaration::admit(suzatary_google::calendar::SCHEMA).expect("lawful")
 }
 
 fn occurrence(uid: &str, key: &str, title: &str, when: &str, status: Status) -> Occurrence {

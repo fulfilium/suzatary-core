@@ -1,0 +1,4 @@
+# The calendar's bundle: what `suzatary plugin check` reads beside the built component.
+name = "ics"
+component = "ics.wasm"
+schema = "ics.schema"

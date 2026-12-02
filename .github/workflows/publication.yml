@@ -108,14 +108,14 @@ jobs:
         run: scripts/public-source.sh tree
 
       # The box substitutes these because a checkout's store path is the path it fetches the commit
-      # to. In ONE `nix build`, so the outputs build side by side; `--json` lists them in the order
+      # to, and a plugin's author substitutes `plugin-check`. In ONE `nix build`, so the outputs build side by side; `--json` lists them in the order
       # asked, which the links rely on. Evaluation and sandboxed builds only: no `nix run` or
       # `nix develop` of the tree, no flake configuration of its own, and no lock file written, so
       # no input is locked from the runner's disk.
       - name: Build what a deploy builds and what the gate's live half reads
         run: |
           set -euo pipefail
-          outputs=(bin=suzatary dist=suzatary-web plugins=suzatary-plugins
+          outputs=(bin=suzatary dist=suzatary-web plugins=suzatary-plugins plugin-check=plugin-check
             live-suzatary-fixture=suzatary-fixture live-suzatary-web-ts=suzatary-web-ts
             live-suzatary-vector-json=suzatary-vector-json live-suzatary-wasm=suzatary-wasm
             live-suzatary-views-wasm=suzatary-views-wasm live-suzatary-typst-wasm=suzatary-typst-wasm

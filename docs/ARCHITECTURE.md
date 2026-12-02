@@ -82,9 +82,11 @@ the interpreters. Start at `serve/table.rs`, then the handler you change.
 each call in a fresh store under a time and memory budget, each `fetch` admitted against the
 plugin's manifest. It depends on the secretary crate and io-access. Start at its `README.md` and `Host::load`.
 
-**plugin-ics** (`app/plugin-ics`). The calendar plugin, built to `ics.wasm`, with its schema
-`ics.schema`. **plugin-fence** (`app/plugin-fence`) is a hostile plugin that
-`app/plugin/tests/fence.rs` runs against the host. **testkit** (`app/testkit`) writes and runs
+**plugin-ics** (`app/plugin-ics`). The calendar plugin, built to a bundle: `ics.wasm`, the
+calendar's reading schema `app/wit/schemas/calendar.schema`, its `plugin.toml` and the tapes
+`suzatary plugin check` replays it over. **plugin-fence** (`app/plugin-fence`) is a hostile
+plugin that `app/plugin/tests/fence.rs` runs against the host; its `emit` mode stands in for a
+connector in the tests that need a source. **testkit** (`app/testkit`) writes and runs
 fake programs for tests, and makes their scratch directories, each removed when its test ends.
 
 **cli** (`app/cli`, the binary `suzatary`; `suzatary-dev` adds the fixtures). One module per

@@ -429,18 +429,18 @@ fi
 cli_only=CHANGELOG.md,changelog.d,CLAUDE.md,app/release.toml
 rust_base=web/src,web/test,web/e2e,web/typst,android,docs,memory
 rust=all-but:$rust_base,$cli_only
-web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit
+web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/actor.wit
 web=all-but:android,docs,memory,$cli_only,$web_app_skips
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
-crate_reads=(suzatary-stores=app/plugin-ics suzatary=app suzatary=CLAUDE.md suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11)
+crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11)
 # What every unit skips unless it declares the path, and the step's reads when its graph cannot
 # be read.
 rust_skips="${rust#all-but:}" web_skips="${web#all-but:}"
 declare -A unit_base=(
   [crates]="${rust_skips//,/ }"
   [files:web/test]="${web_skips//,/ }"
-  [files:web/e2e]="android docs memory ${cli_only//,/ } app/plugin-fence/src app/plugin-fence/wit app/tooling/tests"
+  [files:web/e2e]="android docs memory ${cli_only//,/ } app/tooling/tests"
 )
 declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]="${web//,/ }" [files:web/e2e]=all)
 ((!list)) || echo "cli_only $cli_only"
@@ -507,8 +507,7 @@ step tree build           $rust nothing   build_once
 # shellcheck disable=SC2329
 suzatary_fence() {
   { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; } &&
-    { [[ -n "${SUZATARY_PLUGINS:-}" ]] || SUZATARY_PLUGINS="$(nix_out suzatary-plugins)"; } &&
-    export SUZATARY_FENCE_PLUGINS SUZATARY_PLUGINS
+    export SUZATARY_FENCE_PLUGINS
 }
 step tree fence-plugin    $rust runners   suzatary_fence
 # shellcheck disable=SC2329
@@ -540,6 +539,11 @@ step tree script-guards   "$script_guards_reads" nothing cargo_app test -q --wor
 step tree guards          all nothing     cargo_app test -q --workspace --test guards
 step tree plugin-fence    $rust nothing   cargo_app test -q --workspace --test fence
 step tree plugin-sync     $rust nothing   cargo_app test -q --workspace --test plugin
+# The reference plugin's bundle, held to the host's admission laws over its tapes by the tree's own
+# binary, as a plugin's author runs `.#plugin-check`.
+# shellcheck disable=SC2329
+plugin_check() { tree_app plugin check "$(nix_out suzatary-plugins)"; }
+step tree plugin-check    $rust runners   plugin_check
 lane=web
 # Exported to the lane's later steps; Nix builds them, outside the cargo lock. The dependency
 # builds the store holds are rooted too: no output holds them.
@@ -662,7 +666,7 @@ step tree changelog       unkept history  changelog_entry
 # (SUZATARY_GATE_DATA); merge_gate.rs holds the list to the paths their sources name.
 live_reads=(CLAUDE.md app/Cargo.toml app/Cargo.lock app/wit app/address app/base app/record app/release
   app/store app/signatures app/todo app/plan app/held app/memory app/mail app/health app/triage
-  app/services app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml app/plugin-ics/ics.schema
+  app/services app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml
   app/plugin-fence/Cargo.toml app/wasm/Cargo.toml app/cli/Cargo.toml app/cli/src
   app/cli/tests/common app/cli/tests/this_box.rs app/cli/tests/all.rs
   app/testkit app/script-guards/Cargo.toml app/viewtree/Cargo.toml app/tiles/Cargo.toml app/pages/Cargo.toml app/tooling tokens.typ

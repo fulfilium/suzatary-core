@@ -1,6 +1,6 @@
 //! The app's reference calendar plugin: a `source` that reads each calendar's secret iCal link
 //! and emits one item per event occurrence in a window around today, each an event of
-//! `ics.schema`.
+//! the calendar's reading schema, `app/wit/schemas/calendar.schema`.
 //!
 //! A calendar is a credential its manifest declares (`PLUGIN_ICS_*`), fetched through the host,
 //! so the link is never in this plugin's memory, only the feed it answers. `guest` is the one

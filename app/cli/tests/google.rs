@@ -1266,15 +1266,6 @@ fn the_setup_opening_asks_for_the_client_only_while_none_is_kept() {
     );
 }
 
-#[test]
-fn the_google_calendar_writes_the_calendar_plugins_schema() {
-    let declared = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-ics/ics.schema"),
-    )
-    .expect("the plugin's schema");
-    assert_eq!(declared, suzatary_google::calendar::SCHEMA);
-}
-
 /// Every sign-in that fails, abandoned, never called back, refused or holding a grant that cannot
 /// read the mail, leaves the instance as it was, and the Connect card's tap writes nothing.
 #[test]
