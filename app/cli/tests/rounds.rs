@@ -454,6 +454,57 @@ fn a_round_whose_model_failed_quotes_the_backend_escaped() {
     assert!(text.contains(r"\*overloaded\*"), "{text}");
 }
 
+const NO_VERB: &str = r#"Looking. {"say": "x", "calls": [{"args": {}}]}"#;
+
+/// A reply whose envelope does not read is asked again, told why after everything else, and
+/// neither it nor the box's words about it are stored.
+#[test]
+fn an_unread_reply_is_asked_again_once() {
+    let caps =
+        Fakes::new("round-unread-again").model(FakeModel::saying([NO_VERB, r#"{"say": "Done."}"#]));
+    said_first(&caps);
+    let ran = std::sync::Mutex::new(Vec::new());
+    let closed = round_of(&caps, 8, &ran)
+        .expect("runs")
+        .expect("a round ran");
+    assert_eq!(closed.ending, Ending::Answered);
+    assert_eq!(closed.round.steps, 2);
+    let asked = caps.model.asked();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        asked[1].turns.last(),
+        Some(&Turn::Model {
+            text: NO_VERB.to_owned(),
+            calls: Vec::new(),
+        })
+    );
+    let told = asked[1].context.rest.last().expect("the box's words");
+    assert!(told.contains("missing field `verb`"), "{told}");
+    assert_eq!(
+        last_turn(&caps),
+        Turn::Model {
+            text: "Done.".to_owned(),
+            calls: Vec::new(),
+        }
+    );
+}
+
+/// Two unread replies end the round with the box's words, which quote neither.
+#[test]
+fn a_reply_unread_twice_ends_the_round() {
+    let caps = Fakes::new("round-unread-twice").model(FakeModel::saying([NO_VERB, NO_VERB]));
+    said_first(&caps);
+    ended_with(
+        &caps,
+        &Why::Unread {
+            error: "missing field `verb`".to_owned(),
+        },
+        "I could not finish: the secretary's reply could not be read, even when the model was \
+         asked again. Ask again.",
+    );
+    assert_eq!(caps.model.asked().len(), 2);
+}
+
 #[test]
 fn a_round_whose_load_is_refused_says_so_and_asks_no_model() {
     let caps = Fakes::new("round-end-load").model(FakeModel::saying([]));

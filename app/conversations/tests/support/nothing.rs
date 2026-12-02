@@ -16,7 +16,7 @@ impl Model for Nothing {
         _on_delta: &dyn Fn(&str),
         _halt: &crate::secretary::model::Halt,
     ) -> Result<Reply, ModelError> {
-        Ok(Reply::default())
+        Ok(Reply::parse(""))
     }
 }
 

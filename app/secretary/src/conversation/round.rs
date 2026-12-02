@@ -12,6 +12,7 @@ use suzatary_base::capability::Clock;
 use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::Refusal;
+use suzatary_conversations::secretary::model::said::{Envelope, Malformed};
 use suzatary_conversations::secretary::model::{
     Conversation, Earlier, Halt, ModelError, ToolCall, Turn,
 };
@@ -136,7 +137,12 @@ impl Ending {
         match self {
             Ending::Answered
             | Ending::Ended {
-                why: Why::Silent { .. } | Why::Bound(_) | Why::Stopped(_) | Why::Unanswered,
+                why:
+                    Why::Silent { .. }
+                    | Why::Unread { .. }
+                    | Why::Bound(_)
+                    | Why::Stopped(_)
+                    | Why::Unanswered,
             } => Ok(()),
             Ending::Ended {
                 why: Why::Model { failed, .. },
@@ -160,6 +166,13 @@ pub enum Why {
         /// The verb that answered last before the ask.
         after: Option<ToolName>,
     },
+    /// The model's reply did not read as its envelope, and nor did the one it gave when asked
+    /// again.
+    Unread {
+        /// Why the second reply does not read; the owner is never shown it, since it can quote
+        /// the reply.
+        error: String,
+    },
     /// The model asked for verbs this many times without answering.
     Bound(usize),
     /// The store refused, or what the question points at would not load.
@@ -178,11 +191,24 @@ impl From<Refusal> for Why {
 }
 
 impl Why {
-    /// What happened and what the owner can do next, in plain words: the box's last turn, and
-    /// the line a caller logs.
+    /// What happened and what the owner can do next, in plain words: the box's last turn.
     #[must_use]
     pub fn said(&self) -> String {
         self.closing().said()
+    }
+
+    /// The line a caller logs: [`Why::said`], and why an unread reply does not read.
+    #[must_use]
+    pub fn logged(&self) -> String {
+        match self {
+            Why::Unread { error } => format!("{} ({error})", self.said()),
+            Why::Model { .. }
+            | Why::Silent { .. }
+            | Why::Bound(_)
+            | Why::Refused(_)
+            | Why::Stopped(_)
+            | Why::Unanswered => self.said(),
+        }
     }
 
     /// The words that end a round for this reason: the box's own sentence wherever no outside
@@ -192,6 +218,7 @@ impl Why {
         match self {
             Why::Model { failed, after } => model_failed(failed, after.as_ref()),
             Why::Silent { after } => Closing::silent(after.as_ref()),
+            Why::Unread { .. } => Closing::Own(Sentence::Unread),
             Why::Bound(bound) => Closing::Own(Sentence::Bound(*bound)),
             Why::Refused(refusal) => {
                 Closing::Outside(Outside::Refused(refusal.message().to_owned()))
@@ -292,32 +319,30 @@ impl Round {
             if self.steps == 0 {
                 (rules.load)()?;
             }
-            if self.steps == rules.bound {
+            // A retry of an unread reply is an ask past the bound's count, so `>=`.
+            if self.steps >= rules.bound {
                 return Err(Why::Bound(rules.bound));
             }
-            self.steps += 1;
             let after = self.calls.last().map(|called| called.verb.clone());
             #[cfg(feature = "fixture")]
             let _asking =
                 suzatary_conversations::secretary::model::pulled::Asking::of(rules.sink.halt);
             let call = rules.ask.carrying(rules.system, &read);
             self.built = self.built.joined(call.carries);
-            let reply = rules
-                .ask
-                .send(call.call, &tools, rules.sink)
-                .map_err(|failed| unasked(failed, after.clone(), rules.sink.halt))?;
-            rules.journal.record(
-                Call::Round {
-                    conversation: at.id,
-                    step: self.steps,
-                },
-                &rules.ask.model_name(),
-                reply.reply.usage,
-                sent_bytes(&reply.sent),
-            );
-            obeyed(rules.sink.halt)?;
-            let silent = reply.reply.say.trim().is_empty() && reply.reply.calls.is_empty();
-            if self.said(at, stored, reply, rules.ask.scope(), run)?
+            let asked = self.ask(rules, at, call.call, &tools, after.as_ref())?;
+            let (sent, envelope) = match asked.reply.said.answer() {
+                Ok(envelope) => (asked.sent, envelope),
+                Err(malformed) => {
+                    let again = again(asked.sent, &malformed);
+                    let asked = self.ask(rules, at, again, &tools, after.as_ref())?;
+                    match asked.reply.said.answer() {
+                        Ok(envelope) => (asked.sent, envelope),
+                        Err(still) => return Err(Why::Unread { error: still.error }),
+                    }
+                }
+            };
+            let silent = envelope.say.trim().is_empty() && envelope.calls.is_empty();
+            if self.said(at, stored, sent, envelope, rules.ask.scope(), run)?
                 == transcript::Answering::Answered
             {
                 return Ok(Ran::Nothing);
@@ -336,13 +361,41 @@ impl Round {
         }
     }
 
+    /// One ask of the model, written in the journal as a step of its own.
+    fn ask(
+        &mut self,
+        rules: &Rules<'_>,
+        at: &Transcript<'_>,
+        call: Conversation,
+        tools: &Value,
+        after: Option<&ToolName>,
+    ) -> Result<Asked, Why> {
+        self.steps += 1;
+        let asked = rules
+            .ask
+            .send(call, tools, rules.sink)
+            .map_err(|failed| unasked(failed, after.cloned(), rules.sink.halt))?;
+        rules.journal.record(
+            Call::Round {
+                conversation: at.id,
+                step: self.steps,
+            },
+            &rules.ask.model_name(),
+            asked.reply.usage,
+            sent_bytes(&asked.sent),
+        );
+        obeyed(rules.sink.halt)?;
+        Ok(asked)
+    }
+
     /// The model's turn, after the scope it was asked over, if that moved; nothing of the turn's
     /// own once the round of `run` is closed.
     fn said(
         &mut self,
         at: &Transcript<'_>,
         stored: &Stored,
-        asked: Asked,
+        sent: Conversation,
+        envelope: Envelope,
         scope: Scope,
         run: &RunId,
     ) -> Result<transcript::Answering, Refusal> {
@@ -355,12 +408,12 @@ impl Round {
                 },
             )?;
         }
-        self.sent = Some(asked.sent);
-        self.calls.clone_from(&asked.reply.calls);
+        self.sent = Some(sent);
+        self.calls.clone_from(&envelope.calls);
         let answer = Answer::replied(
             at.clock.now(),
-            asked.reply.say,
-            asked.reply.calls,
+            envelope.say,
+            envelope.calls,
             self.built.carries(),
         );
         self.answering(at, run, vec![BoxLine::Answer(answer)])
@@ -460,12 +513,31 @@ fn closing(now: Datetime, why: &Why, built: Built) -> Vec<BoxLine> {
         })],
         Why::Model { .. }
         | Why::Silent { .. }
+        | Why::Unread { .. }
         | Why::Bound(_)
         | Why::Refused(_)
         | Why::Unanswered => {
             vec![BoxLine::Answer(Answer::closing(now, &why.closing(), built))]
         }
     }
+}
+
+/// `sent` again, `malformed` as the model's last turn and why it does not read after everything
+/// the call tells. Neither is stored: the owner never sees the reply, and the round's next turn
+/// is the second reply's.
+fn again(mut sent: Conversation, malformed: &Malformed) -> Conversation {
+    sent.turns.push(Turn::Model {
+        text: malformed.text.clone(),
+        calls: Vec::new(),
+    });
+    sent.context.rest.push(format!(
+        "# Your last reply could not be read\n\nIt holds an object with `say` or `calls` that is \
+         not the envelope: {}. Nothing of it was run or shown to the owner. Answer again with ONE \
+         JSON object and nothing else: {{\"say\": \"...\", \"calls\": [{{\"verb\": \"...\", \
+         \"args\": {{...}}}}]}}.\n\n",
+        malformed.error
+    ));
+    sent
 }
 
 /// `Err` once the halt is pulled, naming who pulled it.
@@ -503,6 +575,12 @@ mod tests {
         vec![
             (Why::Unanswered, None),
             (Why::Bound(3), None),
+            (
+                Why::Unread {
+                    error: "missing field `verb`".to_owned(),
+                },
+                None,
+            ),
             (Why::Silent { after: None }, None),
             (Why::Silent { after: after() }, None),
             (
