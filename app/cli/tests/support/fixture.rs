@@ -141,7 +141,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     answers(&read, no_model)?;
     if settings {
-        a_calendar(&read, repo)?;
+        a_calendar(&read)?;
     }
     if lapsed {
         reading_not_sending(&read, root)?;
@@ -595,13 +595,11 @@ pub mod fake_google;
 /// The calendar `--settings` declares as one that synced once and then lost its link: its store
 /// begun at the reference plugin's schema, so the calendar reads it, and its last run and its
 /// link's fetch a success, so storing the link again makes its line healthy without a sync.
-fn a_calendar(read: &crate::instance::Instance, repo: &Path) -> anyhow::Result<()> {
+fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     use suzatary_health::health::plugin::{CredentialName, PluginName};
     use suzatary_services::plugin::{Answer, Came, LastRun};
     let name = PluginName::parse("ics")?;
-    let text = std::fs::read_to_string(repo.join("app/plugin-ics/ics.schema"))
-        .context("reading the calendar plugin's schema")?;
-    let schema = prodrome_declared::Declaration::admit(&text)
+    let schema = prodrome_declared::Declaration::admit(suzatary_google::calendar::SCHEMA)
         .map_err(|refused| anyhow::anyhow!("the calendar's schema: {refused}"))?;
     suzatary_io_chains::plugin_store::PluginStore::at(read.plugins.store(&name)).begin(&schema)?;
     let run = |hour| -> anyhow::Result<LastRun> {

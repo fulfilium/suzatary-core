@@ -521,8 +521,7 @@ fn calendar(root: &Path) {
 }
 
 fn calendar_schema() -> prodrome_declared::Declaration {
-    prodrome_declared::Declaration::admit(include_str!("../../plugin-ics/ics.schema"))
-        .expect("lawful")
+    prodrome_declared::Declaration::admit(suzatary_google::calendar::SCHEMA).expect("lawful")
 }
 
 /// Two actors' phones: registered, one re-registered, one forgotten.

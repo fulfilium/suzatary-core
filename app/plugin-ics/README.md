@@ -1,7 +1,8 @@
 # suzatary-plugin-ics
 
 The reference calendar plugin: a `source` component that reads each calendar's secret iCal
-link through the host and emits one `ics.schema` event per occurrence in a window around today.
+link through the host and emits one event of the calendar's reading schema
+(`app/wit/schemas/calendar.schema`) per occurrence in a window around today.
 
 ## Use
 

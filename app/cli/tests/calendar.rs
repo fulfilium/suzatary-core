@@ -37,7 +37,7 @@ fn occurrence(uid: &str, start: &str, title: &str, status: Status) -> Occurrence
 #[test]
 fn a_week_reads_the_store_and_a_bad_day_is_refused() {
     let fakes = Fakes::new("calendar");
-    let schema = Declaration::admit(include_str!("../../plugin-ics/ics.schema")).expect("lawful");
+    let schema = Declaration::admit(suzatary_google::calendar::SCHEMA).expect("lawful");
     let begun = PluginStore::at(fakes.root.join("cache/plugins/ics/store"))
         .begin(&schema)
         .expect("begins");
