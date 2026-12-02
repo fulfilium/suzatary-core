@@ -4,9 +4,13 @@
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
-/// The versions of `app/wit/plugin.wit`'s package that this host links. While the version is
-/// 0.x, every minor version is a break.
-pub const HOSTED: &[&str] = &["0.4.0"];
+/// The version of `app/wit/plugin.wit`'s package that the host's bindings are generated from,
+/// which every source it loads is linked at.
+pub(crate) const LINKED: &str = "0.4.0";
+
+/// The versions of the contract that this host links. While the version is 0.x, every minor
+/// version is a break.
+pub const HOSTED: &[&str] = &[LINKED];
 
 /// The package of every name in the contract, up to its version.
 const PACKAGE: &str = "suzatary:plugin/";

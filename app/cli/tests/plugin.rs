@@ -20,7 +20,7 @@ use suzatary_health::health::Register as _;
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_chains::plugin_store::PluginStore;
-use suzatary_plugin::{Budget, Effects, Host};
+use suzatary_plugin::{Budget, Effects, Host, Wall};
 use suzatary_services::plugin::Manifest;
 use suzatary_services::plugin::Plugins;
 use suzatary_store::store::Reads;
@@ -225,6 +225,7 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
             "PLUGIN_ICS_HOME".to_owned(),
             format!("{}/calendar/private-s3cret/basic.ics", feed.origin),
         )]))),
+        wall: Wall::System,
     };
     let host = Host::new(Budget::default()).expect("the host");
     let health = suzatary_io_local::source_health::beside(&scratch.path().join("triage-heartbeat"));

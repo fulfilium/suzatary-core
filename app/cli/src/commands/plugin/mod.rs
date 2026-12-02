@@ -18,7 +18,7 @@ use suzatary_io_chains::plugin_store::{How, PluginStore};
 use suzatary_io_local::clock::SystemClock;
 use suzatary_os::durable;
 use suzatary_os::present::Present as _;
-use suzatary_plugin::{Budget, Effects, Fetch, Host, Run, Source};
+use suzatary_plugin::{Budget, Effects, Fetch, Host, Run, Source, Wall};
 use suzatary_services::plugin::{Answer, Came, LastRun, Manifest, admit};
 use suzatary_store::store::{Learnt, learn};
 
@@ -159,6 +159,7 @@ pub fn effects(instance: &Instance) -> Effects {
     Effects {
         http: Arc::new(Ureq::public_only()),
         secrets: Arc::new(instance.secrets()),
+        wall: Wall::System,
     }
 }
 

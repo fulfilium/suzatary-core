@@ -26,7 +26,9 @@ use suzatary_health::health::plugin::{
 };
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
-use suzatary_plugin::{Budget, Effects, Host, LoadError, Run, RunError, Source};
+use suzatary_plugin::{
+    Budget, Effects, Host, Law, LoadError, Run, RunError, Source, Tape, Trial, Wall,
+};
 use suzatary_services::plugin::{Manifest, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path of every request it answers.
@@ -153,6 +155,7 @@ fn effects(secrets: &Arc<Secrets>) -> Effects {
     Effects {
         http: Arc::new(Ureq::new()),
         secrets: Arc::clone(secrets) as Arc<dyn Resolves + Send + Sync>,
+        wall: Wall::System,
     }
 }
 
@@ -516,4 +519,47 @@ fn a_calendar_source_reads_its_links_by_name_through_the_host() {
         "never the app's own key"
     );
     assert_eq!(server.seen(), ["/calendar/s3cret"]);
+}
+
+/// A trial holds a source to its laws over a tape alone, and names the first law a run breaks: a
+/// request that is not on the tape is never sent, and an item outside the schema is refused.
+#[test]
+fn a_trial_over_a_tape_names_the_first_law_a_run_breaks() {
+    let tape = |body: &str| {
+        Tape::parse(&format!(
+            "at = \"2026-10-05T10:00:00Z\"\norigins = [\"https://calendar.example.test\"]\n\
+             credentials = {{ PLUGIN_ICS_HOME = \"https://calendar.example.test/home.ics\" }}\n\
+             {body}"
+        ))
+        .expect("a tape")
+    };
+    let answer = |text: &str| {
+        format!(
+            "[[answers]]\nurl = \"https://calendar.example.test/home.ics\"\nstatus = 200\n\
+             body = '''\n{text}\n'''\n"
+        )
+    };
+    let fence = read("SUZATARY_FENCE_PLUGINS", "fence.wasm");
+    let held = |tape: Tape| {
+        let manifest = manifest("ics", "https://calendar.example.test", &["PLUGIN_ICS_HOME"]);
+        let source = host()
+            .load(manifest, &fence, suzatary_google::calendar::SCHEMA)
+            .expect("the fence is a calendar source");
+        let trial = Trial::of(&source, &tape.effects());
+        trial
+            .laws(&source)
+            .map(|synced| synced.items.len())
+            .map_err(|broken| broken.law)
+    };
+    let daily = occurrence("daily", "Daily");
+    assert_eq!(held(tape(&answer(&daily))), Ok(1));
+    assert_eq!(
+        held(tape("")),
+        Err(Law::Replays),
+        "a request not on the tape"
+    );
+    assert_eq!(
+        held(tape(&answer("Learned(occurrence='x')"))),
+        Err(Law::Items)
+    );
 }

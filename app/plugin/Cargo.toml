@@ -19,6 +19,10 @@ suzatary-health.workspace = true
 suzatary-services.workspace = true
 suzatary-io-access.workspace = true
 thiserror.workspace = true
+# A tape is TOML, and its instant RFC 3339.
+toml.workspace = true
+serde.workspace = true
+chrono.workspace = true
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 # A plugin's clock subscriptions sleep on the runtime wasmtime-wasi already runs.
