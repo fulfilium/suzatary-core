@@ -13,6 +13,8 @@ use suzatary_connect::parsed;
 use suzatary_memory::coding_report::{FileStat, Report};
 use suzatary_memory::secretary::words;
 
+pub mod cleared;
+
 pub(crate) const MAX_TASK_BYTES: usize = 4096;
 
 /// The prefix every branch a routine may push carries.
