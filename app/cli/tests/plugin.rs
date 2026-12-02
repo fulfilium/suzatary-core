@@ -1,6 +1,7 @@
-//! `suzatary plugin sync` over a loopback feed, run with `SUZATARY_PLUGINS` naming `nix build
-//! .#suzatary-plugins`'s output; the production transport refuses loopback, so the test lends the
-//! verb a transport that reaches the server it starts.
+//! `suzatary plugin sync` over a loopback feed, run with `SUZATARY_FENCE_PLUGINS` naming `nix build
+//! .#suzatary-plugin-fence`'s output, whose `emit` mode stands in for a calendar connector; the
+//! production transport refuses loopback, so the test lends the verb a transport that reaches the
+//! server it starts.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -9,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
+use prodrome_data::schema::Schema as _;
+use prodrome_declared::{Declaration, Declared};
 use suzatary_base::capability::Secret;
 use suzatary_cli::commands::plugin;
 use suzatary_google::calendar::{Calendar, Status};
@@ -50,7 +53,7 @@ impl Feed {
                     .clone();
                 let _ = write!(
                     &stream,
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
             }
@@ -96,25 +99,66 @@ fn no_address_is_kept(dir: &Path, attendees: &suzatary_google::calendar::Attende
     }
 }
 
-/// Every day at nine since 2020, and a meeting today that the second feed cancels.
-fn calendar(standup: &str) -> String {
-    let [mira, bo, cy, dee] = ADDRESSES;
-    let today = chrono::Utc::now().date_naive().format("%Y%m%d");
+/// One occurrence today as a calendar source emits it, at the reading schema: `attendees` as the
+/// feed named them, addresses among them, which the host's door must count and never keep.
+fn occurrence(uid: &str, title: &str, status: &str, attendees: &[&str], unnamed: i64) -> String {
+    use prodrome_data::literal::Value;
+    use suzatary_google::calendar::{CalendarName, OccurrenceId, When};
+    let schema = Declaration::admit(suzatary_google::calendar::SCHEMA).expect("lawful");
+    let today = chrono::Utc::now().date_naive();
+    let key = OccurrenceId::new(
+        CalendarName::parse("PLUGIN_ICS_HOME").expect("a calendar"),
+        uid,
+        &format!("{}T150000Z", today.format("%Y%m%d")),
+    )
+    .expect("an id")
+    .key();
+    let day = today.format("%Y-%m-%d");
+    let when = When::parse(&format!("{day}T15:00:00Z/{day}T16:00:00Z")).expect("a span");
+    let at = prodrome_data::literal::Datetime::new(2026, 10, 5, 10, 0, 0, 0).expect("an instant");
+    let fields = [
+        ("occurrence", Value::str(key)),
+        ("at", Value::Datetime(at)),
+        ("actor", Value::str("ics")),
+        ("title", Value::str(title)),
+        ("when", Value::str(when.print())),
+        ("place", Value::str("")),
+        (
+            "attendees",
+            Value::Tuple(attendees.iter().map(|name| Value::str(*name)).collect()),
+        ),
+        ("unnamed", Value::int(unnamed)),
+        ("status", Value::str(status)),
+    ];
+    let call = Value::call(
+        "Learned",
+        fields
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    );
+    prodrome_data::event::canonical(&Declared::from_value(&schema, &call).expect("an event"))
+}
+
+/// A daily meeting and a review today whose status the test changes between syncs.
+fn calendar(review: &str) -> String {
+    let [mira, bo, cy, _] = ADDRESSES;
+    let bo = format!("Bo Example <{bo}>");
     format!(
-        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:daily@example.test\r\nDTSTART:20200101T090000Z\r\n\
-         DURATION:PT30M\r\nRRULE:FREQ=DAILY\r\nSUMMARY:Daily\r\nEND:VEVENT\r\n\
-         BEGIN:VEVENT\r\nUID:review@example.test\r\nDTSTART:{today}T150000Z\r\nDTEND:{today}T160000Z\r\n\
-         SUMMARY:Review\r\nSTATUS:{standup}\r\nATTENDEE;CN=Ada:mailto:x@example.test\r\n\
-         ATTENDEE;CN={mira}:mailto:x@example.test\r\n\
-         ATTENDEE;CN=\"Bo Example <{bo}>\":mailto:x@example.test\r\n\
-         ATTENDEE;CN={cy}:mailto:x@example.test\r\nATTENDEE:mailto:{dee}\r\n\
-         END:VEVENT\r\nEND:VCALENDAR\r\n"
+        "{}\n{}\n",
+        occurrence("daily", "Daily", "confirmed", &[], 0),
+        occurrence("review", "Review", review, &["Ada", mira, &bo, cy], 1),
     )
 }
 
 fn components() -> PathBuf {
-    std::env::var_os("SUZATARY_PLUGINS").map_or_else(
-        || panic!("SUZATARY_PLUGINS is not set: it names `nix build .#suzatary-plugins`'s output"),
+    std::env::var_os("SUZATARY_FENCE_PLUGINS").map_or_else(
+        || {
+            panic!(
+                "SUZATARY_FENCE_PLUGINS is not set: it names `nix build .#suzatary-plugin-fence`'s \
+                 output"
+            )
+        },
         PathBuf::from,
     )
 }
@@ -123,8 +167,8 @@ fn manifest(origin: &str) -> Manifest {
     toml::from_str(&format!(
         r#"
         name = "ics"
-        component = "ics.wasm"
-        schema = "ics.schema"
+        component = "fence.wasm"
+        schema = "calendar.schema"
         origins = ["{origin}"]
         credentials = ["PLUGIN_ICS_HOME", "PLUGIN_ICS_WORK"]
         "#
@@ -168,7 +212,7 @@ fn synced(
 
 #[test]
 fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
-    let feed = Feed::serve(&calendar("CONFIRMED"));
+    let feed = Feed::serve(&calendar("confirmed"));
     let scratch = suzatary_testkit::scratch("plugin");
     let manifest = manifest(&feed.origin);
     let plugins = Plugins {
@@ -188,7 +232,7 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
 
     let learnt = |report: &plugin::Report| report.learnt.expect("stored");
     let first = sync();
-    assert!(learnt(&first).written >= 60, "{}", first.line);
+    assert_eq!(learnt(&first).written, 2, "{}", first.line);
     assert!(first.line.starts_with("plugin ics: "), "{}", first.line);
     assert!(first.line.contains("PLUGIN_ICS_HOME 200"), "{}", first.line);
     assert!(
@@ -224,12 +268,12 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     let again = sync();
     assert_eq!(
         (learnt(&again).written, learnt(&again).known),
-        (0, 0),
-        "an unchanged feed reports nothing: {}",
+        (0, 2),
+        "what the store holds is known and written once: {}",
         again.line
     );
 
-    feed.set(&calendar("CANCELLED"));
+    feed.set(&calendar("cancelled"));
     let cancelled = sync();
     assert_eq!(learnt(&cancelled).written, 1, "{}", cancelled.line);
     let store = PluginStore::at(plugins.store(manifest.name()))
@@ -246,15 +290,6 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
         .expect("today's review");
     assert_eq!(review.content.status(), Status::Cancelled);
     no_address_is_kept(&ics, review.content.attendees());
-
-    std::fs::write(plugins.cache.join("plugins/ics/cursor"), b"not a cursor").expect("writes");
-    let restarted = sync();
-    assert_eq!(
-        learnt(&restarted).written,
-        0,
-        "a cursor the plugin cannot read starts it afresh, and the store learns nothing new: {}",
-        restarted.line
-    );
 
     // A cursor that is there and cannot be read fails the run rather than reading as none and
     // reporting the whole window again.

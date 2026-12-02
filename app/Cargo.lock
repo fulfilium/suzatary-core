@@ -5023,6 +5023,7 @@ dependencies = [
 name = "suzatary-plugin"
 version = "0.0.0"
 dependencies = [
+ "prodrome-data",
  "prodrome-declared",
  "suzatary-base",
  "suzatary-google",

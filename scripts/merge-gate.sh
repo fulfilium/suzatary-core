@@ -420,7 +420,7 @@ rust_skips="${rust#all-but:}" web_skips="${web#all-but:}"
 declare -A unit_base=(
   [crates]="${rust_skips//,/ }"
   [files:web/test]="${web_skips//,/ }"
-  [files:web/e2e]="android docs memory ${cli_only//,/ } app/plugin-fence/src app/plugin-fence/wit app/tooling/tests"
+  [files:web/e2e]="android docs memory ${cli_only//,/ } app/tooling/tests"
 )
 declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]="${web//,/ }" [files:web/e2e]=all)
 ((!list)) || echo "cli_only $cli_only"
@@ -474,8 +474,7 @@ step tree build           $rust nothing   build_once
 # shellcheck disable=SC2329
 suzatary_fence() {
   { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; } &&
-    { [[ -n "${SUZATARY_PLUGINS:-}" ]] || SUZATARY_PLUGINS="$(nix_out suzatary-plugins)"; } &&
-    export SUZATARY_FENCE_PLUGINS SUZATARY_PLUGINS
+    export SUZATARY_FENCE_PLUGINS
 }
 step tree fence-plugin    $rust runners   suzatary_fence
 # shellcheck disable=SC2329

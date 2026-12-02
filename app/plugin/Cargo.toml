@@ -36,8 +36,9 @@ test = false
 [dev-dependencies]
 # A manifest is read as the instance file spells it.
 toml.workspace = true
-# The fence test reads a learnt item as a calendar occurrence.
+# The fence test writes and reads calendar occurrences, the reading schema's events.
 suzatary-google.workspace = true
+prodrome_data.workspace = true
 
 [lints]
 workspace = true

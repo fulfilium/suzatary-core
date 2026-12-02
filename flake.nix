@@ -388,6 +388,8 @@
             mkdir -p "$out"
             wasm-tools component new target/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/fence.wasm"
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
+            # Its `emit` mode stands in for a calendar, so the schema it writes ships beside it.
+            cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
           '';
           meta.description = "The plugin host's fence tests' adversary: two components, never loaded by the app";
         });

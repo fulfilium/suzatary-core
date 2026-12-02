@@ -65,12 +65,13 @@ pub const SECRET_ASK_KEY: &str = suzatary_connect::connect::ROUTINE_TOKEN;
 /// The one calendar link `--settings` declares, on the `ics` plugin, which nothing stores.
 pub const SETTINGS_CALENDAR_LINK: &str = "PLUGIN_ICS_WORK";
 /// The `[[plugins]]` table `--settings` appends, as an operator adds one by hand: `File` never
-/// writes a plugin back.
+/// writes a plugin back. Its component is the fence plugin's, whose `emit` mode stands in for a
+/// calendar connector.
 const SETTINGS_CALENDAR: &str = "
 [[plugins]]
 name = \"ics\"
-component = \"ics.wasm\"
-schema = \"ics.schema\"
+component = \"fence.wasm\"
+schema = \"calendar.schema\"
 origins = [\"https://calendar.example.test\"]
 credentials = [\"PLUGIN_ICS_WORK\"]
 ";

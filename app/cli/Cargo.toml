@@ -124,8 +124,8 @@ name = "guards"
 path = "tests/guards.rs"
 test = false
 
-# `suzatary plugin sync` over a loopback feed, against the reference plugins the flake builds
-# (`SUZATARY_PLUGINS`), run by name like the plugin host's fences.
+# `suzatary plugin sync` over a loopback feed, against the fence plugin's `emit` mode the flake
+# builds (`SUZATARY_FENCE_PLUGINS`), run by name like the plugin host's fences.
 [[test]]
 name = "plugin"
 path = "tests/plugin.rs"

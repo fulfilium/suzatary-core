@@ -3,10 +3,9 @@
 //!
 //! The components are built by the flake, not by this test:
 //! `SUZATARY_FENCE_PLUGINS=$(nix build .#suzatary-plugin-fence --no-link --print-out-paths)`
-//! names the directory holding `fence.wasm` and `escapee.wasm`, and `SUZATARY_PLUGINS`
-//! (`.#suzatary-plugins`) the app's reference plugins, which are held to the same fences.
-//! `scripts/merge-gate.sh` and the flake's `suzatary-plugin-fence` check set both and run this
-//! target by name.
+//! names the directory holding `fence.wasm` and `escapee.wasm`. `scripts/merge-gate.sh` sets it
+//! and runs this target by name. No connector is loaded here: `plugin check` holds each bundle to
+//! the host's laws.
 //!
 //! Nothing here reaches outward: `fetch` goes to a server on 127.0.0.1 this test starts, the
 //! secret store is a fake that records every name it is asked for, and no path is read but the
@@ -20,6 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use prodrome_declared::Declaration;
 use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::{
     CredentialName, MAX_FETCHES, MAX_SAID, Origin, Refusal, Said,
@@ -28,7 +28,6 @@ use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_plugin::{Budget, Effects, Host, LoadError, Run, RunError, Source};
 use suzatary_services::plugin::{Manifest, admit};
-use wasmtime::component::Component;
 
 /// An HTTP server on 127.0.0.1 that keeps the path of every request it answers.
 struct Server {
@@ -63,11 +62,14 @@ impl Server {
                     "/secret/s3cret" => "from the secret feed".to_owned(),
                     // The URL it was asked, as a server that echoes its request would answer.
                     "/echo/s3cret" => format!("you asked for {me}{path}"),
-                    // Every day at nine since 2020, so today's window always holds some.
-                    "/calendar/s3cret" => "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n\
-                        UID:daily@example.test\r\nDTSTART:20200101T090000Z\r\nDURATION:PT30M\r\n\
-                        RRULE:FREQ=DAILY\r\nSUMMARY:Daily\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-                        .to_owned(),
+                    // Two occurrences, one a line, as a calendar source emits them.
+                    "/calendar/s3cret" => {
+                        format!(
+                            "{}\n{}\n",
+                            occurrence("daily", "Daily"),
+                            occurrence("review", "Review")
+                        )
+                    }
                     _ => String::new(),
                 };
                 kept.lock()
@@ -413,11 +415,45 @@ fn a_component_importing_a_filesystem_or_a_network_is_never_loaded() {
     );
 }
 
-/// The calendar is a source like any other: it imports no WASI filesystem or socket, its links
-/// are read through the host by name, an unset one is refused and recorded, every item it emits
-/// is one the store admits, and a second sync of the same feed reports nothing.
+/// One calendar occurrence, as a source writes it: the reading schema's event, printed by
+/// the Prodrome's own printer.
+fn occurrence(uid: &str, title: &str) -> String {
+    use suzatary_google::calendar::{
+        Attendees, CalendarName, Content, Occurrence, OccurrenceId, Status, When,
+    };
+    let schema = Declaration::admit(suzatary_google::calendar::SCHEMA).expect("lawful");
+    let occurrence = Occurrence {
+        id: OccurrenceId::new(
+            CalendarName::parse("PLUGIN_ICS_HOME").expect("a calendar"),
+            uid,
+            "20261005T090000Z",
+        )
+        .expect("an id"),
+        content: Content::new(
+            title.to_owned(),
+            When::parse("2026-10-05T09:00:00Z/2026-10-05T09:30:00Z").expect("a span"),
+            String::new(),
+            Attendees::of([], 0),
+            Status::Confirmed,
+        )
+        .expect("content"),
+    };
+    let at = prodrome_data::literal::Datetime::new(2026, 10, 5, 10, 0, 0, 0).expect("an instant");
+    let event = occurrence
+        .event(
+            &schema,
+            at,
+            &prodrome_data::event::Actor::new("ics").expect("an actor"),
+        )
+        .expect("an event");
+    prodrome_data::event::canonical(&event)
+}
+
+/// A calendar source needs no connector to be tested: the fence's `emit` mode reads each declared
+/// link through the host by name, an unset one is refused and recorded, and every item it emits
+/// is one the calendar's door admits.
 #[test]
-fn the_calendar_plugin_holds_to_the_same_fences() {
+fn a_calendar_source_reads_its_links_by_name_through_the_host() {
     let server = Server::start();
     let manifest = manifest(
         "ics",
@@ -437,27 +473,13 @@ fn the_calendar_plugin_holds_to_the_same_fences() {
         ]),
         asked: Mutex::new(Vec::new()),
     });
-    let bytes = read("SUZATARY_PLUGINS", "ics.wasm");
-    let engine = wasmtime::Engine::default();
-    let imports: Vec<String> = Component::from_binary(&engine, &bytes)
-        .expect("a component")
-        .component_type()
-        .imports(&engine)
-        .map(|(name, _)| name.to_owned())
-        .collect();
-    assert!(
-        imports
-            .iter()
-            .all(|name| name.starts_with("suzatary:plugin/fetch@")
-                || ["wasi:io/", "wasi:clocks/", "wasi:random/", "wasi:cli/"]
-                    .iter()
-                    .any(|prefix| name.starts_with(prefix))),
-        "{imports:?}"
-    );
-    let schema = String::from_utf8(read("SUZATARY_PLUGINS", "ics.schema")).expect("text");
     let source = host()
-        .load(manifest.clone(), &bytes, &schema)
-        .expect("the calendar is a source");
+        .load(
+            manifest.clone(),
+            &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
+            suzatary_google::calendar::SCHEMA,
+        )
+        .expect("the fence is a calendar source");
     let run = source.sync(&effects(&secrets), None);
     assert!(
         !format!("{run:?}").contains("s3cret"),
@@ -475,8 +497,11 @@ fn the_calendar_plugin_holds_to_the_same_fences() {
         ],
         "the host's own record of each link"
     );
-    let synced = run.result.expect("the calendar answers");
-    assert!(synced.items.len() >= 60, "a daily event over the window");
+    let synced = run.result.expect("the source answers");
+    assert_eq!(
+        synced.items,
+        [occurrence("daily", "Daily"), occurrence("review", "Review")].map(String::into_bytes)
+    );
     for item in &synced.items {
         let event = admit(source.schema(), manifest.name(), item)
             .unwrap_or_else(|refused| panic!("{refused}"));
@@ -491,10 +516,4 @@ fn the_calendar_plugin_holds_to_the_same_fences() {
         "never the app's own key"
     );
     assert_eq!(server.seen(), ["/calendar/s3cret"]);
-    let again = source.sync(&effects(&secrets), Some(&synced.cursor));
-    assert_eq!(
-        again.result.map(|synced| synced.items.len()),
-        Ok(0),
-        "an unchanged feed"
-    );
 }
