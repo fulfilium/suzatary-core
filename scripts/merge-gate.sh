@@ -18,10 +18,10 @@
 #
 # A pass is kept in .git/gate/<step>/<key>, the key hashing HEAD's tree entries outside the
 # step's `all-but:` paths, the environment the steps read, and proptest's saved
-# counterexamples. No step may leave out scripts/, flake.nix or
-# flake.lock. Passes are read and kept only for a clean checkout still at HEAD when the gate
-# ends. `together` steps run together (one writes what another reads outside the tree). `unkept`
-# steps run every time.
+# counterexamples. No step may leave out flake.nix or flake.lock, nor scripts/ but by naming in
+# `runs` the scripts it runs. Passes are read and kept only for a clean checkout still at HEAD
+# when the gate ends. `together` steps run together (one writes what another reads outside the
+# tree). `unkept` steps run every time.
 #
 # In `nix develop .#triage -c`:
 #   scripts/merge-gate.sh               every half
@@ -172,7 +172,8 @@ snapshot() {
 }
 
 # read_by <spec> [<file>]: the lines whose last tab-separated field is a path the spec reads. A
-# path in a spec covers what is under it.
+# path in a spec covers what is under it; in `all-but:`, `!<path>` is read though a skipped path
+# holds it.
 read_by() {
   local mode=all paths=""
   case "$1" in
@@ -180,20 +181,38 @@ read_by() {
     only:*) mode=only paths="${1#only:} scripts flake.nix flake.lock" ;;
   esac
   awk -F'\t' -v mode="$mode" -v paths="$paths" '
-    BEGIN { n = split(paths, p, " "); for (k = 1; k <= n; k++) set[p[k]] }
-    function named(path,   d) {
-      if (path in set) return 1
+    BEGIN {
+      n = split(paths, p, " ")
+      for (k = 1; k <= n; k++) if (p[k] ~ /^!/) but[substr(p[k], 2)]; else set[p[k]]
+    }
+    function under(path, in_set,   d) {
+      if (path in in_set) return 1
       d = path
-      while (sub(/\/[^\/]*$/, "", d)) if (d in set) return 1
+      while (sub(/\/[^\/]*$/, "", d)) if (d in in_set) return 1
       return 0
     }
-    mode == "all" || (mode == "skip") != named($NF)
+    mode == "all" || (mode == "skip" ? !under($NF, set) || under($NF, but) : under($NF, set))
   ' "${@:2}"
+}
+
+# with_runs <name> <spec>: the spec of a step `runs` names, reading of scripts/ only the gate's own
+# and what the step runs; an `only:` spec reads all of scripts/.
+with_runs() {
+  local s spec="$2"
+  [[ -n "${runs[$1]+named}" ]] || { echo "$spec"; return; }
+  case "$spec" in
+    all) spec="all-but:scripts" ;;
+    all-but:*) spec+=" scripts" ;;
+    *) echo "$spec"; return ;;
+  esac
+  for s in $gate_scripts ${runs[$1]}; do spec+=" !scripts/$s"; done
+  echo "$spec"
 }
 
 # kept_at <name> <unit> <spec>: where that pass is kept.
 kept_at() {
-  local name="$1" unit="$2" spec="$3" key
+  local name="$1" unit="$2" spec key
+  spec="$(with_runs "$name" "$3")"
   key="$({
     read_by "$spec" "$logs/tree" && cat "$logs/env" &&
       { [[ "${s_half_of[$name]:-}" != live ]] || echo "data ${SUZATARY_GATE_DATA:-}"; }
@@ -244,8 +263,9 @@ step() {
   shift 4
   if ((list)); then
     # `<reads>~<fallback>`, a format the tests parse.
-    local shown="$reads"
-    [[ -z "${unit_fallback[$reads]:-}" ]] || shown+="~${unit_fallback[$reads]}"
+    local shown
+    shown="$(with_runs "$name" "$reads")"
+    [[ -z "${unit_fallback[$reads]:-}" ]] || shown+="~$(with_runs "$name" "${unit_fallback[$reads]}")"
     printf '%-7s %-15s %-7s %-16s %-50s %s\n' "$half" "$beside" "$lane" "$name" "${shown// /,}" "$*"
     return
   fi
@@ -453,8 +473,21 @@ clippy_all() {
     cargo_app clippy -q --workspace --test guards --test script-guards --test fence --test plugin "$@" -- -D warnings
 }
 
+# What a step runs of scripts/: a step `runs` names reads of scripts/ only the gate's own
+# (gate_scripts) and its entry, and one it does not name reads all of it, as the cargo steps do,
+# since the Rust sources name most scripts. A guard (gate_scripts.rs) holds each entry to what the
+# step's command reaches through the gate's functions and the scripts they name, and to the
+# scripts flake.nix and nix/ name when it builds a Nix output.
+gate_scripts="merge-gate.sh background.sh groups.sh nix-out.sh gate-units.mjs"
+nix_scripts="app-builds.sh build-web.sh followed.sh secret-rules.toml sign-apk.sh typst-packages.mjs wasm-ceiling.sh web-inputs.sh web-static.sh wire.sh"
+declare -A runs=(
+  [fence-plugin]="$nix_scripts" [web-inputs]="$nix_scripts" [build-web]="$nix_scripts"
+  [web-test]="web-test.sh gen-tokens.mjs $nix_scripts" [e2e]="web-e2e.sh e2e-servers.sh e2e-part.sh app-build.sh $nix_scripts"
+  [nix-web]="$nix_scripts" [nix-module]="$nix_scripts" [release-free]="release-free.sh $nix_scripts"
+)
+
 lane=check
-step tree fmt             $rust nothing   cargo fmt --manifest-path app/Cargo.toml --all --check
+step tree fmt           $rust nothing   cargo fmt --manifest-path app/Cargo.toml --all --check
 step tree clippy          $rust nothing   clippy_all
 step tree clippy-fixture  $rust nothing   clippy_all --features suzatary/fixture --features suzatary-tooling/seams
 step tree doc             $rust nothing   env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path app/Cargo.toml -q --workspace --no-deps --features suzatary/fixture
@@ -747,7 +780,7 @@ if [[ -n "$affected" ]]; then
     if [[ "${s_reads[i]}" == unkept ]]; then
       echo "${s_name[i]} reads beside the tree"
     elif [[ -n "$changed" ]]; then
-      read_paths="$(read_by "$(as_one "${s_reads[i]}")" <<<"$changed")" || exit 75
+      read_paths="$(read_by "$(with_runs "${s_name[i]}" "$(as_one "${s_reads[i]}")")" <<<"$changed")" || exit 75
       [[ -z "$read_paths" ]] || echo "${s_name[i]} reads ${read_paths%%$'\n'*}"
     fi
   done

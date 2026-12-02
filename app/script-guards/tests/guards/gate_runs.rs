@@ -307,6 +307,16 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
          the guards"
     );
 
+    gate.write("scripts/e2e-part.sh", "a script only the scenes run\n");
+    gate.commit();
+    let part = gate.run(&[]);
+    assert_eq!(part, (true, reading("scripts/e2e-part.sh")));
+    assert!(
+        part.1.contains("e2e") && !part.1.contains("web-test") && !part.1.contains("nix-web"),
+        "a script runs the steps that run it, and those that read all of scripts/: {:?}",
+        part.1
+    );
+
     gate.write("red", "nix-module\n");
     gate.write("android/app.java", "a second line\n");
     gate.commit();
@@ -1332,6 +1342,12 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         .filter(|s| s.half == "tree")
         .map(|s| s.name)
         .collect();
+    // A script no step's `runs` names is read by the steps that read all of scripts/.
+    let all_scripts: BTreeSet<String> = steps()
+        .into_iter()
+        .filter(|s| s.half == "tree" && s.but().is_empty())
+        .map(|s| s.name)
+        .collect();
     let groups = togethers();
     let gate = Gate::new();
     units_fixture(&gate);
@@ -1359,7 +1375,7 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         ("docs/plan.md", Some(names(&["guards", "nix-module"]))),
         ("android/app.java", Some(names(&["guards", "nix-module"]))),
         ("unknown/new.txt", Some(tree.clone())),
-        ("scripts/new.sh", Some(tree.clone())),
+        ("scripts/new.sh", Some(all_scripts.clone())),
     ] {
         let line = if path.starts_with("web/") {
             "import { b } from \"../src/b\"\nconsole.log(b, 3)\n"

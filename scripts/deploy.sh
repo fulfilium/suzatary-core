@@ -52,6 +52,8 @@
 #   SUZATARY_DEPLOY_CACHE_TIMEOUT    the publication run filling the binary cache (3600)
 #   SUZATARY_DEPLOY_CACHE_APPEAR     such a run to appear (120); past either the deploy moves nothing
 #   SUZATARY_DEPLOY_CACHE_POLL       between two questions about that run (10)
+#   SUZATARY_DEPLOY_FETCH_RETRY      between two fetches after the run succeeded (20)
+#   SUZATARY_DEPLOY_FETCH_BOUND      those fetches, until the daemon forgets the first miss (300)
 #   SUZATARY_DEPLOY_PUBLICATIONS     owner/name whose publication runs are asked; default: the input's github.com URL
 #   SUZATARY_DEPLOY_REVERT_TIMEOUT   the revert's relink (600), its own bound so a failed forward wait never shortens it
 #   XDG_RUNTIME_DIR                  required: `systemctl --user` answers EMPTY without it
@@ -63,6 +65,8 @@ background "$0" "$@"
 cache_timeout="${SUZATARY_DEPLOY_CACHE_TIMEOUT:-3600}"
 cache_appear="${SUZATARY_DEPLOY_CACHE_APPEAR:-120}"
 cache_poll="${SUZATARY_DEPLOY_CACHE_POLL:-10}"
+fetch_retry="${SUZATARY_DEPLOY_FETCH_RETRY:-20}"
+fetch_bound="${SUZATARY_DEPLOY_FETCH_BOUND:-300}"
 roots_timeout="${SUZATARY_DEPLOY_ROOTS_TIMEOUT:-600}"
 units_timeout="${SUZATARY_DEPLOY_UNITS_TIMEOUT:-600}"
 runs_timeout="${SUZATARY_DEPLOY_RUNS_TIMEOUT:-1800}"
@@ -307,7 +311,20 @@ case "$status" in
   0) say "the binary cache held every build of ${rev:0:12}" ;;
   75)
     published
-    fetch || die "the publication run of ${core:0:12} succeeded, but the binary cache lacks a build of ${rev:0:12} (above). Nothing moved."
+    # The first fetch's miss stays in the nix-daemon's narinfo cache for its own TTL, and an
+    # untrusted user cannot lower that per fetch, so the fetch is repeated until the TTL passes.
+    slept=0 status=0
+    fetch || status=$?
+    while ((status == 75)) && again "$fetch_bound" "$fetch_retry"; do
+      say "the binary cache still lacks a build of ${rev:0:12}, perhaps from the nix-daemon's memory of the first miss: fetching again after ${slept}s of at most ${fetch_bound}s"
+      status=0
+      fetch || status=$?
+    done
+    case "$status" in
+      0) ;;
+      75) die "the publication run of ${core:0:12} succeeded, but the binary cache still lacked a build of ${rev:0:12} after ${fetch_bound}s of fetching every ${fetch_retry}s. The host's narinfo-cache-negative-ttl is $(nix config show narinfo-cache-negative-ttl 2>/dev/null || echo unknown) seconds: a miss stays remembered that long (docs/OPERATOR.md). Nothing moved." ;;
+      *) die "could not fetch the builds of ${rev:0:12}; see nix's message above. Nothing moved." ;;
+    esac
     ;;
   *) die "could not fetch the builds of ${rev:0:12}; see nix's message above. Nothing moved." ;;
 esac
