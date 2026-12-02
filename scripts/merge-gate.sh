@@ -402,9 +402,6 @@ run_half() {
 . "$root/scripts/nix-out.sh"
 
 if ((!planning)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
-  export CARGO_PROFILE_DEV_DEBUG=line-tables-only
-  export CARGO_PROFILE_TEST_DEBUG=line-tables-only
-
   # Always off: a flip rebuilds the workspace's crates.
   export CARGO_INCREMENTAL=0
 
