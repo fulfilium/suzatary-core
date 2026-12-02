@@ -19,7 +19,7 @@ use suzatary_conversations::secretary::store::{
 };
 use suzatary_conversations::secretary::turn_shape;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
-use suzatary_inbox::coding::{Branch, Session, SessionUrl};
+use suzatary_inbox::coding::{Branch, Link, Session, SessionUrl};
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_memory::secretary::erasure::Erasure;
@@ -132,12 +132,19 @@ pub enum LineShape {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum CodingShape {
+    /// Fired, with the link its branch carries. Stored as `started`, since `fired` names the
+    /// older shape below.
+    #[serde(rename = "started")]
     Fired {
         id: suzatary_inbox::coding::SessionId,
         /// Where it is watched.
         url: SessionUrl,
+        link: Link,
         at: String,
     },
+    /// Fired before links; read as retired, since no poll reads the repository it pushed to.
+    #[serde(rename = "fired")]
+    Unlinked {},
     /// Reported on a branch.
     Reported {
         id: suzatary_inbox::coding::SessionId,
@@ -355,10 +362,11 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
 
 fn coding(session: &Session) -> (CodingShape, Option<Vec<LineWords>>) {
     match session {
-        Session::Fired { id, url, at } => (
+        Session::Fired { id, url, link, at } => (
             CodingShape::Fired {
                 id: id.clone(),
                 url: url.clone(),
+                link: link.clone(),
                 at: at.clone(),
             },
             Some(Vec::new()),
@@ -498,29 +506,46 @@ pub fn join(
             retired: Retired::Unheard { model },
         },
         LineShape::Scoped { scope } => Entry::Scoped { at, scope },
-        LineShape::Coding { proposal, session } => Entry::Coding {
-            at,
-            proposal,
-            session: match session {
-                CodingShape::Fired { id, url, at } => Session::Fired { id, url, at },
-                CodingShape::Reported { id, branch } => Session::Reported {
+        LineShape::Coding { proposal, session } => {
+            let coding = |session| Entry::Coding {
+                at,
+                proposal,
+                session,
+            };
+            match session {
+                CodingShape::Unlinked {} => Entry::Retired {
+                    at,
+                    retired: Retired::Unlinked,
+                },
+                CodingShape::Fired {
+                    id,
+                    url,
+                    link,
+                    at: fired,
+                } => coding(Session::Fired {
+                    id,
+                    url,
+                    link,
+                    at: fired,
+                }),
+                CodingShape::Reported { id, branch } => coding(Session::Reported {
                     id,
                     branch,
                     report: take(&mut slot, |words| match words {
                         LineWords::Report { report } => Some(report),
                         _ => None,
                     }),
-                },
-                CodingShape::Merged { id, sha } => Session::Merged { id, sha },
-                CodingShape::Dropped { id } => Session::Dropped {
+                }),
+                CodingShape::Merged { id, sha } => coding(Session::Merged { id, sha }),
+                CodingShape::Dropped { id } => coding(Session::Dropped {
                     id,
                     reason: take(&mut slot, |words| match words {
                         LineWords::Dropped { reason } => Some(reason),
                         _ => None,
                     }),
-                },
-            },
-        },
+                }),
+            }
+        }
         LineShape::Erased { keys, erasure } => Entry::Erased { at, keys, erasure },
         LineShape::Resealed { of, from } => Entry::Resealed { at, of, from },
         LineShape::Began { covers, run } => Entry::Began { at, covers, run },

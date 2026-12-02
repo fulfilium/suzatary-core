@@ -1200,18 +1200,15 @@ fn session_on_wire(session: &suzatary_inbox::coding::Session) -> CodingSession {
     use suzatary_inbox::coding::Session;
     use suzatary_memory::coding_report::Lines;
     match session {
-        Session::Fired { id, url, at } => CodingSession::Fired {
+        Session::Fired { id, url, link, at } => CodingSession::Fired {
             id: id.to_string(),
             url: url.to_string(),
+            link: link.to_string(),
             at: at.clone(),
         },
         Session::Reported { id, branch, report } => CodingSession::Reported {
             id: id.to_string(),
             branch: branch.to_string(),
-            path: report
-                .get()
-                .map(|report| report.path.as_str().to_owned())
-                .unwrap_or_default(),
             report: report.as_ref().map(|report| &report.text).to_string(),
             stat: report
                 .get()

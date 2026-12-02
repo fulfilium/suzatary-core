@@ -577,14 +577,14 @@ pub enum CodingSession {
     Fired {
         id: String,
         url: String,
+        /// The word its branch carries.
+        link: String,
         at: String,
     },
     Reported {
         id: String,
         branch: String,
-        /// `docs/reports/<slug>.md`.
-        path: String,
-        /// Up to its cut.
+        /// The branch's commits, up to the cut.
         report: String,
         stat: Vec<CodingFile>,
     },

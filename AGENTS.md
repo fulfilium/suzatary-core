@@ -121,10 +121,8 @@ rules in every pull request:
 2. Write a comment only for what the code cannot say: an invariant, a hazard, a unit, or a
    reason that the types cannot carry. Do not narrate, argue with the reviewer or tell history.
    Git and the pull request hold the history.
-3. Do not merge a session report. A coding session writes its report under `docs/reports/` on
-   its branch, where the poll reads it. The reviewer deletes the report in a commit on the
-   branch before it merges, and the guard `app/cli/tests/guards/reports.rs` refuses a
-   report that the branch adds.
+3. A coding session reports in its pull request's description, never in a file. The box finds
+   its branch by the link the branch's name carries (`suzatary_inbox::coding::Link`).
 4. When a plan's stages are done, cut the plan to its decisions and propose each decision for
    `memory/` (see "The project's memory"). Delete a dated plan that nothing cites.
    `scripts/context.sh` lists the plans under `docs/` that nothing in the reading set cites.
