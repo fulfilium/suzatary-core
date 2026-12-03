@@ -135,7 +135,7 @@ export function boxHeads(): folds.Known {
 }
 
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
-export const boxFolds: folds.Cache = folds.cache(boxHeads, chain => fold(chain), time.now)
+export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, chain => fold(chain), time.now)
 
 /**
  * `event` sealed by the worker as this tab's act onto the open chain, kept, and handed over behind the answer; the fold
@@ -266,11 +266,13 @@ export function refetchFold(): Promise<void> {
   const on = app.now().chain
   if (fetching !== null) return fetching.chain === on ? fetching.done : fetching.done.catch(() => {}).then(refetchFold)
   // What the box was known to hold when the fold was asked, which is what it read.
-  const known = boxFolds.key()
+  const known = boxFolds.known()
   const done = fold()
     .then(async payload => {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()
+      // The key is the views module's, so the fold is kept once that has loaded.
+      await loaded.ready
       boxFolds.put(on, known, payload)
       await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
