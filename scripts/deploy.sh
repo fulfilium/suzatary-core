@@ -19,7 +19,9 @@
 # shell, in a worktree of the deploy's mirror at exactly the commit the lock will name, against the
 # stores the units serve. A red live half, or one that gives no verdict, moves nothing, and the
 # deploy says which. Then app-builds.sh makes the operator's shell, which no cache carries. A live
-# instance the new binary refuses to `verify` moves nothing. The previous app stays rooted under
+# instance the new binary refuses to `verify`, or a plugin bundle it does not admit by the digests
+# the instance pins (scripts/plugin-bundles.sh fetches those of the plugins repository), moves
+# nothing. The previous app stays rooted under
 # `previous-` until success.
 #
 # The lock is committed through the deploy's own index under safe-push's push lock, then checked
@@ -335,10 +337,25 @@ live_half
 "$here/scripts/app-builds.sh" "$app" "$roots/deploy-" \
   || die "the operator's shell of ${rev:0:12} did not build; see nix's message above. Nothing moved."
 
+# Each plugin the instance declares runs the bundle its table pins: those of the public plugins
+# repository come from the binary cache, and every bundle is held to its digests and to the host's
+# laws over its tapes by the new binary. A bundle that is not the bytes the instance pins moves
+# nothing.
+admit_plugins() {
+  local said
+  "$here/scripts/plugin-bundles.sh" "$roots/deploy-bin/bin/suzatary" "$roots/deploy-" "$checked" \
+    || die "a plugin bundle the instance names could not be fetched from the binary cache (above). Nothing moved."
+  said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" plugin admit \
+    --components "$roots/deploy-plugins" --fetched "$roots/deploy-" 2>&1)" \
+    || die "${rev:0:12} refuses a plugin bundle the instance names, in its own words:\n$said\nNothing moved. Pin each table to the digests \`nix run .#plugin-check -- <its bundle>\` prints, and pass the instance with --instance <file>."
+  say "the plugins' bundles are admitted: $said"
+}
+
 # `verify` writes nothing. An instance or store the new app refuses would crash-loop every unit
 # once the web restarted.
 status=0
 said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" verify 2>&1)" || status=$?
+((status != 0)) || admit_plugins
 [[ -z "$beside" ]] || { rm -f "$beside"; beside=""; }
 ((status == 0)) \
   || die "${rev:0:12} refuses the ${carried:+carried }instance ${carried:-$unit_instance} or one of the stores it names, in its own words:\n$said\nNothing moved. A refusal of the instance (a section or plugin world ${rev:0:12} does not read) means the instance must change in the same deploy: write what ${rev:0:12} reads and pass it with --instance <file>. A store that is not in the form ${rev:0:12} reads needs its migration first; a store finding needs clearing first."

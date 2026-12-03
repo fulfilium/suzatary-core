@@ -303,7 +303,8 @@ echo "https://github.test/runs/7 $answer"
 const UNCOMMITTED: &str = "the lock holds a state no commit holds";
 
 /// The new app's binary: `instance get web.app_url` answers the file's; `migrate-ignores --check`
-/// fails while `unmigrated` is present, and `prodrome record` while `record-fails` is; and
+/// fails while `unmigrated` is present, and `prodrome record` while `record-fails` is; `plugin
+/// fetches` names no bundle, and `plugin admit` refuses one while `plugin-refused` is; and
 /// `--instance <file> verify` reads the instance as the real one does
 /// and refuses, in its own words, one naming a plugin world this host is past; with
 /// `term-at-verify`, it sends the deploy TERM while the carried copy stands beside the live
@@ -325,6 +326,14 @@ fi
 if [ "$1 $3 $4" = "--instance prodrome record" ]; then
   [ ! -f "$DEPLOY_STATE/record-fails" ] || { echo "events chain: refused" >&2; exit 1; }
   echo "events chain: 2 objects, 1 heads recorded"
+  exit 0
+fi
+if [ "$1 $3 $4" = "--instance plugin fetches" ]; then
+  exit 0
+fi
+if [ "$1 $3 $4" = "--instance plugin admit" ]; then
+  [ ! -f "$DEPLOY_STATE/plugin-refused" ] || { echo "plugin ics: release:ics REFUSED: its component is another digest"; exit 1; }
+  echo "plugin ics: release:ics admitted, contract 0.4.0, 1 tape(s)"
   exit 0
 fi
 [ "$1 $3" = "--instance verify" ] || exit 64
@@ -1377,6 +1386,35 @@ fn deploy_says_what_it_left_undone() {
         !unmigrated.log().contains("--user stop"),
         "{}",
         unmigrated.log()
+    );
+}
+
+/// A plugin bundle the new binary does not admit by the digests the instance pins stops the
+/// deploy before anything stops or moves, in the binary's own words; an admitted one is said.
+#[test]
+fn deploy_moves_nothing_for_a_bundle_it_does_not_admit() {
+    let refused = Box_::new("plugin-refused");
+    refused.set("next-result", "success");
+    refused.set("plugin-refused", "");
+    let out = refused.deploy(&[&refused.new], &[]);
+    let stderr = text(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("REFUSED: its component is another digest")
+            && stderr.contains("Nothing moved"),
+        "{stderr}"
+    );
+    assert_eq!(refused.lock(), refused.old);
+    assert!(!refused.log().contains("--user stop"), "{}", refused.log());
+
+    let admitted = Box_::new("plugin-admitted");
+    admitted.set("next-result", "success");
+    let out = admitted.deploy(&[&admitted.new], &[]);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("the plugins' bundles are admitted: plugin ics: release:ics admitted"),
+        "{stderr}"
     );
 }
 

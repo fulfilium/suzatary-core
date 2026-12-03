@@ -52,6 +52,8 @@ roots="${SUZATARY_ROOTS:-${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-de
 mkdir -p "$roots"
 SUZATARY_PLUGINS="$(nix build "$REPO#suzatary-plugins" -o "$roots/plugins" --print-out-paths)"
 export SUZATARY_PLUGINS
+# A bundle of the public plugins repository is read at `$roots/plugin-<name>`, the binary's default.
+scripts/plugin-bundles.sh "$BIN/bin/suzatary" "$roots/"
 
 # Roots of this unit's own for what it serves: the shared links move on every roots refresh,
 # and a collection would then 404 the static files under a running server.

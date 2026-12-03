@@ -1309,7 +1309,7 @@ fn matches_allowed_pattern(pattern: &str, probe: &str) -> bool {
 /// Every store `safe-push.sh` admits is classified by what its pushed objects say: `WORDLESS` (no
 /// object holds a person's or a model's words, each with the law test that says so), `BY_DESIGN`
 /// (words the owner means to keep in history: the chains, his decisions, his notes, the
-/// deployment) or `PENDING` (words still pushed in the clear, owed the same locking by decision
+/// deployment and its own plugin bundles) or `PENDING` (words still pushed in the clear, owed the same locking by decision
 /// `wordsowed`); a store admitted and in no table, or in a table and not admitted, fails, and no
 /// store of keys or texts, which hold the words themselves, is ever admitted.
 #[test]
@@ -1335,6 +1335,7 @@ fn every_store_safe_push_admits_is_classified() {
         "notes/",
         "instance.toml",
         "mbsyncrc",
+        "plugins/",
     ];
     const PENDING: &[&str] = &["inbox/", "state.json", "requests/", "briefings/"];
     let script = safe_push_script();
