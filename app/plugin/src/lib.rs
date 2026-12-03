@@ -24,6 +24,7 @@ pub mod imap;
 mod pin;
 mod provenance;
 mod run;
+pub mod submission;
 mod tape;
 mod trial;
 
