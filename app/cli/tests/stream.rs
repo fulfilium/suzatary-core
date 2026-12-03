@@ -311,6 +311,7 @@ fn a_streaming_block_renders_by_its_sha() {
     assert_eq!(
         common::body_json(&mut rendered),
         serde_json::json!({
+            "copied": { "type": "NoSlot" },
             "html": "<p>*Due* Friday.</p>",
             "key": suzatary_todo::rendering::ANSWER.key(&suzatary_base::answer::Renderable::of("*Due* Friday.\n\n")).expect("a block prints"),
         }),
