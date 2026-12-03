@@ -29,7 +29,6 @@ use crate::gmail::{self, Fetched, Lieer, MessageId};
 use crate::sync::{read_sync_state, state_file, write_sync_state};
 use suzatary_io_access::http::Http;
 use suzatary_io_access::tokens::{Bearer, unix_now};
-use suzatary_plugin::imap::Session;
 
 /// What a Gmail account's search covers: every label but Spam and Trash, as the API searches.
 pub const GMAIL_FOLDER: &str = "All Mail";
@@ -251,9 +250,10 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
         range: Range,
     ) -> Result<Landed, Unsearched> {
         let criteria = older::imap_criteria(query, range)?;
-        let (connected, grant) = self.dial.dial(account).map_err(imap_failed)?;
-        let mut session =
-            Session::sign_in(connected, &grant).map_err(|failed| imap_failed(failed.into()))?;
+        let dialled = self.dial.dial(account).map_err(imap_failed)?;
+        let mut session = dialled
+            .session()
+            .map_err(|failed| imap_failed(failed.into()))?;
         let (folder, leaf) = self.leaf(account, IMAP_FOLDER)?;
         let noting = Noting::new(&folder);
         let routine =
@@ -418,7 +418,8 @@ mod tests {
     use suzatary_mail::mail::account::{Authority, MsImap, Proton};
     use suzatary_mail::mail::imap::{INBOX, SyncState};
     use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
-    use suzatary_plugin::imap::{Connected, XOAuth2};
+
+    use crate::dial::Dialled;
 
     use super::*;
     use suzatary_io_access::http::{Resp, Scripted as Answers};
@@ -514,12 +515,14 @@ mod tests {
     impl Dial for Fake {
         type Stream = Scripted;
 
-        fn dial(&self, account: &MailAccount) -> Result<(Connected<Scripted>, XOAuth2), ImapError> {
+        fn dial(&self, account: &MailAccount) -> Result<Dialled<Scripted>, ImapError> {
             let server = Scripted::new(self.log.clone(), vec![self.inbox.clone()]);
             let token = ImapToken::from_refresh(suzatary_base::capability::Secret::new("t"));
-            Ok((
-                server.connected(),
-                XOAuth2::new(account.email.as_str(), token),
+            let (endpoint, grant) = crate::dial::outlook()?;
+            Ok(Dialled::new(
+                server.connected(&endpoint, &grant)?,
+                &account.email,
+                token,
             ))
         }
     }
@@ -811,7 +814,7 @@ mod tests {
     impl Dial for Down {
         type Stream = Scripted;
 
-        fn dial(&self, _: &MailAccount) -> Result<(Connected<Scripted>, XOAuth2), ImapError> {
+        fn dial(&self, _: &MailAccount) -> Result<Dialled<Scripted>, ImapError> {
             Err(ImapError::Unopened(
                 "connecting to the server: network is unreachable".to_owned(),
             ))

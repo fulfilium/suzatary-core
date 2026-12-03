@@ -1,13 +1,15 @@
 use std::io::{Read, Write};
 use std::time::Duration;
 
-use suzatary_base::capability::ImapToken;
+use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::idle::Wake;
 use suzatary_mail::mail::imap::{Criteria, ImapError, Reads, Selected};
 use suzatary_triage::mail::junk::Listed;
 
 use super::{Connected, SessionError};
 use crate::Received;
+use suzatary_services::plugin::Flow;
 
 /// One signed-in account that cannot change its server. The `imap` crate's session is private
 /// and no method selects a folder writable or stores, copies, moves, appends or expunges, so
@@ -15,12 +17,6 @@ use crate::Received;
 pub struct Session<S: Read + Write> {
     inner: imap::Session<S>,
     received: Received,
-}
-
-/// The sign-in a session is opened with: `AUTHENTICATE XOAUTH2` for `user` with a bearer token.
-pub struct XOAuth2 {
-    user: String,
-    token: ImapToken,
 }
 
 /// What a fetch reads, always with `BODY.PEEK`, so it never sets `\Seen`.
@@ -46,45 +42,60 @@ pub struct Peeked {
     pub bytes: Vec<u8>,
 }
 
-impl XOAuth2 {
-    #[must_use]
-    pub fn new(user: impl Into<String>, token: ImapToken) -> Self {
-        Self {
-            user: user.into(),
-            token,
-        }
-    }
+/// The XOAUTH2 initial response, unencoded (`Client::authenticate` encodes it). It holds the
+/// token for one handshake, because the trait returns owned data; it is never logged.
+struct Bearer<'a> {
+    user: &'a str,
+    token: &'a Secret,
 }
-
-/// The SASL initial response, unencoded (`Client::authenticate` encodes it). It holds the token
-/// for one handshake, because the trait returns owned data; it is never logged.
-struct Bearer<'a>(&'a XOAuth2);
 
 impl imap::Authenticator for Bearer<'_> {
     type Response = String;
 
     fn process(&self, _challenge: &[u8]) -> String {
-        let XOAuth2 { user, token } = self.0;
         format!(
-            "user={user}\x01auth=Bearer {}\x01\x01",
-            token.secret().expose()
+            "user={}\x01auth=Bearer {}\x01\x01",
+            self.user,
+            self.token.expose()
         )
     }
 }
 
 impl<S: Read + Write> Session<S> {
-    /// Read the greeting and sign in.
-    pub fn sign_in(connected: Connected<S>, grant: &XOAuth2) -> Result<Self, SessionError> {
-        let mut client = imap::Client::new(connected.0);
+    /// Sign `user` in with the value `resolve` reads under the connection's grant's name: `LOGIN`
+    /// for a password, `AUTHENTICATE XOAUTH2` for a device-code token. The value is read before
+    /// the greeting, so a grant with no value reads nothing from the server.
+    pub fn sign_in<E>(
+        connected: Connected<S>,
+        user: &str,
+        resolve: impl FnOnce(&CredentialName) -> Result<Option<Secret>, E>,
+    ) -> Result<Self, SessionError> {
+        let Connected { stream, grant } = connected;
+        let name = grant.name();
+        let value = resolve(name)
+            .map_err(|_| SessionError::CredentialUnavailable(name.clone()))?
+            .filter(|value| !value.expose().is_empty())
+            .ok_or_else(|| SessionError::CredentialUnset(name.clone()))?;
+        let mut client = imap::Client::new(stream);
         client
             .read_greeting()
             .map_err(|error| SessionError::Greeting(error.to_string()))?;
-        let inner = client
-            .authenticate("XOAUTH2", &Bearer(grant))
-            .map_err(|(error, _)| SessionError::Unauthorised {
-                user: grant.user.clone(),
-                why: error.to_string(),
-            })?;
+        let unauthorised = |(error, _): (imap::Error, _)| SessionError::Unauthorised {
+            user: user.to_owned(),
+            why: error.to_string(),
+        };
+        let inner = match grant.flow() {
+            Flow::Password => client.login(user, value.expose()).map_err(unauthorised)?,
+            Flow::DeviceCode => {
+                let bearer = Bearer {
+                    user,
+                    token: &value,
+                };
+                client
+                    .authenticate("XOAUTH2", &bearer)
+                    .map_err(unauthorised)?
+            }
+        };
         Ok(Self {
             inner,
             received: Received::default(),

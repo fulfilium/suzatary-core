@@ -4803,6 +4803,7 @@ dependencies = [
  "suzatary-mail",
  "suzatary-os",
  "suzatary-plugin",
+ "suzatary-services",
  "suzatary-store",
  "suzatary-testkit",
  "suzatary-triage",
