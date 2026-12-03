@@ -45,7 +45,6 @@ use suzatary_store::store::Prodrome as _;
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Doc as _, Gets as _};
 use suzatary_stores::stores::conversations::InMemory;
-use suzatary_todo::rendering::ANSWER;
 use suzatary_topics::secretary::readings::Dress;
 use suzatary_topics::secretary::stream;
 use suzatary_topics::secretary::topics::reading::Reading;
@@ -104,7 +103,7 @@ pub(crate) enum Other {
 const CONVERSATIONS: usize = 7;
 
 impl Step {
-    fn conversation(&self) -> usize {
+    pub(crate) fn conversation(&self) -> usize {
         match self {
             Step::Said { conversation, .. }
             | Step::Other { conversation, .. }
@@ -132,11 +131,11 @@ pub(crate) fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-fn at(n: u32) -> Datetime {
+pub(crate) fn at(n: u32) -> Datetime {
     Datetime::new(2026, 10, 1, 9, n / 60 % 60, n % 60, 0).expect("an instant")
 }
 
-fn id(n: usize) -> ConversationId {
+pub(crate) fn id(n: usize) -> ConversationId {
     match n {
         3 => suzatary_base::conversation_id::DEFAULT.clone(),
         4 => suzatary_base::conversation_id::SETUP.clone(),
@@ -259,7 +258,7 @@ fn other(turn: Other, n: u32) -> (Turn, Option<stamp::Stamp>) {
 }
 
 /// Step `step`, the `n`th, written into `store` through the box's own writes.
-fn act(store: Conversations<'_>, step: &Step, n: u32) {
+pub(crate) fn act(store: Conversations<'_>, step: &Step, n: u32) {
     let id = id(step.conversation());
     let push = |entry: Entry| transcript::push_older(store, &id, &entry).expect("pushed");
     match step {
@@ -590,52 +589,6 @@ proptest! {
     }
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 32, ..ProptestConfig::default() })]
-
-    /// THE BLOCKS LAW: with some keys let go, the answer blocks the held lines feed are exactly
-    /// those the words of a held key render: every block of a held key's words, and of a key let
-    /// go only a block a held key's words render too.
-    #[test]
-    fn the_blocks_fed_are_those_a_held_keys_words_render(
-        script in proptest::collection::vec(step(), 1..24),
-        gone in proptest::collection::vec(any::<prop::sample::Index>(), 0..6),
-    ) {
-        let held = written(&script);
-        let every: BTreeMap<KeyName, String> = keys(&held).into_iter().collect();
-        let all = KeyRing::of(&every);
-        let mut given = every.clone();
-        for which in &gone {
-            if given.is_empty() {
-                break;
-            }
-            let name = given.keys().nth(which.index(given.len())).cloned().expect("given");
-            given.remove(&name);
-        }
-        let mut lines = HeldLines::new();
-        lines.keys(&every, &[]);
-        lines.hold(prints(&held), &[]);
-        let names: BTreeSet<KeyName> = every.keys().cloned().collect();
-        let rendered: BTreeMap<KeyName, BTreeSet<String>> = lines
-            .erased(&all, &names)
-            .into_iter()
-            .map(|(name, blocks)| {
-                let keys = blocks.iter().map(|b| ANSWER.key(b).expect("prints")).collect();
-                (name, keys)
-            })
-            .collect();
-        let gone: Vec<KeyName> = every.keys().filter(|k| !given.contains_key(*k)).cloned().collect();
-        lines.keys(&BTreeMap::new(), &gone);
-        let fed = lines.fed().clone();
-        let by_held: BTreeSet<&String> = rendered
-            .iter()
-            .filter(|(name, _)| given.contains_key(*name))
-            .flat_map(|(_, keys)| keys)
-            .collect();
-        prop_assert_eq!(fed.iter().collect::<BTreeSet<_>>(), by_held);
-    }
-}
-
 /// A seeded order, so a failure replays.
 fn rand_order(seed: u64) -> impl FnMut(usize) -> usize {
     let mut state = seed | 1;
@@ -826,7 +779,7 @@ pub(crate) fn resealed(held: &InMemory, stale: &[usize], swept: bool, after: &[S
 
 /// Line `count` of conversation `id`, `entry`, sealed under the rules from before lines recorded
 /// them.
-fn stale_line(held: &InMemory, id: &ConversationId, count: usize, entry: &Entry) {
+pub(crate) fn stale_line(held: &InMemory, id: &ConversationId, count: usize, entry: &Entry) {
     let (line, keys) = LineEvent::written_under(
         &ScrubbedUnder::Unversioned,
         id.clone(),

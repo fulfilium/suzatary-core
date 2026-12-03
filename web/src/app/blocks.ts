@@ -8,7 +8,7 @@ import type table from "../algebra/table"
 export namespace blocks {
   const worker: rendered.Store = rendered.viaWorker({
     get: keys => remote.ask({ type: "Blocks", keys }, "Page"),
-    join: pairs => remote.ask({ type: "KeepBlocks", pairs }, "Page"),
+    join: copies => remote.ask({ type: "KeepBlocks", copies }, "Page"),
     usage: () => remote.ask({ type: "BlocksUsage" }, "Page"),
   })
 
@@ -17,10 +17,10 @@ export namespace blocks {
 
   export const store: rendered.Store = {
     ...worker,
-    join: pairs =>
-      worker.join(pairs).then(findings => {
+    join: copies =>
+      worker.join(copies).then(findings => {
         const refused = new Set(findings)
-        for (const [k, html] of pairs) {
+        for (const [k, html] of copies) {
           const waiting = awaited.get(k)
           if (waiting === undefined || refused.has(k)) continue
           awaited.delete(k)

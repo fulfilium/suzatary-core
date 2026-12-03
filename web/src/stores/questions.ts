@@ -148,7 +148,7 @@ export namespace questions {
     Owed: { q: Record<never, never>; a: number }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
-    KeepBlocks: { q: { readonly pairs: readonly (readonly [string, string])[] }; a: string[] }
+    KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
     BlocksUsage: { q: Record<never, never>; a: rendered.Usage }
     // Answered once the lines of the conversations the rounds are in are held.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>>> }
@@ -237,7 +237,8 @@ export namespace questions {
     // the lines admit them.
     let admit: rendered.Admit | null = null
     const blocks = rendered.device(core, {
-      admits: (ks, s) => (admit === null ? Promise.resolve("Behind") : admit.admits(ks, s)),
+      copies: (cs, s) => (admit === null ? Promise.resolve("Behind") : admit.copies(cs, s)),
+      kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
     const stores = storeset.of(core, held, say, told, blocks)
@@ -288,6 +289,12 @@ export namespace questions {
     // The reading set whole beside the HTML the device holds of its blocks and the proposals drawn; the blocks it lacks.
     const dressing = async <T>(read: text.Text<T>, bs: readonly AnsweredBlock[], drawn: readonly ProposalRow[]): Promise<Worded<Dressed<T>>> => {
       const got = bs.length === 0 ? [] : await blocks.get(bs.map(b => b.key))
+      // A block held and drawn for a turn is a copy of that turn's words too: its record takes the turn's slot.
+      const drawnHeld = bs.flatMap((b, i): rendered.Copy[] => {
+        const h = got[i]
+        return h === null || h === undefined || b.copied.type === "NoSlot" ? [] : [[b.key, h, b.copied]]
+      })
+      if (drawnHeld.length > 0) await blocks.join(drawnHeld)
       const html = Object.fromEntries(bs.flatMap((b, i) => { const h = got[i]; return h === null || h === undefined ? [] : [[b.source, h]] }))
       const missing = bs.filter((_, i) => got[i] === null || got[i] === undefined)
       return { text: text.object<Dressed<T>>({ read, html: text.printed(html), drawn: text.printed(drawn) }), missing }
@@ -438,7 +445,7 @@ export namespace questions {
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":
-          return blocks.join(q.pairs)
+          return blocks.join(q.copies)
         case "BlocksUsage":
           return blocks.usage()
         // The core's skeleton chooses the rounds; only the lines whose words they read are read.

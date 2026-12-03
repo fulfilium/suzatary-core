@@ -12,6 +12,8 @@ mod chain_acceptance;
 mod door_findings;
 #[path = "frontiers.rs"]
 mod frontiers;
+#[path = "held_copies.rs"]
+mod held_copies;
 #[path = "held_lines.rs"]
 mod held_lines;
 #[path = "known_pull.rs"]

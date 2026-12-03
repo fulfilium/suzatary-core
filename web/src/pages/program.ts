@@ -21,6 +21,7 @@ import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import scroll from "../painter/scroll"
 import blocks from "../app/blocks"
+import rendered from "../app/rendered"
 import door from "./door"
 import signer from "../stores/signer"
 import intentsync from "../stores/intentsync"
@@ -201,7 +202,7 @@ export namespace program {
     Sync: () => void storesync.sync(),
     Again: e => held(e.path).again(),
     AgainWindow: e => local.againWindow(e.id, e.window),
-    Rendered: e => void blocks.store.join(e.pairs).catch(() => []),
+    Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     Get: (e, at) => void settled(http.read(e.path)).then(answered(at, e.ask)),
     Post: (e, at) => void settled(http.acted(e.path, e.body)).then(answered(at, e.ask)),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),

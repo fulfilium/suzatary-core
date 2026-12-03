@@ -7,7 +7,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Chains, Core, Lines, Named, Window } from "../src/stores/core"
-import { conversationOf, erasedOf, inboxOf, listingOf, objectsOf } from "../src/stores/core"
+import { conversationOf, inboxOf, listingOf, objectsOf, owedOf } from "../src/stores/core"
 
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
 import { forAll, type Rng } from "./gen"
@@ -131,12 +131,17 @@ test("the module reads the box's objects as the box does, byte for byte", () => 
 
 test("an erased slot reads as erased whatever key a tab still holds, and the tab forgets what the box's sweep does", () => {
   assert.deepEqual(answers(inbox, conversations, chains, box.stale), expected, "a stale key opens nothing an erasure names")
-  const lines = linesOf(conversations, {})
-  try {
-    assert.deepEqual(erasedOf(lines, box.stale, []), box.erased)
-    assert.deepEqual(erasedOf(lines, box.keys, []), Object.fromEntries(Object.keys(box.erased).map(k => [k, []])), "the box gives no key an erasure names")
-  } finally {
-    lines.free()
+  for (const [given, owed] of [[box.stale, Object.keys(box.erased)], [box.keys, []]] as const) {
+    // A tab whose pull handed it `given`, as a tab that pulled before the erasure holds its key.
+    const lines = new core.Lines()
+    lines.piece(JSON.stringify(box.skeleton), JSON.stringify(given), 0)
+    lines.land().free()
+    lines.hold(objectsOf(conversations), "[]")
+    try {
+      assert.deepEqual([...owedOf(lines, [])].sort(), [...owed].sort(), given === box.keys ? "the box gives no key an erasure names" : "a tab holding the stale keys owes each the box's sweep forgets")
+    } finally {
+      lines.free()
+    }
   }
   const deed = JSON.parse(expected[2] ?? "") as { turns: { index: number; text: string; gone: unknown }[] }
   assert.deepEqual(deed.turns.find(t => t.index === 1), { ...deed.turns.find(t => t.index === 1), text: "[Ada erased these words]", gone: { why: "asked", by: "ada" } })

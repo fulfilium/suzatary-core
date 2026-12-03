@@ -120,7 +120,7 @@ const worker = () => {
   }
   const page = rendered.viaWorker({
     get: keys => ask({ type: "Blocks", keys }),
-    join: pairs => ask({ type: "KeepBlocks", pairs }),
+    join: copies => ask({ type: "KeepBlocks", copies }),
     usage: () => ask({ type: "BlocksUsage" }),
   })
   made.push({ ask })
@@ -151,7 +151,7 @@ test("law: once the box erases words, no row, message or page holds them or thei
   assert.equal(await first.ask({ type: "Pull" }), false, "the pull was cut")
   assert.ok(device.printed().some(r => r.includes(BYTES)), "the device holds the key")
   // The blocks a page rendered of the words while it read them, as the device kept them then.
-  await idb.within(BLOCKS, "readwrite", s => Promise.all(FED.map(key => idb.done(s.put({ key, html: `<p>${WORDS}</p>`, bytes: 1, used: 1 })))))
+  await idb.within(BLOCKS, "readwrite", s => Promise.all(FED.map(key => idb.done(s.put({ key, html: `<p>${WORDS}</p>`, bytes: 1, used: 1, seals: [KEY] } satisfies rendered.Row)))))
   assert.ok(device.printed().some(r => r.includes(WORDS)), "the device holds the rendered words")
 
   const holds = (text: string): boolean => text.includes(WORDS) || text.includes(BYTES) || SEALED.some(c => text.includes(c))
@@ -171,12 +171,14 @@ test("law: once the box erases words, no row, message or page holds them or thei
   device.failing = () => false
   assert.deepEqual(holders(first.posted.slice(from)), [], "a landing that failed leaves nothing holding them")
   await read(first)
-  // A join the page sent before it heard of the erasure reaches the worker after it, and one the page asks after.
-  await first.ask({ type: "KeepBlocks", pairs: FED.map((k): rendered.Pair => [k, `<p>${WORDS}</p>`]) })
-  await first.page.join(FED.map((k): rendered.Pair => [k, `<p>${WORDS}</p>`]))
+  // A join the page sent before it heard of the erasure reaches the worker after it, and one the page asks after, each
+  // as the box answered it: a copy of the erased slot.
+  const copies = FED.map((k): rendered.Copy => [k, `<p>${WORDS}</p>`, { type: "Slots", slots: [KEY] }])
+  await first.ask({ type: "KeepBlocks", copies })
+  await first.page.join(copies)
   // Another tab's worker, which heard of no erasure, joins its page's copy of the blocks.
   const other = worker()
-  await other.ask({ type: "KeepBlocks", pairs: FED.map((k): rendered.Pair => [k, `<p>${WORDS}</p>`]) })
+  await other.ask({ type: "KeepBlocks", copies })
   assert.deepEqual(holders(first.posted.slice(from)), [], "nothing holds the erased words or their key")
   assert.deepEqual(await first.page.get(FED), FED.map(() => null), "the page holds none of the blocks")
 

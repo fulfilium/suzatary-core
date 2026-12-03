@@ -118,7 +118,7 @@ fn again(boxed: &Boxed, held: &InMemory, mut tab: HeldReplica) -> HeldReplica {
         .collect();
     tab.piece(piece, KeyRing::of(&given), 1).expect("a piece");
     let _ = tab.land();
-    let owed: BTreeSet<KeyName> = tab.owed(&BTreeSet::new()).into_keys().collect();
+    let owed: BTreeSet<KeyName> = tab.owed(&BTreeSet::new());
     let _ = tab.forget(owed);
     tab
 }
