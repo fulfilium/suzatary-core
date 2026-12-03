@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 693ba2e8b5e5ebac9503cc133f43a1ac2ec88b148967a8417833a71f6ea60a67 # shrinks to acts = [Write(Said { conversation: 1, model: false, echoes: false }), Stale(1), Keep([(1, Index(9223372036854775808))]), Ask(0, Index(14542362189181)), Reseal]
+cc 472b73f0f7375eed36e91fc571c7149591a6d76f6b4b90472a28d75abe6d9cfc # shrinks to acts = [Stale(0), Reseal, Write(Stop { conversation: 0 }), Keep([(0, Index(6148914691236517206))])]
