@@ -69,6 +69,15 @@ impl Release {
         )
     }
 
+    /// This release, and each bundle of `other` this one ships nothing by the name of.
+    #[must_use]
+    pub fn or_shipping(mut self, other: Self) -> Self {
+        for (name, shipped) in other.0 {
+            self.0.entry(name).or_insert(shipped);
+        }
+        self
+    }
+
     /// This release, with `bundle` shipped as `plugin.toml`'s `text` declares it.
     ///
     /// # Panics

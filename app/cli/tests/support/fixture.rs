@@ -92,6 +92,13 @@ fn fixture_release() -> Release {
     Release::new([(ics(), shipped)].into())
 }
 
+/// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
+/// as every deployed release does.
+#[must_use]
+pub fn shipping_the_calendar(found: Release) -> Release {
+    found.or_shipping(fixture_release())
+}
+
 /// The fixture calendar's pin. With `$SUZATARY_PLUGINS` naming the fence plugin's output (the e2e
 /// links server), it is that output's `calendar` bundle, whose `emit` mode stands in for a calendar
 /// connector; otherwise it is a bundle no server here syncs.

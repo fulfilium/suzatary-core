@@ -34,10 +34,10 @@ impl InstanceEdits {
     #[must_use]
     pub fn of(instance: &super::Instance) -> Self {
         let components = crate::commands::plugin::components(instance, None);
-        Self::new(
-            instance.path.clone(),
-            crate::commands::plugin::bundled::release(&components),
-        )
+        let release = crate::commands::plugin::bundled::release(&components);
+        #[cfg(feature = "fixture")]
+        let release = crate::commands::fixture::shipping_the_calendar(release);
+        Self::new(instance.path.clone(), release)
     }
 
     fn read_text(&self) -> Result<String, EditError> {
