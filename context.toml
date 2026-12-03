@@ -402,7 +402,7 @@ scripts = []
 name = "plugin"
 path = "app/plugin"
 shape = "crate"
-depends = ["base", "health", "io-access", "prodrome-declared", "secretary", "services"]
+depends = ["base", "health", "io-access", "mail", "prodrome-declared", "secretary", "services", "triage"]
 scripts = ["scripts/plugin-sync.sh"]
 
 [[unit]]

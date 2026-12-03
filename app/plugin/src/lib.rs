@@ -20,6 +20,7 @@ mod call;
 mod clock;
 mod contract;
 mod host;
+pub mod imap;
 mod pin;
 mod provenance;
 mod run;

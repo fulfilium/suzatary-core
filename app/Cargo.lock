@@ -5032,6 +5032,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "imap",
  "prodrome-data",
  "prodrome-declared",
  "proptest",
@@ -5043,13 +5044,16 @@ dependencies = [
  "suzatary-google",
  "suzatary-health",
  "suzatary-io-access",
+ "suzatary-mail",
  "suzatary-secretary",
  "suzatary-services",
+ "suzatary-triage",
  "thiserror",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
  "wasmtime",
  "wasmtime-wasi",
+ "webpki-roots",
 ]
 
 [[package]]

@@ -1,0 +1,175 @@
+//! Where a session connects, as the account declares it. [`Endpoint::connect`] makes every check
+//! before the greeting: the reach of each resolved address, then the TLS handshake against the
+//! declared trust. It never reads the greeting; [`super::Session::sign_in`] does.
+
+use std::fmt;
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs as _};
+use std::sync::Arc;
+use std::time::Duration;
+
+use rustls_pki_types::ServerName;
+
+use super::SessionError;
+use crate::Pin;
+
+/// How long a read or write may block, so a stalled server is a failure rather than a hang.
+const TIMEOUT: Duration = Duration::from_mins(1);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoint {
+    host: ServerName<'static>,
+    port: u16,
+    reach: Reach,
+    trust: Trust,
+}
+
+/// Where the account declares its server: a public host, or a service on this box (the Proton
+/// Bridge). A name is judged by every address it resolves to, not by its spelling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    Public,
+    Loopback,
+}
+
+/// What the server's certificate is checked against: the web's roots (`webpki-roots`, never the
+/// platform store), or one pinned certificate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trust {
+    Roots,
+    Pinned(Pin),
+}
+
+/// A stream whose TLS handshake is done and whose greeting is unread. Nothing outside this crate
+/// can write to it; only a session's sign-in consumes it.
+pub struct Connected<S>(pub(super) S);
+
+/// The workspace's own rustls under the `imap` crate, which would otherwise pin an older one.
+pub struct TlsStream(rustls::StreamOwned<rustls::ClientConnection, TcpStream>);
+
+impl Endpoint {
+    pub fn new(host: &str, port: u16, reach: Reach, trust: Trust) -> Result<Self, SessionError> {
+        let host = ServerName::try_from(host.to_owned()).map_err(|error| SessionError::Name {
+            host: host.to_owned(),
+            why: error.to_string(),
+        })?;
+        Ok(Self {
+            host,
+            port,
+            reach,
+            trust,
+        })
+    }
+
+    /// Resolve, refuse an address outside the declared reach, connect to exactly the admitted
+    /// addresses, and complete the handshake.
+    pub fn connect(&self) -> Result<Connected<TlsStream>, SessionError> {
+        let endpoint = self.to_string();
+        let addresses: Vec<SocketAddr> = (self.host.to_str().as_ref(), self.port)
+            .to_socket_addrs()
+            .map_err(|error| SessionError::Unresolved {
+                endpoint: endpoint.clone(),
+                why: error.to_string(),
+            })?
+            .collect();
+        self.admit(&addresses)?;
+        let connect = |why: std::io::Error| SessionError::Connect {
+            endpoint: endpoint.clone(),
+            why: why.to_string(),
+        };
+        let mut tcp = TcpStream::connect(addresses.as_slice()).map_err(connect)?;
+        tcp.set_read_timeout(Some(TIMEOUT))
+            .and_then(|()| tcp.set_write_timeout(Some(TIMEOUT)))
+            .map_err(connect)?;
+
+        let tls = |why: String| SessionError::Tls {
+            endpoint: endpoint.clone(),
+            why,
+        };
+        let config = match &self.trust {
+            Trust::Roots => roots(),
+            Trust::Pinned(pin) => pin.client_config(),
+        }
+        .map_err(|error| tls(error.to_string()))?;
+        let mut connection = rustls::ClientConnection::new(Arc::new(config), self.host.clone())
+            .map_err(|error| tls(error.to_string()))?;
+        while connection.is_handshaking() {
+            connection
+                .complete_io(&mut tcp)
+                .map_err(|error| tls(error.to_string()))?;
+        }
+        Ok(Connected(TlsStream(rustls::StreamOwned::new(
+            connection, tcp,
+        ))))
+    }
+
+    fn admit(&self, addresses: &[SocketAddr]) -> Result<(), SessionError> {
+        let endpoint = self.to_string();
+        if addresses.is_empty() {
+            return Err(SessionError::Unresolved {
+                endpoint,
+                why: "the name resolves to no address".to_owned(),
+            });
+        }
+        let here = |address: &SocketAddr| on_this_box(address.ip());
+        match self.reach {
+            Reach::Public if addresses.iter().any(here) => {
+                Err(SessionError::UndeclaredLoopback { endpoint })
+            }
+            Reach::Loopback if !addresses.iter().all(here) => {
+                Err(SessionError::NotLoopback { endpoint })
+            }
+            Reach::Public | Reach::Loopback => Ok(()),
+        }
+    }
+}
+
+/// A loopback address, an IPv4 one written as IPv6 among them, or the unspecified address, which
+/// a connect also reaches on this box.
+fn on_this_box(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    ip.is_loopback() || ip.is_unspecified()
+}
+
+/// The provider is passed, as the pin's is, so no process-wide default is installed or read.
+fn roots() -> Result<rustls::ClientConfig, rustls::Error> {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()?
+    .with_root_certificates(roots)
+    .with_no_client_auth())
+}
+
+impl fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.host.to_str(), self.port)
+    }
+}
+
+impl Read for TlsStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for TlsStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl imap::extensions::idle::SetReadTimeout for TlsStream {
+    fn set_read_timeout(&mut self, timeout: Option<Duration>) -> imap::Result<()> {
+        self.0
+            .sock
+            .set_read_timeout(timeout)
+            .map_err(imap::Error::Io)
+    }
+}
