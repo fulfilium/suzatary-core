@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-io-mail"
-description = "Suzatary's mail transports: IMAP, SMTP, the Gmail API and OAuth, the pullers and their sync, the junk sweep, the older search and the notmuch corpus"
+description = "Suzatary's mail transports: SMTP, the Gmail API and OAuth, the pullers and their sync, the junk sweep, the older search and the notmuch corpus"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -32,8 +32,6 @@ thiserror.workspace = true
 # The JSON this crate parses: notmuch's output and the Gmail API's answers.
 serde.workspace = true
 serde_json.workspace = true
-# The roots IMAP trusts.
-webpki-roots.workspace = true
 base64.workspace = true
 # The maildir files notmuch names, and the sha256 their headers reduce to.
 mail-parser.workspace = true
@@ -44,12 +42,8 @@ percent-encoding = "2"
 # The html-to-text walk over a body.
 regex.workspace = true
 # --- THE MAIL TRANSPORTS (§8.6).
-# IMAP, with no TLS feature of its own: the stream is built here, from the workspace's rustls.
-imap.workspace = true
-# The TLS both mail transports run over, and the roots they trust.
-# `webpki-roots`, not the platform store: a systemd unit's view of /etc/ssl is one more thing
-# to be wrong about. The Proton Bridge path trusts no store: its verifier accepts ONE pinned
-# self-signed certificate and nothing else (`smtp::submission`).
+# The TLS the Bridge's SMTP runs over, under the host's `Pin`. IMAP is the host's
+# (`suzatary_plugin::imap`).
 rustls.workspace = true
 rustls-pki-types = "1"
 # SMTP + XOAUTH2 + STARTTLS, for Microsoft. The Bridge's SMTP is spoken by hand,
@@ -64,6 +58,8 @@ workspace = true
 suzatary-connect.workspace = true
 # Programs a test makes and runs, never executing a file its process wrote.
 suzatary-testkit = { path = "../testkit" }
+# The scripted IMAP server the pullers, the junk sweep and the older search are read against.
+suzatary-plugin = { workspace = true, features = ["scripted"] }
 # A test's private scratch directory.
 tempfile = "3"
 

@@ -12,13 +12,13 @@ use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 use suzatary_mail::outcome::Outcome;
 use suzatary_triage::mail::verbs::Backfilled;
 
+use crate::dial::{Dial as _, Granted};
 use crate::land::{Batch, Index, Mailbox, land};
 use crate::oauth::TokenStore;
-use crate::pullers::{
-    Google, Granted, LIEER, Lieer, MBSYNC, Mbsync, Microsoft, Open as _, pull_into,
-};
+use crate::pullers::{Google, LIEER, Lieer, MBSYNC, Mbsync, Microsoft, pull_into};
 use suzatary_io_access::run::{Cmd, succeed};
 use suzatary_os::present::Present as _;
+use suzatary_plugin::imap::Session;
 
 /// The file whose hold a sync and a removed account's mail delete both take, in the sync's own
 /// state directory.
@@ -160,7 +160,7 @@ impl Syncer {
                 declares: ms.clone(),
                 maildir,
                 state_dir: self.state_dir.clone(),
-                open: Granted::new(self.tokens.clone()),
+                dial: Granted::new(self.tokens.clone()),
             }),
         }
     }
@@ -179,7 +179,8 @@ impl Syncer {
         subdir: Option<&str>,
         limit: Option<usize>,
     ) -> Result<Backfilled, ImapError> {
-        let mut session = Granted::new(self.tokens.clone()).open(account)?;
+        let (connected, grant) = Granted::new(self.tokens.clone()).dial(account)?;
+        let mut session = Session::sign_in(connected, &grant)?;
         let leaf = subdir.map_or_else(|| folder_slug(folder), str::to_owned);
         // Its own state, by its leaf: one shared with the routine pull of the same folder would
         // mark the window's messages fetched, and they would never land unread.

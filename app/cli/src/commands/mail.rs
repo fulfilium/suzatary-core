@@ -18,19 +18,20 @@ use clap::Subcommand;
 use suzatary_held::excerpt::Excerpt;
 use suzatary_held::message_part::Attachment;
 use suzatary_io_mail::corpus::Operator;
-use suzatary_io_mail::imap::{IMAP_HOST, IMAP_PORT, Outlook};
+use suzatary_io_mail::dial::{Dial as _, Granted};
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
 use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
 use suzatary_mail::mail::idle;
-use suzatary_mail::mail::imap::Reads as _;
+use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::mailbox::Query;
 use suzatary_mail::mail::message_id::{MessageId, Named};
-use suzatary_mail::mail::oauth::{Consent, DeviceCode, Imap, OauthError, Protocol, Smtp};
+use suzatary_mail::mail::oauth::{Consent, DeviceCode, OauthError, Protocol, Smtp};
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
+use suzatary_plugin::imap::{Session, TlsStream};
 use suzatary_triage::mail::corpus::Corpus as _;
 use suzatary_triage::mail::state::Decision;
 
@@ -742,7 +743,7 @@ fn account_loop(
         log(&name, "idle");
 
         loop {
-            let watched = session.watch(RENEW_AFTER);
+            let watched = session.idle(RENEW_AFTER);
             let failure = watched.as_ref().err().map(ToString::to_string);
             let (step, next_attempt) = idle::after(watched.map_err(|_| ()), attempt);
             attempt = next_attempt;
@@ -768,12 +769,12 @@ fn account_loop(
     }
 }
 
-/// One fresh, `EXAMINE`d connection for one account.
-fn connect(account: &MailAccount, tokens: &TokenStore) -> anyhow::Result<Outlook> {
-    let token = tokens.access::<Imap>(account)?.required()?;
-    let mut session = Outlook::connect(IMAP_HOST, IMAP_PORT, account.email.as_str(), &token)?;
-    // Read-only: this verb triggers the sync and never mutates a mailbox itself.
-    session.examine("INBOX")?;
+/// One fresh session for one account, its INBOX examined: this verb triggers the sync and never
+/// changes a mailbox itself.
+fn connect(account: &MailAccount, tokens: &TokenStore) -> anyhow::Result<Session<TlsStream>> {
+    let (connected, grant) = Granted::new(tokens.clone()).dial(account)?;
+    let mut session = Session::sign_in(connected, &grant)?;
+    session.examine(INBOX)?;
     Ok(session)
 }
 

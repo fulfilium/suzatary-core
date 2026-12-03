@@ -2,18 +2,16 @@
 //! IMAP server, or shell scripts answering mbsync's and lieer's command lines), read back from the
 //! maildir on disk.
 
-use std::collections::{BTreeMap, VecDeque};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use suzatary_base::capability::Secret;
+use suzatary_base::capability::{ImapToken, Secret};
 use suzatary_connect::conformance::puller::{Rig, check};
 use suzatary_io_access::http::{HttpError, Resp, Scripted};
 use suzatary_io_access::secrets::{Resolves, SecretError};
+use suzatary_io_mail::dial::Dial;
 use suzatary_io_mail::google::{Google as Api, Grants};
-use suzatary_io_mail::imap::Outlook;
-use suzatary_io_mail::pullers::{Google, Lieer, Mbsync, Microsoft, Open};
+use suzatary_io_mail::pullers::{Google, Lieer, Mbsync, Microsoft};
 use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Sync};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
@@ -22,6 +20,8 @@ use suzatary_mail::mail::folders::Folders;
 use suzatary_mail::mail::imap::ImapError;
 use suzatary_mail::mail::mailroom::Server;
 use suzatary_mail::mail::puller::Puller as _;
+use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted as Imap};
+use suzatary_plugin::imap::{Connected, XOAuth2};
 
 const ADA: &str = "ada@example.test";
 
@@ -313,131 +313,23 @@ fn lieer_on_the_google_grant_keeps_every_law_behind_a_fake_gmail() {
 /// The one message the fake server's Sent folder holds.
 const SENT: &[u8] = b"Message-ID: <sent@example.test>\r\nSubject: Re: the lease\r\n\r\nThanks.\r\n";
 
-/// An IMAP server holding `folders`, each by its server name, UID `n` its `n`th message;
-/// `selected` holds the selected folder's messages. A folder it does not hold is refused with
-/// `NO`, and a command it does not know is `BAD`.
-struct Imap {
-    folders: BTreeMap<String, Vec<Vec<u8>>>,
-    selected: Vec<Vec<u8>>,
-    written: Vec<u8>,
-    answer: VecDeque<u8>,
-}
+/// Dials a fresh scripted server holding `folders`, or none at all.
+struct Dialled(Option<Vec<Mailbox>>);
 
-impl Imap {
-    fn say(&mut self, text: &[u8]) {
-        self.answer.extend(text);
-    }
-
-    fn command(&mut self, line: &str) {
-        let (tag, command) = line.split_once(' ').expect("a tagged command");
-        let ok = format!("{tag} OK done\r\n");
-        let opened = command
-            .strip_prefix("SELECT ")
-            .map(|folder| (folder, "READ-WRITE"))
-            .or_else(|| {
-                command
-                    .strip_prefix("EXAMINE ")
-                    .map(|folder| (folder, "READ-ONLY"))
-            });
-        if command.starts_with("LOGIN ") || command.starts_with("UID STORE ") {
-            self.say(ok.as_bytes());
-        } else if command.starts_with("LIST ") {
-            let listed: String = self
-                .folders
-                .keys()
-                .flat_map(|name| ["* LIST (\\HasNoChildren) \"/\" \"", name, "\"\r\n"])
-                .collect();
-            self.say(format!("{listed}{ok}").as_bytes());
-        } else if let Some((folder, mode)) = opened {
-            let name = folder.trim_matches('"');
-            match self.folders.get(name).cloned() {
-                Some(messages) => {
-                    let exists = messages.len();
-                    self.selected = messages;
-                    self.say(
-                        format!(
-                            "* {exists} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [{mode}] done\r\n"
-                        )
-                        .as_bytes(),
-                    );
-                }
-                None => self.say(format!("{tag} NO no such folder\r\n").as_bytes()),
-            }
-        } else if command.starts_with("UID SEARCH ") {
-            let uids: Vec<String> = (1..=self.selected.len())
-                .map(|uid| uid.to_string())
-                .collect();
-            self.say(format!("* SEARCH {}\r\n{ok}", uids.join(" ")).as_bytes());
-        } else if let Some(rest) = command.strip_prefix("UID FETCH ") {
-            let (uid, what) = rest.split_once(' ').expect("a uid and a query");
-            assert_eq!(what, "(BODY.PEEK[])", "every fetch peeks");
-            let uid: usize = uid.parse().expect("one uid");
-            if let Some(raw) = self.selected.get(uid - 1).cloned() {
-                self.say(
-                    format!("* {uid} FETCH (UID {uid} BODY[] {{{}}}\r\n", raw.len()).as_bytes(),
-                );
-                self.say(&raw);
-                self.say(b")\r\n");
-            }
-            self.say(ok.as_bytes());
-        } else if command == "LOGOUT" {
-            self.say(format!("* BYE\r\n{ok}").as_bytes());
-        } else {
-            self.say(format!("{tag} BAD not scripted\r\n").as_bytes());
-        }
-    }
-}
-
-impl Write for Imap {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.written.extend_from_slice(buf);
-        while let Some(end) = self.written.windows(2).position(|w| w == b"\r\n") {
-            let line: Vec<u8> = self.written.drain(..end + 2).collect();
-            self.command(String::from_utf8(line).expect("text").trim_end());
-        }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Read for Imap {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = buf.len().min(self.answer.len());
-        for (slot, byte) in buf.iter_mut().zip(self.answer.drain(..n)) {
-            *slot = byte;
-        }
-        Ok(n)
-    }
-}
-
-/// Opens a session on a fresh [`Imap`] holding `folders`, or none at all.
-struct Dial(Option<BTreeMap<String, Vec<Vec<u8>>>>);
-
-impl Open for Dial {
+impl Dial for Dialled {
     type Stream = Imap;
 
-    fn open(&self, _account: &MailAccount) -> Result<Outlook<Imap>, ImapError> {
+    fn dial(&self, account: &MailAccount) -> Result<(Connected<Imap>, XOAuth2), ImapError> {
         let Some(folders) = self.0.clone() else {
-            return Err(ImapError::Server {
-                what: "the connection".to_owned(),
-                why: "no route to the server".to_owned(),
-            });
+            return Err(ImapError::Unopened(
+                "connecting to the server: no route to the server".to_owned(),
+            ));
         };
-        let mut client = imap::Client::new(Imap {
-            folders,
-            selected: Vec::new(),
-            written: Vec::new(),
-            answer: b"* OK scripted IMAP ready\r\n".iter().copied().collect(),
-        });
-        client.read_greeting().expect("a greeting");
-        let session = client
-            .login(ADA, "not-a-token")
-            .map_err(|(failed, _)| failed)
-            .expect("a login");
-        Ok(Outlook::over(session))
+        let token = ImapToken::from_refresh(Secret::new("not-a-token"));
+        Ok((
+            Imap::new(Log::default(), folders).connected(),
+            XOAuth2::new(account.email.as_str(), token),
+        ))
     }
 }
 
@@ -446,7 +338,7 @@ type Held<'a> = [(&'a str, &'a [Vec<u8>])];
 
 /// Ada's Microsoft account, declaring `inbox_folders` and a Sent folder named `Sent Items`,
 /// with its maildir and state under `dir`.
-fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> Microsoft<Dial> {
+fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> Microsoft<Dialled> {
     let declares = MsImap {
         authority: Authority::Organizations,
         inbox_folders: Folders::new(inbox_folders.iter().map(|&leaf| leaf.to_owned()).collect())
@@ -462,10 +354,10 @@ fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> 
         declares,
         maildir: dir.join("Mail/ada"),
         state_dir: dir.join("state"),
-        open: Dial(folders.map(|folders| {
+        dial: Dialled(folders.map(|folders| {
             folders
                 .iter()
-                .map(|(name, messages)| ((*name).to_owned(), messages.to_vec()))
+                .map(|(name, messages)| Mailbox::numbered(name, messages.to_vec()))
                 .collect()
         })),
     }
@@ -474,11 +366,11 @@ fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> 
 struct Outlook365(tempfile::TempDir);
 
 impl Rig for Outlook365 {
-    type Puller = Microsoft<Dial>;
+    type Puller = Microsoft<Dialled>;
 
     const UNREACHABLE: Fault = Fault::Unclassified;
 
-    fn holding(&self, messages: &[Vec<u8>]) -> Microsoft<Dial> {
+    fn holding(&self, messages: &[Vec<u8>]) -> Microsoft<Dialled> {
         microsoft(
             self.0.path(),
             &["Inbox"],
@@ -486,7 +378,7 @@ impl Rig for Outlook365 {
         )
     }
 
-    fn unreachable(&self) -> Microsoft<Dial> {
+    fn unreachable(&self) -> Microsoft<Dialled> {
         microsoft(self.0.path(), &["Inbox"], None)
     }
 

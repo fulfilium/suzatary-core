@@ -10,7 +10,7 @@ use suzatary_mail::mail::account::{MailAccount, leaves_query};
 use suzatary_mail::mail::imap::{ImapError, Maildir as _, landed_name};
 use suzatary_os::present::Present as _;
 
-use crate::imap::Folder;
+use crate::folder::Folder;
 use crate::mailbox::dedup::canonical_hash;
 use crate::sync::tail;
 

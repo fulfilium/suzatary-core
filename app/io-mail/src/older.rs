@@ -16,7 +16,6 @@ use std::path::PathBuf;
 
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 use suzatary_mail::mail::imap::{ImapError, Maildir};
-use suzatary_triage::mail::junk_folder::JunkFailure;
 use suzatary_triage::mail::older::{
     self, AccountOlder, Found, IMAP_FOLDER, MAX_MATCHES, MAX_MESSAGE_BYTES, Matched, OlderQuery,
     Outcome, Plan, Range, Unsearched,
@@ -24,12 +23,13 @@ use suzatary_triage::mail::older::{
 use suzatary_triage::mail::older_mail::OlderMail;
 use suzatary_triage::mail::verbs::Summary;
 
+use crate::dial::Dial;
+use crate::folder::Folder;
 use crate::gmail::{self, Fetched, Lieer, MessageId};
-use crate::imap::{Folder, Outlook};
-use crate::junk::Connect;
 use crate::sync::{read_sync_state, state_file, write_sync_state};
 use suzatary_io_access::http::Http;
 use suzatary_io_access::tokens::{Bearer, unix_now};
+use suzatary_plugin::imap::Session;
 
 /// What a Gmail account's search covers: every label but Spam and Trash, as the API searches.
 pub const GMAIL_FOLDER: &str = "All Mail";
@@ -109,7 +109,7 @@ pub struct Servers<C, H, I> {
     roster: Roster,
     mail_root: PathBuf,
     state_dir: PathBuf,
-    connect: C,
+    dial: C,
     http: H,
     index: I,
     google: std::sync::Arc<dyn GoogleTokens + Send + std::marker::Sync>,
@@ -194,12 +194,12 @@ fn imap_failed(failure: ImapError) -> Unsearched {
     }
 }
 
-impl<C: Connect, H: Http, I: Index> Servers<C, H, I> {
+impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
     #[must_use]
     pub fn new(
         roster: Roster,
         (mail_root, state_dir): (impl Into<PathBuf>, impl Into<PathBuf>),
-        connect: C,
+        dial: C,
         http: H,
         index: I,
         google: std::sync::Arc<dyn GoogleTokens + Send + std::marker::Sync>,
@@ -208,7 +208,7 @@ impl<C: Connect, H: Http, I: Index> Servers<C, H, I> {
             roster,
             mail_root: mail_root.into(),
             state_dir: state_dir.into(),
-            connect,
+            dial,
             http,
             index,
             google,
@@ -251,14 +251,9 @@ impl<C: Connect, H: Http, I: Index> Servers<C, H, I> {
         range: Range,
     ) -> Result<Landed, Unsearched> {
         let criteria = older::imap_criteria(query, range)?;
-        let session = self
-            .connect
-            .open(account)
-            .map_err(|failure| match failure {
-                JunkFailure::NeedsLogin(needs) => Unsearched::NeedsLogin(needs.to_string()),
-                other => failed(other),
-            })?;
-        let mut session = Outlook::over(session);
+        let (connected, grant) = self.dial.dial(account).map_err(imap_failed)?;
+        let mut session =
+            Session::sign_in(connected, &grant).map_err(|failed| imap_failed(failed.into()))?;
         let (folder, leaf) = self.leaf(account, IMAP_FOLDER)?;
         let noting = Noting::new(&folder);
         let routine =
@@ -275,7 +270,9 @@ impl<C: Connect, H: Http, I: Index> Servers<C, H, I> {
         )
         .map_err(imap_failed)?;
         write_sync_state(&path, &done.state).map_err(imap_failed)?;
-        session.logout().map_err(imap_failed)?;
+        session
+            .logout()
+            .map_err(|failed| imap_failed(failed.into()))?;
         Ok(Landed {
             folders: vec![IMAP_FOLDER.to_owned()],
             matched: Matched::Exactly(done.matched),
@@ -370,7 +367,7 @@ fn gmail_ids(folder: &Folder) -> Result<BTreeSet<MessageId>, Unsearched> {
         .collect())
 }
 
-impl<C: Connect + std::marker::Sync, H: Http, I: Index> OlderMail for Servers<C, H, I> {
+impl<C: Dial + std::marker::Sync, H: Http, I: Index> OlderMail for Servers<C, H, I> {
     fn search_older(
         &self,
         accounts: &[String],
@@ -413,14 +410,15 @@ impl<C: Connect + std::marker::Sync, H: Http, I: Index> OlderMail for Servers<C,
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, VecDeque};
-    use std::io::{Read, Write};
     use std::path::Path;
     use std::sync::{Arc, Mutex};
 
     use chrono::NaiveDate;
+    use suzatary_base::capability::ImapToken;
     use suzatary_mail::mail::account::{Authority, MsImap, Proton};
-    use suzatary_mail::mail::imap::SyncState;
+    use suzatary_mail::mail::imap::{INBOX, SyncState};
+    use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
+    use suzatary_plugin::imap::{Connected, XOAuth2};
 
     use super::*;
     use suzatary_io_access::http::{Resp, Scripted as Answers};
@@ -507,102 +505,22 @@ mod tests {
         text.parse().expect("a query")
     }
 
-    /// An IMAP server holding `messages`, whose `UID SEARCH` answers `matching` and logs what
-    /// it was asked; any command it does not know is `BAD`.
-    struct Imap {
-        log: Arc<Mutex<Vec<String>>>,
-        messages: BTreeMap<u32, String>,
-        matching: Vec<u32>,
-        written: Vec<u8>,
-        answer: VecDeque<u8>,
-    }
-
-    impl Imap {
-        fn say(&mut self, text: &str) {
-            self.answer.extend(text.as_bytes());
-        }
-
-        fn command(&mut self, line: &str) {
-            let (tag, command) = line.split_once(' ').expect("a tagged command");
-            self.log.lock().expect("the log").push(command.to_owned());
-            let ok = format!("{tag} OK done\r\n");
-            if command.starts_with("LOGIN ") {
-                self.say(&ok);
-            } else if command.starts_with("EXAMINE ") {
-                let exists = self.messages.len();
-                self.say(&format!(
-                    "* {exists} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY] done\r\n"
-                ));
-            } else if command.starts_with("UID SEARCH ") {
-                let uids: Vec<String> = self.matching.iter().map(u32::to_string).collect();
-                self.say(&format!("* SEARCH {}\r\n{ok}", uids.join(" ")));
-            } else if let Some(rest) = command.strip_prefix("UID FETCH ") {
-                let (uid, what) = rest.split_once(' ').expect("a uid and a query");
-                assert_eq!(what, "(BODY.PEEK[])", "every fetch peeks");
-                let uid: u32 = uid.parse().expect("one uid");
-                if let Some(raw) = self.messages.get(&uid).cloned() {
-                    self.say(&format!(
-                        "* 1 FETCH (UID {uid} BODY[] {{{}}}\r\n{raw})\r\n",
-                        raw.len()
-                    ));
-                }
-                self.say(&ok);
-            } else if command == "LOGOUT" {
-                self.say(&format!("* BYE\r\n{ok}"));
-            } else {
-                self.say(&format!("{tag} BAD not scripted\r\n"));
-            }
-        }
-    }
-
-    impl Write for Imap {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.written.extend_from_slice(buf);
-            while let Some(end) = self.written.windows(2).position(|w| w == b"\r\n") {
-                let line: Vec<u8> = self.written.drain(..end + 2).collect();
-                self.command(String::from_utf8(line).expect("text").trim_end());
-            }
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl Read for Imap {
-        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            let n = buf.len().min(self.answer.len());
-            for (slot, byte) in buf.iter_mut().zip(self.answer.drain(..n)) {
-                *slot = byte;
-            }
-            Ok(n)
-        }
-    }
-
+    /// Dials a fresh scripted server whose INBOX is `inbox`.
     struct Fake {
-        log: Arc<Mutex<Vec<String>>>,
-        messages: BTreeMap<u32, String>,
-        matching: Vec<u32>,
+        log: Log,
+        inbox: Mailbox,
     }
 
-    impl Connect for Fake {
-        type Stream = Imap;
+    impl Dial for Fake {
+        type Stream = Scripted;
 
-        fn open(&self, _account: &MailAccount) -> Result<imap::Session<Imap>, JunkFailure> {
-            let server = Imap {
-                log: self.log.clone(),
-                messages: self.messages.clone(),
-                matching: self.matching.clone(),
-                written: Vec::new(),
-                answer: b"* OK scripted IMAP ready\r\n".iter().copied().collect(),
-            };
-            let mut client = imap::Client::new(server);
-            client.read_greeting().expect("a greeting");
-            Ok(client
-                .login("fake", "fake")
-                .map_err(|(e, _)| e)
-                .expect("a login"))
+        fn dial(&self, account: &MailAccount) -> Result<(Connected<Scripted>, XOAuth2), ImapError> {
+            let server = Scripted::new(self.log.clone(), vec![self.inbox.clone()]);
+            let token = ImapToken::from_refresh(suzatary_base::capability::Secret::new("t"));
+            Ok((
+                server.connected(),
+                XOAuth2::new(account.email.as_str(), token),
+            ))
         }
     }
 
@@ -667,29 +585,32 @@ mod tests {
     fn invites(log: &Arc<Mutex<Vec<String>>>) -> Fake {
         Fake {
             log: log.clone(),
-            messages: BTreeMap::from([
-                (
-                    1,
-                    mail(
-                        "invite-2023",
-                        "Team invite",
-                        "Mon, 06 Mar 2023 10:00:00 +0000",
+            inbox: Mailbox::holding(
+                INBOX,
+                [
+                    (
+                        1,
+                        mail(
+                            "invite-2023",
+                            "Team invite",
+                            "Mon, 06 Mar 2023 10:00:00 +0000",
+                        ),
                     ),
-                ),
-                (
-                    2,
-                    mail(
-                        "invite-2024",
-                        "Team invite",
-                        "Tue, 09 Apr 2024 10:00:00 +0000",
+                    (
+                        2,
+                        mail(
+                            "invite-2024",
+                            "Team invite",
+                            "Tue, 09 Apr 2024 10:00:00 +0000",
+                        ),
                     ),
-                ),
-                (
-                    3,
-                    mail("recent", "Team invite", "Thu, 08 Oct 2026 10:00:00 +0000"),
-                ),
-            ]),
-            matching: vec![1, 2, 3],
+                    (
+                        3,
+                        mail("recent", "Team invite", "Thu, 08 Oct 2026 10:00:00 +0000"),
+                    ),
+                ]
+                .map(|(uid, raw): (u32, String)| (uid, raw.into_bytes())),
+            ),
         }
     }
 
@@ -794,22 +715,17 @@ mod tests {
     fn an_imap_search_pulls_at_most_the_cap() {
         let root = scratch("cap");
         let log = Arc::new(Mutex::new(Vec::new()));
-        let messages: BTreeMap<u32, String> = (1..=30)
-            .map(|uid| {
-                (
-                    uid,
-                    mail(
-                        &format!("m{uid}"),
-                        "Team",
-                        "Mon, 06 Mar 2023 10:00:00 +0000",
-                    ),
-                )
-            })
-            .collect();
+        let messages = (1..=30).map(|uid| {
+            let raw = mail(
+                &format!("m{uid}"),
+                "Team",
+                "Mon, 06 Mar 2023 10:00:00 +0000",
+            );
+            (uid, raw.into_bytes())
+        });
         let fake = Fake {
             log,
-            matching: messages.keys().copied().collect(),
-            messages,
+            inbox: Mailbox::holding(INBOX, messages),
         };
         let older = servers(&root, fake, no_http(), Logged::default());
         let answer = older.search_older(&[ADA.to_owned()], &query("team"), range());
@@ -892,14 +808,13 @@ mod tests {
 
     struct Down;
 
-    impl Connect for Down {
-        type Stream = Imap;
+    impl Dial for Down {
+        type Stream = Scripted;
 
-        fn open(&self, account: &MailAccount) -> Result<imap::Session<Imap>, JunkFailure> {
-            Err(JunkFailure::Unreachable {
-                account: account.email.to_string(),
-                why: "connecting to the server: network is unreachable".to_owned(),
-            })
+        fn dial(&self, _: &MailAccount) -> Result<(Connected<Scripted>, XOAuth2), ImapError> {
+            Err(ImapError::Unopened(
+                "connecting to the server: network is unreachable".to_owned(),
+            ))
         }
     }
 

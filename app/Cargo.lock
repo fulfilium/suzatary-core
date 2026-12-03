@@ -4779,7 +4779,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "hex",
- "imap",
  "lettre",
  "mail-parser",
  "percent-encoding",
@@ -4808,7 +4807,6 @@ dependencies = [
  "suzatary-triage",
  "tempfile",
  "thiserror",
- "webpki-roots",
 ]
 
 [[package]]
