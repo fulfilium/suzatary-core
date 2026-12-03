@@ -58,7 +58,6 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::sheet::Flags>();
     d.visit::<suzatary_pages::sheet::Hold>();
     d.visit::<suzatary_pages::palette::Ask>();
-    suzatary_pages::editor(&mut d);
     d.visit::<suzatary_pages::reading::Nothing>();
     d.visit::<suzatary_pages::calendar::At>();
     d.visit::<suzatary_pages::briefing::At>();
@@ -71,7 +70,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::desk::Opening>();
     d.visit::<suzatary_pages::desk::Said>();
     d.visit::<suzatary_pages::shell::Ask>();
-    suzatary_pages::onscreen(&mut d);
+    suzatary_pages::machines(&mut d);
     d.visit::<suzatary_pages::shell::Answered>();
     d.visit::<suzatary_pages::shell::Pressed>();
     d.visit::<viewtree::Navigate<String>>();

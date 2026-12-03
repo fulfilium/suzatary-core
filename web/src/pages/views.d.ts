@@ -10,7 +10,7 @@ export function running_kept(json: string): string;
 /** `suzatary_api::fold_key` (`app/api/src/fold_key.rs`): JSON of `[[chain, heads | null], …]` in; undefined while a chain is unheard. */
 export function fold_key(known: string): string | undefined;
 
-/** The machine of one field of Typst source (`app/pages/src/editor.rs`): JSON of an `EditEvent` in, of an `EditStep` out. */
+/** The machine of one field of Typst source (`app/pages/src/editor.rs`, `viewtree::export_stepper!`): JSON of an `EditEvent` in, of an `EditStep` out. */
 export class Editor {
   constructor();
   /** JSON of the `EditReading` it opens with. */

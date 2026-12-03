@@ -22,8 +22,6 @@ mod destination;
 pub mod digest;
 mod dock;
 pub mod draft;
-// The machine's one reader beside its tests is the wasm class `editor::Editor`.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod editor;
 pub mod form;
 pub mod held;
@@ -204,17 +202,13 @@ viewtree::export_application!(Desk = desk::Desk);
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Onscreen = onscreen::Fold);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_stepper!(Editor = editor::Editing);
 
-/// `Editor`'s types.
-pub fn editor(visit: &mut impl ts_rs::TypeVisitor) {
-    visit.visit::<editor::Event>();
-    visit.visit::<editor::Step>();
-    visit.visit::<editor::Answer>();
-}
-
-/// `Onscreen`'s types.
-pub fn onscreen(visit: &mut impl ts_rs::TypeVisitor) {
+/// `Onscreen`'s and `Editor`'s types.
+pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
+    viewtree::machine::declare_stepper::<editor::Editing>(visit);
 }
 
 #[cfg(target_arch = "wasm32")]
