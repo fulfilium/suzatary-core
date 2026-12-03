@@ -8,7 +8,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use suzatary_base::capability::Entropy;
+use suzatary_base::effect_name::EffectName;
 use suzatary_base::repo_ids::CommitId;
 use suzatary_connect::parsed;
 use suzatary_memory::coding_report::{FileStat, Report};
@@ -123,22 +123,19 @@ parsed!(
 /// The payload's first line begins so; the routine's prompt names it.
 pub const LINK_LINE: &str = "Link: ";
 
-/// How many bytes of entropy a [`Link`] holds, and how many hex digits spell it.
-const LINK_BYTES: usize = 6;
-const LINK_DIGITS: usize = 2 * LINK_BYTES;
+/// How many hex digits spell a [`Link`].
+const LINK_DIGITS: usize = 12;
 
-/// Ties a fired session to its branch: 12 random hex digits, naming no person or session.
+/// Ties a fired session to its branch: the first 12 hex digits of its proposal's effect name, so
+/// the same proposal fired again sends the same link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Link(String);
 
 impl Link {
-    /// # Errors
-    /// The generator's failure, in words.
-    pub fn drawn(entropy: &dyn Entropy) -> Result<Self, String> {
-        let mut bytes = [0u8; LINK_BYTES];
-        entropy.fill(&mut bytes)?;
-        Ok(Self(hex::encode(bytes)))
+    #[must_use]
+    pub fn of(effect: &EffectName) -> Self {
+        Self(effect.digits(LINK_DIGITS).to_owned())
     }
 
     #[must_use]
@@ -507,19 +504,13 @@ mod tests {
         }
     }
 
-    /// A link is 12 lowercase hex digits, drawn from the entropy it is given, and it reads back
-    /// from its stored text; the payload leads with it and then carries the task unchanged.
+    /// A link is the first 12 hex digits of its proposal's effect name, and it reads back from
+    /// its stored text; the payload leads with it and then carries the task unchanged.
     #[test]
-    fn a_link_is_drawn_parsed_and_sent_before_the_task() {
-        struct Fixed;
-        impl Entropy for Fixed {
-            fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-                bytes.copy_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab]);
-                Ok(())
-            }
-        }
-        let drawn = Link::drawn(&Fixed).expect("drawn");
-        assert_eq!(drawn, link(OURS));
+    fn a_link_is_named_parsed_and_sent_before_the_task() {
+        let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");
+        let drawn = Link::of(&effect);
+        assert_eq!(drawn.as_str(), &effect.as_str()[1..13]);
         let line = serde_json::to_string(&drawn).expect("serialises");
         assert_eq!(serde_json::from_str::<Link>(&line).expect("reads"), drawn);
         for bad in [
@@ -534,7 +525,7 @@ mod tests {
         let task = task("Fix the typo.\nRun the gates.").expect("a task");
         assert_eq!(
             drawn.payload(&task),
-            "Link: 0123456789ab\n\nFix the typo.\nRun the gates."
+            format!("Link: {drawn}\n\nFix the typo.\nRun the gates.")
         );
     }
 

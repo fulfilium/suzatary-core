@@ -126,19 +126,25 @@ be. It uses what the effects plan already holds: every sink is confirmed by its 
    box"): the look is no state of its own. A read that fails (the sink's server away) is a read
    not made: the executor reads again with the input's own retry, performs nothing, and the card
    stays as it is, however long that takes.
-3. **Each sink names its effect by the proposal, and files where it is read.** Stage 4 makes this
-   true where it is not yet:
-   - **mail** (`Email`, `Forward`, `AuthSend`): the Message-ID is minted from the `ProposalId`
-     (today `commands/mail.rs` mints it from the clock and the process), and the account's Sent,
-     which the server files, is read by a sync of that folder alone. `F` is 120 s.
-   - **calendar event**: the event id is the box's, from the `ProposalId`; an insert of an id
-     Google holds answers that it exists, so the insert is its own look. `F` is 0.
-   - **patch**: the branch is named by the proposal, and a push of the same commit to it changes
+3. **Each sink names its effect by the proposal, and files where it is read.** Built: every sink
+   that acts in the world takes `suzatary_base::effect_name::EffectName`, which
+   `ProposalId::effect` mints (`e` and 32 hex digits of SHA-256 over the id), so it cannot be
+   called without one:
+   - **mail** (`Email`, `Forward`): `Post::send` takes the name, and the message's
+     `suzatary_mail::mail::message_id::MessageId` is `<name>@<the sender's domain>`. The account's
+     Sent, which the server files, is read by a sync of that folder alone. `F` is 120 s.
+     `suzatary send` at a terminal names its message `Named::Typed` (its instant and process),
+     which nothing looks for again. `AuthSend` is a consent, not a send (below).
+   - **calendar event**: the name is the Google event's `id` and the Microsoft event's
+     `transactionId`. An insert of an id Google holds answers 409, read as `Inserted::Held`, an
+     outcome that names the event, so the insert is its own look. `F` is 0.
+   - **patch**: the branch is `secretary/<name>`, and a push of the same commit to it changes
      nothing. `F` is 0.
-   - **coding session**: named by the proposal; its input is its report on a `claude/` branch.
-   - **sign-ins** (`Auth`, `GoogleSignIn`, `SignIn`, `SignInCode`, `UnlockStore`): their effect
-     is a consent the owner gives in a browser; performing again offers the consent again, and
-     changes nothing until the owner answers.
+   - **coding session**: its link is the name's first 12 hex digits; its input is its report on a
+     `claude/` branch that carries the link.
+   - **sign-ins** (`Auth`, `AuthSend`, `GoogleSignIn`, `SignIn`, `SignInCode`, `UnlockStore`):
+     their effect is a consent the owner gives in a browser; performing again offers the consent
+     again, and changes nothing until the owner answers.
    - **reads** (`Web`, `DriveRead`): no effect in the world beyond the request; performed again,
      the request goes again.
    - **writes to the box's own stores** (a todo change, a remember, a device, a secret, an

@@ -279,6 +279,12 @@ impl ProposalId {
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+
+    /// The name every sink gives the effect this proposal asks for.
+    #[must_use]
+    pub fn effect(&self) -> suzatary_base::effect_name::EffectName {
+        suzatary_base::effect_name::EffectName::of_proposal(self.as_str())
+    }
 }
 
 // By hand: its inner `TodoId` has no literal of its own.
