@@ -25,6 +25,7 @@ mod page;
 mod policy;
 mod put;
 mod px;
+mod running;
 mod saved;
 mod tree;
 mod walk;
@@ -44,6 +45,7 @@ pub use node::{Axis, Fit, Node, Part, Share};
 pub use page::{Address, Home, Page, Pin, Ratio, Shape};
 pub use policy::{Beside, Policy};
 pub use px::{Px, Rect, Viewport};
+pub use running::{Fate, Running, Wanted, kept};
 pub use saved::{load, save};
 pub use tree::Tree;
 
