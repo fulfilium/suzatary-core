@@ -580,7 +580,7 @@ fn a_hold_s_reason_is_the_answer_s_words_not_its_markup() {
     }
 }
 
-/// The review's round, pinned: its lines and what the model is shown and sent.
+/// The review's round, pinned: its lines and what the model is sent.
 #[test]
 fn the_reviews_round_is_pinned() {
     let caps = Fakes::new("review-pinned");
