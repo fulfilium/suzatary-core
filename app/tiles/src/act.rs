@@ -135,7 +135,6 @@ pub(crate) fn origin<P: Page>(tiles: Tiles<P>) -> Tiles<P> {
     }
 }
 
-/// The first leaf of the focused workspace that shows `page`.
 pub(crate) fn shown<P: Page>(tiles: &Tiles<P>, page: &P) -> Option<Id> {
     tiles
         .root
@@ -147,7 +146,6 @@ pub(crate) fn shown<P: Page>(tiles: &Tiles<P>, page: &P) -> Option<Id> {
         .map(|l| l.id())
 }
 
-/// One page opened by the rule, from the focused leaf.
 pub(crate) fn one<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     if let Some(id) = shown(&tiles, &page) {
         return Tiles {
@@ -175,7 +173,6 @@ pub(crate) fn one<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     }
 }
 
-/// The focused leaf replaced by a fresh leaf of `page`.
 fn here<P: Page>(mut tiles: Tiles<P>, page: P) -> Tiles<P> {
     let new = tiles.mint(page);
     tiles.root = descend(tiles.root, |h| Hole { leaf: new, ..h }.put(Tree::Leaf));
@@ -408,7 +405,6 @@ enum Done {
     No,
 }
 
-/// Which side of a child a direction names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
     Before,
@@ -416,7 +412,6 @@ pub(crate) enum Side {
 }
 
 impl Dir {
-    /// The axis a direction names and the side of a child it goes to.
     pub(crate) fn along(self) -> (Axis, Side) {
         match self {
             Dir::Left => (Axis::Across, Side::Before),
