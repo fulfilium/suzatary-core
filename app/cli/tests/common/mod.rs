@@ -210,7 +210,8 @@ pub fn pinned(name: &str, got: &str) {
 }
 
 /// A scene's record: the conversation's lines, one JSON object each, then what the model was
-/// shown and sent.
+/// sent. The verb list a refusal quotes is cut out ([`without_verb_list`]); the surface
+/// snapshots in `app/secretary/tests` pin it.
 #[must_use]
 pub fn scene(caps: &Fakes, id: &suzatary_base::conversation_id::ConversationId) -> String {
     let lines: String = transcript::read(caps.conversations.conversations(), id)
@@ -219,16 +220,31 @@ pub fn scene(caps: &Fakes, id: &suzatary_base::conversation_id::ConversationId) 
         .iter()
         .map(|line| line.clone() + "\n")
         .collect();
-    format!(
-        "# lines\n{lines}# shown\n{}\n# asked\n{:#?}\n",
-        caps.model
-            .shown()
-            .iter()
-            .map(|names| names.join(" "))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        caps.model.asked(),
-    )
+    without_verb_list(&format!(
+        "# lines\n{lines}# asked\n{:#?}\n",
+        caps.model.asked()
+    ))
+}
+
+/// The words a refusal puts before the verbs it lists, up to the list's closing quote.
+const VERB_LISTS: [&str; 2] = [" — the secretary's verbs are ", " — its verbs are "];
+
+/// `text` with each verb list a refusal quotes replaced by `<verbs>`, so a new verb moves no pin.
+/// A verb name holds no quote, so a list ends at the next one, escaped or not.
+#[must_use]
+pub fn without_verb_list(text: &str) -> String {
+    VERB_LISTS.iter().fold(text.to_owned(), |text, lead| {
+        let mut cut = String::new();
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find(lead) {
+            let (before, after) = rest.split_at(at + lead.len());
+            let end = after.find('"').unwrap_or(after.len());
+            cut.push_str(before);
+            cut.push_str("<verbs>");
+            rest = &after[end..];
+        }
+        cut + rest
+    })
 }
 
 /// Every line of `read` as JSON, a claim's covered lines named by their turn's index and its run

@@ -219,19 +219,6 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# `serve` is handed its port, the one `app_url` names (`gate::door_at`); another process can take it
-# before the bind, and `up` then hands a fresh one.
-free_port() {
-  node -e '
-const net = require("net");
-const server = net.createServer();
-server.listen(0, "127.0.0.1", () => {
-  console.log(server.address().port);
-  server.close();
-});
-'
-}
-
 # The model is a script: entries matched against the last turn (a person's words, or the verb
 # that just answered), each the raw text a model would print, read by the core's `Reply::parse`.
 # A tap reaches no transport: the server records what would have been sent. A scene fails a send
@@ -462,18 +449,17 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
     --model-fixture "$script" \
     --smtp-fixture "$sent" \
     "${serve_flags[@]}" >"$work/$name.argv"
-  rebind "$name"
+  launch "$name"
 }
 
-rebind() { # name
-  local name=$1 port url instance=(--instance "$work/$1/instance.toml")
-  port="$(free_port)"
-  url="$("$fixture_bin" "${instance[@]}" instance get web.app_url)"
-  url="${url%:*}:$port"
-  "$fixture_bin" "${instance[@]}" instance set web.serving.port "$port"
-  "$fixture_bin" "${instance[@]}" instance set web.app_url "$url"
-  echo "$url" >"$work/$name.base"
-  launch "$name"
+# The instance file names port 0, so `serve` binds a port the system picks and announces its address.
+# It is kept in NAME.base and written into the instance file once, as the `app_url` the terminal's
+# verbs dial.
+addressed() { # name
+  [[ ! -e "$work/$1.base" ]] || return 0
+  announced "$1" || return
+  announcement "$1" >"$work/$1.base"
+  "$fixture_bin" --instance "$work/$1/instance.toml" instance set web.app_url "$(base "$1")"
 }
 
 base() { cat "$work/$1.base"; }
@@ -481,6 +467,7 @@ base() { cat "$work/$1.base"; }
 # Ready means the markup is warm: the server compiles typst in the background and serves raw
 # source until then, so this waits for file-permit's `rich.body`.
 warm() { # name
+  addressed "$1" || return
   probe "$1" "$(base "$1")/api/todo/file-permit" --cacert "$tls/ca.pem" || return
   node -e '
 let data = "";
@@ -500,7 +487,7 @@ process.stdin.on("end", () => {
 own_writer() { # file stem
   local name="write-$1" started=$SECONDS sent="$work/write-$1.sent.jsonl"
   start "$name" --propose --settings
-  up "$name" warm rebind
+  up "$name" warm
   echo "==> $name: up in $((SECONDS - started)) s"
   writer_env=(
     "E2E_BASE_WRITE=$(base "$name")"
@@ -580,10 +567,10 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
     "$fixture_bin" serve --instance "$work/live/instance.toml" --dist "$(pwd)/web/dist" \
     --whois-fixture "$(node -p "require('$work/live.json').login")" \
     --model-fixture "$script" --smtp-fixture "$sent" >"$work/live.argv"
-  rebind live
+  launch live
   # shellcheck disable=SC2329
-  tip() { probe "$1" "$(base "$1")/api/tip"; }
-  up live tip rebind
+  tip() { addressed "$1" && probe "$1" "$(base "$1")/api/tip"; }
+  up live tip
   live_base="$(base live)"
   echo "    live     $live_base (a viewer of the copy)"
   e2e_env=("E2E_BASE=$live_base" "E2E_BASE_PROPOSED=$live_base" "E2E_BASE_WRITE=$live_base")
@@ -648,7 +635,7 @@ start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
 fixtures=(read proposed bootstrap connect links google epoch lines rescrub wide shell)
 for name in "${fixtures[@]}"; do
-  up "$name" warm rebind
+  up "$name" warm
 done
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
 echo "    proposed $(base proposed) (the same viewer, with a card waiting)"

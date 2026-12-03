@@ -37,12 +37,11 @@ fn status_mb(pid: u32, field: &str) -> u64 {
 
 /// The fixture's chain and stores at the test's shape, then its server.
 fn served(root: &Path) -> (Serving, String) {
-    let port = crate::ports::outside_ephemeral();
     std::fs::create_dir_all(root.join("state")).expect("a directory");
     let built = fixture(root)
         .args(["fixture-chain", "--root"])
         .arg(root.join("box"))
-        .args(["--port", &port.to_string(), "--repo"])
+        .args(["--port", "0", "--repo"])
         // Only `--settings` reads the checkout, and no page is loaded, so the frontend is not needed.
         .arg(root)
         .args(["--lines", &shape("LINES", 1_440)])
@@ -59,7 +58,7 @@ fn served(root: &Path) -> (Serving, String) {
         String::from_utf8_lossy(&built.stderr)
     );
     let serving = Serving::start(root, &root.join("box/instance.toml"));
-    let base = format!("http://127.0.0.1:{port}");
+    let base = serving.base.clone();
     (serving, base)
 }
 

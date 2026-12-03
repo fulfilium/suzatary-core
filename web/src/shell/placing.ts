@@ -4,7 +4,6 @@
 
 export namespace placing {
   export type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-  // The room the tiles stand in, in the arrangement's unit.
   export type Room = { readonly w: number; readonly h: number }
   // A tile of the arrangement: the leaf's key, its rectangle in the room, and where its page stands inside the rectangle.
   export type Tile = { readonly id: number; readonly rect: Rect; readonly fill: Rect }
