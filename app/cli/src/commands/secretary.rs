@@ -419,6 +419,16 @@ impl Acting {
     }
 }
 
+/// A tap this build does not perform: `what` it does not do, and the act's sentence.
+fn not_by_this_build(what: &str, act: &Act) -> Performed {
+    Performed::Tried(Tried::NotSent {
+        reason: format!(
+            "{what}: {}",
+            act.sentence(suzatary_services::plugin::Release::none())
+        ),
+    })
+}
+
 impl suzatary_server::secretary::routes::Perform for Acting {
     fn begin(
         &self,
@@ -435,12 +445,9 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         // A coding session spends the account's usage, so only the tap fires it.
         if let Act::CodingSession { task } = act {
             return match self {
-                Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!(
-                        "coding sessions are not started by this build: {}",
-                        act.sentence(suzatary_services::plugin::Release::none())
-                    ),
-                }),
+                Acting::NotYet => {
+                    not_by_this_build("coding sessions are not started by this build", act)
+                }
                 Acting::Real { coder, .. } => coder.start((id, index), &object.effect(), task),
                 #[cfg(feature = "fixture")]
                 Acting::Recording { coder, .. } => coder.start((id, index), &object.effect(), task),
@@ -448,12 +455,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         }
         if let Act::Patch { .. } = act {
             return match self {
-                Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!(
-                        "changes are not pushed by this build: {}",
-                        act.sentence(suzatary_services::plugin::Release::none())
-                    ),
-                }),
+                Acting::NotYet => not_by_this_build("changes are not pushed by this build", act),
                 Acting::Real { publishing, .. } => {
                     publishing.publish((id, index, object), proposer, act)
                 }
@@ -475,12 +477,9 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         }
         if let Act::Web { request, .. } = act {
             return match self {
-                Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!(
-                        "web requests are not performed by this build: {}",
-                        act.sentence(suzatary_services::plugin::Release::none())
-                    ),
-                }),
+                Acting::NotYet => {
+                    not_by_this_build("web requests are not performed by this build", act)
+                }
                 Acting::Real { conversations, .. } => {
                     let fetcher =
                         suzatary_io_sources::web::Fetcher::new(std::time::Duration::from_secs(10));
