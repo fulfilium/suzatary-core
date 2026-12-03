@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/prodrome/core"
 import { storeOf } from "./held"
-import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf } from "../src/prodrome/core"
+import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/prodrome/core"
+import linesync from "../src/prodrome/linesync"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
 import { sha256Hex } from "../src/prodrome/hash"
@@ -53,8 +54,8 @@ const readerOf = (): {
 }
 
 // A fetcher over the core's machine, its page shown or hidden.
-const fetcherOf = (fx: content.Effects, shown: boolean): content.Fetcher => {
-  const f = content.fetcher(new core.Fetches(), fx)
+const fetcherOf = (fx: content.Effects, shown: boolean): content.Fetcher<SkeletonNode> => {
+  const f = content.fetcher<SkeletonNode>(new core.Fetches(), CONTENT, fx, writtenAt)
   f.shown(shown)
   return f
 }
@@ -229,10 +230,10 @@ test("an opened conversation's names go out before the whole store's batches sti
 })
 
 test("over HTTP/1.1 one content answer is out at a time, beside the three streams, under the browser's six a host", () => {
-  assert.equal(http.atOnce(content.AT_ONCE, "http/1.1"), 1)
-  assert.equal(http.atOnce(content.AT_ONCE, ""), 1, "a protocol the browser has not said is read as HTTP/1.1")
-  assert.equal(http.atOnce(content.AT_ONCE, "h2"), 4)
-  assert.equal(http.atOnce(content.AT_ONCE, "h3"), 4)
+  assert.equal(http.atOnce(linesync.AT_ONCE, "http/1.1"), 1)
+  assert.equal(http.atOnce(linesync.AT_ONCE, ""), 1, "a protocol the browser has not said is read as HTTP/1.1")
+  assert.equal(http.atOnce(linesync.AT_ONCE, "h2"), 4)
+  assert.equal(http.atOnce(linesync.AT_ONCE, "h3"), 4)
 })
 
 test("law: the core's plan keeps the newest conversations whole, in order, within the budget", () => {
@@ -362,7 +363,7 @@ test("a prefetch sends nothing while the page is hidden, and once it is shown ex
 // the box goes away, and this tab's reading asks for them.
 test("a reading reads the device again for names a held prefetch queued, so content another tab kept meanwhile asks the box nothing", async () => {
   fakeIndexedDB()
-  await content.keepOnly(new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
   const nodes = box.skeleton.nodes.filter(n => literals.has(n.hash)).slice(0, 5)
   const asked: string[] = []
   const reader = readerOf()
@@ -388,7 +389,7 @@ test("a reading reads the device again for names a held prefetch queued, so cont
 
 test("concurrent whole readings read each object the device keeps once, in one transaction, and ask the box nothing", async () => {
   const device = fakeIndexedDB()
-  await content.keepOnly(new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
   const nodes = box.skeleton.nodes
   await idb.within(CONTENT, "readwrite", s => Promise.all(nodes.map(n => idb.done(s.put(literals.get(n.hash)!, n.hash)))))
   const handed: string[] = []
@@ -418,7 +419,7 @@ test("concurrent whole readings read each object the device keeps once, in one t
 
 test("a prefetch's husks go to the device's store and not to the reader, which takes them from there when a reading asks", async () => {
   fakeIndexedDB()
-  await content.keepOnly(new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
   const template = box.skeleton.nodes[0]!
   const nodes = ["a", "b", "c"].map(c => ({ ...template, hash: c.repeat(64), parents: [], size: 300 }))
   let asks = 0

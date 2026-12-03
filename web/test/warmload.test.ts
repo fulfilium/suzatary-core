@@ -13,8 +13,9 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/prodrome/core"
-import { barOf, framed, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf } from "../src/prodrome/core"
+import { barOf, framed, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf, writtenAt } from "../src/prodrome/core"
 import content from "../src/prodrome/content"
+import { CONTENT } from "../src/prodrome/objects"
 import questions from "../src/prodrome/questions"
 import type { ContentPayload, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
@@ -266,8 +267,8 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
     let held = new core.Lines()
     let handed: string[] = []
     let asked: string[] = []
-    const fetcherOf = (reader: Lines): content.Fetcher => {
-      const f = content.fetcher(new core.Fetches(), {
+    const fetcherOf = (reader: Lines): content.Fetcher<SkeletonNode> => {
+      const f = content.fetcher<SkeletonNode>(new core.Fetches(), CONTENT, {
         ask: hashes => {
           asked.push(...hashes)
           return Promise.resolve({ objects: hashes.map(h => ({ held: "literal" as const, hash: h, literal: literals.get(h)! })) })
@@ -283,7 +284,7 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
           return Promise.resolve()
         },
         husked: husks => Promise.resolve(void reader.take_husks(JSON.stringify(husks)).free()),
-      })
+      }, writtenAt)
       f.shown(true)
       return f
     }
@@ -314,7 +315,7 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
           case "Evict": {
             const kept = new Set(names(lines.filter(() => r.bool())))
             const was = heldOf(held)
-            const done = await content.keepOnly(kept, was, drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
+            const done = await content.keepOnly(CONTENT, kept, was, drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
             assert.equal(done.type, "Val")
             assert.deepEqual([...lackingOf(held, was)].sort(), was.filter(n => !kept.has(n)).sort(), "an eviction lets go exactly what it does not keep")
             break

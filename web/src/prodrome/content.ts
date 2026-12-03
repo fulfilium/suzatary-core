@@ -1,24 +1,42 @@
-// The lines' content on this device: each object's literal by its name, taken only when its bytes hash to that name,
+// A store's content on this device: each object's literal by its name, taken only when its bytes hash to that name,
 // kept in the device's store and handed to the core's worker, which reads it. Which prints are held is the reader's to
 // answer (`lacking`): nothing here records what was handed over.
 
-import type { ContentPayload, SkeletonNode } from "../wire/generated/wire"
-import type { Fetches } from "./core"
 import d from "../wire/decoder"
 import idb from "../app/idb"
-import http from "../wire/http"
 import lo from "../algebra/lo"
-import { CONTENT } from "./objects"
 import phases from "./phases"
 import { measure } from "../app/perf"
 import { sha256Hex } from "./hash"
+
+// A store's content fetch, decided by the core's machine (`replica::fetch`, `app/wasm/src/fetches.rs`): each event a
+// method, each answering its effects as JSON; `atOnce` is how many answers may be out.
+export interface Fetches {
+  readonly most_names: number
+  readonly most_bytes: number
+  begin: (lane: string, nodes: string, lacking: string, atOnce: number) => string
+  read: (read: number, held: string, atOnce: number) => string
+  read_failed: (read: number, atOnce: number) => string
+  answered: (ask: number, atOnce: number) => string
+  failed: (ask: number, atOnce: number) => string
+  shown: (on: boolean, atOnce: number) => string
+  free: () => void
+}
 
 export namespace content {
   // Who asks, first to last: a conversation a page opens, the whole store behind it, or a prefetch ahead of any page.
   export type Lane = "First" | "Behind" | "Ahead"
 
+  // The box's answer to an ask: one object per name asked, in the order asked, its literal or, for an object no key the
+  // reader holds opens, its husk.
+  export type Object = { readonly held: "literal"; readonly hash: string; readonly literal: string } | { readonly held: "husk"; readonly hash: string; readonly husk: string }
+  export type Answered = { readonly objects: readonly Object[] }
+
+  // What the fetch reads of a node: its name and the size the box answers it in.
+  export type Named = { readonly hash: string; readonly size: number }
+
   export type Effects = {
-    readonly ask: (hashes: readonly string[]) => Promise<ContentPayload>
+    readonly ask: (hashes: readonly string[]) => Promise<Answered>
     // The bytes a page's fetch will ask the box for, said once as it starts; then each batch's bytes as it comes or is
     // lost. A prefetch says none of them.
     readonly asked: (bytes: number) => void
@@ -34,20 +52,15 @@ export namespace content {
     readonly husked: (husks: readonly Husk[]) => Promise<void>
   }
 
-  export type Fetcher = {
+  export type Fetcher<N extends Named> = {
     // The content of `nodes` held; rejects when an answer their names were in did not come or was not kept.
-    readonly fetch: (lane: Lane, nodes: readonly SkeletonNode[]) => Promise<void>
+    readonly fetch: (lane: Lane, nodes: readonly N[]) => Promise<void>
     // The same fetch begun; settles once what the device keeps of the names it began reading is held, the rest coming
     // from the box behind it.
-    readonly local: (lane: Lane, nodes: readonly SkeletonNode[]) => Promise<void>
+    readonly local: (lane: Lane, nodes: readonly N[]) => Promise<void>
     // The page was shown or hidden: a prefetch sends nothing while it is hidden, and what it held back goes once shown.
     readonly shown: (on: boolean) => void
   }
-
-  // Over HTTP/1.1 a page holds three of its six connections open for streams (its chain's, the stores', a
-  // conversation's) and a pull piece may hold one more, so one answer is out at a time and a connection stays free for
-  // every other request.
-  export const AT_ONCE: http.AtOnce = { h1: 1, multiplexed: 4 }
 
   export type Row = { readonly hash: string; readonly literal: string }
   // Not checked against its name, which it does not hash to: the reader checks it against the line's node.
@@ -63,7 +76,7 @@ export namespace content {
   // An answer's objects, each for the name asked for in the same place: a literal checked against it, a husk left to the
   // reader; one that is not refuses the answer.
   export type Answer = { readonly literals: readonly Admitted[]; readonly husks: readonly Husk[] }
-  export const admit = async (asked: readonly string[], answer: ContentPayload): Promise<lo.Settled<Answer>> => {
+  export const admit = async (asked: readonly string[], answer: Answered): Promise<lo.Settled<Answer>> => {
     if (answer.objects.length !== asked.length) return lo.error(`the box answered ${answer.objects.length} objects for ${asked.length} names`)
     const hashed = await Promise.all(answer.objects.map(o => (o.held === "literal" ? sha256Hex(o.literal) : Promise.resolve(o.hash))))
     const wrong = asked.filter((name, i) => hashed[i] !== name || answer.objects[i]?.hash !== name)
@@ -98,7 +111,7 @@ export namespace content {
   // that does not open holds nothing.
   type Stored = { readonly present: readonly string[]; readonly answer: Answer }
   const NONE: Stored = { present: [], answer: { literals: [], husks: [] } }
-  const stored = async (lane: Lane, names: readonly string[]): Promise<Stored> => {
+  const stored = async (at: idb.Db, lane: Lane, names: readonly string[]): Promise<Stored> => {
     const sorted = [...names].sort()
     const [first, last] = [sorted[0], sorted[sorted.length - 1]]
     if (first === undefined || last === undefined || !idb.available()) return NONE
@@ -116,7 +129,7 @@ export namespace content {
       return { present: [...literals.map(r => rowOf(r).hash), ...husks.map(h => h.hash)], answer: { literals, husks } }
     }
     return idb
-      .within(CONTENT, "readonly", async s => {
+      .within(at, "readonly", async s => {
         const keys = await idb.done(s.getAllKeys(range))
         const present = keys.filter((k): k is string => typeof k === "string" && wanted.has(k))
         if (lane === "Ahead") return { ...NONE, present }
@@ -127,9 +140,9 @@ export namespace content {
 
   // What an answer brought, kept in the device's store; a prefetch's goes there alone, so the reader holds only what a
   // reading loaded, its husks as its literals.
-  const keep = async (fx: Effects, bounds: Fetches, lane: Lane, answer: Answer): Promise<void> => {
+  const keep = async (at: idb.Db, fx: Effects, bounds: Fetches, lane: Lane, answer: Answer): Promise<void> => {
     if (idb.available() && answer.literals.length + answer.husks.length > 0)
-      await idb.within(CONTENT, "readwrite", s =>
+      await idb.within(at, "readwrite", s =>
         Promise.all([
           ...answer.literals.map(rowOf).map(r => idb.done(s.put(r.literal, r.hash))),
           ...answer.husks.map(h => idb.done(s.put({ husk: h.husk }, h.hash))),
@@ -177,7 +190,9 @@ export namespace content {
   // The content of the nodes it is given held, what the device keeps read first and the rest asked of the box. Which
   // name is read, asked, sent in which answer and settled when is the core's machine's (`replica::fetch`); this performs
   // its effects and reports how each ended. A read or an answer that failed fails the names it settles with its error.
-  export const fetcher = (machine: Fetches, fx: Effects): Fetcher => {
+  // The content is kept in `at`; `written` is when a node's object was written, or null for structure, which the whole
+  // store fetches first.
+  export const fetcher = <N extends Named>(machine: Fetches, at: idb.Db, fx: Effects, written: (n: N) => string | null): Fetcher<N> => {
     const waits = new Map<string, Wait>()
     // Each read out, settled once its end is stepped.
     const reads = new Map<number, () => void>()
@@ -214,7 +229,7 @@ export namespace content {
         measure("content:admit", start, { lane, names: names.length })
         if (rows.type === "Error") throw new Error(rows.e)
         const kept = performance.now()
-        await keep(fx, machine, lane, rows.v)
+        await keep(at, fx, machine, lane, rows.v)
         measure("content:kept", kept, { lane })
       } catch (e: unknown) {
         return step(machine.failed(ask, fx.atOnce()), e)
@@ -225,7 +240,7 @@ export namespace content {
     // What the device holds of `names` taken in (a prefetch's only counted), then the read's end stepped.
     const read = async (id: number, lane: Lane, names: readonly string[]): Promise<void> => {
       try {
-        const found = await stored(lane, names)
+        const found = await stored(at, lane, names)
         phases.mark(`content ${lane} read`)
         await taken(fx, machine, found.answer)
         phases.mark(`content ${lane} held`)
@@ -238,12 +253,12 @@ export namespace content {
       }
     }
 
-    const begin = (lane: Lane, nodes: readonly SkeletonNode[]): { readonly device: Promise<void>; readonly all: Promise<void> } => {
+    const begin = (lane: Lane, nodes: readonly N[]): { readonly device: Promise<void>; readonly all: Promise<void> } => {
       const missing = fx.lacking(nodes.map(n => n.hash))
       const lacking = nodes.filter(n => missing.has(n.hash))
       for (const n of lacking) if (!waits.has(n.hash)) waits.set(n.hash, wait())
       const all = Promise.all(lacking.flatMap(n => waits.get(n.hash)?.done ?? [])).then(() => undefined)
-      const given = nodes.map(n => ({ name: n.hash, size: n.size, at: n.header.node === "line" ? n.header.at : null }))
+      const given = nodes.map(n => ({ name: n.hash, size: n.size, at: written(n) }))
       const said = EffectsOf(machine.begin(lane, JSON.stringify(given), JSON.stringify([...missing]), fx.atOnce()))
       if (said.type === "Error") throw new Error(`the content fetch's effects: ${said.e}`)
       const reading = said.v.flatMap(f => (f.type === "Read" ? [f.read] : []))
@@ -252,7 +267,7 @@ export namespace content {
       return { device, all }
     }
 
-    const local = (lane: Lane, nodes: readonly SkeletonNode[]): Promise<void> => {
+    const local = (lane: Lane, nodes: readonly N[]): Promise<void> => {
       const begun = begin(lane, nodes)
       begun.all.catch(() => {})
       return begun.device
@@ -263,19 +278,19 @@ export namespace content {
 
   // The prints of lines this device wrote and the box took, kept as a fetch of them would have kept them: the device
   // holds them already, so nothing fetches them, and a later load reads them from here once its own record is let go.
-  export const keepOwn = async (rows: readonly { readonly hash: string; readonly literal: string }[]): Promise<void> => {
+  export const keepOwn = async (at: idb.Db, rows: readonly { readonly hash: string; readonly literal: string }[]): Promise<void> => {
     if (!idb.available() || rows.length === 0) return
-    await idb.within(CONTENT, "readwrite", s => Promise.all(rows.map(r => idb.done(s.put(r.literal, r.hash)))))
+    await idb.within(at, "readwrite", s => Promise.all(rows.map(r => idb.done(s.put(r.literal, r.hash)))))
   }
 
   // Every row no name in `named` holds dropped, on the device and by the reader, of those it holds (`held`, let go by
   // `letGo`): content of an object the skeleton no longer names is read by nothing.
-  export const keepOnly = async (named: ReadonlySet<string>, held: readonly string[], letGo: (names: readonly string[]) => Promise<void>): Promise<lo.Settled<null>> => {
+  export const keepOnly = async (at: idb.Db, named: ReadonlySet<string>, held: readonly string[], letGo: (names: readonly string[]) => Promise<void>): Promise<lo.Settled<null>> => {
     const gone = held.filter(n => !named.has(n))
     if (gone.length > 0) await letGo(gone)
     if (!idb.available()) return lo.val(null)
     return idb
-      .within(CONTENT, "readwrite", async s => {
+      .within(at, "readwrite", async s => {
         const keys = await idb.done(s.getAllKeys())
         await Promise.all(keys.flatMap(k => (typeof k === "string" && !named.has(k) ? [idb.done(s.delete(k))] : [])))
         return lo.val(null)

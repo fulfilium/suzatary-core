@@ -23,6 +23,7 @@ import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
 import text from "../wire/text";
 import content from "./content";
+import type { Fetches } from "./content";
 import excluded from "./excluded";
 import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
@@ -197,20 +198,6 @@ export interface Chains {
 /** The set at one instant, read once: a term linked through it binds as the box binds a row. */
 export interface Linker {
   link: (term: string) => string;
-  free: () => void;
-}
-
-/** A store's content fetch, decided by the core's machine (`replica::fetch`, `app/wasm/src/fetches.rs`): each event a
- * method, each answering its effects as JSON; `atOnce` is how many answers may be out. */
-export interface Fetches {
-  readonly most_names: number;
-  readonly most_bytes: number;
-  begin: (lane: string, nodes: string, lacking: string, atOnce: number) => string;
-  read: (read: number, held: string, atOnce: number) => string;
-  read_failed: (read: number, atOnce: number) => string;
-  answered: (ask: number, atOnce: number) => string;
-  failed: (ask: number, atOnce: number) => string;
-  shown: (on: boolean, atOnce: number) => string;
   free: () => void;
 }
 
@@ -664,6 +651,9 @@ export const conversationScope = (id: string): SkeletonScope => ({ type: "Conver
 
 export const lackingIn = (held: Lines, scope: SkeletonScope): readonly SkeletonNode[] =>
   checked("lacking", held.lacking(JSON.stringify(scope)), arr(payload.SkeletonNode));
+
+/** When a node's object was written: a line's instant, or null for structure, which a whole fetch takes first. */
+export const writtenAt = (n: SkeletonNode): string | null => (n.header.node === "line" ? n.header.at : null);
 
 export const lacksIn = (held: Lines, scope: SkeletonScope): { readonly nodes: number; readonly lines: number } =>
   checked("lacks", held.lacks(JSON.stringify(scope)), obj<{ nodes: number; lines: number }>({ nodes: num, lines: num }));
