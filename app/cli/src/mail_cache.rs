@@ -10,7 +10,7 @@ use suzatary_mail::mail::removal::Removal;
 use suzatary_os::present::Present as _;
 
 /// How long telling the index may take before the delete answers that it will at the next sync.
-const REINDEX: std::time::Duration = std::time::Duration::from_secs(120);
+const REINDEX: std::time::Duration = std::time::Duration::from_mins(2);
 
 /// Each account's mail under the mail root, one folder per account, and the index over it.
 pub struct MailCache {

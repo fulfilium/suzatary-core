@@ -4997,6 +4997,7 @@ dependencies = [
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-health",
+ "suzatary-held",
  "suzatary-inbox",
  "suzatary-lines",
  "suzatary-mail",

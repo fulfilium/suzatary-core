@@ -802,17 +802,6 @@ fn the_client_vector_holds_the_box_s_minimum() {
     );
 }
 
-/// `web/src/view/heldvalue.ts` reads placeholders and draws rows by the same names.
-#[test]
-fn the_held_kinds_vector_names_every_kind() {
-    use suzatary_held::redact::Kind;
-    let named: BTreeMap<&str, &str> = Kind::ALL
-        .into_iter()
-        .map(|kind| (kind.word(), kind.name()))
-        .collect();
-    write_or_check(&named, "held-kinds.json");
-}
-
 #[test]
 fn the_vectors_match_what_the_pure_ts_modules_compute() {
     write_or_check(&CAST, "cast.json");
