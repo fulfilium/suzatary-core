@@ -114,7 +114,7 @@ fn tap_event(serving: &Serving, id: &str, body: &serde_json::Value) -> serde_jso
 }
 
 /// Tap the event with no calendar consent held, then its fix, and wait for the consent's card to
-/// end; the card as it ended.
+/// end; the card as it ended. `started` is the sign-in waiting for its grant, not an end.
 fn consenting(serving: &Serving, id: &str) -> serde_json::Value {
     let lacked = tap_event(serving, id, &serde_json::json!({}));
     assert_eq!(lacked["state"], "failed", "{lacked}");
@@ -132,7 +132,11 @@ fn consenting(serving: &Serving, id: &str) -> serde_json::Value {
             .as_array()
             .into_iter()
             .flatten()
-            .find(|row| row["act"]["kind"] == "auth_calendar" && row["state"] != "running");
+            .find(|row| {
+                row["act"]["kind"] == "auth_calendar"
+                    && row["state"] != "running"
+                    && row["state"] != "started"
+            });
         if let Some(ended) = ended {
             return ended.clone();
         }

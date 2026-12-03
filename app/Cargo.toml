@@ -177,10 +177,11 @@ missing_panics_doc = "allow"
 [workspace.lints.rust]
 missing_docs = "allow"
 
-# THE TEST BUILD IS NOT A DEBUGGER SESSION: full debuginfo fills the disk (→ `checkdisk`). Line
-# tables keep a panic's file and line.
+# THE TEST BUILD IS NOT A DEBUGGER SESSION: no debuginfo. A panic still names its file and line;
+# a backtrace names functions only. Line tables made each test executable four times larger and
+# its compile a fifth slower.
 [profile.dev]
-debug = "line-tables-only"
+debug = 0
 incremental = false
 
 # Dependencies optimised, the workspace's own crates not: the tests spend their time in the

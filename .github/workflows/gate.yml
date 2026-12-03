@@ -111,8 +111,8 @@ jobs:
           { nix develop .#triage -c true; echo $? >"$RUNNER_TEMP/shell.code"; } \
             </dev/null >"$RUNNER_TEMP/shell.log" 2>&1 &
 
-      # The cargo lanes' dependency build (`matrix.deps`), which gate-store.yml keeps on master.
-      - name: the dependency build
+      # The cargo lanes' build of master (`matrix.deps`), which gate-store.yml keeps.
+      - name: the build of master
         if: steps.affected.outputs.run == 'true' && matrix.deps
         continue-on-error: true
         uses: ./.github/actions/cargo-target

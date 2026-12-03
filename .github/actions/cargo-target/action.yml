@@ -1,22 +1,26 @@
 name: Cargo target
 description: >
-  Restore or keep a job's compiled dependencies (app/target and cargo's
-  sources), keyed by everything that decides them.
+  Restore or keep a job's whole cargo build (app/target and cargo's sources),
+  with the git tree it was built from.
 
-# WHAT IS KEPT IS THE DEPENDENCIES: a checkout stamps every file with the time
-# it was written, so cargo rebuilds this workspace's own crates whatever the
-# target holds, and their units are dropped before saving (target-deps.sh);
-# cargo identifies a third-party unit by package, version, compiler, profile,
-# features and flags, never by a file's time, so an entry can be incomplete
-# but never stale.
+# WHAT IS KEPT IS THE WHOLE BUILD, the workspace's members too, with the
+# index of the tree it was built from (`built-from`). Cargo takes a member's
+# unit as fresh when no source it read is newer than the unit, and a checkout
+# writes every file now; so a restore sets every tracked file whose mode and
+# blob equal the build's to an old time, and cargo builds again exactly what
+# changed and what depends on it. A changed or new file keeps the checkout's
+# time, which is newer than the build, so an entry can be incomplete but never
+# stale. A third-party unit is named by package, version, compiler, profile,
+# features and flags, never by a file's time.
 #
 # WHOSE BUILD (`for`), each with its own flags and commands, both in the key:
 #   quick  quick.yml's check job, with .github/cargo-ci.toml installed as
 #          cargo's own configuration.
-#   gate   gate.yml's cargo lanes, with the flags merge-gate.sh and
-#          app-build.sh set; gate-store.yml saves it on master.
-# A job saves under a new key only once its compile step has succeeded, so a
-# half-built target is never kept under a key that would then always hit.
+#   gate   gate.yml's cargo lanes, with app/Cargo.toml's profile and the
+#          flake's toolchain; gate-store.yml saves it on master.
+# The key ends in the commit, so each push to master keeps its own build and a
+# restore takes the newest one. A job saves only once its compile step has
+# succeeded, and only from a tree no step changed.
 inputs:
   for:
     description: '`quick` or `gate`.'
@@ -35,6 +39,9 @@ outputs:
   key:
     description: The entry's key.
     value: ${{ steps.key.outputs.key }}
+  same-flags:
+    description: Whether the entry restored was built with this key's flags.
+    value: ${{ startsWith(steps.restore.outputs.cache-matched-key, steps.key.outputs.flags) }}
 
 runs:
   using: composite
@@ -44,7 +51,8 @@ runs:
       env:
         FOR: ${{ inputs.for }}
         QUICK: ${{ hashFiles('app/Cargo.lock', 'flake.lock', 'flake.nix', '.github/cargo-ci.toml', '.github/workflows/quick.yml') }}
-        GATE: ${{ hashFiles('app/Cargo.lock', 'flake.lock', 'flake.nix', 'app/**/Cargo.toml', 'scripts/merge-gate.sh', 'scripts/app-build.sh') }}
+        GATE: ${{ hashFiles('app/Cargo.lock', 'flake.lock', 'flake.nix', 'app/**/Cargo.toml') }}
+        SHA: ${{ github.sha }}
       run: |
         case "$FOR" in
           quick) prefix="target-$RUNNER_OS-" hash="$QUICK" ;;
@@ -52,7 +60,8 @@ runs:
           *) echo "::error::the cargo-target action keeps the build of quick or gate, not '$FOR'"; exit 1 ;;
         esac
         echo "prefix=$prefix" >>"$GITHUB_OUTPUT"
-        echo "key=$prefix$hash" >>"$GITHUB_OUTPUT"
+        echo "flags=$prefix$hash-" >>"$GITHUB_OUTPUT"
+        echo "key=$prefix$hash-$SHA" >>"$GITHUB_OUTPUT"
 
     - id: restore
       if: inputs.mode == 'restore'
@@ -63,7 +72,23 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
         key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.key.outputs.prefix }}
+        restore-keys: |
+          ${{ steps.key.outputs.flags }}
+          ${{ steps.key.outputs.prefix }}
+
+    - name: the unchanged sources, older than the build
+      if: inputs.mode == 'restore'
+      shell: bash
+      run: |
+        set -euo pipefail
+        built=app/target/built-from
+        [[ -e "$built" ]] || { echo "no build of a known tree was restored, so cargo builds every member"; exit 0; }
+        # The index's entries equal to the build's, less any file the work tree changed since.
+        comm -23 -z \
+          <(comm -12 -z <(git ls-files -s -z | LC_ALL=C sort -z) <(LC_ALL=C sort -z "$built") | cut -z -f2- | LC_ALL=C sort -z) \
+          <(git diff --name-only -z | LC_ALL=C sort -z) >"$RUNNER_TEMP/unchanged"
+        xargs -0r touch -ch -d @946684800 <"$RUNNER_TEMP/unchanged"
+        echo "$(tr -cd '\0' <"$RUNNER_TEMP/unchanged" | wc -c) of $(git ls-files | wc -l) tracked files are as the build read them"
 
     - if: inputs.mode == 'restore' && inputs.for == 'quick'
       shell: bash
@@ -73,7 +98,10 @@ runs:
 
     - if: inputs.mode == 'save' && inputs.hit != 'true'
       shell: bash
-      run: nix develop .#rust --command "$GITHUB_ACTION_PATH/target-deps.sh"
+      run: |
+        git diff --quiet || { echo "::error::a tracked file changed while building, so the build matches no tree and is not kept"; exit 1; }
+        git ls-files -s -z >app/target/built-from
+        du -sh app/target
 
     - if: inputs.mode == 'save' && inputs.hit != 'true'
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

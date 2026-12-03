@@ -11,9 +11,9 @@ name: Gate store
 # entry is purged after, and the size step fails past half of the 10 GB; a failed step here is no
 # gate's verdict.
 #
-# THE CARGO LANES' DEPENDENCY BUILD. The same job runs the gate's cargo steps and keeps
-# `app/target` through the cargo-target action (`for: gate`), which gate.yml's checks, tests and
-# guards lanes restore.
+# THE CARGO LANES' BUILD. The same job runs the gate's cargo steps and keeps the whole of
+# `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo lanes restore;
+# a lane then compiles only what its pull request changed and what depends on it.
 #
 # WHO REACHES WHAT. Only a push to master runs this, in the public repository alone; it names no
 # secret and pushes nothing to the Cachix. Its token may delete this repository's Actions caches
@@ -107,16 +107,22 @@ jobs:
             exit 1
           fi
 
-      # The cargo lanes' dependency build so far (above): when it holds this key, nothing is built.
+      # The newest build of master: when it holds this commit's key, nothing is built.
       - id: target
-        name: The cargo lanes' dependency build
+        name: The cargo lanes' build
         if: ${{ !cancelled() }}
         continue-on-error: true
         uses: ./.github/actions/cargo-target
         with: { for: gate, mode: restore }
 
-      # A red step still leaves its dependencies built, but a gate that did not start (75) built
-      # nothing, so nothing is saved.
+      # A build made with other flags (another lock, manifest or gate script) would keep its units
+      # beside the new ones in every entry after it, so the build starts from none.
+      - name: Drop a build made with other flags
+        if: ${{ !cancelled() && steps.target.outputs.hit != 'true' && steps.target.outputs.same-flags != 'true' }}
+        run: rm -rf app/target
+
+      # A red step still leaves the rest built, but a gate that did not start (75) built nothing,
+      # so nothing is saved.
       - id: built
         name: Build what the cargo lanes compile
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' }}
@@ -124,30 +130,30 @@ jobs:
           set -uo pipefail
           code=0
           nix develop .#triage -c scripts/merge-gate.sh --no-live --steps clippy,clippy-fixture,doc,build || code=$?
-          ((code != 75)) || { echo "::error::the gate did not start, so no dependency build is saved"; exit 1; }
+          ((code != 75)) || { echo "::error::the gate did not start, so no build is saved"; exit 1; }
 
-      - name: Save the cargo lanes' dependency build
+      - name: Save the cargo lanes' build
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         uses: ./.github/actions/cargo-target
         with: { for: gate, mode: save }
 
-      # Past 1.5 GB the step fails, which keeps the entry beside the store inside the 10 GB.
-      - name: Purge the older dependency builds, and the entry's size
+      # Past 2.5 GB the step fails, which keeps two of the entry beside two stores inside the 10 GB.
+      - name: Purge the older builds, and the entry's size
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ steps.target.outputs.key }}
-          LIMIT: 1500000000
+          LIMIT: 2500000000
         run: |
           set -euo pipefail
-          [[ -n "$KEY" ]] || { echo "::error::the dependency build's key is unknown, so nothing is purged"; exit 1; }
+          [[ -n "$KEY" ]] || { echo "::error::the build's key is unknown, so nothing is purged"; exit 1; }
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?key=gate-target-" \
             --jq '.actions_caches[] | select(.key != env.KEY) | .id' |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
           bytes="$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=$GITHUB_REF&key=$KEY" \
             --jq '[.actions_caches[] | select(.key == env.KEY) | .size_in_bytes] | add // 0')"
-          echo "the dependency build's entry is $((bytes / 1000000)) MB"
+          echo "the build's entry is $((bytes / 1000000)) MB"
           if ((bytes > LIMIT)); then
-            echo "::error::the cargo lanes' dependency build is $((bytes / 1000000)) MB, over the $((LIMIT / 1000000)) MB that keeps it beside the store inside the repository's 10 GB Actions cache"
+            echo "::error::the cargo lanes' build is $((bytes / 1000000)) MB, over the $((LIMIT / 1000000)) MB that keeps it beside the store inside the repository's 10 GB Actions cache"
             exit 1
           fi
