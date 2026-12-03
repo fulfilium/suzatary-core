@@ -8,15 +8,11 @@ import stale from "../src/shell/stale"
 import chrome from "../src/shell/chrome"
 import type shell from "../src/app/shell"
 import excluded from "../src/stores/excluded"
-import pages from "../src/pages/loaded"
 import onscreen from "../src/app/store"
 import { address, forAll, type Rng } from "./gen"
 import type { Tab } from "../src/wire/generated/pages"
 
-// The live line's heads are the views module's sentence (`chrome.rs` tests it); here it is only some words, and the
-// fold's machine steps nothing.
-pages.keep({ ask: () => JSON.stringify("some heads"), Onscreen: class { step = () => undefined } } as unknown as Parameters<typeof pages.keep>[0])
-
+const said: chrome.SaidHeads = heads => heads.join(", ")
 const left = (objects: excluded.T): excluded.Left => ({ ...excluded.UNTOLD, objects, said: "an object" })
 
 const event = (r: Rng): app.Event =>
@@ -36,7 +32,7 @@ const bar = (lit: "inbox" | "secretary"): readonly Tab[] => [
   { label: "Inbox", href: "#/inbox", route: { type: "inbox", open: null }, part: "Bar", active: lit === "inbox" },
   { label: "Secretary", href: "#/secretary", route: { type: "secretary", refs: [], topics: [], focus: false }, part: "Bar", active: lit === "secretary" },
 ]
-const seen = (r: Rng): chrome.Seen => ({
+const seen = (r: Rng): Omit<chrome.Seen, "said"> => ({
   door: r.pick<chrome.Seen["door"]>([{ type: "None" }, { type: "Header", shows: {} }]),
   bar: r.pick([null, bar("inbox"), bar("secretary")]),
   fold: r.pick<() => onscreen.Fold>([
@@ -54,11 +50,11 @@ test("law: a drawn shell is a function of App — plain data, the same for equal
   forAll(300, r => {
     const a = walk(r)
     const s = seen(r)
-    const drawn = chrome.of(a, s)
+    const drawn = chrome.of(a, { ...s, said })
     assert.deepEqual(JSON.parse(JSON.stringify(drawn)), drawn, "the chrome is data: no node, no function")
-    assert.deepEqual(chrome.of(structuredClone(a), structuredClone(s)), drawn)
+    assert.deepEqual(chrome.of(structuredClone(a), { ...structuredClone(s), said }), drawn)
     for (let i = 0; i < 5; i += 1) app.dispatch(event(r))
-    assert.deepEqual(chrome.of(a, s), drawn, "the tab's own App moving changes nothing drawn from another")
+    assert.deepEqual(chrome.of(a, { ...s, said }), drawn, "the tab's own App moving changes nothing drawn from another")
   })
 })
 
@@ -76,7 +72,7 @@ test("a part is painted only when its value moved", () => {
   // A login that writes: the conversation offers no door to the secretary, so leaving for it and coming back each move
   // the door, and nothing else that did not move is painted.
   const a = app.step(app.initial("#/inbox", "life"), { type: "Met", me: { type: "Writes", login: "ada@example.invalid", actor: "ada" }, served: ["life"], categories: [], zone: time.UTC })
-  const fold = { fold: onscreen.UNLOADED, excluded: excluded.UNTOLD, theme: "auto" as const, door: { type: "Header", shows: {} } as const, bar: bar("inbox") }
+  const fold = { said: null, fold: onscreen.UNLOADED, excluded: excluded.UNTOLD, theme: "auto" as const, door: { type: "Header", shows: {} } as const, bar: bar("inbox") }
   const loaded: onscreen.Fold = { type: "Shown", entries: [], at: "t", by: { type: "Cached", fetchedAt: 0 } }
   paint(chrome.of(a, fold))
   paint(chrome.of(app.step(a, { type: "Waiting", waiting: { count: 0, unplaced: {} } }), fold))
@@ -90,7 +86,7 @@ test("the banner is down while the fold is loaded and heard, and always for this
   forAll(300, r => {
     const a = walk(r)
     const s = seen(r)
-    const b = chrome.of(a, s).stale
+    const b = chrome.of(a, { ...s, said: null }).stale
     const f = s.fold
     const live = app.live(a)
     const local = f.type === "Shown" && f.by.type === "Now" && f.by.reader.type === "Local"
@@ -108,4 +104,11 @@ test("an act on its way raises no banner, and no banner names an object", () => 
     assert.ok(b.type === "Shown")
     assert.ok(!/[0-9a-f]{8}/.test(stale.said(b.why)), stale.said(b.why))
   })
+})
+
+test("the live line names no heads before the views module has loaded, and the module's sentence after", () => {
+  const named = app.step(app.initial("#/inbox", "life"), { type: "Heard", heads: ["a1", "b2"] })
+  const fold = { fold: onscreen.UNLOADED, excluded: excluded.UNTOLD, theme: "auto" as const, door: { type: "None" } as const, bar: null }
+  assert.equal(chrome.of(named, { ...fold, said: null }).live.meaning, "live — connected to the chain")
+  assert.equal(chrome.of(named, { ...fold, said: heads => heads.join("+") }).live.meaning, "live — heads a1+b2")
 })

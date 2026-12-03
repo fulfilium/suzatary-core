@@ -1,8 +1,6 @@
 import app from "../app/app"
 import nav from "./nav"
 import excluded from "../stores/excluded"
-import desk from "./desk"
-import loaded from "../pages/loaded"
 import stale from "./stale"
 import type onscreen from "../app/store"
 import type shell from "../app/shell"
@@ -21,25 +19,27 @@ export namespace chrome {
   }
   // `door` is none where the drawing on screen draws the secretary; `bar` is the desk's, none before the desk has read
   // the address.
-  export type Seen = { fold: onscreen.Fold; excluded: excluded.Left; theme: Theme; door: Door; bar: readonly Tab[] | null }
+  // `said` is the views module's sentence for the live line's heads, none before the module has loaded.
+  export type Seen = { fold: onscreen.Fold; excluded: excluded.Left; theme: Theme; door: Door; bar: readonly Tab[] | null; said: SaidHeads | null }
+  export type SaidHeads = (heads: readonly string[]) => string
   export type Live = { className: string; meaning: string }
   // What the page says of this browser's key: nothing, or why it only reads.
   export type Signing = { said: string | null }
 
-  const liveOf = (l: app.Link): Live =>
+  const liveOf = (l: app.Link, said: SaidHeads | null): Live =>
     l.type === "Quiet"
       ? { className: "live", meaning: "connecting…" }
       : l.type === "Connected"
         ? { className: "live on", meaning: "live — connected to the chain" }
         : l.type === "Named"
-          ? { className: "live on", meaning: `live — heads ${desk.ask<string>(loaded.views(), { type: "Heads", heads: [...l.heads] })}` }
+          ? { className: "live on", meaning: said === null ? "live — connected to the chain" : `live — heads ${said(l.heads)}` }
           : { className: "live off", meaning: "no live updates" }
 
   export const of = (a: app.App, seen: Seen): Chrome => {
     return {
       nav: nav.of(a, seen.theme, seen.bar),
       beside: seen.door,
-      live: liveOf(a.stream.link),
+      live: liveOf(a.stream.link, seen.said),
       stale: stale.of(app.live(a), seen.fold),
       excluded: seen.excluded,
       signing: { said: app.unsigning(a) },
