@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod asks;
+mod bars;
 mod chain;
 mod chains;
 mod counts;
@@ -36,6 +37,7 @@ mod unrendered;
 
 use wasm_bindgen::JsError;
 
+pub use bars::Bars;
 pub use chain::Chain;
 pub use chains::{Chains, Linker};
 pub use fetches::Fetches;
