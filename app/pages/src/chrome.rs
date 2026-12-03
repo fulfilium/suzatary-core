@@ -17,6 +17,26 @@ pub(crate) fn mark<M>(mark: Mark) -> Node<M> {
     part(format!("{mark:?}"), &Part::Mark { mark })
 }
 
+/// At most this many head names: every enrolment's signature is a head too, and a sentence of
+/// thirty names says nothing.
+const HEADS_SHOWN: usize = 3;
+
+/// The live line's heads: each name cut to twelve characters, then how many more there are.
+pub(crate) fn heads_shown(heads: &[String]) -> String {
+    if heads.is_empty() {
+        return "nothing".to_owned();
+    }
+    let names = heads
+        .iter()
+        .take(HEADS_SHOWN)
+        .map(|name| format!("{}…", name.chars().take(12).collect::<String>()));
+    let more = heads.len().checked_sub(HEADS_SHOWN).filter(|n| *n > 0);
+    names
+        .chain(more.map(|n| format!("{n} more")))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
     Lines,
@@ -362,6 +382,25 @@ mod tests {
         assert_eq!(
             kinds(Some(Who::Box), Chips::Conversation("c")),
             ["text", "reference", "text", "url", "text", "held", "text"]
+        );
+    }
+
+    #[test]
+    fn the_live_line_names_at_most_three_heads() {
+        let heads = |n: usize| {
+            (0..n)
+                .map(|i| format!("{i}abcdefghijklmn"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(heads_shown(&[]), "nothing");
+        assert_eq!(heads_shown(&heads(1)), "0abcdefghijk…");
+        assert_eq!(
+            heads_shown(&heads(3)),
+            "0abcdefghijk…, 1abcdefghijk…, 2abcdefghijk…"
+        );
+        assert_eq!(
+            heads_shown(&heads(5)),
+            "0abcdefghijk…, 1abcdefghijk…, 2abcdefghijk…, 2 more"
         );
     }
 }

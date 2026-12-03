@@ -25,7 +25,7 @@ export namespace chainsync {
   export type Said = { readonly type: "Chain"; readonly chain: string; readonly box: readonly string[] | null }
 
   export type Effects = {
-    readonly told: (reader: string, left: excluded.Left) => void
+    readonly told: (reader: string, left: excluded.Told) => void
     readonly said: (s: Said) => void
     readonly refused: (why: string) => void
   }
