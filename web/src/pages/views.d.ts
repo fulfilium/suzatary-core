@@ -10,14 +10,12 @@ export function running_kept(json: string): string;
 /** `suzatary_api::fold_key` (`app/api/src/fold_key.rs`): JSON of `[[chain, heads | null], …]` in; undefined while a chain is unheard. */
 export function fold_key(known: string): string | undefined;
 
-/** The machine of one field of Typst source (`app/viewtree/src/editing.rs`): JSON of an `EditEvent` in, of an `EditReading` out. */
+/** The machine of one field of Typst source (`app/pages/src/editor.rs`, `viewtree::export_stepper!`): JSON of an `EditEvent` in, of an `EditStep` out. */
 export class Editor {
-  constructor(source: string);
-  start(): string;
-  /** undefined when the event changes nothing. */
-  step(event: string): string | undefined;
-  /** Whether typing up to `before` asks for completions. */
-  static asks(before: string): boolean;
+  constructor();
+  /** JSON of the `EditReading` it opens with. */
+  reading(): string;
+  step(event: string): string;
   free(): void;
 }
 

@@ -84,7 +84,7 @@ export namespace linesync {
   // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
 
-  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join, fetches: Fetches): T => {
+  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, rules: ownlines.Rules, fetches: Fetches): T => {
     const moved = (said: string): void => fx.moved(movedOf(said))
 
     const came = (touched: readonly string[]): void => fx.came(touched, wholeOf(held, touched))
@@ -256,7 +256,7 @@ export namespace linesync {
         const taken = d.json(d.arr(TakenOf))(held.own_taken())
         if (taken.type === "Val") await content.keepOwn(CONTENT, taken.v.filter(t => t.line))
       }
-      const settled = await ownlines.settle(core, keepTaken)
+      const settled = await ownlines.settle(rules, core, keepTaken)
       cleanupFailed(settled.cleanup)
       return published(settled.reading).fresh
     }
@@ -276,7 +276,7 @@ export namespace linesync {
       })
       const records = read.flatMap(r => r.records)
       if (idb.available() && records.length > 0) {
-        const kept = await ownlines.keep(join, records)
+        const kept = await ownlines.keep(rules, records)
         if (kept.type === "Error") fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines were not kept on this device (${kept.e}); a reload forgets them`))
       }
       for (const r of read) moved(r.said)

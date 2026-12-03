@@ -8,6 +8,34 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.337] - 2026-12-03
+
+### Changed
+- The Typst editor's rules are one Rust step (`app/pages/src/editor.rs`): it takes what the textarea and the worker say and returns what to draw and what to ask. The TypeScript keeps the textarea, the worker and the two-second guard.
+
+### Fixed
+- A completion taken from the editor's menu now reaches the page's text at once, not only at the next keystroke.
+
+## [2.1.336] - 2026-12-03
+
+### Changed
+- The held-question scroll scene of the secretary end-to-end test now reads the box at rest after the wheel, so a scroll still in flight no longer fails it.
+
+## [2.1.335] - 2026-12-03
+
+### Changed
+- The web app no longer carries its own copy of the todo list rules (`todo/todos.ts`, `term.ts`, `conflicts.ts`): the Rust page holds them, and the fold vector is now checked against that page.
+
+## [2.1.334] - 2026-12-03
+
+### Changed
+- The rules of the rows a device keeps of its own lines are now the core's: the key of a refusal or a wait the person was told of, the joins of the told set and of the refusals acted on, and what a settle lets go of each row. The web app only reads and writes the rows, under the device's lock, and wakes the other tabs. The rows keep their bytes.
+
+## [2.1.333] - 2026-12-03
+
+### Changed
+- The tab's two readings that filter, the decisions of a chain and the asks a page draws, are filtered by the core's module instead of by the page's TypeScript. The pages show the same decisions and asks. The Inbox's and Settings' asks now arrive one message later than the tab's change, because the module answers them.
+
 ## [2.1.332] - 2026-12-03
 
 ### Changed

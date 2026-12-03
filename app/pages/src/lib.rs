@@ -22,6 +22,7 @@ mod destination;
 pub mod digest;
 mod dock;
 pub mod draft;
+mod editor;
 pub mod form;
 pub mod held;
 pub mod inbox;
@@ -200,13 +201,14 @@ viewtree::export_element!(SheetPage = sheet::Sheet);
 viewtree::export_application!(Desk = desk::Desk);
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_editing!(Editor);
-#[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Onscreen = onscreen::Fold);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_stepper!(Editor = editor::Editing);
 
-/// `Onscreen`'s types.
-pub fn onscreen(visit: &mut impl ts_rs::TypeVisitor) {
+/// `Onscreen`'s and `Editor`'s types.
+pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
+    viewtree::machine::declare_stepper::<editor::Editing>(visit);
 }
 
 #[cfg(target_arch = "wasm32")]

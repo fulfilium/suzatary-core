@@ -2702,7 +2702,7 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-/* --- concurrent writes (web/src/todo/conflicts.ts) ------------------------------ */
+/* --- concurrent writes (the todo page's conflict chips) ------------------------------ */
 
 /* A register with more than one live write, over a DAG's concurrent writes
    that no later write has settled — never dismissible, unlike `.sincebox`

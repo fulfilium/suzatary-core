@@ -451,6 +451,8 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   // The whole wheel done: the question stands the wheel's distance under the header, whatever frames it took.
   await app.page.waitFor(`document.querySelectorAll(".round")[2].getBoundingClientRect().top - document.querySelector("body > header").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
+  // The wheel is the compositor's scroll: the position it reached and the page hearing it are both waited for, and the box is read at rest.
+  await app.page.scrollSettled();
   await mark("the reader's wheel, then 50 px drawn above");
   // Not the scroll offset: a bar above that comes or goes moves the offset while the browser's anchoring keeps the view still.
   const shown = `document.querySelectorAll(".round")[2].getBoundingClientRect().top`;
