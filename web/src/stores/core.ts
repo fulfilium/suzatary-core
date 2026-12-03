@@ -49,6 +49,14 @@ export interface Core {
   lines_form: (bytes: Uint8Array) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
+  /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
+  own_lines_let_go: (lines: string, free: string) => string;
+  /** Two rows of a set of texts, `{literals}`, joined: their union. */
+  own_set_join: (a: string, b: string) => string;
+  /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */
+  own_seen_trim: (seen: string, lines: string) => string;
+  /** The told set's key of a wait for `print`. */
+  told_waits: (print: string) => string;
   /** `undefined` where the term reads `∅`. */
   fulfillment: (term: string, now: string, env: string) => number | undefined;
   link: (term: string, specs: string) => string;
