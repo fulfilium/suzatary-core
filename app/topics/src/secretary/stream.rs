@@ -23,6 +23,7 @@ use suzatary_lines::secretary::held_lines::Held;
 use suzatary_lines::secretary::outline::{Outline, Round, Rounds, Voices};
 use suzatary_lines::secretary::targets;
 use suzatary_lines::secretary::targets::MAX_TOPICS;
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::words::Words;
 
 /// How many rounds one page holds.
@@ -200,10 +201,12 @@ pub fn row(
     topics: &Reading,
     dress: &Dress<'_>,
 ) -> wire::StreamRound {
+    // A row is drawn from entries, which name no slot.
     let drawn = |(index, said): (usize, &Said)| {
         turn(
             dress.answers,
             said,
+            &Copied::NoSlot,
             Place {
                 index,
                 queued: false,

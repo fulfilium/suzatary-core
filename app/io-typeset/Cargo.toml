@@ -15,6 +15,7 @@ suzatary-os.workspace = true
 suzatary-io-access.workspace = true
 suzatary-base.workspace = true
 suzatary-todo.workspace = true
+suzatary-memory.workspace = true
 suzatary-topics.workspace = true
 prodrome_data.workspace = true
 prodrome_memo.workspace = true
@@ -31,6 +32,11 @@ rustix = { version = "1", features = ["process"] }
 suzatary-connect.workspace = true
 # Programs a test makes and runs, and its scratch directories.
 suzatary-testkit = { path = "../testkit" }
+proptest.workspace = true
+
+[[test]]
+name = "copies"
+path = "tests/copies.rs"
 
 [[test]]
 name = "templates"

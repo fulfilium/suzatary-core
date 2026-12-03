@@ -29,6 +29,7 @@ use suzatary_conversations::secretary::store::{
 use suzatary_conversations::secretary::taint::{self, Taint};
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_inbox::secretary::stamp::Stamp;
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::holder::Holder;
 use suzatary_memory::secretary::line_words::LineWords;
@@ -189,6 +190,18 @@ impl Transcript {
     #[must_use]
     pub fn line_of(&self, turn: usize) -> Option<usize> {
         self.turns.get(turn).copied()
+    }
+
+    /// Whose words the prose of `turns` is: the first slot of each turn's line, which holds a
+    /// model turn's prose, named by its key.
+    #[must_use]
+    pub fn prose(&self, turns: impl IntoIterator<Item = usize>) -> Copied {
+        Copied::of(
+            turns
+                .into_iter()
+                .filter_map(|turn| self.line_of(turn))
+                .filter_map(|line| self.lines[line].line.keys().next().cloned()),
+        )
     }
 
     /// Every line's entry, in causal order.
@@ -1249,7 +1262,7 @@ pub(crate) fn dead_among<'l>(
         .collect()
 }
 
-/// The answer blocks slot `slot`'s words were rendered to, opened by `key`: what a replica forgets
+/// The answer blocks slot `slot`'s words were rendered to, opened by `key`: what a device forgets
 /// before it destroys the key, since nothing finds them once the words are gone. A slot under older
 /// rules names the blocks of its words as locked and as the current rules read them; the words as
 /// locked are shown to no one.
@@ -1263,7 +1276,7 @@ pub fn fed(line: &LineEvent, slot: usize, key: &TextKey) -> Vec<suzatary_base::a
 }
 
 /// The answer blocks `words` were rendered to, each once.
-pub fn rendered<'w>(
+fn rendered<'w>(
     words: impl IntoIterator<Item = &'w LineWords>,
 ) -> Vec<suzatary_base::answer::Renderable> {
     let mut fed: Vec<suzatary_base::answer::Renderable> = Vec::new();
@@ -1452,14 +1465,22 @@ pub fn sweep(conversations: Conversations<'_>) -> Result<usize, StoreError> {
     sweep_knowing(conversations, &Known::default())
 }
 
-/// What a writer that has just opened or sealed slots knows of them, so the sweep after it opens
-/// none of them again. The sweep trusts it, so only the migration makes one.
+/// What a writer that has just sealed slots knows of them, so the sweep after it opens none of
+/// them again. The sweep trusts it, so only the migration makes one.
 #[derive(Debug, Default)]
 pub(crate) struct Known {
-    /// The blocks the words under each key were rendered to.
-    pub(crate) fed: BTreeMap<KeyName, Vec<suzatary_base::answer::Renderable>>,
     /// The keys of seals the writer made: each opens its slot, whose words it sealed.
     pub(crate) sealed: BTreeSet<KeyName>,
+}
+
+/// The slot `key` seals on `line`, named as an erasure and a render name it: the key it was
+/// first sealed under.
+fn slot_of<'l>(line: &'l LineEvent, key: &'l KeyName) -> &'l KeyName {
+    if let LineShape::Resealed { of, .. } = line.shape() {
+        of
+    } else {
+        key
+    }
 }
 
 /// [`sweep`], asking `known` before opening a slot.
@@ -1482,7 +1503,6 @@ pub(crate) fn sweep_knowing(
     destroy(
         conversations,
         &sessions(lines_of(graph.objects())),
-        known,
         &waiting.read_elsewhere,
         dead_among(
             lines_of(graph.objects()),
@@ -1608,7 +1628,6 @@ fn sessions<'l>(
 fn destroy<'l>(
     conversations: Conversations<'_>,
     sessions: &BTreeMap<&ConversationId, BTreeSet<(&SessionId, &str)>>,
-    known: &Known,
     waiting: &'l [KeyName],
     slots: impl IntoIterator<Item = (&'l LineEvent, usize, &'l KeyName)>,
 ) -> Result<usize, StoreError> {
@@ -1621,23 +1640,18 @@ fn destroy<'l>(
         }
     }
     let mut kept = Vec::new();
-    for (line, slot, name) in slots {
-        let Some(key) = conversations.keys.get(name)? else {
+    for (line, _, name) in slots {
+        if conversations.keys.get(name)?.is_none() {
             conversations.opened.forget(name);
             continue;
-        };
+        }
         // A copy left on disk keeps the key, so the next sweep can find the copy again.
         let other_holders = Holder::ALL.into_iter().try_for_each(|holder| match holder {
             Holder::Opened => {
                 conversations.opened.forget(name);
                 Ok(())
             }
-            Holder::Renders => known
-                .fed
-                .get(name)
-                .map_or_else(|| fed(line, slot, &key), Clone::clone)
-                .iter()
-                .try_for_each(|block| conversations.renders.forget(block)),
+            Holder::Renders => conversations.renders.forget(slot_of(line, name)),
             Holder::ModelSessions => sessions
                 .get(line.conversation())
                 .into_iter()

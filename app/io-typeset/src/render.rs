@@ -16,11 +16,14 @@ use suzatary_base::capability::{Rejected, Typeset};
 use suzatary_base::escape::Escaped;
 use suzatary_base::narrowing::narrowed;
 use suzatary_base::tripwire::suspicious;
+use suzatary_memory::secretary::copied::Copied;
+use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_todo::render::{Html, Remembered, Render};
 use suzatary_todo::rendering::{self, ANSWER, MARKUP, Markup};
 use suzatary_todo::template::{Called, Job, Kept, Output, Unprintable};
 use suzatary_topics::secretary::answers::{AnswerError, Answers};
 
+use crate::copies::Copies;
 use crate::rendered::Rendered;
 use crate::typeset::Compiler;
 
@@ -28,8 +31,14 @@ const FRAGMENTS_KEPT: usize = 4096;
 
 const PAGES_KEPT: usize = 256;
 
+/// The folder of the cache that holds the record of copies; its name is no function's.
+const COPIES: &str = "copies";
+
 pub struct Typst {
     fragments: Rendered,
+    /// Whose words each kept answer copies. Held while an answer is kept and while a slot's
+    /// copies are forgotten, so no copy is kept after its slot's record is read.
+    copies: std::sync::Mutex<Copies>,
     pages: Rendered,
     compiler: Arc<dyn Compiler>,
     /// The closed world's answers: one compile per text, not one per poll.
@@ -54,11 +63,14 @@ impl std::fmt::Debug for Typst {
 }
 
 impl Typst {
-    /// `cache` is where bodies and answers are stored by key; `compiler` compiles every call.
+    /// `cache` is where bodies and answers are stored by key, and the record of whose words each
+    /// answer copies; `compiler` compiles every call.
     #[must_use]
     pub fn new(cache: impl Into<PathBuf>, compiler: impl Compiler + 'static) -> Self {
         let compiler: Arc<dyn Compiler> = Arc::new(compiler);
+        let cache = cache.into();
         Self {
+            copies: std::sync::Mutex::new(Copies::at(cache.join(COPIES))),
             fragments: Rendered::on_disk(cache, FRAGMENTS_KEPT, &rendering::kept()),
             pages: Rendered::in_memory(PAGES_KEPT),
             closed: Remembered::new(Texts(Arc::clone(&compiler)), PAGES_KEPT),
@@ -90,8 +102,39 @@ impl Typst {
         Ok(Html::from_render(output))
     }
 
-    fn answer(&self, block: &Renderable) -> Result<Html, RenderError> {
-        self.rendered(&ANSWER.call(block).map_err(|e| unprintable(&e))?)
+    /// `block` as kept, or else compiled and kept as a copy of each slot `copied` names, the
+    /// record written first; a block of no slot is kept nowhere.
+    fn answer(&self, block: &Renderable, copied: &Copied) -> Result<Html, RenderError> {
+        let called = ANSWER.call(block).map_err(|e| unprintable(&e))?;
+        if let Some(kept) = self
+            .fragments
+            .recall(called.key())
+            .map_err(|e| unread(&e))?
+        {
+            return Ok(Html::from_render(kept));
+        }
+        let output = drawn(&*self.compiler, &called)?;
+        match copied {
+            Copied::Slots(slots) => {
+                let record = self.copies();
+                // A copy with no record is kept nowhere; a finding answers nothing either way.
+                if slots
+                    .iter()
+                    .try_for_each(|slot| record.add(slot, called.key()))
+                    .is_ok()
+                {
+                    let _ = self.fragments.remember(called.key().clone(), &output);
+                }
+            }
+            Copied::NoSlot => {}
+        }
+        Ok(Html::from_render(output))
+    }
+
+    fn copies(&self) -> std::sync::MutexGuard<'_, Copies> {
+        self.copies
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Every key whose tabulation holds two values: a compile that was not a function of its
@@ -170,18 +213,23 @@ impl Render for Typst {
     }
 }
 
-impl suzatary_todo::render_cache::RenderCache for Typst {
-    fn forget(&self, block: &Renderable) -> Result<(), String> {
-        let key = ANSWER.key_of(block).map_err(|e| e.to_string())?;
-        self.fragments
-            .forget(&key)
-            .map_err(|failed| failed.to_string())
+impl suzatary_memory::secretary::render_cache::RenderCache for Typst {
+    fn forget(&self, slot: &KeyName) -> Result<(), String> {
+        let record = self.copies();
+        let failed = |e: std::io::Error| e.to_string();
+        record
+            .of(slot)
+            .map_err(failed)?
+            .iter()
+            .try_for_each(|key| self.fragments.forget(key))
+            .map_err(failed)?;
+        record.remove(slot).map_err(failed)
     }
 }
 
 impl Answers for Typst {
-    fn block(&self, block: &Renderable) -> Result<Html, AnswerError> {
-        self.answer(block)
+    fn block(&self, block: &Renderable, copied: &Copied) -> Result<Html, AnswerError> {
+        self.answer(block, copied)
             .map_err(|refused| AnswerError(refused.to_string()))
     }
 }
@@ -291,7 +339,7 @@ mod tests {
     #[test]
     fn an_answer_block_is_html_with_mathml_in_the_closed_world() {
         let (typst, _) = typst_at("answer-blocks");
-        let answer = |source: &str| typst.answer(&Renderable::of(source));
+        let answer = |source: &str| typst.answer(&Renderable::of(source), &Copied::NoSlot);
         let block = |source: &str| answer(source).expect("the block compiles");
         assert!(block("$ x^2 $").as_str().contains("<math"), "MathML");
         assert!(
