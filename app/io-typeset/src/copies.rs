@@ -1,9 +1,10 @@
 //! Whose words each kept render copies: per slot, the set of keys of the renders read from its
 //! words, one file per slot named by the slot, a key per line as `<function> <argument>`.
 //!
-//! A render adds its key before it keeps the copy, so no kept copy lacks a record. The erasure of a
-//! slot reads the set back, forgets each render, and then removes the slot's file. The set only
-//! grows until then, and adding a key it holds changes nothing.
+//! A render adds its key before it compiles, and keeps the copy only if every slot's set still
+//! holds the key, so no kept copy lacks a record. The erasure of a slot reads the set back, forgets
+//! each render, and then removes the slot's file. The set only grows until then, and adding a key
+//! it holds changes nothing. Every step holds one file lock, which every process shares.
 
 use std::collections::BTreeSet;
 use std::io;
@@ -19,12 +20,32 @@ pub struct Copies {
     dir: PathBuf,
 }
 
+/// The record while this caller holds its lock.
+#[derive(Debug)]
+pub struct Held<'a> {
+    dir: &'a PathBuf,
+    _lock: suzatary_os::durable::Held,
+}
+
+/// The lock's file; its name is no slot's.
+const LOCK: &str = "lock";
+
 impl Copies {
     #[must_use]
     pub fn at(dir: impl Into<PathBuf>) -> Copies {
         Copies { dir: dir.into() }
     }
 
+    /// Wait for, then take, the lock of the record.
+    pub fn held(&self) -> io::Result<Held<'_>> {
+        Ok(Held {
+            dir: &self.dir,
+            _lock: suzatary_os::durable::hold(&self.dir.join(LOCK))?,
+        })
+    }
+}
+
+impl Held<'_> {
     /// Record that the render at `key` copies `slot`'s words, durably.
     pub fn add(&self, slot: &KeyName, key: &Key) -> io::Result<()> {
         let mut keys = self.of(slot)?;
@@ -51,6 +72,16 @@ impl Copies {
             return Ok(BTreeSet::new());
         };
         lines.lines().map(parsed).collect()
+    }
+
+    /// Whether the record of each of `slots` holds `key`: false once an erasure of any one has
+    /// read its record since `key` was added.
+    pub fn names<'s>(
+        &self,
+        mut slots: impl Iterator<Item = &'s KeyName>,
+        key: &Key,
+    ) -> io::Result<bool> {
+        slots.try_fold(true, |all, slot| Ok(all && self.of(slot)?.contains(key)))
     }
 
     /// Remove `slot`'s record, durably.

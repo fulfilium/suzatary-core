@@ -36,9 +36,12 @@ const COPIES: &str = "copies";
 
 pub struct Typst {
     fragments: Rendered,
-    /// Whose words each kept answer copies. Held while an answer is kept and while a slot's
-    /// copies are forgotten, so no copy is kept after its slot's record is read.
-    copies: std::sync::Mutex<Copies>,
+    /// Whose words each kept answer copies. A render adds its key before it compiles and keeps
+    /// the copy only if each slot's record still holds the key, both under the record's lock; a
+    /// forget reads and removes a record under the same lock. So a render that a forget of one of
+    /// its slots overlaps keeps nothing. A render that starts after the forget is not refused:
+    /// its key is recorded again, and the slot's next forget finds it.
+    copies: Copies,
     pages: Rendered,
     compiler: Arc<dyn Compiler>,
     /// The closed world's answers: one compile per text, not one per poll.
@@ -70,7 +73,7 @@ impl Typst {
         let compiler: Arc<dyn Compiler> = Arc::new(compiler);
         let cache = cache.into();
         Self {
-            copies: std::sync::Mutex::new(Copies::at(cache.join(COPIES))),
+            copies: Copies::at(cache.join(COPIES)),
             fragments: Rendered::on_disk(cache, FRAGMENTS_KEPT, &rendering::kept()),
             pages: Rendered::in_memory(PAGES_KEPT),
             closed: Remembered::new(Texts(Arc::clone(&compiler)), PAGES_KEPT),
@@ -103,38 +106,32 @@ impl Typst {
     }
 
     /// `block` as kept, or else compiled and kept as a copy of each slot `copied` names, the
-    /// record written first; a block of no slot is kept nowhere.
+    /// record written before the compile; a block of no slot, or one a forget of any of its slots
+    /// overlapped, is kept nowhere.
     fn answer(&self, block: &Renderable, copied: &Copied) -> Result<Html, RenderError> {
         let called = ANSWER.call(block).map_err(|e| unprintable(&e))?;
-        if let Some(kept) = self
-            .fragments
-            .recall(called.key())
-            .map_err(|e| unread(&e))?
-        {
+        let key = called.key();
+        if let Some(kept) = self.fragments.recall(key).map_err(|e| unread(&e))? {
             return Ok(Html::from_render(kept));
         }
-        let output = drawn(&*self.compiler, &called)?;
         match copied {
+            Copied::NoSlot => drawn(&*self.compiler, &called).map(Html::from_render),
             Copied::Slots(slots) => {
-                let record = self.copies();
+                let recorded = self
+                    .copies
+                    .held()
+                    .and_then(|held| slots.iter().try_for_each(|slot| held.add(slot, key)));
+                let output = drawn(&*self.compiler, &called)?;
                 // A copy with no record is kept nowhere; a finding answers nothing either way.
-                if slots
-                    .iter()
-                    .try_for_each(|slot| record.add(slot, called.key()))
-                    .is_ok()
+                if recorded.is_ok()
+                    && let Ok(held) = self.copies.held()
+                    && let Ok(true) = held.names(slots.iter(), key)
                 {
-                    let _ = self.fragments.remember(called.key().clone(), &output);
+                    let _ = self.fragments.remember(key.clone(), &output);
                 }
+                Ok(Html::from_render(output))
             }
-            Copied::NoSlot => {}
         }
-        Ok(Html::from_render(output))
-    }
-
-    fn copies(&self) -> std::sync::MutexGuard<'_, Copies> {
-        self.copies
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Every key whose tabulation holds two values: a compile that was not a function of its
@@ -215,8 +212,8 @@ impl Render for Typst {
 
 impl suzatary_memory::secretary::render_cache::RenderCache for Typst {
     fn forget(&self, slot: &KeyName) -> Result<(), String> {
-        let record = self.copies();
         let failed = |e: std::io::Error| e.to_string();
+        let record = self.copies.held().map_err(failed)?;
         record
             .of(slot)
             .map_err(failed)?

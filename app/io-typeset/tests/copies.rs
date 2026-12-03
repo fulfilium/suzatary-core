@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 
 use prodrome_data::event::Hash;
 use prodrome_memo::Key;
@@ -28,6 +29,35 @@ impl Compiler for Fake {
     fn compile(&self, _: &Job) -> Result<String, Rejected> {
         Ok("<html><body><p>rendered</p></body></html>".to_owned())
     }
+}
+
+/// The slot that the renderer forgets while its next compile runs, as another thread erases it.
+#[derive(Default)]
+struct During {
+    slot: Option<KeyName>,
+    typst: Weak<Typst>,
+}
+
+/// Answers as [`Fake`] does, after the renderer forgets the slot [`During`] names.
+struct Racing(Arc<Mutex<During>>);
+
+impl Compiler for Racing {
+    fn compile(&self, job: &Job) -> Result<String, Rejected> {
+        let (slot, typst) = {
+            let mut during = self.0.lock().expect("unpoisoned");
+            (during.slot.take(), during.typst.clone())
+        };
+        if let (Some(slot), Some(typst)) = (slot, typst.upgrade()) {
+            typst.forget(&slot).expect("forgets");
+        }
+        Fake.compile(job)
+    }
+}
+
+fn racing(cache: &Path, during: &Arc<Mutex<During>>) -> Arc<Typst> {
+    let typst = Arc::new(Typst::new(cache, Racing(Arc::clone(during))));
+    during.lock().expect("unpoisoned").typst = Arc::downgrade(&typst);
+    typst
 }
 
 fn scratch() -> PathBuf {
@@ -66,6 +96,8 @@ fn kept(cache: &Path, key: &Key) -> bool {
 fn kept_by_an_older_build(cache: &Path, slot: &KeyName, block: &str) -> Key {
     let key = key(&older(), block);
     Copies::at(cache.join("copies"))
+        .held()
+        .expect("locked")
         .add(slot, &key)
         .expect("recorded");
     Rendered::on_disk(cache, 8, &[ANSWER.function(), &older()])
@@ -123,6 +155,30 @@ fn a_block_of_no_slot_is_kept_nowhere() {
     assert!(!kept(&cache, &key(ANSWER.function(), "Still streaming.")));
 }
 
+/// A forget of a slot that `migrate-scrub` sealed again does not end the slot: a render of it
+/// after the forget is kept, and the slot's next forget takes it.
+#[test]
+fn a_slot_forgotten_for_a_reseal_keeps_its_next_render_until_its_next_forget() {
+    let cache = scratch();
+    let typst = Typst::new(&cache, Fake);
+    let resealed = slot(1);
+    let render = || {
+        typst
+            .block(
+                &Renderable::of("Words sealed again."),
+                &Copied::of([resealed.clone()]),
+            )
+            .expect("renders")
+    };
+    let words = key(ANSWER.function(), "Words sealed again.");
+    render();
+    typst.forget(&resealed).expect("forgets");
+    render();
+    assert!(kept(&cache, &words), "the render after the reseal is kept");
+    typst.forget(&resealed).expect("forgets");
+    assert!(!kept(&cache, &words), "the slot's next forget takes it");
+}
+
 #[derive(Debug, Clone)]
 enum Act {
     /// The words `words` of each slot of `slots`, read under the rules of the moment, rendered.
@@ -142,6 +198,12 @@ enum Act {
     Erase {
         slot: usize,
     },
+    /// As `Render`, while another thread erases `slots[erased % slots.len()]` during the compile.
+    Raced {
+        slots: Vec<usize>,
+        words: usize,
+        erased: usize,
+    },
 }
 
 fn act() -> impl Strategy<Value = Act> {
@@ -152,6 +214,8 @@ fn act() -> impl Strategy<Value = Act> {
         1 => Just(Act::Restart),
         1 => (0..4usize, 0..3usize).prop_map(|(slot, words)| Act::Older { slot, words }),
         2 => (0..4usize).prop_map(|slot| Act::Erase { slot }),
+        2 => (prop::collection::vec(0..4usize, 1..3), 0..3usize, 0..2usize)
+            .prop_map(|(slots, words, erased)| Act::Raced { slots, words, erased }),
     ]
 }
 
@@ -175,6 +239,11 @@ impl Model {
         typst
             .forget(&self::slot(slot))
             .map_err(TestCaseError::fail)?;
+        self.forgot(cache, slot)
+    }
+
+    /// What holds once slot `slot` is forgotten.
+    fn forgot(&mut self, cache: &Path, slot: usize) -> Result<(), TestCaseError> {
         for key in self.records.remove(&slot).unwrap_or_default() {
             prop_assert!(
                 !kept(cache, &key),
@@ -199,14 +268,16 @@ impl Model {
 
 proptest! {
     /// Law: whatever renders of slots' words happen, interleaved with a move of the rules, a
-    /// restart, and renders an older build kept, an erasure of a slot leaves no kept render made
-    /// from its words, and leaves every render this build made that the slot's record never named.
+    /// restart, renders an older build kept, and renders that an erasure overlaps, an
+    /// erasure of a slot leaves no kept render made from its words, and leaves every render this
+    /// build made that the slot's record never named.
     #[test]
     fn an_erasure_forgets_every_render_of_its_slot_and_no_other(
         acts in prop::collection::vec(act(), 1..24),
     ) {
         let cache = scratch();
-        let mut typst = Typst::new(&cache, Fake);
+        let during = Arc::new(Mutex::new(During::default()));
+        let mut typst = racing(&cache, &during);
         let mut rules = 0;
         let mut model = Model::default();
         for act in acts {
@@ -223,13 +294,32 @@ proptest! {
                     }
                 }
                 Act::Rules => rules += 1,
-                Act::Restart => typst = Typst::new(&cache, Fake),
+                Act::Restart => typst = racing(&cache, &during),
                 Act::Older { slot: n, words } => {
                     let block = format!("words {words} under rules {rules}");
                     let key = kept_by_an_older_build(&cache, &slot(n), &block);
                     model.made(&key, [n]);
                 }
                 Act::Erase { slot } => model.erased(&cache, &typst, slot)?,
+                Act::Raced { slots, words, erased } => {
+                    let erased = slots[erased % slots.len()];
+                    let block = format!("words {words} under rules {rules}");
+                    let key = key(ANSWER.function(), &block);
+                    // A kept render is recalled, and no compile runs to erase during.
+                    if model.kept.contains(&key) {
+                        model.erased(&cache, &typst, erased)?;
+                        continue;
+                    }
+                    during.lock().expect("unpoisoned").slot = Some(slot(erased));
+                    typst
+                        .block(&Renderable::of(&block), &Copied::of(slots.iter().map(|n| slot(*n))))
+                        .map_err(|e| TestCaseError::fail(e.to_string()))?;
+                    model.forgot(&cache, erased)?;
+                    prop_assert!(!kept(&cache, &key), "a render that raced the erasure of slot {erased} is kept");
+                    for other in slots.into_iter().filter(|n| *n != erased) {
+                        model.records.entry(other).or_default().insert(key.clone());
+                    }
+                }
             }
         }
     }
