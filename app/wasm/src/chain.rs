@@ -170,8 +170,8 @@ impl Chain {
             .into_iter()
             .map(|own| &own.node)
             .filter(|o| o.is_signature() && o.rests_on().iter().any(|n| made.contains(n)))
-            .map(|o| o.name());
-        let through: BTreeSet<&str> = made.iter().chain(signatures).map(|n| n.as_str()).collect();
+            .map(suzatary_store::replica::held::Node::name);
+        let through: BTreeSet<&str> = made.iter().chain(signatures).map(Hash::as_str).collect();
         json(&through)
     }
 
@@ -183,7 +183,7 @@ impl Chain {
         let news: Vec<&str> = now
             .iter()
             .filter(|h| !was.contains(*h) && !made.contains(*h))
-            .map(|h| h.as_str())
+            .map(Hash::as_str)
             .collect();
         json(&news)
     }
