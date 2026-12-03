@@ -1049,21 +1049,13 @@ impl Started {
 }
 
 /// The listener, bound before the markup warms, so no other server takes the port meanwhile.
-pub fn bound(listening: &listening::Listening) -> anyhow::Result<std::net::TcpListener> {
-    let address = listening.at();
-    let listener =
-        std::net::TcpListener::bind(address).with_context(|| format!("binding {address}"))?;
-    listener.set_nonblocking(true)?;
-    Ok(listener)
-}
-
-pub async fn serve_on(
-    listening: listening::Listening,
-    listener: std::net::TcpListener,
-    gated: Gated,
-) -> anyhow::Result<()> {
+pub async fn serve_on(bound: listening::Bound, gated: Gated) -> anyhow::Result<()> {
     let service = gated.service();
-    let address = listening.at();
+    let address = bound.at();
+    let listening::Bound {
+        listener,
+        listening,
+    } = bound;
     match listening {
         listening::Listening::Loopback(_) => {
             tracing::info!(

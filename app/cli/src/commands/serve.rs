@@ -36,8 +36,8 @@ use suzatary_server::serve::{
 use world::World;
 
 pub struct Serving {
-    pub listening: listening::Listening,
-    /// `app_url`'s host at the `listening` port.
+    pub bound: listening::Bound,
+    /// `app_url`'s host at the bound port.
     pub door: Door,
     pub dist: PathBuf,
     pub live: live::Shared,
@@ -67,7 +67,6 @@ pub type Performing = Box<dyn FnOnce(ActingStores, Arc<Workers>) -> Acting + Sen
 
 pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()> {
     use suzatary_io_local::{epochs, frontiers};
-    let listener = serve::bound(&serving.listening)?;
     // Declared first, so a server that cannot write them does not start.
     instance
         .declarations
@@ -159,12 +158,13 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
     files_watched(&state, instance, &serving.moved);
     serve::after_started(&state, serving.moved);
     watch_from_now_on(instance, stores, &state, &first, rest);
-    serve::serve_on(
-        serving.listening,
-        listener,
-        serve::app(state, &serving.dist),
-    )
-    .await
+    // The one line `scripts/e2e-servers.sh` reads a fixture server's address from.
+    #[cfg(feature = "fixture")]
+    println!(
+        "{}",
+        serde_json::json!({ "base": instance.deployment.app_url })
+    );
+    serve::serve_on(serving.bound, serve::app(state, &serving.dist)).await
 }
 
 /// `state` with the compactor's task started over its first chain's stores when `compacting`
@@ -239,8 +239,8 @@ fn tls(
     (cert.is_file() && key.is_file()).then_some((cert, key))
 }
 
-/// Refused for plain http anywhere but loopback, and for a fixture flag anywhere but loopback.
-fn serving(instance: &Instance, args: Args) -> anyhow::Result<Serving> {
+/// Refused for a fixture flag anywhere but loopback.
+fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::Result<Serving> {
     #[cfg(feature = "fixture")]
     let (whois_fixture, model_fixture, smtp_fixture, build_fixture, google_fixture) = (
         args.whois_fixture,
@@ -249,11 +249,10 @@ fn serving(instance: &Instance, args: Args) -> anyhow::Result<Serving> {
         args.build_fixture,
         args.google_fixture,
     );
-    let tls = tls(args.cert, args.key, &instance.serving.tls_dir);
-    let (listening, door) = listening_of(instance, args.host, args.port, tls)?;
+    let door = gate::door_at(&instance.deployment.app_url, bound.at())?;
     // A fixture runs only where no other machine reaches it: loopback, over http or https.
     #[cfg(feature = "fixture")]
-    let reachable = listening.reachable();
+    let reachable = bound.reachable();
     #[cfg(feature = "fixture")]
     let stamp = stamp_of(build_fixture, reachable)?;
     #[cfg(not(feature = "fixture"))]
@@ -328,7 +327,7 @@ fn serving(instance: &Instance, args: Args) -> anyhow::Result<Serving> {
     let compacting = quiet(instance, fixture);
 
     Ok(Serving {
-        listening,
+        bound,
         door,
         dist: args.dist.unwrap_or_else(|| instance.serving.dist.clone()),
         live,
@@ -348,26 +347,27 @@ fn serving(instance: &Instance, args: Args) -> anyhow::Result<Serving> {
     })
 }
 
-fn listening_of(
-    instance: &Instance,
-    host: Option<String>,
-    port: Option<u16>,
-    tls: Option<(PathBuf, PathBuf)>,
-) -> anyhow::Result<(listening::Listening, Door)> {
-    let host = host.unwrap_or_else(|| instance.serving.host.clone());
+/// Refused for plain http anywhere but loopback.
+fn bound(instance: &Instance, args: &Args) -> anyhow::Result<listening::Bound> {
+    let host = args.host.as_ref().unwrap_or(&instance.serving.host);
     let at = SocketAddr::new(
         host.parse()
-            .with_context(|| format!("{} is not an address", shown(&host)))?,
-        port.unwrap_or(instance.serving.port),
+            .with_context(|| format!("{} is not an address", shown(host)))?,
+        args.port.unwrap_or(instance.serving.port),
     );
-    let door = gate::door_at(&instance.deployment.app_url, at)?;
-    let listening = listening::Listening::new(at, tls).with_context(|| {
-        format!(
-            "no readable {}/{{cert,key}}.pem",
-            instance.serving.tls_dir.display()
-        )
-    })?;
-    Ok((listening, door))
+    let tls = tls(
+        args.cert.clone(),
+        args.key.clone(),
+        &instance.serving.tls_dir,
+    );
+    listening::Listening::new(at, tls)
+        .with_context(|| {
+            format!(
+                "no readable {}/{{cert,key}}.pem",
+                instance.serving.tls_dir.display()
+            )
+        })?
+        .bind()
 }
 
 fn quiet(instance: &Instance, fixture: bool) -> Compacting {
@@ -575,13 +575,20 @@ fn watch_from_now_on(
 
 pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
     let instance = Instance::open(path)?;
+    let bound = bound(&instance, &args)?;
+    #[cfg(feature = "fixture")]
+    let instance = {
+        let mut instance = instance;
+        instance.deployment.app_url = gate::app_url_at(&instance.deployment.app_url, bound.at())?;
+        instance
+    };
     // Installed already where `RUST_LOG` asked `main` for it, with the same filter.
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .try_init();
-    let serving = serving(&instance, args)?;
+    let serving = serving(&instance, args, bound)?;
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?

@@ -270,6 +270,25 @@ pub fn door_at(app_url: &str, at: SocketAddr) -> anyhow::Result<Door> {
     Ok(door)
 }
 
+/// `app_url` at the port `at` holds when `app_url` names port 0, which a fixture writes for "the
+/// port the system picks"; `app_url` unchanged otherwise.
+#[cfg(feature = "fixture")]
+pub fn app_url_at(app_url: &str, at: SocketAddr) -> anyhow::Result<String> {
+    let uri: Uri = app_url
+        .parse()
+        .with_context(|| format!("[web] app_url {} is no URL", shown(app_url)))?;
+    let Some(authority) = uri.authority().filter(|named| named.port_u16() == Some(0)) else {
+        return Ok(app_url.to_owned());
+    };
+    let moved: Authority = format!("{}:{}", authority.host(), at.port()).parse()?;
+    let mut parts = uri.into_parts();
+    parts.authority = Some(moved);
+    Ok(Uri::from_parts(parts)?
+        .to_string()
+        .trim_end_matches('/')
+        .to_owned())
+}
+
 fn named(authority: &Authority) -> Named<'_> {
     Named {
         host: authority.host(),
@@ -734,6 +753,7 @@ mod tests {
         for (url, bound) in [
             ("https://box.example.test", "100.64.0.9:8787"),
             ("http://127.0.0.1:8787", "127.0.0.1:8788"),
+            ("http://127.0.0.1:0", "127.0.0.1:8787"),
             ("ftp://box.example.test", "100.64.0.9:21"),
             ("not a url", "100.64.0.9:443"),
         ] {
