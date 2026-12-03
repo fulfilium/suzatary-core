@@ -66,12 +66,7 @@ mod tests {
     use super::*;
 
     use proptest::prelude::*;
-
-    use std::collections::BTreeMap;
-
-    use suzatary_store::replica::writes::Answer;
-
-    use crate::own_row::Record;
+    use serde_json::json;
 
     fn print() -> impl Strategy<Value = String> {
         (0..4u8).prop_map(|n| format!("Change(… {n} “é”)"))
@@ -88,23 +83,18 @@ mod tests {
     }
 
     proptest! {
-        /// The trim keeps exactly the told keys whose print is a kept record's literal, as the tab's
-        /// `settled` kept them before the core did: `literals.filter(l => left.has(l.split(WAITS)[0]))`.
+        /// As the tab trimmed: `literals.filter(l => left.has(l.split(WAITS)[0]))`.
         #[test]
         fn the_trim_keeps_the_keys_of_kept_records(
             keys in prop::collection::vec(key(), 0..8),
             kept in prop::collection::vec(print(), 0..4),
         ) {
-            let seen = serde_json::json!({ "literals": keys }).to_string();
-            let records: Vec<Record> = kept
+            let seen = json!({ "literals": keys }).to_string();
+            let records: Vec<_> = kept
                 .iter()
-                .map(|literal| Record {
-                    literal: literal.clone(),
-                    keys: BTreeMap::new(),
-                    answer: Answer::Unsent,
-                })
+                .map(|l| json!({ "literal": l, "keys": {}, "answer": "Unsent" }))
                 .collect();
-            let lines = serde_json::json!({ "records": records }).to_string();
+            let lines = json!({ "records": records }).to_string();
             let mut reference: Vec<String> = keys
                 .into_iter()
                 .filter(|k| kept.iter().any(|l| Some(l.as_str()) == k.split("\u{0}waits").next()))
@@ -113,7 +103,7 @@ mod tests {
             reference.dedup();
             prop_assert_eq!(
                 own_seen_trim(&seen, &lines).ok(),
-                Some(serde_json::json!({ "literals": reference }).to_string())
+                Some(json!({ "literals": reference }).to_string())
             );
         }
     }

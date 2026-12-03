@@ -7,8 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{json, refused};
 
-/// Spelled with no repeats, in order.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Literals {
     literals: BTreeSet<String>,
 }
@@ -42,8 +41,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    /// Texts that repeat across rows, with the characters a print holds; none is above U+FFFF, where
-    /// JavaScript's sort by UTF-16 units and Rust's by code points differ.
+    /// None above U+FFFF, where JavaScript's sort by UTF-16 units and Rust's by code points differ.
     fn literals() -> impl Strategy<Value = Vec<String>> {
         let text = prop::collection::vec(
             prop_oneof![
@@ -81,8 +79,7 @@ mod tests {
             prop_assert_eq!(joined(&a, &a), a);
         }
 
-        /// The join prints what the tab's join printed before the core did:
-        /// `{literals: [...new Set([...a.literals, ...b.literals])].sort()}`.
+        /// As the tab printed it: `{literals: [...new Set([...a.literals, ...b.literals])].sort()}`.
         #[test]
         fn the_join_prints_as_the_tab_did(a in literals(), b in literals()) {
             let mut reference: Vec<String> = a.iter().chain(&b).cloned().collect();
