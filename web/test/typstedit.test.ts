@@ -1,7 +1,7 @@
 // What the editor's worker answers, read in the tab: an escaped title opens in its prose, a compile names where typst
 // stopped and what the HTML export dropped, and the tab's restricted project refuses and admits what the box's does
 // (one implementation, the Prodrome's `Project.restricted()`, checked against the box's own vectors). The editor's
-// machine is Rust, and its laws are in `app/pages/tests/laws/editing.rs`.
+// machine is Rust, and its laws are in `app/pages/src/editor/tests.rs`.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url"
 
 import type { Core } from "../src/stores/core"
 import edit from "../src/typst/edit"
+import type { EditChecked } from "../src/wire/generated/pages"
 import { HOSTILE } from "./gen"
 
 type Restricted = { set: (key: string, text: string) => string | undefined; compile: (main: string, state: string) => string }
@@ -30,7 +31,7 @@ const core = createRequire(import.meta.url)(`${built("SUZATARY_PRODROME_WASM")}/
 const glue = (await import(pathToFileURL(`${built("SUZATARY_TYPST_WASM")}/web/typst.js`).href)) as Glue
 glue.initSync({ module: readFileSync(`${built("SUZATARY_TYPST_WASM")}/web/typst_bg.wasm`) })
 
-const check = (source: string): edit.Checked => {
+const check = (source: string): EditChecked => {
   const p = glue.Project.restricted()
   const refused = p.set(edit.MAIN, source)
   return refused === undefined ? edit.checked(p.compile(edit.MAIN, "{}")) : edit.failed(refused)
