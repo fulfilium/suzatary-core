@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.328] - 2026-12-03
+
+### Changed
+- Whether this device may seal an act onto a chain, which signatures count as this tab's own, and which heads came from elsewhere are decided by the core's worker module, with the words of each refusal, so the chain sync keeps no copy of those rules in TypeScript.
+- The rules for which fold of the open chain the screen shows, and when it is read again, are now Rust in the views module (`app/pages/src/onscreen.rs`). The tab hands in each reading and draws what the module answers. The behaviour is the same: the tab's own reading beats the box's, a kept copy only fills an empty tab, and of one reader's two readings the causally later one stays. The device's kept fold keeps its bytes.
+
 ## [2.1.327] - 2026-12-03
 
 ### Added
