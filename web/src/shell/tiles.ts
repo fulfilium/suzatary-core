@@ -9,10 +9,9 @@
 // A page keeps running while the desk's tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element
 // is out of the document (`placing`), keeping what was typed in it, and where its scroller stood is put back when it is
 // drawn again. The host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden,
-// the one drawn longest ago first (`keep`); opened again, it is mounted again from its address.
+// the one drawn longest ago first (`desk.kept`); opened again, it is mounted again from its address.
 
 import type { Area, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route, Tab } from "../wire/generated/pages"
-import keep from "./keep"
 import desk from "./desk"
 import type { Mounted } from "../view/page"
 import { backButton } from "../view/page"
@@ -519,12 +518,7 @@ export namespace tiles {
       arrived(here, d)
       moved()
       const next = arrange(d, roomOf())
-      const k = keep.kept(fresh ? [] : live, next.drawing, {
-        key: t => t.key,
-        same: (t, leaf) => t.page === leaf.page,
-        seen: t => t.seen,
-        mounted: t => t.mounted.type === "Mounted",
-      })
+      const k = d.kept(fresh ? [] : live, t => (t.mounted.type === "Mounted" ? { type: "Mounted", key: t.key, page: t.page, seen: t.seen } : t.mounted), next.drawing)
       for (const [key, { tile, leaf }] of [...k.drawn, ...k.hidden]) {
         tile.key = key
         tile.page = leaf.page

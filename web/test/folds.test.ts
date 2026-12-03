@@ -16,6 +16,9 @@ const payload = (chain: string, next: string | null): FoldPayload => ({
   next: next === null ? null : { at: next, exact: true },
 })
 
+// A stand-in for the views module's key: the known heads as they are, none while a chain is unheard.
+const key: folds.Key = known => ([...known.values()].some(h => h === null) ? undefined : JSON.stringify([...known]))
+
 const fetching = () => {
   const asked: string[] = []
   return { asked, ask: (chain: string) => (asked.push(chain), Promise.resolve(payload(chain, null))) }
@@ -25,16 +28,16 @@ test("law: one fetch per chain per heads, however many visits and in whatever or
   await forAllAsync(100, async r => {
     const f = fetching()
     let known: folds.Known = new Map([["life", ["a"]], ["project", ["b"]]])
-    const c = folds.cache(() => known, f.ask, () => 0)
+    const c = folds.cache(() => known, key, f.ask, () => 0)
     // One fold per chain is kept, so a visit fetches exactly when what the chain's fold read has moved since its last.
-    const last = new Map<string, string | null>()
+    const last = new Map<string, string | undefined>()
     let moved = 0
     for (let i = 0; i < 20; i += 1) {
       if (r.bool(0.2)) known = new Map([["life", [r.pick(["a", "c"])]], ["project", [r.pick(["b", "d"])]]])
       const chain = r.pick(["life", "project"])
       await c.of(chain)
-      if (last.get(chain) !== folds.keyOf(known)) moved += 1
-      last.set(chain, folds.keyOf(known))
+      if (last.get(chain) !== key(known)) moved += 1
+      last.set(chain, key(known))
     }
     assert.equal(f.asked.length, moved)
   })
@@ -42,7 +45,7 @@ test("law: one fetch per chain per heads, however many visits and in whatever or
 
 test("visits while a fetch is on its way share it", async () => {
   const f = fetching()
-  const c = folds.cache(() => new Map([["life", ["a"]]]), f.ask, () => 0)
+  const c = folds.cache(() => new Map([["life", ["a"]]]), key, f.ask, () => 0)
   await Promise.all([c.of("life"), c.of("life"), c.of("life")])
   assert.deepEqual(f.asked, ["life"])
 })
@@ -51,7 +54,7 @@ test("a fold is asked again once the instant its numbers next move has come", as
   const asked: string[] = []
   let now = 0
   const at = Date.UTC(2026, 8, 3) // the fold's next change, 2026-09-03T00:00:00
-  const c = folds.cache(() => new Map([["life", ["a"]]]), chain => (asked.push(chain), Promise.resolve(payload(chain, "2026-09-03T00:00:00"))), () => now)
+  const c = folds.cache(() => new Map([["life", ["a"]]]), key, chain => (asked.push(chain), Promise.resolve(payload(chain, "2026-09-03T00:00:00"))), () => now)
   await c.of("life")
   now = at - 1
   await c.of("life")
@@ -64,12 +67,12 @@ test("a fold is asked again once the instant its numbers next move has come", as
 test("a chain whose heads the tab has not heard is fetched every time, and a put stands for a fetch", async () => {
   const f = fetching()
   let known: folds.Known = new Map([["life", null]])
-  const c = folds.cache(() => known, f.ask, () => 0)
+  const c = folds.cache(() => known, key, f.ask, () => 0)
   await c.of("life")
   await c.of("life")
   assert.equal(f.asked.length, 2)
   known = new Map([["life", ["a"]]])
-  c.put("life", c.key(), payload("life", null))
+  c.put("life", c.known(), payload("life", null))
   await c.of("life")
   assert.equal(f.asked.length, 2)
 })
@@ -77,9 +80,9 @@ test("a chain whose heads the tab has not heard is fetched every time, and a put
 test("a fold is kept under the heads known when it was asked: heads that moved while it was on its way ask again", async () => {
   const f = fetching()
   let known: folds.Known = new Map([["life", ["a"]]])
-  const c = folds.cache(() => known, f.ask, () => 0)
+  const c = folds.cache(() => known, key, f.ask, () => 0)
   // Asked at "a"; the stream says "b" before the answer lands.
-  const asked = c.key()
+  const asked = c.known()
   known = new Map([["life", ["b"]]])
   c.put("life", asked, payload("life", null))
   await c.of("life")
@@ -96,7 +99,7 @@ test("a fold is kept under the heads known when it was asked: heads that moved w
 
 test("a failed fetch is not kept", async () => {
   let n = 0
-  const c = folds.cache(() => new Map([["life", ["a"]]]), () => ((n += 1), n === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(payload("life", null))), () => 0)
+  const c = folds.cache(() => new Map([["life", ["a"]]]), key, () => ((n += 1), n === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(payload("life", null))), () => 0)
   await assert.rejects(c.of("life"))
   await c.of("life")
   assert.equal(n, 2)

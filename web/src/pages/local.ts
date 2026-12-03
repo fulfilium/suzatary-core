@@ -10,6 +10,7 @@ import registers from "../app/registers"
 import time from "../app/time"
 import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
+import { loadCore } from "../stores/core"
 import signer from "../stores/signer"
 import storesync from "../stores/storesync"
 import intentsync from "../stores/intentsync"
@@ -63,10 +64,13 @@ export namespace local {
     storesync.watch,
   )
 
-  // Decision entries alone, kept while the chain's heads stand, so a move decodes no other todo.
+  // The core's answer, decision entries alone, kept while the chain's heads stand, so a move decodes no other todo.
   const decisions = asked.family(
     (chain: string) => chain,
-    (chain: string) => boxFolds.of(chain).then(f => ({ ...f, entries: f.entries.filter(e => e.authored?.block.kind === "decision") })),
+    async (chain: string) => {
+      const [fold, core] = await Promise.all([boxFolds.of(chain), loadCore()])
+      return text.said<Answer<"Decisions">>(core.local_decisions(JSON.stringify(fold)))
+    },
   )
 
   const listed = reading.againOn(asked.question(() => storesync.list(laneOf({ type: "Conversations" }))), storesync.watchList)
@@ -127,18 +131,12 @@ export namespace local {
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
 
-  // A seal and a summary are no page's; a topic is named without its instant.
-  const held = (): Answer<"Intents"> => {
+  const held = async (): Promise<text.Text<Answer<"Intents">>> => {
     const t = intentsync.held()
-    return {
-      asked: [...t.asked].flatMap(([key, v]) =>
-        v.act.type === "Seal" || v.act.type === "Retract"
-          ? []
-          : [{ act: v.act.type === "Topic" ? { type: "Topic", write: v.act.write } : v.act, answer: v.answer, retracted: !intents.isIn(t, key) }],
-      ),
-    }
+    const core = await loadCore()
+    return text.said(core.local_intents(JSON.stringify([...t.asked].map(([key, v]) => ({ act: v.act, answer: v.answer, retracted: !intents.isIn(t, key) })))))
   }
-  const asking = reading.held(held, intentsync.watch)
+  const asking = reading.againOn(asked.question(held), intentsync.watch)
 
   // One per conversation for the tab's life: what the box holds, and the other words a conflict sets beside it.
   const boxes = new Map<string, { readonly draft: drafts.Draft; box: draftbox.T }>()
@@ -215,14 +213,14 @@ export namespace local {
   const readers: Readers = {
     Device: () => printed(here),
     Proposals: () => proposals,
-    Decisions: l => printed(reading.againOn(decisions(l.chain), watchOthers)),
+    Decisions: l => reading.againOn(decisions(l.chain), watchOthers),
     Conversations: () => printed(listed),
     Search: l => printed(searches(l)),
     Stream: l => reading.againOn(streams(l), storesync.watch),
     Window: l => reading.againOn(fromFirst(l), heard => storesync.watchConversation(l.id, heard)),
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
-    Intents: () => printed(asking),
+    Intents: () => asking,
     Draft: l => printed(draftOf(l.id)),
     Ui: l => printed(page(l.key)),
     Scroll: (_, box) => printed(scroll.of(box)),

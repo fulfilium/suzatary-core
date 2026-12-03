@@ -4427,6 +4427,7 @@ dependencies = [
  "thiserror",
  "tracing",
  "ts-rs",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -5615,6 +5616,9 @@ name = "tiles"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
