@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2154
-# The browser lane's servers, by name. NAME's files in $work: argv (NUL-separated), log, pid, from
-# (the log's length at the launch) and answer (the last probe's).
+# The browser lane's servers, by name. NAME's files in $work: argv (NUL-separated), log, pid and
+# answer (the last probe's).
 
 # Neither gone nor a zombie.
 running() { # pid
@@ -15,7 +15,6 @@ running() { # pid
 launch() { # name
   local name=$1 argv
   mapfile -d '' -t argv <"$work/$name.argv"
-  wc -c <"$work/$name.log" 2>/dev/null >"$work/$name.from" || echo 0 >"$work/$name.from"
   # A subshell, so the server is no child of this shell and is reaped when it ends.
   (
     # shellcheck disable=SC2016
@@ -24,25 +23,15 @@ launch() { # name
   )
 }
 
-since_launch() { tail -c "+$(($(cat "$work/$1.from") + 1))" "$work/$1.log"; }
-
 ready_within=300
 
 # Waits until `READY NAME` succeeds while NAME runs (a gone server's port answers for another), at
-# most $ready_within s. An end on `Address already in use` gets a fresh port by `RESTART NAME`, 4
-# tries in all; any other end fails at once. READY must return within seconds: a taken port may
-# accept a probe and never answer. `slept` counts its seconds in tenths: 2 a look, 100 a probe
-# cut short.
-up() { # name ready [restart]
-  local name=$1 ready=$2 restart=${3:-} try=1 tries=4 started=$SECONDS slept=0
+# most $ready_within s; an end fails at once. READY must return within seconds. `slept` counts its
+# seconds in tenths: 2 a look, 100 a probe cut short.
+up() { # name ready
+  local name=$1 ready=$2 started=$SECONDS slept=0
   until "$ready" "$name" && running "$(cat "$work/$name.pid")"; do
     if ! running "$(cat "$work/$name.pid")"; then
-      if [[ -n "$restart" ]] && ((try < tries)) && since_launch "$name" | grep -q 'Address already in use'; then
-        try=$((try + 1))
-        echo "==> $name: its port was taken before it bound; started again on a fresh one (try $try of $tries)" >&2
-        "$restart" "$name"
-        continue
-      fi
       down "$name" "ended before it was ready, after a wait of $((SECONDS - started)) s"
     fi
     if ((slept >= ready_within * 10)); then

@@ -25,11 +25,7 @@ fn a_copy_of_a_deployment_with_a_certificate_names_none_and_serves_its_viewer() 
     let built = fixture(root)
         .args(["fixture-chain", "--root"])
         .arg(root.join("box"))
-        .args([
-            "--port",
-            &crate::ports::outside_ephemeral().to_string(),
-            "--repo",
-        ])
+        .args(["--port", "0", "--repo"])
         .arg(root)
         .output()
         .expect("the fixture runs");
@@ -43,13 +39,12 @@ fn a_copy_of_a_deployment_with_a_certificate_names_none_and_serves_its_viewer() 
     for pem in ["cert.pem", "key.pem"] {
         std::fs::write(root.join("box/tls").join(pem), "a pem\n").expect("writes");
     }
-    let port = crate::ports::outside_ephemeral();
     let copied = fixture(root)
         .args(["fixture-live", "--from"])
         .arg(root.join("box/instance.toml"))
         .arg("--root")
         .arg(root.join("copy"))
-        .args(["--port", &port.to_string(), "--repo"])
+        .args(["--port", "0", "--repo"])
         .arg(root)
         .output()
         .expect("fixture-live runs");
