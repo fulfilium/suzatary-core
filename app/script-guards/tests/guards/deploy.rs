@@ -305,12 +305,16 @@ const UNCOMMITTED: &str = "the lock holds a state no commit holds";
 /// The new app's binary: `instance get web.app_url` answers the file's; `migrate-ignores --check`
 /// fails while `unmigrated` is present, and `prodrome record` while `record-fails` is; `plugin
 /// fetches` names no bundle, and `plugin admit` refuses one while `plugin-refused` is; and
-/// `--instance <file> verify` reads the instance as the real one does
-/// and refuses, in its own words, one naming a plugin world this host is past; with
+/// `--instance <file> verify` reads the instance as the real one does; every verb refuses, in its
+/// own words, an instance naming a plugin world this host is past; with
 /// `term-at-verify`, it sends the deploy TERM while the carried copy stands beside the live
 /// instance.
 const SUZATARY: &str = r#"#!/usr/bin/env bash
 echo "suzatary $* from $SUZATARY_REPO" >>"$DEPLOY_STATE/log"
+if grep -q 'world = "source@0.2.0"' "$2"; then
+  echo "suzatary: reading $2: the world is at version 0.2.0, and this host has 0.3.0" >&2
+  exit 1
+fi
 if [ "$1 $3 $4 $5" = "--instance instance get web.app_url" ]; then
   sed -n 's/^app_url = "\(.*\)"$/\1/p' "$2"
   exit 0
@@ -346,10 +350,6 @@ if [ -f "$DEPLOY_STATE/term-at-verify" ]; then
   done
   kill -TERM "$pid"
   sleep 1
-fi
-if grep -q 'world = "source@0.2.0"' "$2"; then
-  echo "suzatary: reading $2: the world is at version 0.2.0, and this host has 0.3.0" >&2
-  exit 1
 fi
 echo "chain OK"
 "#;
@@ -836,8 +836,9 @@ fn deploy_refuses_an_instance_the_new_app_refuses() {
 }
 
 /// An instance the new binary reads and the old does not is carried by the deploy: the new
-/// binary checks the carried file (not the live one, which it refuses), and the one "Deploy"
-/// commit writes it together with the lock.
+/// binary checks the carried file (not the live one, which it refuses) in
+/// every check before the commit (the ignores check and the app address included), and the one
+/// "Deploy" commit writes it together with the lock.
 #[test]
 fn deploy_carries_its_instance_file_in_the_deploy_commit() {
     let deployed = Box_::new("carried");

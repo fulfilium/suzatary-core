@@ -149,9 +149,6 @@ task = "lazysync"
 file = "docs/COLDSYNC-PLAN-2026-11-24.md"
 task = "coldsyncslow"
 [[in_force]]
-file = "docs/TYPEDTOOLING-PLAN-2026-11-19.md"
-task = "typedtooling"
-[[in_force]]
 file = "docs/IOSPLIT-PLAN-2026-11-22.md"
 task = "iosplit"
 [[in_force]]

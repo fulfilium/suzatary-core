@@ -79,11 +79,10 @@ fn listed(root: &Path, key: &Secret) -> Vec<(String, String)> {
 fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     let root = suzatary_testkit::this_test().join("box-root");
     std::fs::create_dir_all(root.join("state")).expect("a directory");
-    let port = crate::ports::outside_ephemeral();
     let built = keyed_fixture(&root)
         .args(["fixture-chain", "--root"])
         .arg(root.join("box"))
-        .args(["--port", &port.to_string(), "--repo"])
+        .args(["--port", "0", "--repo"])
         .arg(&root)
         .env("SUZATARY_FIXTURE_NO_MAIL", "1")
         .output()
@@ -118,7 +117,7 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     untouched("device list");
 
     let serving = Serving::start(&root, &root.join("box/instance.toml"));
-    let base = format!("http://127.0.0.1:{port}");
+    let base = serving.base.clone();
 
     let (status, asked) = act(
         &base,
