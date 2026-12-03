@@ -1,10 +1,8 @@
 //! A Microsoft account's Junk folder, read-only: the interpreter of
-//! `suzatary_triage::mail::junk_folder::Junk`.
+//! `suzatary_triage::mail::junk_folder::Junk`, over the host's read-only IMAP session.
 //!
-//! The folder is `EXAMINE`d and fetched with `BODY.PEEK`, never selected, and the token is minted
-//! silently or the read is [`JunkFailure::NeedsLogin`].
+//! The token is minted silently or the read is [`JunkFailure::NeedsLogin`].
 
-use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use chrono::NaiveDate;
@@ -12,60 +10,17 @@ use mail_parser::{HeaderName, Message, MessageParser, PartType};
 use suzatary_base::spelling::clip;
 use suzatary_mail::mail::MAX_BODY_CHARS;
 use suzatary_mail::mail::account::{MailAccount, Roster};
-use suzatary_mail::mail::imap::imap_date;
-use suzatary_mail::mail::oauth::{Imap, Silent};
-use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkMessage, Listed, Uid, junk_folder};
+use suzatary_mail::mail::imap::{Criteria, ImapError, Key};
+use suzatary_plugin::imap::{Field, Peek, Session};
+use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkMessage, Uid, junk_folder};
 use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 
-use crate::imap::{IMAP_HOST, IMAP_PORT, TlsStream, authenticated};
-use crate::oauth::TokenStore;
+use crate::dial::Dial;
 
 /// UIDs per header `FETCH`.
 const FETCH_CHUNK: usize = 200;
 
-/// Peeked, so nothing is marked seen.
-const HEADERS: &str = "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])";
-
-const WHOLE: &str = "(UID BODY.PEEK[])";
-
-/// How a session is opened for an account: authenticated, nothing selected.
-pub trait Connect {
-    type Stream: Read + Write;
-
-    /// [`JunkFailure::NeedsLogin`] without a silent token.
-    fn open(&self, account: &MailAccount) -> Result<imap::Session<Self::Stream>, JunkFailure>;
-}
-
-/// Microsoft's IMAP endpoint over TLS, with a token minted silently from the stored grant or not
-/// at all.
-#[derive(Debug, Clone)]
-pub struct SignedIn {
-    tokens: TokenStore,
-}
-
-impl SignedIn {
-    #[must_use]
-    pub fn new(tokens: TokenStore) -> Self {
-        Self { tokens }
-    }
-}
-
-impl Connect for SignedIn {
-    type Stream = TlsStream;
-
-    fn open(&self, account: &MailAccount) -> Result<imap::Session<TlsStream>, JunkFailure> {
-        let token = match self
-            .tokens
-            .access::<Imap>(account)
-            .map_err(|failed| unreachable(account, &failed))?
-        {
-            Silent::Token(token) => token,
-            Silent::NeedsLogin(needs) => return Err(JunkFailure::NeedsLogin(needs)),
-        };
-        authenticated(IMAP_HOST, IMAP_PORT, account.email.as_str(), &token)
-            .map_err(|failed| unreachable(account, &failed))
-    }
-}
+const HEADERS: Peek = Peek::Fields(&[Field::From, Field::Subject, Field::Date]);
 
 /// The seed file as the derivation wrote it: one normalised domain per line.
 fn read_seed(path: &std::path::Path) -> std::io::Result<Vec<String>> {
@@ -77,18 +32,18 @@ fn read_seed(path: &std::path::Path) -> std::io::Result<Vec<String>> {
         .collect())
 }
 
-/// Every Microsoft account's Junk, through one [`Connect`].
+/// Every Microsoft account's Junk, through one [`Dial`].
 #[derive(Debug, Clone)]
-pub struct OutlookJunk<C> {
+pub struct OutlookJunk<D> {
     accounts: Vec<MailAccount>,
     churn: ChurnList,
     seed_path: Option<PathBuf>,
-    connect: C,
+    dial: D,
 }
 
-impl<C: Connect> OutlookJunk<C> {
+impl<D: Dial> OutlookJunk<D> {
     #[must_use]
-    pub fn new(roster: &Roster, churn: ChurnList, seed_path: Option<PathBuf>, connect: C) -> Self {
+    pub fn new(roster: &Roster, churn: ChurnList, seed_path: Option<PathBuf>, dial: D) -> Self {
         Self {
             accounts: roster
                 .accounts()
@@ -98,7 +53,7 @@ impl<C: Connect> OutlookJunk<C> {
                 .collect(),
             churn,
             seed_path,
-            connect,
+            dial,
         }
     }
 
@@ -112,17 +67,23 @@ impl<C: Connect> OutlookJunk<C> {
     fn reading<T>(
         &self,
         email: &str,
-        read: impl FnOnce(&mut Examined<C::Stream>) -> Result<T, JunkFailure>,
+        read: impl FnOnce(&mut Examined<D::Stream>) -> Result<T, JunkFailure>,
     ) -> Result<T, JunkFailure> {
         let account = self.account(email)?;
-        let mut examined = Examined::open(self.connect.open(account)?, account)?;
+        let (connected, grant) = self.dial.dial(account).map_err(|failed| match failed {
+            ImapError::NeedsLogin(needs) => JunkFailure::NeedsLogin(needs),
+            other => unreachable(account, &other),
+        })?;
+        let session =
+            Session::sign_in(connected, &grant).map_err(|failed| unreachable(account, &failed))?;
+        let mut examined = Examined::open(session, account)?;
         let answer = read(&mut examined);
         examined.logout();
         answer
     }
 }
 
-impl<C: Connect + Sync> Junk for OutlookJunk<C> {
+impl<D: Dial + Sync> Junk for OutlookJunk<D> {
     fn junk_accounts(&self) -> Vec<String> {
         self.accounts
             .iter()
@@ -159,32 +120,19 @@ impl<C: Connect + Sync> Junk for OutlookJunk<C> {
 }
 
 /// A session whose Junk folder is examined; these methods are all that reach it.
-struct Examined<S: Read + Write> {
-    session: imap::Session<S>,
+struct Examined<S: std::io::Read + std::io::Write> {
+    session: Session<S>,
     account: MailAccount,
 }
 
-impl<S: Read + Write> Examined<S> {
-    fn open(mut session: imap::Session<S>, account: &MailAccount) -> Result<Self, JunkFailure> {
-        let names = session
-            .list(Some(""), Some("*"))
+impl<S: std::io::Read + std::io::Write> Examined<S> {
+    fn open(mut session: Session<S>, account: &MailAccount) -> Result<Self, JunkFailure> {
+        let listed = session
+            .list()
             .map_err(|failed| unreachable(account, &failed))?;
-        let listed: Vec<Listed> = names
-            .iter()
-            .map(|name| Listed {
-                name: name.name().to_owned(),
-                // `imap` does not re-export `NameAttribute`, so its Debug name stands in, pinned
-                // by the containment test.
-                junk: name
-                    .attributes()
-                    .iter()
-                    .any(|attribute| format!("{attribute:?}") == "Junk"),
-            })
-            .collect();
         let folder = junk_folder(&listed)
             .ok_or_else(|| JunkFailure::NoJunkFolder(account.email.to_string()))?
             .to_owned();
-        // Raw, because the crate quotes it.
         session
             .examine(&folder)
             .map_err(|failed| unreachable(account, &failed))?;
@@ -195,49 +143,35 @@ impl<S: Read + Write> Examined<S> {
     }
 
     fn headers(&mut self, since: NaiveDate) -> Result<Vec<JunkHeader>, JunkFailure> {
-        let mut uids: Vec<u32> = self
+        let uids = self
             .session
-            .uid_search(format!("SINCE {}", imap_date(since)))
-            .map_err(|failed| unreachable(&self.account, &failed))?
-            .into_iter()
-            .collect();
-        uids.sort_unstable();
+            .search(&Criteria::of(vec![Key::Since(since)]))
+            .map_err(|failed| unreachable(&self.account, &failed))?;
         let mut headers = Vec::with_capacity(uids.len());
         for chunk in uids.chunks(FETCH_CHUNK) {
-            let set: Vec<String> = chunk.iter().map(u32::to_string).collect();
-            let fetches = self
+            let peeked = self
                 .session
-                .uid_fetch(set.join(","), HEADERS)
+                .fetch_peek(chunk, HEADERS)
                 .map_err(|failed| unreachable(&self.account, &failed))?;
-            for fetch in fetches.iter() {
-                let uid = fetch.uid.ok_or_else(|| JunkFailure::Unreachable {
-                    account: self.account.email.to_string(),
-                    why: "the server answered a UID FETCH without a UID".to_owned(),
-                })?;
-                headers.push(header_of(Uid(uid), fetch.header().unwrap_or_default()));
-            }
+            headers.extend(peeked.iter().map(|one| header_of(Uid(one.uid), &one.bytes)));
         }
         Ok(headers)
     }
 
     fn message(&mut self, uid: Uid) -> Result<JunkMessage, JunkFailure> {
-        let fetches = self
+        let peeked = self
             .session
-            .uid_fetch(uid.0.to_string(), WHOLE)
+            .fetch_peek(&[uid.0], Peek::Message)
             .map_err(|failed| unreachable(&self.account, &failed))?;
-        let raw = fetches
-            .iter()
-            .find(|fetch| fetch.uid == Some(uid.0))
-            .and_then(imap::types::Fetch::body)
-            .ok_or_else(|| JunkFailure::Missing {
-                account: self.account.email.to_string(),
-                uid: uid.0,
-            })?;
-        Ok(message_of(self.account.email.as_str(), uid, raw))
+        let raw = peeked.first().ok_or_else(|| JunkFailure::Missing {
+            account: self.account.email.to_string(),
+            uid: uid.0,
+        })?;
+        Ok(message_of(self.account.email.as_str(), uid, &raw.bytes))
     }
 
     /// A close the server fumbles changes nothing already read.
-    fn logout(mut self) {
+    fn logout(self) {
         let _ = self.session.logout();
     }
 }
@@ -305,171 +239,41 @@ fn message_of(account: &str, uid: Uid, raw: &[u8]) -> JunkMessage {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, VecDeque};
-    use std::sync::{Arc, Mutex};
+    use std::collections::BTreeMap;
 
+    use suzatary_base::capability::{ImapToken, Secret};
     use suzatary_connect::cast::CAST;
     use suzatary_mail::mail::account::{Authority, MsImap, Sync};
+    use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
+    use suzatary_plugin::imap::{Connected, XOAuth2};
 
     use super::*;
+    use crate::dial::Granted;
+    use crate::oauth::TokenStore;
 
-    const ALLOWED: [&str; 6] = [
-        "LOGIN",
-        "LIST",
-        "EXAMINE",
-        "UID SEARCH",
-        "UID FETCH",
-        "LOGOUT",
-    ];
-
-    /// The commands that would change a mailbox, or open one writable.
-    const FORBIDDEN: [&str; 9] = [
-        "STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "DELETE", "SELECT", "CREATE", "RENAME",
-    ];
-
-    struct Held {
-        header: String,
-        raw: String,
+    fn held(name: &str, address: &str, subject: &str, body: &str) -> Vec<u8> {
+        format!(
+            "From: {name} <{address}>\r\nSubject: {subject}\r\nDate: Fri, 25 Sep 2026 10:00:00 +0000\r\n\r\n{body}\r\n"
+        )
+        .into_bytes()
     }
 
-    fn held(name: &str, address: &str, subject: &str, body: &str) -> Held {
-        let header = format!(
-            "From: {name} <{address}>\r\nSubject: {subject}\r\nDate: Fri, 25 Sep 2026 10:00:00 +0000\r\n\r\n"
-        );
-        Held {
-            raw: format!("{header}{body}\r\n"),
-            header,
-        }
-    }
-
-    /// A scripted IMAP server under a real `imap::Client`, logging each command and answering
-    /// unknown ones `BAD`.
-    struct Scripted {
-        log: Arc<Mutex<Vec<String>>>,
-        folders: Vec<(&'static str, &'static str)>,
-        junk: BTreeMap<u32, Held>,
-        written: Vec<u8>,
-        answer: VecDeque<u8>,
-    }
-
-    impl Scripted {
-        fn new(
-            log: Arc<Mutex<Vec<String>>>,
-            folders: Vec<(&'static str, &'static str)>,
-            junk: BTreeMap<u32, Held>,
-        ) -> Self {
-            Self {
-                log,
-                folders,
-                junk,
-                written: Vec::new(),
-                answer: b"* OK scripted IMAP ready\r\n".iter().copied().collect(),
-            }
-        }
-
-        fn say(&mut self, text: &str) {
-            self.answer.extend(text.as_bytes());
-        }
-
-        fn fetched(&self, set: &str) -> Vec<u32> {
-            set.split(',')
-                .filter_map(|uid| uid.parse().ok())
-                .filter(|uid| self.junk.contains_key(uid))
-                .collect()
-        }
-
-        fn command(&mut self, line: &str) {
-            let (tag, command) = line.split_once(' ').expect("a tagged command");
-            self.log
-                .lock()
-                .expect("the log lock")
-                .push(command.to_owned());
-            let ok = format!("{tag} OK done\r\n");
-            if command.starts_with("LOGIN ") {
-                self.say(&ok);
-            } else if command.starts_with("LIST ") {
-                for (attributes, name) in self.folders.clone() {
-                    self.say(&format!("* LIST ({attributes}) \"/\" \"{name}\"\r\n"));
-                }
-                self.say(&ok);
-            } else if command.starts_with("EXAMINE ") {
-                let exists = self.junk.len();
-                self.say(&format!(
-                    "* {exists} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY] done\r\n"
-                ));
-            } else if command.starts_with("UID SEARCH SINCE ") {
-                let uids: Vec<String> = self.junk.keys().map(u32::to_string).collect();
-                self.say(&format!("* SEARCH {}\r\n{ok}", uids.join(" ")));
-            } else if let Some(rest) = command.strip_prefix("UID FETCH ") {
-                let (set, what) = rest.split_once(' ').expect("a set and a query");
-                for (seq, uid) in self.fetched(set).into_iter().enumerate() {
-                    let held = &self.junk[&uid];
-                    let (section, bytes) = if what.contains("HEADER.FIELDS") {
-                        (
-                            "BODY[HEADER.FIELDS (FROM SUBJECT DATE)]",
-                            held.header.clone(),
-                        )
-                    } else {
-                        ("BODY[]", held.raw.clone())
-                    };
-                    self.say(&format!(
-                        "* {} FETCH (UID {uid} {section} {{{}}}\r\n{bytes})\r\n",
-                        seq + 1,
-                        bytes.len()
-                    ));
-                }
-                self.say(&ok);
-            } else if command == "LOGOUT" {
-                self.say(&format!("* BYE\r\n{ok}"));
-            } else {
-                self.say(&format!("{tag} BAD not scripted\r\n"));
-            }
-        }
-    }
-
-    impl Write for Scripted {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.written.extend_from_slice(buf);
-            while let Some(end) = self.written.windows(2).position(|w| w == b"\r\n") {
-                let line: Vec<u8> = self.written.drain(..end + 2).collect();
-                let line = String::from_utf8(line).expect("a command is text");
-                self.command(line.trim_end());
-            }
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl Read for Scripted {
-        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            let n = buf.len().min(self.answer.len());
-            for (slot, byte) in buf.iter_mut().zip(self.answer.drain(..n)) {
-                *slot = byte;
-            }
-            Ok(n)
-        }
-    }
-
+    /// Dials a fresh scripted server holding `folders` each time.
     struct Fake {
-        log: Arc<Mutex<Vec<String>>>,
-        folders: Vec<(&'static str, &'static str)>,
-        junk: fn() -> BTreeMap<u32, Held>,
+        log: Log,
+        folders: Vec<Mailbox>,
     }
 
-    impl Connect for Fake {
+    impl Dial for Fake {
         type Stream = Scripted;
 
-        fn open(&self, _account: &MailAccount) -> Result<imap::Session<Scripted>, JunkFailure> {
-            let server = Scripted::new(self.log.clone(), self.folders.clone(), (self.junk)());
-            let mut client = imap::Client::new(server);
-            client.read_greeting().expect("a greeting");
-            Ok(client
-                .login("fake", "fake")
-                .map_err(|(e, _)| e)
-                .expect("a login"))
+        fn dial(&self, account: &MailAccount) -> Result<(Connected<Scripted>, XOAuth2), ImapError> {
+            let server = Scripted::new(self.log.clone(), self.folders.clone());
+            let token = ImapToken::from_refresh(Secret::new("not-a-token"));
+            Ok((
+                server.connected(),
+                XOAuth2::new(account.email.as_str(), token),
+            ))
         }
     }
 
@@ -495,7 +299,7 @@ mod tests {
         .expect("a roster")
     }
 
-    fn scene() -> BTreeMap<u32, Held> {
+    fn scene() -> BTreeMap<u32, Vec<u8>> {
         BTreeMap::from([
             (
                 4,
@@ -517,34 +321,28 @@ mod tests {
         ])
     }
 
-    fn junk(
-        folders: Vec<(&'static str, &'static str)>,
-    ) -> (OutlookJunk<Fake>, Arc<Mutex<Vec<String>>>) {
-        let log = Arc::new(Mutex::new(Vec::new()));
+    fn since() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 8, 28).expect("a date")
+    }
+
+    /// The folder marked `\Junk` is the one read, though another is named `Junk`.
+    #[test]
+    fn a_digest_and_a_show_read_the_junk_folder_the_server_marks() {
+        let log = Log::default();
         let fake = Fake {
             log: log.clone(),
-            folders,
-            junk: scene,
+            folders: vec![
+                Mailbox::numbered("Inbox", []),
+                Mailbox::numbered("Junk", []),
+                Mailbox::holding("Junk Email", scene()).marked("\\HasNoChildren \\Junk"),
+            ],
         };
         let churn = ChurnList::new(
             ["offers.example.net"],
             suzatary_triage::mail::junk::KeepList::default(),
         )
         .expect("a list");
-        (OutlookJunk::new(&roster(), churn, None, fake), log)
-    }
-
-    fn since() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 8, 28).expect("a date")
-    }
-
-    #[test]
-    fn a_digest_and_a_show_send_nothing_that_could_change_the_mailbox() {
-        let (junk, log) = junk(vec![
-            ("\\HasNoChildren", "Inbox"),
-            ("\\HasNoChildren", "Junk"),
-            ("\\HasNoChildren \\Junk", "Junk Email"),
-        ]);
+        let junk = OutlookJunk::new(&roster(), churn, None, fake);
         let headers = junk
             .junk_headers(CAST.owner.email, since())
             .expect("headers");
@@ -555,30 +353,6 @@ mod tests {
         assert_eq!(shown.body, "Will you come?");
 
         let sent = log.lock().expect("the log lock").clone();
-        assert!(!sent.is_empty());
-        for command in &sent {
-            assert!(
-                ALLOWED.iter().any(|verb| command.starts_with(verb)),
-                "an unexpected command reached the wire: {command}"
-            );
-            let verb: String = command
-                .split(' ')
-                .take_while(|word| word.chars().all(|c| c.is_ascii_uppercase()))
-                .collect::<Vec<_>>()
-                .join(" ");
-            for forbidden in FORBIDDEN {
-                assert!(
-                    !verb.split(' ').any(|word| word == forbidden),
-                    "{forbidden} reached the wire: {command}"
-                );
-            }
-            if command.starts_with("UID FETCH") {
-                assert!(
-                    command.contains("BODY.PEEK["),
-                    "a fetch that marks seen: {command}"
-                );
-            }
-        }
         assert_eq!(
             sent.iter()
                 .filter(|command| command.as_str() == "EXAMINE \"Junk Email\"")
@@ -586,16 +360,8 @@ mod tests {
             2,
             "{sent:?}"
         );
-        assert!(
-            sent.iter()
-                .any(|command| command == "UID SEARCH SINCE 28-Aug-2026")
-        );
-        assert_eq!(
-            sent.iter()
-                .filter(|command| command.as_str() == "LOGOUT")
-                .count(),
-            2
-        );
+        assert!(sent.contains(&"UID SEARCH SINCE 28-Aug-2026".to_owned()));
+        assert!(sent.contains(&"UID FETCH 9 (UID BODY.PEEK[])".to_owned()));
     }
 
     #[test]
@@ -605,7 +371,7 @@ mod tests {
             &roster(),
             ChurnList::default(),
             None,
-            SignedIn::new(TokenStore::new(&dir)),
+            Granted::new(TokenStore::new(&dir)),
         );
         let failed = junk
             .junk_headers(CAST.owner.email, since())

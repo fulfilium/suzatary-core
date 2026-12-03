@@ -1,0 +1,241 @@
+//! The session's fence, over the scripted server and a TLS listener on this box: what each
+//! command puts on the wire, that every literal reaches the call's `Received`, and that an
+//! undeclared loopback endpoint or a wrong pin is refused before the greeting is read.
+
+use std::collections::BTreeSet;
+use std::io::{ErrorKind, Write as _};
+use std::net::TcpListener;
+use std::sync::Arc;
+
+use rustls_pki_types::pem::PemObject as _;
+use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+use suzatary_base::capability::{ImapToken, Secret};
+use suzatary_mail::mail::idle::Wake;
+use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, SyncState, settle};
+
+use super::scripted::{Log, Mailbox, Scripted};
+use super::{Endpoint, Field, Marking, Peek, Peeked, Reach, Session, SessionError, Trust, XOAuth2};
+use crate::Pin;
+
+/// Self-signed, `CA:TRUE`, IP SAN 127.0.0.1: the shape of the Proton Bridge's certificate.
+const BRIDGE_CERT: &[u8] = include_bytes!("../../../io-mail/tests/fixtures/bridge-cert.pem");
+const BRIDGE_KEY: &[u8] = include_bytes!("../../../io-mail/tests/fixtures/bridge-key.pem");
+const OTHER_CERT: &[u8] = include_bytes!("../../../io-mail/tests/fixtures/other-cert.pem");
+
+const ADA: &str = "ada@example.test";
+
+fn message(id: &str) -> Vec<u8> {
+    format!(
+        "From: Ada <{ADA}>\r\nSubject: {id}\r\nDate: Fri, 25 Sep 2026 10:00:00 +0000\r\n\r\n{id}\r\n"
+    )
+    .into_bytes()
+}
+
+fn grant() -> XOAuth2 {
+    XOAuth2::new(ADA, ImapToken::from_refresh(Secret::new("not-a-token")))
+}
+
+fn scripted(log: &Log) -> Scripted {
+    Scripted::new(
+        log.clone(),
+        vec![
+            Mailbox::numbered("INBOX", [message("one"), message("two")]),
+            Mailbox::numbered("Junk Email", []).marked("\\HasNoChildren \\Junk"),
+        ],
+    )
+}
+
+fn signed_in(log: &Log) -> Session<Scripted> {
+    Session::sign_in(scripted(log).connected(), &grant()).expect("a sign-in")
+}
+
+fn day() -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(2026, 8, 28).expect("a date")
+}
+
+#[test]
+fn each_command_puts_on_the_wire_what_the_server_expects() {
+    let log = Log::default();
+    let mut session = signed_in(&log);
+    let listed = session.list().expect("a list");
+    assert_eq!(
+        listed.iter().find(|folder| folder.junk).map(|f| &f.name),
+        Some(&"Junk Email".to_owned())
+    );
+    session.examine("INBOX").expect("an examine");
+    let found = session
+        .search(&Criteria::of(vec![Key::Since(day())]))
+        .expect("a search");
+    assert_eq!(found, vec![1, 2]);
+    let whole = session.fetch_peek(&found, Peek::Message).expect("a fetch");
+    assert_eq!(
+        whole,
+        vec![
+            Peeked {
+                uid: 1,
+                bytes: message("one")
+            },
+            Peeked {
+                uid: 2,
+                bytes: message("two")
+            },
+        ]
+    );
+    let fields = session
+        .fetch_peek(
+            &[2],
+            Peek::Fields(&[Field::From, Field::Subject, Field::Date]),
+        )
+        .expect("a fetch");
+    assert!(message("two").starts_with(&fields[0].bytes));
+    assert_eq!(
+        session
+            .idle(std::time::Duration::from_secs(1))
+            .expect("an idle"),
+        Wake::Changed
+    );
+    session.logout().expect("a logout");
+
+    assert_eq!(
+        log.lock().expect("the log").clone(),
+        [
+            "AUTHENTICATE XOAUTH2",
+            &format!("XOAUTH2 user={ADA}"),
+            "LIST \"\" *",
+            "EXAMINE \"INBOX\"",
+            "UID SEARCH SINCE 28-Aug-2026",
+            "UID FETCH 1,2 (UID BODY.PEEK[])",
+            "UID FETCH 2 (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])",
+            "IDLE",
+            "DONE",
+            "LOGOUT",
+        ]
+    );
+}
+
+/// The provenance law admits a message exactly when the session read it as a literal.
+#[test]
+fn each_literal_lands_in_received_and_the_law_then_admits_it() {
+    let log = Log::default();
+    let mut session = signed_in(&log);
+    session.examine("INBOX").expect("an examine");
+    session.fetch_peek(&[1, 2], Peek::Message).expect("a fetch");
+    assert_eq!(
+        session.received().admit(&[message("one"), message("two")]),
+        Ok(())
+    );
+    let forged = session
+        .received()
+        .admit(&[message("one"), message("never sent")])
+        .expect_err("bytes no literal carried");
+    assert_eq!(forged.at, 1);
+}
+
+/// The one write: SELECT, the generation checked, one STORE; a changed generation stores
+/// nothing.
+#[test]
+fn a_marking_stores_seen_only_in_the_generation_it_read() {
+    let log = Log::default();
+    let mut marking = Marking::sign_in(scripted(&log).connected(), &grant()).expect("a sign-in");
+    let owed = |generation: &str| Owed {
+        folder: "INBOX".to_owned(),
+        generation: generation.to_owned(),
+        uids: BTreeSet::from([1, 2]),
+    };
+    let stale = settle(&mut marking, &owed("8"), SyncState::default());
+    assert!(matches!(stale, Err(ImapError::Generation(_))), "{stale:?}");
+    let kept = settle(&mut marking, &owed("7"), SyncState::default()).expect("a settle");
+    assert_eq!(kept.seen_pushed, BTreeSet::from([1, 2]));
+    let sent = log.lock().expect("the log").clone();
+    assert_eq!(
+        sent[2..],
+        [
+            "SELECT \"INBOX\"",
+            "SELECT \"INBOX\"",
+            "UID STORE 1,2 +FLAGS.SILENT (\\Seen)",
+        ]
+    );
+}
+
+/// A name is judged by the addresses it resolves to, and a refused one opens no connection.
+#[test]
+fn an_undeclared_loopback_endpoint_is_refused_before_any_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
+    listener.set_nonblocking(true).expect("non-blocking");
+    let port = listener.local_addr().expect("its address").port();
+    for host in ["127.0.0.1", "localhost", "::1", "0.0.0.0"] {
+        let refused = Endpoint::new(host, port, Reach::Public, Trust::Roots)
+            .expect("an endpoint")
+            .connect();
+        assert!(
+            matches!(refused, Err(SessionError::UndeclaredLoopback { .. })),
+            "{host}: {:?}",
+            refused.err()
+        );
+    }
+    assert_eq!(
+        listener.accept().map(|_| ()).map_err(|e| e.kind()),
+        Err(ErrorKind::WouldBlock),
+        "nothing was dialled"
+    );
+    // Declared on this box, and resolving elsewhere: refused as well. 192.0.2.1 is TEST-NET-1.
+    let elsewhere = Endpoint::new("192.0.2.1", 1143, Reach::Loopback, Trust::Roots)
+        .expect("an endpoint")
+        .connect();
+    assert!(
+        matches!(elsewhere, Err(SessionError::NotLoopback { .. })),
+        "{:?}",
+        elsewhere.err()
+    );
+}
+
+/// A TLS listener with the Bridge's certificate, which writes a greeting only after a handshake.
+fn bridge() -> (u16, std::thread::JoinHandle<Result<(), rustls::Error>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
+    let port = listener.local_addr().expect("its address").port();
+    let serving = std::thread::spawn(move || {
+        let (mut tcp, _) = listener.accept().expect("a connection");
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from_pem_slice(BRIDGE_CERT).expect("the certificate")],
+            PrivateKeyDer::from_pem_slice(BRIDGE_KEY).expect("the key"),
+        )?;
+        let mut tls = rustls::ServerConnection::new(Arc::new(config))?;
+        while tls.is_handshaking() {
+            tls.complete_io(&mut tcp)
+                .map_err(|e| rustls::Error::General(e.to_string()))?;
+        }
+        let mut stream = rustls::StreamOwned::new(tls, tcp);
+        stream
+            .write_all(b"* OK greeting\r\n")
+            .map_err(|e| rustls::Error::General(e.to_string()))
+    });
+    (port, serving)
+}
+
+fn pinned(pem: &[u8], port: u16) -> Endpoint {
+    let pin = Pin::new(CertificateDer::from_pem_slice(pem).expect("the certificate"));
+    Endpoint::new("127.0.0.1", port, Reach::Loopback, Trust::Pinned(pin)).expect("an endpoint")
+}
+
+#[test]
+fn a_wrong_pin_is_refused_in_the_handshake_before_the_greeting() {
+    let (port, serving) = bridge();
+    let refused = pinned(OTHER_CERT, port).connect();
+    let Err(SessionError::Tls { why, .. }) = refused else {
+        panic!("a handshake refused: {:?}", refused.err());
+    };
+    assert!(why.contains("not the pinned certificate"), "{why}");
+    assert!(
+        serving.join().expect("the listener ran").is_err(),
+        "no greeting was sent"
+    );
+
+    let (port, serving) = bridge();
+    assert!(pinned(BRIDGE_CERT, port).connect().is_ok());
+    assert_eq!(serving.join().expect("the listener ran"), Ok(()));
+}

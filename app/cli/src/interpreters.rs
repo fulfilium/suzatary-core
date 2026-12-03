@@ -18,8 +18,8 @@ use suzatary_io_local::blobs::Blobs;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::upload_index::UploadIndexFiles;
+use suzatary_io_mail::dial::Granted;
 use suzatary_io_mail::junk::OutlookJunk;
-use suzatary_io_mail::junk::SignedIn;
 use suzatary_io_mail::mail_sync::Timer;
 use suzatary_io_mail::older::Notmuched;
 use suzatary_io_mail::older::Servers;
@@ -461,7 +461,7 @@ pub fn drive_vault(instance: &Instance) -> DriveVault {
     DriveVault(proton_drive(instance))
 }
 
-pub type Junk = OutlookJunk<SignedIn>;
+pub type Junk = OutlookJunk<Granted>;
 
 /// The roster's Microsoft accounts' Junk, with `[mail.junk]`'s churn and the package's seed,
 /// reread per digest; the token is minted silently from the grant store or not at all.
@@ -471,12 +471,12 @@ pub fn junk(instance: &Instance) -> Junk {
         &instance.mail.accounts,
         instance.mail.junk.clone(),
         crate::stamp::Package::running().junk_seed(),
-        SignedIn::new(crate::commands::mail::tokens(instance)),
+        Granted::new(crate::commands::mail::tokens(instance)),
     )
 }
 
 /// Every account's mail server, searched for mail older than the routine sync's window.
-pub type Older = Servers<SignedIn, Ureq, Notmuched>;
+pub type Older = Servers<Granted, Ureq, Notmuched>;
 
 /// The mail servers an older search reaches: Microsoft IMAP signed in silently, Gmail's API on
 /// lieer's grant or a Google account's own; leaves under the mail root, indexed as a sync does.
@@ -488,7 +488,7 @@ pub fn older(instance: &Instance) -> Older {
             instance.mail.root.clone(),
             instance.paths.imap_state.clone(),
         ),
-        SignedIn::new(crate::commands::mail::tokens(instance)),
+        Granted::new(crate::commands::mail::tokens(instance)),
         Ureq::new(),
         Notmuched::new(
             crate::commands::mail::syncer(instance),

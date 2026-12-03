@@ -221,7 +221,7 @@ impl Transport for Bridge<'_> {
         submission::submit(
             submission::Server {
                 address,
-                pin,
+                pin: suzatary_plugin::Pin::new(pin),
                 timeout: PROTON_TIMEOUT,
             },
             smtp_user,
