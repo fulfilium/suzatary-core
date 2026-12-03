@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.336] - 2026-12-03
+
+### Changed
+- The held-question scroll scene of the secretary end-to-end test now reads the box at rest after the wheel, so a scroll still in flight no longer fails it.
+
 ## [2.1.335] - 2026-12-03
 
 ### Changed
