@@ -11,7 +11,6 @@ import type { Core } from "../src/stores/core"
 import { entriesOf } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import table from "../src/algebra/table"
-import onscreen from "../src/app/store"
 import time from "../src/app/time"
 import fulfillment from "../src/todo/fulfillment"
 import type { TypstRow, TypstState } from "../src/wire/generated/pages"
@@ -28,7 +27,6 @@ test("the screen's whole percent is idempotent, within half a percent, and the c
   assert.equal(fulfillment.whole(0.424), 0.42)
   assert.equal(fulfillment.whole(0.4251), 0.43)
   assert.equal(fulfillment.whole(0.999), 1)
-  assert.equal(fulfillment.observed("absent"), "absent")
 })
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -39,11 +37,10 @@ const none = new core.Chains()
 const named = memo.tabulatedNamer((own, kids) => core.memo_name(own, kids), table.of(table.lru(8192)))
 const T0 = "2026-09-02T12:00:00"
 
-// The store as the tab fills it, folded by the core at `at`.
+// The rows as the tab shows them (`app/pages/src/onscreen.rs`), folded by the core at `at`.
 const folded = (at: string) => {
   const answer = entriesOf(core, chain.links, at, chain.untrusted, "life", none)
-  const f = onscreen.step(onscreen.UNLOADED, { type: "Local", entries: answer.entries, at: answer.at, next: answer.next, heads: [], fresh: true, ancestry: () => "Unknown" })
-  return { entries: onscreen.entries(f), at: onscreen.at(f) ?? at, next: onscreen.next(f) }
+  return { entries: answer.entries.map(e => (typeof e.value === "number" ? { ...e, value: fulfillment.whole(e.value) } : e)), at: answer.at, next: answer.next }
 }
 
 // The list as drawn: each node's own bytes around its children's, so equal bytes are an equal page.

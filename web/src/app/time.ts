@@ -113,22 +113,6 @@ export namespace time {
   /** The owner's day at `t`, `YYYY-MM-DD`: what a date input's `min` and a deadline compare against. */
   export const date = (z: Zone, t: number = now()): string => naive(wall(z, t)).slice(0, 10)
 
-  /** When the owner's `day` begins: the first minute whose wall clock reads it, so a day whose midnight a clock change skips begins when its clock does. */
-  export const start = (z: Zone, day: string): number => {
-    const midnight = ms(day) ?? NaN
-    const guess = midnight - (wall(z, midnight) - midnight)
-    let [lo, hi] = [guess - 3 * HOUR_MS, guess + 3 * HOUR_MS]
-    while (hi - lo > MINUTE_MS) {
-      const mid = lo + Math.floor((hi - lo) / 2 / MINUTE_MS) * MINUTE_MS
-      if (date(z, mid) >= day) hi = mid
-      else lo = mid
-    }
-    return hi
-  }
-
-  /** When the owner's next day begins after `t`. */
-  export const nextDay = (z: Zone, t: number): number => start(z, naive((ms(date(z, t)) ?? NaN) + DAY_MS).slice(0, 10))
-
   /** `t` on the owner's clock, to the minute: `2026-09-04 11:32`. */
   export const minute = (z: Zone, t: number): string => naive(wall(z, t)).slice(0, 16).replace("T", " ")
 

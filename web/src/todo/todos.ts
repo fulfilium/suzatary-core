@@ -68,21 +68,6 @@ export function isDated(entry: Entry, now: string): boolean {
 }
 
 /**
- * When `isDated` next reads otherwise for some row after `now`, epoch milliseconds, null for never: a decay's end date
- * enters the fortnight a fortnight before it and leaves it a millisecond after it.
- */
-export function datedNext(entries: readonly Entry[], now: string): number | null {
-  const from = time.ms(now) ?? NaN;
-  const fortnight = FORTNIGHT_DAYS * 24 * 60 * 60 * 1000;
-  const edges = entries
-    .flatMap((entry) => (entry.authored?.spec == null ? [] : decayEndDates(entry.authored.spec)))
-    .flatMap((endDate) => time.ms(endDate) ?? [])
-    .flatMap((at) => [at - fortnight, at + 1])
-    .filter((at) => at > from);
-  return edges.length === 0 ? null : Math.min(...edges);
-}
-
-/**
  * A row with a lifecycle state. `isOpen` and `isDone` are not complements: a state neither recognises is
  * neither, and every other page compares through them or an exhaustive `switch`.
  */
