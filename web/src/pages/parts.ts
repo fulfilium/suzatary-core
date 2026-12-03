@@ -11,7 +11,7 @@ import app from "../app/app"
 import time from "../app/time"
 import pie from "../view/pie"
 import { richOrText } from "../rich"
-import { referenceRun, textRun } from "../chat/refs"
+import { referenceRun, urlRun } from "../chat/refs"
 import editor from "../typst/editor"
 import curve from "../todo/curve"
 import placeholder from "../view/placeholder"
@@ -112,16 +112,22 @@ export namespace parts {
         return pie.fulfilled(p.share)
       case "Rich":
         return richOrText(p.html, p.text, p.kind === null ? { class: p.class } : { class: p.class, "data-kind": p.kind })
-      // A stranger's or a model's words, in the runs the Rust read: text nodes and built links only; a held value's
-      // placeholder becomes its chip.
+      // A stranger's or a model's words, in the runs the Rust read: text nodes, built links and held values' chips only.
       case "Prose": {
-        const who = p.who
-        const node = el(
-          p.tag,
-          { class: p.class },
-          ...p.runs.flatMap((r): Node[] => (r.type === "Reference" ? [referenceRun(r)] : who === null ? [document.createTextNode(r.text)] : textRun(r.text, who))),
-        )
-        return p.held ? heldvalue.within(node, revealHeld(p.conversation)) : node
+        const reveal = revealHeld(p.conversation)
+        return el(p.tag, { class: p.class }, ...p.runs.map((r): Node => {
+          switch (r.type) {
+            case "Text":
+              return document.createTextNode(r.text)
+            case "Reference":
+              return referenceRun(r)
+            case "Url":
+              return urlRun(r)
+            case "HeldNumber":
+            case "HeldFile":
+              return heldvalue.chip(r, reveal)
+          }
+        }))
       }
       case "Elapsed":
         return elapsed(key, p.lead)

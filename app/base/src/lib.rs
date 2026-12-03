@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 pub mod answer;
+#[cfg(feature = "arbitrary")]
+pub mod arbitrary;
 pub mod call_log;
 pub mod capability;
 pub mod chains;
