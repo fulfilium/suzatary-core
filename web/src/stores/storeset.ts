@@ -26,7 +26,6 @@ import { DEVICE } from "./objects"
 
 export namespace storeset {
   export type Said =
-    | { readonly type: "Told"; readonly reader: string; readonly left: excluded.Left }
     | { readonly type: "Bars"; readonly e: progress.Event }
     | { readonly type: "Moved"; readonly conversations: linesync.Moved }
     // Words of these conversations came to the core: no line moved, so only a reading that answers before its words are
@@ -98,8 +97,7 @@ export namespace storeset {
   const everyWritten: [Exclude<topics.Store, (typeof WRITTEN)[number]>] extends [never] ? true : never = true
   void everyWritten
 
-  export const of = (core: Core, held: Lines, say: (s: Said) => void, blocks: rendered.Device): T => {
-    const told = (reader: string, left: excluded.Left): void => say({ type: "Told", reader, left })
+  export const of = (core: Core, held: Lines, say: (s: Said) => void, told: (reader: string, left: excluded.Left) => void, blocks: rendered.Device): T => {
     const bars = (e: progress.Event): void => say({ type: "Bars", e })
     // A store a later epoch started over no longer holds what a reading was ready over, so every reading of it waits
     // again, as for a store never landed, until a pull of it ends whole.
