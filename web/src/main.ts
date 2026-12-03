@@ -48,7 +48,7 @@ import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import { store, wake } from "./app/store";
 import type { DeskSay, Here, Talk, Unsent } from "./wire/generated/pages";
-import type desk from "./shell/desk";
+import desk from "./shell/desk";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import http from "./wire/http";
@@ -338,6 +338,12 @@ function switched(): void {
 }
 
 // The door is the drawing's on screen: none where it draws the secretary.
+// The live line's heads are the views module's sentence, which the line has no words for before the module has loaded.
+let headsSaid: chrome.SaidHeads | null = null;
+void views.then(glue => {
+  headsSaid = named => desk.ask<string>(glue, { type: "Heads", heads: [...named] });
+  paint(chrome.of(app.now(), seen()));
+});
 const seen = (): chrome.Seen => {
   const c = host.committed();
   return {
@@ -346,6 +352,7 @@ const seen = (): chrome.Seen => {
     theme: theme(),
     door: c === null || c.pinned.type === "Drawn" ? { type: "None" } : c.desk.dock(c.here.route, say()).door,
     bar: host.bar(),
+    said: headsSaid,
   };
 };
 

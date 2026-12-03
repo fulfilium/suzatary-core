@@ -564,9 +564,9 @@ fn publication_builds_what_the_live_web_step_reads() {
         );
     }
     assert_eq!(
-        publication.matches("./result-live-*").count(),
+        publication.matches("./result-*").count(),
         2,
-        "measured and pushed with the deploy's builds"
+        "every built output is measured and pushed by the one glob of the links, with no list"
     );
 }
 
@@ -646,26 +646,32 @@ fn builds() -> (BTreeMap<String, BTreeSet<String>>, BTreeMap<String, String>) {
     (built, read)
 }
 
+/// Whether a lane's `builds`, download-artifact's pattern, names the artifact: by itself, or as
+/// one alternative of a `{a,b}`.
+fn names(pattern: &str, name: &str) -> bool {
+    match pattern.split_once('{') {
+        Some((head, rest)) => {
+            let (alternatives, tail) = rest.split_once('}').expect("a closed brace");
+            alternatives
+                .split(',')
+                .any(|alternative| format!("{head}{alternative}{tail}") == name)
+        }
+        None => pattern == name,
+    }
+}
+
 /// A build runs when a lane that reads it may run, so its `steps` are every step of those lanes:
 /// with fewer, an affected lane would find no build; with more, a build would run for nothing.
 #[test]
 fn gate_yml_a_build_runs_for_the_steps_of_its_readers() {
     let (built, read) = builds();
     let lanes = jobs();
-    assert_eq!(
-        built.len(),
-        3,
-        "the web, web-dev and fixture builds: {built:?}"
-    );
+    assert_eq!(built.len(), 3, "the web, web-dev and app builds: {built:?}");
     for (build, steps) in &built {
         let name = format!("build-{build}");
         let readers: BTreeSet<String> = read
             .iter()
-            .filter(|(_, glob)| {
-                glob.strip_suffix('*').map_or(**glob == name, |prefix| {
-                    !glob.is_empty() && name.starts_with(prefix)
-                })
-            })
+            .filter(|(_, glob)| names(glob, &name))
             .flat_map(|(lane, _)| lanes[lane].0.clone())
             .collect();
         assert_eq!(

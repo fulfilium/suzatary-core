@@ -545,6 +545,11 @@ data**, at contract 0.5.
   path become one, held to `conformance::transport`. The hand-written Bridge path was written
   for the Bridge's own behaviour, so this stage runs the transport laws against a recorded
   Bridge session before it deletes the path.
+  - Done: the one path is the hand-written conversation, since only it can pin a certificate.
+    The grant's flow picks `PLAIN` or `XOAUTH2`, the endpoint's `Trust` and `Reach` say what
+    differs between the servers, and `lettre`'s transport is deleted. The laws run against a
+    scripted server for both flows, not a recording. The conversation stays in `io-mail` until
+    the IMAP session moves into the host with the mailbox world.
 - The host links 0.4 and 0.5 together, the ICS plugin is rebuilt for 0.5, and then 0.4 is
   dropped.
 - The plugins repository gains `imap-mailbox`: one component of the folder-by-folder pull

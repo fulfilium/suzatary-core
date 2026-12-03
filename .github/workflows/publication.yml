@@ -125,6 +125,8 @@ jobs:
           ((${#paths[@]} == ${#outputs[@]})) || { echo "::error::nix build named ${#paths[@]} outputs for ${#outputs[@]} asked"; exit 1; }
           for i in "${!outputs[@]}"; do ln -sfn "${paths[i]}" "result-${outputs[i]%%=*}"; done
 
+      # Every link the build step made is `result-<name>`, so the glob below names each output once,
+      # in the `outputs` list; a new output is measured, exported and pushed with no second edit.
       # By NAR size (an upper bound of what Cachix stores): the cache holds 5 GB
       # and evicts the least recently used past it, the Prodrome's builds among
       # them, so a publication that would add more than 1 GB fails here.
@@ -135,7 +137,7 @@ jobs:
           CACHE: https://bmabsout.cachix.org
         run: |
           set -euo pipefail
-          nix path-info --recursive ./result-bin ./result-dist ./result-plugins ./result-live-* | sort -u >closure.txt
+          nix path-info --recursive ./result-* | sort -u >closure.txt
           scripts/cache-unserved.sh closure closure.txt .
 
       # Each unserved path after what it refers to, with the served paths the
@@ -144,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p publication
-          nix-store --query --requisites ./result-bin ./result-dist ./result-plugins ./result-live-* | grep -Fx -f unserved.txt >publication/unserved.txt || true
+          nix-store --query --requisites ./result-* | grep -Fx -f unserved.txt >publication/unserved.txt || true
           cp served.txt publication/served.txt
           if [[ -s publication/unserved.txt ]]; then
             mapfile -t paths <publication/unserved.txt
@@ -178,9 +180,13 @@ jobs:
 
       - name: Install Nix
         uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+        # HTTP/1.1: the import below fetches the whole served closure, and over HTTP/2 a NAR from
+        # cache.nixos.org broke mid-stream ("Stream error in the HTTP/2 framing layer"), after which
+        # Nix's resumed download was refused (416) and the job failed.
         with:
           extra_nix_config: |
             accept-flake-config = false
+            http2 = false
             extra-substituters = https://bmabsout.cachix.org
             extra-trusted-public-keys = bmabsout.cachix.org-1:/GhCEayGQ3NHMIlJiUelQrLtHHXVdGjHtyDz32xNAo4=
 

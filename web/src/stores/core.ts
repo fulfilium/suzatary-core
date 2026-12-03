@@ -28,6 +28,7 @@ import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
+import type stores from "./stores";
 import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
@@ -44,6 +45,7 @@ export interface Core {
   Readings: new () => Readings;
   Fetches: new () => Fetches;
   LeftOut: new () => LeftOut;
+  Bars: new () => Bars;
   Telling: new () => Telling;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
@@ -226,16 +228,16 @@ export interface Readings {
 
 // A chain the box has not yet said whom it believes is not held, and leaves nothing out of a reading: its own reading
 // answers that it is not held.
-const Held = (chain: string): d.Decoder<excluded.Left> =>
+const Held = (chain: string): d.Decoder<excluded.Told> =>
   d.alt(
     d.map(d.lit("Unheard"), () => excluded.NOTHING),
     d.alt(
-      d.map(obj<{ why: string }>({ why: str }), (h) => excluded.left(excluded.NONE, [{ chain, why: h.why }])),
-      d.map(Tipped, (t) => excluded.left(t.excluded)),
+      d.map(obj<{ why: string }>({ why: str }), (h) => excluded.told(excluded.NONE, [{ chain, why: h.why }])),
+      d.map(Tipped, (t) => excluded.told(t.excluded)),
     ),
   );
 
-export function holdIn(chains: Chains, name: string, chain: ChainStore): excluded.Left {
+export function holdIn(chains: Chains, name: string, chain: ChainStore): excluded.Told {
   return checked("hold", chains.hold_chain(name, chain), Held(name));
 }
 
@@ -605,9 +607,23 @@ export interface LeftOut {
   told: (reader: string, left: string) => string | undefined;
   free: () => void;
 }
-export const toldIn = (l: LeftOut, reader: string, left: excluded.Left): excluded.Left | null => {
+export const toldIn = (l: LeftOut, reader: string, left: excluded.Told): excluded.Left | null => {
   const all = l.told(reader, JSON.stringify(left));
   return all === undefined ? null : checked("left out", all, excluded.leftDecoder);
+};
+
+/** One store's sync as the page draws it: its sentence and its bytes. */
+export type BarLine = { readonly said: string; readonly done: number; readonly needed: number };
+const BarLines: d.Decoder<BarLine[]> = arr(obj<BarLine>({ said: str, done: num, needed: num }));
+
+/** `told`: the lines to draw once a store's sync event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
+export interface Bars {
+  told: (told: string) => string | undefined;
+  free: () => void;
+}
+export const barsToldIn = (b: Bars, name: stores.Name, event: stores.Sync): readonly BarLine[] | null => {
+  const all = b.told(JSON.stringify({ name, event }));
+  return all === undefined ? null : checked("sync bars", all, BarLines);
 };
 
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));

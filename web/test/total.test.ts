@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/stores/core"
 import { heldChain, storeOf } from "./held"
-import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
+import { barsToldIn, conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
 import type { MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
@@ -57,10 +57,10 @@ const answers = ({ p, lines }: Reading): unknown[] => [
   searchOf(lines, "deed", true),
 ]
 // The worker's join of what the stores left out, as its `Left` question tells it.
-const leftOf = ({ p, lines }: Reading): excluded.T => {
+const leftOf = ({ p, lines }: Reading): excluded.Left => {
   const out = new core.LeftOut()
   try {
-    return toldIn(out, "stores", excluded.left([...excludedOf(p), ...linesLeft(lines)]))?.objects ?? excluded.NONE
+    return toldIn(out, "stores", excluded.told([...excludedOf(p), ...linesLeft(lines)])) ?? excluded.UNTOLD
   } finally {
     out.free()
   }
@@ -80,14 +80,15 @@ const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
 
 test("law: an unparseable print and what rests on it change no reading of the rest", () => {
   assert.deepEqual(reading(held, answers), reading(inbox, answers))
-  assert.deepEqual(reading(inbox, leftOf), excluded.NONE)
+  assert.deepEqual(reading(inbox, leftOf), excluded.UNTOLD)
 })
 
 test("law: what was left out is exactly the print, in the parse's words, with what rests on it", () => {
-  const left = reading(held, leftOf)
+  const whole = reading(held, leftOf)
+  const left = whole.objects
   assert.deepEqual(left.map(x => [x.name, x.resting]), [[unread.hash, [resting.hash]]])
   assert.match(left[0]?.why ?? "", /^failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text$/)
-  assert.equal(excluded.said(excluded.left(left)), "1 object on this device could not be read and was left out (1 resting on it)")
+  assert.equal(whole.said, "1 object on this device could not be read and was left out (1 resting on it)")
 })
 
 test("law: a chain held over an unreadable print reads what it can, and the set says what it left out", () => {
@@ -100,5 +101,16 @@ test("law: a chain held over an unreadable print reads what it can, and the set 
     assert.deepEqual(left.chains, [])
   } finally {
     set.free()
+  }
+})
+
+test("the page reads the lines the core's bars print, a store's sync said in kilobytes below a tenth of a megabyte", () => {
+  const bars = new core.Bars()
+  try {
+    assert.equal(barsToldIn(bars, "inbox", { type: "Pulled" }), null)
+    assert.deepEqual(barsToldIn(bars, "inbox", { type: "Piece", size: 40_000, weight: 2_000 }), [{ said: "Syncing the inbox · 2 of 40 KB", done: 2_000, needed: 40_000 }])
+    assert.deepEqual(barsToldIn(bars, "inbox", { type: "Pulled" }), [])
+  } finally {
+    bars.free()
   }
 })

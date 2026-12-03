@@ -8,6 +8,48 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.341] - 2026-12-03
+
+### Added
+- A submission is declared data: a `Submission::Smtp` holds an endpoint, how its connection is
+  secured (`STARTTLS` or TLS from the first byte, the certificate pinned or not) and the grant
+  admitted to send there. A grant that is not for sending, or does not reach that server, never
+  becomes one.
+
+### Changed
+- Microsoft and the local Proton Bridge send through one SMTP conversation. The grant's flow picks
+  the AUTH mechanism: `PLAIN` for a password, `XOAUTH2` for a device-code token. `SMTPUTF8` and
+  `BODY=8BITMIME` go on `MAIL FROM` only when the message needs them and the server offers them.
+  Microsoft's connection is now made by this code too, with a one-minute connect timeout, `EHLO
+  localhost`, and the Bridge's reply handling; the Bridge's timeout rises from 30 seconds to one
+  minute. An endpoint declared public refuses an address on this box, and the Bridge's declared
+  loopback refuses any other.
+- IMAP and SMTP share the endpoint's dial and TLS handshake. A connection to an IMAP server now
+  gives up on an address after one minute instead of the system's connect timeout.
+
+### Removed
+- The `lettre` SMTP transport and its `rustls-tls` and `hostname` features; the crate stays for
+  addresses and envelopes.
+
+## [2.1.340] - 2026-12-03
+
+### Changed
+- The e2e fixture is the cargo build's (`scripts/app-build.sh --fixture`), which the gate's `build` step builds and the e2e lanes compile over master's kept build, instead of a Nix build of the workspace that each e2e lane waited for.
+- A pull request's `pr-nix` lane builds none of the deploy's outputs itself: a `build (app)` job builds the binary and the plugins while `build (web)` builds the web modules, and the lane imports both.
+- The gate's store keeps the flake's inputs, so the guards stop fetching them on every run.
+- The gate's test pool starts its test executables longest first, by the times the last train's gate recorded, instead of in cargo's package order.
+- The sync bars' rules are now the core's: how many bytes a pull brings and how many came, what a fetch has asked for and settled, and the sentence of each bar (`Syncing the inbox · 2 of 40 KB`). The worker keeps each store's sync in the core and tells the page the lines to draw. A pull whose last piece leaves nothing lacking now hides its bar at that piece, not at the next message.
+- The sentences of what this device left out are now the core's: the line over the joined readings, and the words of a copy that is behind, does not read, or is partly kept aside. A reader tells the cause, and the core finds the words and whether a reset cures it.
+- The live line's heads (`live — heads 3f09bafc200d…, 2 more`) are worded by the views module.
+
+### Fixed
+- The publication run's push job fetches the served paths over HTTP/1.1, after a NAR from cache.nixos.org broke mid-stream over HTTP/2 and the resumed download was refused (416).
+
+## [2.1.339] - 2026-12-03
+
+### Fixed
+- The publication workflow now pushes every built output to the binary cache. It left out the plugin-check output, so that output was built and never pushed.
+
 ## [2.1.338] - 2026-12-03
 
 ### Added

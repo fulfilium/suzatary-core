@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod asks;
+mod bars;
 mod chain;
 mod chains;
 mod counts;
@@ -19,6 +20,7 @@ mod locals;
 mod memo;
 mod object_rows;
 mod own_row;
+mod progress;
 mod prose;
 mod pulls;
 mod readings;
@@ -36,6 +38,7 @@ mod unrendered;
 
 use wasm_bindgen::JsError;
 
+pub use bars::Bars;
 pub use chain::Chain;
 pub use chains::{Chains, Linker};
 pub use fetches::Fetches;

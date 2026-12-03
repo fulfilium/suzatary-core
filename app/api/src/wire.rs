@@ -147,7 +147,7 @@ pub struct TipFrame {
     pub heads: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 pub enum StoreName {
     #[serde(rename = "inbox")]
     Inbox,

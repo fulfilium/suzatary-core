@@ -16,7 +16,7 @@ description: >
 # WHOSE BUILD (`for`), each with its own flags and commands, both in the key:
 #   quick  quick.yml's check job, with .github/cargo-ci.toml installed as
 #          cargo's own configuration.
-#   gate   gate.yml's cargo lanes, with app/Cargo.toml's profile and the
+#   gate   gate.yml's cargo and e2e lanes, with app/Cargo.toml's profile and the
 #          flake's toolchain; gate-store.yml saves it on master.
 # The key ends in the commit, so each push to master keeps its own build and a
 # restore takes the newest one. A job saves only once its compile step has
