@@ -190,12 +190,12 @@ fn bundles(release: &Release) -> impl Iterator<Item = Template> + '_ {
 pub fn offered(release: &Release, held: &[Channel]) -> Vec<Template> {
     let catalog = CATALOG
         .iter()
-        .cloned()
         .filter(|template| match template.table {
             Table::Link(_) | Table::Account(_) | Table::Folder => true,
             Table::Channel(channel) => !held.contains(&channel),
             Table::Always | Table::Model => false,
-        });
+        })
+        .cloned();
     let all: Vec<Template> = catalog.chain(bundles(release)).collect();
     Group::ALL
         .into_iter()

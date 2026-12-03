@@ -241,21 +241,7 @@ impl Act {
                     Some(card) => format!("{unlock} (it is locked again after {card})"),
                 }
             }
-            Act::Connect { connection } => {
-                let connection = connection.worded(release);
-                format!(
-                    "connect {}: the box writes {} into the instance file, then asks for each \
-                     step it needs{}",
-                    connection.called(),
-                    connection.writes(),
-                    if *connection.id() == suzatary_connect::connect::TemplateId::Google {
-                        "; an address lieer reads already keeps its entry, read by lieer, until \
-                         its sign-in with Google is kept and has read its mail"
-                    } else {
-                        ""
-                    }
-                )
-            }
+            Act::Connect { connection } => connecting(&connection.worded(release)),
             Act::Disconnect { connection } => {
                 let connection = connection.worded(release);
                 format!(
@@ -298,6 +284,21 @@ impl Act {
             Act::Restore { card } => format!("Apply the changes of {card} after all"),
         }
     }
+}
+
+fn connecting(connection: &Connection) -> String {
+    format!(
+        "connect {}: the box writes {} into the instance file, then asks for each step it \
+         needs{}",
+        connection.called(),
+        connection.writes(),
+        if *connection.id() == suzatary_connect::connect::TemplateId::Google {
+            "; an address lieer reads already keeps its entry, read by lieer, until its sign-in \
+             with Google is kept and has read its mail"
+        } else {
+            ""
+        }
+    )
 }
 
 fn silencing(sender: &str, message: &str) -> String {
