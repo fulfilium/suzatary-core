@@ -161,11 +161,14 @@ export interface ChainStore extends Replicated, Written {
   todos: () => Todos;
   /** How the heads `a` stand to `b` over what stands. */
   order: (a: string, b: string) => string;
-  /** Whether an act written as `actor` and signed by `key` (`undefined`: none kept) would be taken, read off what stands
-   * under the root the box names. */
-  sealing: (actor: string, key: string | undefined) => string;
-  /** The names of the unsent signatures that sign one of `made` (JSON names). */
-  signing: (made: string) => string;
+  /** `{type: "Admitted"}`, or `{type: "Pending" | "Refused", why}`: whether an act written as `actor` and signed by `key`
+   * (`undefined`: none kept) would be taken, read off what stands under the root the box names. Pending reads admitted
+   * after an exchange if the box has since trusted the key. */
+  admission: (actor: string, key: string | undefined) => string;
+  /** `made` with the unsent signatures that sign one of it (JSON names). */
+  made_through: (made: string) => string;
+  /** Of the heads `now` after `was`, those not in `made` (JSON names). */
+  elsewhere: (was: string, now: string, made: string) => string;
 }
 
 export interface Proposals extends ObjectStore {
