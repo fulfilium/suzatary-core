@@ -1013,14 +1013,15 @@ fn merge_gate_keys_the_ignored_counterexamples_and_the_time_zone() {
     );
 }
 
-/// A throwaway workspace of five members (`suzatary-stores`, `suzatary-secretary` on it,
-/// `suzatary-io-sources` on that, `suzatary` on `io-sources`, `suzatary-wasm` on the stores)
+/// A throwaway workspace (`suzatary-stores`, `suzatary-secretary` on it,
+/// `suzatary-io-sources` on that, `suzatary` on `io-sources`, `suzatary-wasm` on the stores, and
+/// each other member the gate's `crate_reads` names)
 /// and test files over two modules, written into `gate`.
 /// As in a fresh checkout, the generated wire that `b.test.ts` and the app import is not on disk.
 fn units_fixture(gate: &Gate) {
     gate.write(
         "app/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\", \"plugin\"]\n",
     );
     for (dir, name, dep) in [
         ("stores", "suzatary-stores", ""),
@@ -1031,6 +1032,7 @@ fn units_fixture(gate: &Gate) {
         ),
         ("io-local", "suzatary-io-local", ""),
         ("io-typeset", "suzatary-io-typeset", ""),
+        ("plugin", "suzatary-plugin", ""),
         (
             "io-sources",
             "suzatary-io-sources",
