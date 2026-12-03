@@ -3,7 +3,7 @@
 //! its objects are already in the module, and nothing crosses again.
 
 use crate::topics::TopicReading;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::pulls::Puller;
 use prodrome_dag::dag::Unread;
@@ -22,7 +22,6 @@ use suzatary_lines::secretary::held_replica::Quota;
 use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
-use suzatary_lines::secretary::transcript::Transcript;
 use suzatary_lines::wire::lines::{NodeHeader, SkeletonScope};
 use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::locked_text::KeyName;
@@ -67,24 +66,6 @@ struct AnsweredBlock<'a> {
     source: &'a str,
     key: String,
     copied: suzatary_api::wire::BlockCopied,
-}
-
-/// The slot of turn `turn` of a conversation, read from its transcript where every line of it is
-/// held, each conversation read once; `NoSlot` where it is not, so a drawing records nothing.
-fn drawn_for(lines: &mut HeldReplica) -> impl FnMut(&str, usize) -> Copied + '_ {
-    let mut read: BTreeMap<String, Option<std::sync::Arc<Transcript>>> = BTreeMap::new();
-    move |conversation, turn| {
-        read.entry(conversation.to_owned())
-            .or_insert_with(|| {
-                let id = ConversationId::new(conversation).ok()?;
-                match lines.transcript(&id)? {
-                    Whole::Read(read) => read.ok(),
-                    Whole::Lacking(_) => None,
-                }
-            })
-            .as_ref()
-            .map_or(Copied::NoSlot, |read| read.prose([turn]))
-    }
 }
 
 /// Each block of the model's turns of `turns`, by the conversation each is in, with the slot
@@ -389,12 +370,18 @@ impl Lines {
                 })
             })
             .collect::<Result<Vec<_>, JsError>>()?;
+        // A drawn block copies its turn's slot: the window reads the conversation whole.
+        let whole = match self.0.transcript(&id) {
+            Some(Whole::Read(Ok(read))) => Some(read),
+            Some(Whole::Read(Err(_)) | Whole::Lacking(_)) | None => None,
+        };
         let said = WindowSaid {
             about: about.0,
-            blocks: answered_blocks(
-                p.turns.iter().map(|t| (id.as_str(), t)),
-                drawn_for(&mut self.0),
-            )?,
+            blocks: answered_blocks(p.turns.iter().map(|t| (id.as_str(), t)), |_, turn| {
+                whole
+                    .as_ref()
+                    .map_or(Copied::NoSlot, |read| read.prose([turn]))
+            })?,
             drawing,
             receipts: p.turns.iter().filter(|t| t.reads_memory()).count()
                 + p.proposals.iter().filter(|p| p.reads_memory()).count(),
@@ -479,7 +466,8 @@ impl Lines {
                 .rounds
                 .iter()
                 .flat_map(|r| r.answer.iter().map(move |a| (r.conversation.as_str(), a))),
-            drawn_for(&mut self.0),
+            // The stream reads rounds, not whole conversations: its drawings record no slot.
+            |_, _| Copied::NoSlot,
         )?;
         read(&stream, &blocks)
     }
