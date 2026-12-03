@@ -247,7 +247,7 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
             title, template, ..
         } => (
             LineShape::SetUp {
-                template: *template,
+                template: template.clone(),
             },
             one(title.get().map(|title| LineWords::Title {
                 title: title.clone(),

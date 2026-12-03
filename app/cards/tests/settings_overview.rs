@@ -41,7 +41,10 @@ proptest! {
             accounts: vec![account(email, kind)],
             ..World::empty()
         };
-        world.asking = Asking::open(&inbox::fold(&store).expect("reads"));
+        world.asking = Asking::open(
+        &inbox::fold(&store).expect("reads"),
+        suzatary_services::plugin::Release::none(),
+    );
         let (page, _) = world.wire();
         let mail = page.groups.iter().find(|group| group.group == Group::Mail).expect("a mail group");
         prop_assert_eq!(&mail.lines[0].cards, &vec!["proposal:setup/1".to_owned()]);

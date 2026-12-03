@@ -135,6 +135,7 @@ impl World {
             revision: "dev".to_owned(),
             completed: Vec::new(),
         };
+        let release = release();
         let declared = Declared {
             deployment: &deployment,
             settables: &settables,
@@ -149,6 +150,7 @@ impl World {
             },
             build: &build,
             reach: &suzatary_connect::connect::PLAIN,
+            release: &release,
         };
         let health = self.mail().join(&self.links);
         let observed = Observed {
@@ -170,7 +172,13 @@ impl World {
         let (overview, names) = self.read();
         let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
         (
-            overview.wire(&borrowed, &self.asking, "setup".to_owned(), Vec::new()),
+            overview.wire(
+                &borrowed,
+                &release(),
+                &self.asking,
+                "setup".to_owned(),
+                Vec::new(),
+            ),
             names,
         )
     }
@@ -200,4 +208,10 @@ pub fn account(email: &str, kind: u8) -> MailAccount {
             .expect("a lower-case address"),
         sync,
     }
+}
+
+/// The release the deployment runs: the calendar's bundle, as the box ships it.
+fn release() -> suzatary_services::plugin::Release {
+    suzatary_services::plugin::Release::default()
+        .shipping(include_str!("../../../plugin-ics/plugin.toml"))
 }

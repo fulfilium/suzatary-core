@@ -73,7 +73,7 @@ impl Verb for DriveRead {
                 .size
         };
         let act = Act::DriveRead { path, size };
-        let sentence = act.sentence();
+        let sentence = act.sentence(suzatary_services::plugin::Release::none());
         let index = propose(
             call.caps,
             call.chains,

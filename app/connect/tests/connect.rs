@@ -3,7 +3,8 @@
 use prodrome_data::literal::codec::Literal as _;
 use proptest::prelude::*;
 use suzatary_connect::connect::{
-    CATALOG, Checked, Connection, Declared, PLAIN, Params, Seen, StepShape, Table, TemplateId,
+    CATALOG, Checked, Connection, Declared, PLAIN, Params, Seen, StepShape, Table, Template,
+    TemplateId,
 };
 use suzatary_connect::secrets::SecretState;
 use suzatary_connect::settings::{Page, Settable, Settables};
@@ -13,9 +14,17 @@ use suzatary_mail::mail::account::Authority;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_services::plugin::{Manifest, Pin, Release, Whence};
 
-/// The release the calendar template pins a first calendar to.
+/// The ICS bundle's manifest, whose `[setup]` is the calendar's template.
+const ICS_BUNDLE: &str = suzatary_connect::connect::ICS_BUNDLE;
+
+/// The release that ships the ICS bundle, which a first calendar is pinned to.
 fn release() -> Release {
-    Release::of_nothing(&["ics"])
+    Release::default().shipping(ICS_BUNDLE)
+}
+
+fn calendar() -> Template {
+    suzatary_connect::connect::template(&release(), &TemplateId::parse("ics").expect("a name"))
+        .expect("the release ships its setup")
 }
 
 fn email() -> impl Strategy<Value = EmailAddress> {
@@ -23,17 +32,19 @@ fn email() -> impl Strategy<Value = EmailAddress> {
 }
 
 fn connection() -> impl Strategy<Value = Connection> {
-    let made = |id: TemplateId, params: Params| Connection::new(id, params).expect("its shape");
+    let made =
+        |id: TemplateId, params: Params| Connection::new(id.template(), params).expect("its shape");
     prop_oneof![
         Just(made(TemplateId::GitRemote, Params::Nothing)),
         "/[a-c]{1,3}(/[a-c]{1,3})?".prop_map(move |folder| made(
             TemplateId::DriveCli,
             Params::Folder(folder.parse().expect("a folder"))
         )),
-        "[A-Za-z]{1,6}( [a-z]{1,3})?".prop_map(move |label| made(
-            TemplateId::Ics,
+        "[A-Za-z]{1,6}( [a-z]{1,3})?".prop_map(move |label| Connection::new(
+            calendar(),
             Params::Label(suzatary_health::health::Label::parse(&label).expect("a label"))
-        )),
+        )
+        .expect("its shape")),
         email().prop_map(move |email| made(TemplateId::Gmail, Params::Address(email))),
         email().prop_map(move |email| made(TemplateId::Google, Params::Address(email))),
         email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
@@ -66,10 +77,10 @@ fn by_hand() -> impl Strategy<Value = Vec<Manifest>> {
         &["https://dueday.example.test"],
     )
     .expect("a manifest");
-    let bare = match TemplateId::Ics.template().table {
-        Table::Link(fragment) => fragment.manifest(&release()).expect("its manifest"),
-        _ => unreachable!("the calendar's template writes a link"),
+    let Table::Link(fragment) = calendar().table else {
+        unreachable!("the calendar's template writes a link")
     };
+    let bare = fragment.manifest(&release()).expect("its manifest");
     prop_oneof![
         Just(Vec::new()),
         Just(vec![ics.clone()]),
@@ -85,10 +96,11 @@ fn declared() -> impl Strategy<Value = Declared> {
     (by_hand(), proptest::collection::vec(connection(), 0..8)).prop_map(|(plugins, connections)| {
         let start = Declared {
             plugins,
+            release: release(),
             ..Declared::default()
         };
         connections.iter().fold(start, |declared, connection| {
-            declared.with(connection, &release()).unwrap_or(declared)
+            declared.with(connection).unwrap_or(declared)
         })
     })
 }
@@ -103,6 +115,7 @@ fn reversed(declared: &Declared) -> Declared {
         plugins: flip(&declared.plugins),
         drive: flip(&declared.drive),
         channels: flip(&declared.channels),
+        release: declared.release.clone(),
     }
 }
 
@@ -129,7 +142,7 @@ proptest! {
     /// A connection written into an instance is read back out of it whole.
     #[test]
     fn a_connection_is_read_back_out_of_its_tables(declared in declared(), connection in connection()) {
-        if let Ok(written) = declared.with(&connection, &release()) {
+        if let Ok(written) = declared.with(&connection) {
             let read = written.connections();
             prop_assert_eq!(read.get(&connection.key()), Some(&connection));
         }
@@ -140,7 +153,7 @@ proptest! {
     #[test]
     fn removing_what_was_added_leaves_what_was_there(declared in declared(), connection in connection()) {
         let moved = declared.connections().contains_key(&connection.key());
-        if let (Ok(written), false) = (declared.with(&connection, &release()), moved) {
+        if let (Ok(written), false) = (declared.with(&connection), moved) {
             let mut kept = declared.clone();
             kept.plugins.extend(
                 written
@@ -151,7 +164,7 @@ proptest! {
             );
             prop_assert_eq!(written.without(&connection), Ok(kept));
             prop_assert_eq!(
-                written.with(&connection, &release()),
+                written.with(&connection),
                 Err(Refused::Duplicate(connection.called()))
             );
         }
@@ -162,7 +175,7 @@ proptest! {
     #[test]
     fn a_new_connection_is_written_unless_no_table_holds_it(declared in declared(), connection in connection()) {
         let held = declared.connections().get(&connection.key()).cloned();
-        match declared.with(&connection, &release()) {
+        match declared.with(&connection) {
             Ok(written) => match held {
                 None => {}
                 Some(held) => {
@@ -258,11 +271,11 @@ proptest! {
 /// Every template is the catalog's under its own unique name, and its help links are https.
 #[test]
 fn the_catalog_is_one_template_per_name() {
-    for (template, id) in CATALOG.iter().zip(TemplateId::ALL) {
+    for (template, id) in CATALOG.iter().zip(TemplateId::CATALOG) {
         assert_eq!(template.id, id);
-        assert_eq!(id.template(), template);
-        assert_eq!(TemplateId::parse(id.as_str()), Ok(id));
-        for step in template.steps {
+        assert_eq!(id.template(), *template);
+        assert_eq!(TemplateId::parse(id.as_str()), Ok(id.clone()));
+        for step in template.steps.iter() {
             if let StepShape::Secret { help, .. } = step {
                 assert!(
                     !matches!(help.page, Page::At(href) if !href.starts_with("https://")),
@@ -271,10 +284,10 @@ fn the_catalog_is_one_template_per_name() {
             }
         }
     }
-    let mut names: Vec<&str> = TemplateId::ALL.iter().map(|id| id.as_str()).collect();
+    let mut names: Vec<&str> = TemplateId::CATALOG.iter().map(TemplateId::as_str).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), TemplateId::ALL.len());
+    assert_eq!(names.len(), TemplateId::CATALOG.len());
 }
 
 /// Every constructor this crate stores, with its fields in print order.
@@ -292,7 +305,7 @@ fn the_stored_names_are_pinned() {
 #[test]
 fn a_microsoft_account_signed_in_for_mail_owes_no_calendar_card() {
     let connection = Connection::new(
-        TemplateId::MsImap,
+        TemplateId::MsImap.template(),
         Params::Microsoft {
             email: EmailAddress::new("ada@example.test").expect("an address"),
             tenant: Authority::Organizations,
@@ -310,5 +323,85 @@ fn a_microsoft_account_signed_in_for_mail_owes_no_calendar_card() {
     assert_eq!(
         connection.standing(&seen),
         suzatary_connect::connect::Standing::Kept
+    );
+}
+
+/// The calendar's template, read from the ICS bundle's `[setup]`, words its card, its opening and
+/// its table as the catalog's constant did before it moved there (read from `origin/master`).
+#[test]
+fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
+    use suzatary_connect::settings::Help;
+    let work = Connection::parse("ics", &["Work".to_owned()])
+        .and_then(|link| link.shipped(&release()))
+        .expect("a calendar");
+    let text = "In your calendar's settings, copy its secret address in iCal format (a link \
+                ending in .ics). A Google account's calendars need no link: connect the account \
+                itself, which reads them through Google's own API.";
+    assert_eq!(work.called(), "your Work calendar");
+    assert_eq!(work.writes(), "one link for the calendar");
+    assert_eq!(work.key().to_string(), "calendar/WORK");
+    assert_eq!(work.secrets(), ["PLUGIN_ICS_WORK"]);
+    let steps: Vec<String> = work
+        .steps()
+        .iter()
+        .map(|step| step.sentence(&PLAIN))
+        .collect();
+    assert_eq!(
+        steps,
+        ["set your Work calendar's secret link in its card's field"]
+    );
+    assert_eq!(
+        work.template().called(),
+        "Connect a calendar, by its secret iCal link"
+    );
+    assert_eq!(
+        work.template().opening(SecretState::Missing),
+        format!(
+            "Connect a calendar, by its secret iCal link. First, paste your calendar's secret \
+             link into the field of its card. {text}. To begin, reply with a name for it, such \
+             as Work, and the card that connects it comes next. Each step after it stands on its \
+             line in Settings and in the Inbox."
+        )
+    );
+    assert_eq!(
+        Help::label("PLUGIN_ICS_WORK", &release()),
+        "your Work calendar's secret link"
+    );
+    let help = Help::of("PLUGIN_ICS_WORK", None, &release()).expect("its help");
+    assert_eq!((help.text.as_ref(), help.link), (text, None));
+    assert_eq!(
+        suzatary_connect::connect::plugin_called("ics", &release()),
+        "the calendar"
+    );
+}
+
+/// Settings offers the calendar because the release ships a bundle whose manifest declares its
+/// setup, in the place the catalog's constant held; a release without it offers no calendar.
+#[test]
+fn the_calendar_is_offered_from_the_release_alone() {
+    let offered = |release: &Release| -> Vec<String> {
+        suzatary_connect::connect::offered(release, &[])
+            .iter()
+            .map(|template| template.id.as_str().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        offered(&release()),
+        [
+            "google",
+            "lieer",
+            "imap-device-code",
+            "bridge",
+            "ics",
+            "drive-cli",
+            "ntfy",
+            "fcm"
+        ]
+    );
+    assert!(!offered(Release::none()).contains(&"ics".to_owned()));
+    assert!(CATALOG.iter().all(|template| template.id.as_str() != "ics"));
+    assert_eq!(
+        suzatary_connect::connect::template(Release::none(), &calendar().id),
+        Err(Refused::Template("ics".to_owned()))
     );
 }

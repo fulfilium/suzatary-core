@@ -815,6 +815,7 @@ impl State {
             .inspect_err(|failed| tracing::warn!("cards: the instance file: {failed}"))
             .ok();
         let settables = self.settables();
+        let release = self.edits.release();
         let cards = Cards {
             deployment: &self.deployment,
             chains: &chains,
@@ -823,6 +824,7 @@ impl State {
                 .map(|declared| declared.plugins.as_slice()),
             reach: &self.reach,
             settables: &settables,
+            release: &release,
         };
         work(self.first.caps, &cards)
     }

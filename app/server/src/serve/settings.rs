@@ -33,6 +33,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     let state = &call.state;
     let caps = call.chain.caps;
     let part = |part| Phase::Overview(part);
+    let release = caps.secretary.configuration.release();
     let super::Live {
         settables,
         channels,
@@ -62,9 +63,10 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
             b"settings::overview::Asking::open of the inbox's fold",
             caps.secretary.inbox,
             |inbox| {
-                Ok(Asking::open(&suzatary_inbox::secretary::inbox::Fold::of(
-                    &inbox.nodes()?,
-                )))
+                Ok(Asking::open(
+                    &suzatary_inbox::secretary::inbox::Fold::of(&inbox.nodes()?),
+                    &release,
+                ))
             },
         )
     })?;
@@ -85,6 +87,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
         storage: &storage,
         build: &build,
         reach: &state.reach,
+        release: &release,
     };
     Ok(Json(timed(part(Part::Drawn), || {
         routes::overview(

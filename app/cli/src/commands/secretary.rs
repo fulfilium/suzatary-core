@@ -187,7 +187,10 @@ impl Publishing {
         } = act
         else {
             return Performed::Tried(Tried::NotSent {
-                reason: format!("not a change to a repository: {}", act.sentence()),
+                reason: format!(
+                    "not a change to a repository: {}",
+                    act.sentence(suzatary_services::plugin::Release::none())
+                ),
             });
         };
         let Some(author) = self.author.clone() else {
@@ -306,7 +309,10 @@ impl Acting {
         let ledger = match self {
             Acting::NotYet => {
                 return Performed::Tried(Tried::NotSent {
-                    reason: format!("senders are not silenced by this build: {}", act.sentence()),
+                    reason: format!(
+                        "senders are not silenced by this build: {}",
+                        act.sentence(suzatary_services::plugin::Release::none())
+                    ),
                 });
             }
             Acting::Real { ledger, .. } => ledger,
@@ -382,7 +388,10 @@ impl Acting {
     fn read_document(&self, id: &ConversationId, path: &DrivePath, act: &Act) -> Performed {
         match self {
             Acting::NotYet => Performed::Tried(Tried::NotSent {
-                reason: format!("documents are not read by this build: {}", act.sentence()),
+                reason: format!(
+                    "documents are not read by this build: {}",
+                    act.sentence(suzatary_services::plugin::Release::none())
+                ),
             }),
             Acting::Real {
                 conversations,
@@ -420,7 +429,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 Acting::NotYet => Performed::Tried(Tried::NotSent {
                     reason: format!(
                         "coding sessions are not started by this build: {}",
-                        act.sentence()
+                        act.sentence(suzatary_services::plugin::Release::none())
                     ),
                 }),
                 Acting::Real { coder, .. } => coder.start(id, index, task),
@@ -431,7 +440,10 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         if let Act::Patch { .. } = act {
             return match self {
                 Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!("changes are not pushed by this build: {}", act.sentence()),
+                    reason: format!(
+                        "changes are not pushed by this build: {}",
+                        act.sentence(suzatary_services::plugin::Release::none())
+                    ),
                 }),
                 Acting::Real { publishing, .. } => publishing.publish(id, index, proposer, act),
                 #[cfg(feature = "fixture")]
@@ -455,7 +467,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 Acting::NotYet => Performed::Tried(Tried::NotSent {
                     reason: format!(
                         "web requests are not performed by this build: {}",
-                        act.sentence()
+                        act.sentence(suzatary_services::plugin::Release::none())
                     ),
                 }),
                 Acting::Real { conversations, .. } => {
@@ -480,7 +492,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
             Acting::NotYet => Performed::Tried(Tried::NotSent {
                 reason: format!(
                     "acts are not yet performed by this build — {} was not begun",
-                    act.sentence()
+                    act.sentence(suzatary_services::plugin::Release::none())
                 ),
             }),
             Acting::Real {
@@ -2055,8 +2067,20 @@ pub fn dismiss(
     )
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     println!("secretary: dismissed proposal {index} of {id} — {reason}");
-    transcript(&stored, &lines_of(instance, &stored)?, &words_of(instance));
+    transcript(
+        &stored,
+        &lines_of(instance, &stored)?,
+        &words_of(instance),
+        &release_of(instance),
+    );
     Ok(())
+}
+
+/// The bundles this box's release ships, whose setups word a calendar's card.
+fn release_of(instance: &Instance) -> suzatary_services::plugin::Release {
+    suzatary_connect::settings::Configuration::release(&crate::instance::InstanceEdits::of(
+        instance,
+    ))
 }
 
 fn words_of(instance: &Instance) -> impl Fn(&salted_text::TextName) -> inbox_reading::Words {
@@ -2262,6 +2286,7 @@ fn brief(
                 &answered.stored,
                 &lines_of(instance, &answered.stored)?,
                 &words_of(instance),
+                &release_of(instance),
             );
             println!("secretary: {} round(s); open it at {url}", answered.rounds);
         }
@@ -2641,10 +2666,11 @@ fn sweep(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result
         swept.rounds, swept.stored.id
     );
     let words = words_of(instance);
+    let release = release_of(instance);
     for (index, standing) in &swept.proposed {
         println!(
             "  {}  proposal:{}/{index}",
-            standing.object.asked.proposal.headline(&words),
+            standing.object.asked.proposal.headline(&words, &release),
             swept.stored.id
         );
     }
@@ -2746,7 +2772,12 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
         Some(model) => println!("{}  {}  ({model})", stored.id, stored.title),
         None => println!("{}  {}", stored.id, stored.title),
     }
-    transcript(&stored, &lines_of(instance, &stored)?, &words_of(instance));
+    transcript(
+        &stored,
+        &lines_of(instance, &stored)?,
+        &words_of(instance),
+        &release_of(instance),
+    );
     Ok(())
 }
 
@@ -2761,6 +2792,7 @@ fn transcript(
     stored: &store::Stored,
     lines: &Lines,
     words: &impl Fn(&salted_text::TextName) -> inbox_reading::Words,
+    release: &suzatary_services::plugin::Release,
 ) {
     for said in &stored.turns {
         match &said.turn {
@@ -2819,7 +2851,7 @@ fn transcript(
         let asked = &standing.object.asked;
         println!(
             "\nPROPOSAL {index} [{state}]\n  {}\n  why: {}\n  sources: {}",
-            asked.proposal.headline(words),
+            asked.proposal.headline(words, release),
             asked.reasons.why(),
             pointed(asked.reasons.sources()),
         );

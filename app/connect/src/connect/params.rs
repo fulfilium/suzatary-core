@@ -94,7 +94,7 @@ impl Params {
     /// # Errors
     /// [`Refused::Param`] naming a parameter that did not parse, or [`Refused::Params`] when
     /// `shape` does not take that many texts.
-    pub fn parse(shape: Shape, template: &'static str, texts: &[String]) -> Result<Self, Refused> {
+    pub fn parse(shape: Shape, template: &str, texts: &[String]) -> Result<Self, Refused> {
         let email = |text: &str| {
             EmailAddress::new(text).map_err(|refused| Refused::Param {
                 param: "email",
@@ -102,7 +102,7 @@ impl Params {
             })
         };
         let wrong = || Refused::Params {
-            template,
+            template: template.to_owned(),
             wanted: shape.wanted(),
         };
         Ok(match (shape, texts) {

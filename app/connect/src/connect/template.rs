@@ -1,26 +1,80 @@
 //! A template: how one kind of connection is made, as data.
 
-use super::{Check, Group, Params, Shape, StepShape};
+use std::borrow::Cow;
+
+use super::{Check, Group, Params, SecretName, Shape, StepShape};
+use crate::settings::{Page, Words};
+use prodrome_data::literal::codec::Literal;
+use prodrome_data::literal::{ProdromeError, Value};
 use suzatary_health::health::Refused;
-use suzatary_health::health::plugin::PluginName;
+use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Proton, Sync, slug_of};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::folders::Folders;
-use suzatary_services::plugin::{Manifest, Release};
+use suzatary_services::plugin::{Manifest, Release, Setup};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
-/// constructor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// constructor. The catalog's are constants, a bundle's are its setup's.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
     pub id: TemplateId,
     pub group: Group,
-    pub title: &'static str,
+    pub title: Cow<'static, str>,
     pub table: Table,
-    pub steps: &'static [StepShape],
+    pub steps: Cow<'static, [StepShape]>,
     pub check: Check,
 }
 
 impl Template {
+    /// The template the bundle `plugin` declares by `setup`: a link per label, asked for in its
+    /// card's field.
+    #[must_use]
+    pub fn of_setup(plugin: &PluginName, setup: &Setup) -> Self {
+        let asked = setup.link();
+        Self {
+            id: TemplateId::Bundle(plugin.clone()),
+            group: setup.group(),
+            title: Cow::Owned(setup.title().to_owned()),
+            table: Table::Link(Fragment {
+                plugin: plugin.clone(),
+                origins: setup.origins().to_vec(),
+            }),
+            steps: Cow::Owned(vec![StepShape::Secret {
+                name: SecretName::Link,
+                help: Words {
+                    label: Cow::Owned(asked.label().to_owned()),
+                    text: Cow::Owned(asked.text().to_owned()),
+                    page: Page::Unknown,
+                },
+            }]),
+            check: Check::Synced,
+        }
+    }
+
+    /// The template of the bundle `plugin` where its setup is not in hand, as in the browser:
+    /// the same link, in the plugins' group and named by the plugin alone.
+    #[must_use]
+    pub fn unshipped(plugin: &PluginName) -> Self {
+        Self {
+            id: TemplateId::Bundle(plugin.clone()),
+            group: Group::Plugins,
+            title: Cow::Owned(format!("a link of the {plugin} plugin")),
+            table: Table::Link(Fragment {
+                plugin: plugin.clone(),
+                origins: Vec::new(),
+            }),
+            steps: Cow::Owned(vec![StepShape::Secret {
+                name: SecretName::Link,
+                help: Words {
+                    label: Cow::Owned(format!("a credential of the {plugin} plugin")),
+                    text: Cow::Borrowed(""),
+                    page: Page::Unknown,
+                },
+            }]),
+            check: Check::Synced,
+        }
+    }
+
     #[must_use]
     pub const fn shape(&self) -> Shape {
         self.table.shape()
@@ -29,8 +83,7 @@ impl Template {
     /// The title of a conversation that connects it.
     #[must_use]
     pub fn called(&self) -> String {
-        let what = self.title.split(" (").next().unwrap_or(self.title);
-        format!("Connect {what}")
+        called(&self.title)
     }
 
     /// The setup conversation's first line; a box that keeps its Google client is never told to
@@ -60,8 +113,15 @@ impl Template {
     }
 }
 
+/// The title of a conversation that connects the template titled `title`.
+#[must_use]
+pub fn called(title: &str) -> String {
+    let what = title.split(" (").next().unwrap_or(title);
+    format!("Connect {what}")
+}
+
 /// The table of the instance file a template writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Table {
     /// None: every deployment has exactly one data repository.
     Always,
@@ -210,7 +270,7 @@ impl AccountKind {
             ),
             _ => {
                 return Err(Refused::Params {
-                    template: "a mail account",
+                    template: "a mail account".to_owned(),
                     wanted: Table::Account(self).shape().wanted(),
                 });
             }
@@ -236,14 +296,14 @@ impl AccountKind {
     }
 }
 
-/// The manifest a calendar-like template declares for its plugin, whose bundle the release ships
+/// The manifest a bundle's template declares for its plugin, whose bundle the release ships
 /// under the plugin's own name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fragment {
     /// The plugin, which is also its credentials' namespace and its release bundle's name.
-    pub plugin: &'static PluginName,
+    pub plugin: PluginName,
     /// The origins it may reach before any grant.
-    pub origins: &'static [&'static str],
+    pub origins: Vec<Origin>,
 }
 
 impl Fragment {
@@ -254,21 +314,24 @@ impl Fragment {
     /// get.
     pub fn manifest(&self, release: &Release) -> Result<Manifest, Refused> {
         let pin = release
-            .pin(self.plugin)
+            .pin(&self.plugin)
             .ok_or_else(|| Refused::NoBundle(self.plugin.to_string()))?;
+        let origins: Vec<String> = self.origins.iter().map(ToString::to_string).collect();
+        let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
         Ok(Manifest::declare(
             self.plugin.as_str(),
             pin.clone(),
-            self.origins,
+            &origins,
         )?)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// A template's name, as a stored act or line spells it: a catalog template's, or the name of the
+/// bundle whose setup it is.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TemplateId {
     GitRemote,
     DriveCli,
-    Ics,
     Gmail,
     Google,
     MsImap,
@@ -276,14 +339,14 @@ pub enum TemplateId {
     Model,
     Ntfy,
     Fcm,
+    Bundle(PluginName),
 }
 
 impl TemplateId {
-    /// Every template, in [`super::CATALOG`]'s order.
-    pub const ALL: [TemplateId; 10] = [
+    /// Every catalog template, in [`super::CATALOG`]'s order.
+    pub const CATALOG: [TemplateId; 9] = [
         TemplateId::GitRemote,
         TemplateId::DriveCli,
-        TemplateId::Ics,
         TemplateId::Google,
         TemplateId::Gmail,
         TemplateId::MsImap,
@@ -295,11 +358,10 @@ impl TemplateId {
 
     /// The name a stored act spells.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             TemplateId::GitRemote => "git-remote",
             TemplateId::DriveCli => "drive-cli",
-            TemplateId::Ics => "ics",
             TemplateId::Gmail => "lieer",
             TemplateId::Google => "google",
             TemplateId::MsImap => "imap-device-code",
@@ -307,27 +369,47 @@ impl TemplateId {
             TemplateId::Model => "model",
             TemplateId::Ntfy => "ntfy",
             TemplateId::Fcm => "fcm",
+            TemplateId::Bundle(name) => name.as_str(),
         }
     }
 
+    /// A catalog template's name, else a bundle's by the plugin it names; whether the release
+    /// ships that bundle is [`super::template`]'s question.
     pub fn parse(text: &str) -> Result<Self, Refused> {
-        Self::ALL
+        Self::CATALOG
             .into_iter()
             .find(|id| id.as_str() == text)
-            .ok_or_else(|| Refused::Template(text.to_owned()))
+            .map_or_else(
+                || {
+                    PluginName::parse(text)
+                        .map(TemplateId::Bundle)
+                        .map_err(|_| Refused::Template(text.to_owned()))
+                },
+                Ok,
+            )
     }
 
+    /// The template where no release is in hand: the catalog's, or a bundle's
+    /// [unshipped](Template::unshipped).
     #[must_use]
-    pub const fn template(self) -> &'static Template {
+    pub fn template(&self) -> Template {
         super::catalog::of(self)
     }
 }
 
-prodrome_data::word_literal!(TemplateId: TemplateId::ALL => |id| id.as_str());
+impl Literal for TemplateId {
+    fn to_value(&self) -> Value {
+        Value::str(self.as_str())
+    }
+
+    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
+        Self::parse(&String::from_value(value)?)
+            .map_err(|refused| ProdromeError::invalid(refused.to_string()))
+    }
+}
 
 #[must_use]
 pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
-    use crate::connect::{SecretName, StepShape};
     channel
         .template()
         .template()

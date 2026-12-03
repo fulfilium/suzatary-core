@@ -35,7 +35,7 @@ pub fn owed(reading: &Transcript) -> Option<TemplateId> {
             }
         )
     });
-    (!noted).then_some(template)
+    (!noted).then(|| template.clone())
 }
 
 /// The opening `note` of `id`'s template written at `at`, where it is still owed; whether it

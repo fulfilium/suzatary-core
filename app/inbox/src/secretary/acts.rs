@@ -18,6 +18,7 @@ use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
+use suzatary_services::plugin::Release;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -186,12 +187,15 @@ impl Act {
         }
     }
 
-    /// The imperative a card and a turn both print, written once so the two cannot drift.
+    /// The imperative a card and a turn both print, written once so the two cannot drift; a
+    /// bundle's words are `release`'s.
     #[must_use]
-    pub fn sentence(&self) -> String {
+    pub fn sentence(&self, release: &Release) -> String {
         match self {
             Act::Consent { slot, account } => slot.sentence(account),
-            Act::Secret { name, why } => format!("store {} ({why})", Help::label(name)),
+            Act::Secret { name, why } => {
+                format!("store {} ({why})", Help::label(name, release))
+            }
             Act::Web { request, .. } => request.sentence(),
             Act::Patch {
                 repo,
@@ -237,27 +241,33 @@ impl Act {
                     Some(card) => format!("{unlock} (it is locked again after {card})"),
                 }
             }
-            Act::Connect { connection } => format!(
-                "connect {}: the box writes {} into the instance file, then asks for each step \
-                 it needs{}",
-                connection.called(),
-                connection.writes(),
-                if connection.id() == suzatary_connect::connect::TemplateId::Google {
-                    "; an address lieer reads already keeps its entry, read by lieer, until its \
-                     sign-in with Google is kept and has read its mail"
-                } else {
-                    ""
-                }
-            ),
-            Act::Disconnect { connection } => format!(
-                "remove {}: {} goes from the instance file, and its todos, cards and \
-                 conversations stay",
-                connection.called(),
-                connection.writes()
-            ),
+            Act::Connect { connection } => {
+                let connection = connection.worded(release);
+                format!(
+                    "connect {}: the box writes {} into the instance file, then asks for each \
+                     step it needs{}",
+                    connection.called(),
+                    connection.writes(),
+                    if *connection.id() == suzatary_connect::connect::TemplateId::Google {
+                        "; an address lieer reads already keeps its entry, read by lieer, until \
+                         its sign-in with Google is kept and has read its mail"
+                    } else {
+                        ""
+                    }
+                )
+            }
+            Act::Disconnect { connection } => {
+                let connection = connection.worded(release);
+                format!(
+                    "remove {}: {} goes from the instance file, and its todos, cards and \
+                     conversations stay",
+                    connection.called(),
+                    connection.writes()
+                )
+            }
             Act::Grant { plugin, origin } => format!(
                 "let {} reach {origin}",
-                suzatary_connect::connect::plugin_called(plugin.as_str())
+                suzatary_connect::connect::plugin_called(plugin.as_str(), release)
             ),
             Act::GoogleClient { redirect } => format!(
                 "keep the box's Google Cloud client, a web application client listing {redirect} \
@@ -644,7 +654,7 @@ mod tests {
                 slot,
                 account: account.clone(),
             };
-            assert_eq!(act.sentence(), sentence);
+            assert_eq!(act.sentence(Release::none()), sentence);
             assert_eq!(act.kind(), slot.kind());
             assert_eq!(
                 prodrome_data::literal::print_literal(&act.to_value()),
@@ -786,7 +796,7 @@ mod tests {
         assert_eq!(*provider, Provider::Google);
         assert_eq!(prodrome_data::literal::print_literal(&act.to_value()), old);
         assert_eq!(
-            act.sentence(),
+            act.sentence(Release::none()),
             "add “Dentist”, 2026-10-20 14:00 to 14:45 UTC, at Main St 4 to ada@example.com's \
              Google calendar"
         );

@@ -293,7 +293,7 @@ scripts = []
 name = "lines"
 path = "app/lines"
 shape = "crate"
-depends = ["base", "connect", "conversations", "health", "held", "inbox", "memory", "prodrome-dag", "prodrome-data", "prodrome-memo", "prodrome-wasm-exports", "record", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "conversations", "health", "held", "inbox", "memory", "prodrome-dag", "prodrome-data", "prodrome-memo", "prodrome-wasm-exports", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]

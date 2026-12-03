@@ -506,11 +506,16 @@ async fn noted(id: &ConversationId, state: &Arc<State>) -> bool {
     let noted = tokio::task::spawn_blocking(move || {
         let client =
             suzatary_topics::secretary::set_up::client_kept(caps.secretary.secrets, &settables);
+        let release = caps.secretary.configuration.release();
         suzatary_topics::secretary::set_up::open(
             caps.secretary.conversations,
             &asked,
             caps.secretary.clock.now(),
-            |template| template.template().opening(client),
+            |id| {
+                suzatary_connect::connect::template(&release, &id)
+                    .unwrap_or_else(|_| id.template())
+                    .opening(client)
+            },
         )
     })
     .await;

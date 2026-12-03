@@ -23,5 +23,5 @@ pub enum Begun<'a> {
         model: &'a str,
     },
     /// Set up from a template, whose opening the box notes.
-    SetUp(suzatary_connect::connect::TemplateId),
+    SetUp(&'a suzatary_connect::connect::TemplateId),
 }

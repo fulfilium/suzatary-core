@@ -103,6 +103,7 @@ pub(crate) enum KeyStanding {
 pub enum Act {
     Begin {
         template: String,
+        title: String,
     },
     AskTrust {
         key: String,
@@ -125,11 +126,12 @@ impl Act {
             body,
         };
         match self {
-            Act::Begin { template } => Effect::Core {
+            Act::Begin { template, title } => Effect::Core {
                 ask: Ask::Run(self.clone()),
                 question: runtime::Core::Line {
                     line: runtime::Sealing::SetUp {
                         template: template.clone(),
+                        title: title.clone(),
                     },
                 },
             },
@@ -836,6 +838,7 @@ fn group(m: &Model, g: &OverviewGroup) -> Node<Msg> {
 fn offer(m: &Model, x: &Offer) -> Node<Msg> {
     let act = Act::Begin {
         template: x.template.clone(),
+        title: x.title.clone(),
     };
     let busy = m.running.contains(&act);
     match m.context.gate {

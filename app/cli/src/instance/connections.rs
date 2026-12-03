@@ -16,11 +16,12 @@ pub(crate) fn add(
     connection: &Connection,
     release: &Release,
 ) -> Result<String, EditError> {
-    let before = declared(path, text)?;
-    let expected = before.with(connection, release)?;
+    let before = declared(path, text, release)?;
+    let expected = before.with(connection)?;
+    let connection = &connection.clone().shipped(release)?;
     let moved = before.connections().contains_key(&connection.key());
     let mut doc = parse(text)?;
-    match connection.template().table {
+    match &connection.template().table {
         Table::Account(kind) => {
             let account = kind.account(connection.params())?;
             let spelled = toml::to_string(&account)
@@ -57,7 +58,7 @@ pub(crate) fn add(
                     fragment
                         .origins
                         .iter()
-                        .copied()
+                        .map(ToString::to_string)
                         .collect::<toml_edit::Array>(),
                 );
                 push(&mut plugin, "credentials", &credential)?;
@@ -83,11 +84,13 @@ pub(crate) fn remove(
     path: &Path,
     text: &str,
     connection: &Connection,
+    release: &Release,
 ) -> Result<String, EditError> {
-    let expected = declared(path, text)?.without(connection)?;
+    let expected = declared(path, text, release)?.without(connection)?;
+    let connection = &connection.clone().shipped(release)?;
     let mut doc = parse(text)?;
     let key = connection.key();
-    match connection.template().table {
+    match &connection.template().table {
         Table::Account(_) => {
             let mail = table_mut(&mut doc, "mail")?;
             let left = take(mail, "accounts", |held| {
@@ -127,8 +130,9 @@ pub(crate) fn add_origin(
     text: &str,
     plugin: &PluginName,
     origin: &Origin,
+    release: &Release,
 ) -> Result<String, EditError> {
-    let before = declared(path, text)?;
+    let before = declared(path, text, release)?;
     let expected = before.with_origin(plugin, origin)?;
     if expected == before {
         return Ok(text.to_owned());
@@ -148,13 +152,17 @@ pub(crate) fn add_origin(
     written(path, &doc, &expected)
 }
 
-/// The tables connections are read from, by [`super::Instance::declared`] over `text`.
-pub(crate) fn declared(path: &Path, text: &str) -> Result<Declared, EditError> {
+/// The tables connections are read from, by [`super::Instance::declared`] over `text`, read
+/// under `release`.
+pub(crate) fn declared(path: &Path, text: &str, release: &Release) -> Result<Declared, EditError> {
     let file: super::File =
         toml::from_str(text).map_err(|failed| EditError::Malformed(failed.to_string()))?;
     // The tables are the file's alone, so any environment roots them the same.
     super::Instance::of(path, file, &crate::paths::Env::under("/", "/"))
-        .map(|instance| instance.declared())
+        .map(|instance| Declared {
+            release: release.clone(),
+            ..instance.declared()
+        })
         .map_err(|failed| EditError::Malformed(format!("{failed:#}")))
 }
 
@@ -165,7 +173,7 @@ fn parse(text: &str) -> Result<DocumentMut, EditError> {
 
 fn written(path: &Path, doc: &DocumentMut, expected: &Declared) -> Result<String, EditError> {
     let text = doc.to_string();
-    if declared(path, &text)? == *expected {
+    if declared(path, &text, &expected.release)? == *expected {
         Ok(text)
     } else {
         Err(EditError::Malformed(
@@ -399,7 +407,11 @@ sync = "gmail"
             )
             .expect("a digest"),
         };
-        Release::new([(ics, suzatary_services::plugin::Shipped { pin, setup: None })].into())
+        let bundle: suzatary_services::plugin::Bundle =
+            toml::from_str(include_str!("../../../plugin-ics/plugin.toml"))
+                .expect("the ics bundle");
+        let setup = bundle.setup().cloned();
+        Release::new([(ics, suzatary_services::plugin::Shipped { pin, setup })].into())
     }
 
     fn file() -> impl Strategy<Value = String> {
@@ -415,14 +427,16 @@ sync = "gmail"
     }
 
     fn connection() -> impl Strategy<Value = Connection> {
-        let made = |id: TemplateId, params: Params| Connection::new(id, params).expect("its shape");
+        let made = |id: TemplateId, params: Params| {
+            Connection::new(id.template(), params).expect("its shape")
+        };
         prop_oneof![
             "/[A-Za-z]{1,6}".prop_map(move |folder| made(
                 TemplateId::DriveCli,
                 Params::Folder(folder.parse().expect("a folder"))
             )),
             "[A-Za-z]{1,6}( [a-z]{1,3})?".prop_map(move |label| made(
-                TemplateId::Ics,
+                TemplateId::Bundle(PluginName::parse("ics").expect("a name")),
                 Params::Label(suzatary_health::health::Label::parse(&label).expect("a label"))
             )),
             email().prop_map(move |email| made(TemplateId::Gmail, Params::Address(email))),
@@ -469,33 +483,35 @@ sync = "gmail"
         /// A plugin's manifest the add declared stays after the remove.
         #[test]
         fn an_add_and_its_remove_leave_the_file_as_it_was(text in edited(), connection in connection()) {
-            let before = declared(&path(), &text).expect("the file reads");
+            let before = declared(&path(), &text, &release()).expect("the file reads");
             match add(&path(), &text, &connection, &release()) {
                 // A move changes one account's sync and nothing else.
                 Ok(moved) if before.connections().contains_key(&connection.key()) => {
                     prop_assert_eq!(
-                        declared(&path(), &moved),
-                        before.with(&connection, &release()).map_err(EditError::from)
+                        declared(&path(), &moved, &release()),
+                        before.with(&connection).map_err(EditError::from)
                     );
                     prop_assert_eq!(moved.len(), text.len() + "google".len() - "gmail".len());
                 }
                 Ok(added) => {
                     prop_assert!(one_insertion(&text, &added), "--- before\n{text}\n--- after\n{added}");
-                    let with = before.with(&connection, &release()).expect("the algebra agrees");
-                    prop_assert_eq!(declared(&path(), &added), Ok(with.clone()));
-                    let removed = remove(&path(), &added, &connection).expect("it removes");
-                    prop_assert_eq!(declared(&path(), &removed), with.without(&connection).map_err(EditError::from));
+                    let with = before.with(&connection).expect("the algebra agrees");
+                    prop_assert_eq!(declared(&path(), &added, &release()), Ok(with.clone()));
+                    let removed = remove(&path(), &added, &connection, &release()).expect("it removes");
+                    prop_assert_eq!(declared(&path(), &removed, &release()), with.without(&connection).map_err(EditError::from));
                     if with.plugins.len() == before.plugins.len() {
                         prop_assert_eq!(&removed, &text);
                     }
                     let again = add(&path(), &removed, &connection, &release()).expect("it adds again");
-                    prop_assert_eq!(remove(&path(), &again, &connection), Ok(removed.clone()));
+                    prop_assert_eq!(remove(&path(), &again, &connection, &release()), Ok(removed.clone()));
                     prop_assert_eq!(
                         add(&path(), &added, &connection, &release()),
-                        Err(EditError::Connection(Refused::Duplicate(connection.called())))
+                        Err(EditError::Connection(Refused::Duplicate(
+                            connection.clone().shipped(&release()).expect("shipped").called()
+                        )))
                     );
                 }
-                Err(refused) => prop_assert_eq!(before.with(&connection, &release()).err().map(EditError::from), Some(refused)),
+                Err(refused) => prop_assert_eq!(before.with(&connection).err().map(EditError::from), Some(refused)),
             }
         }
 
@@ -503,11 +519,11 @@ sync = "gmail"
         fn a_grant_inserts_one_origin_once(text in edited(), host in "[a-z]{1,8}") {
             let ics = PluginName::parse("ics").expect("a name");
             let origin = Origin::parse(&format!("https://{host}.example.test")).expect("an origin");
-            match add_origin(&path(), &text, &ics, &origin) {
+            match add_origin(&path(), &text, &ics, &origin, &release()) {
                 Ok(granted) => {
                     prop_assert!(one_insertion(&text, &granted));
-                    prop_assert_eq!(add_origin(&path(), &granted, &ics, &origin), Ok(granted.clone()));
-                    let declared = declared(&path(), &granted).expect("it reads");
+                    prop_assert_eq!(add_origin(&path(), &granted, &ics, &origin, &release()), Ok(granted.clone()));
+                    let declared = declared(&path(), &granted, &release()).expect("it reads");
                     prop_assert!(declared.plugins.iter().any(|plugin| plugin.allows(&origin)));
                 }
                 Err(refused) => prop_assert_eq!(refused, EditError::Connection(Refused::NoPlugin("ics".to_owned()))),
@@ -525,7 +541,7 @@ sync = "gmail"
             "{added}"
         );
         assert_eq!(
-            remove(&path(), &added, &work),
+            remove(&path(), &added, &work, &release()),
             Ok(format!("{BASE}{}", ICS[2]))
         );
     }
@@ -546,7 +562,7 @@ sync = "gmail"
     fn removing_an_account_takes_its_table_only() {
         let hers =
             Connection::parse("lieer", &["her@example.test".to_owned()]).expect("an account");
-        let removed = remove(&path(), BASE, &hers).expect("removed");
+        let removed = remove(&path(), BASE, &hers, &release()).expect("removed");
         let kept = BASE
             .split("\n# The first account")
             .next()
@@ -555,7 +571,7 @@ sync = "gmail"
         assert!(!removed.contains("her-at-example-test"), "{removed}");
         assert!(removed.contains("accounts = []"), "{removed}");
         assert!(
-            declared(&path(), &removed)
+            declared(&path(), &removed, &release())
                 .expect("it reads")
                 .accounts
                 .is_empty()
