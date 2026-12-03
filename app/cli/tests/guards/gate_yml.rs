@@ -564,9 +564,9 @@ fn publication_builds_what_the_live_web_step_reads() {
         );
     }
     assert_eq!(
-        publication.matches("./result-live-*").count(),
+        publication.matches("./result-*").count(),
         2,
-        "measured and pushed with the deploy's builds"
+        "every built output is measured and pushed by the one glob of the links, with no list"
     );
 }
 
