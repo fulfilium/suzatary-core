@@ -151,8 +151,21 @@ pub fn window_start(today: chrono::NaiveDate) -> chrono::NaiveDate {
 /// file can be flagged `\Seen` upstream.
 #[must_use]
 pub fn maildir_name(raw: &[u8], uid: u32, unread: bool) -> String {
-    let digest = hex::encode(Sha256::digest(raw));
-    let name = format!("{}.u{uid}.ms", &digest[..16]);
+    flagged(format!("{}.u{uid}.ms", digest_stem(raw)), unread)
+}
+
+/// The name of a message that came through no IMAP session of this box's: a content digest
+/// alone, so landing the same bytes again rewrites one file.
+#[must_use]
+pub fn landed_name(raw: &[u8], unread: bool) -> String {
+    flagged(format!("{}.ms", digest_stem(raw)), unread)
+}
+
+fn digest_stem(raw: &[u8]) -> String {
+    hex::encode(&Sha256::digest(raw)[..8])
+}
+
+fn flagged(name: String, unread: bool) -> String {
     if unread { name } else { format!("{name}:2,S") }
 }
 
