@@ -49,4 +49,10 @@ impl Group {
             Group::Box => "box",
         }
     }
+
+    /// The group whose wire name is `text`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|group| group.as_str() == text)
+    }
 }

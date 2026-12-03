@@ -235,7 +235,7 @@ impl<T> Entry<T> {
                 at: *at,
                 title,
                 kind: Kind::Topic,
-                begun: Begun::SetUp(*template),
+                begun: Begun::SetUp(template),
             }),
             Entry::Titled { .. }
             | Entry::Said { .. }
@@ -259,10 +259,6 @@ fn stamped<S: serde::Serializer>(at: &Datetime, to: S) -> Result<S::Ok, S::Error
     to.serialize_str(&suzatary_inbox::secretary::stamp::stamp(*at))
 }
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's serialize_with hands a reference"
-)]
 fn template_name<S: serde::Serializer>(template: &TemplateId, to: S) -> Result<S::Ok, S::Error> {
     to.serialize_str(template.as_str())
 }

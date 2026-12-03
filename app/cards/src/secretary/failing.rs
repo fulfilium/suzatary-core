@@ -125,7 +125,7 @@ impl Failing {
         let Params::Microsoft { email, .. } = self.connection.params() else {
             return None;
         };
-        (self.connection.id() == TemplateId::MsImap).then(|| Act::Consent {
+        (*self.connection.id() == TemplateId::MsImap).then(|| Act::Consent {
             slot: Slot::Calendar,
             account: email.clone(),
         })

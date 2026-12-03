@@ -1778,7 +1778,7 @@ impl suzatary_connect::settings::Edits for EditsRecorder {
         connection: &suzatary_connect::connect::Connection,
     ) -> Result<(), suzatary_connect::settings::EditError> {
         let mut declared = self.declared.lock().expect("not poisoned");
-        *declared = declared.with(connection, &release())?;
+        *declared = under_release(&declared).with(connection)?;
         Ok(())
     }
 
@@ -1787,7 +1787,7 @@ impl suzatary_connect::settings::Edits for EditsRecorder {
         connection: &suzatary_connect::connect::Connection,
     ) -> Result<(), suzatary_connect::settings::EditError> {
         let mut declared = self.declared.lock().expect("not poisoned");
-        *declared = declared.without(connection)?;
+        *declared = under_release(&declared).without(connection)?;
         Ok(())
     }
 
@@ -1806,7 +1806,7 @@ impl suzatary_connect::settings::Configuration for EditsRecorder {
     fn declared(
         &self,
     ) -> Result<suzatary_connect::connect::Declared, suzatary_connect::settings::EditError> {
-        Ok(self.declared.lock().expect("not poisoned").clone())
+        Ok(under_release(&self.declared.lock().expect("not poisoned")))
     }
 
     fn release(&self) -> suzatary_services::plugin::Release {
@@ -1818,7 +1818,17 @@ impl suzatary_connect::settings::Configuration for EditsRecorder {
 /// calendar to in a test that never syncs it.
 #[must_use]
 pub fn release() -> suzatary_services::plugin::Release {
-    suzatary_services::plugin::Release::of_nothing(&["ics"])
+    suzatary_services::plugin::Release::default().shipping(suzatary_connect::connect::ICS_BUNDLE)
+}
+
+/// `declared`'s tables, read under [`release`].
+fn under_release(
+    declared: &suzatary_connect::connect::Declared,
+) -> suzatary_connect::connect::Declared {
+    suzatary_connect::connect::Declared {
+        release: release(),
+        ..declared.clone()
+    }
 }
 
 /// Everything `State` needs for `/api/overview` and the settings writes beside the effect record.
@@ -4438,6 +4448,12 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
             ..suzatary_topics::secretary::readings::Dress::BARE
         },
     );
+    let indices: Vec<String> = read
+        .proposals
+        .iter()
+        .filter(|p| p.drawn_by_the_box())
+        .map(|p| p.index.to_string())
+        .collect();
     let mut read = serde_json::to_value(read).expect("a payload prints");
     // Only a model's turn holds blocks.
     for turn in read["turns"].as_array_mut().expect("turns") {
@@ -4458,11 +4474,6 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
         }
     }
     let proposals = read["proposals"].as_array_mut().expect("proposals");
-    let indices: Vec<String> = proposals
-        .iter()
-        .filter(|p| p["act"]["kind"] == "changes" || p["coding"]["state"] == "reported")
-        .map(|p| p["index"].as_u64().expect("an index").to_string())
-        .collect();
     if !indices.is_empty() {
         let mut drawn = get(&format!(
             "{base}/api/secretary/conversations/{id}/drawn?indices={}",

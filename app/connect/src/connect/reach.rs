@@ -88,7 +88,10 @@ impl<T: AsRef<str>> Run<T> {
         match self {
             Run::Secret(name) => format!(
                 "set {}, typed at the secret store's prompt",
-                crate::settings::Help::label(name.as_ref())
+                crate::settings::Help::label(
+                    name.as_ref(),
+                    suzatary_services::plugin::Release::none(),
+                )
             ),
             other => other.spelled(reach),
         }

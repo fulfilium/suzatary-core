@@ -4,7 +4,6 @@ mod catalog;
 mod check;
 mod connection;
 mod declared;
-mod group;
 mod params;
 mod reach;
 mod routine;
@@ -14,15 +13,19 @@ mod step;
 mod template;
 
 pub(crate) use catalog::secret_words;
-pub use catalog::{CATALOG, offered, plugin_called};
+pub use catalog::{CATALOG, offered, plugin_called, template};
 pub use check::Check;
 pub use connection::{CONNECTION, Connection, Key};
 pub use declared::Declared;
-pub use group::Group;
+#[cfg(any(test, feature = "nothing"))]
+pub use declared::ICS_BUNDLE;
 pub use params::{Params, Shape};
 pub use reach::{PLAIN, Reach, Run};
 pub use routine::{Coding, NotARoutine, ROUTINE_TOKEN, RoutineId};
 pub use seen::{Checked, Seen};
 pub use standing::Standing;
 pub use step::{SecretName, Step, StepShape};
-pub use template::{AccountKind, Channel, Fragment, Table, Template, TemplateId, channel_secrets};
+pub use suzatary_services::group::Group;
+pub use template::{
+    AccountKind, Channel, Fragment, Table, Template, TemplateId, called, channel_secrets,
+};

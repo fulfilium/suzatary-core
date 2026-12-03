@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod drive;
+pub mod group;
 pub mod plugin;
 pub mod repos;
 pub mod repositories;

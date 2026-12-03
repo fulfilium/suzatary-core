@@ -60,7 +60,7 @@ use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::opening::Opening;
 use suzatary_secretary::secretary::read_holders::ReadHolders;
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::{Manifest, Release};
 use suzatary_signatures::believed::ChainSides as _;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures;
@@ -106,6 +106,8 @@ pub struct Cards<'a> {
     /// How the person reaches the app at a terminal.
     pub reach: &'a Reach,
     pub settables: &'a Settables,
+    /// The bundles the release ships, whose setups word a card.
+    pub release: &'a Release,
 }
 
 /// The chains a standing changeset names, each folded once.
@@ -119,6 +121,7 @@ struct Drawn<'a> {
     plugins: Vec<Manifest>,
     reach: Reach,
     sources: std::collections::BTreeMap<String, String>,
+    release: Release,
 }
 
 impl<'a> Drawn<'a> {
@@ -170,6 +173,7 @@ impl<'a> Drawn<'a> {
             plugins: cards.plugins.map(<[_]>::to_vec).unwrap_or_default(),
             reach: cards.reach.clone(),
             sources: sources(lines, cards),
+            release: cards.release.clone(),
         }
     }
 }
@@ -251,6 +255,10 @@ impl Draw for Drawn<'_> {
 
     fn reach(&self) -> &Reach {
         &self.reach
+    }
+
+    fn release(&self) -> &Release {
+        &self.release
     }
 
     fn origins(&self, plugin: &str) -> Option<Vec<String>> {
@@ -762,7 +770,7 @@ fn minted(settables: &Settables, name: &str) -> Result<Settable, Refusal> {
     Settable::mint(settables, name).map_err(|_| {
         Refusal::conflict(format!(
             "nothing was stored: {} is no longer a secret this deployment declares",
-            Help::label(name)
+            Help::label(name, Release::none())
         ))
     })
 }
@@ -1169,9 +1177,12 @@ fn afterwards(
             ended,
         )
         .map(|_| ()),
-        Some(Then::Grant(plugin, origin)) => {
-            connections::grant(caps.secretary.files_into(), &plugin, &origin)
-        }
+        Some(Then::Grant(plugin, origin)) => connections::grant(
+            caps.secretary.files_into(),
+            &plugin,
+            &origin,
+            &caps.secretary.configuration.release(),
+        ),
         Some(Then::Connect(connection)) => {
             connections::connect(caps.secretary.files_into(), connection, card)
         }
@@ -1301,10 +1312,11 @@ fn secret(
             reason: "nothing was stored: this name is asked for by a card of its own".to_owned(),
         });
     }
+    let release = reading.0.release();
     match linked(reading, name, value) {
-        Link::Stored => verified(writer, verify, name, value),
+        Link::Stored => verified(writer, verify, name, value, &release),
         Link::Fetched(plugin) => {
-            let stored = verified(writer, verify, name, value);
+            let stored = verified(writer, verify, name, value, &release);
             if matches!(stored, Performed::Done(_)) {
                 *then = Some(Then::Check(plugin));
             }
@@ -1360,13 +1372,12 @@ fn connected(edits: &dyn Edits, connection: &Connection) -> Performed {
         });
     }
     match edits.add_connection(connection) {
-        Ok(()) => Performed::Done(Done::Acted {
-            what: format!(
-                "connected {}: wrote {}",
-                connection.key(),
-                connection.writes()
-            ),
-        }),
+        Ok(()) => {
+            let worded = connection.worded(&edits.release());
+            Performed::Done(Done::Acted {
+                what: format!("connected {}: wrote {}", worded.key(), worded.writes()),
+            })
+        }
         Err(failed) => Performed::Tried(Tried::NotSent {
             reason: format!("nothing was written: {failed}"),
         }),
@@ -1426,7 +1437,7 @@ fn disconnected(
                 .iter()
                 .filter(|name| !read.iter().any(|held| held == name.name()))
                 .map(|name| {
-                    let label = Help::label(name.name());
+                    let label = Help::label(name.name(), &after.release);
                     match removing.secrets.clear_secret(name) {
                         Ok(()) => format!("; forgot {label}"),
                         Err(failed) => format!("; {label} is still stored: {failed}"),
@@ -1900,12 +1911,14 @@ fn store_answers(secrets: &dyn Secrets, settables: &Settables) -> Performed {
     }
 }
 
-/// Keep `value` under `name` once a model answers a test call with it.
+/// Keep `value` under `name` once a model answers a test call with it, worded as `release` words
+/// the name.
 fn verified(
     writer: &dyn Writes,
     verify: &dyn Verify,
     name: &Settable,
     value: &Secret,
+    release: &Release,
 ) -> Performed {
     if let Err(why) = verify.verify(name, value) {
         return Performed::Tried(Tried::NotSent {
@@ -1917,7 +1930,7 @@ fn verified(
     }
     match writer.write_secret(name, value) {
         Ok(()) => Performed::Done(Done::Acted {
-            what: format!("stored {}", Help::label(name.name())),
+            what: format!("stored {}", Help::label(name.name(), release)),
         }),
         // A put, so a retry is safe whether or not this one landed.
         Err(reason) => {
@@ -1976,21 +1989,23 @@ fn signed_in(
             let ended = again(format!("no token came of the sign-in: {why}"));
             (ended.clone(), Some((began, ended)))
         }
-        Some((began, Ok(token))) => match verified(reach.writer, reach.verify, name, &token) {
-            stored @ Performed::Done(Done::Acted { .. }) => (
-                stored,
-                Some((
-                    began,
-                    Performed::Done(Done::Acted {
-                        what: "signed in; the model's sign-in is stored".to_owned(),
-                    }),
-                )),
-            ),
-            refused => (
-                refused,
-                Some((began, again("the token it gave was not kept".to_owned()))),
-            ),
-        },
+        Some((began, Ok(token))) => {
+            match verified(reach.writer, reach.verify, name, &token, Release::none()) {
+                stored @ Performed::Done(Done::Acted { .. }) => (
+                    stored,
+                    Some((
+                        began,
+                        Performed::Done(Done::Acted {
+                            what: "signed in; the model's sign-in is stored".to_owned(),
+                        }),
+                    )),
+                ),
+                refused => (
+                    refused,
+                    Some((began, again("the token it gave was not kept".to_owned()))),
+                ),
+            }
+        }
     }
 }
 
@@ -2400,6 +2415,7 @@ mod tests {
             plugins: Vec::new(),
             reach: suzatary_connect::connect::PLAIN.clone(),
             sources: std::collections::BTreeMap::new(),
+            release: Release::default(),
         }
     }
 

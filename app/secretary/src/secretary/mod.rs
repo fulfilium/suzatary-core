@@ -430,7 +430,7 @@ fn load(
                 // The act's own sentence, rather than its fields decoded a second way.
                 proposal::Proposal::Act(act) => serde_json::json!({
                     "act": "act",
-                    "sentence": act.sentence(),
+                    "sentence": act.sentence(&caps.configuration.release()),
                 }),
                 // The words while the memory's text store keeps them, and never once deleted.
                 proposal::Proposal::Remember {

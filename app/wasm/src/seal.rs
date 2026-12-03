@@ -66,6 +66,7 @@ enum Asked {
     },
     SetUp {
         template: String,
+        title: String,
     },
     Say {
         conversation: String,
@@ -226,9 +227,10 @@ impl Lines {
             Asked::Open { title } => Sealing::Open {
                 title: titled(&title)?,
             },
-            Asked::SetUp { template } => {
-                Sealing::SetUp(TemplateId::parse(&template).map_err(|e| refused(e.to_string()))?)
-            }
+            Asked::SetUp { template, title } => Sealing::SetUp {
+                template: TemplateId::parse(&template).map_err(|e| refused(e.to_string()))?,
+                title,
+            },
             Asked::Say {
                 conversation,
                 text,

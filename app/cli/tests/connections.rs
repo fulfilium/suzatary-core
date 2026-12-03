@@ -961,8 +961,10 @@ fn serving_pushing(tag: &str, origin: Option<&'static str>) -> Box {
 
 /// The setup conversation's card asking for the data repository's push token, if one stands.
 fn push_token_card(served: &Box) -> Option<serde_json::Value> {
-    let label =
-        suzatary_connect::settings::Help::label(suzatary_connect::settings::DATA_PUSH_TOKEN);
+    let label = suzatary_connect::settings::Help::label(
+        suzatary_connect::settings::DATA_PUSH_TOKEN,
+        suzatary_services::plugin::Release::none(),
+    );
     common::reading(&served.base, SETUP.as_str(), &[])["proposals"]
         .as_array()
         .expect("proposals")

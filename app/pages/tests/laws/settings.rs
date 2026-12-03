@@ -49,7 +49,8 @@ fn device() -> impl Strategy<Value = Value> {
 fn settings_act() -> impl Strategy<Value = settings::Act> {
     prop_oneof![
         Just(settings::Act::Begin {
-            template: "google".to_owned()
+            template: "google".to_owned(),
+            title: "a Google account (its mail and calendars)".to_owned(),
         }),
         Just(settings::Act::AskTrust {
             key: "ab".repeat(32)

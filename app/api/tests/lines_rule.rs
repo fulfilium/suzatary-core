@@ -817,6 +817,10 @@ fn stored(genesis: &Hash, line: LineEvent, deps: Vec<Hash>) -> (Hash, Envelope<L
 struct Moved;
 
 impl suzatary_lines::secretary::lines_rule::World for Moved {
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
+    }
+
     fn now(&self) -> prodrome_data::literal::Datetime {
         prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 20, 0, 0).expect("an instant")
     }
@@ -837,6 +841,10 @@ impl suzatary_lines::secretary::lines_rule::World for Moved {
 struct OnADevice;
 
 impl suzatary_lines::secretary::lines_rule::World for OnADevice {
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
+    }
+
     fn now(&self) -> prodrome_data::literal::Datetime {
         prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 1, 0, 0).expect("an instant")
     }
@@ -1053,6 +1061,10 @@ const PNG: &[u8] = &[
 struct ByKey;
 
 impl suzatary_lines::secretary::lines_rule::World for ByKey {
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
+    }
+
     fn now(&self) -> prodrome_data::literal::Datetime {
         prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 1, 0, 0).expect("an instant")
     }

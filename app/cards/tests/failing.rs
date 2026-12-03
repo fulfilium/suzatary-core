@@ -53,23 +53,10 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let declared = Declared::default()
-            .with(
-                &work(),
-                &suzatary_services::plugin::Release::of_nothing(&["ics"]),
-            )
-            .and_then(|declared| {
-                declared.with(
-                    &account(),
-                    &suzatary_services::plugin::Release::of_nothing(&["ics"]),
-                )
-            })
-            .and_then(|declared| {
-                declared.with(
-                    &google(),
-                    &suzatary_services::plugin::Release::of_nothing(&["ics"]),
-                )
-            })
+        let declared = Declared::shipping_the_calendar()
+            .with(&work())
+            .and_then(|declared| declared.with(&account()))
+            .and_then(|declared| declared.with(&google()))
             .expect("declared");
         Self {
             settables: Settables::derive(
@@ -337,13 +324,7 @@ fn outcome(result: Seen) -> Outcome {
 fn a_gmail_accounts_sign_in_fault_offers_the_move_to_google() {
     let gmail = Connection::parse("lieer", &["cy@example.test".to_owned()]).expect("a Gmail");
     let mut world = World::new();
-    world.declared = world
-        .declared
-        .with(
-            &gmail,
-            &suzatary_services::plugin::Release::of_nothing(&["ics"]),
-        )
-        .expect("declared");
+    world.declared = world.declared.with(&gmail).expect("declared");
     let key = gmail.sources().into_iter().next().expect("its mail");
     world.google(&key, at(1), Outcome::Failed(Failure::NeedsLogin));
     let owed = world.owed(at(6));

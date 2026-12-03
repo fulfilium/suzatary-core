@@ -196,6 +196,7 @@ pub(crate) fn take(
                 root: call.chain.policy.root.clone(),
                 uploads: call.state.uploads.clone(),
                 now: caps.secretary.clock.now(),
+                release: caps.secretary.configuration.release(),
             };
             let beside = routes::Beside {
                 posted: &keys,
@@ -231,16 +232,22 @@ pub(crate) fn take(
 }
 
 /// What the lines' rule reads beyond the lines: the deployment's root key, whose lines are the
-/// operator's, and the uploads a person's turn names.
+/// operator's, the uploads a person's turn names, and the release whose templates a set-up line
+/// may name.
 struct Beyond {
     root: prodrome_data::sign::PublicKey,
     uploads: Option<std::sync::Arc<super::Uploads>>,
     now: prodrome_data::literal::Datetime,
+    release: suzatary_services::plugin::Release,
 }
 
 impl suzatary_lines::secretary::lines_rule::World for Beyond {
     fn now(&self) -> prodrome_data::literal::Datetime {
         self.now
+    }
+
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        &self.release
     }
 
     fn seat(

@@ -178,7 +178,8 @@ impl Instance {
         }
     }
 
-    /// The tables connections are read from.
+    /// The tables connections are read from, under a release that ships no bundle: a calendar's
+    /// links read as connections only where the release is put in.
     #[must_use]
     pub fn declared(&self) -> connect::Declared {
         connect::Declared {
@@ -186,6 +187,7 @@ impl Instance {
             plugins: self.plugins.manifests.clone(),
             drive: self.secretary.drive_allow.clone(),
             channels: NonEmpty::listed(self.notify.as_ref()).to_vec(),
+            release: suzatary_services::plugin::Release::default(),
         }
     }
 

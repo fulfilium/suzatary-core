@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::secrets::SecretState;
-use crate::settings::Help;
 use suzatary_health::health::{Instant, Reading};
 
 /// Where a line stands; the arms are ordered by how much they ask of the owner, which
@@ -103,10 +102,11 @@ impl Standing {
     }
 
     #[must_use]
-    pub fn of_secret(name: &str, state: SecretState) -> Self {
+    /// A secret's standing, missing it by what the owner calls it.
+    pub fn of_secret(called: String, state: SecretState) -> Self {
         match state {
             SecretState::Set => Self::Kept,
-            SecretState::Missing => Self::missing(Help::label(name)),
+            SecretState::Missing => Self::missing(called),
             SecretState::Locked => Self::Locked,
             SecretState::Failed => Self::StoreFailed,
         }

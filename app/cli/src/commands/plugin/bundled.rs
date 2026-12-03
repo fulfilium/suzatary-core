@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use suzatary_health::health::plugin::PluginName;
-use suzatary_services::plugin::{Bundle, Digest, Manifest, Pin, Release, Roots, Whence};
+use suzatary_services::plugin::{Bundle, Digest, Manifest, Pin, Release, Roots, Shipped, Whence};
 
 /// The bundle's own manifest, at its directory's root.
 pub const MANIFEST: &str = "plugin.toml";
@@ -76,20 +76,22 @@ impl Files {
     }
 }
 
-/// Every bundle directly under the release's directory `root`, pinned as a template pins it. A
-/// directory that holds no bundle, or one not named as a plugin is, is no bundle of the release.
+/// Every bundle directly under the release's directory `root`, pinned as a template pins it,
+/// with its setup. A directory that holds no bundle, or one not named as a plugin is, is no
+/// bundle of the release.
 #[must_use]
 pub fn release(root: &Path) -> Release {
     let entries = std::fs::read_dir(root).into_iter().flatten().flatten();
-    let pins: BTreeMap<PluginName, Pin> = entries
+    let bundles: BTreeMap<PluginName, Shipped> = entries
         .filter_map(|entry| {
             let name = PluginName::parse(entry.file_name().to_str()?).ok()?;
             let files = Files::read(&entry.path()).ok()?;
             let pin = files.pin(Whence::Release(name.clone()));
-            Some((name, pin))
+            let setup = files.bundle.setup().cloned();
+            Some((name, Shipped { pin, setup }))
         })
         .collect();
-    Release::new(pins)
+    Release::new(bundles)
 }
 
 /// `relative` under `root`, once every link in it is followed: a manifest's path is plain

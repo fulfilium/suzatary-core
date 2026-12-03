@@ -581,15 +581,17 @@ impl From<&words::Gone> for TurnGone {
 
 impl ProposalRow {
     /// Whether the box draws this card against its chain, so its whole row is the box's: a
-    /// changeset, a secret and a connection count what they draw, and a coding session's report
-    /// is read on the box.
+    /// changeset, a secret and a connection count what they draw, a bundle's words are the
+    /// release's, and a coding session's report is read on the box.
     #[must_use]
     pub fn drawn_by_the_box(&self) -> bool {
         use suzatary_inbox::wire::inbox::CodingSession as Coding;
         let by_act = match &self.act {
             ProposedAct::Changes { .. }
             | ProposedAct::Secret { .. }
-            | ProposedAct::Connect { .. } => true,
+            | ProposedAct::Connect { .. }
+            | ProposedAct::Disconnect { .. }
+            | ProposedAct::Grant { .. } => true,
             ProposedAct::Email { .. }
             | ProposedAct::Forward { .. }
             | ProposedAct::Web { .. }
@@ -608,8 +610,6 @@ impl ProposalRow {
             | ProposedAct::GoogleClient { .. }
             | ProposedAct::GoogleSignIn { .. }
             | ProposedAct::CalendarEvent { .. }
-            | ProposedAct::Disconnect { .. }
-            | ProposedAct::Grant { .. }
             | ProposedAct::Remember { .. }
             | ProposedAct::Consolidate { .. }
             | ProposedAct::Decision { .. }

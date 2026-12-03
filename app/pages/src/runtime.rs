@@ -302,8 +302,8 @@ pub(crate) enum Core {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Sealing {
-    /// A conversation set up from the template named `template`.
-    SetUp { template: String },
+    /// A conversation set up from the template named `template`, offered under `title`.
+    SetUp { template: String, title: String },
     /// A person's question in `conversation`.
     Say {
         conversation: String,

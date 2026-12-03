@@ -12,6 +12,7 @@ mod manifest;
 mod plugins;
 mod release;
 mod run;
+mod setup;
 mod url;
 mod whence;
 
@@ -23,7 +24,10 @@ pub use grant::Grant;
 pub use item::admit;
 pub use manifest::{Manifest, Pin};
 pub use plugins::Plugins;
-pub use release::Release;
+#[cfg(any(test, feature = "nothing"))]
+pub use release::ICS_BUNDLE;
+pub use release::{Release, Shipped};
 pub use run::{Answer, Came, LastRun};
+pub use setup::{Asked, Setup};
 pub use url::PluginUrl;
 pub use whence::{Commit, PLUGINS_FLAKE, Roots, Whence};
