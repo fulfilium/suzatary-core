@@ -5,12 +5,12 @@
  */
 
 import { fold } from "../wire/api"
-import type { FoldPayload } from "../wire/generated/wire"
+import type { FoldPayload, Order } from "../wire/generated/wire"
 import type { UnsentRead } from "../wire/generated/pages"
 import primed from "../app/primed"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
 import app from "../app/app"
-import type { Order, Standing } from "./core"
+import type { Standing } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
 import lanes from "../prodrome/lanes"

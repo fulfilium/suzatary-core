@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
+use suzatary_api::wire::Order;
 use suzatary_record::record::todo_event;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Object;
@@ -158,16 +159,6 @@ impl Chain {
             .collect();
         json(&signing)
     }
-}
-
-/// How two sets of heads stand in the causal order over what stands.
-#[derive(serde::Serialize)]
-enum Order {
-    Same,
-    Below,
-    Above,
-    Apart,
-    Unknown,
 }
 
 #[wasm_bindgen]

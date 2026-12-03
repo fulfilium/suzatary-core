@@ -1,11 +1,10 @@
 // The fold on screen as one value: nothing yet, or one reading's rows and who read them. It carries the numbers
 // it is handed and computes none; the screen observes each as a whole percent (`fulfillment.observed`).
 
-import type { Entry, FoldPayload, NextChange } from "../wire/generated/wire"
+import type { Entry, FoldPayload, NextChange, Order } from "../wire/generated/wire"
 import type { CachedFold } from "./cache"
 import source from "../algebra/source"
 import heads from "../prodrome/heads"
-import type { Order } from "../stores/core"
 import fulfillment from "../todo/fulfillment"
 
 export namespace onscreen {

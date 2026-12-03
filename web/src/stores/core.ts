@@ -6,6 +6,7 @@ import type {
   FoldPayload,
   InboxProposalsPayload,
   MemoryPayload,
+  Order,
   Phase,
   ProposalRow,
   ProvenanceRow,
@@ -232,11 +233,8 @@ const UnsentOf = d.obj<UnsentRead>({
 });
 export const unsentIn = (chain: ChainStore): UnsentRead => checked("unsent", chain.unsent_reading(), UnsentOf);
 
-/** How two sets of heads stand in the causal order over what a chain holds. */
-export type Order = "Same" | "Below" | "Above" | "Apart" | "Unknown";
-const OrderOf = d.oneOf<Order>({ Same: null, Below: null, Above: null, Apart: null, Unknown: null });
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
-  checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), OrderOf);
+  checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
 
 /** One move of the lines' rows; freed once read. */
 
