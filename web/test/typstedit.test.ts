@@ -1,7 +1,7 @@
-// What the editor's worker answers, read in the tab: an escaped title opens in its prose, a compile names where typst
-// stopped and what the HTML export dropped, and the tab's restricted project refuses and admits what the box's does
-// (one implementation, the Prodrome's `Project.restricted()`, checked against the box's own vectors). The editor's
-// machine is Rust, and its laws are in `app/pages/src/editor/tests.rs`.
+// What the editor's worker answers, read in the tab: a compile names where typst stopped and what the HTML export
+// dropped, and the tab's restricted project refuses and admits what the box's does (one implementation, the
+// Prodrome's `Project.restricted()`, checked against the box's own vectors). The editor's machine is Rust, and its
+// laws are in `app/pages/src/editor/tests.rs`.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -12,7 +12,6 @@ import { pathToFileURL } from "node:url"
 import type { Core } from "../src/stores/core"
 import edit from "../src/typst/edit"
 import type { EditChecked } from "../src/wire/generated/pages"
-import { HOSTILE } from "./gen"
 
 type Restricted = { set: (key: string, text: string) => string | undefined; compile: (main: string, state: string) => string }
 type Glue = {
@@ -36,16 +35,6 @@ const check = (source: string): EditChecked => {
   const refused = p.set(edit.MAIN, source)
   return refused === undefined ? edit.checked(p.compile(edit.MAIN, "{}")) : edit.failed(refused)
 }
-
-test("an escaped title opens in its prose, and markup a writer wrote opens unchanged", () => {
-  for (const prose of ["File the *permit* renewal", "Pay $40 to ada@x.test", ...HOSTILE]) {
-    const stored = prose.replace(/[\\[\]#$@*_<>`]/g, c => `\\${c}`)
-    const opened = edit.opened(stored, core.prose)
-    assert.equal(opened.text, prose)
-    assert.equal(opened.wasProse, stored !== prose)
-  }
-  assert.deepEqual(edit.opened("Renew *passport*", core.prose), { text: "Renew *passport*", wasProse: false })
-})
 
 // The box's vectors: the same texts the Rust door is tested against, admitted or refused alike in the tab.
 const vectors = JSON.parse(readFileSync("app/api/tests/web/closed-world.json", "utf8")) as { text: string; admitted: boolean }[]

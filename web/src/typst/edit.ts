@@ -70,13 +70,5 @@ export namespace edit {
     a.type === "Compile" ? { type: "Compiled", source: a.source, spans: [], checked: failed(why) }
     : a.type === "Complete" ? { type: "Offered", source: a.source, offer: null }
     : { type: "Hovered", source: a.source, text: "" }
-
-  // A title stored in escaped prose opens in that prose, so editing it never shows the escape's backslashes; markup
-  // a writer wrote opens unchanged.
-  export type Opened = { readonly text: string; readonly wasProse: boolean }
-  export const opened = (stored: string, prose: (markup: string) => string | undefined): Opened => {
-    const p = prose(stored)
-    return p === undefined || p === stored ? { text: stored, wasProse: false } : { text: p, wasProse: true }
-  }
 }
 export default edit
