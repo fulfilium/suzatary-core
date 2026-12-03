@@ -8,7 +8,6 @@ pub mod application;
 pub mod contract;
 pub mod dom;
 #[cfg(feature = "host")]
-pub mod editing;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod kit;

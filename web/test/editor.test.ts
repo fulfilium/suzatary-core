@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 
 import editor from "../src/typst/editor"
 import type edit from "../src/typst/edit"
+import type { EditAnswer } from "../src/wire/generated/pages"
 
 type Listener = (e: { readonly data: edit.Answered }) => void
 
@@ -23,7 +24,7 @@ class LoopingWorker {
   }
   postMessage(m: edit.Asked): void {
     this.posted.push(m)
-    const answer: edit.Answer = { type: "Check", checked: { type: "Html", html: "<p>fine</p>", warnings: [] } }
+    const answer: EditAnswer = { type: "Compiled", source: "= Fine", spans: [], checked: { type: "Html", html: "<p>fine</p>", warnings: [] } }
     if (this.posted.length === 1) queueMicrotask(() => this.listeners.forEach(f => f({ data: { id: m.id, answer } })))
   }
   terminate(): void {
@@ -38,16 +39,22 @@ const settle = async (): Promise<void> => {
 test("a compile past two seconds terminates the worker and is answered as a refused text", async t => {
   Object.assign(globalThis, { window: globalThis, Worker: LoopingWorker })
   t.mock.timers.enable({ apis: ["setTimeout"] })
-  const first = await editor.effects.ask({ type: "Check", source: "= Fine" })
-  assert.deepEqual(first, { type: "Check", checked: { type: "Html", html: "<p>fine</p>", warnings: [] } })
-  let answer: edit.Answer | null = null
-  void editor.effects.ask({ type: "Check", source: "#let f(x) = f(x)\n#f(1)" }).then(a => (answer = a))
+  const first = await editor.effects.ask({ type: "Compile", source: "= Fine" })
+  assert.deepEqual(first, { type: "Compiled", source: "= Fine", spans: [], checked: { type: "Html", html: "<p>fine</p>", warnings: [] } })
+  const looping = "#let f(x) = f(x)\n#f(1)"
+  let answer: EditAnswer | null = null
+  void editor.effects.ask({ type: "Compile", source: looping }).then(a => (answer = a))
   t.mock.timers.tick(1999)
   await settle()
   assert.equal(answer, null, "a compile within the limit is waited for")
   assert.equal(LoopingWorker.made[0]?.terminated, false)
   t.mock.timers.tick(1)
   await settle()
-  assert.deepEqual(answer, { type: "Check", checked: { type: "Failed", diagnostics: [{ message: "the text did not finish compiling within 2 s", hints: [], from: null, to: null }] } })
+  assert.deepEqual(answer, {
+    type: "Compiled",
+    source: looping,
+    spans: [],
+    checked: { type: "Failed", diagnostics: [{ message: "the text did not finish compiling within 2 s", hints: [], from: null, to: null }] },
+  })
   assert.equal(LoopingWorker.made[0]?.terminated, true, "the worker is terminated")
 })

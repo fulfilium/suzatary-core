@@ -2,6 +2,7 @@
 // the text), the same rule the box admits a text by, so a loop is a refused text and never a hung tab.
 
 import edit from "./edit"
+import type { EditAnswer, EditAsk } from "../wire/generated/pages"
 
 type Glue = typeof import("./typst.js")
 
@@ -13,17 +14,18 @@ const ready: Promise<{ glue: Glue; project: InstanceType<Glue["Project"]> }> = (
   return { glue, project: glue.Project.restricted() }
 })()
 
-const answer = async (ask: edit.Ask): Promise<edit.Answer> => {
+const answer = async (ask: EditAsk): Promise<EditAnswer> => {
   const { glue, project } = await ready
   const set = (source: string): string | undefined => project.set(edit.MAIN, source)
+  const { source } = ask
   switch (ask.type) {
-    case "Shade": return { type: "Shade", spans: edit.spans(glue.highlight(ask.source)) }
-    case "Check": {
-      const refused = set(ask.source)
-      return { type: "Check", checked: refused === undefined ? edit.checked(project.compile(edit.MAIN, "{}")) : edit.failed(refused) }
+    case "Compile": {
+      const spans = edit.spans(glue.highlight(source))
+      const refused = set(source)
+      return { type: "Compiled", source, spans, checked: refused === undefined ? edit.checked(project.compile(edit.MAIN, "{}")) : edit.failed(refused) }
     }
-    case "Complete": return { type: "Complete", offer: set(ask.source) === undefined ? edit.offer(project.complete(edit.MAIN, ask.cursor, ask.explicit)) : null }
-    case "Hover": return { type: "Hover", text: set(ask.source) === undefined ? edit.hover(project.hover(edit.MAIN, ask.cursor)) : "" }
+    case "Complete": return { type: "Offered", source, offer: set(source) === undefined ? edit.offer(project.complete(edit.MAIN, ask.cursor, ask.explicit)) : null }
+    case "Hover": return { type: "Hovered", source, text: set(source) === undefined ? edit.hover(project.hover(edit.MAIN, ask.cursor)) : "" }
   }
 }
 
@@ -33,6 +35,6 @@ scope.addEventListener("message", e => {
   const { id, ask } = e.data
   void answer(ask).then(
     a => scope.postMessage({ id, answer: a }),
-    (x: unknown) => scope.postMessage({ id, answer: ask.type === "Check" ? { type: "Check", checked: edit.failed(String(x)) } : { type: "Shade", spans: [] } }),
+    (x: unknown) => scope.postMessage({ id, answer: edit.unanswered(ask, String(x)) }),
   )
 })
