@@ -4,6 +4,9 @@
 /** The JSON of the answer to the JSON of a `ShellAsk` (`app/pages/src/shell.rs`). */
 export function ask(json: string): string;
 
+/** `tiles::kept` (`app/tiles/src/running.rs`): JSON of `{running, tiles, behind, keep}` in, of each running page's fate out. */
+export function running_kept(json: string): string;
+
 /** The machine of one field of Typst source (`app/viewtree/src/editing.rs`): JSON of an `EditEvent` in, of an `EditReading` out. */
 export class Editor {
   constructor(source: string);
