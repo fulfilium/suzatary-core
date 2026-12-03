@@ -1521,7 +1521,8 @@ fn erase_the_first_answer(bundle: &Bundle, id: &ConversationId) {
     .expect("erased");
 }
 
-/// What a replica holding `keys` forgets, by the box's own sweep's reading.
+/// Each key a replica holding `keys` forgets, by the box's own sweep's reading, with the answer
+/// blocks a page rendered of its words.
 fn forgotten(
     conversations: &suzatary_stores::stores::conversations::InMemory,
     keys: &BTreeMap<String, String>,
@@ -1541,16 +1542,19 @@ fn forgotten(
             .filter_map(|(hash, object)| object.event().map(|line| (hash, line))),
         &|name: &KeyName| ring.key(name),
     ) {
-        let fed = ring.key(name).get().map_or_else(Vec::new, |key| {
-            transcript::fed(line, slot, key)
-                .iter()
-                .map(|block| {
-                    suzatary_todo::rendering::ANSWER
-                        .key(block)
-                        .expect("a block prints")
-                })
-                .collect()
-        });
+        let fed: Vec<String> = match ring.key(name).get().and_then(|key| line.open(slot, key)) {
+            Some(suzatary_memory::secretary::line_words::LineWords::Model { text }) => {
+                suzatary_base::answer::blocks(&text)
+                    .iter()
+                    .map(|block| {
+                        suzatary_todo::rendering::ANSWER
+                            .key(&suzatary_base::answer::Renderable::of(&block.source))
+                            .expect("a block prints")
+                    })
+                    .collect()
+            }
+            Some(_) | None => Vec::new(),
+        };
         dead.entry(name.as_str().to_owned())
             .or_default()
             .extend(fed);
@@ -1615,7 +1619,7 @@ struct Replicas {
     keys: BTreeMap<String, String>,
     /// The keys a tab held before one of the deed's turns was erased.
     stale: BTreeMap<String, String>,
-    /// What a tab holding `stale` forgets.
+    /// The keys a tab holding `stale` forgets, each with the blocks a page rendered of its words.
     erased: BTreeMap<String, Vec<String>>,
     memory: wire::MemoryPayload,
     list: String,

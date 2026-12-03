@@ -1,6 +1,7 @@
 /** prodrome-core as WebAssembly in this tab, so the tab and the box have one evaluator; `loadCore()` is the only effect. */
 
 import type {
+  BlockCopied,
   ConversationPayload,
   ConversationsPayload,
   FoldPayload,
@@ -297,8 +298,10 @@ export interface Lines extends Written, Refusable, Pulls {
   /** `[{hash, husk}]`: husks answered for prints, kept where no held key opens them. */
   take_husks: (given: string) => Stepped;
   husks: () => string;
-  /** Of the block keys, those a device may keep: an answer key only while its words' keys are held. */
-  admits: (keys: string) => string;
+  /** Of the blocks `[{key, copied}]`, each a device keeps, with its record: an answer block only while a held key seals each slot it copies. */
+  copies: (asked: string) => string;
+  /** Of the rows `[{key, seals}]`, the keys a device keeps: an answer block while every key its record names is held. */
+  kept: (rows: string) => string;
   /** Whether a line the rows read is held with words each key of which is gone: one a purge husks. */
   husking: () => boolean;
   apply: (frame: Uint8Array) => string;
@@ -332,8 +335,6 @@ export interface Lines extends Written, Refusable, Pulls {
   /** The replica replaced by a snapshot, then `frames`: the conversations moved. */
   load: (bytes: Uint8Array | undefined, frames: Uint8Array) => string;
   stream: (topics: TopicReading, chosen: string, pages: number) => Printed;
-  /** Every key an erasure names, with the blocks its words fed where `keys` opens it. */
-  erased: (keys: string, told: string) => string;
   excluded: () => string;
   free: () => void;
 }
@@ -392,7 +393,7 @@ function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
 export type CoreVerdict = VerifiedPayload;
 
 
-const { str, num, arr, rec, nullable, obj } = d;
+const { str, num, arr, nullable, obj } = d;
 const Appended = d.map(
   obj<{ hash: string; objects: { hash: string; text: string }[] }>({
     hash: str,
@@ -560,9 +561,9 @@ export interface Window {
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
-/** What a replica of the lines forgets: every key an erasure names, with the blocks its words fed. */
-export type Erased = Readonly<Record<string, readonly string[]>>;
-const Erased: d.Decoder<Erased> = rec(arr(str));
+/** A rendered block a device keeps, beside the keys whose words it copies: the record a purge forgets it by. */
+export type Recorded = { readonly key: string; readonly seals: readonly string[] };
+const Recorded: d.Decoder<Recorded> = obj<Recorded>({ key: str, seals: arr(str) });
 
 /** The functions this build keeps rendered blocks of; a block of any other was named by another build. */
 /** The keys of the kept blocks `ms` to let go so the rest fit `budget` bytes, by the core's order. */
@@ -640,8 +641,8 @@ export const writtenAt = (n: SkeletonNode): string | null => (n.header.node === 
 export const lacksIn = (held: Lines, scope: SkeletonScope): { readonly nodes: number; readonly lines: number } =>
   checked("lacks", held.lacks(JSON.stringify(scope)), obj<{ nodes: number; lines: number }>({ nodes: num, lines: num }));
 
-/** Every dead key held, with the blocks its words fed: what a purge forgets. */
-export const owedOf = (lines: Lines, told: readonly string[]): Erased => checked("owed", lines.owed(JSON.stringify(told)), Erased);
+/** Every dead key held: what a purge forgets. */
+export const owedOf = (lines: Lines, told: readonly string[]): readonly string[] => checked("owed", lines.owed(JSON.stringify(told)), arr(str));
 
 export const movedOf = (said: string): "All" | readonly string[] => checked("moved", said, d.alt(d.lit("All"), arr(str)));
 
@@ -657,13 +658,12 @@ export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly st
 
 export const barOf = (topics: TopicReading): text.Text<TopicsPayload> => text.said(topics.bar());
 
-/** `transcript::dead`. */
-export const erasedOf = (lines: Lines, keys: Readonly<Record<string, string>>, told: readonly string[]): Erased =>
-  checked("erased", lines.erased(JSON.stringify(keys), JSON.stringify(told)), Erased);
-
 export const heldOf = (lines: Lines): readonly string[] => checked("held", lines.held(), arr(str));
 
-export const admitsOf = (lines: Lines, keys: readonly string[]): readonly string[] => checked("admits", lines.admits(JSON.stringify(keys)), arr(str));
+export const copiesOf = (lines: Lines, asked: readonly { readonly key: string; readonly copied: BlockCopied }[]): readonly Recorded[] =>
+  checked("copies", lines.copies(JSON.stringify(asked)), arr(Recorded));
+
+export const keptOf = (lines: Lines, rows: readonly Recorded[]): readonly string[] => checked("kept", lines.kept(JSON.stringify(rows)), arr(str));
 
 export const husksOf = (lines: Lines): readonly string[] => checked("husks", lines.husks(), arr(str));
 

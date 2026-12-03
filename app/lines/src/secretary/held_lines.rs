@@ -17,9 +17,9 @@ use crate::secretary::line_event::{LineEvent, LineVocabulary};
 use crate::secretary::line_shape::LineShape;
 use crate::secretary::transcript::{self, Transcript, Write};
 use prodrome_data::husk::Husk;
-use suzatary_base::answer::Renderable;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::store::{Entry, NotAConversation, Stored};
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::line_words::LineWords;
@@ -94,8 +94,6 @@ pub struct HeldLines<F: Folds = Replica> {
     /// The lines held as their husks, which no drop lets go: a husk stands where its print stood,
     /// so a reading never lacks it.
     husks: BTreeSet<Hash>,
-    /// [`HeldLines::fed`] as last computed, let go at each change of a print or a key.
-    fed: Option<BTreeSet<String>>,
 }
 
 /// A part of a conversation read on its own, which some of its lines say: a round of the stream,
@@ -603,7 +601,6 @@ impl<F: Folds> HeldLines<F> {
             parts: BTreeMap::new(),
             moves: 0,
             husks: BTreeSet::new(),
-            fed: None,
         }
     }
 
@@ -750,7 +747,6 @@ impl<F: Folds> HeldLines<F> {
 
     /// `drop` let go, then `add` held.
     fn swapped(&mut self, add: Vec<(Hash, Print)>, drop: &[Hash]) {
-        self.fed = None;
         let dropped: BTreeSet<&Hash> = drop
             .iter()
             .filter(|name| self.prints.remove(*name).is_some())
@@ -803,9 +799,6 @@ impl<F: Folds> HeldLines<F> {
     /// Each conversation a line of which names a key of `moved` read again, and what was opened
     /// with a key no longer held forgotten.
     fn rekeyed(&mut self, moved: &BTreeSet<KeyName>) {
-        if !moved.is_empty() {
-            self.fed = None;
-        }
         let lost: BTreeSet<&KeyName> = moved.iter().filter(|name| !self.keys.holds(name)).collect();
         let ids: BTreeSet<ConversationId> = moved
             .iter()
@@ -1025,42 +1018,6 @@ impl<F: Folds> HeldLines<F> {
             .collect()
     }
 
-    /// Every key an erasure of its own conversation names, and every key in `told` a line names,
-    /// each with the blocks its words were rendered to where `keys` opens it: what a replica
-    /// forgets, its rendered blocks first, then the key.
-    #[must_use]
-    pub fn erased(
-        &self,
-        keys: &KeyRing,
-        told: &BTreeSet<KeyName>,
-    ) -> BTreeMap<KeyName, Vec<Renderable>> {
-        let lines: Vec<(&Hash, &LineEvent)> = self.lines().collect();
-        let named = lines.iter().flat_map(|(_, line)| {
-            line.keys()
-                .enumerate()
-                .filter(|(_, name)| told.contains(*name))
-                .map(move |(slot, name)| (*line, slot, name))
-        });
-        let mut dead: BTreeMap<KeyName, Vec<Renderable>> = BTreeMap::new();
-        for (line, slot, name) in
-            transcript::dead(lines.iter().copied(), &|name: &KeyName| keys.key(name))
-                .into_iter()
-                .chain(named)
-        {
-            let fed = match keys.key(name) {
-                Words::Kept { kept } => transcript::fed(line, slot, &kept),
-                Words::Gone { .. } => Vec::new(),
-            };
-            let blocks = dead.entry(name.clone()).or_default();
-            for block in fed {
-                if !blocks.contains(&block) {
-                    blocks.push(block);
-                }
-            }
-        }
-        dead
-    }
-
     /// What the history leaves out, as the Prodrome's DAG says it (`Dag::excluded`), less the names
     /// the store holds and no reading fetched: each print held that is not an object, with why, and
     /// each name a held object rests on that `stored` does not name, and what rests on each. A
@@ -1093,41 +1050,49 @@ impl<F: Folds> HeldLines<F> {
             .collect()
     }
 
-    /// Every line of the history, by name.
-    fn lines(&self) -> impl Iterator<Item = (&Hash, &LineEvent)> {
-        self.history
-            .iter()
-            .filter_map(|name| match self.prints.get(name) {
-                Some(Print::Line { line, .. }) => Some((name, &**line)),
-                Some(Print::Structure { .. } | Print::Unread(_)) | None => None,
-            })
+    /// The record a device keeps beside a rendered block of the slots `copied` names: every key
+    /// the ring holds that seals one of them, its first key or a reseal of it, so the words the block
+    /// was rendered from are under one of them. `NoSlot` where a slot has no such key: its words
+    /// were erased, or never opened here, and the block is kept nowhere.
+    #[must_use]
+    pub fn sealed(&self, copied: &Copied) -> Copied {
+        match copied {
+            Copied::Slots(slots) => {
+                let mut reseals: BTreeMap<&KeyName, Vec<&KeyName>> = BTreeMap::new();
+                for print in self.prints.values() {
+                    if let Print::Line { line, .. } = print
+                        && let LineShape::Resealed { of, .. } = line.shape()
+                    {
+                        reseals.entry(of).or_default().extend(line.keys());
+                    }
+                }
+                let held = |slot: &KeyName| -> Vec<KeyName> {
+                    std::iter::once(slot)
+                        .chain(reseals.get(slot).into_iter().flatten().copied())
+                        .filter(|key| self.keys.holds(key))
+                        .cloned()
+                        .collect()
+                };
+                let each: Vec<Vec<KeyName>> = slots.iter().map(held).collect();
+                if each.iter().any(Vec::is_empty) {
+                    Copied::NoSlot
+                } else {
+                    Copied::of(each.into_iter().flatten())
+                }
+            }
+            Copied::NoSlot => Copied::NoSlot,
+        }
     }
 
-    /// The key of every answer block the words the held keys open feed, as the box prints it: a
-    /// device keeps a block of the answer template only while one of these feeds it, so an
-    /// answer asked before an erasure and landing after it is kept nowhere.
-    pub fn fed(&mut self) -> &BTreeSet<String> {
-        let keys = &self.keys;
-        self.fed.get_or_insert_with(|| {
-            self.prints
-                .values()
-                .filter_map(|print| match print {
-                    Print::Line { line, .. } => Some(line),
-                    Print::Structure { .. } | Print::Unread(_) => None,
-                })
-                .flat_map(|line| {
-                    line.keys()
-                        .enumerate()
-                        .filter_map(|(slot, name)| match keys.key(name) {
-                            Words::Kept { kept } => Some(transcript::fed(line, slot, &kept)),
-                            Words::Gone { .. } => None,
-                        })
-                        .flatten()
-                        .collect::<Vec<_>>()
-                })
-                .filter_map(|block| suzatary_todo::rendering::ANSWER.key(&block).ok())
-                .collect()
-        })
+    /// Whether a device keeps a block recorded as `record` ([`HeldLines::sealed`]): while the ring
+    /// holds every key the record names. A purge lets go of each key an erasure or a reseal kills,
+    /// so it forgets every block recorded under one of them.
+    #[must_use]
+    pub fn keeps(&self, record: &Copied) -> bool {
+        match record {
+            Copied::Slots(keys) => keys.iter().all(|key| self.keys.holds(key)),
+            Copied::NoSlot => false,
+        }
     }
 
     /// The edges of the print `name`, and what it makes lacking or no longer lacking.

@@ -3,7 +3,7 @@
 //! its objects are already in the module, and nothing crosses again.
 
 use crate::topics::TopicReading;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::pulls::Puller;
 use prodrome_dag::dag::Unread;
@@ -23,7 +23,7 @@ use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
 use suzatary_lines::wire::lines::{NodeHeader, SkeletonScope};
-use suzatary_memory::secretary::key_ring::KeyRing;
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_topics::secretary::readings::{self, DEFAULT_TURN_WINDOW, Dress, Window};
 use suzatary_topics::secretary::rounds::{self, About};
@@ -35,6 +35,28 @@ use suzatary_topics::wire::topics::{
 use wasm_bindgen::prelude::*;
 
 use crate::{Chains, Proposals, Read, json, read, refused};
+
+/// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Recorded {
+    key: String,
+    seals: Vec<String>,
+}
+
+/// The key names `names` as the record of a copy; none is [`Copied::NoSlot`].
+fn named(what: &str, names: Vec<String>) -> Result<Copied, JsError> {
+    names
+        .into_iter()
+        .map(KeyName::new)
+        .collect::<Result<Vec<_>, _>>()
+        .map(Copied::of)
+        .map_err(|e| refused(format!("{what}: {e}")))
+}
+
+/// What every answer block's key begins with: its template's function.
+fn answer_prefix() -> String {
+    format!("{} ", suzatary_todo::rendering::ANSWER.function().as_str())
+}
 
 /// A block of a model's answer as a page asks the box for its HTML.
 #[derive(serde::Serialize)]
@@ -186,25 +208,12 @@ impl Lines {
         Ok(self.0.outlines().frontier(&id).is_some())
     }
 
-    /// `{<name>: [<answer key>, …]}`: every key held that is dead (the prints name it erased, the
-    /// box's rule retires it, or `told` names it), with the answer keys of the blocks its words
-    /// fed: what a purge forgets, the blocks first.
+    /// `[<name>, …]`: every key held that is dead (the prints name it erased, the box's rule
+    /// retires it, or `told` names it): what a purge forgets.
     pub fn owed(&mut self, told: &str) -> Result<String, JsError> {
         let told: BTreeSet<KeyName> =
             serde_json::from_str(told).map_err(|e| refused(format!("told: {e}")))?;
-        let owed: BTreeMap<KeyName, Vec<String>> = self
-            .0
-            .owed(&told)
-            .into_iter()
-            .map(|(name, blocks)| {
-                let blocks = blocks
-                    .iter()
-                    .map(|block| crate::rendering::answer_key(block.as_str()))
-                    .collect::<Result<_, _>>()?;
-                Ok((name, blocks))
-            })
-            .collect::<Result<_, JsError>>()?;
-        json(&owed)
+        json(&self.0.owed(&told))
     }
 
     /// `{keep, ahead}`: the names whose content the device keeps within the budget of `quota`
@@ -463,44 +472,60 @@ impl Lines {
         json(&readings::search(&stored, of, counted, q).map_err(|r| said(&r))?)
     }
 
-    /// Of the block keys `keys` (`[<key>, …]`), those a device may keep: every key of another
-    /// template, and an answer key only while words a held key opens feed it. A block of words
-    /// an erasure let go is kept nowhere, whenever its answer lands.
-    pub fn admits(&mut self, keys: &str) -> Result<String, JsError> {
-        let keys: Vec<String> =
-            serde_json::from_str(keys).map_err(|e| refused(format!("keys: {e}")))?;
-        let answer = format!("{} ", suzatary_todo::rendering::ANSWER.function().as_str());
-        let fed = self.0.lines.fed();
-        json(
-            &keys
-                .iter()
-                .filter(|key| !key.starts_with(&answer) || fed.contains(*key))
-                .collect::<Vec<_>>(),
-        )
+    /// Of the blocks `asked` (`[{key, copied}]`, `copied` as the box's `BlockRender` says it), each a
+    /// device keeps, with the record it keeps beside it: `[{key, seals}]`. A block of another
+    /// template copies no slot's words and is kept with no record; an answer block is kept only
+    /// where every slot it copies is sealed under a key held (`HeldLines::sealed`), so a block of
+    /// words an erasure let go is kept nowhere, whenever its answer lands.
+    pub fn copies(&self, asked: &str) -> Result<String, JsError> {
+        #[derive(serde::Deserialize)]
+        struct Asked {
+            key: String,
+            copied: suzatary_api::wire::BlockCopied,
+        }
+        let asked: Vec<Asked> =
+            serde_json::from_str(asked).map_err(|e| refused(format!("copies: {e}")))?;
+        let answer = answer_prefix();
+        let kept = asked
+            .into_iter()
+            .map(|Asked { key, copied }| {
+                if !key.starts_with(&answer) {
+                    return Ok(Some(Recorded {
+                        key,
+                        seals: Vec::new(),
+                    }));
+                }
+                let copied = match copied {
+                    suzatary_api::wire::BlockCopied::Slots { slots } => named("copies", slots)?,
+                    suzatary_api::wire::BlockCopied::NoSlot => Copied::NoSlot,
+                };
+                Ok(match self.0.lines.sealed(&copied) {
+                    Copied::Slots(seals) => Some(Recorded {
+                        key,
+                        seals: seals.iter().map(|name| name.as_str().to_owned()).collect(),
+                    }),
+                    Copied::NoSlot => None,
+                })
+            })
+            .collect::<Result<Vec<Option<Recorded>>, JsError>>()?;
+        json(&kept.into_iter().flatten().collect::<Vec<_>>())
     }
 
-    /// Every key an erasure of its own conversation names, and every key named in `told` (the
-    /// names the box's pull says an erasure anywhere in the store names, which may be in a piece
-    /// not yet held), each with the answer keys of the blocks its words were rendered to where
-    /// `keys` (`{<name>: <hex>}`) opens it: what a replica forgets, its rendered blocks first,
-    /// then the key, as the box's sweep does.
-    pub fn erased(&self, keys: &str, told: &str) -> Result<String, JsError> {
-        let told: BTreeSet<KeyName> =
-            serde_json::from_str(told).map_err(|e| refused(format!("told: {e}")))?;
-        let erased: BTreeMap<KeyName, Vec<String>> = self
-            .0
-            .lines
-            .erased(&ring(keys)?, &told)
+    /// Of the rows `rows` (`[{key, seals}]`, as [`Lines::copies`] recorded them), the keys a device
+    /// keeps: every key of another template, and an answer key while the ring holds every key its
+    /// record names. A row with no record, as a build before records kept, goes.
+    pub fn kept(&self, rows: &str) -> Result<String, JsError> {
+        let rows: Vec<Recorded> =
+            serde_json::from_str(rows).map_err(|e| refused(format!("kept: {e}")))?;
+        let answer = answer_prefix();
+        let kept = rows
             .into_iter()
-            .map(|(name, blocks)| {
-                let blocks = blocks
-                    .iter()
-                    .map(|block| crate::rendering::answer_key(block.as_str()))
-                    .collect::<Result<_, _>>()?;
-                Ok((name, blocks))
+            .map(|Recorded { key, seals }| {
+                let record = named("kept", seals)?;
+                Ok((!key.starts_with(&answer) || self.0.lines.keeps(&record)).then_some(key))
             })
-            .collect::<Result<_, JsError>>()?;
-        json(&erased)
+            .collect::<Result<Vec<Option<String>>, JsError>>()?;
+        json(&kept.into_iter().flatten().collect::<Vec<_>>())
     }
 
     /// `{excluded}`: what the history leaves out, `[{name, why, resting}]` in name order, as every
@@ -685,12 +710,6 @@ fn unread(name: &Hash, why: &Unread) -> String {
 #[must_use]
 pub fn erase_warning() -> String {
     suzatary_memory::secretary::erasure::Erasure::for_good()
-}
-
-fn ring(keys: &str) -> Result<KeyRing, JsError> {
-    serde_json::from_str(keys)
-        .map(|given| KeyRing::of(&given))
-        .map_err(|e| refused(format!("keys: {e}")))
 }
 
 fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {

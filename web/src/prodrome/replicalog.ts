@@ -86,8 +86,8 @@ export namespace replicalog {
     // `bytes` appended after the last place given.
     readonly append: (bytes: Uint8Array) => Promise<lo.Settled<Appended>>
     // In one transaction: the frames after this tab's place handed to `take`, `print`'s snapshot kept, every frame up to
-    // it, each print `husked` names and each key of the store beside it that `swept` names deleted.
-    readonly compact: (take: (frames: readonly Frame[]) => void, print: () => Uint8Array, husked: () => readonly string[], swept?: (keys: readonly string[]) => readonly string[]) => Promise<lo.Settled<Folded>>
+    // it, each print `husked` names and each key of the store beside it that `swept`, reading that store, names deleted.
+    readonly compact: (take: (frames: readonly Frame[]) => void, print: () => Uint8Array, husked: () => readonly string[], swept?: (beside: IDBObjectStore) => Promise<readonly string[]>) => Promise<lo.Settled<Folded>>
     // In one transaction, under a new identity: every frame this tab read or appended and the snapshot deleted, and
     // `print`'s snapshot kept in their place, with what the store holds aside. A frame another tab appended after this
     // tab's place stays, for this tab to read. Nothing a reset keeps lives only in memory between its steps.
@@ -244,7 +244,7 @@ export namespace replicalog {
       heard: wake => {
         if (channel !== null) channel.onmessage = () => wake()
       },
-      compact: (take, print, husked, swept = () => []) =>
+      compact: (take, print, husked, swept = () => Promise.resolve([])) =>
         alone(() =>
           settled(
             idb.withBeside(REPLICA, [prints, beside], "readwrite", async (s, [content, blocks]): Promise<Folded> => {
@@ -254,12 +254,12 @@ export namespace replicalog {
               const later = await frames(s, after)
               take(later.filter(f => !mine.has(f.at)))
               const through = later.at(-1)?.at ?? after
-              const kept = (await idb.done(blocks.getAllKeys())).filter((k): k is string => typeof k === "string")
+              const gone = await swept(blocks)
               await Promise.all([
                 idb.done(s.put({ through, bytes: print() }, SNAPSHOT)),
                 idb.done(s.delete(upTo(through))),
                 ...husked().map(name => idb.done(content.delete(name))),
-                ...swept(kept).map(key => idb.done(blocks.delete(key))),
+                ...gone.map(key => idb.done(blocks.delete(key))),
               ])
               after = through
               mine.clear()

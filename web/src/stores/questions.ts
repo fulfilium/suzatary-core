@@ -145,7 +145,7 @@ export namespace questions {
     Owed: { q: Record<never, never>; a: number }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
-    KeepBlocks: { q: { readonly pairs: readonly (readonly [string, string])[] }; a: string[] }
+    KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
     BlocksUsage: { q: Record<never, never>; a: rendered.Usage }
     // Answered once the lines of the conversations the rounds are in are held.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>>> }
@@ -223,7 +223,8 @@ export namespace questions {
     // the lines admit them.
     let admit: rendered.Admit | null = null
     const blocks = rendered.device(core, {
-      admits: (ks, s) => (admit === null ? Promise.resolve("Behind") : admit.admits(ks, s)),
+      copies: (cs, s) => (admit === null ? Promise.resolve("Behind") : admit.copies(cs, s)),
+      kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
     const stores = storeset.of(core, held, say, blocks)
@@ -420,7 +421,7 @@ export namespace questions {
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":
-          return blocks.join(q.pairs)
+          return blocks.join(q.copies)
         case "BlocksUsage":
           return blocks.usage()
         // The core's skeleton chooses the rounds; only the lines whose words they read are read.

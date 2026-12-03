@@ -1262,37 +1262,6 @@ pub(crate) fn dead_among<'l>(
         .collect()
 }
 
-/// The answer blocks slot `slot`'s words were rendered to, opened by `key`: what a device forgets
-/// before it destroys the key, since nothing finds them once the words are gone. A slot under older
-/// rules names the blocks of its words as locked and as the current rules read them; the words as
-/// locked are shown to no one.
-#[must_use]
-pub fn fed(line: &LineEvent, slot: usize, key: &TextKey) -> Vec<suzatary_base::answer::Renderable> {
-    rendered(
-        [line.unscrubbed(slot, key), line.open(slot, key)]
-            .iter()
-            .flatten(),
-    )
-}
-
-/// The answer blocks `words` were rendered to, each once.
-fn rendered<'w>(
-    words: impl IntoIterator<Item = &'w LineWords>,
-) -> Vec<suzatary_base::answer::Renderable> {
-    let mut fed: Vec<suzatary_base::answer::Renderable> = Vec::new();
-    for words in words {
-        if let LineWords::Model { text } = words {
-            for block in suzatary_base::answer::blocks(text) {
-                let block = suzatary_base::answer::Renderable::of(&block.source);
-                if !fed.contains(&block) {
-                    fed.push(block);
-                }
-            }
-        }
-    }
-    fed
-}
-
 /// Every key the objects' lines name that an erasure of the same conversation names, each with why.
 /// A key an erasure names in another conversation is no key of its, and erases nothing.
 #[must_use]

@@ -71,7 +71,7 @@ export namespace replicasync {
     readonly firstWhole: () => void
     readonly replaced: () => void
     readonly husked: () => readonly string[]
-    readonly swept: (blocks: readonly string[]) => readonly string[]
+    readonly swept: (beside: IDBObjectStore) => Promise<readonly string[]>
   }
 
   // The store's writes inside a turn its caller holds.
@@ -235,7 +235,7 @@ export namespace replicasync {
     firstWhole: () => {},
     replaced: () => {},
     husked: () => [],
-    swept: () => [],
+    swept: () => Promise.resolve([]),
   }
 
   export const of = (spec: Spec, fx: Effects): T => {

@@ -39,9 +39,9 @@ test("law: a shell question starts, reads and is answered only while no page que
       },
       addEventListener: (_, f) => void (deliver = f),
     }
-    // The question's number travels as its one pair's key, and comes back as its one key.
+    // The question's number travels as its one copy's key, and comes back as its one key.
     const answer: questions.Answering = (q, turn) => {
-      const id = q.type === "KeepBlocks" ? Number(q.pairs[0]?.[0]) : -1
+      const id = q.type === "KeepBlocks" ? Number(q.copies[0]?.[0]) : -1
       seen.push({ type: "Started", id })
       const read = (): string[] => (seen.push({ type: "Read", id }), [String(id)])
       const waited = (): Promise<void> => new Promise<void>(done => waiting.set(id, done))
@@ -65,7 +65,7 @@ test("law: a shell question starts, reads and is answered only while no page que
         seen.push({ type: "Arrived", id })
         lanesOf[id] = watchers.laneOf(asked[id]?.key ?? "")
         visible[id] = stops.has(`Screen ${asked[id]?.key ?? ""}`)
-        deliver({ data: { id, lane: lanesOf[id], question: { type: "KeepBlocks", pairs: [[String(id), ""]] } } })
+        deliver({ data: { id, lane: lanesOf[id], question: { type: "KeepBlocks", copies: [[String(id), "", { type: "NoSlot" }]] } } })
       } else if (step === "Watch") {
         const [who, key] = [r.pick(["Screen", "Behind"]), r.pick(KEYS)]
         const stop = stops.get(`${who} ${key}`)
