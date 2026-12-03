@@ -13,6 +13,7 @@ mod fetches;
 mod grow;
 mod lifecycle;
 mod line_rows;
+mod literals;
 mod memo;
 mod object_rows;
 mod own_row;
