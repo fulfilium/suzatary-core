@@ -136,9 +136,6 @@ impl<S: Read + Write> Session<S> {
     /// [`Session::received`]. A message answered without its section (expunged since the search,
     /// or an unsolicited flag update) is left out, as is one the call did not ask for.
     pub fn fetch_peek(&mut self, uids: &[u32], peek: Peek) -> Result<Vec<Peeked>, SessionError> {
-        if uids.is_empty() {
-            return Ok(Vec::new());
-        }
         let set = uid_set(uids);
         let fetches = self
             .inner

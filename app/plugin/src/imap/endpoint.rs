@@ -105,12 +105,6 @@ impl Endpoint {
 
     fn admit(&self, addresses: &[SocketAddr]) -> Result<(), SessionError> {
         let endpoint = self.to_string();
-        if addresses.is_empty() {
-            return Err(SessionError::Unresolved {
-                endpoint,
-                why: "the name resolves to no address".to_owned(),
-            });
-        }
         let here = |address: &SocketAddr| on_this_box(address.ip());
         match self.reach {
             Reach::Public if addresses.iter().any(here) => {
