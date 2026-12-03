@@ -79,7 +79,9 @@ test("law: a field dropped anywhere is refused, naming the field", () =>
 test("law: an extra field anywhere is dropped, never a refusal", () =>
   forAll(600, r => {
     const [name, s, decode] = r.pick(vectors)
-    const { path } = r.pick(objects(s))
+    const all = objects(s)
+    if (all.length === 0) return
+    const { path } = r.pick(all)
     const extra = at(s.value, path, o => (isObject(o) ? { ...o, [`extra${r.int(1000)}`]: r.pick([1, "x", null, [], {}]) } : o))
     assert.deepEqual(decode(extra), { type: "Val", v: s.value }, `${name} at ${path.join(".")}`)
   }))
