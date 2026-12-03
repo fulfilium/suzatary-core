@@ -13,6 +13,7 @@
 //! (d) A prefetch's answer goes out only while no other answer is out and the page is shown.
 //! (e) Every byte the bar is told is asked is later said to have come or to be lost.
 //! (f) An end of a read or an answer that is not out is named and moves nothing.
+//! (g) A name a `First` or `Behind` fetch waits on settles `Came` only once the reader holds it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -72,7 +73,6 @@ fn act() -> impl Strategy<Value = Act> {
     ]
 }
 
-/// Each name's size and order, fixed for a run.
 fn catalogue() -> impl Strategy<Value = Vec<Node>> {
     prop::collection::vec((1u64..130, prop::option::of(0u8..20)), NAMES).prop_map(|v| {
         v.into_iter()
@@ -191,11 +191,15 @@ impl World {
                 prop_assert!(b <= self.told, "(e) no more said than told");
                 self.told -= b;
             }
-            Effect::Settle {
-                names,
-                how: Settled::Came | Settled::Failed,
-            } => {
+            Effect::Settle { names, how } => {
                 for n in &names {
+                    prop_assert!(
+                        how == Settled::Failed
+                            || self.earliest.get(n) == Some(&Lane::Ahead)
+                            || self.reader.contains(n),
+                        "(g) {} came and the reader lacks it",
+                        n
+                    );
                     prop_assert!(self.waiting.remove(n), "(a) {} settled once", n);
                     self.earliest.remove(n);
                     self.asked.remove(n);
@@ -244,7 +248,6 @@ impl World {
         Ok(())
     }
 
-    /// (c) after a step.
     fn nothing_waits(&self) -> Result<(), TestCaseError> {
         for n in &self.waiting {
             prop_assert!(
