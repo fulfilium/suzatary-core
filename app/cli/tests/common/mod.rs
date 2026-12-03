@@ -1903,6 +1903,7 @@ impl SettingsFixture {
 impl suzatary_server::secretary::routes::Post for Recorder {
     fn send(
         &self,
+        effect: &suzatary_base::effect_name::EffectName,
         draft: &suzatary_inbox::secretary::proposal::Draft,
         body: suzatary_held::held_value::Filled,
         attachments: suzatary_held::secretary::attached::Checked,
@@ -1921,7 +1922,7 @@ impl suzatary_server::secretary::routes::Post for Recorder {
             .push(attachments.into_parts());
         responded::Done::Sent {
             recipients: draft.to.iter().chain(&draft.cc).cloned().collect(),
-            message_id: "<recorded@test>".to_owned(),
+            message_id: effect.as_str().to_owned(),
         }
         .into()
     }
@@ -1937,13 +1938,14 @@ pub struct FailsFirst {
 impl suzatary_server::secretary::routes::Post for FailsFirst {
     fn send(
         &self,
+        effect: &suzatary_base::effect_name::EffectName,
         draft: &suzatary_inbox::secretary::proposal::Draft,
         body: suzatary_held::held_value::Filled,
         attachments: suzatary_held::secretary::attached::Checked,
     ) -> responded::Performed {
         match self.failures.lock().expect("not poisoned").pop_front() {
             Some(failed) => failed,
-            None => self.sent.send(draft, body, attachments),
+            None => self.sent.send(effect, draft, body, attachments),
         }
     }
 }

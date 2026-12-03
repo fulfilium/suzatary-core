@@ -6,3 +6,5 @@
 mod act_literal;
 #[path = "card_stages.rs"]
 mod card_stages;
+#[path = "effect_names.rs"]
+mod effect_names;
