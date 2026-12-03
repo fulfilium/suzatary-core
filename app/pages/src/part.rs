@@ -25,13 +25,12 @@ pub enum Part {
         class: String,
         kind: Option<Kind>,
     },
-    /// A stranger's or a model's text, drawn as text nodes and built links only.
+    /// A stranger's or a model's text, drawn as text nodes, built links and held values' chips.
     Prose {
         tag: Tag,
         class: String,
         runs: Vec<ProseRun>,
-        who: Option<Who>,
-        held: bool,
+        /// The conversation a chip's tap reveals its value in; none for mail.
         conversation: Option<String>,
     },
     Elapsed {
@@ -82,7 +81,7 @@ pub(crate) enum Tag {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub enum ProseRun {
+pub(crate) enum ProseRun {
     Text {
         text: String,
     },
@@ -92,11 +91,33 @@ pub enum ProseRun {
         words: String,
         state: Option<String>,
     },
+    /// Linked only in the box's own words: a crafted mail could aim a model's at a tap.
+    Url {
+        url: String,
+    },
+    /// A held number's placeholder, drawn as the chip a tap reveals.
+    HeldNumber {
+        kind: String,
+        /// Its last digits, `""` for a value too short to show any.
+        digits: String,
+        reach: HeldReach,
+    },
+    HeldFile {
+        name: String,
+        size: String,
+        reach: HeldReach,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum HeldReach {
+    Withheld,
+    Revealable { handle: String },
 }
 
 /// A turn's speaker, as the host marks its words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Who {
     Person,
     Model,

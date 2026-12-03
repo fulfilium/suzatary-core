@@ -20,6 +20,7 @@ suzatary-release.workspace = true
 suzatary-todo.workspace = true
 suzatary-memory.workspace = true
 suzatary-mail.workspace = true
+suzatary-held.workspace = true
 suzatary-health.workspace = true
 suzatary-triage.workspace = true
 suzatary-connect.workspace = true
@@ -42,6 +43,7 @@ wasm-bindgen = "=0.2.127"
 
 [dev-dependencies]
 proptest.workspace = true
+suzatary-base = { workspace = true, features = ["arbitrary"] }
 # A loop as the Prodrome prints it, for the laws of a todo on one.
 prodrome_fpl.workspace = true
 prodrome_reading.workspace = true
