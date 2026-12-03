@@ -17,6 +17,10 @@ impl Literals {
     fn join(&mut self, other: Literals) {
         self.literals.extend(other.literals);
     }
+
+    pub(crate) fn retain(&mut self, keep: impl FnMut(&String) -> bool) {
+        self.literals.retain(keep);
+    }
 }
 
 /// The set rows `a` and `b` (each `{literals}`) joined, in the same spelling; refused where either

@@ -3,7 +3,7 @@
 //! tab kept: per print, the record of the furthest answer by `writes::Answer`'s order, so two tabs
 //! keeping their moves in any order keep the same row.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::replica::writes::Answer;
@@ -30,7 +30,7 @@ struct Kept {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(from = "Spelled", into = "Spelled")]
-struct Row(BTreeMap<String, Kept>);
+pub(crate) struct Row(BTreeMap<String, Kept>);
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Spelled {
@@ -83,19 +83,34 @@ impl Row {
     fn records(self) -> Vec<Record> {
         Spelled::from(self).records
     }
+
+    pub(crate) fn holds(&self, literal: &str) -> bool {
+        self.0.contains_key(literal)
+    }
+
+    pub(crate) fn read(text: &str) -> Result<Row, JsError> {
+        serde_json::from_str(text).map_err(|e| refused(format!("the device's own lines: {e}")))
+    }
 }
 
 /// The rows `a` and `b` (each `{records: [{literal, keys, answer}]}`) joined, in the same spelling,
 /// its records by print; refused where either does not read.
 #[wasm_bindgen]
 pub fn own_lines_join(a: &str, b: &str) -> Result<String, JsError> {
-    let row = |text: &str| {
-        serde_json::from_str::<Row>(text)
-            .map_err(|e| refused(format!("the device's own lines: {e}")))
-    };
-    let mut joined = row(a)?;
-    joined.join(row(b)?.records());
+    let mut joined = Row::read(a)?;
+    joined.join(Row::read(b)?.records());
     json(&joined)
+}
+
+/// The row `lines` without the records of the prints `free` (`[<print>, …]`), in the same
+/// spelling; refused where either does not read.
+#[wasm_bindgen]
+pub fn own_lines_let_go(lines: &str, free: &str) -> Result<String, JsError> {
+    let mut row = Row::read(lines)?;
+    let free: BTreeSet<String> =
+        serde_json::from_str(free).map_err(|e| refused(format!("the prints let go: {e}")))?;
+    row.0.retain(|literal, _| !free.contains(literal));
+    json(&row)
 }
 
 #[cfg(test)]
