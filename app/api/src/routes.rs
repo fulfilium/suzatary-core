@@ -1872,14 +1872,15 @@ pub fn overview(
 ) -> Overview {
     overview::overview(declared, &asked.observed(registers)).wire(
         &declared.settables.names(),
+        declared.release,
         asking,
         suzatary_base::conversation_id::SETUP.as_str().to_owned(),
-        connect::offered(declared.channels)
+        connect::offered(declared.release, declared.channels)
             .into_iter()
             .map(|template| Offer {
                 template: template.id.as_str().to_owned(),
                 group: template.group,
-                title: template.title.to_owned(),
+                title: template.title.into_owned(),
             })
             .collect(),
     )
@@ -2128,6 +2129,7 @@ mod tests {
                 },
                 build: &self.build,
                 reach: &suzatary_connect::connect::PLAIN,
+                release: suzatary_services::plugin::Release::none(),
             };
             let calendar = BTreeMap::from([(
                 suzatary_health::health::plugin::PluginName::parse("ics").expect("a name"),

@@ -622,6 +622,7 @@
          "kind": "grant",
          "origin": "https://cal.example.test",
          "plugin": "ics",
+         "called": "the calendar",
          "sentence": "let the calendar reach https://cal.example.test"
         },
         "announced": null,

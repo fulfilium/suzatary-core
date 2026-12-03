@@ -25,6 +25,7 @@ suzatary-memory.workspace = true
 suzatary-health.workspace = true
 suzatary-triage.workspace = true
 suzatary-connect.workspace = true
+suzatary-services.workspace = true
 suzatary-inbox.workspace = true
 suzatary-conversations.workspace = true
 thiserror.workspace = true
@@ -42,7 +43,7 @@ postcard.workspace = true
 prodrome-wasm-exports = { workspace = true, optional = true }
 
 [features]
-nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/nothing", "suzatary-signatures/nothing", "suzatary-todo/nothing", "suzatary-held/nothing", "suzatary-memory/nothing", "suzatary-health/nothing", "suzatary-triage/nothing", "suzatary-connect/nothing", "suzatary-inbox/nothing", "suzatary-conversations/nothing"]
+nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/nothing", "suzatary-signatures/nothing", "suzatary-todo/nothing", "suzatary-held/nothing", "suzatary-memory/nothing", "suzatary-health/nothing", "suzatary-triage/nothing", "suzatary-connect/nothing", "suzatary-services/nothing", "suzatary-inbox/nothing", "suzatary-conversations/nothing"]
 # The e2e fixture's lines (`secretary::line_event`); core's `fixture` alone.
 fixture = []
 # The browser module's view of the lines' schema; `app/wasm` alone enables it.

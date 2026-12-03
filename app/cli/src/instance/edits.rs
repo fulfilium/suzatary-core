@@ -34,10 +34,10 @@ impl InstanceEdits {
     #[must_use]
     pub fn of(instance: &super::Instance) -> Self {
         let components = crate::commands::plugin::components(instance, None);
-        Self::new(
-            instance.path.clone(),
-            crate::commands::plugin::bundled::release(&components),
-        )
+        let release = crate::commands::plugin::bundled::release(&components);
+        #[cfg(feature = "fixture")]
+        let release = crate::commands::fixture::shipping_the_calendar(release);
+        Self::new(instance.path.clone(), release)
     }
 
     fn read_text(&self) -> Result<String, EditError> {
@@ -81,7 +81,7 @@ fn doc(text: &str) -> Result<toml_edit::DocumentMut, EditError> {
 
 impl suzatary_connect::settings::Configuration for InstanceEdits {
     fn declared(&self) -> Result<suzatary_connect::connect::Declared, EditError> {
-        super::connections::declared(&self.path, &self.read_text()?)
+        super::connections::declared(&self.path, &self.read_text()?, &self.release)
     }
 
     fn release(&self) -> Release {
@@ -115,7 +115,7 @@ impl suzatary_connect::settings::Edits for InstanceEdits {
         &self,
         connection: &Connection,
     ) -> Result<(), suzatary_connect::settings::EditError> {
-        self.edit(|path, text| super::connections::remove(path, text, connection))
+        self.edit(|path, text| super::connections::remove(path, text, connection, &self.release))
     }
 
     fn add_origin(
@@ -123,7 +123,9 @@ impl suzatary_connect::settings::Edits for InstanceEdits {
         plugin: &suzatary_health::health::plugin::PluginName,
         origin: &suzatary_health::health::plugin::Origin,
     ) -> Result<(), suzatary_connect::settings::EditError> {
-        self.edit(|path, text| super::connections::add_origin(path, text, plugin, origin))
+        self.edit(|path, text| {
+            super::connections::add_origin(path, text, plugin, origin, &self.release)
+        })
     }
 }
 

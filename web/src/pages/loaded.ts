@@ -3,9 +3,14 @@
 export namespace loaded {
   type Glue = typeof import("./views.js")
   let held: Glue | null = null
+  let heard: (glue: Glue) => void = () => {}
+
+  // Settles once, when the module is kept.
+  export const ready: Promise<Glue> = new Promise(k => (heard = k))
 
   export const keep = (glue: Glue): void => {
     held = glue
+    heard(glue)
   }
 
   export const views = (): Glue => {

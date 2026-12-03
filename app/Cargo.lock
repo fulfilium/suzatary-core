@@ -4912,6 +4912,7 @@ dependencies = [
  "suzatary-lines",
  "suzatary-memory",
  "suzatary-record",
+ "suzatary-services",
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-todo",

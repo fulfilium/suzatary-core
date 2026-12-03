@@ -5,12 +5,12 @@
  */
 
 import { fold } from "../wire/api"
-import type { FoldPayload } from "../wire/generated/wire"
+import type { FoldPayload, Order } from "../wire/generated/wire"
 import type { UnsentRead } from "../wire/generated/pages"
 import primed from "../app/primed"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
 import app from "../app/app"
-import type { Order, Standing } from "./core"
+import type { Standing } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
 import lanes from "../prodrome/lanes"
@@ -24,6 +24,7 @@ import readings from "./readings"
 import { told } from "./said"
 import time from "../app/time"
 import onscreen, { store } from "../app/store"
+import loaded from "../pages/loaded"
 import serial from "../algebra/serial"
 import folds from "./folds"
 import sources from "../algebra/source"
@@ -221,15 +222,17 @@ export async function foldHeld(): Promise<boolean> {
 
 /**
  * `next` dispatched with how the heads it names stand to those of the fold shown, asked of the worker. Asked again
- * when the fold shown moved while the worker answered, so the order read is the one between these two.
+ * when the fold shown moved while the worker answered, so the order read is the one between these two; and only once
+ * the views module steps the fold, so the fold read is the one shown.
  */
-async function ordered(chain: string, mine: heads.Heads, next: (ancestry: onscreen.Ancestry) => onscreen.Event): Promise<void> {
+async function ordered(chain: string, mine: heads.Heads, next: (order: Order) => onscreen.Event): Promise<void> {
+  await loaded.ready
   for (;;) {
     const shown = store.state()
-    const was = shown.type === "Shown" && shown.by.type !== "Cached" ? shown.by.heads : null
+    const was = shown.type === "Shown" && shown.by.type === "Now" ? shown.by.heads : null
     const order: Order = was === null ? "Unknown" : await ask({ type: "Order", chain, a: mine, b: was }, "Page")
     if (store.state() !== shown) continue
-    store.dispatch(next((a, b) => (heads.same(a, mine) && was !== null && heads.same(b, was) ? order : "Unknown")))
+    store.dispatch(next(order))
     return
   }
 }
@@ -241,7 +244,7 @@ async function showFold(listed: Extract<questions.Listed, { type: "Read" }>, cha
   const mine = heads.of(listed.fold.heads)
   // Fresh only with everything taken, the box's heads ours, and the live stream up: only the stream says the last contact is now.
   const fresh = listed.settled && app.live(app.now()) === "on"
-  await ordered(chain, mine, ancestry => ({ type: "Local", entries, at: listed.fold.at, next: listed.fold.next, heads: mine, fresh, ancestry }))
+  await ordered(chain, mine, order => ({ type: "Local", entries, at: listed.fold.at, next: listed.fold.next, heads: [...mine], fresh: fresh ? "Fresh" : "Stale", order }))
   return true
 }
 
@@ -269,7 +272,7 @@ export function refetchFold(): Promise<void> {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()
       boxFolds.put(on, known, payload)
-      await ordered(on, heads.of(payload.heads), ancestry => ({ type: "Box", payload, fetchedAt, ancestry }))
+      await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
       readings.told(`box/${on}`, excluded.left(excluded.NONE, payload.failed))
       boxRead = true

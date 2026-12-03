@@ -31,7 +31,7 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
                     json!({"kind": "nobody"}),
                 ),
                 "grant" => (
-                    json!({"kind": "grant", "plugin": "ics", "origin": "https://cal.example.test", "sentence": "Allow it."}),
+                    json!({"kind": "grant", "plugin": "ics", "called": "the calendar", "origin": "https://cal.example.test", "sentence": "Allow it."}),
                     json!({"verb": "allow", "label": "Allow", "done": "Allowed", "asks": "confirm", "question": "Allow it?", "yes": "Allow"}),
                     json!({"kind": "nobody"}),
                 ),

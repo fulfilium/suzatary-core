@@ -105,11 +105,13 @@ impl Proposal {
         }
     }
 
-    /// A one-line summary for a list, never for a confirmation: the card shows every field.
+    /// A one-line summary for a list, never for a confirmation: the card shows every field. A
+    /// bundle's words are `release`'s.
     #[must_use]
     pub fn headline(
         &self,
         words: impl Fn(&salted_text::TextName) -> crate::secretary::inbox_reading::Words,
+        release: &suzatary_services::plugin::Release,
     ) -> String {
         use crate::secretary::inbox_reading::Words;
         match self {
@@ -134,7 +136,7 @@ impl Proposal {
                     .join(", ")
             ),
             // The act's own sentence, so a list and a card cannot print two words for one act.
-            Proposal::Act(act) => act.sentence(),
+            Proposal::Act(act) => act.sentence(release),
             Proposal::Remember {
                 text,
                 kind,

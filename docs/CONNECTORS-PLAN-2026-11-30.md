@@ -438,6 +438,52 @@ Rules the host keeps, whatever a manifest says:
   refusal already has a typed class (`Fault`, `Refusal`), so the fix card is a function of the
   class and the step that the bundle declared for it.
 
+### 4.1 What stage 1a hosts
+
+Stage 1a hosts `secret` steps only, which is all the calendar needs. `app/plugin-ics/plugin.toml`
+declares its setup with the words the `ICS` template had:
+
+    [setup]
+    group = "calendar"
+    title = "a calendar, by its secret iCal link"
+    origins = ["https://outlook.office365.com"]
+    params = [{ name = "label", kind = "label" }]
+    steps = [
+      { secret = "PLUGIN_ICS_{label}", purpose = ["read"],
+        label = "your {label} calendar's secret link", text = "..." },
+    ]
+
+`Bundle` parses `[setup]` once, into `Setup`, and the host's rules are checks of that parse. Each
+refusal is a named `ManifestError`:
+
+- an unknown key, at any level, is `SetupKey`, and a missing one is `SetupMissing`;
+- a group outside the closed `Group` is `SetupGroup`;
+- a secret outside `PLUGIN_<NAME>_` is `CredentialOutsideNamespace`, the refusal a credential
+  already gets, and a secret that is not `PLUGIN_<NAME>_{label}` is `SetupSecret`;
+- a title, a label or a text over 2 KiB is `SetupText`;
+- a step kind other than `secret`, a parameter kind other than `label`, a `default`, and the
+  purpose `send` are `SetupUnhosted`, named as not yet hosted.
+
+These are the choices stage 1a makes beyond the sketch above:
+
+- **`origins` is in `[setup]`.** A plugin's first table needs the origins it may reach. The
+  `ICS` template held them, so the bundle now declares them.
+- **One parameter.** A bundle's template has one parameter, a `label`, and one `secret` step,
+  whose name is `PLUGIN_<NAME>_{label}`. The other parameter kinds wait for the mail stages.
+- **`send` is refused.** A send secret is set at the terminal only, and the host spells the
+  command. Stage 1a hosts no terminal step for a bundle, so a manifest that declares `send` is
+  refused until stage 2 hosts it.
+- **The catalog wins a name.** A bundle whose name is a catalog template's (`google`, `model`)
+  is not offered. The catalog's template keeps the name.
+- **The words travel with the release.** `TemplateId::Bundle` names a bundle's template, and a
+  stored act holds only that name. The box reads the words from the release it runs: a card,
+  its sentence and the Settings offer are the box's. The tab already asks the box to draw a
+  secret's and a connection's card (`ProposalRow::drawn_by_the_box`), and now also a removal's
+  and a grant's card, so the tab shows the same words. A reader with no release sees the
+  generic words of `Template::unshipped` ("a link of the ics plugin"). One such reader is left:
+  the tab's inbox list, whose headline for a calendar's card reads "connect the Work link". The
+  next stage hands the tab the release's templates, as the page hands it the memory payload.
+
 ## 5. The stages
 
 Each stage is one or more pull requests, gated in full. Each core stage deletes the built-in
@@ -462,7 +508,8 @@ the separation works.
   - add `plugin-check` (built into the binary cache by `publication.yml`),
     `LoadError::Contract`, digests and `from` in the manifest, the deploy's fetch from the cache
     and its admission, `plugins/` in `safe-push.sh`'s allowlist, and `[setup]` with `secret`
-    steps only (all ICS needs);
+    steps only (all ICS needs, §4.1). Settings offers the calendar because the release ships a
+    bundle that declares it, and `ICS_PLUGIN` and the `ICS` template are deleted;
   - publish the calendar's registers as `app/wit/schemas/calendar.schema`;
   - give `app/plugin-fence` an `emit` mode that turns a fetched fixture body into
     calendar-schema items. Then the host's tests (`app/plugin/tests/fence.rs`), the CLI's
@@ -477,8 +524,8 @@ the separation works.
     here instead of making the plugins repository depend on a core crate.
 - 1c, in core and the data repository:
   - the instance names the bundle at the commit `ics-v0.1.0` tags, by digest;
-  - delete `app/plugin-ics`, the flake's `.#suzatary-plugins`, `ICS_PLUGIN` and the `ICS`
-    template, and the `SUZATARY_PLUGINS` default. After this, no file in this repository names
+  - delete `app/plugin-ics`, the flake's `.#suzatary-plugins` and the `SUZATARY_PLUGINS`
+    default (1a already deleted `ICS_PLUGIN` and the `ICS` template). After this, no file in this repository names
     the ICS plugin.
 - **Risk:** low. The store is cache tier, so it rebuilds by syncing.
 - **Continuity:** the same schema and code give the same items. Before 1c, `plugin-check

@@ -5,6 +5,7 @@ use crate::settings::{Help, Words};
 use suzatary_health::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
+use suzatary_services::plugin::Release;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretName {
@@ -14,7 +15,7 @@ pub enum SecretName {
 }
 
 /// A step as a template declares it, with blanks a connection's parameters fill.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StepShape {
     /// A secret, with the template's words on it.
     Secret { name: SecretName, help: Words },
@@ -88,7 +89,7 @@ impl StepShape {
             Params::Address(email) | Params::Microsoft { email, .. } => Some(email),
             Params::Nothing | Params::Label(_) | Params::Folder(_) => None,
         };
-        Some(match *self {
+        Some(match self.clone() {
             StepShape::Secret {
                 name: SecretName::Fixed(name),
                 help,
@@ -143,7 +144,7 @@ impl Step {
     #[must_use]
     pub fn sentence(&self, reach: &Reach) -> String {
         match self {
-            Step::Secret { name, .. } => format!("set {} in its card's field", Help::label(name)),
+            Step::Secret { name, help } => format!("set {} in its card's field", help.called(name)),
             Step::Consent { slot, account } => slot.step(account),
             Step::GoogleClient => {
                 "make the box's Google Cloud client and paste its file into its card".to_owned()
@@ -159,7 +160,9 @@ impl Step {
     #[must_use]
     pub fn standing(&self, seen: &Seen<'_>) -> Standing {
         match (self, seen.checked) {
-            (Step::Secret { name, .. }, _) => Standing::of_secret(name, (seen.secret)(name)),
+            (Step::Secret { name, help }, _) => {
+                Standing::of_secret(help.called(name), (seen.secret)(name))
+            }
             (Step::Consent { slot, account }, _) if (seen.held)(*slot, account) => Standing::Kept,
             (Step::Consent { slot, .. }, _) => Standing::missing(slot.missing()),
             (Step::GoogleClient, _) => [
@@ -167,7 +170,9 @@ impl Step {
                 suzatary_google::google::CLIENT_SECRET,
             ]
             .into_iter()
-            .map(|name| Standing::of_secret(name, (seen.secret)(name)))
+            .map(|name| {
+                Standing::of_secret(Help::label(name, Release::none()), (seen.secret)(name))
+            })
             .fold(Standing::Kept, Standing::join),
             (Step::AuthCode { account }, _) if (seen.signed_in)(account) => Standing::Kept,
             (Step::AuthCode { .. }, _) => Standing::missing("its sign-in with Google"),

@@ -80,9 +80,23 @@ fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
 }
 
-/// The fixture's release: the `ics` bundle, pinned as [`calendar_pin`] says.
+/// The fixture's release: the `ics` bundle, pinned as [`calendar_pin`] says, offered by the
+/// setup its manifest declares.
 fn fixture_release() -> Release {
-    Release::new([(ics(), calendar_pin())].into())
+    let bundle: suzatary_services::plugin::Bundle =
+        toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
+    let shipped = suzatary_services::plugin::Shipped {
+        pin: calendar_pin(),
+        setup: bundle.setup().cloned(),
+    };
+    Release::new([(ics(), shipped)].into())
+}
+
+/// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
+/// as every deployed release does.
+#[must_use]
+pub fn shipping_the_calendar(found: Release) -> Release {
+    found.or_shipping(fixture_release())
 }
 
 /// The fixture calendar's pin. With `$SUZATARY_PLUGINS` naming the fence plugin's output (the e2e

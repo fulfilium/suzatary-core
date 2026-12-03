@@ -20,7 +20,7 @@ pub enum Refused {
     #[error("{template} takes {wanted}")]
     Params {
         /// The template.
-        template: &'static str,
+        template: String,
         /// What it reads, in words.
         wanted: &'static str,
     },
@@ -35,7 +35,7 @@ pub enum Refused {
     #[error("{template} is not written to the instance: {why}")]
     Unwritten {
         /// The template.
-        template: &'static str,
+        template: String,
         /// What makes it connected instead.
         why: &'static str,
     },

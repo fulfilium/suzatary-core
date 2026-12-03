@@ -400,13 +400,17 @@ fn moved(moved: &Moved) -> Result<String, JsError> {
     }
 }
 
-pub(crate) fn hashes(text: &str, what: &str) -> Result<BTreeSet<Hash>, JsError> {
+pub(crate) fn hash_list(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
     let names: Vec<String> =
         serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))?;
     names
         .into_iter()
         .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
         .collect()
+}
+
+pub(crate) fn hashes(text: &str, what: &str) -> Result<BTreeSet<Hash>, JsError> {
+    Ok(hash_list(text, what)?.into_iter().collect())
 }
 
 /// The largest whole number a JavaScript number holds exactly.
