@@ -3,8 +3,9 @@ name: Gate store
 # THE STORE THE GATE'S JOBS START FROM (.github/workflows/gate.yml). A run on a branch reads only
 # the Actions caches saved on that branch or on master, and every train gates on a new branch, so
 # this job saves one on master on each publication: the builds no binary cache serves (the crane
-# dependency builds and the Prodrome's typst module), keyed by what they are built from. The
-# operator's shell is left out: cache.nixos.org serves all of it but three small paths.
+# dependency builds and the Prodrome's typst module) and the flake's inputs, keyed by what they
+# are built from and by this file, which names them. The operator's shell is left out:
+# cache.nixos.org serves all of it but three small paths.
 #
 # THE BUDGET. A repository's Actions cache holds 10 GB and GitHub evicts the least recently used
 # entries past it, so the store is collected down to the roots below before saving, every older
@@ -12,8 +13,8 @@ name: Gate store
 # gate's verdict.
 #
 # THE CARGO LANES' BUILD. The same job runs the gate's cargo steps and keeps the whole of
-# `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo lanes restore;
-# a lane then compiles only what its pull request changed and what depends on it.
+# `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo and e2e
+# lanes restore; a lane then compiles only what its pull request changed and what depends on it.
 #
 # WHO REACHES WHAT. Only a push to master runs this, in the public repository alone; it names no
 # secret and pushes nothing to the Cachix. Its token may delete this repository's Actions caches
@@ -62,7 +63,7 @@ jobs:
         uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         continue-on-error: true
         with:
-          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml') }}
+          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
           restore-prefixes-first-match: gate-store-${{ runner.os }}-${{ runner.arch }}-
 
       # Each rooted, so the collection below keeps them and nothing else.
@@ -74,6 +75,9 @@ jobs:
           for out in suzatary-deps suzatary-wasm-deps suzatary-views-wasm-deps suzatary-wasm-dev-deps suzatary-views-wasm-dev-deps suzatary-model-deps suzatary-typst-wasm; do
             nix build --print-build-logs --out-link "$roots/$out" ".#$out"
           done
+          # The flake's inputs, which the guards' evaluation of every output would fetch.
+          nix flake archive --json | jq -r '.inputs | .. | .path? // empty' | sort -u |
+            while read -r input; do nix-store --add-root "$roots/input-${input#/nix/store/}" --realise "$input" >/dev/null; done
 
       - name: Collect the store down to the roots
         run: |
@@ -85,7 +89,7 @@ jobs:
       - name: Save the store, and purge the older ones
         uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml') }}
+          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
           purge: true
           purge-prefixes: gate-store-${{ runner.os }}-${{ runner.arch }}-
           purge-created: 0
@@ -95,7 +99,7 @@ jobs:
       - name: The entry's size
         env:
           GH_TOKEN: ${{ github.token }}
-          KEY: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml') }}
+          KEY: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
           LIMIT: 5000000000
         run: |
           set -euo pipefail
