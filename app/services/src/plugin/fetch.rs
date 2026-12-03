@@ -3,7 +3,7 @@
 
 use suzatary_base::capability::Secret;
 
-use super::{Grant, PluginUrl};
+use super::{Allowed, PluginUrl};
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 
 /// The most bytes of an answer's body the host reads.
@@ -35,7 +35,7 @@ impl Target {
     /// could not answer is [`Refusal::CredentialUnavailable`], never "unset".
     pub fn admit<E>(
         self,
-        manifest: &Grant,
+        manifest: &Allowed,
         resolve: impl FnOnce(&CredentialName) -> Result<Option<Secret>, E>,
     ) -> Result<Outgoing, Refusal> {
         let (url, credential) = match self {
@@ -104,13 +104,13 @@ mod tests {
     use super::*;
     use suzatary_health::health::plugin::Origin;
 
-    fn manifest() -> Grant {
+    fn manifest() -> Allowed {
         let origins = [
             "http://127.0.0.1:9000",
             "https://calendar.example",
             "http://calendar.example",
         ];
-        let mut grant = Grant::new("fence", &origins).expect("the fixture grant");
+        let mut grant = Allowed::new("fence", &origins).expect("the fixture grant");
         for credential in [
             "PLUGIN_FENCE_ICS",
             "PLUGIN_FENCE_UNSET",

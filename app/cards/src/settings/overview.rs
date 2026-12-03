@@ -1201,7 +1201,7 @@ pub(crate) mod tests {
                 suzatary_health::health::plugin::CredentialName::parse(&plugin, &credential)
                     .expect("a name");
             fetched =
-                fetched.join(&run.health(manifest(name, links).grant(), &[(credential, answer)]));
+                fetched.join(&run.health(manifest(name, links).allowed(), &[(credential, answer)]));
         }
         let store = match store {
             0 => Store::NotBegun,

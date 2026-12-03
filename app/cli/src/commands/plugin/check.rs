@@ -91,7 +91,7 @@ fn trial(
     let tape = Tape::parse(&text)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
     let grant = (files.bundle)
-        .granted(tape.origins(), tape.credentials())
+        .allowed(tape.origins(), tape.credentials())
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}'s grant: {refused}"))?;
     let source = host
         .load(grant, &files.component, &files.schema)

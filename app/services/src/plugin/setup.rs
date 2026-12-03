@@ -3,6 +3,7 @@
 
 use toml::{Table, Value};
 
+use super::Purpose;
 use crate::group::Group;
 use suzatary_health::health::plugin::{MAX_SETUP_TEXT, ManifestError, Origin, PluginName};
 
@@ -239,14 +240,10 @@ fn secret(plugin: &PluginName, step: &mut Table) -> Result<Asked, ManifestError>
         take(step, "purpose", "purpose as a list of texts")?,
         "purpose as a list of texts",
     )?;
-    if purposes.is_empty() {
-        return Err(ManifestError::SetupMissing("purpose as a list of texts"));
-    }
-    for purpose in purposes {
-        match purpose.as_str() {
-            "read" => {}
-            "send" => return Err(ManifestError::SetupUnhosted("purpose send".to_owned())),
-            _ => return Err(ManifestError::SetupKey(purpose)),
+    match Purpose::parse(&name, &purposes)? {
+        Purpose::Read => {}
+        Purpose::Send | Purpose::ReadAndSend => {
+            return Err(ManifestError::SetupUnhosted("purpose send".to_owned()));
         }
     }
     Ok(Asked {

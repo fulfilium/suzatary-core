@@ -29,7 +29,7 @@ use suzatary_io_access::secrets::Resolves;
 use suzatary_plugin::{
     Budget, Effects, Host, Law, LoadError, Run, RunError, Source, Tape, Trial, Wall,
 };
-use suzatary_services::plugin::{Grant, admit};
+use suzatary_services::plugin::{Allowed, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path of every request it answers.
 struct Server {
@@ -133,9 +133,9 @@ const FENCE_SCHEMA: &str = "Schema(key='line', events=(Event(name='Said', fields
     registers=(Register(name='line', order=Discrete(), inflationary=False, \
     writes=(Write(event='Said', field='line'),)),))";
 
-fn manifest(name: &str, origin: &str, credentials: &[&str]) -> Grant {
+fn manifest(name: &str, origin: &str, credentials: &[&str]) -> Allowed {
     credentials.iter().fold(
-        Grant::new(name, &[origin]).expect("a grant"),
+        Allowed::new(name, &[origin]).expect("a grant"),
         |grant, credential| grant.with_link(credential).expect("a credential"),
     )
 }

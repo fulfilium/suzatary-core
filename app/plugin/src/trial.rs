@@ -90,7 +90,7 @@ impl Trial {
         let broken = |law, why: String| Broken { law, why };
         let first = answered(&self.first).map_err(|why| broken(Law::Replays, why))?;
         for (place, item) in first.items.iter().enumerate() {
-            admit(source.schema(), source.grant().name(), item)
+            admit(source.schema(), source.allowed().name(), item)
                 .map_err(|refused| broken(Law::Items, format!("item {}: {refused}", place + 1)))?;
         }
         if (&self.again.result, &self.again.fetches) != (&self.first.result, &self.first.fetches) {
