@@ -12,6 +12,7 @@ import storereads from "../src/wire/storereads"
 import ownlines from "../src/stores/ownlines"
 import signer from "../src/stores/signer"
 import { fakeIndexedDB } from "./fakeidb"
+import { rng } from "./gen"
 
 // The real core: the table of what an answer that is no receipt means is its own (`receipt::Unreceipted`).
 const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -80,7 +81,7 @@ test("an answer that is no HTTP answer at all is no answer: nothing refused, not
   assert.deepEqual(said, [])
 })
 
-test("the core reads as no answer exactly what http.unanswered read so: every error that is no ApiError, and every 5xx", () => {
+test("the core stops silently on exactly what http.unanswered reads as no answer: every error that is no ApiError, and every 5xx", () => {
   const thrown: unknown[] = [
     new TypeError("offline"),
     new DOMException("the read was cut", "AbortError"),
@@ -89,8 +90,8 @@ test("the core reads as no answer exactly what http.unanswered read so: every er
     ...Array.from({ length: 600 }, (_, status) => new http.ApiError(`status ${status}`, status)),
   ]
   for (const x of thrown) {
-    const read = core.unreceipted(x instanceof http.ApiError ? x.status : undefined)
-    assert.equal(read === "Unanswered", http.unanswered(x), String(x))
+    const then = JSON.parse(new core.Telling().failed("line", x instanceof http.ApiError ? x.status : undefined, "why")) as { type: string; said?: string[] }
+    assert.equal(then.type === "Stop" && then.said?.length === 0, http.unanswered(x), String(x))
   }
 })
 
@@ -205,7 +206,7 @@ const objects = (): { readonly store: Written & written.Appends; readonly kept: 
   } as unknown as Written & written.Appends
   return { store, kept, signedLater }
 }
-const printing = { signed: (object: string) => JSON.stringify({ hash: "9".repeat(64), text: `Signed(${object})` }) } as unknown as Core
+const printing: Core = { ...core, signed: (object: string) => JSON.stringify({ hash: "9".repeat(64), text: `Signed(${object})` }) }
 const entryOf = (store: Written) => (): written.Entry => ({ noun: "topic", store, exclusive: f => f(), stepped: async () => {}, post: storereads.post.bind(null, "topics"), signs: () => "Signs" })
 // The device's key signs its first `ok` signatures and refuses every one after.
 const signingOnly = (ok: number): (() => void) => {
@@ -266,5 +267,120 @@ test("signing what the core holds never throws: a store or a key that throws at 
     restore()
     assert.equal(signed.type, "Partly", at)
     assert.equal(signed.made.length, at === "unsigned" ? 0 : 1, `${at}: what was made before the throw`)
+  }
+})
+
+// THE REFERENCE: what written.ts decided before the core did (release 2.1.325), kept as written then, with the status
+// table it read (`receipt::Unreceipted::of`). The core's telling is held to it; never regenerate it from the core.
+type Untaken = { hash: string; reason: string; literal: string | null; words: string | null; signature: boolean }
+const reference = (say: (why: string) => void) => {
+  const toldHere = new Set<string>()
+  const shapes = new Set<string>()
+  const waits = (noun: string, w: Untaken): string =>
+    `The box has not taken a ${noun} yet: ${w.reason}. It goes again with the next sync${w.words === null || w.words === "" ? "" : `. What you wrote: “${w.words}”`}`
+  const sentence = (noun: string, r: Untaken): string =>
+    `The box refused a ${noun}: ${r.reason}${r.words === null || r.words === "" ? "" : `. What you wrote: “${r.words}”`}`
+  type Told = { seen: (literals: readonly string[]) => void; told: () => ReadonlySet<string> } | undefined
+  const waited = (noun: string, waiting: readonly Untaken[], device: Told): void => {
+    const told = device === undefined ? new Set<string>() : device.told()
+    const key = (w: Untaken): string => (w.literal ?? w.hash) + ownlines.WAITS
+    const fresh = waiting.filter(w => !told.has(key(w)) && !toldHere.has(key(w)))
+    for (const w of fresh) {
+      if (!w.signature) say(waits(noun, w))
+      toldHere.add(key(w))
+    }
+    const marked = fresh.flatMap(w => (w.literal === null ? [] : [key(w)]))
+    if (marked.length > 0) device?.seen(marked)
+  }
+  const tell = (noun: string, refusals: readonly Untaken[], device: Told): void => {
+    for (const r of refusals) if (!r.signature) say(sentence(noun, r))
+    device?.seen(refusals.flatMap(r => (r.literal === null ? [] : [r.literal])))
+  }
+  const unreceipted = (status: number | undefined): string =>
+    status === undefined || status >= 500 ? "Unanswered" : status === 426 ? "Outdated" : status === 413 || status === 422 ? "Refused" : "Later"
+  return {
+    settled: (noun: string, before: readonly Untaken[], after: readonly Untaken[], waiting: readonly Untaken[], device: Told): void => {
+      const had = new Set(before.map(r => r.hash))
+      tell(noun, after.filter(r => !had.has(r.hash)), device)
+      waited(noun, waiting, device)
+    },
+    loaded: (noun: string, refusals: readonly Untaken[], waiting: readonly Untaken[], device: NonNullable<Told>): void => {
+      const told = device.told()
+      tell(noun, refusals.filter(r => r.literal !== null && !told.has(r.literal)), device)
+      waited(noun, waiting, device)
+    },
+    failed: (noun: string, status: number | undefined, why: string): "Stop" | "Refuse" => {
+      switch (unreceipted(status)) {
+        case "Unanswered":
+          return "Stop"
+        case "Outdated":
+          say(`The box runs a newer build: reload, and this ${noun} goes with the next sync.`)
+          return "Stop"
+        case "Later":
+          if (!shapes.has(why)) say(`The box did not take a post of this tab's writes yet: ${why}`)
+          shapes.add(why)
+          return "Stop"
+        default:
+          return "Refuse"
+      }
+    },
+  }
+}
+
+// Writes of a store the device keeps a told set for (`line`) and one it does not (`topic`), in any order of events.
+const SCRIPTS = 300
+test("the core's telling says and marks exactly what written.ts did, over generated scripts of moves, loads and failures", () => {
+  for (let seed = 1; seed <= SCRIPTS; seed++) {
+    const r = rng(seed * 2654435761)
+    const writes = (noun: string): Untaken[] =>
+      Array.from({ length: 5 }, (_, k) => ({
+        hash: String(k).repeat(64),
+        reason: r.pick(["a rule", "it is dated 600 s ahead", "rests on 000000000000…"]),
+        literal: noun === "line" ? `Change(${noun} ${k})` : null,
+        words: r.pick([null, "", "Is it due?"]),
+        signature: r.bool(0.3),
+      }))
+    const some = (all: readonly Untaken[]): Untaken[] => all.filter(() => r.bool()).map(w => ({ ...w, reason: r.pick([w.reason, "another rule"]) }))
+    const said: { old: string[]; now: string[] } = { old: [], now: [] }
+    const device = { old: new Set<string>(), now: new Set<string>() }
+    const old = reference(why => void said.old.push(why))
+    const telling = new core.Telling()
+    const now = (told: string): void => {
+      const t = JSON.parse(told) as { said: string[]; seen: string[] }
+      said.now.push(...t.said)
+      for (const s of t.seen) device.now.add(s)
+    }
+    const kept = { seen: (ls: readonly string[]) => ls.forEach(l => device.old.add(l)), told: () => new Set(device.old) }
+    for (let step = 0; step < 12; step++) {
+      const noun = r.pick(["line", "topic"])
+      const all = writes(noun)
+      const memory = noun === "line" ? kept : undefined
+      const told = noun === "line" ? JSON.stringify([...device.now]) : undefined
+      switch (r.int(3)) {
+        case 0: {
+          const [before, after, waiting] = [some(all), some(all), some(all)]
+          old.settled(noun, before, after, waiting, memory)
+          now(telling.settled(noun, JSON.stringify(before), JSON.stringify(after), JSON.stringify(waiting), told))
+          break
+        }
+        case 1: {
+          if (noun !== "line") break
+          const [refused, waiting] = [some(all), some(all)]
+          old.loaded(noun, refused, waiting, kept)
+          now(telling.loaded(noun, JSON.stringify(refused), JSON.stringify(waiting), JSON.stringify([...device.now])))
+          break
+        }
+        case 2: {
+          const status = r.pick([undefined, 400, 401, 404, 409, 413, 422, 426, 429, 500, 503])
+          const why = r.pick(["not yet", "not trusted", "too big"])
+          const then = JSON.parse(telling.failed(noun, status, why)) as { type: "Stop"; said: string[] } | { type: "Refuse" }
+          if (then.type === "Stop") said.now.push(...then.said)
+          assert.equal(then.type, old.failed(noun, status, why), `seed ${seed}, step ${step}`)
+          break
+        }
+      }
+      assert.deepEqual(said.now, said.old, `seed ${seed}, step ${step}: said`)
+      assert.deepEqual([...device.now].sort(), [...device.old].sort(), `seed ${seed}, step ${step}: marked told`)
+    }
   }
 })
