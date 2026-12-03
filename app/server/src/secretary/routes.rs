@@ -1304,10 +1304,11 @@ fn secret(
             reason: "nothing was stored: this name is asked for by a card of its own".to_owned(),
         });
     }
+    let release = reading.0.release();
     match linked(reading, name, value) {
-        Link::Stored => verified(writer, verify, name, value),
+        Link::Stored => verified(writer, verify, name, value, &release),
         Link::Fetched(plugin) => {
-            let stored = verified(writer, verify, name, value);
+            let stored = verified(writer, verify, name, value, &release);
             if matches!(stored, Performed::Done(_)) {
                 *then = Some(Then::Check(plugin));
             }
@@ -1900,12 +1901,14 @@ fn store_answers(secrets: &dyn Secrets, settables: &Settables) -> Performed {
     }
 }
 
-/// Keep `value` under `name` once a model answers a test call with it.
+/// Keep `value` under `name` once a model answers a test call with it, worded as `release` words
+/// the name.
 fn verified(
     writer: &dyn Writes,
     verify: &dyn Verify,
     name: &Settable,
     value: &Secret,
+    release: &Release,
 ) -> Performed {
     if let Err(why) = verify.verify(name, value) {
         return Performed::Tried(Tried::NotSent {
@@ -1917,7 +1920,7 @@ fn verified(
     }
     match writer.write_secret(name, value) {
         Ok(()) => Performed::Done(Done::Acted {
-            what: format!("stored {}", Help::label(name.name(), Release::none())),
+            what: format!("stored {}", Help::label(name.name(), release)),
         }),
         // A put, so a retry is safe whether or not this one landed.
         Err(reason) => {
@@ -1976,21 +1979,23 @@ fn signed_in(
             let ended = again(format!("no token came of the sign-in: {why}"));
             (ended.clone(), Some((began, ended)))
         }
-        Some((began, Ok(token))) => match verified(reach.writer, reach.verify, name, &token) {
-            stored @ Performed::Done(Done::Acted { .. }) => (
-                stored,
-                Some((
-                    began,
-                    Performed::Done(Done::Acted {
-                        what: "signed in; the model's sign-in is stored".to_owned(),
-                    }),
-                )),
-            ),
-            refused => (
-                refused,
-                Some((began, again("the token it gave was not kept".to_owned()))),
-            ),
-        },
+        Some((began, Ok(token))) => {
+            match verified(reach.writer, reach.verify, name, &token, Release::none()) {
+                stored @ Performed::Done(Done::Acted { .. }) => (
+                    stored,
+                    Some((
+                        began,
+                        Performed::Done(Done::Acted {
+                            what: "signed in; the model's sign-in is stored".to_owned(),
+                        }),
+                    )),
+                ),
+                refused => (
+                    refused,
+                    Some((began, again("the token it gave was not kept".to_owned()))),
+                ),
+            }
+        }
     }
 }
 
