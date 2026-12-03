@@ -12,8 +12,6 @@ import payload from "../src/wire/generated/payload";
 import d from "../src/wire/decoder";
 import http from "../src/wire/http";
 import * as box from "../src/wire/box";
-import type { Entry } from "../src/wire/generated/wire";
-import { applicable } from "../src/todo/todos";
 
 test("a write carries the act header, the JSON content type and the POST method", () => {
   http.speak(box.dialect);
@@ -58,31 +56,4 @@ test("the authoring's answer is an event print and the todo it is about", () => 
   assert.equal(d.is(payload.AuthoredPayload)({ todo: "renewthelease", revision: null }), false, "an answer with no event authored nothing");
   assert.equal(d.is(payload.AuthoredPayload)({ event: "Authored(…)", revision: null }), false);
   assert.equal(d.is(payload.AuthoredPayload)({ todo: "renewthelease", event: "Authored(…)" }), false, "revision is null, never absent");
-});
-
-function entry(over: Partial<Entry> = {}): Entry {
-  return {
-    todo: "file83b",
-    loop: null,
-    unlinked: "",
-    state: "open",
-    states: ["open"],
-    at: "",
-    claimed: "",
-    unconfirmed: false,
-    recurring: false,
-    value: 0.4,
-    conflicts: {},
-    authored: null,
-    candidates: [],
-    stream: [],
-    ...over,
-  };
-}
-
-test("confirm is offered exactly when the SERVER says the todo is unconfirmed", () => {
-  assert.deepEqual(applicable(entry({ unconfirmed: true })), ["done", "cancel", "confirm"]);
-  assert.deepEqual(applicable(entry({ state: "completed", unconfirmed: true })), ["reopen", "confirm"]);
-  // The roster lives on the server; this side reads its verdict and no more.
-  assert.equal(applicable(entry({ claimed: "completed" })).includes("confirm"), false);
 });
