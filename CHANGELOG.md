@@ -8,6 +8,23 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.324] - 2026-12-03
+
+- Completes `sessionpinscope`: app/cli/tests/pins/session.pin pins the conversation's stored line format alone: it no longer embeds the secretary's verb list or its surface digest, which mcp-surface.json already pins, so a PR that adds a verb does not rewrite it.
+- Completes `servefreeport`: The fixture server binds a port the system picks and says which: under the fixture feature, serve takes port 0, derives the door and the application's address from what it bound, and prints the address once it listens. The browser lane then hands no port to any server, and its guess, its retry on a taken port and its free-port helper are deleted.
+- Completes `commentdiet`: A comment pass over code, scripts and Nix, and CLAUDE.md: keep a comment only where the code cannot say it (an invariant, a hazard, an outside constraint, a non-obvious reason); delete restatements, history and justifications. Run after the in-flight PRs land, since it touches nearly every file.
+
+### Changed
+- **A fixture server binds a port the system picks and says which.** Under the fixture build,
+  `suzatary serve` over an instance whose `app_url` and `[web.serving] port` name port 0 binds
+  first, reads the address the socket was given, and builds its door and its `app_url` from it. It
+  prints `{"base":"<url>"}` once it listens. The browser lane and the cargo tests that start a
+  server read that line, and no longer guess a free port or start a server again when its port
+  was taken. A production serve binds its fixed port and prints what it printed before.
+- The stored-format pins under `app/cli/tests/pins/` no longer hold the secretary's verb list, so a pull request that adds a verb rewrites the surface snapshot alone.
+- The comment pass reaches the tiles host (`web/src/shell/tiles.ts`, `placing.ts`) and the tiles crate: comments that repeat the code are gone, and every comment that states a contract stays. No code changed.
+- The typed tooling plan is deleted. Its port ended at the third stage, and the decision `typedtooling` holds what is left.
+
 ## [2.1.323] - 2026-12-03
 
 ### Changed
