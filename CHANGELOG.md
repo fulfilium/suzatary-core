@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.340] - 2026-12-03
+
+### Changed
+- The e2e fixture is the cargo build's (`scripts/app-build.sh --fixture`), which the gate's `build` step builds and the e2e lanes compile over master's kept build, instead of a Nix build of the workspace that each e2e lane waited for.
+- A pull request's `pr-nix` lane builds none of the deploy's outputs itself: a `build (app)` job builds the binary and the plugins while `build (web)` builds the web modules, and the lane imports both.
+- The gate's store keeps the flake's inputs, so the guards stop fetching them on every run.
+- The gate's test pool starts its test executables longest first, by the times the last train's gate recorded, instead of in cargo's package order.
+- The sync bars' rules are now the core's: how many bytes a pull brings and how many came, what a fetch has asked for and settled, and the sentence of each bar (`Syncing the inbox · 2 of 40 KB`). The worker keeps each store's sync in the core and tells the page the lines to draw. A pull whose last piece leaves nothing lacking now hides its bar at that piece, not at the next message.
+- The sentences of what this device left out are now the core's: the line over the joined readings, and the words of a copy that is behind, does not read, or is partly kept aside. A reader tells the cause, and the core finds the words and whether a reset cures it.
+- The live line's heads (`live — heads 3f09bafc200d…, 2 more`) are worded by the views module.
+
+### Fixed
+- The publication run's push job fetches the served paths over HTTP/1.1, after a NAR from cache.nixos.org broke mid-stream over HTTP/2 and the resumed download was refused (416).
+
 ## [2.1.339] - 2026-12-03
 
 ### Fixed
