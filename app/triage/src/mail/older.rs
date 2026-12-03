@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use super::verbs::Summary;
 use suzatary_mail::mail::imap::{
-    ImapError, Maildir, Session, SyncState, imap_date, maildir_name, reconcile,
+    Criteria, ImapError, Key, Maildir, Quoted, Reads, SyncState, maildir_name, reconcile,
 };
 
 /// Per account; the rest are counted, not fetched.
@@ -306,25 +306,23 @@ pub enum Untranslatable {
 
 /// The query and range as IMAP `UID SEARCH` criteria: every key joined by AND, every term a quoted
 /// string, dates on the internal date as the routine pull's `SINCE` is.
-pub fn imap_criteria(query: &OlderQuery, range: Range) -> Result<String, Untranslatable> {
-    let mut keys = vec![
-        format!("SINCE {}", imap_date(range.since)),
-        format!("BEFORE {}", imap_date(range.before)),
-    ];
+pub fn imap_criteria(query: &OlderQuery, range: Range) -> Result<Criteria, Untranslatable> {
+    let mut keys = vec![Key::Since(range.since), Key::Before(range.before)];
     for (key, terms) in [
-        ("FROM", &query.from),
-        ("TO", &query.to),
-        ("SUBJECT", &query.subject),
-        ("BODY", &query.body),
+        (Key::From as fn(Quoted) -> Key, &query.from),
+        (Key::To, &query.to),
+        (Key::Subject, &query.subject),
+        (Key::Body, &query.body),
     ] {
         for term in terms {
-            if !term.as_str().is_ascii() {
-                return Err(Untranslatable::NotAscii(term.as_str().to_owned()));
-            }
-            keys.push(format!("{key} \"{}\"", term.as_str()));
+            // A term holds no quote, backslash or control character, so only a letter outside
+            // ASCII fails here.
+            let quoted = Quoted::new(term.as_str())
+                .ok_or_else(|| Untranslatable::NotAscii(term.as_str().to_owned()))?;
+            keys.push(key(quoted));
         }
     }
-    Ok(keys.join(" "))
+    Ok(Criteria::of(keys))
 }
 
 /// The Gmail API's `q`: each term a quoted phrase under its operator, a body term a bare phrase.
@@ -407,22 +405,22 @@ pub struct Pulled {
 
 /// Search `folder` read-only, and write the newest matches that neither `routine` (the routine
 /// pull's state for that folder) nor `state` (this leaf's own) holds into `maildir`, already read.
-pub fn pull<S: Session + ?Sized, M: Maildir + ?Sized>(
+pub fn pull<S: Reads + ?Sized, M: Maildir + ?Sized>(
     session: &mut S,
     maildir: &M,
     routine: &SyncState,
     state: SyncState,
     folder: &str,
-    criteria: &str,
+    criteria: &Criteria,
 ) -> Result<Pulled, ImapError> {
-    let selected = session.select(folder, true)?;
+    let selected = session.examine(folder)?;
     let state = reconcile(state, &selected.uidvalidity);
     let mut held: BTreeSet<u32> = state.synced.clone();
     if routine.uidvalidity.as_deref() == Some(selected.uidvalidity.as_str()) {
         held.extend(&routine.synced);
     }
     // The server answers in ascending UID order, oldest first.
-    let mut found = session.uid_search(criteria)?;
+    let mut found = session.search(criteria)?;
     found.reverse();
     let Plan {
         wanted,
@@ -432,7 +430,7 @@ pub fn pull<S: Session + ?Sized, M: Maildir + ?Sized>(
     let mut fetched: BTreeSet<u32> = BTreeSet::new();
     let mut too_large = 0;
     for uid in wanted {
-        let Some(raw) = session.uid_fetch(uid)? else {
+        let Some(raw) = session.fetch_peek(uid)? else {
             continue;
         };
         if raw.len() > MAX_MESSAGE_BYTES {
@@ -732,7 +730,8 @@ mod tests {
             match imap_criteria(&query, range()) {
                 Err(Untranslatable::NotAscii(term)) => prop_assert!(!term.is_ascii()),
                 Ok(criteria) => {
-                    let tokens = imap_tokens(&criteria).expect("criteria a server reads plainly");
+                    let tokens = imap_tokens(&criteria.to_string())
+                        .expect("criteria a server reads plainly");
                     let mut expected = vec![
                         ImapToken::Atom("SINCE".to_owned()),
                         ImapToken::Atom("01-Jan-2023".to_owned()),
@@ -791,28 +790,25 @@ mod tests {
         uidvalidity: String,
         messages: BTreeMap<u32, Vec<u8>>,
         searched: Vec<String>,
-        readonly: Option<bool>,
+        examined: Vec<String>,
     }
 
-    impl Session for Server {
+    impl Reads for Server {
         fn list(&mut self) -> Result<Vec<String>, ImapError> {
             Ok(vec![suzatary_mail::mail::imap::INBOX.to_owned()])
         }
-        fn select(&mut self, _folder: &str, readonly: bool) -> Result<Selected, ImapError> {
-            self.readonly = Some(readonly);
+        fn examine(&mut self, folder: &str) -> Result<Selected, ImapError> {
+            self.examined.push(folder.to_owned());
             Ok(Selected {
                 uidvalidity: self.uidvalidity.clone(),
             })
         }
-        fn uid_search(&mut self, criteria: &str) -> Result<Vec<u32>, ImapError> {
-            self.searched.push(criteria.to_owned());
+        fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
+            self.searched.push(criteria.to_string());
             Ok(self.messages.keys().copied().collect())
         }
-        fn uid_fetch(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
+        fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
             Ok(self.messages.get(&uid).cloned())
-        }
-        fn uid_mark_seen(&mut self, _uid: u32) -> Result<(), ImapError> {
-            panic!("an older search never stores a flag");
         }
     }
 
@@ -836,7 +832,7 @@ mod tests {
                 .map(|uid| (uid, format!("Subject: {uid}\r\n\r\nbody").into_bytes()))
                 .collect(),
             searched: Vec::new(),
-            readonly: None,
+            examined: Vec::new(),
         }
     }
 
@@ -858,10 +854,9 @@ mod tests {
             &routine("7", &[29, 30]),
             SyncState::default(),
             IMAP_FOLDER,
-            "SINCE 01-Jan-2023",
+            &Criteria::of(vec![Key::Since(day("2023-01-01"))]),
         )
         .expect("a pull");
-        assert_eq!(server.readonly, Some(true), "EXAMINE, never SELECT");
         assert_eq!(
             (done.matched, done.already, done.landed, done.beyond),
             (30, 2, MAX_MATCHES, 3)
@@ -885,7 +880,7 @@ mod tests {
             &routine("6", &[1, 2, 3]),
             SyncState::default(),
             IMAP_FOLDER,
-            "x",
+            &Criteria::all(),
         )
         .expect("a pull");
         assert_eq!(
@@ -898,7 +893,7 @@ mod tests {
             &SyncState::default(),
             done.state,
             IMAP_FOLDER,
-            "x",
+            &Criteria::all(),
         )
         .expect("a second pull");
         assert_eq!((again.landed, again.already), (0, 3));
@@ -915,7 +910,7 @@ mod tests {
             &SyncState::default(),
             SyncState::default(),
             IMAP_FOLDER,
-            "x",
+            &Criteria::all(),
         )
         .expect("a pull");
         assert_eq!((done.landed, done.too_large), (1, 1));
@@ -929,14 +924,18 @@ mod tests {
         let window = day("2026-10-10");
         let r = Range::older(day("2023-01-01"), None, window).expect("a range");
         let criteria = imap_criteria(&query("invite"), r).expect("ascii");
-        assert!(criteria.contains(&format!("BEFORE {}", imap_date(window))));
+        assert!(
+            criteria
+                .to_string()
+                .contains(&Key::Before(window).to_string())
+        );
         assert_eq!(
             suzatary_mail::mail::imap::Pull::Window {
                 folder: suzatary_mail::mail::imap::INBOX.to_owned(),
                 since: window
             }
             .criteria(),
-            format!("SINCE {}", imap_date(window))
+            Criteria::of(vec![Key::Since(window)])
         );
     }
 

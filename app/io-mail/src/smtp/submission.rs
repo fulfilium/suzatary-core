@@ -2,8 +2,7 @@
 //!
 //! The Bridge's self-signed certificate is marked as a CA, which webpki refuses as an end entity,
 //! and `lettre`'s only escape accepts any certificate. So this speaks the few submission commands
-//! a send needs over rustls with [`Pinned`]: the certificate must be the pin byte for byte, and
-//! the handshake signature is still checked against its key, so a replayed certificate fails.
+//! a send needs over rustls with a [`Pin`].
 
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,17 +12,15 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use lettre::address::Envelope;
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{WebPkiSupportedAlgorithms, verify_tls12_signature, verify_tls13_signature};
-use rustls::{CertificateError, DigitallySignedStruct, OtherError, SignatureScheme};
-use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls_pki_types::ServerName;
 use suzatary_base::capability::Secret;
 use suzatary_mail::mail::send::{SendError, Step};
+use suzatary_plugin::Pin;
 
 /// The Bridge's address, its pinned certificate, and the per-read/write timeout.
 pub(super) struct Server {
     pub address: SocketAddr,
-    pub pin: CertificateDer<'static>,
+    pub pin: Pin,
     pub timeout: Duration,
 }
 
@@ -39,11 +36,15 @@ pub(super) fn submit(
     mime: &[u8],
 ) -> Result<(), SendError> {
     let refused = |step: Step, why: String| SendError::Transport { step, why };
-    let address = server.address;
-    let tcp = TcpStream::connect_timeout(&address, server.timeout)
+    let Server {
+        address,
+        pin,
+        timeout,
+    } = server;
+    let tcp = TcpStream::connect_timeout(&address, timeout)
         .map_err(|error| refused(Step::Connect, format!("{address}: {error}")))?;
-    tcp.set_read_timeout(Some(server.timeout))
-        .and_then(|()| tcp.set_write_timeout(Some(server.timeout)))
+    tcp.set_read_timeout(Some(timeout))
+        .and_then(|()| tcp.set_write_timeout(Some(timeout)))
         .map_err(|error| {
             refused(
                 Step::Connect,
@@ -57,11 +58,13 @@ pub(super) fn submit(
     plain.command(Step::Tls, "STARTTLS", Expect::Completion)?;
     let mut tcp = plain.into_stream()?;
 
-    let mut tls = rustls::ClientConnection::new(
-        Arc::new(client_config(server.pin)?),
-        ServerName::IpAddress(address.ip().into()),
-    )
-    .map_err(|error| refused(Step::Tls, format!("starting TLS with {address}: {error}")))?;
+    let config = pin.client_config().map_err(|error| SendError::Transport {
+        step: Step::Tls,
+        why: error.to_string(),
+    })?;
+    let mut tls =
+        rustls::ClientConnection::new(Arc::new(config), ServerName::IpAddress(address.ip().into()))
+            .map_err(|error| refused(Step::Tls, format!("starting TLS with {address}: {error}")))?;
     while tls.is_handshaking() {
         tls.complete_io(&mut tcp).map_err(|error| {
             refused(Step::Tls, format!("TLS handshake with {address}: {error}"))
@@ -94,85 +97,6 @@ pub(super) fn submit(
     // twice.
     let _ = secure.command(Step::Message, "QUIT", Expect::Completion);
     Ok(())
-}
-
-/// A [`ServerCertVerifier`] that accepts exactly one certificate.
-#[derive(Debug)]
-pub(super) struct Pinned {
-    certificate: CertificateDer<'static>,
-    algorithms: WebPkiSupportedAlgorithms,
-}
-
-/// The server presented something other than the pinned certificate. Its
-/// `Debug` is the sentence, because rustls prints the inner error with `{:?}`.
-#[derive(thiserror::Error)]
-#[error("the server's certificate is not the pinned Bridge certificate")]
-struct NotThePin;
-
-impl fmt::Debug for NotThePin {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self, f)
-    }
-}
-
-impl ServerCertVerifier for Pinned {
-    fn verify_server_cert(
-        &self,
-        end_entity: &CertificateDer<'_>,
-        _intermediates: &[CertificateDer<'_>],
-        _server_name: &ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        if end_entity.as_ref() == self.certificate.as_ref() {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(rustls::Error::InvalidCertificate(CertificateError::Other(
-                OtherError(Arc::new(NotThePin)),
-            )))
-        }
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(message, cert, dss, &self.algorithms)
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(message, cert, dss, &self.algorithms)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.algorithms.supported_schemes()
-    }
-}
-
-/// A client config over `ring` that trusts `pin` and nothing else; the provider is passed, so
-/// this works before any process default is installed.
-fn client_config(pin: CertificateDer<'static>) -> Result<rustls::ClientConfig, SendError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let verifier = Pinned {
-        certificate: pin,
-        algorithms: provider.signature_verification_algorithms,
-    };
-    Ok(rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|error| SendError::Transport {
-            step: Step::Tls,
-            why: error.to_string(),
-        })?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth())
 }
 
 /// Which reply class a step expects: 2xx, or 3xx (DATA's "go ahead").
@@ -345,8 +269,8 @@ mod tests {
     const PASSWORD: &str = "hunter2-bridge-password";
     const TIMEOUT: Duration = Duration::from_secs(10);
 
-    fn cert(pem: &[u8]) -> CertificateDer<'static> {
-        CertificateDer::from_pem_slice(pem).expect("the fixture parses")
+    fn cert(pem: &[u8]) -> rustls_pki_types::CertificateDer<'static> {
+        rustls_pki_types::CertificateDer::from_pem_slice(pem).expect("the fixture parses")
     }
 
     fn envelope() -> Envelope {
@@ -519,7 +443,7 @@ mod tests {
     fn server(address: SocketAddr, pin: &[u8]) -> Server {
         Server {
             address,
-            pin: cert(pin),
+            pin: Pin::new(cert(pin)),
             timeout: TIMEOUT,
         }
     }
@@ -572,7 +496,7 @@ mod tests {
             Err(SendError::Transport { step, why }) => {
                 assert_eq!(step, Step::Tls);
                 assert!(why.contains("TLS handshake"), "{why}");
-                assert!(why.contains("not the pinned Bridge certificate"), "{why}");
+                assert!(why.contains("not the pinned certificate"), "{why}");
             }
             other => panic!("expected a refused handshake, got {other:?}"),
         }
@@ -642,27 +566,6 @@ mod tests {
                 _ => panic!("{ending:?}: {failed:?}"),
             }
         }
-    }
-
-    #[test]
-    fn the_verifier_accepts_the_pin_and_nothing_else() {
-        let pinned = Pinned {
-            certificate: cert(BRIDGE_CERT),
-            algorithms: rustls::crypto::ring::default_provider().signature_verification_algorithms,
-        };
-        let name =
-            ServerName::IpAddress(std::net::IpAddr::from(std::net::Ipv4Addr::LOCALHOST).into());
-        let now = UnixTime::now();
-        assert!(
-            pinned
-                .verify_server_cert(&cert(BRIDGE_CERT), &[], &name, &[], now)
-                .is_ok()
-        );
-        assert!(
-            pinned
-                .verify_server_cert(&cert(OTHER_CERT), &[], &name, &[], now)
-                .is_err()
-        );
     }
 
     struct BridgePassword;

@@ -13,11 +13,15 @@ its grant.
 - `Run` and `Synced` describe a call's result; `RunError` says why a call stopped.
 - A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
   source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.
+- `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.
+  `imap::Endpoint::connect` refuses an address outside the declared `Reach` and a certificate
+  that is not the declared `Pin` before the greeting. `imap::Marking` adds the routine pull's
+  one write, `\Seen`. The feature `scripted` gives `imap::scripted`, the scripted server.
 
 ## Depends on
 
-`suzatary-base`, `suzatary-health`, `suzatary-services`, `suzatary-secretary`,
-`suzatary-io-access` and the Prodrome.
+`suzatary-base`, `suzatary-health`, `suzatary-mail`, `suzatary-triage`, `suzatary-services`,
+`suzatary-secretary`, `suzatary-io-access` and the Prodrome.
 
 ## Develop
 

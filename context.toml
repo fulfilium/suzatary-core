@@ -388,7 +388,7 @@ scripts = []
 name = "io-mail"
 path = "app/io-mail"
 shape = "crate"
-depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "prodrome-data", "prodrome-declared", "prodrome-store", "store", "triage"]
+depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "store", "triage"]
 scripts = []
 
 [[unit]]
@@ -402,7 +402,7 @@ scripts = []
 name = "plugin"
 path = "app/plugin"
 shape = "crate"
-depends = ["base", "health", "io-access", "prodrome-declared", "secretary", "services"]
+depends = ["base", "health", "io-access", "mail", "prodrome-declared", "secretary", "services", "triage"]
 scripts = ["scripts/plugin-sync.sh"]
 
 [[unit]]
