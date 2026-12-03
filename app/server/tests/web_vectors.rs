@@ -2862,6 +2862,16 @@ fn the_answers_vector_holds_every_answer() {
             Phase::Dismissed,
         ]);
     }
+    {
+        use suzatary_api::wire::Order;
+        samples.add([
+            Order::Same,
+            Order::Below,
+            Order::Above,
+            Order::Apart,
+            Order::Unknown,
+        ]);
+    }
 
     // The browser's module's own answers, with every arm of its walk and of its proof.
     let verdict =
