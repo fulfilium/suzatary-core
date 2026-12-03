@@ -1,24 +1,9 @@
-//! What a post's answer that is no receipt means, as the store library reads its status.
+//! When a write the box refused for now because it is dated ahead may be posted again.
 
-use suzatary_store::receipt::Unreceipted;
 use suzatary_store::replica::writes;
 use wasm_bindgen::prelude::*;
 
 use crate::refused;
-
-/// `Unanswered`, `Outdated`, `Later` or `Refused`: what an answer of HTTP `status` (`undefined`:
-/// no HTTP answer at all) means for the post it answers.
-#[wasm_bindgen]
-#[must_use]
-pub fn unreceipted(status: Option<u16>) -> String {
-    match Unreceipted::of(status) {
-        Unreceipted::Unanswered => "Unanswered",
-        Unreceipted::Outdated => "Outdated",
-        Unreceipted::Later => "Later",
-        Unreceipted::Refused => "Refused",
-    }
-    .to_owned()
-}
 
 /// `writes::due` over the instants `dated` (ISO, naive UTC), with `ahead` the seconds this
 /// device's clock reads ahead of the box's (`undefined` for none heard) and `now` this device's
