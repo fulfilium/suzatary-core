@@ -461,6 +461,30 @@ mod tests {
         }
     }
 
+    /// The six-todo fixture the box folded (`app/api/tests/web/fold.json`): the list shows the open
+    /// todos in the box's own answer.
+    #[test]
+    fn the_fixture_fold_is_shown_in_the_boxs_order() {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            open_ascending: Vec<String>,
+            count: usize,
+        }
+        let read = |file: &str| {
+            std::fs::read_to_string(format!(
+                "{}/../api/tests/web/{file}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the vector is in the tree")
+        };
+        let folded: Folded =
+            serde_json::from_str(&read("fold.json")).expect("the fold vector reads");
+        let want: Answer =
+            serde_json::from_str(&read("fold.answer.json")).expect("its answer reads");
+        assert_eq!(shown_ids(&folded), want.open_ascending);
+        assert_eq!(shown(&folded).len(), want.count);
+    }
+
     fn shown_ids(f: &Folded) -> Vec<&str> {
         shown(f).iter().map(|e| e.todo.as_str()).collect()
     }

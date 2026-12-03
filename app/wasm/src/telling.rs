@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use suzatary_store::receipt::Unreceipted;
 use wasm_bindgen::prelude::*;
 
+use crate::told::Told;
 use crate::{json, refused};
 
 /// One `written.of` engine's telling across the stores it hands over: the in-tab half of what was
@@ -15,8 +16,8 @@ use crate::{json, refused};
 #[wasm_bindgen]
 #[derive(Debug, Default)]
 pub struct Telling {
-    /// The told-set keys of the waits said in this tab.
-    waits: BTreeSet<String>,
+    /// The waits said in this tab.
+    waits: BTreeSet<Told>,
     /// The failures for later said in this tab, by their words.
     later: BTreeSet<String>,
 }
@@ -42,16 +43,16 @@ enum Voice {
 
 #[derive(Debug, Clone, Copy)]
 enum Memory<'a> {
-    /// The device's told set, as its row spells each key.
-    Device(&'a BTreeSet<String>),
+    /// The device's told set.
+    Device(&'a BTreeSet<Told>),
     Tab,
 }
 
 /// What the host says, in order, and then adds to the device's told set.
 #[derive(Debug, Default, serde::Serialize)]
-struct Told {
+struct Said {
     said: Vec<String>,
-    seen: Vec<String>,
+    seen: Vec<Told>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -62,10 +63,6 @@ enum Failed {
     /// Refuses the post's writes for good, in the failure's words, and posts the next piece.
     Refuse,
 }
-
-/// The told-set key of a wait, beside the bare print of a refusal, so being told a write waits
-/// never keeps its refusal unsaid. A stored format: the device's `own/seen` row holds it.
-const WAITS: &str = "\u{0}waits";
 
 /// An entry of a store's `refusals()` or `waiting()`.
 #[derive(serde::Deserialize)]
@@ -95,7 +92,7 @@ fn untaken(text: &str, what: &str) -> Result<Vec<Untaken>, JsError> {
         .collect())
 }
 
-fn told_set(text: &str) -> Result<BTreeSet<String>, JsError> {
+fn told_set(text: &str) -> Result<BTreeSet<Told>, JsError> {
     serde_json::from_str(text).map_err(|e| refused(format!("told: {e}")))
 }
 
@@ -151,9 +148,11 @@ impl Telling {
     ) -> Result<String, JsError> {
         let told = told_set(told)?;
         let refused = untaken(refusals, "refusals")?;
-        let untold = refused
-            .iter()
-            .filter(|u| u.print.as_ref().is_some_and(|p| !told.contains(p)));
+        let untold = refused.iter().filter(|u| {
+            u.print
+                .as_ref()
+                .is_some_and(|p| !told.contains(&Told::Refused(p.clone())))
+        });
         json(&self.tell(
             noun,
             untold,
@@ -184,16 +183,16 @@ impl Telling {
         refused: impl Iterator<Item = &'u Untaken>,
         waiting: &[Untaken],
         memory: Memory<'_>,
-    ) -> Told {
-        let mut told = Told::default();
+    ) -> Said {
+        let mut told = Said::default();
         for u in refused {
             told.say(&u.voice, format!("The box refused a {noun}: {}", u.reason));
             if let (Memory::Device(_), Some(print)) = (memory, &u.print) {
-                told.seen.push(print.clone());
+                told.seen.push(Told::Refused(print.clone()));
             }
         }
         for u in waiting {
-            let key = format!("{}{WAITS}", u.print.as_deref().unwrap_or(&u.name));
+            let key = Told::Waits(u.print.as_ref().unwrap_or(&u.name).clone());
             let on_device = match memory {
                 Memory::Device(set) => set.contains(&key),
                 Memory::Tab => false,
@@ -217,7 +216,7 @@ impl Telling {
     }
 }
 
-impl Told {
+impl Said {
     fn say(&mut self, voice: &Voice, sentence: String) {
         match voice {
             Voice::Says(None) => self.said.push(sentence),
@@ -250,6 +249,9 @@ mod tests {
             &[line("b", "Change(b)")],
             Memory::Device(&BTreeSet::new()),
         );
-        assert_eq!(told.seen, ["Change(a)", "Change(b)\u{0}waits"]);
+        assert_eq!(
+            serde_json::to_string(&told.seen).ok().as_deref(),
+            Some(r#"["Change(a)","Change(b)\u0000waits"]"#)
+        );
     }
 }

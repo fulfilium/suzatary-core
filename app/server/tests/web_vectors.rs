@@ -730,7 +730,7 @@ fn scripted_conversation(bundle: &Bundle, id: &ConversationId) -> Vec<Conversati
 
 #[derive(Serialize)]
 struct FoldAnswer {
-    /// Ascending by fulfillment with ties by id, as `web/src/todo/todos.ts`'s `byUrgency`.
+    /// Ascending by fulfillment with ties by id, as the Todos page's `Worth::by_urgency` reads it (`app/pages/src/todos.rs`).
     open_ascending: Vec<String>,
     count: usize,
 }

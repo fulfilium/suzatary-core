@@ -1,6 +1,6 @@
 // What this tab wrote to the lines, kept by the device until the box serves it back, in a row of the rows' store that
 // every upgrade keeps (`objects`): a snapshot of another build, a reset of the lines and an upgrade drop the lines' log
-// and never an own line. The row is the core's (`own_lines_join` joins it, `take_own` reads it).
+// and never an own line. Every rule of the own rows is the core's: their joins, the told set's keys and the trims.
 
 import type { Rows } from "./objects"
 import { alterRow, holdRow, heldRow, heldRows } from "./objects"
@@ -12,28 +12,33 @@ export namespace ownlines {
   // The core's record of one own line or signature (`own_row::Record`).
   export type Kept = { readonly literal: string; readonly keys: Readonly<Record<string, string>>; readonly answer: unknown }
   export type Row = { readonly records: readonly Kept[] }
+  // A row that is a set of texts (`literals::Literals`).
+  type Texts = { readonly literals: readonly string[] }
+
+  // The core's rules of the rows (`core.ts`), each of a row and a JSON argument; each throws where they do not read.
+  type Rule = (a: string, b: string) => string
+  export type Rules = { readonly own_lines_join: Rule; readonly own_set_join: Rule; readonly own_seen_trim: Rule; readonly own_lines_let_go: Rule }
 
   const NAME = "own/lines"
 
   const RecordOf = d.obj<Kept>({ literal: d.str, keys: d.rec(d.str), answer: d.unknown })
-  const parse = d.obj<Row>({ records: d.arr(RecordOf) })
-  const PLAIN: Pick<Rows<Row>, "parse" | "print"> = { parse: (raw: unknown) => parse(raw), print: r => r }
+  const PLAIN: Pick<Rows<Row>, "parse" | "print"> = { parse: d.obj<Row>({ records: d.arr(RecordOf) }), print: r => r }
+  const TEXTS: Pick<Rows<Texts>, "parse" | "print"> = { parse: d.obj<Texts>({ literals: d.arr(d.str) }), print: r => r }
 
-  // It throws where either row does not read.
-  export type Join = (a: string, b: string) => string
+  // The core's `f` of a row and an argument, read back as a row.
+  const through = <A>(rows: Pick<Rows<A>, "parse">, f: Rule) => {
+    const answer = d.json(rows.parse)
+    return (a: A, b: unknown): A => {
+      const read = answer(f(JSON.stringify(a), JSON.stringify(b)))
+      if (read.type === "Error") throw new Error(`the core's answer of an own row: unexpected shape (${read.e})`)
+      return read.v
+    }
+  }
+  const joined = <A>(rows: Pick<Rows<A>, "parse" | "print">, join: Rule, nothing: A): Rows<A> => ({ ...rows, join: through(rows, join), nothing })
 
   const NOTHING: Row = { records: [] }
-  const Joined = d.json(parse)
-
-  const rowsOf = (join: Join): Rows<Row> => ({
-    ...PLAIN,
-    join: (a, b) => {
-      const joined = Joined(join(JSON.stringify(a), JSON.stringify(b)))
-      if (joined.type === "Error") throw new Error(`the core's join of the own lines: unexpected shape (${joined.e})`)
-      return joined.v
-    },
-    nothing: NOTHING,
-  })
+  const rowsOf = (rules: Rules): Rows<Row> => joined(PLAIN, rules.own_lines_join, NOTHING)
+  const textsOf = (rules: Rules): Rows<Texts> => joined(TEXTS, rules.own_set_join, { literals: [] })
 
   // Every other tab of the device is told the row moved, never what moved: it reads the row itself, so a line sealed in a
   // tab closed before its hand-over is still handed over by another. A device that keeps nothing has no row to wake for.
@@ -48,8 +53,8 @@ export namespace ownlines {
 
   // The records joined in, and the other tabs woken where the join moved the row: a record kept
   // again as it stood wakes nobody, so two tabs never wake each other over one line for ever.
-  export const keep = async (join: Join, records: readonly Kept[]): Promise<lo.Settled<Row>> => {
-    const rows = rowsOf(join)
+  export const keep = async (rules: Rules, records: readonly Kept[]): Promise<lo.Settled<Row>> => {
+    const rows = rowsOf(rules)
     const before = await heldRow(rows, NAME)
     const kept = await holdRow(rows, NAME, { records })
     if (kept.type === "Val" && JSON.stringify(kept.v) !== JSON.stringify(before.type === "Held" ? rows.join(before.v, NOTHING) : NOTHING)) channel()?.postMessage(null)
@@ -67,42 +72,29 @@ export namespace ownlines {
     return row.type === "Held" ? lo.val(row.v.records) : row.type === "Absent" ? lo.val([]) : lo.error(row.why)
   }
 
-  // The prints of the refused lines the person was told of: a row of its own beside the records, a
-  // join of sets, so two tabs telling the same refusal keep it once.
-  type Seen = { readonly literals: readonly string[] }
+  // The told set (`told::Told`): the refusals and waits the person was told of, a row of its own beside the records, so
+  // two tabs telling the same refusal keep it once.
   const SEEN = "own/seen"
-  const NO_ONE: Seen = { literals: [] }
-  const SEEN_ROWS: Rows<Seen> = {
-    parse: (raw: unknown) => d.obj<Seen>({ literals: d.arr(d.str) })(raw),
-    print: r => r,
-    join: (a, b) => ({ literals: [...new Set([...a.literals, ...b.literals])].sort() }),
-    nothing: NO_ONE,
-  }
 
-  export const seen = async (literals: readonly string[]): Promise<void> => {
-    if (literals.length > 0) await holdRow(SEEN_ROWS, SEEN, { literals })
+  export const seen = async (rules: Rules, keys: readonly string[]): Promise<void> => {
+    if (keys.length > 0) await holdRow(textsOf(rules), SEEN, { literals: keys })
   }
-
-  // What the told set holds for a line told it waits, beside its print alone for one told it was refused: so being told a
-  // line waits never keeps its refusal unsaid.
-  export const WAITS = "\u0000waits"
-  const printOf = (told: string): string => told.split(WAITS)[0] ?? told
 
   export const told = async (): Promise<ReadonlySet<string>> => {
-    const row = await heldRow(SEEN_ROWS, SEEN)
+    const row = await heldRow(TEXTS, SEEN)
     return new Set(row.type === "Held" ? row.v.literals : [])
   }
 
   // The names of the refused lines whose words the person acted on: dismissed, or taken back into the composer. A row
-  // of its own, a join of sets as `own/seen` is; telling a refusal is one view of it and acting is what lets it go.
+  // of its own, a set as `own/seen` is; telling a refusal is one view of it and acting is what lets it go.
   const ACTED = "own/acted"
 
   // The person acted on the refusals of the own lines `names`: a join of names, which wakes the other tabs as a keep
   // does. It is never trimmed: a tab still holding a record another tab let go reads its name to hide it.
-  export const acted = async (names: readonly string[]): Promise<lo.Settled<null>> => {
+  export const acted = async (rules: Rules, names: readonly string[]): Promise<lo.Settled<null>> => {
     const done = await actedOn()
     if (names.every(n => done.has(n))) return lo.val(null)
-    const kept = await holdRow(SEEN_ROWS, ACTED, { literals: [...names] })
+    const kept = await holdRow(textsOf(rules), ACTED, { literals: names })
     if (kept.type === "Error") return kept
     channel()?.postMessage(null)
     return lo.val(null)
@@ -129,7 +121,7 @@ export namespace ownlines {
   }
 
   export const actedOn = async (): Promise<ReadonlySet<string>> => {
-    const row = await heldRow(SEEN_ROWS, ACTED)
+    const row = await heldRow(TEXTS, ACTED)
     return new Set(row.type === "Held" ? row.v.literals : [])
   }
 
@@ -153,7 +145,7 @@ export namespace ownlines {
   // two reads is never read without the records it was kept beside.
   export const read = async <R>(core: Core<R>): Promise<lo.Settled<Reading<R>>> => {
     const t0 = performance.now()
-    const [records, done] = await heldRows({ rows: PLAIN, name: NAME }, { rows: SEEN_ROWS, name: ACTED })
+    const [records, done] = await heldRows({ rows: PLAIN, name: NAME }, { rows: TEXTS, name: ACTED })
     if (records.type === "Unreadable") return lo.error(records.why)
     const t1 = performance.now()
     const taken = core.take(records.type === "Held" ? records.v.records : [], new Set(done.type === "Held" ? done.v.literals : []))
@@ -169,36 +161,35 @@ export namespace ownlines {
   // SETTLING, whole under the device's lock: the row read into `core`, then the cleanup: `before` (the taken lines'
   // prints kept for reading), the refused names it lets go joined to the acted ones, and the records the core names let go. A
   // record another tab kept is in the core before it decides, so nothing a kept line rests on goes.
-  export const settle = <R>(core: Core<R>, before: () => Promise<void>): Promise<Settling<R>> =>
+  export const settle = <R>(rules: Rules, core: Core<R>, before: () => Promise<void>): Promise<Settling<R>> =>
     device(LOCK, async () => {
       const reading = await read(core)
       if (reading.type === "Error") return { reading, cleanup: null }
-      const cleanup = await letGo(core, before).catch((e: unknown) => lo.reason(e))
+      const cleanup = await letGo(rules, core, before).catch((e: unknown) => lo.reason(e))
       return { reading, cleanup }
     })
 
-  const letGo = async <R>(core: Core<R>, before: () => Promise<void>): Promise<string | null> => {
+  const letGo = async <R>(rules: Rules, core: Core<R>, before: () => Promise<void>): Promise<string | null> => {
     await before()
     const released = core.releasable(await told())
     if (released.refused.length > 0) {
-      const kept = await holdRow(SEEN_ROWS, ACTED, { literals: [...released.refused] })
+      const kept = await holdRow(textsOf(rules), ACTED, { literals: released.refused })
       // Not let go unless joined to the acted ones: a tab still holding one unsent would post it again.
       if (kept.type === "Error") return `the refusals it lets go were not joined to the acted ones (${kept.e})`
     }
-    const gone = await settled(released.free)
+    const gone = await settled(rules, released.free)
     return gone.type === "Error" ? gone.e : null
   }
 
-  // The records `free` names let go, and the seen prints of records let go, which are read by nothing; nothing written
+  // The records `free` names let go, and the told keys of records let go, which are read by nothing; nothing written
   // when it names none.
-  export const settled = async (free: ReadonlySet<string>): Promise<lo.Settled<null>> => {
+  export const settled = async (rules: Rules, free: ReadonlySet<string>): Promise<lo.Settled<null>> => {
     if (free.size === 0) return lo.val(null)
-    const trimmed = await alterRow(PLAIN, NAME, row => ({ records: row.records.filter(r => !free.has(r.literal)) }))
+    const letGo = through(PLAIN, rules.own_lines_let_go)
+    const trimmed = await alterRow(PLAIN, NAME, row => letGo(row, [...free]))
     const held = await kept()
-    if (held.type === "Val") {
-      const left = new Set(held.v.map(r => r.literal))
-      await alterRow(SEEN_ROWS, SEEN, row => ({ literals: row.literals.filter(l => left.has(printOf(l))) }))
-    }
+    const trim = through(TEXTS, rules.own_seen_trim)
+    if (held.type === "Val") await alterRow(TEXTS, SEEN, row => trim(row, { records: held.v }))
     return trimmed
   }
 
