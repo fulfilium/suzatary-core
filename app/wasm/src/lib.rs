@@ -9,6 +9,7 @@ mod chain;
 mod chains;
 mod counts;
 mod evaluator;
+mod fetches;
 mod grow;
 mod lifecycle;
 mod line_rows;
@@ -32,6 +33,7 @@ use wasm_bindgen::JsError;
 
 pub use chain::Chain;
 pub use chains::{Chains, Linker};
+pub use fetches::Fetches;
 pub use readings::Readings;
 
 type Event = suzatary_record::record::ChainEvent;
