@@ -25,12 +25,12 @@ export namespace leftout {
   }
 
   export const view = (l: excluded.Left, reset: (chain: string) => void, open: disclosure.Open): HTMLElement =>
-    disclosure.details(open, {}, `${excluded.said(l)}.`, el("ul", null, ...l.objects.map(object), ...l.chains.map(chain), ...l.rows.map(row(reset))))
+    disclosure.details(open, {}, `${l.said}.`, el("ul", null, ...l.objects.map(object), ...l.chains.map(chain), ...l.rows.map(row(reset))))
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.
   export const install = (bar: HTMLElement, reset: (chain: string) => void, open: ui.Cell<boolean>): ((l: excluded.Left) => void) => l => {
-    bar.hidden = excluded.empty(l)
-    bar.replaceChildren(...(excluded.empty(l) ? [] : [view(l, reset, disclosure.of(open))]))
+    bar.hidden = l.said === ""
+    bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, disclosure.of(open))]))
   }
 }
 export default leftout

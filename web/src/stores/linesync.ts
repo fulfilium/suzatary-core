@@ -2,6 +2,7 @@
 // and keeps each move it answers on the device as its frame (`replicalog`), holding no node, key or head of its own.
 
 import type { Lines } from "./core"
+import type stores from "./stores"
 import type { Fetches } from "../prodrome/content"
 import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf, writtenAt } from "./core"
 import content from "../prodrome/content"
@@ -11,7 +12,6 @@ import excluded from "./excluded"
 import ownlines from "./ownlines"
 import d from "../wire/decoder"
 import phases from "../prodrome/phases"
-import type progress from "./progress"
 import replicalog from "../prodrome/replicalog"
 import { CONTENT, DEVICE } from "./objects"
 import lo from "../algebra/lo"
@@ -31,8 +31,8 @@ export namespace linesync {
   // Who hears the lines: a reading's leavings by reader, a pull's progress, a move, and the words of some conversations
   // handed to the core.
   export type Effects = {
-    readonly told: (reader: string, left: excluded.Left) => void
-    readonly bars: (e: progress.Event) => void
+    readonly told: (reader: string, left: excluded.Told) => void
+    readonly bars: (name: stores.Name, e: stores.Sync) => void
     readonly moved: (conversations: Moved) => void
     // Of them, those whose every line and every node they rest on is now held: what a search over part reads more of.
     readonly came: (conversations: readonly string[], whole: readonly string[]) => void
@@ -90,9 +90,9 @@ export namespace linesync {
     const came = (touched: readonly string[]): void => fx.came(touched, wholeOf(held, touched))
     const fetcher = content.fetcher<SkeletonNode>(fetches, CONTENT, {
       ask: hashes => storereads.content("lines", hashes),
-      asked: bytes => fx.bars({ type: "Asked", name: "lines", bytes }),
-      came: bytes => fx.bars({ type: "Came", name: "lines", bytes }),
-      lost: bytes => fx.bars({ type: "Lost", name: "lines", bytes }),
+      asked: bytes => fx.bars("lines", { type: "Asked", bytes }),
+      came: bytes => fx.bars("lines", { type: "Came", bytes }),
+      lost: bytes => fx.bars("lines", { type: "Lost", bytes }),
       atOnce: () => http.atOnce(AT_ONCE),
       lacking: names => lackingOf(held, names),
       held: rows => {
@@ -161,7 +161,7 @@ export namespace linesync {
       owed = failed
       fx.told(
         `purge/${KEPT}`,
-        excluded.left(excluded.NONE, [], failed === null ? [] : [{ chain: KEPT, why: `the blocks some erased words were rendered to are still on this device (${failed}); it tries again at the next sync`, cure: "None" }]),
+        excluded.told(excluded.NONE, [], failed === null ? [] : [{ type: "Word", chain: KEPT, why: `the blocks some erased words were rendered to are still on this device (${failed}); it tries again at the next sync` }]),
       )
     }
     // Every dead key let go: its lines' content fetched, so each line it leaves erased is husked; the compaction then
@@ -223,7 +223,7 @@ export namespace linesync {
       },
     }
     // What is said of the acts' row and of a cleanup, each once per change, like a purge's failure.
-    const saying = (reader: string, left: (why: string) => excluded.Left) => {
+    const saying = (reader: string, left: (why: string) => excluded.Told) => {
       let said: string | null = null
       return (why: string | null): void => {
         if (why === said) return
@@ -233,7 +233,7 @@ export namespace linesync {
     }
     const actsUnread = saying("own/acted", why => copies.unread(NAME, `the refusals acted on, kept on this device, do not read (${why}); they are shown again until it does`))
     const cleanupFailed = saying("own/settle", why =>
-      excluded.left(excluded.NONE, [], [{ chain: KEPT, why: `this device could not let go of the own lines it no longer needs (${why}); it tries again at the next sync`, cure: "None" }]),
+      excluded.told(excluded.NONE, [], [{ type: "Word", chain: KEPT, why: `this device could not let go of the own lines it no longer needs (${why}); it tries again at the next sync` }]),
     )
     // A reading's moves heard together; a row that does not read said, the records' and the acts' each.
     const published = (reading: lo.Settled<ownlines.Reading<Reading>>): Reading => {
@@ -319,7 +319,7 @@ export namespace linesync {
         now: time.now,
         device: DEVICE,
       },
-      { ...copies.words(NAME, fx.told), bars: e => fx.bars({ ...e, name: NAME }), moved, replaced: fx.replaced },
+      { ...copies.words(NAME, fx.told), bars: e => fx.bars(NAME, e), moved, replaced: fx.replaced },
     )
 
     // The scopes `asked` is fetching behind its answer, each once at a time; one whose fetch failed is asked again

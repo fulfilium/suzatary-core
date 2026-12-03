@@ -4,7 +4,7 @@ import excluded from "./excluded"
 import sources from "../algebra/source"
 
 export namespace readings {
-  const source = sources.create<excluded.Left, excluded.Left>(excluded.NOTHING, (_, left) => left)
+  const source = sources.create<excluded.Left, excluded.Left>(excluded.UNTOLD, (_, left) => left)
 
   export const heard = (left: excluded.Left): void => source.dispatch(left)
 

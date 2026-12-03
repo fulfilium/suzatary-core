@@ -106,10 +106,10 @@ const readUnsent = serial.of(async (): Promise<void> => {
   void ask({
     type: "Told",
     reader: `stranded/${chain}`,
-    left: excluded.left(excluded.NONE, [], u.stranded === 0 ? [] : [{
+    left: excluded.told(excluded.NONE, [], u.stranded === 0 ? [] : [{
+      type: "Word",
       chain,
       why: `${u.stranded} unsent ${u.stranded === 1 ? "act was" : "acts were"} written in a store the box no longer serves; kept on this device, and sent if it serves it again, unless this replica is reset`,
-      cure: "None",
     }]),
   }, "Shell")
 })
@@ -276,7 +276,7 @@ export function refetchFold(): Promise<void> {
       boxFolds.put(on, known, payload)
       await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
-      void ask({ type: "Told", reader: `box/${on}`, left: excluded.left(excluded.NONE, payload.failed) }, "Shell")
+      void ask({ type: "Told", reader: `box/${on}`, left: excluded.told(excluded.NONE, payload.failed) }, "Shell")
       boxRead = true
       keep(payload, fetchedAt)
       void richkeep.keep(payload.entries)

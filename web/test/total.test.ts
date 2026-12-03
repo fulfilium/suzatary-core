@@ -57,10 +57,10 @@ const answers = ({ p, lines }: Reading): unknown[] => [
   searchOf(lines, "deed", true),
 ]
 // The worker's join of what the stores left out, as its `Left` question tells it.
-const leftOf = ({ p, lines }: Reading): excluded.T => {
+const leftOf = ({ p, lines }: Reading): excluded.Left => {
   const out = new core.LeftOut()
   try {
-    return toldIn(out, "stores", excluded.left([...excludedOf(p), ...linesLeft(lines)]))?.objects ?? excluded.NONE
+    return toldIn(out, "stores", excluded.told([...excludedOf(p), ...linesLeft(lines)]))?? excluded.UNTOLD
   } finally {
     out.free()
   }
@@ -80,14 +80,15 @@ const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
 
 test("law: an unparseable print and what rests on it change no reading of the rest", () => {
   assert.deepEqual(reading(held, answers), reading(inbox, answers))
-  assert.deepEqual(reading(inbox, leftOf), excluded.NONE)
+  assert.deepEqual(reading(inbox, leftOf), excluded.UNTOLD)
 })
 
 test("law: what was left out is exactly the print, in the parse's words, with what rests on it", () => {
-  const left = reading(held, leftOf)
+  const whole = reading(held, leftOf)
+  const left = whole.objects
   assert.deepEqual(left.map(x => [x.name, x.resting]), [[unread.hash, [resting.hash]]])
   assert.match(left[0]?.why ?? "", /^failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text$/)
-  assert.equal(excluded.said(excluded.left(left)), "1 object on this device could not be read and was left out (1 resting on it)")
+  assert.equal(whole.said, "1 object on this device could not be read and was left out (1 resting on it)")
 })
 
 test("law: a chain held over an unreadable print reads what it can, and the set says what it left out", () => {

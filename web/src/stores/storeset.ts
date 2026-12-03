@@ -1,12 +1,12 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import type { Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
+import { barsToldIn } from "./core"
+import type { BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
 import linesync from "./linesync"
-import type progress from "./progress"
 import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
 import stores from "./stores"
@@ -26,7 +26,7 @@ import { DEVICE } from "./objects"
 
 export namespace storeset {
   export type Said =
-    | { readonly type: "Bars"; readonly e: progress.Event }
+    | { readonly type: "Bars"; readonly lines: readonly BarLine[] }
     | { readonly type: "Moved"; readonly conversations: linesync.Moved }
     // Words of these conversations came to the core: no line moved, so only a reading that answers before its words are
     // held reads again.
@@ -97,8 +97,12 @@ export namespace storeset {
   const everyWritten: [Exclude<topics.Store, (typeof WRITTEN)[number]>] extends [never] ? true : never = true
   void everyWritten
 
-  export const of = (core: Core, held: Lines, say: (s: Said) => void, told: (reader: string, left: excluded.Left) => void, blocks: rendered.Device): T => {
-    const bars = (e: progress.Event): void => say({ type: "Bars", e })
+  export const of = (core: Core, held: Lines, say: (s: Said) => void, told: (reader: string, left: excluded.Told) => void, blocks: rendered.Device): T => {
+    const sync = new core.Bars()
+    const bars = (name: stores.Name, e: stores.Sync): void => {
+      const lines = barsToldIn(sync, name, e)
+      if (lines !== null) say({ type: "Bars", lines })
+    }
     // A store a later epoch started over no longer holds what a reading was ready over, so every reading of it waits
     // again, as for a store never landed, until a pull of it ends whole.
     const replaced = (name: stores.Name) => (): void => {
@@ -117,7 +121,7 @@ export namespace storeset {
           now: time.now,
           device: DEVICE,
         },
-        { ...copies.words(name, told), bars: e => bars({ ...e, name }), moved: said => (said === "[]" ? undefined : (say({ type: "Moved", conversations: "All" }), after())), replaced: replaced(name) },
+        { ...copies.words(name, told), bars: e => bars(name, e), moved: said => (said === "[]" ? undefined : (say({ type: "Moved", conversations: "All" }), after())), replaced: replaced(name) },
       ),
     })
 

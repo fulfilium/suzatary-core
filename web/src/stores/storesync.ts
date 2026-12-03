@@ -1,7 +1,7 @@
 // The page's side of the stores the core's worker holds (`storeset`): readings asked of the worker, the box's stream
 // passed on, and what the worker says heard. The page holds no store.
 
-import type { AskedWindow, Window } from "./core"
+import type { AskedWindow, BarLine, Window } from "./core"
 import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
@@ -12,7 +12,6 @@ import chains, { heardChain } from "./sync"
 import heads from "../prodrome/heads"
 import { told } from "./said"
 import readings from "./readings"
-import progress from "./progress"
 import copies from "./copies"
 import stores from "./stores"
 import type topics from "./topics"
@@ -29,7 +28,8 @@ import { measure } from "../app/perf"
 import text from "../wire/text"
 
 export namespace storesync {
-  const bars = sources.create<progress.T, progress.Event>(progress.NONE, progress.step)
+  // The lines the worker last said to draw, one for each store with bytes lacking.
+  const bars = sources.create<readonly BarLine[], readonly BarLine[]>([], (_, lines) => lines)
   // What the worker last said moved, and how often: the conversations a move of the lines touched, else all.
   type Moves = { readonly n: number; readonly moved: linesync.Moved }
   const moves = sources.create<Moves, linesync.Moved>({ n: 0, moved: "All" }, (m, moved) => ({ n: m.n + 1, moved }))
@@ -177,7 +177,7 @@ export namespace storesync {
   export const heardWorker = (s: storeset.Said): void => {
     switch (s.type) {
       case "Bars":
-        return bars.dispatch(s.e)
+        return bars.dispatch(s.lines)
       case "Refused":
         return told(s.why)
       case "Came": {
@@ -256,7 +256,7 @@ export namespace storesync {
       if (moved === "All" || moved.includes(id)) listener()
     })
 
-  export const watchProgress = (listener: (p: progress.T) => void): (() => void) => bars.subscribe(() => listener(bars.state()))
+  export const watchProgress = (listener: (lines: readonly BarLine[]) => void): (() => void) => bars.subscribe(() => listener(bars.state()))
 
   const frame = d.json(payload.StoreFrame)
 

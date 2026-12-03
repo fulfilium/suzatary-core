@@ -428,6 +428,17 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 5: the worker's logic in the core
 
+- **Status (2.1.337):** in progress, one piece to a pull request. Landed: `written.ts` (#43),
+  `local.ts`'s two filters (#45), the own-lines row's rules (#49), and this piece: the sync
+  progress step (`replica::progress`, held by the worker as `Bars`), the left-out sentences and
+  their causes (`left_out.rs`), and the live line's heads (`chrome.rs`, through the shell's
+  `Heads` question). `keep.ts`, `register.of`, `rounds.ts`, `grouped.ts`, `days.ts` and
+  `thirty.ts` are gone from the tree. Left in TypeScript: `heads.of` and `heads.same` (a sorted
+  set, which crossing the boundary would cost more than it computes), `folds.ts`'s reuse test
+  (`fits`, with its cache of promises), the reading session of `questions.ts`, the blocks'
+  eviction (`rendered.ts`, `richkeep.ts`), `app/store.ts`'s replace-and-next rule, and the
+  reference print in `chat/refs.ts`. The sentences are in `app/wasm` and `app/pages`, not all in
+  `chrome.rs`: the worker builds the left-out words and loads only the core.
 - **Moved to Rust (`app/wasm`, and the Prodrome where it is generic):** the reading session of
   `questions.ts` (the kept readings, the price memo, the re-fetch, the two row rules); the rounds
   and days of a window (`chat/rounds.ts`, `grouped.ts`, `days.ts`); thirty days

@@ -1,7 +1,8 @@
 import app from "../app/app"
 import nav from "./nav"
 import excluded from "../stores/excluded"
-import heads from "../prodrome/heads"
+import desk from "./desk"
+import loaded from "../pages/loaded"
 import stale from "./stale"
 import type onscreen from "../app/store"
 import type shell from "../app/shell"
@@ -31,7 +32,7 @@ export namespace chrome {
       : l.type === "Connected"
         ? { className: "live on", meaning: "live — connected to the chain" }
         : l.type === "Named"
-          ? { className: "live on", meaning: `live — heads ${heads.shown(l.heads)}` }
+          ? { className: "live on", meaning: `live — heads ${desk.ask<string>(loaded.views(), { type: "Heads", heads: [...l.heads] })}` }
           : { className: "live off", meaning: "no live updates" }
 
   export const of = (a: app.App, seen: Seen): Chrome => {

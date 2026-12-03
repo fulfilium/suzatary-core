@@ -1,27 +1,17 @@
 import { el } from "../view/dom"
 import { percent } from "../view/format"
 import pie from "../view/pie"
-import progress from "../stores/progress"
-import stores from "../stores/stores"
+import type { BarLine } from "../stores/core"
 
 export namespace syncing {
-  export type Line = { readonly name: stores.Name; readonly done: number; readonly needed: number }
-
-  export const lines = (p: progress.T): readonly Line[] =>
-    stores.NAMES.flatMap(name => {
-      const b = progress.bar(p[name])
-      return b.type === "Hidden" ? [] : [{ name, done: b.done, needed: b.needed }]
-    })
-
-  const line = (l: Line): Node => {
+  const line = (l: BarLine): Node => {
     const share = l.done / l.needed
-    return el("div", { class: "syncline" }, pie.view(share, pie.neutral, `${percent(share)} synced`), el("span", null, progress.said(l.name, l.done, l.needed)))
+    return el("div", { class: "syncline" }, pie.view(share, pie.neutral, `${percent(share)} synced`), el("span", null, l.said))
   }
 
-  export const install = (bar: HTMLElement): ((p: progress.T) => void) => p => {
-    const shown = lines(p)
-    bar.hidden = shown.length === 0
-    bar.replaceChildren(...shown.map(line))
+  export const install = (bar: HTMLElement): ((lines: readonly BarLine[]) => void) => lines => {
+    bar.hidden = lines.length === 0
+    bar.replaceChildren(...lines.map(line))
   }
 }
 export default syncing
