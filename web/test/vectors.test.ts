@@ -1,7 +1,7 @@
 /**
  * The vectors the Rust writes (`app/server/tests/web_vectors.rs`), read here and never regenerated:
  * a disagreement with one is a finding. The chain vector is asked of the core in `wasm.test.ts`, the
- * fold vector in `app/pages/src/todos.rs`'s tests, the conversation vector in
+ * fold vector in `app/pages/src/typstlist.rs`'s tests, the conversation vector in
  * `suzatary_topics::secretary::rounds`.
  */
 
