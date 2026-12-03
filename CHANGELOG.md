@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.326] - 2026-12-03
+
+- Completes `contextcostflake`: The law that a context costs what the store holds, and not its square, holds on a loaded machine and in a debug build
+
+### Fixed
+- The law that the agent's `context` costs what the store holds, and not its square, counts the call's allocations and their bytes over 1,000, 2,000 and 4,000 lines instead of comparing two CPU times, so a coarse clock or a loaded machine no longer fails it.
+- A page's content fetch no longer resolves while the reader still lacks a name that a prefetch was reading or asking the box for. The fetch machine now reads such a name from the device again in the page's lane, which hands it to the reader, and settles the page's wait only then.
+
 ## [2.1.325] - 2026-12-03
 
 ### Changed
