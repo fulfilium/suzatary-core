@@ -51,19 +51,24 @@ impl Fetch {
         }
     }
 
-    fn step(self, event: Event) -> Fetch {
-        match (self, event) {
-            (Fetch::Idle, Event::Asked { bytes }) => Fetch::of(bytes, 0),
-            (Fetch::Fetching { needed, done }, Event::Asked { bytes }) => {
-                Fetch::of(needed + bytes, done)
-            }
-            (Fetch::Fetching { needed, done }, Event::Came { bytes }) => {
-                Fetch::of(needed, done + bytes)
-            }
-            (Fetch::Fetching { needed, done }, Event::Lost { bytes }) => {
-                Fetch::of(needed.saturating_sub(bytes), done)
-            }
-            (settled, _) => settled,
+    fn asked(self, bytes: u64) -> Fetch {
+        match self {
+            Fetch::Idle => Fetch::of(bytes, 0),
+            Fetch::Fetching { needed, done } => Fetch::of(needed + bytes, done),
+        }
+    }
+
+    fn came(self, bytes: u64) -> Fetch {
+        match self {
+            Fetch::Idle => Fetch::Idle,
+            Fetch::Fetching { needed, done } => Fetch::of(needed, done + bytes),
+        }
+    }
+
+    fn lost(self, bytes: u64) -> Fetch {
+        match self {
+            Fetch::Idle => Fetch::Idle,
+            Fetch::Fetching { needed, done } => Fetch::of(needed.saturating_sub(bytes), done),
         }
     }
 }
@@ -114,8 +119,16 @@ impl One {
                 pull: Pull::Idle,
                 ..self
             },
-            fetch => One {
-                fetch: self.fetch.step(fetch),
+            Event::Asked { bytes } => One {
+                fetch: self.fetch.asked(bytes),
+                ..self
+            },
+            Event::Came { bytes } => One {
+                fetch: self.fetch.came(bytes),
+                ..self
+            },
+            Event::Lost { bytes } => One {
+                fetch: self.fetch.lost(bytes),
                 ..self
             },
         }
