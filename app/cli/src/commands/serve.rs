@@ -58,7 +58,6 @@ pub struct Serving {
     pub answered: Answered,
     /// Rung when a model starts or stops answering.
     pub moved: Arc<tokio::sync::Notify>,
-    /// Google's endpoints, or a fake.
     pub google: Endpoints,
 }
 
@@ -158,7 +157,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
     files_watched(&state, instance, &serving.moved);
     serve::after_started(&state, serving.moved);
     watch_from_now_on(instance, stores, &state, &first, rest);
-    // The one line `scripts/e2e-servers.sh` reads a fixture server's address from.
+    // `scripts/e2e-servers.sh` reads this line.
     #[cfg(feature = "fixture")]
     println!(
         "{}",
@@ -249,10 +248,10 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
         args.build_fixture,
         args.google_fixture,
     );
-    let door = gate::door_at(&instance.deployment.app_url, bound.at())?;
+    let door = gate::door_at(&instance.deployment.app_url, bound.listening.at())?;
     // A fixture runs only where no other machine reaches it: loopback, over http or https.
     #[cfg(feature = "fixture")]
-    let reachable = bound.reachable();
+    let reachable = bound.listening.reachable();
     #[cfg(feature = "fixture")]
     let stamp = stamp_of(build_fixture, reachable)?;
     #[cfg(not(feature = "fixture"))]
@@ -579,7 +578,8 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
     #[cfg(feature = "fixture")]
     let instance = {
         let mut instance = instance;
-        instance.deployment.app_url = gate::app_url_at(&instance.deployment.app_url, bound.at())?;
+        instance.deployment.app_url =
+            gate::app_url_at(&instance.deployment.app_url, bound.listening.at())?;
         instance
     };
     // Installed already where `RUST_LOG` asked `main` for it, with the same filter.

@@ -1048,33 +1048,31 @@ impl Started {
     }
 }
 
-/// The listener, bound before the markup warms, so no other server takes the port meanwhile.
 pub async fn serve_on(bound: listening::Bound, gated: Gated) -> anyhow::Result<()> {
     let service = gated.service();
-    let address = bound.at();
     let listening::Bound {
         listener,
         listening,
     } = bound;
+    let scheme = match listening {
+        listening::Listening::Loopback(_) => "http",
+        listening::Listening::Tls { .. } => "https",
+    };
+    tracing::info!(
+        "serve: {scheme}://{} (reads GET, writes POST /api/act/*, gated by whois)",
+        listening.at()
+    );
     match listening {
-        listening::Listening::Loopback(_) => {
-            tracing::info!(
-                "serve: http://{address} (reads GET, writes POST /api/act/*, gated by whois)"
-            );
-            axum_server::from_tcp(listener)?
-                .acceptor(axum_server::accept::NoDelayAcceptor::new())
-                .serve(service)
-                .await
-                .context("serving")
-        }
+        listening::Listening::Loopback(_) => axum_server::from_tcp(listener)?
+            .acceptor(axum_server::accept::NoDelayAcceptor::new())
+            .serve(service)
+            .await
+            .context("serving"),
         listening::Listening::Tls { cert, key, .. } => {
             let config = axum_server::tls_rustls::RustlsConfig::from_config(Arc::new(
                 tls_config(&cert, &key)
                     .with_context(|| format!("reading {} and {}", cert.display(), key.display()))?,
             ));
-            tracing::info!(
-                "serve: https://{address} (reads GET, writes POST /api/act/*, gated by whois)"
-            );
             // TCP_NODELAY, or the h2 preface waits on Nagle and a delayed ACK (~45 ms).
             axum_server::tls_rustls::from_tcp_rustls(listener, config)?
                 .map(|tls| tls.acceptor(axum_server::accept::NoDelayAcceptor::new()))

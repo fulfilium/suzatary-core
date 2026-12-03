@@ -58,14 +58,13 @@ impl Listening {
     }
 
     #[must_use]
-    pub(crate) fn at(&self) -> SocketAddr {
+    pub fn at(&self) -> SocketAddr {
         match self {
             Listening::Loopback(at) | Listening::Tls { at, .. } => *at,
         }
     }
 
-    /// Binds the asked address; port 0 lets the system pick one. The [`Bound`] holds the
-    /// address the socket was given, never the one asked.
+    /// Port 0 lets the system pick; the [`Bound`] holds the address the socket was given.
     pub fn bind(self) -> anyhow::Result<Bound> {
         let asked = self.at();
         let listener =
@@ -83,23 +82,10 @@ impl Listening {
     }
 }
 
-/// A socket that listens, and what it speaks at the address it was bound to.
 #[derive(Debug)]
 pub struct Bound {
     pub(crate) listener: std::net::TcpListener,
-    pub(crate) listening: Listening,
-}
-
-impl Bound {
-    #[must_use]
-    pub fn at(&self) -> SocketAddr {
-        self.listening.at()
-    }
-
-    #[must_use]
-    pub fn reachable(&self) -> bool {
-        self.listening.reachable()
-    }
+    pub listening: Listening,
 }
 
 #[cfg(test)]

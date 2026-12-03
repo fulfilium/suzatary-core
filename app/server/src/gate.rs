@@ -270,8 +270,7 @@ pub fn door_at(app_url: &str, at: SocketAddr) -> anyhow::Result<Door> {
     Ok(door)
 }
 
-/// `app_url` at the port `at` holds when `app_url` names port 0, which a fixture writes for "the
-/// port the system picks"; `app_url` unchanged otherwise.
+/// `app_url` at `at`'s port where it names port 0, a fixture's "the port the system picks".
 #[cfg(feature = "fixture")]
 pub fn app_url_at(app_url: &str, at: SocketAddr) -> anyhow::Result<String> {
     let uri: Uri = app_url
