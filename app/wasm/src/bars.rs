@@ -3,9 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::StoreName;
-use suzatary_store::replica::progress::{Bar, Event, Progress};
 use wasm_bindgen::prelude::*;
 
+use crate::progress::{Bar, Event, Progress};
 use crate::{json, refused};
 
 /// What a store's name says in a sentence.
@@ -61,7 +61,7 @@ impl Bars {
         Bars::default()
     }
 
-    /// `told` (`{name, event}`, the event as `suzatary_store::replica::progress::Event` spells it)
+    /// `told` (`{name, event}`, the event as `progress::Event` spells it)
     /// moves the store's sync; answers the lines to draw, one per store with bytes lacking, in the
     /// stores' order (`[{said, done, needed}]`), or `undefined` when they did not move.
     pub fn told(&mut self, told: &str) -> Result<Option<String>, JsError> {

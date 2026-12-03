@@ -20,6 +20,7 @@ mod locals;
 mod memo;
 mod object_rows;
 mod own_row;
+mod progress;
 mod prose;
 mod pulls;
 mod readings;

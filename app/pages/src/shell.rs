@@ -21,7 +21,6 @@ pub enum Ask {
         press: Press,
     },
     Shortcuts,
-    /// The heads of the box's stream, as the live line names them.
     Heads {
         heads: Vec<String>,
     },

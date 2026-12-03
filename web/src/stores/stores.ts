@@ -6,7 +6,7 @@ import type { StoreName, WrittenName } from "../wire/generated/wire"
 export namespace stores {
   export type Name = StoreName
   export const NAMES: readonly Name[] = ["inbox", "lines", "topics", "topic-aliases", "asks"]
-  // What happened to a store's sync, as `suzatary_store::replica::progress::Event` spells it: a pull's piece and end, and a
+  // What happened to a store's sync, as `app/wasm/src/progress.rs`'s `Event` spells it: a pull's piece and end, and a
   // fetch's bytes asked, come and lost.
   export type Sync =
     | { readonly type: "Piece"; readonly size: number; readonly weight: number }

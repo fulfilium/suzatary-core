@@ -76,7 +76,7 @@ impl Fetch {
 /// What happened to a store's sync, as the pull machine and the content fetch say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
-pub enum Event {
+pub(crate) enum Event {
     /// A piece came: `size` bytes were lacking when it was asked for, and it brought `weight`.
     Piece { size: u64, weight: u64 },
     /// The pull ended, whole or not.
@@ -102,10 +102,10 @@ const IDLE: One = One {
 
 /// A store's pull and fetch together, while either has bytes lacking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bar {
-    pub done: u64,
+pub(crate) struct Bar {
+    pub(crate) done: u64,
     /// More than zero, and never below `done`.
-    pub needed: u64,
+    pub(crate) needed: u64,
 }
 
 impl One {
@@ -152,7 +152,7 @@ impl One {
 
 /// Each store's sync, by the host's key; a key never told is idle.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Progress<K: Ord + Copy>(BTreeMap<K, One>);
+pub(crate) struct Progress<K: Ord + Copy>(BTreeMap<K, One>);
 
 impl<K: Ord + Copy> Default for Progress<K> {
     fn default() -> Self {
@@ -161,7 +161,7 @@ impl<K: Ord + Copy> Default for Progress<K> {
 }
 
 impl<K: Ord + Copy> Progress<K> {
-    pub fn step(&mut self, store: K, event: Event) {
+    pub(crate) fn step(&mut self, store: K, event: Event) {
         let one = self.0.get(&store).copied().unwrap_or(IDLE).step(event);
         if one == IDLE {
             self.0.remove(&store);
@@ -172,7 +172,7 @@ impl<K: Ord + Copy> Progress<K> {
 
     /// The stores with bytes lacking, in key order.
     #[must_use]
-    pub fn bars(&self) -> Vec<(K, Bar)> {
+    pub(crate) fn bars(&self) -> Vec<(K, Bar)> {
         self.0
             .iter()
             .filter_map(|(store, one)| one.bar().map(|bar| (*store, bar)))
@@ -180,7 +180,7 @@ impl<K: Ord + Copy> Progress<K> {
     }
 
     #[must_use]
-    pub fn bar(&self, store: K) -> Option<Bar> {
+    pub(crate) fn bar(&self, store: K) -> Option<Bar> {
         self.0.get(&store).and_then(|one| one.bar())
     }
 }
