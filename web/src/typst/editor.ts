@@ -82,6 +82,8 @@ export namespace editor {
     const machine = new (loaded.views().Editor)()
     // The page the preview shows, so a tripwire that answers late draws nothing over a newer one.
     let previewed: string | null = null
+    // The input events this control raises itself, so the page hears a taken completion and the machine does not.
+    const placed = new WeakSet<Event>()
 
     const input = el("textarea", {
       class: `typedinput ${look.cls}`,
@@ -116,7 +118,10 @@ export namespace editor {
         case "Place": {
           input.value = f.source
           input.setSelectionRange(f.caret, f.caret)
-          return void fit()
+          fit()
+          const e = new Event("input", { bubbles: true })
+          placed.add(e)
+          return void input.dispatchEvent(e)
         }
         case "Preview":
           return void showPreview(f.html)
@@ -162,7 +167,8 @@ export namespace editor {
       preview.replaceChildren(...(out.type === "Elements" ? out.elements : [el("p", { class: "problem" }, out.reason)]))
     }
 
-    input.addEventListener("input", () => {
+    input.addEventListener("input", e => {
+      if (placed.has(e)) return
       send({ type: "Input", source: input.value, caret: input.selectionStart })
       fit()
     })
