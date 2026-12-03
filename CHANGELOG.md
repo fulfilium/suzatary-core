@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.339] - 2026-12-03
+
+### Fixed
+- The publication workflow now pushes every built output to the binary cache. It left out the plugin-check output, so that output was built and never pushed.
+
 ## [2.1.338] - 2026-12-03
 
 ### Added
