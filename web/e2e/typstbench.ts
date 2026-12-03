@@ -4,7 +4,7 @@
  * by the scene that measures (`typstview.test.ts`), never by the app's build.
  */
 
-import type { Core } from "../src/prodrome/core";
+import type { Core } from "../src/stores/core";
 import memo from "../src/algebra/memo";
 import table from "../src/algebra/table";
 import { checked } from "../src/rich";

@@ -9,7 +9,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
-import type { Core } from "../src/prodrome/core"
+import type { Core } from "../src/stores/core"
 import edit from "../src/typst/edit"
 import { HOSTILE } from "./gen"
 

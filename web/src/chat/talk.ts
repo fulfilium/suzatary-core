@@ -4,7 +4,7 @@
 // beside a page reads the same window (`At::Panel` in `app/pages/src/conversation.rs`).
 
 import { measure } from "../app/perf"
-import storesync from "../prodrome/storesync"
+import storesync from "../stores/storesync"
 import type { Talk } from "../wire/generated/pages"
 
 export namespace talk {

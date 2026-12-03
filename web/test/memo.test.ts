@@ -7,7 +7,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 
-import type { Core } from "../src/prodrome/core"
+import type { Core } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import table from "../src/algebra/table"
 import type { Rng } from "./gen"

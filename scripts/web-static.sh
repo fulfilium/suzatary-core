@@ -59,16 +59,16 @@ fi
 # The device's rendered blocks have one writer, so no page can write back a block an erasure
 # removed (web/test/onewriter.test.ts).
 makers=$(grep -Rl --binary-files=text --include='*.ts' -e 'rendered\.device(' web/src | sort | tr '\n' ' ')
-if [[ "$makers" != "web/src/prodrome/questions.ts " ]]; then
-  echo "web-static.sh: only web/src/prodrome/questions.ts may construct rendered.device (found: ${makers:-none})" >&2
+if [[ "$makers" != "web/src/stores/questions.ts " ]]; then
+  echo "web-static.sh: only web/src/stores/questions.ts may construct rendered.device (found: ${makers:-none})" >&2
   exit 1
 fi
 
 # A literal is held unhashed only through its admission: `Lines.hold_admitted` takes JSON, so its
 # one caller is core.ts's `holdAdmitted`, which takes only `content.Admitted` rows.
 holders=$(grep -Rl --binary-files=text --include='*.ts' -e '\.hold_admitted(' web/src web/test web/e2e | sort | tr '\n' ' ')
-if [[ "$holders" != "web/src/prodrome/core.ts " ]]; then
-  echo "web-static.sh: only web/src/prodrome/core.ts may call Lines.hold_admitted (found: ${holders:-none})" >&2
+if [[ "$holders" != "web/src/stores/core.ts " ]]; then
+  echo "web-static.sh: only web/src/stores/core.ts may call Lines.hold_admitted (found: ${holders:-none})" >&2
   exit 1
 fi
 

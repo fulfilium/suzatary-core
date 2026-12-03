@@ -4,7 +4,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import intents from "../src/prodrome/intents"
+import intents from "../src/stores/intents"
 import { forAll, type Rng } from "./gen"
 
 type A = { readonly name: string }

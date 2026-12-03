@@ -1,4 +1,4 @@
-//! What this tab asked and the replicas do not hold yet (`web/src/prodrome/intents.ts`), and what
+//! What this tab asked and the replicas do not hold yet (`web/src/stores/intents.ts`), and what
 //! a control draws of it.
 
 use serde::Deserialize;

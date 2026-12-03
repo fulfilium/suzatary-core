@@ -8,10 +8,10 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Lines, Named, Proposals } from "../src/prodrome/core"
+import type { Core, Lines, Named, Proposals } from "../src/stores/core"
 import { heldChain, storeOf } from "./held"
-import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf } from "../src/prodrome/core"
-import excluded from "../src/prodrome/excluded"
+import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf } from "../src/stores/core"
+import excluded from "../src/stores/excluded"
 import type { MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
 

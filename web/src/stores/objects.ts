@@ -6,7 +6,7 @@
 
 import lo from "../algebra/lo"
 import idb from "../app/idb"
-import type replicalog from "./replicalog"
+import type replicalog from "../prodrome/replicalog"
 
 export const DB_NAME = "suzatary"
 const STORE_NAME = "chain"

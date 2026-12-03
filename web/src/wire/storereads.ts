@@ -1,7 +1,7 @@
 // The secretary's stores read from the box, by the frontier a replica holds and by name, and a tab's own objects handed
 // to it: plain requests, which the core's worker makes, so this module reads no state of the page.
 
-import type stores from "../prodrome/stores"
+import type stores from "../stores/stores"
 import type { ContentPayload, PostedObjects, ReceiptPayload } from "./generated/wire"
 import http from "./http"
 import wait from "./wait"

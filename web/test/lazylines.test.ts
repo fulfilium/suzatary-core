@@ -7,10 +7,10 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Lines, Named } from "../src/prodrome/core"
+import type { Core, Lines, Named } from "../src/stores/core"
 import { storeOf } from "./held"
-import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/prodrome/core"
-import linesync from "../src/prodrome/linesync"
+import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/stores/core"
+import linesync from "../src/stores/linesync"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
 import { sha256Hex } from "../src/prodrome/hash"
@@ -18,7 +18,7 @@ import type { SkeletonNode, SkeletonPayload, SkeletonScope } from "../src/wire/g
 import { forAll, forAllAsync, type Rng } from "./gen"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
-import { CONTENT } from "../src/prodrome/objects"
+import { CONTENT } from "../src/stores/objects"
 
 const core = ((): Core => {
   const built = process.env["SUZATARY_PRODROME_WASM"]

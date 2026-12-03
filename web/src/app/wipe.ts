@@ -5,8 +5,8 @@
 // device's acts back; a page that loads with the mark finishes the wipe, so a reload mid-wipe leaves no new key beside
 // the old device's storage.
 
-import { DB_NAME } from "../prodrome/objects"
-import signer from "../prodrome/signer"
+import { DB_NAME } from "../stores/objects"
+import signer from "../stores/signer"
 import kv from "./kv"
 import portal from "./portal"
 import rendered from "./rendered"

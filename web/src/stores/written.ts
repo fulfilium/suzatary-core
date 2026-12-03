@@ -2,7 +2,7 @@
 // mints, posted in pieces the box takes whole, each answer kept, and each refusal for good said once in the box's words.
 
 import type { Core, Written } from "./core"
-import type { Stepped } from "./replicasync"
+import type { Stepped } from "../prodrome/replicasync"
 import { CoreError, signedObject } from "./core"
 import signer from "./signer"
 import clock from "../algebra/clock"

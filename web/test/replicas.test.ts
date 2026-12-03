@@ -6,8 +6,8 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Chains, Core, Lines, Named, Window } from "../src/prodrome/core"
-import { conversationOf, erasedOf, inboxOf, listingOf, objectsOf } from "../src/prodrome/core"
+import type { Chains, Core, Lines, Named, Window } from "../src/stores/core"
+import { conversationOf, erasedOf, inboxOf, listingOf, objectsOf } from "../src/stores/core"
 
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
 import { forAll, type Rng } from "./gen"

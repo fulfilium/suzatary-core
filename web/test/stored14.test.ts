@@ -16,10 +16,10 @@ import { readFileSync } from "node:fs"
 
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
-import { REPLICA } from "../src/prodrome/objects"
+import { REPLICA } from "../src/stores/objects"
 import replicalog from "../src/prodrome/replicalog"
-import type { Core } from "../src/prodrome/core"
-import questions from "../src/prodrome/questions"
+import type { Core } from "../src/stores/core"
+import questions from "../src/stores/questions"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")

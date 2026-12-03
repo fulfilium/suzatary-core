@@ -7,7 +7,7 @@ import type { EditEvent, EditReading } from "../wire/generated/pages"
 import loaded from "../pages/loaded"
 import type { Tripwire } from "../rich"
 import { checked } from "../rich"
-import { loadCore } from "../prodrome/core"
+import { loadCore } from "../stores/core"
 import { el } from "../view/dom"
 
 export namespace editor {

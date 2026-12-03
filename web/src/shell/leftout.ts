@@ -2,7 +2,7 @@
 
 import { el } from "../view/dom"
 import disclosure from "../view/disclosure"
-import excluded from "../prodrome/excluded"
+import excluded from "../stores/excluded"
 import type ui from "../app/ui"
 
 export namespace leftout {

@@ -10,7 +10,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import replicalog from "../src/prodrome/replicalog"
-import { DEVICE, REPLICA } from "../src/prodrome/objects"
+import { DEVICE, REPLICA } from "../src/stores/objects"
 import idb from "../src/app/idb"
 import { fakeIndexedDB } from "./fakeidb"
 

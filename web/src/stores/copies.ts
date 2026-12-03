@@ -2,7 +2,7 @@
 // a name no store has.
 
 import excluded from "./excluded"
-import type replicasync from "./replicasync"
+import type replicasync from "../prodrome/replicasync"
 import http from "../wire/http"
 
 export namespace copies {

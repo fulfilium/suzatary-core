@@ -22,9 +22,9 @@ import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
 import text from "../wire/text";
-import content from "./content";
-import type { Fetches } from "./content";
-import type { Pulls, Stepped } from "./replicasync";
+import content from "../prodrome/content";
+import type { Fetches } from "../prodrome/content";
+import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 

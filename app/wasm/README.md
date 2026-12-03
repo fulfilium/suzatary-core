@@ -9,7 +9,7 @@ the evaluator. The tab and the box therefore give the same answers for the same 
   answers one question about them, and `append` writes the Prodrome's own `Change` into them.
 - A refusal is a JavaScript exception, never a panic. There is no clock: every instant is an
   argument.
-- `web/src/prodrome/` loads it lazily; `scripts/web-inputs.sh` builds it.
+- `web/src/stores/core.ts` loads it lazily; `scripts/web-inputs.sh` builds it.
 
 ## Depends on
 
