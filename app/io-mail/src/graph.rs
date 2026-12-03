@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use chrono::NaiveDateTime;
 use suzatary_base::capability::CalendarToken;
+use suzatary_base::effect_name::EffectName;
 use suzatary_google::calendar::{CalendarName, NewEvent, Occurrence, Provider, window};
 use suzatary_google::microsoft::{
     PREFER_UTC, events_url, insert_body, insert_url, list_url, read_calendars, read_events,
@@ -69,12 +70,12 @@ impl Graph {
         Ok(occurrences)
     }
 
-    /// Write `event` into the account's default calendar.
+    /// Write `event` into the account's default calendar, its `transactionId` `effect`.
     #[must_use]
-    pub fn insert(&self, token: &CalendarToken, event: &NewEvent) -> Inserted {
+    pub fn insert(&self, token: &CalendarToken, event: &NewEvent, effect: &EffectName) -> Inserted {
         Inserted::of(
             self.http.send(bearer(
-                Req::json(insert_url(&self.endpoints), &insert_body(event)),
+                Req::json(insert_url(&self.endpoints), &insert_body(event, effect)),
                 token.secret(),
             )),
             "Microsoft Graph",
@@ -169,7 +170,11 @@ mod tests {
                 Endpoints::microsoft(),
                 Arc::new(Scripted::answering(vec![answer])),
             )
-            .insert(&token(), &event)
+            .insert(
+                &token(),
+                &event,
+                &EffectName::of_proposal("p0123456789abcdef0123456789abcdef"),
+            )
         };
         assert_eq!(answering(Ok(Resp::new(201, "{}"))), Inserted::Done);
         assert!(matches!(

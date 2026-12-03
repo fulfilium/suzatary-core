@@ -3,6 +3,7 @@
 //! settled. The host performs each effect and reports how it ended; it keeps a promise per name
 //! and settles it as [`Effect::Settle`] says. Its laws are `tests/fetch.rs`.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Who asks, first to last: a page's own scope, the whole store behind it, or a prefetch ahead
@@ -15,7 +16,6 @@ pub enum Lane {
 }
 
 impl Lane {
-    /// Every lane, first to last.
     pub const ALL: [Lane; 3] = [Lane::First, Lane::Behind, Lane::Ahead];
 
     fn index(self) -> usize {
@@ -67,7 +67,6 @@ pub enum Shown {
     Hidden,
 }
 
-/// What the host reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// A fetch of `nodes` in `lane` begun; `lacking` are those of their names the reader lacks.
@@ -76,12 +75,10 @@ pub enum Event {
         nodes: Vec<Node>,
         lacking: BTreeSet<String>,
     },
-    /// A read ended.
     Read {
         read: ReadId,
         found: Found,
     },
-    /// An answer ended.
     Answered {
         ask: AskId,
         answer: Answer,
@@ -89,7 +86,6 @@ pub enum Event {
     Shown(Shown),
 }
 
-/// How a device read ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Found {
     /// The names the device held, which the host has handed to the reader unless the read was a
@@ -98,7 +94,6 @@ pub enum Found {
     Failed,
 }
 
-/// How an answer ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
     /// Its objects were admitted and kept, and handed to the reader unless it was a prefetch's.
@@ -127,7 +122,6 @@ pub enum Effect {
     Settle { names: Vec<String>, how: Settled },
 }
 
-/// What a [`Effect::Bar`] says of its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bar {
     Asked,
@@ -135,7 +129,6 @@ pub enum Bar {
     Lost,
 }
 
-/// How a [`Effect::Settle`] settles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Settled {
     Came,
@@ -150,14 +143,20 @@ pub struct Unexpected {
     id: u64,
 }
 
-/// One store's content fetch.
+/// A name a fetch waits on, and the earliest lane a fetch asked it in since it began to wait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Wait {
+    node: Node,
+    lane: Lane,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetch {
     bounds: Bounds,
-    waits: BTreeMap<String, Node>,
-    reading: BTreeMap<String, Lane>,
+    waits: BTreeMap<String, Wait>,
+    reading: BTreeSet<String>,
     queues: [Vec<Node>; 3],
-    reads: BTreeMap<ReadId, Vec<Node>>,
+    reads: BTreeMap<ReadId, (Lane, Vec<Node>)>,
     out: BTreeMap<AskId, (Lane, Vec<String>)>,
     told: BTreeSet<String>,
     shown: Shown,
@@ -171,7 +170,7 @@ impl Fetch {
         Fetch {
             bounds,
             waits: BTreeMap::new(),
-            reading: BTreeMap::new(),
+            reading: BTreeSet::new(),
             queues: [Vec::new(), Vec::new(), Vec::new()],
             reads: BTreeMap::new(),
             out: BTreeMap::new(),
@@ -181,19 +180,16 @@ impl Fetch {
         }
     }
 
-    /// Whether a fetch waits on `name`.
     #[must_use]
     pub fn waits(&self, name: &str) -> bool {
         self.waits.contains_key(name)
     }
 
-    /// How many names wait in `lane` to go to the box.
     #[must_use]
     pub fn queued(&self, lane: Lane) -> usize {
         self.queues[lane.index()].len()
     }
 
-    /// How many answers are out.
     #[must_use]
     pub fn out(&self) -> usize {
         self.out.len()
@@ -212,11 +208,11 @@ impl Fetch {
                 lacking,
             } => self.begin(lane, nodes, &lacking, &mut fx),
             Event::Read { read, found } => {
-                let nodes = self.reads.remove(&read).ok_or(Unexpected {
+                let (lane, nodes) = self.reads.remove(&read).ok_or(Unexpected {
                     what: "read",
                     id: read.0,
                 })?;
-                self.read(&nodes, found, &mut fx);
+                self.read(lane, nodes, found, &mut fx);
             }
             Event::Answered { ask, answer } => {
                 let (lane, names) = self.out.remove(&ask).ok_or(Unexpected {
@@ -243,22 +239,17 @@ impl Fetch {
             .into_iter()
             .filter(|n| lacking.contains(&n.name) && named.insert(n.name.clone()))
             .collect();
-        let fresh: Vec<Node> = lacking
-            .iter()
-            .filter(|n| !self.waits.contains_key(&n.name))
-            .cloned()
-            .collect();
-        for n in &fresh {
-            self.waits.insert(n.name.clone(), n.clone());
-            self.reading.insert(n.name.clone(), lane);
-        }
-        // A name being read goes to the box, if the device lacks it, in the earliest lane that
-        // asked for it.
+        let mut fresh = Vec::new();
         for n in &lacking {
-            if let Some(l) = self.reading.get_mut(&n.name)
-                && *l > lane
-            {
-                *l = lane;
+            match self.waits.entry(n.name.clone()) {
+                Entry::Occupied(mut w) => w.get_mut().lane = w.get().lane.min(lane),
+                Entry::Vacant(v) => {
+                    v.insert(Wait {
+                        node: n.clone(),
+                        lane,
+                    });
+                    fresh.push(n.clone());
+                }
             }
         }
         // A name a later lane queued is read from the device again: a prefetch's read may
@@ -271,77 +262,84 @@ impl Fetch {
             self.queues[later.index()] = staying;
             moved.extend::<Vec<Node>>(going);
         }
-        for n in &moved {
-            self.reading.insert(n.name.clone(), lane);
-        }
+        self.read_in(lane, fresh.into_iter().chain(moved).collect(), fx);
         if lane != Lane::Ahead {
             let unread: Vec<&Node> = lacking
                 .iter()
-                .filter(|n| !self.reading.contains_key(&n.name))
+                .filter(|n| !self.reading.contains(&n.name))
                 .collect();
             self.tell(unread, fx);
         }
-        let read: Vec<Node> = fresh.into_iter().chain(moved).collect();
-        if !read.is_empty() {
-            let id = ReadId(self.id());
-            fx.push(Effect::Read {
-                read: id,
-                lane,
-                names: read.iter().map(|n| n.name.clone()).collect(),
-            });
-            self.reads.insert(id, read);
-        }
     }
 
-    fn read(&mut self, nodes: &[Node], found: Found, fx: &mut Vec<Effect>) {
+    fn read_in(&mut self, lane: Lane, nodes: Vec<Node>, fx: &mut Vec<Effect>) {
+        if nodes.is_empty() {
+            return;
+        }
+        let id = ReadId(self.id());
         let names: Vec<String> = nodes.iter().map(|n| n.name.clone()).collect();
+        self.reading.extend(names.iter().cloned());
+        fx.push(Effect::Read {
+            read: id,
+            lane,
+            names,
+        });
+        self.reads.insert(id, (lane, nodes));
+    }
+
+    fn read(&mut self, lane: Lane, nodes: Vec<Node>, found: Found, fx: &mut Vec<Effect>) {
+        let names: Vec<String> = nodes.iter().map(|n| n.name.clone()).collect();
+        for n in &names {
+            self.reading.remove(n);
+        }
         let present = match found {
             Found::Held(present) => present,
             Found::Failed => {
                 self.said(&names, Bar::Lost, fx);
                 self.settle(&names, Settled::Failed, fx);
-                for n in &names {
-                    self.reading.remove(n);
-                }
                 return;
             }
         };
-        let held: Vec<String> = names
-            .iter()
-            .filter(|n| present.contains(*n))
-            .cloned()
-            .collect();
-        self.said(&held, Bar::Came, fx);
-        self.settle(&held, Settled::Came, fx);
-        let lacking: Vec<&Node> = nodes
-            .iter()
-            .filter(|n| self.waits.contains_key(&n.name))
-            .collect();
-        for l in Lane::ALL {
-            let queued = lacking
-                .iter()
-                .filter(|n| self.reading.get(&n.name) == Some(&l))
-                .map(|n| (*n).clone());
-            self.queues[l.index()].extend(queued);
-        }
-        let told: Vec<Node> = lacking
+        let (held, lacking): (Vec<Node>, Vec<Node>) =
+            nodes.into_iter().partition(|n| present.contains(&n.name));
+        let held: Vec<String> = held.into_iter().map(|n| n.name).collect();
+        self.came(lane, &held, fx);
+        let mut told = Vec::new();
+        for (wait, n) in lacking
             .into_iter()
-            .filter(|n| self.reading.get(&n.name) != Some(&Lane::Ahead))
-            .cloned()
-            .collect();
-        self.tell(told.iter().collect(), fx);
-        for n in &names {
-            self.reading.remove(n);
+            .filter_map(|n| Some((self.waits.get(&n.name)?.lane, n)))
+        {
+            if wait != Lane::Ahead {
+                told.push(n.clone());
+            }
+            self.queues[wait.index()].push(n);
         }
+        self.tell(told.iter().collect(), fx);
         self.queues[Lane::Behind.index()].sort_by(|x, y| newest(&x.recency, &y.recency));
+    }
+
+    /// `names` are on the device, and with the reader unless `from` is a prefetch's lane: then a
+    /// name that waits in an earlier lane is read again in that lane, which hands it over.
+    fn came(&mut self, from: Lane, names: &[String], fx: &mut Vec<Effect>) {
+        self.said(names, Bar::Came, fx);
+        let (again, handed): (Vec<String>, Vec<String>) = names.iter().cloned().partition(|n| {
+            from == Lane::Ahead && self.waits.get(n).is_some_and(|w| w.lane != Lane::Ahead)
+        });
+        self.settle(&handed, Settled::Came, fx);
+        for lane in [Lane::First, Lane::Behind] {
+            let nodes = again
+                .iter()
+                .filter_map(|n| self.waits.get(n))
+                .filter(|w| w.lane == lane)
+                .map(|w| w.node.clone())
+                .collect();
+            self.read_in(lane, nodes, fx);
+        }
     }
 
     fn answered(&mut self, lane: Lane, names: &[String], answer: Answer, fx: &mut Vec<Effect>) {
         match answer {
-            Answer::Came => {
-                self.said(names, Bar::Came, fx);
-                self.settle(names, Settled::Came, fx);
-            }
+            Answer::Came => self.came(lane, names, fx),
             Answer::Failed => {
                 self.said(names, Bar::Lost, fx);
                 let mut failed = names.to_vec();
@@ -376,7 +374,7 @@ impl Fetch {
         let bytes: u64 = names
             .iter()
             .filter(|n| self.told.remove(*n))
-            .map(|n| self.waits.get(n).map_or(0, |w| w.size))
+            .map(|n| self.waits.get(n).map_or(0, |w| w.node.size))
             .sum();
         if bytes > 0 {
             fx.push(Effect::Bar(how, bytes));

@@ -51,6 +51,8 @@ pub enum ReadError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Inserted {
     Done,
+    /// The calendar already held an event under the insert's id, so nothing was written again.
+    Held,
     /// Nothing was written: the request never left, or the provider refused it.
     NotSent(String),
     /// The request left and no answer came: it may have been written.

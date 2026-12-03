@@ -64,6 +64,7 @@ suzatary-testkit = { path = "../testkit" }
 suzatary-io-model.workspace = true
 # The laws are properties over arbitrary strings.
 proptest.workspace = true
+allocation-counter.workspace = true
 
 [lints]
 workspace = true

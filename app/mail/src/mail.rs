@@ -17,6 +17,7 @@ pub mod lacking;
 pub mod mail_sync;
 pub mod mailbox;
 pub mod mailroom;
+pub mod message_id;
 pub mod oauth;
 pub mod outbox;
 pub mod puller;
