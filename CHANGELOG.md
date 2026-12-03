@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.335] - 2026-12-03
+
+### Changed
+- The web app no longer carries its own copy of the todo list rules (`todo/todos.ts`, `term.ts`, `conflicts.ts`): the Rust page holds them, and the fold vector is now checked against that page.
+
 ## [2.1.334] - 2026-12-03
 
 ### Changed
