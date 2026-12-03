@@ -9,19 +9,36 @@
 // store until that work is done. A move this tab makes of its own writes is kept on the device before the core holds it
 // (`kept`), so a write the device could not keep is no write at all.
 
-import type { LineStep, Pulls } from "./core"
-import { DEVICE } from "./objects"
-import copies from "./copies"
-import excluded from "./excluded"
 import type heads from "./heads"
 import phases from "./phases"
 import replicalog from "./replicalog"
 import once from "../algebra/once"
 import idb from "../app/idb"
-import time from "../app/time"
 import d from "../wire/decoder"
-import http from "../wire/http"
 import lo from "../algebra/lo"
+
+// A replica whose pull the core's machine decides (`replica::pull`): an event in, its effects out.
+export interface Pulls {
+  // The effects (JSON) for the event `kind` with its argument `arg`, the box's answer to an ask in `text`, heard at `at`
+  // (`pulls.rs`).
+  pull: (kind: string, arg: string, text: string, at: number) => string
+  // The frame the last step's effect names by `delta`, read before the next step.
+  frame: (index: number) => Uint8Array
+  wanted: () => boolean
+  ever_whole: () => boolean
+  // Whether the landed row has heard the box.
+  heard: () => boolean
+  apply: (frame: Uint8Array) => string
+  load: (bytes: Uint8Array | undefined, frames: Uint8Array) => string
+  snapshot: () => Uint8Array
+}
+
+// A move the core made: its frame for the device's log, and what it moved for a reader.
+export interface Stepped {
+  readonly delta: Uint8Array
+  readonly moved: string
+  free: () => void
+}
 
 export namespace replicasync {
   // A pull's progress, by the bytes its pieces say.
@@ -36,7 +53,11 @@ export namespace replicasync {
     readonly ask: (since: string) => Promise<string>
     readonly form: (bytes: Uint8Array) => replicalog.Form
     readonly holds: replicalog.Holds
+    // Where its log is kept.
+    readonly device: replicalog.Device
     readonly own?: Own
+    // Epoch milliseconds: when an answer was heard.
+    readonly now: () => number
   }
 
   // A store's own work: before each landing (`settle`), after a pull's last landing (`landed`), once the log is read,
@@ -55,17 +76,30 @@ export namespace replicasync {
 
   // The store's writes inside a turn its caller holds.
   export type Turn = {
-    readonly stepped: (step: LineStep) => Promise<void>
+    readonly stepped: (step: Stepped) => Promise<void>
     readonly compact: () => Promise<void>
   }
 
-  // Who hears the store: a reading's leavings by reader, a pull's progress, what a move moved as the core said it, and a
-  // later epoch, after which what waited on the store waits again.
+  // What the store says of its copy on this device, for the application to word. `Unread`: its log does not read (null:
+  // it reads again); `Aside`: what of it is kept aside unread (null: nothing is); `Row`: why a reading of it may leave
+  // something out, by the part of the host that saw it (null: nothing now); `Epoch`: the box answered from a later epoch,
+  // or an earlier one; `Open`: the box's copy is not closed under its parents.
+  export type Told =
+    | { readonly type: "Unread"; readonly why: string | null }
+    | { readonly type: "Aside"; readonly what: string | null }
+    | { readonly type: "Row"; readonly row: Row; readonly why: string | null }
+    | { readonly type: "Epoch"; readonly wentBack: boolean }
+    | { readonly type: "Open" }
+  export type Row = "pull" | "host" | "keep" | "refused" | "work"
+
+  // Who hears the store: what it says of its copy, a pull's progress, what a move moved as the core said it, a later
+  // epoch, after which what waited on the store waits again, and an answer of the box this build cannot read.
   export type Effects = {
-    readonly told: (reader: string, left: excluded.Left) => void
+    readonly told: (t: Told) => void
     readonly bars: (e: Pulled) => void
     readonly moved: (said: string) => void
     readonly replaced: () => void
+    readonly unread: (why: string) => void
   }
 
   export type Store = {
@@ -89,7 +123,7 @@ export namespace replicasync {
     // unmoved, where the device did not keep it.
     readonly kept: (frame: Uint8Array) => Promise<void>
     // A move the core made, the box's answer to a write: heard, and its frame kept; throws where it was not kept.
-    readonly stepped: (step: LineStep) => Promise<void>
+    readonly stepped: (step: Stepped) => Promise<void>
     // Whether the device keeps an earlier build's copy of the store aside.
     readonly earlier: () => Promise<boolean>
     // The page is shown or hidden; a page hidden may be closed, so the log is compacted now, settling once it is.
@@ -207,13 +241,11 @@ export namespace replicasync {
   export const of = (spec: Spec, fx: Effects): T => {
     const { name, held } = spec
     const own = spec.own ?? NO_OWN
-    const KEPT = copies.kept(name)
     // Its objects carry their literals, so it holds no print and husks none.
-    const log = replicalog.of(name, DEVICE, spec.holds)
-    const told = (why: string | null): void => fx.told(`row/${KEPT}`, copies.unread(name, why))
-    const asideTold = (what: string | null): void => fx.told(`aside/${KEPT}`, copies.aside(name, what))
-    const row = (reader: string, why: string | null): void =>
-      fx.told(`${reader}/${KEPT}`, excluded.left(excluded.NONE, [], why === null ? [] : [{ chain: KEPT, why, cure: "None" }]))
+    const log = replicalog.of(name, spec.device, spec.holds)
+    const told = (why: string | null): void => fx.told({ type: "Unread", why })
+    const asideTold = (what: string | null): void => fx.told({ type: "Aside", what })
+    const row = (r: Row, why: string | null): void => fx.told({ type: "Row", row: r, why })
 
     // Each step after the last asked, alone.
     let turn: Promise<unknown> = Promise.resolve()
@@ -338,7 +370,7 @@ export namespace replicasync {
     const ask = (since: string): void => {
       phases.mark(`${name} asked`)
       spec.ask(since).then(
-        text => later({ type: "Answered", arg: since }, text, time.now()),
+        text => later({ type: "Answered", arg: since }, text, spec.now()),
         () => later({ type: "Failed", arg: since }),
       )
     }
@@ -346,11 +378,11 @@ export namespace replicasync {
     const say = (s: Said): void => {
       switch (s.type) {
         case "Epoch":
-          return fx.told(`epoch/${KEPT}`, excluded.behind(KEPT, s.wentBack))
+          return fx.told({ type: "Epoch", wentBack: s.wentBack })
         case "Keep":
           return row("keep", s.why === null ? null : `a move of it was not kept on this device (${s.why}); the next load takes it again from the box`)
         case "Open":
-          return fx.told(`open/${KEPT}`, copies.open(name, "the box's copy of it is not closed under its parents, so this device holds it unchanged and does not take it again for that"))
+          return fx.told({ type: "Open" })
         case "Refused":
           return row("refused", s.why === null ? null : `the box's answer for it does not read on this device (${s.why}); it is asked again once the box moves, or the copy is reset`)
         case "Work":
@@ -383,7 +415,7 @@ export namespace replicasync {
         case "ResetLog":
           return resetLog()
         case "Unread":
-          return void http.misread(`the box's answer to a pull of ${name}`, f.why)
+          return fx.unread(f.why)
         case "Say":
           return say(f.said)
         case "Bar":

@@ -20,6 +20,9 @@ import storereads from "../wire/storereads"
 import type { Act, Sealing } from "../wire/generated/pages"
 import { measure } from "../app/perf"
 import d from "../wire/decoder"
+import time from "../app/time"
+import copies from "./copies"
+import { DEVICE } from "./objects"
 
 export namespace storeset {
   export type Said =
@@ -113,8 +116,10 @@ export namespace storeset {
           form: bytes => replicalog.formOf(core.objects_form(bytes)),
           // A store this tab writes may hold a write not yet sent; the box alone writes the rest.
           holds: WRITTEN.some(w => w === name) ? "OwnWrites" : "BoxAlone",
+          now: time.now,
+          device: DEVICE,
         },
-        { told, bars: e => bars({ ...e, name }), moved: said => (said === "[]" ? undefined : (say({ type: "Moved", conversations: "All" }), after())), replaced: replaced(name) },
+        { ...copies.words(name, told), bars: e => bars({ ...e, name }), moved: said => (said === "[]" ? undefined : (say({ type: "Moved", conversations: "All" }), after())), replaced: replaced(name) },
       ),
     })
 

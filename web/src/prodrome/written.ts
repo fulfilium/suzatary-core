@@ -1,7 +1,8 @@
 // What this tab wrote, handed over by one engine for every store it writes: each change signed by the key only the page
 // mints, posted in pieces the box takes whole, each answer kept, and each refusal for good said once in the box's words.
 
-import type { Core, LineStep, Written } from "./core"
+import type { Core, Written } from "./core"
+import type { Stepped } from "./replicasync"
 import { CoreError, signedObject } from "./core"
 import signer from "./signer"
 import clock from "../algebra/clock"
@@ -20,7 +21,7 @@ export namespace written {
     // `f` alone among the store's steps: a hand-over, a signing and a settling each read the store and write it in one turn.
     readonly exclusive: <R>(f: () => Promise<R>) => Promise<R>
     // Called only inside `exclusive`.
-    readonly stepped: (step: LineStep) => Promise<void>
+    readonly stepped: (step: Stepped) => Promise<void>
     readonly post: (literals: readonly string[], since: string, keys: Readonly<Record<string, readonly string[]>>) => Promise<ReceiptPayload>
     // Whether its writes are signed; `Unknown` until the box has said, when nothing of it is posted.
     readonly signs: () => Signing
@@ -34,7 +35,7 @@ export namespace written {
 
   export type T<N extends string> = {
     // The signatures of every unsigned change of `name` the core holds, as moves the caller keeps in its own write.
-    readonly signatures: (name: N) => Promise<Signed<LineStep>>
+    readonly signatures: (name: N) => Promise<Signed<Stepped>>
     // `events` written into `name` as this tab's own and kept in one frame with their signatures, so no reading holds
     // them unsigned; throws, nothing held, where the frame was not kept.
     readonly own: (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
@@ -43,7 +44,7 @@ export namespace written {
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
     readonly handOver: (name: N) => Promise<void>
     // A move of `name` the caller made, kept; each newly refused write said once, in the box's words.
-    readonly settled: (name: N, step: () => LineStep | undefined) => Promise<void>
+    readonly settled: (name: N, step: () => Stepped | undefined) => Promise<void>
     // Each refusal of `name` the person was not told of yet, said with their words: what a load found.
     readonly said: (name: N) => Promise<void>
   }
@@ -90,7 +91,7 @@ export namespace written {
       wake(on === undefined ? clock.never : clock.at(on), () => void handOver(name).catch(() => {}))
     }
 
-    const settled = async (e: Entry, step: () => LineStep | undefined): Promise<void> => {
+    const settled = async (e: Entry, step: () => Stepped | undefined): Promise<void> => {
       const before = refusalsIn(e.store)
       const made = step()
       if (made === undefined) return
@@ -146,7 +147,7 @@ export namespace written {
         return { type: "Partly", made: done, why: lo.reason(x) }
       }
     }
-    const signatures = (name: N): Promise<Signed<LineStep>> => {
+    const signatures = (name: N): Promise<Signed<Stepped>> => {
       const e = entry(name)
       return signing(name, () => read("unsigned", Names(e.store.unsigned())), literal => e.store.signed(literal))
     }

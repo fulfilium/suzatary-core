@@ -13,7 +13,7 @@ import d from "../wire/decoder"
 import phases from "./phases"
 import type progress from "./progress"
 import replicalog from "./replicalog"
-import { CONTENT } from "./objects"
+import { CONTENT, DEVICE } from "./objects"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import serial from "../algebra/serial"
@@ -22,6 +22,7 @@ import type rendered from "../app/rendered"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
 import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
+import time from "../app/time"
 
 export namespace linesync {
   // Which conversations a move touched, or all of them after a reset or a later epoch.
@@ -315,8 +316,10 @@ export namespace linesync {
           husked: () => husksOf(held),
           swept: kept => blocks.swept(kept, admitsOf(held, kept)),
         },
+        now: time.now,
+        device: DEVICE,
       },
-      { told: fx.told, bars: e => fx.bars({ ...e, name: NAME }), moved, replaced: fx.replaced },
+      { ...copies.words(NAME, fx.told), bars: e => fx.bars({ ...e, name: NAME }), moved, replaced: fx.replaced },
     )
 
     // The scopes `asked` is fetching behind its answer, each once at a time; one whose fetch failed is asked again
