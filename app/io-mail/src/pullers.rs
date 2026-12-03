@@ -8,7 +8,7 @@ use suzatary_mail::mail::account::{MailAccount, MsImap};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::declared::{Declared, Landed, declared, line};
 use suzatary_mail::mail::fault::Fault;
-use suzatary_mail::mail::imap::{INBOX, ImapError, Pull, Pulled, Session, pull};
+use suzatary_mail::mail::imap::{INBOX, ImapError, MarksSeen, Pull, Pulled, Reads, pull, settle};
 use suzatary_mail::mail::oauth::Lapse;
 use suzatary_mail::mail::puller::{Puller, Unpulled};
 
@@ -46,7 +46,7 @@ impl<O: Open> Puller for Microsoft<O> {
                         INBOX => None,
                         other => Some(other),
                     };
-                    pull_into(
+                    sync_folder(
                         &mut session,
                         &self.maildir.join(&folder.leaf),
                         &state_file(&self.state_dir, &self.account, state),
@@ -107,9 +107,9 @@ impl Open for Granted {
     }
 }
 
-/// One [`Pull`] into the maildir leaf `leaf`, its state kept at `state`, so a backfill and the
-/// INBOX pull never share UID sets.
-pub(crate) fn pull_into<S: Session + ?Sized>(
+/// One [`Pull`] into the maildir leaf `leaf`, its state read from `state`, so a backfill and the
+/// INBOX pull never share UID sets. The caller settles what it owes and writes the state.
+pub(crate) fn pull_into<S: Reads + ?Sized>(
     session: &mut S,
     leaf: &Path,
     state: &Path,
@@ -117,9 +117,19 @@ pub(crate) fn pull_into<S: Session + ?Sized>(
 ) -> Result<Pulled, ImapError> {
     let folder = Folder::new(leaf);
     folder.ensure()?;
-    let done = pull(session, &folder, read_sync_state(state)?, plan)?;
-    write_sync_state(state, &done.state)?;
-    Ok(done)
+    pull(session, &folder, read_sync_state(state)?, plan)
+}
+
+/// A routine pull of one declared folder: read, push the `\Seen` flags it owes, keep the state.
+fn sync_folder<S: Reads + MarksSeen + ?Sized>(
+    session: &mut S,
+    leaf: &Path,
+    state: &Path,
+    plan: &Pull,
+) -> Result<Pulled, ImapError> {
+    let pulled = pull_into(session, leaf, state, plan)?;
+    write_sync_state(state, &settle(session, &pulled.owed, pulled.state.clone())?)?;
+    Ok(pulled)
 }
 
 /// A Gmail account through lieer (`gmi sync` in its maildir), which reads lieer's own grant

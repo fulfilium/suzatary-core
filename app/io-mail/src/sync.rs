@@ -181,18 +181,21 @@ impl Syncer {
     ) -> Result<Backfilled, ImapError> {
         let mut session = Granted::new(self.tokens.clone()).open(account)?;
         let leaf = subdir.map_or_else(|| folder_slug(folder), str::to_owned);
-        let fetched = pull_into(
+        // Its own state, by its leaf: one shared with the routine pull of the same folder would
+        // mark the window's messages fetched, and they would never land unread.
+        let state = state_file(&self.state_dir, account, Some(&format!("backfill {leaf}")));
+        // A backfill owes no flag, so its state is kept as the pull left it.
+        let pulled = pull_into(
             &mut session,
             &self.mail_root.join(&account.subdir).join(&leaf),
-            // Its own state, by its leaf: one shared with the routine pull of the same folder
-            // would mark the window's messages fetched, and they would never land unread.
-            &state_file(&self.state_dir, account, Some(&format!("backfill {leaf}"))),
+            &state,
             &Pull::Backfill {
                 folder: folder.to_owned(),
                 limit,
             },
-        )?
-        .fetched;
+        )?;
+        write_sync_state(&state, &pulled.state)?;
+        let fetched = pulled.fetched;
         session.logout()?;
         self.index().map_err(|failed| ImapError::Maildir {
             what: "indexed",

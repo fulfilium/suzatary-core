@@ -25,7 +25,7 @@ use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
 use suzatary_mail::mail::idle;
-use suzatary_mail::mail::imap::Session as _;
+use suzatary_mail::mail::imap::Reads as _;
 use suzatary_mail::mail::mailbox::Query;
 use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::oauth::{Consent, DeviceCode, Imap, OauthError, Protocol, Smtp};
@@ -773,7 +773,7 @@ fn connect(account: &MailAccount, tokens: &TokenStore) -> anyhow::Result<Outlook
     let token = tokens.access::<Imap>(account)?.required()?;
     let mut session = Outlook::connect(IMAP_HOST, IMAP_PORT, account.email.as_str(), &token)?;
     // Read-only: this verb triggers the sync and never mutates a mailbox itself.
-    session.select("INBOX", true)?;
+    session.examine("INBOX")?;
     Ok(session)
 }
 

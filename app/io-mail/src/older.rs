@@ -185,6 +185,8 @@ fn imap_failed(failure: ImapError) -> Unsearched {
     match failure {
         ImapError::NeedsLogin(needs) => Unsearched::NeedsLogin(needs.to_string()),
         other @ (ImapError::Server { .. }
+        | ImapError::Unopened(_)
+        | ImapError::Generation(_)
         | ImapError::NoUidValidity(_)
         | ImapError::Maildir { .. }
         | ImapError::State { .. }

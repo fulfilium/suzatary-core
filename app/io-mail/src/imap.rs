@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use suzatary_base::capability::ImapToken;
 use suzatary_mail::mail::idle::Wake;
-use suzatary_mail::mail::imap::{ImapError, Maildir, Selected};
+use suzatary_mail::mail::imap::{Criteria, ImapError, Maildir, MarksSeen, Owed, Reads, Selected};
 use suzatary_os::present::Present as _;
 
 /// The SASL `XOAUTH2` initial response, unencoded: `Client::authenticate` base64-encodes it.
@@ -205,7 +205,7 @@ pub(crate) fn authenticated(
     Ok(session)
 }
 
-impl<S: Read + Write> suzatary_mail::mail::imap::Session for Outlook<S> {
+impl<S: Read + Write> Reads for Outlook<S> {
     fn list(&mut self) -> Result<Vec<String>, ImapError> {
         let names = self
             .session
@@ -217,17 +217,15 @@ impl<S: Read + Write> suzatary_mail::mail::imap::Session for Outlook<S> {
         Ok(names.iter().map(|name| name.name().to_owned()).collect())
     }
 
-    fn select(&mut self, folder: &str, readonly: bool) -> Result<Selected, ImapError> {
+    fn examine(&mut self, folder: &str) -> Result<Selected, ImapError> {
         // Raw: the crate quotes it.
-        let mailbox = if readonly {
-            self.session.examine(folder)
-        } else {
-            self.session.select(folder)
-        }
-        .map_err(|error| ImapError::Server {
-            what: format!("{} {folder}", if readonly { "EXAMINE" } else { "SELECT" }),
-            why: error.to_string(),
-        })?;
+        let mailbox = self
+            .session
+            .examine(folder)
+            .map_err(|error| ImapError::Server {
+                what: format!("EXAMINE {folder}"),
+                why: error.to_string(),
+            })?;
         let uidvalidity = mailbox
             .uid_validity
             .ok_or_else(|| ImapError::NoUidValidity(folder.to_owned()))?;
@@ -236,24 +234,20 @@ impl<S: Read + Write> suzatary_mail::mail::imap::Session for Outlook<S> {
         })
     }
 
-    fn uid_search(&mut self, criteria: &str) -> Result<Vec<u32>, ImapError> {
+    fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
         let found = self
             .session
-            .uid_search(criteria)
+            .uid_search(criteria.to_string())
             .map_err(|error| ImapError::Server {
                 what: format!("UID SEARCH {criteria}"),
                 why: error.to_string(),
             })?;
-        // Sorted ascending: `Pull::limit` takes the tail as the newest, and a `HashSet` has no
-        // order.
         let mut uids: Vec<u32> = found.into_iter().collect();
         uids.sort_unstable();
         Ok(uids)
     }
 
-    fn uid_fetch(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
-        // `BODY.PEEK[]`, never `BODY[]`: a fetch must not set \Seen, or the read-flag pushback
-        // means nothing.
+    fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
         let fetches = self
             .session
             .uid_fetch(uid.to_string(), "(BODY.PEEK[])")
@@ -261,20 +255,32 @@ impl<S: Read + Write> suzatary_mail::mail::imap::Session for Outlook<S> {
                 what: format!("UID FETCH {uid}"),
                 why: error.to_string(),
             })?;
-        // A server may send FETCH responses for other messages too. No body is a message
-        // expunged since the search: `None`, not an error.
         Ok(fetches
             .iter()
             .find(|fetch| fetch.uid == Some(uid))
             .and_then(imap::types::Fetch::body)
             .map(<[u8]>::to_vec))
     }
+}
 
-    fn uid_mark_seen(&mut self, uid: u32) -> Result<(), ImapError> {
-        self.session
-            .uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)")
+impl<S: Read + Write> MarksSeen for Outlook<S> {
+    fn mark_seen(&mut self, owed: &Owed) -> Result<(), ImapError> {
+        let folder = &owed.folder;
+        let mailbox = self
+            .session
+            .select(folder)
             .map_err(|error| ImapError::Server {
-                what: format!("UID STORE {uid}"),
+                what: format!("SELECT {folder}"),
+                why: error.to_string(),
+            })?;
+        if mailbox.uid_validity.map(|v| v.to_string()).as_ref() != Some(&owed.generation) {
+            return Err(ImapError::Generation(folder.clone()));
+        }
+        let set: Vec<String> = owed.uids.iter().map(u32::to_string).collect();
+        self.session
+            .uid_store(set.join(","), "+FLAGS.SILENT (\\Seen)")
+            .map_err(|error| ImapError::Server {
+                what: format!("UID STORE {}", set.join(",")),
                 why: error.to_string(),
             })?;
         Ok(())
@@ -368,10 +374,9 @@ impl Maildir for Folder {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::collections::BTreeMap;
 
-    use suzatary_mail::mail::imap::{INBOX, Pull, Session, SyncState, maildir_name, pull};
+    use suzatary_mail::mail::imap::{INBOX, Pull, SyncState, maildir_name, pull};
 
     use super::*;
 
@@ -407,33 +412,25 @@ mod tests {
     struct FakeSession {
         messages: BTreeMap<u32, Vec<u8>>,
         uidvalidity: String,
-        stored_seen: RefCell<Vec<u32>>,
     }
 
-    impl Session for FakeSession {
+    impl Reads for FakeSession {
         fn list(&mut self) -> Result<Vec<String>, ImapError> {
             Ok(vec![INBOX.to_owned()])
         }
 
-        fn select(&mut self, _folder: &str, _readonly: bool) -> Result<Selected, ImapError> {
+        fn examine(&mut self, _folder: &str) -> Result<Selected, ImapError> {
             Ok(Selected {
                 uidvalidity: self.uidvalidity.clone(),
             })
         }
 
-        fn uid_search(&mut self, _criteria: &str) -> Result<Vec<u32>, ImapError> {
-            let mut uids: Vec<u32> = self.messages.keys().copied().collect();
-            uids.sort_unstable();
-            Ok(uids)
+        fn search(&mut self, _criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
+            Ok(self.messages.keys().copied().collect())
         }
 
-        fn uid_fetch(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
+        fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
             Ok(self.messages.get(&uid).cloned())
-        }
-
-        fn uid_mark_seen(&mut self, uid: u32) -> Result<(), ImapError> {
-            self.stored_seen.borrow_mut().push(uid);
-            Ok(())
         }
     }
 
@@ -450,7 +447,6 @@ mod tests {
                 (3, b"three".to_vec()),
             ]),
             uidvalidity: "7".to_owned(),
-            stored_seen: RefCell::new(Vec::new()),
         };
 
         let done = pull(
