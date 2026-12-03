@@ -9,7 +9,6 @@ import type { Core, Written } from "../src/stores/core"
 import written from "../src/stores/written"
 import http from "../src/wire/http"
 import storereads from "../src/wire/storereads"
-import ownlines from "../src/stores/ownlines"
 import signer from "../src/stores/signer"
 import { fakeIndexedDB } from "./fakeidb"
 import { rng } from "./gen"
@@ -152,7 +151,7 @@ test("a line the box has not taken yet is said once in its rule's words, and tol
   assert.equal(said.length, 1)
   assert.match(said[0] ?? "", /has not taken a line yet: it is dated 600 s ahead/)
   assert.match(said[0] ?? "", /Is it due\?/, "the words, to copy")
-  assert.deepEqual(seen, [waits.literal + ownlines.WAITS], "marked as told it waits, not as told it was refused")
+  assert.deepEqual(seen, [core.told_waits(waits.literal)], "marked as told it waits, not as told it was refused")
   told = new Set(seen)
   await writes.said("lines")
   assert.equal(said.length, 1, "said once")
@@ -181,7 +180,7 @@ test("a signature refused or waiting with what it signs says nothing of its own:
   assert.ok(!said.some(s => s.includes("dddddddddddd") || s.includes("ffffffffffff")), "no sentence for a signature")
   assert.deepEqual(
     [...seen].sort(),
-    [line.literal, signed.literal, waits.literal + ownlines.WAITS, waitsSigned.literal + ownlines.WAITS].sort(),
+    [line.literal, signed.literal, core.told_waits(waits.literal), core.told_waits(waitsSigned.literal)].sort(),
     "every record marked told, the signatures' too, so each may go",
   )
 })
@@ -283,7 +282,7 @@ const reference = (say: (why: string) => void) => {
   type Told = { seen: (literals: readonly string[]) => void; told: () => ReadonlySet<string> } | undefined
   const waited = (noun: string, waiting: readonly Untaken[], device: Told): void => {
     const told = device === undefined ? new Set<string>() : device.told()
-    const key = (w: Untaken): string => (w.literal ?? w.hash) + ownlines.WAITS
+    const key = (w: Untaken): string => core.told_waits(w.literal ?? w.hash)
     const fresh = waiting.filter(w => !told.has(key(w)) && !toldHere.has(key(w)))
     for (const w of fresh) {
       if (!w.signature) say(waits(noun, w))
