@@ -28,12 +28,15 @@ chrono-tz.workspace = true
 typst-syntax.workspace = true
 sha2.workspace = true
 hex.workspace = true
+proptest = { workspace = true, optional = true }
 
 [features]
 nothing = []
+# Generated values of the crate's names, for other crates' laws.
+arbitrary = ["dep:proptest"]
 
 [dev-dependencies]
-suzatary-base = { path = ".", features = ["nothing"] }
+suzatary-base = { path = ".", features = ["nothing", "arbitrary"] }
 proptest.workspace = true
 tracing-subscriber.workspace = true
 
