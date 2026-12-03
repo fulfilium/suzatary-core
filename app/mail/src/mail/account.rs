@@ -126,12 +126,6 @@ impl MailAccount {
         }
     }
 
-    /// True when the sync path leaves messages untagged, so the syncer must apply `+inbox` itself.
-    #[must_use]
-    pub fn label_from_folder(&self) -> bool {
-        !matches!(self.sync, Sync::Gmail | Sync::Google)
-    }
-
     /// Narrower than [`MailAccount::query`], which would put years of sent mail in the queue.
     #[must_use]
     pub fn inbox_query(&self) -> String {
