@@ -168,9 +168,21 @@ fn an_event_is_written_through_graph_once_the_account_consents_to_calendars() {
 
     let written = tap_event(&serving, &id, &serde_json::json!({}));
     assert_eq!(written["state"], "acted", "{written}");
+    let inserted = serving.fake.inserted();
+    let named = inserted[0]["transactionId"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        written["outcome"]
+            .as_str()
+            .is_some_and(|outcome| outcome.contains(&format!("as event {named}"))),
+        "the outcome names the transaction the insert carried: {written}"
+    );
     assert_eq!(
-        serving.fake.inserted(),
+        inserted,
         vec![serde_json::json!({
+            "transactionId": named,
             "subject": "Seminar",
             "isAllDay": false,
             "location": {"displayName": "Hall 2"},

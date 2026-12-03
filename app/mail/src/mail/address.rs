@@ -59,6 +59,12 @@ impl EmailAddress {
         &self.0
     }
 
+    /// What follows the `@`.
+    #[must_use]
+    pub fn domain(&self) -> &str {
+        self.0.rsplit('@').next().unwrap_or_default()
+    }
+
     /// The same address in lower case; lowering an ASCII letter keeps the shape
     /// [`EmailAddress::new`] checked.
     #[must_use]
