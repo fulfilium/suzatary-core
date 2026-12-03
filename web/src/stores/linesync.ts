@@ -2,16 +2,18 @@
 // and keeps each move it answers on the device as its frame (`replicalog`), holding no node, key or head of its own.
 
 import type { Lines } from "./core"
-import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf } from "./core"
-import content from "./content"
-import replicasync from "./replicasync"
+import type { Fetches } from "../prodrome/content"
+import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf, writtenAt } from "./core"
+import content from "../prodrome/content"
+import replicasync from "../prodrome/replicasync"
 import copies from "./copies"
 import excluded from "./excluded"
 import ownlines from "./ownlines"
 import d from "../wire/decoder"
-import phases from "./phases"
+import phases from "../prodrome/phases"
 import type progress from "./progress"
-import replicalog from "./replicalog"
+import replicalog from "../prodrome/replicalog"
+import { CONTENT, DEVICE } from "./objects"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import serial from "../algebra/serial"
@@ -20,6 +22,7 @@ import type rendered from "../app/rendered"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
 import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
+import time from "../app/time"
 
 export namespace linesync {
   // Which conversations a move touched, or all of them after a reset or a later epoch.
@@ -73,21 +76,24 @@ export namespace linesync {
   }
 
   const NAME = "lines"
+  // Over HTTP/1.1 a page holds three of its six connections open for streams (its chain's, the stores', a
+  // conversation's) and a pull piece may hold one more, so one content answer is out at a time and a connection stays
+  // free for every other request.
+  export const AT_ONCE: http.AtOnce = { h1: 1, multiplexed: 4 }
   const KEPT = copies.kept(NAME)
   // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
 
-  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join): T => {
+  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join, fetches: Fetches): T => {
     const moved = (said: string): void => fx.moved(movedOf(said))
 
-    let shown = false
     const came = (touched: readonly string[]): void => fx.came(touched, wholeOf(held, touched))
-    const fetcher = content.fetcher({
+    const fetcher = content.fetcher<SkeletonNode>(fetches, CONTENT, {
       ask: hashes => storereads.content("lines", hashes),
       asked: bytes => fx.bars({ type: "Asked", name: "lines", bytes }),
       came: bytes => fx.bars({ type: "Came", name: "lines", bytes }),
       lost: bytes => fx.bars({ type: "Lost", name: "lines", bytes }),
-      atOnce: () => http.atOnce(content.AT_ONCE),
+      atOnce: () => http.atOnce(AT_ONCE),
       lacking: names => lackingOf(held, names),
       held: rows => {
         const touched = holdAdmitted(held, rows)
@@ -104,8 +110,7 @@ export namespace linesync {
         else if (said.length > 0) came(said)
         await engine.keep(delta)
       },
-      shown: () => shown,
-    })
+    }, writtenAt)
     const fetching = fetcher.fetch
 
     // The origin's quota, read once; the core plans the content the device keeps within its budget.
@@ -249,7 +254,7 @@ export namespace linesync {
       if (!idb.available()) return false
       const keepTaken = async (): Promise<void> => {
         const taken = d.json(d.arr(TakenOf))(held.own_taken())
-        if (taken.type === "Val") await content.keepOwn(taken.v.filter(t => t.line))
+        if (taken.type === "Val") await content.keepOwn(CONTENT, taken.v.filter(t => t.line))
       }
       const settled = await ownlines.settle(core, keepTaken)
       cleanupFailed(settled.cleanup)
@@ -281,7 +286,7 @@ export namespace linesync {
 
     // After the last landing: the content outside the plan let go, and the plan prefetched once a page reads the lines.
     const landedNow = async (): Promise<void> => {
-      const gone = await content.keepOnly(new Set((await planned()).keep), heldOf(held), drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
+      const gone = await content.keepOnly(CONTENT, new Set((await planned()).keep), heldOf(held), drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
       if (gone.type === "Error") fx.told(`row/${KEPT}`, copies.unread(NAME, gone.e))
       if (held.wanted()) prefetched(held.heads())
     }
@@ -311,8 +316,10 @@ export namespace linesync {
           husked: () => husksOf(held),
           swept: kept => blocks.swept(kept, admitsOf(held, kept)),
         },
+        now: time.now,
+        device: DEVICE,
       },
-      { told: fx.told, bars: e => fx.bars({ ...e, name: NAME }), moved, replaced: fx.replaced },
+      { ...copies.words(NAME, fx.told), bars: e => fx.bars({ ...e, name: NAME }), moved, replaced: fx.replaced },
     )
 
     // The scopes `asked` is fetching behind its answer, each once at a time; one whose fetch failed is asked again
@@ -365,8 +372,7 @@ export namespace linesync {
       fetched: nodes => fetching("Behind", nodes),
       holds: id => held.holds(id),
       shown: on => {
-        shown = on
-        if (on) fetcher.wake()
+        fetcher.shown(on)
         return engine.shown(on)
       },
       lacking: scope => lacksIn(held, scope).lines,

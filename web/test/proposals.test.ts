@@ -6,8 +6,8 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { readdirSync, readFileSync } from "node:fs"
 
-import type { Core, Named } from "../src/prodrome/core"
-import { proposalReadings, readingOf } from "../src/prodrome/core"
+import type { Core, Named } from "../src/stores/core"
+import { proposalReadings, readingOf } from "../src/stores/core"
 import { storeOf } from "./held"
 
 const core = (): Core => {

@@ -2,8 +2,8 @@
 // and landed. The test's own reading of an object's parents and prodrome only names what a box serving it would say.
 
 import type { ObjectsPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
-import type { ChainStore, Chains, Core, ObjectStore } from "../src/prodrome/core"
-import { holdIn } from "../src/prodrome/core"
+import type { ChainStore, Chains, Core, ObjectStore } from "../src/stores/core"
+import { holdIn } from "../src/stores/core"
 
 const NAME = /[0-9a-f]{64}/g
 const GENESIS = /^Change\(genesis='([0-9a-f]{64})', /

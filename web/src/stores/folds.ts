@@ -3,7 +3,7 @@
 // fold asked while its answer is on its way waits on that ask.
 
 import type { FoldPayload } from "../wire/generated/wire"
-import heads from "./heads"
+import heads from "../prodrome/heads"
 import time from "../app/time"
 
 export namespace folds {

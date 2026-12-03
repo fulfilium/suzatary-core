@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
-import type { Core } from "../src/prodrome/core"
+import type { Core } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import compiler from "../src/typst/compiler"
 import type { TypstOpened, TypstRow, TypstState, TypstText } from "../src/wire/generated/pages"

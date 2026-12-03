@@ -5,12 +5,12 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 
-import type { Core, Written } from "../src/prodrome/core"
-import written from "../src/prodrome/written"
+import type { Core, Written } from "../src/stores/core"
+import written from "../src/stores/written"
 import http from "../src/wire/http"
 import storereads from "../src/wire/storereads"
-import ownlines from "../src/prodrome/ownlines"
-import signer from "../src/prodrome/signer"
+import ownlines from "../src/stores/ownlines"
+import signer from "../src/stores/signer"
 import { fakeIndexedDB } from "./fakeidb"
 
 // The real core: the table of what an answer that is no receipt means is its own (`receipt::Unreceipted`).

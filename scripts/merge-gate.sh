@@ -805,7 +805,7 @@ units_for() {
         esbuild app=web/src/main.ts --bundle --splitting --format=esm --log-level=error "${generated_wire[@]}" \
           --external:./prodrome.js --external:./typst.js --external:./views.js --define:__DEV__=false \
           --metafile="$logs/app.meta" --outdir="$logs/app.bundle" >/dev/null &&
-        esbuild web/src/boot.ts web/src/sw.ts web/src/typst/worker.ts web/src/prodrome/worker.ts --outbase=web/src \
+        esbuild web/src/boot.ts web/src/sw.ts web/src/typst/worker.ts web/src/stores/worker.ts --outbase=web/src \
           --bundle --format=esm --log-level=error "${generated_wire[@]}" --external:./prodrome.js --external:./typst.js \
           --define:__DEV__=false --define:__PRELOAD__='[]' --define:__CHUNKS__='[]' \
           --metafile="$logs/static.meta" --outdir="$logs/static.bundle" >/dev/null &&

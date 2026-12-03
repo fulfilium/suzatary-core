@@ -8,9 +8,9 @@
 import table from "../algebra/table"
 import idb from "./idb"
 import http from "../wire/http"
-import { BLOCKS, REPLICA } from "../prodrome/objects"
-import type { Core } from "../prodrome/core"
-import { evictedBy, functionsOf } from "../prodrome/core"
+import { BLOCKS, REPLICA } from "../stores/objects"
+import type { Core } from "../stores/core"
+import { evictedBy, functionsOf } from "../stores/core"
 
 export namespace rendered {
   export type Pair = readonly [table.Key, string]

@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 
-import type { Core, ObjectStore } from "../src/prodrome/core"
+import type { Core, ObjectStore } from "../src/stores/core"
 import type { StoredObject } from "../src/wire/generated/wire"
 import { storeOf } from "./held"
 import { forAllAsync, type Rng } from "./gen"

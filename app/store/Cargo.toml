@@ -52,3 +52,7 @@ path = "tests/held.rs"
 [[test]]
 name = "pull"
 path = "tests/pull.rs"
+
+[[test]]
+name = "fetch"
+path = "tests/fetch.rs"

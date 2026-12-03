@@ -1,7 +1,7 @@
 // The keys a test hands the core's lines: landed as the one piece of a skeleton holding no node, since the lines take
 // keys only with the rows of their pull.
 
-import type { Lines } from "../src/prodrome/core"
+import type { Lines } from "../src/stores/core"
 import type { SkeletonPayload } from "../src/wire/generated/wire"
 
 /** A skeleton holding no node: the one piece that hands the lines only keys. */

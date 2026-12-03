@@ -11,8 +11,8 @@ import type { Entry } from "../src/wire/generated/wire"
 import rendered from "../src/app/rendered"
 import table from "../src/algebra/table"
 import richkeep from "../src/app/richkeep"
-import type { Core } from "../src/prodrome/core"
-import { functionsOf } from "../src/prodrome/core"
+import type { Core } from "../src/stores/core"
+import { functionsOf } from "../src/stores/core"
 
 const core = ((): Core => {
   const built = process.env["SUZATARY_PRODROME_WASM"]

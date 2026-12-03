@@ -87,7 +87,7 @@ esbuild web/src/typst/worker.ts \
   --external:./typst.js \
   --outfile=web/dist/typstwork.js
 
-esbuild web/src/prodrome/worker.ts \
+esbuild web/src/stores/worker.ts \
   --bundle \
   --minify \
   --format=esm \

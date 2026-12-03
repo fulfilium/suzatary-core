@@ -6,8 +6,8 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Named } from "../src/prodrome/core"
-import { appendTo, lifecycleEvent, objectsOf, verifyObjects } from "../src/prodrome/core"
+import type { Core, Named } from "../src/stores/core"
+import { appendTo, lifecycleEvent, objectsOf, verifyObjects } from "../src/stores/core"
 import cast from "./cast"
 import { forAll, type Rng } from "./gen"
 

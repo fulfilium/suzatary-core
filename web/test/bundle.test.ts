@@ -30,13 +30,13 @@ const inputsOf = (entry: string, split: boolean): string[] => {
   return Object.keys((JSON.parse(readFileSync(join(out, "meta.json"), "utf8")) as { inputs: Record<string, unknown> }).inputs)
 }
 
-const WORKERS = ["web/src/prodrome/chainsync.ts", "web/src/prodrome/replicasync.ts", "web/src/prodrome/questions.ts", "web/src/prodrome/storeset.ts"]
+const WORKERS = ["web/src/stores/chainsync.ts", "web/src/prodrome/replicasync.ts", "web/src/stores/questions.ts", "web/src/stores/storeset.ts"]
 
 test("law: no module of the page's bundle is a replica of a chain, the worker's chains or their engines", () => {
   const page = inputsOf("web/src/main.ts", true)
-  assert.ok(page.includes("web/src/prodrome/sync.ts"), "the page's bundle is read")
+  assert.ok(page.includes("web/src/stores/sync.ts"), "the page's bundle is read")
   assert.deepEqual(page.filter(f => WORKERS.includes(f) || /\/replica\.ts$/.test(f)), [])
-  const worker = inputsOf("web/src/prodrome/worker.ts", false)
+  const worker = inputsOf("web/src/stores/worker.ts", false)
   assert.deepEqual(WORKERS.filter(f => !worker.includes(f)), [], "the worker's bundle holds them")
 })
 
@@ -44,8 +44,8 @@ test("law: no module of the page's bundle is a replica of a chain, the worker's 
 const BUILDS_A_CHAIN = /new\s+\w+\.Chains?\s*\(|\.hold_chain\s*\(|\b(holdIn|policyOf|boxHeadsIn|unsentIn|orderIn)\s*\(/
 
 test("law: no module of the page's bundle but the core's declarations builds a chain or reads one through the core", () => {
-  const page = inputsOf("web/src/main.ts", true).filter(f => f.startsWith("web/src/") && f !== "web/src/prodrome/core.ts")
+  const page = inputsOf("web/src/main.ts", true).filter(f => f.startsWith("web/src/") && f !== "web/src/stores/core.ts")
   assert.deepEqual(page.filter(f => BUILDS_A_CHAIN.test(readFileSync(f, "utf8"))), [])
-  const worker = inputsOf("web/src/prodrome/worker.ts", false).filter(f => f.startsWith("web/src/") && f !== "web/src/prodrome/core.ts")
+  const worker = inputsOf("web/src/stores/worker.ts", false).filter(f => f.startsWith("web/src/") && f !== "web/src/stores/core.ts")
   assert.ok(worker.some(f => BUILDS_A_CHAIN.test(readFileSync(f, "utf8"))), "the pattern finds the worker's")
 })

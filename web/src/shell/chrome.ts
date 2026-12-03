@@ -1,6 +1,6 @@
 import app from "../app/app"
 import nav from "./nav"
-import excluded from "../prodrome/excluded"
+import excluded from "../stores/excluded"
 import heads from "../prodrome/heads"
 import stale from "./stale"
 import type onscreen from "../app/store"

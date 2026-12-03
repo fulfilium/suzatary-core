@@ -3,7 +3,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import signer from "../src/prodrome/signer"
+import signer from "../src/stores/signer"
 import type idb from "../src/app/idb"
 import { forAll } from "./gen"
 

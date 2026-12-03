@@ -1,7 +1,7 @@
 import rendered from "./rendered"
 import blocks from "./blocks"
 import once from "../algebra/once"
-import type { Standing } from "../prodrome/core"
+import type { Standing } from "../stores/core"
 
 export namespace device {
   export type Persist = { type: "Unsupported" } | { type: "Granted" } | { type: "Denied" }

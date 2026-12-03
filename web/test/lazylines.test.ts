@@ -7,9 +7,10 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Lines, Named } from "../src/prodrome/core"
+import type { Core, Lines, Named } from "../src/stores/core"
 import { storeOf } from "./held"
-import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf } from "../src/prodrome/core"
+import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/stores/core"
+import linesync from "../src/stores/linesync"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
 import { sha256Hex } from "../src/prodrome/hash"
@@ -17,7 +18,7 @@ import type { SkeletonNode, SkeletonPayload, SkeletonScope } from "../src/wire/g
 import { forAll, forAllAsync, type Rng } from "./gen"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
-import { CONTENT } from "../src/prodrome/objects"
+import { CONTENT } from "../src/stores/objects"
 
 const core = ((): Core => {
   const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -51,6 +52,14 @@ const readerOf = (): {
     husked: husks => Promise.resolve(void husks.forEach(h => prints.add(h.hash))),
   }
 }
+
+// A fetcher over the core's machine, its page shown or hidden.
+const fetcherOf = (fx: content.Effects, shown: boolean): content.Fetcher<SkeletonNode> => {
+  const f = content.fetcher<SkeletonNode>(new core.Fetches(), CONTENT, fx, writtenAt)
+  f.shown(shown)
+  return f
+}
+const BOUNDS = new core.Fetches()
 
 // A down-set of the skeleton the box's pieces could have left, in the order they arrived.
 type Skeleton = { readonly objects: readonly SkeletonNode[] }
@@ -143,7 +152,7 @@ test("law: a reading of part-fetched lines is the whole pull's reading at the sa
 test("law: content is taken only where its bytes hash to the name asked for, in the place asked", async () => {
   const objects = box.conversations.map(o => ({ held: "literal" as const, hash: o.hash, literal: o.text }))
   await forAllAsync(20, async r => {
-    const asked = objects.filter(() => r.bool(0.5)).slice(0, content.MOST_HASHES)
+    const asked = objects.filter(() => r.bool(0.5)).slice(0, BOUNDS.most_names)
     if (asked.length === 0) return
     const names = asked.map(o => o.hash)
     assert.equal((await content.admit(names, { objects: asked })).type, "Val")
@@ -180,7 +189,7 @@ test("an opened conversation's names go out before the whole store's batches sti
   const asked: string[][] = []
   const answers: (() => void)[] = []
   const { sent, next } = asking(asked)
-  const { fetch } = content.fetcher({
+  const { fetch } = fetcherOf({
     ask: hashes => {
       asked.push([...hashes])
       sent()
@@ -191,10 +200,9 @@ test("an opened conversation's names go out before the whole store's batches sti
     lost: () => {},
     atOnce: () => 4,
     ...readerOf(),
-    shown: () => true,
-  })
+  }, true)
   // One name a batch, so the whole store queues more batches than go out at once.
-  const one = box.skeleton.nodes.map(n => ({ ...n, size: content.MOST_BYTES }))
+  const one = box.skeleton.nodes.map(n => ({ ...n, size: BOUNDS.most_bytes }))
   const whole = fetch("Behind", one)
   await new Promise(done => setTimeout(done, 0))
   assert.equal(asked.length, 4, "as many out as may be")
@@ -222,10 +230,10 @@ test("an opened conversation's names go out before the whole store's batches sti
 })
 
 test("over HTTP/1.1 one content answer is out at a time, beside the three streams, under the browser's six a host", () => {
-  assert.equal(http.atOnce(content.AT_ONCE, "http/1.1"), 1)
-  assert.equal(http.atOnce(content.AT_ONCE, ""), 1, "a protocol the browser has not said is read as HTTP/1.1")
-  assert.equal(http.atOnce(content.AT_ONCE, "h2"), 4)
-  assert.equal(http.atOnce(content.AT_ONCE, "h3"), 4)
+  assert.equal(http.atOnce(linesync.AT_ONCE, "http/1.1"), 1)
+  assert.equal(http.atOnce(linesync.AT_ONCE, ""), 1, "a protocol the browser has not said is read as HTTP/1.1")
+  assert.equal(http.atOnce(linesync.AT_ONCE, "h2"), 4)
+  assert.equal(http.atOnce(linesync.AT_ONCE, "h3"), 4)
 })
 
 test("law: the core's plan keeps the newest conversations whole, in order, within the budget", () => {
@@ -278,14 +286,14 @@ test("law: the core's plan keeps the newest conversations whole, in order, withi
 test("a prefetch goes out one answer at a time, only when no other is out, and stops at its first failure", async () => {
   const own = new Map(await Promise.all(Array.from({ length: 9 }, async (_, i): Promise<[string, string]> => [await sha256Hex(`prefetched line ${i}`), `prefetched line ${i}`])))
   const template = box.skeleton.nodes[0]!
-  const one = [...own.keys()].map(hash => ({ ...template, hash, parents: [], size: content.MOST_BYTES }))
+  const one = [...own.keys()].map(hash => ({ ...template, hash, parents: [], size: BOUNDS.most_bytes }))
   const asked: string[][] = []
   const answers: ((ok: boolean) => void)[] = []
   const { sent, next } = asking(asked)
   // How many page answers had come when each answer went out.
   let came = 0
   const cameBefore: number[] = []
-  const { fetch } = content.fetcher({
+  const { fetch } = fetcherOf({
     ask: hashes => {
       asked.push([...hashes])
       cameBefore.push(came)
@@ -299,8 +307,7 @@ test("a prefetch goes out one answer at a time, only when no other is out, and s
     lost: () => {},
     atOnce: () => 4,
     ...readerOf(),
-    shown: () => true,
-  })
+  }, true)
   const tick = (): Promise<void> => new Promise(done => setTimeout(done, 0))
   const ahead = fetch("Ahead", one.slice(0, 6))
   await tick()
@@ -320,35 +327,35 @@ test("a prefetch goes out one answer at a time, only when no other is out, and s
   assert.equal(asked.length, 5, "and stops at its first failure")
 })
 
-test("a prefetch sends nothing while the page is hidden, and once it is shown a wake sends exactly one answer", async () => {
+test("a prefetch sends nothing while the page is hidden, and once it is shown exactly one answer goes", async () => {
   const own = new Map(await Promise.all(Array.from({ length: 3 }, async (_, i): Promise<[string, string]> => [await sha256Hex(`hidden line ${i}`), `hidden line ${i}`])))
   const template = box.skeleton.nodes[0]!
-  const nodes = [...own.keys()].map(hash => ({ ...template, hash, parents: [], size: content.MOST_BYTES }))
+  const nodes = [...own.keys()].map(hash => ({ ...template, hash, parents: [], size: BOUNDS.most_bytes }))
   const asked: string[][] = []
-  let shown = false
-  const { fetch, wake } = content.fetcher({
-    ask: hashes => {
-      asked.push([...hashes])
-      return new Promise(() => {})
+  const fetcher = fetcherOf(
+    {
+      ask: hashes => {
+        asked.push([...hashes])
+        return new Promise(() => {})
+      },
+      asked: () => {},
+      came: () => {},
+      lost: () => {},
+      atOnce: () => 4,
+      ...readerOf(),
     },
-    asked: () => {},
-    came: () => {},
-    lost: () => {},
-    atOnce: () => 4,
-    ...readerOf(),
-    shown: () => shown,
-  })
+    false,
+  )
   const tick = (): Promise<void> => new Promise(done => setTimeout(done, 0))
-  void fetch("Ahead", nodes)
+  void fetcher.fetch("Ahead", nodes)
   await tick()
   assert.equal(asked.length, 0, "no prefetch answer goes out while the page is hidden")
-  wake()
+  fetcher.shown(false)
   await tick()
-  assert.equal(asked.length, 0, "nor on a wake while it is still hidden")
-  shown = true
-  wake()
+  assert.equal(asked.length, 0, "nor when told again that it is hidden")
+  fetcher.shown(true)
   await tick()
-  assert.equal(asked.length, 1, "once shown, a wake sends one answer")
+  assert.equal(asked.length, 1, "once shown, one answer goes")
 })
 
 // The order that failed `warmload`'s wake law: a tab's prefetch reads the device before another tab of the device keeps
@@ -356,11 +363,11 @@ test("a prefetch sends nothing while the page is hidden, and once it is shown a 
 // the box goes away, and this tab's reading asks for them.
 test("a reading reads the device again for names a held prefetch queued, so content another tab kept meanwhile asks the box nothing", async () => {
   fakeIndexedDB()
-  await content.keepOnly(new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
   const nodes = box.skeleton.nodes.filter(n => literals.has(n.hash)).slice(0, 5)
   const asked: string[] = []
   const reader = readerOf()
-  const { fetch } = content.fetcher({
+  const { fetch } = fetcherOf({
     ask: hashes => {
       asked.push(...hashes)
       return Promise.reject(new Error("HTTP 503"))
@@ -370,8 +377,7 @@ test("a reading reads the device again for names a held prefetch queued, so cont
     lost: () => {},
     atOnce: () => 4,
     ...reader,
-    shown: () => false,
-  })
+  }, false)
   void fetch("Ahead", nodes)
   await new Promise(done => setTimeout(done, 20))
   // Another tab of the device fetched them and kept them, as `keep` does.
@@ -383,12 +389,12 @@ test("a reading reads the device again for names a held prefetch queued, so cont
 
 test("concurrent whole readings read each object the device keeps once, in one transaction, and ask the box nothing", async () => {
   const device = fakeIndexedDB()
-  await content.keepOnly(new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
   const nodes = box.skeleton.nodes
   await idb.within(CONTENT, "readwrite", s => Promise.all(nodes.map(n => idb.done(s.put(literals.get(n.hash)!, n.hash)))))
   const handed: string[] = []
   const reader = readerOf()
-  const { fetch } = content.fetcher({
+  const { fetch } = fetcherOf({
     ask: () => Promise.reject(new Error("the device keeps every object")),
     asked: () => {},
     came: () => {},
@@ -397,8 +403,7 @@ test("concurrent whole readings read each object the device keeps once, in one t
     lacking: reader.lacking,
     held: rows => reader.held(rows).then(() => void handed.push(...rows.map(r => content.rowOf(r).hash))),
     husked: reader.husked,
-    shown: () => true,
-  })
+  }, true)
   const before = [device.transactions(), device.read()] as const
   await fetch("Ahead", nodes)
   assert.equal(device.transactions() - before[0], 1, "a prefetch reads the device in one transaction")
@@ -414,12 +419,12 @@ test("concurrent whole readings read each object the device keeps once, in one t
 
 test("a prefetch's husks go to the device's store and not to the reader, which takes them from there when a reading asks", async () => {
   fakeIndexedDB()
-  await content.keepOnly(new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
   const template = box.skeleton.nodes[0]!
   const nodes = ["a", "b", "c"].map(c => ({ ...template, hash: c.repeat(64), parents: [], size: 300 }))
   let asks = 0
   const husked: string[] = []
-  const { fetch } = content.fetcher({
+  const { fetch } = fetcherOf({
     ask: hashes => {
       asks += 1
       return Promise.resolve({ objects: hashes.map(hash => ({ held: "husk" as const, hash, husk: `husk of ${hash}` })) })
@@ -431,8 +436,7 @@ test("a prefetch's husks go to the device's store and not to the reader, which t
     lacking: names => new Set(names.filter(n => !husked.includes(n))),
     held: () => Promise.resolve(),
     husked: husks => Promise.resolve(void husked.push(...husks.map(h => h.hash))),
-    shown: () => true,
-  })
+  }, true)
   await fetch("Ahead", nodes)
   assert.equal(asks, 1)
   assert.deepEqual(husked, [], "a prefetch hands the reader no husk, as it hands it no literal")

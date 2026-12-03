@@ -271,7 +271,7 @@ pub(crate) fn frames<H, A, S>(ask: A) -> Listens<H, A, S> {
     (Slot::Asked(ask), Sub::Frames)
 }
 
-/// A question the core in the tab's worker answers (`web/src/prodrome/questions.ts`).
+/// A question the core in the tab's worker answers (`web/src/stores/questions.ts`).
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Core {
@@ -639,7 +639,7 @@ pub(crate) struct Window {
     pub(crate) about: Option<String>,
 }
 
-/// An act as the tab's set of intents names it (`web/src/prodrome/asks.ts`).
+/// An act as the tab's set of intents names it (`web/src/stores/asks.ts`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Act {

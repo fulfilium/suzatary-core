@@ -5,7 +5,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import rendered from "../src/app/rendered"
-import type { Core } from "../src/prodrome/core"
+import type { Core } from "../src/stores/core"
 import { fakeIndexedDB } from "./fakeidb"
 import table from "../src/algebra/table"
 import { forAll, forAllAsync, keys } from "./gen"

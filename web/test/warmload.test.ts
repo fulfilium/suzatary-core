@@ -12,10 +12,12 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Lines, Named } from "../src/prodrome/core"
-import { barOf, framed, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf } from "../src/prodrome/core"
+import type { Core, Lines, Named } from "../src/stores/core"
+import { barOf, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf, writtenAt } from "../src/stores/core"
 import content from "../src/prodrome/content"
-import questions from "../src/prodrome/questions"
+import replicalog from "../src/prodrome/replicalog"
+import { CONTENT } from "../src/stores/objects"
+import questions from "../src/stores/questions"
 import type { ContentPayload, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
@@ -266,8 +268,8 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
     let held = new core.Lines()
     let handed: string[] = []
     let asked: string[] = []
-    const fetcherOf = (reader: Lines): content.Fetcher =>
-      content.fetcher({
+    const fetcherOf = (reader: Lines): content.Fetcher<SkeletonNode> => {
+      const f = content.fetcher<SkeletonNode>(new core.Fetches(), CONTENT, {
         ask: hashes => {
           asked.push(...hashes)
           return Promise.resolve({ objects: hashes.map(h => ({ held: "literal" as const, hash: h, literal: literals.get(h)! })) })
@@ -283,8 +285,10 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
           return Promise.resolve()
         },
         husked: husks => Promise.resolve(void reader.take_husks(JSON.stringify(husks)).free()),
-        shown: () => true,
-      })
+      }, writtenAt)
+      f.shown(true)
+      return f
+    }
     let fetcher = fetcherOf(held)
     try {
       for (let step = 0; step < 12; step += 1) {
@@ -304,7 +308,7 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
             break
           }
           case "Load":
-            held.load(snapshotOf(1 + r.int(order.length)), framed([]))
+            held.load(snapshotOf(1 + r.int(order.length)), replicalog.framed([]))
             break
           case "Land":
             landed(held, 1 + r.int(order.length))
@@ -312,7 +316,7 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
           case "Evict": {
             const kept = new Set(names(lines.filter(() => r.bool())))
             const was = heldOf(held)
-            const done = await content.keepOnly(kept, was, drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
+            const done = await content.keepOnly(CONTENT, kept, was, drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
             assert.equal(done.type, "Val")
             assert.deepEqual([...lackingOf(held, was)].sort(), was.filter(n => !kept.has(n)).sort(), "an eviction lets go exactly what it does not keep")
             break
@@ -347,7 +351,7 @@ test("a husk one tab's purge kept stands through another tab's compaction, and a
     const probe = new core.Lines()
     try {
       const snapshot = rows.find(([k]) => k === "lines/snapshot")?.[1] as { readonly bytes: Uint8Array } | undefined
-      probe.load(snapshot?.bytes, framed(rows.filter(([k]) => String(k).startsWith("lines/log/")).map(([, v]) => v as Uint8Array)))
+      probe.load(snapshot?.bytes, replicalog.framed(rows.filter(([k]) => String(k).startsWith("lines/log/")).map(([, v]) => v as Uint8Array)))
       return JSON.parse(probe.husks()) as string[]
     } finally {
       probe.free()
