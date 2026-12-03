@@ -69,7 +69,6 @@ impl Share {
 }
 
 impl<L> Node<L> {
-    /// A node of one focused child.
     pub fn of(axis: Axis, fit: Fit, focus: Part<L>) -> Node<L> {
         Node {
             axis,
@@ -91,13 +90,11 @@ impl<L> Node<L> {
         false
     }
 
-    /// The focused child's place among the children.
     #[must_use]
     pub fn index(&self) -> usize {
         self.before.len()
     }
 
-    /// The children in order.
     pub fn parts(&self) -> impl Iterator<Item = &Part<L>> {
         self.before
             .iter()
