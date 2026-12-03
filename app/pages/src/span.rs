@@ -69,10 +69,10 @@ pub(crate) fn spans<'a>(text: &str, grammars: &[Grammar<'a>]) -> Vec<(Range<usiz
 }
 
 /// `found`, read within `place`, moved to it, with the words between as text.
-fn within<'a>(
+fn within(
     place: Range<usize>,
-    found: Vec<(Range<usize>, Span<'a>)>,
-) -> Vec<(Range<usize>, Span<'a>)> {
+    found: Vec<(Range<usize>, Span<'_>)>,
+) -> Vec<(Range<usize>, Span<'_>)> {
     let mut out = Vec::with_capacity(found.len() * 2 + 1);
     let mut at = place.start;
     for (at_found, span) in found {

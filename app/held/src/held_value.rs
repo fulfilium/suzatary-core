@@ -336,7 +336,7 @@ fn size(text: &str) -> Option<usize> {
         return Some("under 1 KB".len());
     }
     let whole = text.bytes().take_while(u8::is_ascii_digit).count();
-    let tail = text[whole..].as_bytes();
+    let tail = &text.as_bytes()[whole..];
     match tail {
         [b'.', tenth, b' ', b'K' | b'M', b'B', ..] if whole > 0 && tenth.is_ascii_digit() => {
             Some(whole + 5)
