@@ -1,6 +1,7 @@
 //! A device's replica of one store the box serves, joined as a semilattice.
 //! Nothing here names a Suzatary store: a store gives its node type ([`held::Node`]).
 
+pub mod fetch;
 pub mod form;
 pub mod frontier;
 pub mod held;
