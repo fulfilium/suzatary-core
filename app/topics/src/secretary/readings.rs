@@ -40,6 +40,7 @@ use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
 use suzatary_lines::secretary::transcript::Transcript;
 use suzatary_memory::secretary::copied::Copied;
+use suzatary_memory::secretary::line_words::LineWords;
 use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::salted_text::TextName;
@@ -179,36 +180,52 @@ fn held_in(body: &str, draws: &dyn Draw) -> HeldIn {
 
 /// The block named `sha`, earlier attempts included, and the slot of every turn whose words hold
 /// it: a render of it copies each, so an erasure of any one forgets it. The page asks by name,
-/// never by text.
+/// never by text. Only the first turn's words, and those of turns whose text holds the block's
+/// source, are split.
 #[must_use]
 pub fn block_named(read: &Transcript, sha: &str) -> Option<(String, Copied)> {
-    let holding: Vec<(usize, String)> = read
-        .stored()
-        .turns
+    let holds = |text: &str| {
+        suzatary_base::answer::blocks(text)
+            .into_iter()
+            .find(|block| suzatary_base::answer::sha(&block.source) == sha)
+    };
+    let turns = &read.stored().turns;
+    let (first, source) = turns
         .iter()
         .enumerate()
-        .filter_map(|(index, said)| {
-            let text = match &said.turn {
-                Turn::Model { text, .. } => text,
-                Turn::Erased { words, .. } => match words.first() {
-                    Some(words::Words::Kept {
-                        kept: suzatary_memory::secretary::line_words::LineWords::Model { text },
-                    }) => text,
-                    _ => return None,
-                },
-                Turn::Person { .. } | Turn::Tool { .. } | Turn::Act { .. } => return None,
-            };
-            suzatary_base::answer::blocks(text)
-                .into_iter()
-                .find(|block| suzatary_base::answer::sha(&block.source) == sha)
-                .map(|block| (index, block.source))
-        })
-        .collect();
-    let (_, source) = holding.first()?.clone();
-    Some((
-        source,
-        read.prose(holding.into_iter().map(|(index, _)| index)),
-    ))
+        .find_map(|(index, said)| Some((index, holds(model_text(said)?)?.source)))?;
+    let also = turns
+        .iter()
+        .enumerate()
+        .skip(first + 1)
+        .filter(|(_, said)| {
+            model_text(said).is_some_and(|text| text.contains(&source) && holds(text).is_some())
+        });
+    let slots = read.prose(std::iter::once(first).chain(also.map(|(index, _)| index)));
+    Some((source, slots))
+}
+
+/// A model's words in turn `said`, where they are still held.
+fn model_text(said: &suzatary_conversations::secretary::store::Said) -> Option<&str> {
+    match &said.turn {
+        Turn::Model { text, .. } => Some(text),
+        Turn::Erased { words, .. } => match words.first()? {
+            words::Words::Kept { kept } => match kept {
+                LineWords::Model { text } => Some(text),
+                LineWords::Person { .. }
+                | LineWords::Args { .. }
+                | LineWords::Tool { .. }
+                | LineWords::Act { .. }
+                | LineWords::Title { .. }
+                | LineWords::Why { .. }
+                | LineWords::Reason { .. }
+                | LineWords::Report { .. }
+                | LineWords::Dropped { .. } => None,
+            },
+            words::Words::Gone { .. } => None,
+        },
+        Turn::Person { .. } | Turn::Tool { .. } | Turn::Act { .. } => None,
+    }
 }
 
 /// Newest first, each row read from its whole conversation. No route serves it and no device reads
