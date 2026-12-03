@@ -1,5 +1,5 @@
-//! The three send transports: Microsoft SMTP over `lettre`, the local Proton Bridge by
-//! hand, and the Gmail API.
+//! The send transports: one SMTP submission, which Microsoft and the local Proton Bridge both go
+//! through, and the Gmail API.
 //!
 //! Sending is structurally human-only: this crate is unreachable from `suzatary_secretary::agent`.
 //! A message reaches a transport already checked (`Outgoing::new`); each transport says
@@ -7,62 +7,84 @@
 
 mod submission;
 
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::Path;
 use std::time::Duration;
 
 use base64::Engine as _;
 use lettre::Address;
 use lettre::address::Envelope;
-use lettre::transport::smtp::authentication::{Credentials, Mechanism};
-use lettre::transport::smtp::client::{SmtpConnection, TlsParameters};
-use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
-use lettre::transport::smtp::extension::{ClientId, MailBodyParameter, MailParameter};
-use lettre::transport::smtp::response::{Category, Code, Detail, Severity};
 use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject as _;
-use suzatary_base::capability::{Secret, SmtpToken};
+use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::send::{Outgoing, SendError, Sent, Step, angle, build_mime};
 use suzatary_mail::mail::transport::Transport;
+use suzatary_plugin::Pin;
+use suzatary_plugin::imap::{Endpoint, Reach, Trust};
+use suzatary_plugin::submission::{Security, Submission};
+use suzatary_services::plugin::{Grant, Places};
 
 use suzatary_io_access::http::{Http, HttpError, Req, Ureq};
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_access::tokens::{Bearer, unix_now};
 
-/// Microsoft's submission endpoint.
-pub const SMTP_HOST: &str = "smtp.office365.com";
-/// STARTTLS on the submission port, not implicit TLS, as Microsoft requires.
-pub const SMTP_PORT: u16 = 587;
+const MICROSOFT_HOST: &str = "smtp.office365.com";
+/// The submission port, which takes STARTTLS and not implicit TLS, as Microsoft requires.
+const MICROSOFT_PORT: u16 = 587;
+/// The box's send grant on Microsoft's server. Its value is still kept in the token store's `smtp`
+/// slot, by account, until the Microsoft bundle names it.
+const MICROSOFT_GRANT: &str = "PLUGIN_MICROSOFT_SMTP";
 
-/// A wedged server fails the send rather than hanging the caller.
-const MS_TIMEOUT: Duration = Duration::from_mins(1);
+const BRIDGE_HOST: &str = "127.0.0.1";
+const BRIDGE_PORT: u16 = 1025;
+/// The box's send grant on the Bridge. Its value is still `PROTON_BRIDGE_PASSWORD`, until the
+/// Proton bundle names it.
+const BRIDGE_GRANT: &str = "PLUGIN_PROTON_BRIDGE_PASSWORD";
 
-/// Driven step by step over `SmtpConnection` rather than `send_raw`, because only the failed
-/// step says whether the message may have gone.
-///
-/// # Errors
-/// `WrongIdentity` before any connection; otherwise `Transport` naming the failed step, or
-/// `Unanswered` when the connection failed after the message was handed over.
-pub struct Microsoft<'a> {
-    /// The account, which `From` must be.
-    pub email: &'a str,
-    pub token: &'a SmtpToken,
+/// A fixed string, because secretspec's audit log is searched for exactly this text.
+const BRIDGE_REASON: &str = "suzatary send: proton smtp";
+
+/// Whose address a message may be `From`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Identity {
+    /// The account that signs in, in any case: its server refuses another sender.
+    Account,
+    /// Any address the account holds, so the signing-in user is kept apart from the sender.
+    Aliases,
 }
 
-impl Transport for Microsoft<'_> {
-    fn send(&self, out: &Outgoing, message_id: &str, date: i64) -> Result<Sent, SendError> {
-        let Self { email, token } = *self;
-        identity(out, email)?;
+/// A [`Transport`] that submits through `submission`, signed in as `user`. The grant's flow picks
+/// the AUTH mechanism.
+///
+/// # Errors
+/// `WrongIdentity` or `Refused` before anything is opened; `Transport` at `Credentials` or at the
+/// step the server failed; `Unanswered` when the connection failed after the message was handed
+/// over.
+pub struct Submit<'a> {
+    pub submission: &'a Submission,
+    pub user: &'a str,
+    pub identity: Identity,
+    /// The grant's value, asked for once the message is built and its envelope checked.
+    pub secret: &'a dyn Fn() -> Result<Secret, SendError>,
+}
 
+impl Transport for Submit<'_> {
+    fn send(&self, out: &Outgoing, message_id: &str, date: i64) -> Result<Sent, SendError> {
+        let Self {
+            submission,
+            user,
+            identity,
+            secret,
+        } = *self;
+        match identity {
+            Identity::Account => same_sender(out, user)?,
+            Identity::Aliases => {}
+        }
         let mime = build_mime(out, message_id, date)?;
         let envelope = envelope(out)?;
-
-        let tls =
-            TlsParameters::new(SMTP_HOST.to_owned()).map_err(|error| at(Step::Tls, &error))?;
-        let mut connection = open((SMTP_HOST, SMTP_PORT), &tls)?;
-        let credentials = Credentials::new(email.to_owned(), token.secret().expose().to_owned());
-        submit(&mut connection, &credentials, &envelope, &mime)?;
-
+        let secret = secret()?;
+        let Submission::Smtp(smtp) = submission;
+        submission::submit(smtp, user, &secret, &envelope, &mime)?;
         Ok(Sent {
             message_id: angle(message_id),
             recipients: out.recipients(),
@@ -72,7 +94,7 @@ impl Transport for Microsoft<'_> {
 }
 
 /// `WrongIdentity` unless `out` is from `email`, in any case.
-fn identity(out: &Outgoing, email: &str) -> Result<(), SendError> {
+fn same_sender(out: &Outgoing, email: &str) -> Result<(), SendError> {
     if out.sender().as_str().eq_ignore_ascii_case(email) {
         Ok(())
     } else {
@@ -83,159 +105,75 @@ fn identity(out: &Outgoing, email: &str) -> Result<(), SendError> {
     }
 }
 
-fn open(
-    server: impl std::net::ToSocketAddrs,
-    tls: &TlsParameters,
-) -> Result<SmtpConnection, SendError> {
-    let hello = ClientId::default();
-    let mut connection = SmtpConnection::connect(server, Some(MS_TIMEOUT), &hello, None, None)
-        .map_err(|error| at(Step::Connect, &error))?;
-    connection
-        .starttls(tls, &hello)
-        .map_err(|error| at(Step::Tls, &error))?;
-    Ok(connection)
-}
-
-/// AUTH through the message; once the message is handed over, a lost connection is
-/// `Unanswered` rather than a refusal, and a failed QUIT is not a failed send.
-fn submit(
-    connection: &mut SmtpConnection,
-    credentials: &Credentials,
-    envelope: &Envelope,
-    mime: &[u8],
-) -> Result<(), SendError> {
-    // Only XOAUTH2, so the bearer token is never sent as a PLAIN password.
-    connection
-        .auth(&[Mechanism::Xoauth2], credentials)
-        .map_err(|error| {
-            if is_auth_failure(error.status()) {
-                // M365 disables SMTP AUTH per tenant by default, which no correct token fixes.
-                SendError::Transport {
-                    step: Step::Auth,
-                    why: format!(
-                        "SMTP auth rejected (is SMTP AUTH enabled for this mailbox?): {error}"
-                    ),
-                }
-            } else {
-                at(Step::Auth, &error)
-            }
-        })?;
-    let mut parameters = Vec::new();
-    let non_ascii = |address: &Address| !AsRef::<str>::as_ref(address).is_ascii();
-    if envelope.from().is_some_and(non_ascii) || envelope.to().iter().any(non_ascii) {
-        parameters.push(MailParameter::SmtpUtfEight);
-    }
-    if !mime.is_ascii() {
-        parameters.push(MailParameter::Body(MailBodyParameter::EightBitMime));
-    }
-    connection
-        .command(Mail::new(envelope.from().cloned(), parameters))
-        .map_err(|error| at(Step::Mail, &error))?;
-    for to in envelope.to() {
-        connection
-            .command(Rcpt::new(to.clone(), Vec::new()))
-            .map_err(|error| at(Step::Rcpt, &error))?;
-    }
-    connection
-        .command(Data)
-        .map_err(|error| at(Step::Data, &error))?;
-    connection.message(mime).map_err(|error| {
-        if error.status().is_some() {
-            at(Step::Message, &error)
-        } else {
-            SendError::Unanswered(error.to_string())
-        }
-    })?;
-    let _ = connection.quit();
-    Ok(())
-}
-
-/// A lettre failure at `step`, where the message was not yet handed over.
-fn at(step: Step, error: &lettre::transport::smtp::Error) -> SendError {
-    SendError::Transport {
-        step,
-        why: error.to_string(),
-    }
-}
-
-/// Is `status` the SMTP AUTH failure code (`535`, RFC 4954)?
-fn is_auth_failure(status: Option<Code>) -> bool {
-    matches!(
-        status,
-        Some(Code {
-            severity: Severity::PermanentNegativeCompletion,
-            category: Category::Unspecified3,
-            detail: Detail::Five,
-        })
+/// Microsoft's submission, on the box's grant to send there.
+///
+/// # Errors
+/// `Transport` at `Credentials` if the declaration does not hold.
+pub fn microsoft() -> Result<Submission, SendError> {
+    declared(
+        "microsoft",
+        MICROSOFT_GRANT,
+        "device-code",
+        (MICROSOFT_HOST, MICROSOFT_PORT),
+        Reach::Public,
+        Trust::Roots,
     )
 }
 
-/// The local Proton Bridge's SMTP port.
-pub const BRIDGE: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1025));
-
-/// A wedged Bridge fails the send rather than hanging the caller.
-const PROTON_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// A fixed string, because secretspec's audit log is searched for exactly this text.
-const PROTON_REASON: &str = "suzatary send: proton smtp";
-
-/// The Bridge's self-signed certificate is pinned rather than trusted through a root store,
-/// because webpki refuses a CA certificate as an end entity.
-/// `smtp_user` is kept apart from `out`'s sender, which may be any address the account holds.
+/// The local Proton Bridge's submission, which presents the certificate at `cert`. The Bridge's
+/// self-signed certificate is pinned rather than trusted through a root store, because webpki
+/// refuses a CA certificate as an end entity.
 ///
 /// # Errors
-/// `Refused` before anything is opened; `Transport` at `Credentials` or at the step the Bridge
-/// failed; `Unanswered` when the connection failed after the message was handed over.
-pub struct Bridge<'a> {
-    /// Where it listens: [`BRIDGE`] on the box.
-    pub address: SocketAddr,
-    /// Where `PROTON_BRIDGE_PASSWORD` resolves.
-    pub secrets: &'a dyn Resolves,
-    pub cert: &'a Path,
-    pub smtp_user: &'a str,
+/// `Transport` at `Credentials` if the certificate cannot be read or the declaration does not hold.
+pub fn bridge(cert: &Path) -> Result<Submission, SendError> {
+    declared(
+        "proton",
+        BRIDGE_GRANT,
+        "password",
+        (BRIDGE_HOST, BRIDGE_PORT),
+        Reach::Loopback,
+        Trust::Pinned(Pin::new(read_bridge_certificate(cert)?)),
+    )
 }
 
-impl Transport for Bridge<'_> {
-    fn send(&self, out: &Outgoing, message_id: &str, date: i64) -> Result<Sent, SendError> {
-        let Self {
-            address,
-            secrets,
-            cert,
-            smtp_user,
-        } = *self;
+/// A STARTTLS submission to `server`, on a grant of `plugin` to send there.
+fn declared(
+    plugin: &'static str,
+    grant: &str,
+    flow: &str,
+    (host, port): (&str, u16),
+    reach: Reach,
+    trust: Trust,
+) -> Result<Submission, SendError> {
+    let failed = |why: &dyn std::fmt::Display| SendError::Transport {
+        step: Step::Credentials,
+        why: format!("the {plugin} submission: {why}"),
+    };
+    let places = Places::parse(grant, Some(&format!("{host}:{port}")), None, &[])
+        .map_err(|error| failed(&error))?;
+    let send = ["send".to_owned()];
+    let grant = Grant::declare(&PluginName::known(plugin), grant, flow, &send, places)
+        .map_err(|error| failed(&error))?;
+    let endpoint = Endpoint::new(host, port, reach, trust).map_err(|error| failed(&error))?;
+    Submission::smtp(endpoint, Security::Starttls, &grant).map_err(|error| failed(&error))
+}
 
-        let mime = build_mime(out, message_id, date)?;
-        let envelope = envelope(out)?;
-        let pin = read_bridge_certificate(cert)?;
-        let password = secrets
-            .get("PROTON_BRIDGE_PASSWORD", PROTON_REASON)
-            .map_err(|locked| SendError::Transport {
-                step: Step::Credentials,
-                why: locked.to_string(),
-            })?
-            .ok_or_else(|| SendError::Transport {
-                step: Step::Credentials,
-                why: "no PROTON_BRIDGE_PASSWORD in secretspec or the environment".to_owned(),
-            })?;
-
-        submission::submit(
-            submission::Server {
-                address,
-                pin: suzatary_plugin::Pin::new(pin),
-                timeout: PROTON_TIMEOUT,
-            },
-            smtp_user,
-            &password,
-            &envelope,
-            &mime,
-        )?;
-
-        Ok(Sent {
-            message_id: angle(message_id),
-            recipients: out.recipients(),
-            bytes_sent: mime.len(),
+/// The Bridge's password.
+///
+/// # Errors
+/// `Transport` at `Credentials` when the secret store cannot answer or holds no value.
+pub fn bridge_password(secrets: &dyn Resolves) -> Result<Secret, SendError> {
+    secrets
+        .get("PROTON_BRIDGE_PASSWORD", BRIDGE_REASON)
+        .map_err(|locked| SendError::Transport {
+            step: Step::Credentials,
+            why: locked.to_string(),
+        })?
+        .ok_or_else(|| SendError::Transport {
+            step: Step::Credentials,
+            why: "no PROTON_BRIDGE_PASSWORD in secretspec or the environment".to_owned(),
         })
-    }
 }
 
 /// The fix names the IMAP port because the Bridge presents the same certificate on both.
@@ -380,8 +318,9 @@ fn envelope(out: &Outgoing) -> Result<Envelope, SendError> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
-    use suzatary_base::capability::Secret;
     use suzatary_mail::mail::send::Composed;
 
     fn composed() -> Composed {
@@ -394,22 +333,24 @@ mod tests {
         }
     }
 
-    fn outgoing() -> Outgoing {
-        Outgoing::new(composed()).expect("a sendable message")
-    }
-
-    // Passes with no network, which proves no connection was attempted.
+    // Passes with no network, which proves no connection was attempted and no secret was read.
     #[test]
-    fn send_microsoft_checks_identity_before_any_connection() {
+    fn an_account_identity_is_checked_before_the_secret_or_any_connection() {
         let out = Outgoing::new(Composed {
             sender: "someone-else@example.test".to_owned(),
             ..composed()
         })
         .expect("a sendable message");
-        let token = SmtpToken::from_refresh(Secret::new("unused"));
-        let result = Microsoft {
-            email: "her@example.test",
-            token: &token,
+        let submission = microsoft().expect("the declaration holds");
+        let asked = Cell::new(false);
+        let result = Submit {
+            submission: &submission,
+            user: "her@example.test",
+            identity: Identity::Account,
+            secret: &|| {
+                asked.set(true);
+                Ok(Secret::new("unused"))
+            },
         }
         .send(&out, "id@x.test", 0);
         assert_eq!(
@@ -419,6 +360,7 @@ mod tests {
                 account: "her@example.test".to_owned(),
             })
         );
+        assert!(!asked.get());
     }
 
     #[test]
@@ -428,7 +370,27 @@ mod tests {
             ..composed()
         })
         .expect("a sendable message");
-        assert_eq!(identity(&out, "her@example.test"), Ok(()));
+        assert_eq!(same_sender(&out, "her@example.test"), Ok(()));
+    }
+
+    #[test]
+    fn the_boxs_submissions_are_declared_to_hold() {
+        let dir = suzatary_testkit::scratch("submissions");
+        let cert = dir.path().join("bridge-cert.pem");
+        std::fs::write(&cert, include_bytes!("../tests/fixtures/bridge-cert.pem")).expect("a pin");
+        assert!(microsoft().is_ok());
+        assert!(bridge(&cert).is_ok());
+        let missing = bridge(&dir.path().join("none.pem")).map(|_| ());
+        assert!(
+            matches!(
+                missing,
+                Err(SendError::Transport {
+                    step: Step::Credentials,
+                    ..
+                })
+            ),
+            "{missing:?}"
+        );
     }
 
     #[test]
@@ -466,179 +428,5 @@ mod tests {
             })
             .is_err()
         );
-    }
-
-    #[derive(Debug, Clone, Copy)]
-    enum Stop {
-        Nowhere,
-        Refuse(Step),
-        Drop(Step),
-    }
-
-    type Fail = Box<dyn std::error::Error + Send + Sync>;
-
-    /// `true` when the conversation ends here.
-    fn answer(
-        stream: &mut std::net::TcpStream,
-        ending: Stop,
-        step: Step,
-        ok: &str,
-    ) -> Result<bool, Fail> {
-        use std::io::Write as _;
-        match ending {
-            Stop::Refuse(at) if at == step => {
-                stream.write_all(b"554 5.0.0 not today\r\n")?;
-                Ok(true)
-            }
-            Stop::Drop(at) if at == step => Ok(true),
-            _ => {
-                stream.write_all(ok.as_bytes())?;
-                Ok(false)
-            }
-        }
-    }
-
-    /// A plain SMTP server that answers by verb, ending where `ending` says:
-    /// STARTTLS is offered and, unless stopped, its handshake never comes.
-    fn fake(
-        ending: Stop,
-    ) -> (
-        std::net::SocketAddr,
-        std::thread::JoinHandle<Result<(), Fail>>,
-    ) {
-        use std::io::BufRead as _;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a local port");
-        let address = listener.local_addr().expect("its address");
-        let serve = move || -> Result<(), Fail> {
-            let (mut tcp, _) = listener.accept()?;
-            tcp.set_read_timeout(Some(Duration::from_secs(10)))?;
-            let mut reader = std::io::BufReader::new(tcp.try_clone()?);
-            if answer(&mut tcp, ending, Step::Connect, "220 fake ESMTP\r\n")? {
-                return Ok(());
-            }
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line)? == 0 {
-                    return Ok(());
-                }
-                let verb = line
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or_default()
-                    .to_uppercase();
-                let (step, ok) = match verb.as_str() {
-                    "EHLO" => (
-                        Step::Connect,
-                        "250-fake\r\n250-AUTH XOAUTH2\r\n250-8BITMIME\r\n250 STARTTLS\r\n",
-                    ),
-                    "STARTTLS" => (Step::Tls, "220 go ahead\r\n"),
-                    "AUTH" => (Step::Auth, "235 2.7.0 Accepted\r\n"),
-                    "MAIL" => (Step::Mail, "250 2.1.0 Ok\r\n"),
-                    "RCPT" => (Step::Rcpt, "250 2.1.5 Ok\r\n"),
-                    "DATA" => (Step::Data, "354 go ahead\r\n"),
-                    _ => {
-                        answer(&mut tcp, Stop::Nowhere, Step::Message, "221 bye\r\n")?;
-                        return Ok(());
-                    }
-                };
-                if answer(&mut tcp, ending, step, ok)? {
-                    return Ok(());
-                }
-                if verb == "DATA" {
-                    loop {
-                        let mut body = String::new();
-                        if reader.read_line(&mut body)? == 0 || body == ".\r\n" {
-                            break;
-                        }
-                    }
-                    if answer(&mut tcp, ending, Step::Message, "250 2.0.0 queued\r\n")? {
-                        return Ok(());
-                    }
-                }
-            }
-        };
-        (address, std::thread::spawn(serve))
-    }
-
-    /// Opened in the clear, since the fake cannot finish a real TLS handshake.
-    fn submitted(ending: Stop) -> Result<(), SendError> {
-        let (address, server) = fake(ending);
-        let connection = SmtpConnection::connect(
-            address,
-            Some(Duration::from_secs(10)),
-            &ClientId::default(),
-            None,
-            None,
-        );
-        let sent = connection
-            .map_err(|error| at(Step::Connect, &error))
-            .and_then(|mut connection| {
-                submit(
-                    &mut connection,
-                    &Credentials::new("her@example.test".to_owned(), "a token".to_owned()),
-                    &envelope(&outgoing()).expect("an envelope"),
-                    b"Subject: hi\r\n\r\nOne line.\r\n",
-                )
-            });
-        server.join().expect("the fake ran").expect("it conversed");
-        sent
-    }
-
-    #[test]
-    fn a_failure_at_each_microsoft_step_says_whether_the_message_may_have_gone() {
-        use suzatary_mail::mail::send::Delivery;
-        assert_eq!(submitted(Stop::Nowhere), Ok(()));
-        for step in [
-            Step::Connect,
-            Step::Auth,
-            Step::Mail,
-            Step::Rcpt,
-            Step::Data,
-            Step::Message,
-        ] {
-            let failed = submitted(Stop::Refuse(step)).expect_err("refused");
-            assert!(
-                matches!(&failed, SendError::Transport { step: at, .. } if *at == step),
-                "{step}: {failed:?}"
-            );
-            assert_eq!(failed.delivery(), Delivery::NotSent, "{step}");
-        }
-        for step in [Step::Auth, Step::Mail, Step::Rcpt, Step::Data] {
-            let failed = submitted(Stop::Drop(step)).expect_err("dropped");
-            assert_eq!(failed.delivery(), Delivery::NotSent, "{step}: {failed:?}");
-        }
-        let lost = submitted(Stop::Drop(Step::Message)).expect_err("dropped after the dot");
-        assert!(matches!(lost, SendError::Unanswered(_)), "{lost:?}");
-        assert_eq!(lost.delivery(), Delivery::Unknown);
-    }
-
-    #[test]
-    fn the_microsoft_connection_fails_at_connect_or_tls_and_sends_nothing() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a local port");
-        let address = listener.local_addr().expect("its address");
-        drop(listener);
-        let tls = TlsParameters::new("localhost".to_owned()).expect("parameters");
-        assert!(matches!(
-            open(address, &tls).map(|_| ()),
-            Err(SendError::Transport {
-                step: Step::Connect,
-                ..
-            })
-        ));
-        for ending in [Stop::Refuse(Step::Tls), Stop::Drop(Step::Tls)] {
-            let (address, server) = fake(ending);
-            let opened = open(address, &tls).map(|_| ());
-            assert!(
-                matches!(
-                    opened,
-                    Err(SendError::Transport {
-                        step: Step::Tls,
-                        ..
-                    })
-                ),
-                "{ending:?}: {opened:?}"
-            );
-            let _ = server.join();
-        }
     }
 }

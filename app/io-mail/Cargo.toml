@@ -44,18 +44,19 @@ percent-encoding = "2"
 # The html-to-text walk over a body.
 regex.workspace = true
 # --- THE MAIL TRANSPORTS (§8.6).
-# The TLS the Bridge's SMTP runs over, under the host's `Pin`. IMAP is the host's
-# (`suzatary_plugin::imap`).
-rustls.workspace = true
+# The certificate a pinned submission presents is read here. The TLS is the host's
+# (`suzatary_plugin::imap`, `suzatary_plugin::submission`).
 rustls-pki-types = "1"
-# SMTP + XOAUTH2 + STARTTLS, for Microsoft. The Bridge's SMTP is spoken by hand,
-# because lettre cannot take a verifier of our own.
+# The address and the envelope of a send. The SMTP is spoken by hand, over the host's
+# connection, because lettre cannot take a verifier of our own.
 lettre.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+# The TLS side of the scripted SMTP server a submission is run against.
+rustls.workspace = true
 # The conformance suites the pullers and the transports are run against.
 suzatary-connect.workspace = true
 # Programs a test makes and runs, never executing a file its process wrote.

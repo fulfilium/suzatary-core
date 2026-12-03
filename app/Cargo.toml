@@ -143,16 +143,11 @@ rmcp = { version = "=3.2.0", default-features = false, features = ["server", "tr
 # A verb's input schema is DERIVED from its argument type.
 schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 
-# --- MAIL. ⚠️ ONE rustls, STILL: `lettre`'s is the same 0.23 with `ring`; `imap` takes NO tls
-# feature (it pins 0.22), and `suzatary_plugin::imap` hands it a stream our rustls built.
+# --- MAIL. ⚠️ ONE rustls, STILL: `imap` takes NO tls feature (it pins 0.22), and `suzatary_plugin::imap` hands it a stream our rustls built.
 imap = { version = "3.0.0-alpha.15", default-features = false }
-# SMTP with XOAUTH2 and STARTTLS, Microsoft's path (Proton Bridge's CA-marked certificate is
-# pinned by `suzatary_plugin::Pin`). No `builder`: the MIME is the pure core's.
-lettre = { version = "0.11", default-features = false, features = [
-  "smtp-transport",
-  "rustls-tls",
-  "hostname",
-] }
+# The address and the envelope of a send, RFC 5321's grammar. No transport: the SMTP
+# conversation is `suzatary_io_mail::smtp`'s, over a `suzatary_plugin::submission`.
+lettre = { version = "0.11", default-features = false }
 # THE MIME, by `mail-parser`'s authors, so what is written and what is read agree.
 mail-builder = { version = "0.5", default-features = false }
 
