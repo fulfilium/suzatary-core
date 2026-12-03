@@ -22,6 +22,7 @@ use suzatary_io_mail::dial::{Dial as _, Granted};
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
 use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
+use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
 use suzatary_mail::mail::idle;
@@ -455,29 +456,37 @@ pub fn deliver(
                 step: Step::Auth,
                 why,
             };
-            let token = tokens(instance)
-                .access::<Smtp>(account)
-                .map_err(|failed| auth(failed.to_string()))?
-                .required()
-                .map_err(|_| {
-                    SendError::Ungranted(suzatary_mail::mail::lacking::Lacking::Grant {
-                        account: account.email.address().clone(),
-                        grant: Grant::Microsoft(Slot::Smtp),
-                    })
-                })?;
-            suzatary_io_mail::smtp::Microsoft {
-                email,
-                token: &token,
+            let secret = || {
+                let token = tokens(instance)
+                    .access::<Smtp>(account)
+                    .map_err(|failed| auth(failed.to_string()))?
+                    .required()
+                    .map_err(|_| {
+                        SendError::Ungranted(suzatary_mail::mail::lacking::Lacking::Grant {
+                            account: account.email.address().clone(),
+                            grant: Grant::Microsoft(Slot::Smtp),
+                        })
+                    })?;
+                Ok(token.secret().clone())
+            };
+            Submit {
+                submission: &smtp::microsoft()?,
+                user: email,
+                identity: Identity::Account,
+                secret: &secret,
             }
             .send(out, message_id, at)
         }
-        Sender::Proton { smtp_user, .. } => suzatary_io_mail::smtp::Bridge {
-            address: suzatary_io_mail::smtp::BRIDGE,
-            secrets: &instance.secrets(),
-            cert: &instance.paths.bridge_cert,
-            smtp_user,
+        Sender::Proton { smtp_user, .. } => {
+            let secrets = instance.secrets();
+            Submit {
+                submission: &smtp::bridge(&instance.paths.bridge_cert)?,
+                user: smtp_user,
+                identity: Identity::Aliases,
+                secret: &|| smtp::bridge_password(&secrets),
+            }
+            .send(out, message_id, at)
         }
-        .send(out, message_id, at),
         Sender::Gmail { subdir, .. } => suzatary_io_mail::smtp::Gmail {
             maildir: &instance.mail.root.join(subdir),
         }

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use rustls_pki_types::ServerName;
 use suzatary_health::health::plugin::Server;
-use suzatary_services::plugin::{Admitted, Grant, Place, Reads};
+use suzatary_services::plugin::{Admitted, Grant, Place, Reads, Use};
 
 use super::SessionError;
 use crate::Pin;
@@ -75,6 +75,13 @@ impl Endpoint {
     /// connect to exactly the admitted addresses, and complete the handshake.
     pub fn connect(&self, grant: &Grant) -> Result<Connected<TlsStream>, SessionError> {
         let grant = self.granted(grant)?;
+        let stream = self.secure(self.dial()?)?;
+        Ok(Connected { stream, grant })
+    }
+
+    /// Resolve, refuse an address outside the declared reach, and connect to exactly the admitted
+    /// addresses, with no TLS yet. A caller has asked a grant first ([`Endpoint::granted`]).
+    pub(crate) fn dial(&self) -> Result<TcpStream, SessionError> {
         let endpoint = self.to_string();
         let addresses: Vec<SocketAddr> = (self.host.to_str().as_ref(), self.server.port())
             .to_socket_addrs()
@@ -88,13 +95,17 @@ impl Endpoint {
             endpoint: endpoint.clone(),
             why: why.to_string(),
         };
-        let mut tcp = TcpStream::connect(addresses.as_slice()).map_err(connect)?;
+        let tcp = connect_any(&addresses).map_err(connect)?;
         tcp.set_read_timeout(Some(TIMEOUT))
             .and_then(|()| tcp.set_write_timeout(Some(TIMEOUT)))
             .map_err(connect)?;
+        Ok(tcp)
+    }
 
+    /// The handshake over `tcp` against the declared trust.
+    pub(crate) fn secure(&self, mut tcp: TcpStream) -> Result<TlsStream, SessionError> {
         let tls = |why: String| SessionError::Tls {
-            endpoint: endpoint.clone(),
+            endpoint: self.to_string(),
             why,
         };
         let config = match &self.trust {
@@ -109,14 +120,11 @@ impl Endpoint {
                 .complete_io(&mut tcp)
                 .map_err(|error| tls(error.to_string()))?;
         }
-        Ok(Connected {
-            stream: TlsStream(rustls::StreamOwned::new(connection, tcp)),
-            grant,
-        })
+        Ok(TlsStream(rustls::StreamOwned::new(connection, tcp)))
     }
 
-    /// `grant`'s admission of a read at this endpoint, asked before anything is resolved.
-    pub(super) fn granted(&self, grant: &Grant) -> Result<Admitted<Reads>, SessionError> {
+    /// `grant`'s admission of the use `U` at this endpoint, asked before anything is resolved.
+    pub(crate) fn granted<U: Use>(&self, grant: &Grant) -> Result<Admitted<U>, SessionError> {
         grant
             .admit(Place::Server(&self.server))
             .map_err(|why| SessionError::Ungranted {
@@ -145,6 +153,18 @@ impl Endpoint {
 fn on_this_box(ip: IpAddr) -> bool {
     let ip = ip.to_canonical();
     ip.is_loopback() || ip.is_unspecified()
+}
+
+/// The first address that answers within [`TIMEOUT`], else the last failure.
+fn connect_any(addresses: &[SocketAddr]) -> std::io::Result<TcpStream> {
+    let mut failure = std::io::Error::new(std::io::ErrorKind::NotFound, "no address");
+    for address in addresses {
+        match TcpStream::connect_timeout(address, TIMEOUT) {
+            Ok(tcp) => return Ok(tcp),
+            Err(error) => failure = error,
+        }
+    }
+    Err(failure)
 }
 
 /// The provider is passed, as the pin's is, so no process-wide default is installed or read.

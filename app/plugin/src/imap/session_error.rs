@@ -6,7 +6,7 @@ use suzatary_services::plugin::Unadmitted;
 /// the bearer token.
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
-    /// The grant does not admit a read at the endpoint, so nothing was resolved or dialled.
+    /// The grant does not admit the use at the endpoint, so nothing was resolved or dialled.
     #[error("{endpoint}: {why}")]
     Ungranted { endpoint: String, why: Unadmitted },
     #[error("{host:?} is not a server name: {why}")]
