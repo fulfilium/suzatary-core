@@ -177,15 +177,17 @@ fn held_in(body: &str, draws: &dyn Draw) -> HeldIn {
     }
 }
 
-/// The block named `sha`, earlier attempts included, and whose words it is; the page asks by name,
+/// The block named `sha`, earlier attempts included, and the slot of every turn whose words hold
+/// it: a render of it copies each, so an erasure of any one forgets it. The page asks by name,
 /// never by text.
 #[must_use]
 pub fn block_named(read: &Transcript, sha: &str) -> Option<(String, Copied)> {
-    read.stored()
+    let holding: Vec<(usize, String)> = read
+        .stored()
         .turns
         .iter()
         .enumerate()
-        .find_map(|(index, said)| {
+        .filter_map(|(index, said)| {
             let text = match &said.turn {
                 Turn::Model { text, .. } => text,
                 Turn::Erased { words, .. } => match words.first() {
@@ -199,8 +201,14 @@ pub fn block_named(read: &Transcript, sha: &str) -> Option<(String, Copied)> {
             suzatary_base::answer::blocks(text)
                 .into_iter()
                 .find(|block| suzatary_base::answer::sha(&block.source) == sha)
-                .map(|block| (block.source, read.prose([index])))
+                .map(|block| (index, block.source))
         })
+        .collect();
+    let (_, source) = holding.first()?.clone();
+    Some((
+        source,
+        read.prose(holding.into_iter().map(|(index, _)| index)),
+    ))
 }
 
 /// Newest first, each row read from its whole conversation. No route serves it and no device reads

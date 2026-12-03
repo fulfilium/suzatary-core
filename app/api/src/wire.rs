@@ -5,6 +5,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_held::held_value::Revealed;
 use suzatary_mail::mail::MailRow;
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_record::todo;
 use suzatary_release::release::{Lot, Named, Place};
 use suzatary_signatures::signatures::Provenance;
@@ -737,12 +738,23 @@ pub struct BlockRender {
     pub copied: BlockCopied,
 }
 
-/// The slots whose words a block copies, each by its first key: the memory crate's `Copied`.
+/// [`Copied`] on the wire: the slots whose words a block copies, each by its first key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum BlockCopied {
     Slots { slots: Vec<String> },
     NoSlot,
+}
+
+impl From<&Copied> for BlockCopied {
+    fn from(copied: &Copied) -> Self {
+        match copied {
+            Copied::Slots(slots) => BlockCopied::Slots {
+                slots: slots.iter().map(|name| name.as_str().to_owned()).collect(),
+            },
+            Copied::NoSlot => BlockCopied::NoSlot,
+        }
+    }
 }
 
 /// `GET /api/calendar/{date}`.

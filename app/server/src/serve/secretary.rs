@@ -6,11 +6,11 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use prodrome_data::event::Actor;
 use prodrome_data::event::Hash;
+use suzatary_api::wire::BlockRender;
 use suzatary_api::wire::Erasing;
 use suzatary_api::wire::RecordPayload;
 use suzatary_api::wire::Uploaded;
 use suzatary_api::wire::Uploading;
-use suzatary_api::wire::{BlockCopied, BlockRender};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_held::attachment::{Attachment, AttachmentId};
@@ -275,12 +275,7 @@ pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>,
             Json(BlockRender {
                 html: html.as_str().to_owned(),
                 key,
-                copied: match &copied {
-                    Copied::Slots(slots) => BlockCopied::Slots {
-                        slots: slots.iter().map(|name| name.as_str().to_owned()).collect(),
-                    },
-                    Copied::NoSlot => BlockCopied::NoSlot,
-                },
+                copied: (&copied).into(),
             })
         })
         .map_err(|refused| Refusal::unprocessable(refused.to_string()))
