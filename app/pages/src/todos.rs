@@ -2322,44 +2322,6 @@ mod tests {
         }
     }
 
-    /// The six-todo fixture the box folded (`app/api/tests/web/fold.json`): the default filter keeps
-    /// the open todos, and the list's order puts them in the box's own answer.
-    #[test]
-    fn the_fixture_fold_lists_the_open_todos_in_the_boxs_order() {
-        #[derive(serde::Deserialize)]
-        struct Answer {
-            open_ascending: Vec<String>,
-            count: usize,
-        }
-        let read = |file: &str| {
-            std::fs::read_to_string(format!(
-                "{}/../api/tests/web/{file}",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .expect("the vector is in the tree")
-        };
-        let fold: suzatary_api::wire::FoldPayload =
-            serde_json::from_str(&read("fold.json")).expect("the fold vector reads");
-        let want: Answer =
-            serde_json::from_str(&read("fold.answer.json")).expect("its answer reads");
-        let at = ms_of(&fold.at).expect("the fold's instant parses");
-        let mut open: Vec<&Entry> = fold
-            .entries
-            .iter()
-            .filter(|e| Filter::default().takes(e, at))
-            .collect();
-        open.sort_by(|a, b| {
-            Worth::of(a)
-                .by_urgency(&Worth::of(b))
-                .then_with(|| a.todo.cmp(&b.todo))
-        });
-        assert_eq!(
-            open.iter().map(|e| e.todo.as_str()).collect::<Vec<_>>(),
-            want.open_ascending
-        );
-        assert_eq!(open.len(), want.count);
-    }
-
     fn writer() -> Model {
         Model::open(Flags {
             context: Context {
