@@ -905,7 +905,7 @@ fn merge_gate_stopped_by_term_stops_its_lanes() {
         let (said, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || said.send(running.wait()));
         let status = ended
-            .recv_timeout(std::time::Duration::from_secs(120))
+            .recv_timeout(std::time::Duration::from_mins(2))
             .unwrap_or_else(|_| panic!("{step}: the gate ended within two minutes"))
             .expect("the gate ends");
         assert!(!status.success(), "{step}: a stopped gate is not green");

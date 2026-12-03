@@ -43,6 +43,7 @@ export interface Core {
   Readings: new () => Readings;
   Fetches: new () => Fetches;
   LeftOut: new () => LeftOut;
+  Telling: new () => Telling;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
@@ -63,8 +64,6 @@ export interface Core {
   answer_key: (source: string) => string;
   /** `[<key>]`: of the kept blocks `[{key, bytes, used}]`, those to let go so the rest fit `budget` bytes. */
   blocks_evicted: (kept: string, budget: number) => string;
-  /** What a post's answer that is no receipt means, by its HTTP status (`undefined`: no HTTP answer). */
-  unreceipted: (status: number | undefined) => "Unanswered" | "Outdated" | "Later" | "Refused";
   /** `[<name>, …]` (`rendering::kept`). */
   kept_functions: () => string;
   /** `Erasure::for_good`'s sentence. */
@@ -90,6 +89,17 @@ export interface Todos {
   standing: (root: string | null, actor: string, key: string) => string;
   provenance: (root: string | null) => string;
   free: () => void;
+}
+
+/** What a hand-over says and does; each answer JSON. A `told` is the device's told set, `[<key>]`. */
+export interface Telling {
+  /** `{type: "Stop", said}` or `{type: "Refuse"}` after a post that failed with HTTP `status` (`undefined`: none). */
+  failed: (noun: string, status: number | undefined, why: string) => string;
+  /** `{said, seen}` after a move, given the store's `refusals()` before and after it and its `waiting()`; `told`
+   * `undefined` where the device keeps none for the store. */
+  settled: (noun: string, before: string, refusals: string, waiting: string, told: string | undefined) => string;
+  /** `{said, seen}` after a load. */
+  loaded: (noun: string, refusals: string, waiting: string, told: string) => string;
 }
 
 /** What a store of objects answers a hand-over (`written`), the box's alone as a tab's. */

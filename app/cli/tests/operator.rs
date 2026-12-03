@@ -115,7 +115,7 @@ fn a_question_said_while_a_round_answers_gets_its_own_reply() {
     let holding = Arc::clone(&fakes);
     let asked = id.clone();
     let releaser = std::thread::spawn(move || {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_mins(1);
         while std::time::Instant::now() < deadline {
             let stored = suzatary_lines::secretary::conversations::read(
                 holding.conversations.conversations(),
