@@ -1489,16 +1489,7 @@ PROTON_BRIDGE_PASSWORD = { description = "the bridge", required = true }
 
     /// What a deployment with a calendar of `credentials` and an ntfy channel derives.
     fn derived(credentials: &[&str]) -> Settables {
-        let manifest: suzatary_services::plugin::Manifest = toml::from_str(&format!(
-            "name = \"ics\"\ncomponent = \"ics.wasm\"\nschema = \"ics.schema\"\n\
-             credentials = [{}]\n",
-            credentials
-                .iter()
-                .map(|name| format!("\"{name}\""))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ))
-        .expect("a manifest");
+        let manifest = suzatary_services::plugin::Manifest::of_nothing("ics", credentials);
         Settables::of_deployment(
             "CLAUDE_CODE_OAUTH_TOKEN",
             [suzatary_connect::connect::Channel::Ntfy],

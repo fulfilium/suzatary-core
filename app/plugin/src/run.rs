@@ -16,7 +16,7 @@ use suzatary_io_access::secrets::Resolves;
 pub struct Effects {
     /// The one way a request leaves.
     pub http: Arc<dyn Http>,
-    /// The secret store, asked by name only for a credential the manifest declares.
+    /// The secret store, asked by name only for a credential the grant declares.
     pub secrets: Arc<dyn Resolves + Send + Sync>,
     /// The wall clock the plugin reads.
     pub wall: Wall,

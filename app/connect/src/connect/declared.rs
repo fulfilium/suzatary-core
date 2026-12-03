@@ -7,7 +7,7 @@ use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::{Manifest, Release};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
 /// this value.
@@ -80,12 +80,14 @@ impl Declared {
     }
 
     /// A connection that [moves](Connection::moves) the one under its key changes only that
-    /// account's sync, so its folder and its mail stay where they are.
+    /// account's sync, so its folder and its mail stay where they are. A plugin's first table is
+    /// pinned to the bundle `release` ships.
     ///
     /// # Errors
-    /// [`Refused::Duplicate`] for a key already held, and the refusal the file would get for the
-    /// table it would leave.
-    pub fn with(&self, connection: &Connection) -> Result<Self, Refused> {
+    /// [`Refused::Duplicate`] for a key already held, [`Refused::NoBundle`] for a plugin the
+    /// release ships no bundle of, and the refusal the file would get for the table it would
+    /// leave.
+    pub fn with(&self, connection: &Connection, release: &Release) -> Result<Self, Refused> {
         let key = connection.key();
         let mut next = self.clone();
         match self.connections().get(&key) {
@@ -109,7 +111,9 @@ impl Declared {
                     .find(|held| held.name() == fragment.plugin)
                 {
                     Some(held) => *held = held.with_link(&name)?,
-                    None => next.plugins.push(fragment.manifest()?.with_link(&name)?),
+                    None => next
+                        .plugins
+                        .push(fragment.manifest(release)?.with_link(&name)?),
                 }
             }
             (Table::Account(kind), params) => {

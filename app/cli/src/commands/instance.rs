@@ -408,7 +408,10 @@ mod tests {
         let tapping = {
             let path = path.clone();
             std::thread::spawn(move || {
-                let edits = crate::instance::InstanceEdits::new(path);
+                let edits = crate::instance::InstanceEdits::new(
+                    path,
+                    suzatary_services::plugin::Release::default(),
+                );
                 edits.allow_web(&rule).expect("allowed");
                 done.send("tap").expect("sent");
             })

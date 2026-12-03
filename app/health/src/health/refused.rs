@@ -39,6 +39,9 @@ pub enum Refused {
         /// What makes it connected instead.
         why: &'static str,
     },
+    /// A template's plugin whose bundle this box's release does not ship.
+    #[error("this box's release ships no bundle named {0}")]
+    NoBundle(String),
     /// A grant for a plugin the instance does not declare.
     #[error("no plugin named {0} is declared")]
     NoPlugin(String),

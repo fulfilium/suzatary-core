@@ -151,8 +151,9 @@ echo "==> a calendar's link, stored beside the read-only tree" >&2
 
 [[plugins]]
 name = "ics"
-component = "ics.wasm"
-schema = "ics.schema"
+from = "release:ics"
+component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+schema = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 origins = ["https://calendar.example.test"]
 credentials = ["PLUGIN_ICS_WORK"]
 CALENDAR

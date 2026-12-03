@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use suzatary_connect::connect::Connection;
 use suzatary_connect::settings::EditError;
+use suzatary_services::plugin::Release;
 
 /// The lock every edit of the instance file holds from read to write, across processes
 /// (`suzatary instance set` takes it too): an `flock` on a sidecar, never on the file itself,
@@ -18,12 +19,25 @@ pub fn editing(path: &Path) -> Result<suzatary_os::durable::Held, EditError> {
 /// Edits through `toml_edit`, not the serde `File`, whose round trip drops the operator's comments.
 pub struct InstanceEdits {
     path: PathBuf,
+    /// The release's bundles, which a plugin's first table is pinned to.
+    release: Release,
 }
 
 impl InstanceEdits {
     #[must_use]
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
+    pub fn new(path: PathBuf, release: Release) -> Self {
+        Self { path, release }
+    }
+
+    /// The edits of `instance`'s file, with the bundles its release ships as this process finds
+    /// them.
+    #[must_use]
+    pub fn of(instance: &super::Instance) -> Self {
+        let components = crate::commands::plugin::components(instance, None);
+        Self::new(
+            instance.path.clone(),
+            crate::commands::plugin::bundled::release(&components),
+        )
     }
 
     fn read_text(&self) -> Result<String, EditError> {
@@ -69,6 +83,10 @@ impl suzatary_connect::settings::Configuration for InstanceEdits {
     fn declared(&self) -> Result<suzatary_connect::connect::Declared, EditError> {
         super::connections::declared(&self.path, &self.read_text()?)
     }
+
+    fn release(&self) -> Release {
+        self.release.clone()
+    }
 }
 
 impl suzatary_connect::settings::Edits for InstanceEdits {
@@ -90,7 +108,7 @@ impl suzatary_connect::settings::Edits for InstanceEdits {
         &self,
         connection: &Connection,
     ) -> Result<(), suzatary_connect::settings::EditError> {
-        self.edit(|path, text| super::connections::add(path, text, connection))
+        self.edit(|path, text| super::connections::add(path, text, connection, &self.release))
     }
 
     fn remove_connection(

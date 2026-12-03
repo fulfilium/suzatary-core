@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::{BundlePath, Manifest};
+use super::{BundlePath, Grant};
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 /// `plugin.toml`, parsed: the plugin's name, its component and its schema, each a path under
@@ -54,7 +54,7 @@ impl Bundle {
         &self.schema
     }
 
-    /// This bundle under the grant of `origins` and `credentials`, through the door the instance
+    /// This bundle's plugin given `origins` and `credentials`, through the checks the instance
     /// file's tables go through.
     ///
     /// # Errors
@@ -63,16 +63,11 @@ impl Bundle {
         &self,
         origins: &[String],
         credentials: impl IntoIterator<Item = &'c str>,
-    ) -> Result<Manifest, ManifestError> {
+    ) -> Result<Grant, ManifestError> {
         let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
         credentials.into_iter().try_fold(
-            Manifest::declare(
-                self.name.as_str(),
-                self.component.as_str(),
-                self.schema.as_str(),
-                &origins,
-            )?,
-            |manifest, credential| manifest.with_link(credential),
+            Grant::new(self.name.as_str(), &origins)?,
+            |grant, credential| grant.with_link(credential),
         )
     }
 }

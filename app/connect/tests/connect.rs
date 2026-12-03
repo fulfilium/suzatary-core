@@ -11,7 +11,12 @@ use suzatary_health::health::Refused;
 use suzatary_health::health::{Health, Outcome};
 use suzatary_mail::mail::account::Authority;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::{Manifest, Pin, Release, Whence};
+
+/// The release the calendar template pins a first calendar to.
+fn release() -> Release {
+    Release::of_nothing(&["ics"])
+}
 
 fn email() -> impl Strategy<Value = EmailAddress> {
     "[a-c]{1,3}@example\\.test".prop_map(|text| EmailAddress::new(&text).expect("an address"))
@@ -48,22 +53,21 @@ fn connection() -> impl Strategy<Value = Connection> {
 
 /// Plugins declared by hand, so a generated instance holds manifests no template would write.
 fn by_hand() -> impl Strategy<Value = Vec<Manifest>> {
+    let data = |path: &str| Pin::of_nothing(Whence::parse(path).expect("a whence"));
     let ics = Manifest::declare(
         "ics",
-        "plugins/mine/ics.wasm",
-        "plugins/mine/ics.schema",
+        data("data:plugins/mine"),
         &["https://calendar.example.test"],
     )
     .expect("a manifest");
     let other = Manifest::declare(
         "dueday",
-        "dueday.wasm",
-        "dueday.schema",
+        data("data:plugins/dueday"),
         &["https://dueday.example.test"],
     )
     .expect("a manifest");
     let bare = match TemplateId::Ics.template().table {
-        Table::Link(fragment) => fragment.manifest().expect("its manifest"),
+        Table::Link(fragment) => fragment.manifest(&release()).expect("its manifest"),
         _ => unreachable!("the calendar's template writes a link"),
     };
     prop_oneof![
@@ -84,7 +88,7 @@ fn declared() -> impl Strategy<Value = Declared> {
             ..Declared::default()
         };
         connections.iter().fold(start, |declared, connection| {
-            declared.with(connection).unwrap_or(declared)
+            declared.with(connection, &release()).unwrap_or(declared)
         })
     })
 }
@@ -125,7 +129,7 @@ proptest! {
     /// A connection written into an instance is read back out of it whole.
     #[test]
     fn a_connection_is_read_back_out_of_its_tables(declared in declared(), connection in connection()) {
-        if let Ok(written) = declared.with(&connection) {
+        if let Ok(written) = declared.with(&connection, &release()) {
             let read = written.connections();
             prop_assert_eq!(read.get(&connection.key()), Some(&connection));
         }
@@ -136,7 +140,7 @@ proptest! {
     #[test]
     fn removing_what_was_added_leaves_what_was_there(declared in declared(), connection in connection()) {
         let moved = declared.connections().contains_key(&connection.key());
-        if let (Ok(written), false) = (declared.with(&connection), moved) {
+        if let (Ok(written), false) = (declared.with(&connection, &release()), moved) {
             let mut kept = declared.clone();
             kept.plugins.extend(
                 written
@@ -147,7 +151,7 @@ proptest! {
             );
             prop_assert_eq!(written.without(&connection), Ok(kept));
             prop_assert_eq!(
-                written.with(&connection),
+                written.with(&connection, &release()),
                 Err(Refused::Duplicate(connection.called()))
             );
         }
@@ -158,7 +162,7 @@ proptest! {
     #[test]
     fn a_new_connection_is_written_unless_no_table_holds_it(declared in declared(), connection in connection()) {
         let held = declared.connections().get(&connection.key()).cloned();
-        match declared.with(&connection) {
+        match declared.with(&connection, &release()) {
             Ok(written) => match held {
                 None => {}
                 Some(held) => {

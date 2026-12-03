@@ -74,7 +74,7 @@ impl Synced {
         let report = crate::commands::plugin::sync(
             &host,
             manifest,
-            &crate::commands::plugin::components(instance, None),
+            &crate::commands::plugin::roots(instance, &crate::commands::plugin::Bundles::default()),
             &instance.plugins,
             &effects,
             &suzatary_io_local::source_health::beside(&instance.mail.heartbeat),

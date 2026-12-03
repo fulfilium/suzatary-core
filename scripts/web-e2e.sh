@@ -426,7 +426,12 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
   done
   set -- "${chain_flags[@]}"
   local chain_env=(env)
-  if [[ " $* " == *" --connections lapsed "* ]]; then chain_env+=("XDG_STATE_HOME=$work/$name/state"); fi
+  # The calendar the lapsed connections declare is the fence plugin's `emit` mode, pinned by its
+  # digests: no connector.
+  if [[ " $* " == *" --connections lapsed "* ]]; then
+    { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; }
+    chain_env+=("XDG_STATE_HOME=$work/$name/state" "SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
+  fi
   "${chain_env[@]}" "$fixture_bin" fixture-chain --root "$work/$name" --port 0 --repo "$(pwd)" --tls "$tls" "$@" \
     >"$work/$name.json" 2>"$work/$name.log"
   local login; login="$(node -p "require('$work/$name.json').login")"
@@ -448,9 +453,7 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
   if [[ " $* " == *" --model unanswered "* ]]; then
     serve_env+=("PATH=$fake_bin:$PATH")
   fi
-  # The calendar the lapsed connections declare is the fence plugin's `emit` mode: no connector.
   if [[ " $* " == *" --connections lapsed "* ]]; then
-    { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; }
     serve_env+=("SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
   fi
   printf '%s\0' "${serve_env[@]}" "$fixture_bin" serve \

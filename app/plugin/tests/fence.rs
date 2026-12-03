@@ -29,7 +29,7 @@ use suzatary_io_access::secrets::Resolves;
 use suzatary_plugin::{
     Budget, Effects, Host, Law, LoadError, Run, RunError, Source, Tape, Trial, Wall,
 };
-use suzatary_services::plugin::{Manifest, admit};
+use suzatary_services::plugin::{Grant, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path of every request it answers.
 struct Server {
@@ -133,14 +133,11 @@ const FENCE_SCHEMA: &str = "Schema(key='line', events=(Event(name='Said', fields
     registers=(Register(name='line', order=Discrete(), inflationary=False, \
     writes=(Write(event='Said', field='line'),)),))";
 
-fn manifest(name: &str, origin: &str, credentials: &[&str]) -> Manifest {
-    let credentials: Vec<String> = credentials.iter().map(|one| format!("{one:?}")).collect();
-    toml::from_str(&format!(
-        "name = \"{name}\"\ncomponent = \"{name}.wasm\"\nschema = \"{name}.schema\"\n\
-         origins = [\"{origin}\"]\ncredentials = [{}]\n",
-        credentials.join(", ")
-    ))
-    .expect("a manifest")
+fn manifest(name: &str, origin: &str, credentials: &[&str]) -> Grant {
+    credentials.iter().fold(
+        Grant::new(name, &[origin]).expect("a grant"),
+        |grant, credential| grant.with_link(credential).expect("a credential"),
+    )
 }
 
 fn host() -> Host {

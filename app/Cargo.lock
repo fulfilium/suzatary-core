@@ -5230,6 +5230,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "suzatary-base",
  "suzatary-health",
  "suzatary-held",

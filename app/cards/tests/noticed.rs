@@ -374,7 +374,10 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
     let work = suzatary_connect::connect::Connection::parse("ics", &["Work".to_owned()])
         .expect("a calendar");
     let declared = suzatary_connect::connect::Declared::default()
-        .with(&work)
+        .with(
+            &work,
+            &suzatary_services::plugin::Release::of_nothing(&["ics"]),
+        )
         .expect("declared");
     let settables = suzatary_connect::settings::Settables::derive(
         suzatary_connect::settings::MODEL_TOKEN,
@@ -465,7 +468,12 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
         .into_iter()
         .try_fold(
             suzatary_connect::connect::Declared::default(),
-            |declared, connection| declared.with(connection),
+            |declared, connection| {
+                declared.with(
+                    connection,
+                    &suzatary_services::plugin::Release::of_nothing(&["ics"]),
+                )
+            },
         )
         .expect("declared");
     let settables = suzatary_connect::settings::Settables::derive(

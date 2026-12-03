@@ -1,25 +1,29 @@
-//! A plugin's manifest: its component, its schema and its grant.
-
-use std::collections::BTreeSet;
+//! A plugin as an instance declares it: its grant, and the bundle it runs, pinned by digest.
 
 use serde::Deserialize;
 
-use super::BundlePath;
+use super::{Digest, Grant, Whence};
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
 
-/// One `[[plugins]]` table, parsed: the origins it may reach and the credentials it may name.
+/// One `[[plugins]]` table, parsed: the grant, and where its bundle comes from with the digest of
+/// each file the box loads of it.
 ///
-/// Deserialising is the one way to build one, through `Raw`'s `TryFrom`, so a value of this
-/// type cannot hold an origin or a credential the file did not declare.
+/// Deserialising is the one way to build one from text, through `Raw`'s `TryFrom`, so a value of
+/// this type cannot hold an origin or a credential the file did not declare.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Raw")]
 pub struct Manifest {
-    name: PluginName,
-    component: BundlePath,
-    schema: BundlePath,
-    origins: BTreeSet<Origin>,
-    credentials: BTreeSet<CredentialName>,
+    grant: Grant,
+    pin: Pin,
+}
+
+/// The bundle a manifest runs: bytes with another digest are never loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pin {
+    pub from: Whence,
+    pub component: Digest,
+    pub schema: Digest,
 }
 
 /// The table as the file spells it.
@@ -27,6 +31,7 @@ pub struct Manifest {
 #[serde(deny_unknown_fields)]
 struct Raw {
     name: String,
+    from: String,
     component: String,
     schema: String,
     #[serde(default)]
@@ -39,49 +44,73 @@ impl TryFrom<Raw> for Manifest {
     type Error = ManifestError;
 
     fn try_from(raw: Raw) -> Result<Self, Self::Error> {
-        let name = PluginName::parse(&raw.name)?;
-        let mut origins = BTreeSet::new();
-        for text in &raw.origins {
-            let origin = Origin::parse(text)?;
-            if !origins.insert(origin.clone()) {
-                return Err(ManifestError::DuplicateOrigin(origin.to_string()));
-            }
-        }
-        let mut manifest = Self {
-            component: BundlePath::parse(&raw.component, "wasm")
-                .ok_or(ManifestError::BadComponent(raw.component))?,
-            schema: BundlePath::parse(&raw.schema, "schema")
-                .ok_or(ManifestError::BadSchema(raw.schema))?,
-            name,
-            origins,
-            credentials: BTreeSet::new(),
+        let origins: Vec<&str> = raw.origins.iter().map(String::as_str).collect();
+        let grant = raw
+            .credentials
+            .iter()
+            .try_fold(Grant::new(&raw.name, &origins)?, |grant, credential| {
+                grant.with_link(credential)
+            })?;
+        let pin = Pin {
+            from: Whence::parse(&raw.from)?,
+            component: Digest::parse(&raw.component)?,
+            schema: Digest::parse(&raw.schema)?,
         };
-        for credential in &raw.credentials {
-            manifest = manifest.with_link(credential)?;
+        Ok(Self { grant, pin })
+    }
+}
+
+/// Test support: a pin of no bundle's files, which only a run that never loads it can hold.
+#[cfg(any(test, feature = "nothing"))]
+impl Pin {
+    #[must_use]
+    pub fn of_nothing(from: Whence) -> Self {
+        Self {
+            from,
+            component: Digest::of(b""),
+            schema: Digest::of(b""),
         }
-        Ok(manifest)
+    }
+}
+
+/// Test support: plugin `name` from the release's bundle of its name, pinned to nothing, with
+/// `credentials`.
+#[cfg(any(test, feature = "nothing"))]
+impl Manifest {
+    #[must_use]
+    pub fn of_nothing(name: &str, credentials: &[&str]) -> Self {
+        let bundle = PluginName::parse(name).expect("a plugin name");
+        let pin = Pin::of_nothing(Whence::Release(bundle));
+        let declared = Self::declare(name, pin, &[]).expect("a manifest");
+        credentials.iter().fold(declared, |manifest, credential| {
+            manifest.with_link(credential).expect("a credential")
+        })
     }
 }
 
 impl Manifest {
-    /// The manifest of a bundle with no credential, through the one door the file's tables go
+    /// The manifest of `pin` with no credential, through the checks the file's tables go
     /// through: what a template declares when the instance has none of its plugin.
     ///
     /// # Errors
     /// The [`ManifestError`] the file's table would be refused with.
-    pub fn declare(
-        name: &str,
-        component: &str,
-        schema: &str,
-        origins: &[&str],
-    ) -> Result<Self, ManifestError> {
-        Self::try_from(Raw {
-            name: name.to_owned(),
-            component: component.to_owned(),
-            schema: schema.to_owned(),
-            origins: origins.iter().map(|origin| (*origin).to_owned()).collect(),
-            credentials: Vec::new(),
+    pub fn declare(name: &str, pin: Pin, origins: &[&str]) -> Result<Self, ManifestError> {
+        Ok(Self {
+            grant: Grant::new(name, origins)?,
+            pin,
         })
+    }
+
+    /// What it may reach, which the host checks each request against.
+    #[must_use]
+    pub fn grant(&self) -> &Grant {
+        &self.grant
+    }
+
+    /// The bundle it runs.
+    #[must_use]
+    pub fn pin(&self) -> &Pin {
+        &self.pin
     }
 
     /// This manifest with one more credential, refused as the file would refuse it.
@@ -89,98 +118,61 @@ impl Manifest {
     /// # Errors
     /// A name outside its namespace, or one it already declares.
     pub fn with_link(&self, name: &str) -> Result<Self, ManifestError> {
-        let credential = CredentialName::parse(&self.name, name)?;
-        let mut credentials = self.credentials.clone();
-        if !credentials.insert(credential) {
-            return Err(ManifestError::DuplicateCredential(name.to_owned()));
-        }
         Ok(Self {
-            credentials,
-            ..self.clone()
+            grant: self.grant.with_link(name)?,
+            pin: self.pin.clone(),
         })
     }
 
-    /// This manifest without the credential `name`, the same manifest when it declares none.
+    /// This manifest without the credential `name`.
     #[must_use]
     pub fn without_credential(&self, name: &str) -> Self {
         Self {
-            credentials: self
-                .credentials
-                .iter()
-                .filter(|declared| declared.as_str() != name)
-                .cloned()
-                .collect(),
-            ..self.clone()
+            grant: self.grant.without_credential(name),
+            pin: self.pin.clone(),
         }
     }
 
-    /// This manifest allowed `origin` too; allowing twice is allowing once.
+    /// This manifest allowed `origin` too.
     #[must_use]
     pub fn with_origin(&self, origin: Origin) -> Self {
-        let mut origins = self.origins.clone();
-        origins.insert(origin);
         Self {
-            origins,
-            ..self.clone()
+            grant: self.grant.with_origin(origin),
+            pin: self.pin.clone(),
         }
     }
 
-    /// The plugin's name, and its credentials' namespace.
     #[must_use]
     pub fn name(&self) -> &PluginName {
-        &self.name
+        self.grant.name()
     }
 
-    /// Where its component lives, relative to the directory the binary resolves it in.
-    #[must_use]
-    pub fn component(&self) -> &BundlePath {
-        &self.component
-    }
-
-    /// Where its declared schema lives, beside its component.
-    #[must_use]
-    pub fn schema(&self) -> &BundlePath {
-        &self.schema
-    }
-
-    /// Whether a request to `origin` may be sent at all.
     #[must_use]
     pub fn allows(&self, origin: &Origin) -> bool {
-        self.origins.contains(origin)
+        self.grant.allows(origin)
     }
 
-    /// Every origin it may reach.
     pub fn origins(&self) -> impl Iterator<Item = &Origin> {
-        self.origins.iter()
+        self.grant.origins()
     }
 
-    /// The declared credential a plugin named, or `None` for any name it did not declare,
-    /// including every name outside its namespace.
     #[must_use]
     pub fn declared(&self, name: &str) -> Option<&CredentialName> {
-        self.credentials
-            .iter()
-            .find(|declared| declared.as_str() == name)
+        self.grant.declared(name)
     }
 
-    /// Every credential it declares.
     pub fn credentials(&self) -> impl Iterator<Item = &CredentialName> {
-        self.credentials.iter()
+        self.grant.credentials()
     }
 
-    /// The source its runs are recorded under.
     #[must_use]
     pub fn ran(&self) -> SourceKey {
-        SourceKey::Plugin(self.name.clone())
+        self.grant.ran()
     }
 
-    /// The source the fetches of its `credential`'s link are recorded under.
     #[must_use]
     pub fn link(&self, credential: &CredentialName) -> SourceKey {
-        SourceKey::Link {
-            plugin: self.name.clone(),
-            credential: credential.clone(),
-        }
+        self.grant.link(credential)
     }
 }
 
@@ -202,8 +194,9 @@ mod tests {
     const CALENDAR: &str = r#"
         [[plugins]]
         name = "calendar"
-        component = "plugins/ics.wasm"
-        schema = "plugins/ics.schema"
+        from = "data:plugins/ics"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
         origins = ["https://calendar.google.com", "https://api.example.com"]
         credentials = ["PLUGIN_CALENDAR_HOME", "PLUGIN_CALENDAR_WORK"]
     "#;
@@ -228,8 +221,12 @@ mod tests {
                 "PLUGIN_CALENDAR_HOME",
                 "declared twice",
             ),
-            ("plugins/ics.wasm", "../ics.wasm", "not a component path"),
-            ("plugins/ics.schema", "../ics.schema", "not a schema path"),
+            (
+                "data:plugins/ics",
+                "data:../ics",
+                "not where a bundle comes from",
+            ),
+            ("sha256:0000", "sha1:0000", "not a digest"),
             (
                 "https://api.example.com\"",
                 "https://calendar.google.com:443\"",

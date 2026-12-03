@@ -388,8 +388,13 @@
             mkdir -p "$out"
             wasm-tools component new target/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/fence.wasm"
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
-            # Its `emit` mode stands in for a calendar, so the schema it writes ships beside it.
+            # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
+            # which an instance's table pins by digest.
             cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
+            mkdir -p "$out/calendar"
+            cp "$out/fence.wasm" "$out/calendar/fence.wasm"
+            cp "$out/calendar.schema" "$out/calendar/calendar.schema"
+            printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
           meta.description = "The plugin host's fence tests' adversary: two components, never loaded by the app";
         });
@@ -420,14 +425,15 @@
           '';
           installPhaseCommand = ''
             mkdir -p "$out"
-            # A bundle: its manifest, its component, the calendar's reading schema it writes, and
-            # the tapes `plugin check` replays it over.
-            cp "$src/app/plugin-ics/plugin.toml" "$out/plugin.toml"
-            cp target/wasm32-wasip2/release/suzatary_plugin_ics.wasm "$out/ics.wasm"
-            cp "$src/app/wit/schemas/calendar.schema" "$out/ics.schema"
-            cp -r "$src/app/plugin-ics/tapes" "$out/tapes"
+            # One directory per bundle, which `release:<bundle>` names: its manifest, its component,
+            # the calendar's reading schema it writes, and the tapes `plugin check` replays it over.
+            mkdir -p "$out/ics"
+            cp "$src/app/plugin-ics/plugin.toml" "$out/ics/plugin.toml"
+            cp target/wasm32-wasip2/release/suzatary_plugin_ics.wasm "$out/ics/ics.wasm"
+            cp "$src/app/wit/schemas/calendar.schema" "$out/ics/ics.schema"
+            cp -r "$src/app/plugin-ics/tapes" "$out/ics/tapes"
           '';
-          meta.description = "Suzatary's reference plugin as a bundle: the calendar's ics.wasm, its schema, manifest and tapes";
+          meta.description = "Suzatary's release bundles, one directory each: ics/, the calendar";
         });
         # TYPST FOR THE TAB: the Prodrome's `typst-wasm` at `inputs.prodrome`'s revision, copied
         # beside `prodrome_bg.wasm` and loaded when a Typst view is first drawn.

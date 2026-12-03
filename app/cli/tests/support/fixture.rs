@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use suzatary_services::plugin::{Pin, Release, Whence};
 
 use anyhow::Context as _;
 use chrono::{Duration, Timelike};
@@ -65,16 +66,35 @@ pub const SECRET_ASK_KEY: &str = suzatary_connect::connect::ROUTINE_TOKEN;
 /// The one calendar link `--settings` declares, on the `ics` plugin, which nothing stores.
 pub const SETTINGS_CALENDAR_LINK: &str = "PLUGIN_ICS_WORK";
 /// The `[[plugins]]` table `--settings` appends, as an operator adds one by hand: `File` never
-/// writes a plugin back. Its component is the fence plugin's, whose `emit` mode stands in for a
-/// calendar connector.
-const SETTINGS_CALENDAR: &str = "
-[[plugins]]
-name = \"ics\"
-component = \"fence.wasm\"
-schema = \"calendar.schema\"
-origins = [\"https://calendar.example.test\"]
-credentials = [\"PLUGIN_ICS_WORK\"]
-";
+/// writes a plugin back. It is pinned to the fixture's release (`fixture_release`).
+fn settings_calendar() -> String {
+    let pin = calendar_pin();
+    format!(
+        "\n[[plugins]]\nname = \"ics\"\nfrom = \"{}\"\ncomponent = \"{}\"\nschema = \"{}\"\n\
+         origins = [\"https://calendar.example.test\"]\ncredentials = [\"PLUGIN_ICS_WORK\"]\n",
+        pin.from, pin.component, pin.schema
+    )
+}
+
+fn ics() -> suzatary_health::health::plugin::PluginName {
+    suzatary_health::health::plugin::PluginName::known("ics")
+}
+
+/// The fixture's release: the `ics` bundle, pinned as [`calendar_pin`] says.
+fn fixture_release() -> Release {
+    Release::new([(ics(), calendar_pin())].into())
+}
+
+/// The fixture calendar's pin. With `$SUZATARY_PLUGINS` naming the fence plugin's output (the e2e
+/// links server), it is that output's `calendar` bundle, whose `emit` mode stands in for a calendar
+/// connector; otherwise it is a bundle no server here syncs.
+fn calendar_pin() -> Pin {
+    let release = std::env::var_os(crate::commands::plugin::COMPONENTS)
+        .map(|root| crate::commands::plugin::bundled::release(std::path::Path::new(&root)))
+        .unwrap_or_default();
+    let calendar = suzatary_health::health::plugin::PluginName::known("calendar");
+    (release.pin(&calendar).cloned()).unwrap_or_else(|| Pin::of_nothing(Whence::Release(ics())))
+}
 
 /// `suzatary-dev fixture-chain`: build the chain and instance file at `root`, and print what
 /// the e2e script needs to talk to it.
@@ -126,7 +146,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         let mut file = std::fs::OpenOptions::new()
             .append(true)
             .open(root.join("instance.toml"))?;
-        std::io::Write::write_all(&mut file, SETTINGS_CALENDAR.as_bytes())?;
+        std::io::Write::write_all(&mut file, settings_calendar().as_bytes())?;
         secretspec(root)?;
     }
     standing_cards(root, *connected)?;
@@ -517,7 +537,8 @@ fn a_connected_calendar(root: &Path) -> anyhow::Result<()> {
     use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 
     let calendar = suzatary_connect::connect::Connection::parse("ics", &[CONNECTED.to_owned()])?;
-    crate::instance::InstanceEdits::new(root.join("instance.toml")).add_connection(&calendar)?;
+    crate::instance::InstanceEdits::new(root.join("instance.toml"), fixture_release())
+        .add_connection(&calendar)?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     let store = read.conversation_stores();
     let conversations = store.conversations();
@@ -615,7 +636,7 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
         .context("the fixture declares the calendar's plugin")?;
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
     suzatary_io_local::source_health::beside(&read.mail.heartbeat)
-        .join(&run(9)?.health(manifest, &[(link, Answer::Status(200))]))?;
+        .join(&run(9)?.health(manifest.grant(), &[(link, Answer::Status(200))]))?;
     Ok(())
 }
 

@@ -13,6 +13,10 @@ impl Configuration for Nothing {
     fn declared(&self) -> Result<Declared, EditError> {
         Ok(Declared::default())
     }
+
+    fn release(&self) -> suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::default()
+    }
 }
 
 impl Secrets for Nothing {
