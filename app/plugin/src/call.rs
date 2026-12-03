@@ -1,12 +1,12 @@
-//! One call's store: the grant, the effects lent to it, WASI with nothing in it, and the fetches
-//! the host records.
+//! One call's store: what the plugin is allowed, the effects lent to it, WASI with nothing in
+//! it, and the fetches the host records.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use suzatary_health::health::plugin::{MAX_FETCHES, Refusal};
 use suzatary_io_access::http::{HttpError, Req};
-use suzatary_services::plugin::{Grant, MAX_RESPONSE, Target};
+use suzatary_services::plugin::{Allowed, MAX_RESPONSE, Target};
 use wasmtime::component::{HasData, HasSelf, Linker, ResourceTable};
 use wasmtime_wasi::p2::bindings::{cli, clocks, random, sync::io};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -23,7 +23,7 @@ use suzatary::plugin::fetch;
 
 /// What the imports of one call act on. Built fresh per call and dropped with its store.
 pub(crate) struct Call {
-    pub(crate) grant: Arc<Grant>,
+    pub(crate) allowed: Arc<Allowed>,
     pub(crate) effects: Effects,
     pub(crate) wasi: WasiCtx,
     pub(crate) table: ResourceTable,
@@ -87,9 +87,9 @@ impl Call {
         if self.fetches.len() >= MAX_FETCHES {
             return Err(Refusal::TooManyFetches);
         }
-        let reason = format!("plugin {}: a declared credential", self.grant.name());
+        let reason = format!("plugin {}: a declared credential", self.allowed.name());
         let secrets = &self.effects.secrets;
-        let outgoing = target.admit(&self.grant, |name| secrets.get(name.as_str(), &reason))?;
+        let outgoing = target.admit(&self.allowed, |name| secrets.get(name.as_str(), &reason))?;
         let left = self
             .deadline
             .checked_duration_since(Instant::now())
@@ -117,9 +117,9 @@ impl fetch::Host for Call {
             fetch::Target::Url(url) => Target::Url(url),
             fetch::Target::Credential(name) => Target::Credential(name),
         };
-        // The ledger keys a link by this name, so only a name the grant declares is kept.
+        // The ledger keys a link by this name, so only a name the plugin declares is kept.
         let credential = match &target {
-            Target::Credential(name) => self.grant.declared(name).cloned(),
+            Target::Credential(name) => self.allowed.declared(name).cloned(),
             Target::Url(_) => None,
         };
         let sent = self.send(target);

@@ -1,6 +1,7 @@
 //! Where a session connects, as the account declares it. [`Endpoint::connect`] makes every check
-//! before the greeting: the reach of each resolved address, then the TLS handshake against the
-//! declared trust. It never reads the greeting; [`super::Session::sign_in`] does.
+//! before the greeting: the grant's admission of a read here, the reach of each resolved address,
+//! then the TLS handshake against the declared trust. It never reads the greeting;
+//! [`super::Session::sign_in`] does.
 
 use std::fmt;
 use std::io::{Read, Write};
@@ -9,6 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustls_pki_types::ServerName;
+use suzatary_health::health::plugin::Server;
+use suzatary_services::plugin::{Admitted, Grant, Place, Reads};
 
 use super::SessionError;
 use crate::Pin;
@@ -18,8 +21,8 @@ const TIMEOUT: Duration = Duration::from_mins(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
+    server: Server,
     host: ServerName<'static>,
-    port: u16,
     reach: Reach,
     trust: Trust,
 }
@@ -40,32 +43,40 @@ pub enum Trust {
     Pinned(Pin),
 }
 
-/// A stream whose TLS handshake is done and whose greeting is unread. Nothing outside this crate
-/// can write to it; only a session's sign-in consumes it.
-pub struct Connected<S>(pub(super) S);
+/// A stream whose TLS handshake is done and whose greeting is unread, with the grant that admitted
+/// a read at its endpoint. Nothing outside this crate can write to it; only a session's sign-in
+/// consumes it.
+pub struct Connected<S> {
+    pub(super) stream: S,
+    pub(super) grant: Admitted<Reads>,
+}
 
 /// The workspace's own rustls under the `imap` crate, which would otherwise pin an older one.
 pub struct TlsStream(rustls::StreamOwned<rustls::ClientConnection, TcpStream>);
 
 impl Endpoint {
     pub fn new(host: &str, port: u16, reach: Reach, trust: Trust) -> Result<Self, SessionError> {
-        let host = ServerName::try_from(host.to_owned()).map_err(|error| SessionError::Name {
+        let name = |why: String| SessionError::Name {
             host: host.to_owned(),
-            why: error.to_string(),
-        })?;
+            why,
+        };
+        let server = Server::of(host, port).map_err(|error| name(error.to_string()))?;
+        let host =
+            ServerName::try_from(host.to_owned()).map_err(|error| name(error.to_string()))?;
         Ok(Self {
+            server,
             host,
-            port,
             reach,
             trust,
         })
     }
 
-    /// Resolve, refuse an address outside the declared reach, connect to exactly the admitted
-    /// addresses, and complete the handshake.
-    pub fn connect(&self) -> Result<Connected<TlsStream>, SessionError> {
+    /// Ask `grant` for a read here, resolve, refuse an address outside the declared reach,
+    /// connect to exactly the admitted addresses, and complete the handshake.
+    pub fn connect(&self, grant: &Grant) -> Result<Connected<TlsStream>, SessionError> {
+        let grant = self.granted(grant)?;
         let endpoint = self.to_string();
-        let addresses: Vec<SocketAddr> = (self.host.to_str().as_ref(), self.port)
+        let addresses: Vec<SocketAddr> = (self.host.to_str().as_ref(), self.server.port())
             .to_socket_addrs()
             .map_err(|error| SessionError::Unresolved {
                 endpoint: endpoint.clone(),
@@ -98,9 +109,20 @@ impl Endpoint {
                 .complete_io(&mut tcp)
                 .map_err(|error| tls(error.to_string()))?;
         }
-        Ok(Connected(TlsStream(rustls::StreamOwned::new(
-            connection, tcp,
-        ))))
+        Ok(Connected {
+            stream: TlsStream(rustls::StreamOwned::new(connection, tcp)),
+            grant,
+        })
+    }
+
+    /// `grant`'s admission of a read at this endpoint, asked before anything is resolved.
+    pub(super) fn granted(&self, grant: &Grant) -> Result<Admitted<Reads>, SessionError> {
+        grant
+            .admit(Place::Server(&self.server))
+            .map_err(|why| SessionError::Ungranted {
+                endpoint: self.to_string(),
+                why,
+            })
     }
 
     fn admit(&self, addresses: &[SocketAddr]) -> Result<(), SessionError> {
@@ -139,7 +161,7 @@ fn roots() -> Result<rustls::ClientConfig, rustls::Error> {
 
 impl fmt::Display for Endpoint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.host.to_str(), self.port)
+        write!(f, "{}", self.server)
     }
 }
 

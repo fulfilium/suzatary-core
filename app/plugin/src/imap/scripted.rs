@@ -8,10 +8,11 @@ use std::time::Duration;
 
 use base64::Engine as _;
 
-use super::Connected;
+use super::{Connected, Endpoint, SessionError};
+use suzatary_services::plugin::Grant;
 
 /// Each command as the client sent it, without its tag. The sign-in's credentials are logged as
-/// `XOAUTH2 user=<user>`, never with the token.
+/// `XOAUTH2 user=<user>` or `LOGIN <user>`, never with the token or the password.
 pub type Log = Arc<Mutex<Vec<String>>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,10 +100,17 @@ impl Scripted {
         }
     }
 
-    /// The server as a connected stream, its greeting unread.
-    #[must_use]
-    pub fn connected(self) -> Connected<Self> {
-        Connected(self)
+    /// The server as a connection to `endpoint` that `grant` admits a read on, its greeting
+    /// unread.
+    pub fn connected(
+        self,
+        endpoint: &Endpoint,
+        grant: &Grant,
+    ) -> Result<Connected<Self>, SessionError> {
+        Ok(Connected {
+            stream: self,
+            grant: endpoint.granted(grant)?,
+        })
     }
 
     fn say(&mut self, bytes: &[u8]) {
@@ -122,8 +130,12 @@ impl Scripted {
             }
             Waiting::Command => {
                 let (tag, command) = line.split_once(' ').expect("a tagged command");
-                self.logged(command.to_owned());
-                self.command(tag, command);
+                if let Some(login) = command.strip_prefix("LOGIN ") {
+                    self.login(tag, login);
+                } else {
+                    self.logged(command.to_owned());
+                    self.command(tag, command);
+                }
             }
         }
     }
@@ -144,6 +156,16 @@ impl Scripted {
             }
             None => self.say(format!("{tag} NO not an XOAUTH2 response\r\n").as_bytes()),
         }
+    }
+
+    fn login(&mut self, tag: &str, login: &str) {
+        let user = login
+            .split(' ')
+            .next()
+            .unwrap_or_default()
+            .trim_matches('"');
+        self.logged(format!("LOGIN {user}"));
+        self.say(format!("{tag} OK signed in\r\n").as_bytes());
     }
 
     fn command(&mut self, tag: &str, command: &str) {

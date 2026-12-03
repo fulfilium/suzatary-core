@@ -70,12 +70,13 @@ impl<D: Dial> OutlookJunk<D> {
         read: impl FnOnce(&mut Examined<D::Stream>) -> Result<T, JunkFailure>,
     ) -> Result<T, JunkFailure> {
         let account = self.account(email)?;
-        let (connected, grant) = self.dial.dial(account).map_err(|failed| match failed {
+        let dialled = self.dial.dial(account).map_err(|failed| match failed {
             ImapError::NeedsLogin(needs) => JunkFailure::NeedsLogin(needs),
             other => unreachable(account, &other),
         })?;
-        let session =
-            Session::sign_in(connected, &grant).map_err(|failed| unreachable(account, &failed))?;
+        let session = dialled
+            .session()
+            .map_err(|failed| unreachable(account, &failed))?;
         let mut examined = Examined::open(session, account)?;
         let answer = read(&mut examined);
         examined.logout();
@@ -241,15 +242,13 @@ fn message_of(account: &str, uid: Uid, raw: &[u8]) -> JunkMessage {
 mod tests {
     use std::collections::BTreeMap;
 
+    use super::*;
+    use crate::dial::{Dialled, Granted};
+    use crate::oauth::TokenStore;
     use suzatary_base::capability::{ImapToken, Secret};
     use suzatary_connect::cast::CAST;
     use suzatary_mail::mail::account::{Authority, MsImap, Sync};
     use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
-    use suzatary_plugin::imap::{Connected, XOAuth2};
-
-    use super::*;
-    use crate::dial::Granted;
-    use crate::oauth::TokenStore;
 
     fn held(name: &str, address: &str, subject: &str, body: &str) -> Vec<u8> {
         format!(
@@ -267,12 +266,14 @@ mod tests {
     impl Dial for Fake {
         type Stream = Scripted;
 
-        fn dial(&self, account: &MailAccount) -> Result<(Connected<Scripted>, XOAuth2), ImapError> {
+        fn dial(&self, account: &MailAccount) -> Result<Dialled<Scripted>, ImapError> {
             let server = Scripted::new(self.log.clone(), self.folders.clone());
             let token = ImapToken::from_refresh(Secret::new("not-a-token"));
-            Ok((
-                server.connected(),
-                XOAuth2::new(account.email.as_str(), token),
+            let (endpoint, grant) = crate::dial::outlook()?;
+            Ok(Dialled::new(
+                server.connected(&endpoint, &grant)?,
+                &account.email,
+                token,
             ))
         }
     }

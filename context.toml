@@ -388,7 +388,7 @@ scripts = []
 name = "io-mail"
 path = "app/io-mail"
 shape = "crate"
-depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "store", "triage"]
+depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "services", "store", "triage"]
 scripts = []
 
 [[unit]]

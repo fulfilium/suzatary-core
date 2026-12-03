@@ -1,17 +1,24 @@
 use std::io::{Read, Write};
 
+use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::imap::{Criteria, ImapError, MarksSeen, Owed, Reads, Selected};
 
-use super::{Connected, Session, SessionError, XOAuth2};
+use super::{Connected, Session, SessionError};
 
 /// A session that may also push `\Seen`: the routine pull's one write, for mail read on this box.
-/// Only built-in code holds one. It is made by its own sign-in, and nothing turns a [`Session`]
-/// into a `Marking`, so a holder of a session cannot gain the write.
+/// Only built-in code holds one. It is made by its own sign-in, which like a session's takes a
+/// connection a grant admitted a read on, and nothing turns a [`Session`] into a `Marking`, so a
+/// holder of a session cannot gain the write.
 pub struct Marking<S: Read + Write>(Session<S>);
 
 impl<S: Read + Write> Marking<S> {
-    pub fn sign_in(connected: Connected<S>, grant: &XOAuth2) -> Result<Self, SessionError> {
-        Session::sign_in(connected, grant).map(Self)
+    pub fn sign_in<E>(
+        connected: Connected<S>,
+        user: &str,
+        resolve: impl FnOnce(&CredentialName) -> Result<Option<Secret>, E>,
+    ) -> Result<Self, SessionError> {
+        Session::sign_in(connected, user, resolve).map(Self)
     }
 
     pub fn logout(self) -> Result<(), SessionError> {

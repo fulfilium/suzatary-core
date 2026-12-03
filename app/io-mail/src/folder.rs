@@ -91,9 +91,11 @@ impl Maildir for Folder {
 #[cfg(test)]
 mod tests {
     use suzatary_base::capability::{ImapToken, Secret};
+    use suzatary_mail::mail::account_email::AccountEmail;
     use suzatary_mail::mail::imap::{INBOX, Pull, SyncState, maildir_name, pull};
     use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
-    use suzatary_plugin::imap::{Session, XOAuth2};
+
+    use crate::dial::{Dialled, outlook};
 
     use super::*;
 
@@ -134,11 +136,13 @@ mod tests {
 
         let held = [b"one".to_vec(), b"two".to_vec(), b"three".to_vec()];
         let server = Scripted::new(Log::default(), vec![Mailbox::numbered(INBOX, held.clone())]);
-        let grant = XOAuth2::new(
-            "ada@example.test",
-            ImapToken::from_refresh(Secret::new("t")),
-        );
-        let mut session = Session::sign_in(server.connected(), &grant).expect("a sign-in");
+        let (endpoint, grant) = outlook().expect("the box's grant");
+        let ada = AccountEmail::new("ada@example.test").expect("an address");
+        let connected = server.connected(&endpoint, &grant).expect("a read grant");
+        let token = ImapToken::from_refresh(Secret::new("t"));
+        let mut session = Dialled::new(connected, &ada, token)
+            .session()
+            .expect("a sign-in");
 
         let done = pull(
             &mut session,

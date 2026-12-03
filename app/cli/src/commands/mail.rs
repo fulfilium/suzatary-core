@@ -772,8 +772,7 @@ fn account_loop(
 /// One fresh session for one account, its INBOX examined: this verb triggers the sync and never
 /// changes a mailbox itself.
 fn connect(account: &MailAccount, tokens: &TokenStore) -> anyhow::Result<Session<TlsStream>> {
-    let (connected, grant) = Granted::new(tokens.clone()).dial(account)?;
-    let mut session = Session::sign_in(connected, &grant)?;
+    let mut session = Granted::new(tokens.clone()).dial(account)?.session()?;
     session.examine(INBOX)?;
     Ok(session)
 }

@@ -259,7 +259,7 @@ pub fn sync(
         at: instant_of(at),
         came,
     };
-    if let Err(err) = health.join(&run.health(manifest.grant(), &fetches)) {
+    if let Err(err) = health.join(&run.health(manifest.allowed(), &fetches)) {
         eprintln!("plugin {name}: its health was not recorded: {err}");
     }
     report
@@ -279,7 +279,7 @@ fn sync_once(
         (Report { line, learnt: None }, Vec::new())
     };
     let source = match bundled::Files::pinned(manifest, roots).and_then(|files| {
-        host.load(manifest.grant().clone(), &files.component, &files.schema)
+        host.load(manifest.allowed().clone(), &files.component, &files.schema)
             .map_err(|refused| format!("not loaded: {refused}"))
     }) {
         Ok(source) => source,
@@ -344,7 +344,7 @@ fn learned(
     let events = synced
         .items
         .iter()
-        .map(|item| admit(source.schema(), source.grant().name(), item))
+        .map(|item| admit(source.schema(), source.allowed().name(), item))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|refused| format!("refused an item: {refused}"))?;
     let (learnt, unread) = if Occurrence::reads(source.schema()) {

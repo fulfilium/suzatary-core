@@ -16,7 +16,6 @@ use crate::folder::Folder;
 use crate::google::{Grants, NotReady};
 use crate::sync::{read_sync_state, said, state_file, tail, write_sync_state};
 use suzatary_io_access::run::Cmd;
-use suzatary_plugin::imap::Marking;
 
 /// Looked up on `PATH`, as is [`MBSYNC`].
 pub const LIEER: &str = "gmi";
@@ -36,8 +35,8 @@ pub struct Microsoft<D> {
 
 impl<D: Dial> Puller for Microsoft<D> {
     fn pull(&self, since: chrono::NaiveDate) -> Result<String, Unpulled> {
-        let (connected, grant) = self.dial.dial(&self.account)?;
-        let mut session = Marking::sign_in(connected, &grant).map_err(ImapError::from)?;
+        let dialled = self.dial.dial(&self.account)?;
+        let mut session = dialled.marking().map_err(ImapError::from)?;
         let listed = session.list()?;
         let landed: Vec<(Declared, Landed)> = declared(&self.declares, since)
             .into_iter()
