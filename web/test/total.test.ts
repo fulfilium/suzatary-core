@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/stores/core"
 import { heldChain, storeOf } from "./held"
-import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
+import { barsToldIn, conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
 import type { MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
@@ -60,7 +60,7 @@ const answers = ({ p, lines }: Reading): unknown[] => [
 const leftOf = ({ p, lines }: Reading): excluded.Left => {
   const out = new core.LeftOut()
   try {
-    return toldIn(out, "stores", excluded.told([...excludedOf(p), ...linesLeft(lines)]))?? excluded.UNTOLD
+    return toldIn(out, "stores", excluded.told([...excludedOf(p), ...linesLeft(lines)])) ?? excluded.UNTOLD
   } finally {
     out.free()
   }
@@ -101,5 +101,16 @@ test("law: a chain held over an unreadable print reads what it can, and the set 
     assert.deepEqual(left.chains, [])
   } finally {
     set.free()
+  }
+})
+
+test("the page reads the lines the core's bars print, a store's sync said in kilobytes below a tenth of a megabyte", () => {
+  const bars = new core.Bars()
+  try {
+    assert.equal(barsToldIn(bars, "inbox", { type: "Pulled" }), null)
+    assert.deepEqual(barsToldIn(bars, "inbox", { type: "Piece", size: 40_000, weight: 2_000 }), [{ said: "Syncing the inbox · 2 of 40 KB", done: 2_000, needed: 40_000 }])
+    assert.deepEqual(barsToldIn(bars, "inbox", { type: "Pulled" }), [])
+  } finally {
+    bars.free()
   }
 })

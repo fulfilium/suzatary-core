@@ -13,8 +13,9 @@ import onscreen from "../src/app/store"
 import { address, forAll, type Rng } from "./gen"
 import type { Tab } from "../src/wire/generated/pages"
 
-// The live line's heads are the views module's sentence (`chrome.rs` tests it); here it is only some words.
-pages.keep({ ask: () => JSON.stringify("some heads") } as unknown as Parameters<typeof pages.keep>[0])
+// The live line's heads are the views module's sentence (`chrome.rs` tests it); here it is only some words, and the
+// fold's machine steps nothing.
+pages.keep({ ask: () => JSON.stringify("some heads"), Onscreen: class { step = () => undefined } } as unknown as Parameters<typeof pages.keep>[0])
 
 const left = (objects: excluded.T): excluded.Left => ({ ...excluded.UNTOLD, objects, said: "an object" })
 
