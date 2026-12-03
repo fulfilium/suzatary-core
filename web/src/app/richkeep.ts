@@ -1,7 +1,7 @@
 // A fold's typst HTML kept by the source it renders, so a fold this tab computes offline still reads rendered.
 
 import type { Authored, Entry } from "../wire/generated/wire"
-import type rendered from "./rendered"
+import rendered from "./rendered"
 import blocks from "./blocks"
 
 export namespace richkeep {
@@ -47,7 +47,7 @@ export namespace richkeep {
 
   // The box's pairs joined into this device's: what it already held, again, changes nothing.
   export const keep = async (es: readonly Entry[], fx: Effects = live): Promise<void> =>
-    void (await fx.store.join(given(es).map((w): rendered.Pair => [w.k, w.html])))
+    void (await fx.store.join(rendered.unslotted(given(es).map((w): rendered.Pair => [w.k, w.html]))))
 
   export const fill = async (es: readonly Entry[], fx: Effects = live): Promise<Entry[]> => {
     const ws = wanted(es)

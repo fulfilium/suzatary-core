@@ -1,9 +1,14 @@
+use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::imap::ImapError;
+use suzatary_services::plugin::Unadmitted;
 
 /// Why a session could not be opened, or why the server refused a command. No variant carries
 /// the bearer token.
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
+    /// The grant does not admit a read at the endpoint, so nothing was resolved or dialled.
+    #[error("{endpoint}: {why}")]
+    Ungranted { endpoint: String, why: Unadmitted },
     #[error("{host:?} is not a server name: {why}")]
     Name { host: String, why: String },
     #[error("{endpoint} could not be resolved: {why}")]
@@ -21,7 +26,12 @@ pub enum SessionError {
     Tls { endpoint: String, why: String },
     #[error("reading the server's greeting: {0}")]
     Greeting(String),
-    #[error("XOAUTH2 authentication for {user}: {why}")]
+    /// The secret store could not answer for the grant's value.
+    #[error("{0}'s value could not be read")]
+    CredentialUnavailable(CredentialName),
+    #[error("{0} holds no value")]
+    CredentialUnset(CredentialName),
+    #[error("signing {user} in: {why}")]
     Unauthorised { user: String, why: String },
     #[error("the mail server refused {what}: {why}")]
     Refused { what: String, why: String },
@@ -37,10 +47,13 @@ impl From<SessionError> for ImapError {
             SessionError::Refused { what, why } => ImapError::Server { what, why },
             SessionError::NoUidValidity(folder) => ImapError::NoUidValidity(folder),
             SessionError::Generation(folder) => ImapError::Generation(folder),
-            unauthorised @ SessionError::Unauthorised { .. } => {
+            unauthorised @ (SessionError::Unauthorised { .. }
+            | SessionError::CredentialUnavailable(_)
+            | SessionError::CredentialUnset(_)) => {
                 ImapError::Unauthorised(unauthorised.to_string())
             }
-            unopened @ (SessionError::Name { .. }
+            unopened @ (SessionError::Ungranted { .. }
+            | SessionError::Name { .. }
             | SessionError::Unresolved { .. }
             | SessionError::UndeclaredLoopback { .. }
             | SessionError::NotLoopback { .. }

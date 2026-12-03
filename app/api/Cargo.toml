@@ -30,6 +30,7 @@ suzatary-triage.workspace = true
 suzatary-connect.workspace = true
 suzatary-conversations.workspace = true
 suzatary-lines.workspace = true
+suzatary-memory.workspace = true
 suzatary-topics.workspace = true
 suzatary-cards.workspace = true
 suzatary-inbox.workspace = true
@@ -51,7 +52,6 @@ wasm-bindgen = "=0.2.127"
 prodrome_memo.workspace = true
 prodrome_tags.workspace = true
 prodrome_reading.workspace = true
-suzatary-memory.workspace = true
 suzatary-health.workspace = true
 suzatary-services.workspace = true
 suzatary-google.workspace = true

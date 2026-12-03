@@ -4,7 +4,7 @@
 import type { Lines } from "./core"
 import type stores from "./stores"
 import type { Fetches } from "../prodrome/content"
-import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf, writtenAt } from "./core"
+import { CoreError, copiesOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, keptOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf, writtenAt } from "./core"
 import content from "../prodrome/content"
 import replicasync from "../prodrome/replicasync"
 import copies from "./copies"
@@ -165,18 +165,18 @@ export namespace linesync {
       )
     }
     // Every dead key let go: its lines' content fetched, so each line it leaves erased is husked; the compaction then
-    // leaves no frame holding the key and deletes the husked lines' prints and every block the core no longer admits.
+    // leaves no frame holding the key and deletes the husked lines' prints and every block recorded under it.
     // In the store's turn, which `turn` writes in: one purge at a time.
     const purge = async (turn: replicasync.Turn): Promise<void> => {
-      const names = Object.keys(owedOf(held, []))
+      const names = owedOf(held, [])
       if (names.length === 0 && !held.husking()) return owing(null)
       try {
-        await fetching("First", lackingIn(held, { type: "Naming", keys: names }))
+        await fetching("First", lackingIn(held, { type: "Naming", keys: [...names] }))
       } catch (e: unknown) {
         return owing(lo.reason(e))
       }
       // ⚠️ Kept as a frame first: a tab that compacts without it would write the keys back.
-      await turn.stepped(held.forget(JSON.stringify(Object.keys(owedOf(held, [])))))
+      await turn.stepped(held.forget(JSON.stringify(owedOf(held, []))))
       await turn.compact()
       owing(null)
     }
@@ -314,7 +314,7 @@ export namespace linesync {
           firstWhole: () => fx.moved("All"),
           replaced: () => void (titlesOwed = true),
           husked: () => husksOf(held),
-          swept: kept => blocks.swept(kept, admitsOf(held, kept)),
+          swept: s => blocks.swept(s),
         },
         now: time.now,
         device: DEVICE,
@@ -377,7 +377,8 @@ export namespace linesync {
       },
       lacking: scope => lacksIn(held, scope).lines,
       admit: {
-        admits: async (ks, s) => ((await engine.behind(s)) ? "Behind" : admitsOf(held, ks)),
+        copies: async (cs, s) => ((await engine.behind(s)) ? "Behind" : copiesOf(held, cs)),
+        kept: rows => keptOf(held, rows),
         behind: engine.caughtUp,
       },
       ownStepped,

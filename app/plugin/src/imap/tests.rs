@@ -1,20 +1,24 @@
 //! The session's fence, over the scripted server and a TLS listener on this box: what each
-//! command puts on the wire, that every literal reaches the call's `Received`, and that an
-//! undeclared loopback endpoint or a wrong pin is refused before the greeting is read.
+//! command puts on the wire, that every literal reaches the call's `Received`, and that a grant
+//! that does not admit a read there, an undeclared loopback endpoint or a wrong pin is refused
+//! before the greeting is read.
 
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 use std::io::{ErrorKind, Write as _};
 use std::net::TcpListener;
 use std::sync::Arc;
 
 use rustls_pki_types::pem::PemObject as _;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
-use suzatary_base::capability::{ImapToken, Secret};
+use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::idle::Wake;
 use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, SyncState, settle};
+use suzatary_services::plugin::{Grant, Manifest, Unadmitted};
 
 use super::scripted::{Log, Mailbox, Scripted};
-use super::{Endpoint, Field, Marking, Peek, Peeked, Reach, Session, SessionError, Trust, XOAuth2};
+use super::{Endpoint, Field, Marking, Peek, Peeked, Reach, Session, SessionError, Trust};
 use crate::Pin;
 
 /// Self-signed, `CA:TRUE`, IP SAN 127.0.0.1: the shape of the Proton Bridge's certificate.
@@ -31,8 +35,76 @@ fn message(id: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-fn grant() -> XOAuth2 {
-    XOAuth2::new(ADA, ImapToken::from_refresh(Secret::new("not-a-token")))
+const SERVER: &str = "imap.example.test:993";
+
+/// A `[[plugins]]` table that declares `servers` and one grant per `(name, flow, purpose,
+/// server)`, parsed as the instance file is.
+fn manifest(servers: &[String], grants: &[(&str, &str, &str, &str)]) -> Manifest {
+    #[derive(serde::Deserialize)]
+    struct Instance {
+        plugins: Vec<Manifest>,
+    }
+    let quoted: Vec<String> = servers.iter().map(|server| format!("{server:?}")).collect();
+    let tables: Vec<String> = grants
+        .iter()
+        .map(|(name, flow, purpose, server)| {
+            format!(
+                "[[plugins.grants]]\nname = \"PLUGIN_MAIL_{name}\"\nflow = \"{flow}\"\n\
+                 purpose = {purpose}\nserver = \"{server}\"\n"
+            )
+        })
+        .collect();
+    let text = format!(
+        "[[plugins]]\nname = \"mail\"\nfrom = \"data:plugins/mail\"\n\
+         component = \"sha256:{zero}\"\nschema = \"sha256:{zero}\"\nservers = [{}]\n{}",
+        quoted.join(", "),
+        tables.concat(),
+        zero = "0".repeat(64),
+    );
+    toml::from_str::<Instance>(&text)
+        .expect("the manifest")
+        .plugins
+        .remove(0)
+}
+
+fn granted<'m>(manifest: &'m Manifest, name: &str) -> &'m Grant {
+    let name = format!("PLUGIN_MAIL_{name}");
+    manifest
+        .allowed()
+        .grants()
+        .find(|grant| grant.name().as_str() == name)
+        .expect("a declared grant")
+}
+
+/// One server and three grants on it: a device-code read, a password read, a send.
+fn mail() -> Manifest {
+    manifest(
+        &[SERVER.to_owned()],
+        &[
+            ("READ", "device-code", "[\"read\"]", SERVER),
+            ("BRIDGE", "password", "[\"read\", \"send\"]", SERVER),
+            ("SEND", "device-code", "[\"send\"]", SERVER),
+        ],
+    )
+}
+
+/// A read grant `R<i>` for each of `servers`.
+fn reading(servers: &[String]) -> Manifest {
+    let names: Vec<String> = (0..servers.len()).map(|at| format!("R{at}")).collect();
+    let grants: Vec<_> = names
+        .iter()
+        .zip(servers)
+        .map(|(name, server)| (name.as_str(), "device-code", "[\"read\"]", server.as_str()))
+        .collect();
+    manifest(servers, &grants)
+}
+
+fn endpoint(host: &str, port: u16) -> Endpoint {
+    Endpoint::new(host, port, Reach::Public, Trust::Roots).expect("an endpoint")
+}
+
+fn value() -> impl FnOnce(&CredentialName) -> Result<Option<Secret>, Infallible> {
+    |_| Ok(Some(Secret::new("not-a-token")))
 }
 
 fn scripted(log: &Log) -> Scripted {
@@ -46,7 +118,11 @@ fn scripted(log: &Log) -> Scripted {
 }
 
 fn signed_in(log: &Log) -> Session<Scripted> {
-    Session::sign_in(scripted(log).connected(), &grant()).expect("a sign-in")
+    let mail = mail();
+    let connected = scripted(log)
+        .connected(&endpoint("imap.example.test", 993), granted(&mail, "READ"))
+        .expect("a read grant");
+    Session::sign_in(connected, ADA, value()).expect("a sign-in")
 }
 
 fn day() -> chrono::NaiveDate {
@@ -136,7 +212,11 @@ fn each_literal_lands_in_received_and_the_law_then_admits_it() {
 #[test]
 fn a_marking_stores_seen_only_in_the_generation_it_read() {
     let log = Log::default();
-    let mut marking = Marking::sign_in(scripted(&log).connected(), &grant()).expect("a sign-in");
+    let mail = mail();
+    let connected = scripted(&log)
+        .connected(&endpoint("imap.example.test", 993), granted(&mail, "READ"))
+        .expect("a read grant");
+    let mut marking = Marking::sign_in(connected, ADA, value()).expect("a sign-in");
     let owed = |generation: &str| Owed {
         folder: "INBOX".to_owned(),
         generation: generation.to_owned(),
@@ -163,10 +243,12 @@ fn an_undeclared_loopback_endpoint_is_refused_before_any_connection() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
     listener.set_nonblocking(true).expect("non-blocking");
     let port = listener.local_addr().expect("its address").port();
-    for host in ["127.0.0.1", "localhost", "::1", "0.0.0.0"] {
-        let refused = Endpoint::new(host, port, Reach::Public, Trust::Roots)
-            .expect("an endpoint")
-            .connect();
+    let hosts = ["127.0.0.1", "localhost", "[::1]", "0.0.0.0", "192.0.2.1"];
+    let servers: Vec<String> = hosts.iter().map(|host| format!("{host}:{port}")).collect();
+    let grants = reading(&servers);
+    for (at, host) in hosts.iter().take(4).enumerate() {
+        let host = host.trim_matches(['[', ']']);
+        let refused = endpoint(host, port).connect(granted(&grants, &format!("R{at}")));
         assert!(
             matches!(refused, Err(SessionError::UndeclaredLoopback { .. })),
             "{host}: {:?}",
@@ -179,9 +261,9 @@ fn an_undeclared_loopback_endpoint_is_refused_before_any_connection() {
         "nothing was dialled"
     );
     // Declared on this box, and resolving elsewhere: refused as well. 192.0.2.1 is TEST-NET-1.
-    let elsewhere = Endpoint::new("192.0.2.1", 1143, Reach::Loopback, Trust::Roots)
+    let elsewhere = Endpoint::new("192.0.2.1", port, Reach::Loopback, Trust::Roots)
         .expect("an endpoint")
-        .connect();
+        .connect(granted(&grants, "R4"));
     assert!(
         matches!(elsewhere, Err(SessionError::NotLoopback { .. })),
         "{:?}",
@@ -222,10 +304,15 @@ fn pinned(pem: &[u8], port: u16) -> Endpoint {
     Endpoint::new("127.0.0.1", port, Reach::Loopback, Trust::Pinned(pin)).expect("an endpoint")
 }
 
+fn bridge_grant(port: u16) -> Manifest {
+    reading(&[format!("127.0.0.1:{port}")])
+}
+
 #[test]
 fn a_wrong_pin_is_refused_in_the_handshake_before_the_greeting() {
     let (port, serving) = bridge();
-    let refused = pinned(OTHER_CERT, port).connect();
+    let grants = bridge_grant(port);
+    let refused = pinned(OTHER_CERT, port).connect(granted(&grants, "R0"));
     let Err(SessionError::Tls { why, .. }) = refused else {
         panic!("a handshake refused: {:?}", refused.err());
     };
@@ -236,6 +323,103 @@ fn a_wrong_pin_is_refused_in_the_handshake_before_the_greeting() {
     );
 
     let (port, serving) = bridge();
-    assert!(pinned(BRIDGE_CERT, port).connect().is_ok());
+    let grants = bridge_grant(port);
+    assert!(
+        pinned(BRIDGE_CERT, port)
+            .connect(granted(&grants, "R0"))
+            .is_ok()
+    );
     assert_eq!(serving.join().expect("the listener ran"), Ok(()));
+}
+
+/// A security boundary: a session is opened only on a grant that admits a read at its endpoint.
+/// A send grant, or a read grant for another server, is refused before the greeting is read, and
+/// against a real endpoint before anything is dialled.
+#[test]
+fn a_grant_that_does_not_admit_a_read_there_opens_no_session() {
+    let mail = mail();
+    let log = Log::default();
+    let refused = scripted(&log)
+        .connected(&endpoint("imap.example.test", 993), granted(&mail, "SEND"))
+        .err();
+    assert!(
+        matches!(
+            refused,
+            Some(SessionError::Ungranted {
+                why: Unadmitted::Purpose { wanted: "read", .. },
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+    let elsewhere = scripted(&log)
+        .connected(&endpoint("other.example.test", 993), granted(&mail, "READ"))
+        .err();
+    assert!(
+        matches!(
+            elsewhere,
+            Some(SessionError::Ungranted {
+                why: Unadmitted::Place { .. },
+                ..
+            })
+        ),
+        "{elsewhere:?}"
+    );
+    assert!(log.lock().expect("the log").is_empty(), "nothing was read");
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
+    listener.set_nonblocking(true).expect("non-blocking");
+    let port = listener.local_addr().expect("its address").port();
+    let other = bridge_grant(port.wrapping_add(1).max(1));
+    let refused = pinned(BRIDGE_CERT, port).connect(granted(&other, "R0"));
+    assert!(
+        matches!(refused, Err(SessionError::Ungranted { .. })),
+        "{:?}",
+        refused.err()
+    );
+    assert_eq!(
+        listener.accept().map(|_| ()).map_err(|e| e.kind()),
+        Err(ErrorKind::WouldBlock),
+        "nothing was dialled"
+    );
+}
+
+/// The value is read under the grant's own name and spoken as its flow says: a password by
+/// `LOGIN`, never logged; a grant with no value reads nothing from the server.
+#[test]
+fn a_session_signs_in_with_the_value_its_grant_names() {
+    let mail = mail();
+    let log = Log::default();
+    let connected = scripted(&log)
+        .connected(
+            &endpoint("imap.example.test", 993),
+            granted(&mail, "BRIDGE"),
+        )
+        .expect("a read grant");
+    let mut asked = Vec::new();
+    let session = Session::sign_in(connected, ADA, |name: &CredentialName| {
+        asked.push(name.to_string());
+        Ok::<_, Infallible>(Some(Secret::new("bridge-password")))
+    })
+    .expect("a sign-in");
+    session.logout().expect("a logout");
+    assert_eq!(asked, ["PLUGIN_MAIL_BRIDGE"]);
+    assert_eq!(
+        log.lock().expect("the log").clone(),
+        [format!("LOGIN {ADA}"), "LOGOUT".to_owned()]
+    );
+
+    let log = Log::default();
+    let connected = scripted(&log)
+        .connected(&endpoint("imap.example.test", 993), granted(&mail, "READ"))
+        .expect("a read grant");
+    let unset = Session::sign_in(connected, ADA, |_: &CredentialName| {
+        Ok::<_, Infallible>(None)
+    });
+    assert!(
+        matches!(&unset, Err(SessionError::CredentialUnset(name)) if name.as_str() == "PLUGIN_MAIL_READ"),
+        "{:?}",
+        unset.err()
+    );
+    assert!(log.lock().expect("the log").is_empty());
 }

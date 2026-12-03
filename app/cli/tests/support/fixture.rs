@@ -650,7 +650,7 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
         .context("the fixture declares the calendar's plugin")?;
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
     suzatary_io_local::source_health::beside(&read.mail.heartbeat)
-        .join(&run(9)?.health(manifest.grant(), &[(link, Answer::Status(200))]))?;
+        .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
     Ok(())
 }
 

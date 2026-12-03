@@ -722,7 +722,11 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
                     return None;
                 };
                 let key = whole.keys.get(line.keys().next()?).ok()??;
-                let answers = !transcript::fed(&line, 0, &key).is_empty();
+                let answers = matches!(
+                    line.open(0, &key),
+                    Some(suzatary_memory::secretary::line_words::LineWords::Model { text })
+                        if !suzatary_base::answer::blocks(&text).is_empty()
+                );
                 answers.then(|| ((name, line.clone()), of.clone()))
             })
             .expect("a resealed answer")

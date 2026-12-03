@@ -9,7 +9,7 @@ use suzatary_base::capability::{ImapToken, Secret};
 use suzatary_connect::conformance::puller::{Rig, check};
 use suzatary_io_access::http::{HttpError, Resp, Scripted};
 use suzatary_io_access::secrets::{Resolves, SecretError};
-use suzatary_io_mail::dial::Dial;
+use suzatary_io_mail::dial::{Dial, Dialled, outlook};
 use suzatary_io_mail::google::{Google as Api, Grants};
 use suzatary_io_mail::pullers::{Google, Lieer, Mbsync, Microsoft};
 use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Sync};
@@ -21,7 +21,6 @@ use suzatary_mail::mail::imap::ImapError;
 use suzatary_mail::mail::mailroom::Server;
 use suzatary_mail::mail::puller::Puller as _;
 use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted as Imap};
-use suzatary_plugin::imap::{Connected, XOAuth2};
 
 const ADA: &str = "ada@example.test";
 
@@ -314,22 +313,21 @@ fn lieer_on_the_google_grant_keeps_every_law_behind_a_fake_gmail() {
 const SENT: &[u8] = b"Message-ID: <sent@example.test>\r\nSubject: Re: the lease\r\n\r\nThanks.\r\n";
 
 /// Dials a fresh scripted server holding `folders`, or none at all.
-struct Dialled(Option<Vec<Mailbox>>);
+struct Dials(Option<Vec<Mailbox>>);
 
-impl Dial for Dialled {
+impl Dial for Dials {
     type Stream = Imap;
 
-    fn dial(&self, account: &MailAccount) -> Result<(Connected<Imap>, XOAuth2), ImapError> {
+    fn dial(&self, account: &MailAccount) -> Result<Dialled<Imap>, ImapError> {
         let Some(folders) = self.0.clone() else {
             return Err(ImapError::Unopened(
                 "connecting to the server: no route to the server".to_owned(),
             ));
         };
         let token = ImapToken::from_refresh(Secret::new("not-a-token"));
-        Ok((
-            Imap::new(Log::default(), folders).connected(),
-            XOAuth2::new(account.email.as_str(), token),
-        ))
+        let (endpoint, grant) = outlook()?;
+        let connected = Imap::new(Log::default(), folders).connected(&endpoint, &grant)?;
+        Ok(Dialled::new(connected, &account.email, token))
     }
 }
 
@@ -338,7 +336,7 @@ type Held<'a> = [(&'a str, &'a [Vec<u8>])];
 
 /// Ada's Microsoft account, declaring `inbox_folders` and a Sent folder named `Sent Items`,
 /// with its maildir and state under `dir`.
-fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> Microsoft<Dialled> {
+fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> Microsoft<Dials> {
     let declares = MsImap {
         authority: Authority::Organizations,
         inbox_folders: Folders::new(inbox_folders.iter().map(|&leaf| leaf.to_owned()).collect())
@@ -354,7 +352,7 @@ fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> 
         declares,
         maildir: dir.join("Mail/ada"),
         state_dir: dir.join("state"),
-        dial: Dialled(folders.map(|folders| {
+        dial: Dials(folders.map(|folders| {
             folders
                 .iter()
                 .map(|(name, messages)| Mailbox::numbered(name, messages.to_vec()))
@@ -366,11 +364,11 @@ fn microsoft(dir: &Path, inbox_folders: &[&str], folders: Option<&Held<'_>>) -> 
 struct Outlook365(tempfile::TempDir);
 
 impl Rig for Outlook365 {
-    type Puller = Microsoft<Dialled>;
+    type Puller = Microsoft<Dials>;
 
     const UNREACHABLE: Fault = Fault::Unclassified;
 
-    fn holding(&self, messages: &[Vec<u8>]) -> Microsoft<Dialled> {
+    fn holding(&self, messages: &[Vec<u8>]) -> Microsoft<Dials> {
         microsoft(
             self.0.path(),
             &["Inbox"],
@@ -378,7 +376,7 @@ impl Rig for Outlook365 {
         )
     }
 
-    fn unreachable(&self) -> Microsoft<Dialled> {
+    fn unreachable(&self) -> Microsoft<Dials> {
         microsoft(self.0.path(), &["Inbox"], None)
     }
 

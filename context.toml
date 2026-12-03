@@ -332,7 +332,7 @@ scripts = []
 name = "api"
 path = "app/api"
 shape = "crate"
-depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/wire.sh"]
 
 [[unit]]
@@ -388,7 +388,7 @@ scripts = []
 name = "io-mail"
 path = "app/io-mail"
 shape = "crate"
-depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "store", "triage"]
+depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "services", "store", "triage"]
 scripts = []
 
 [[unit]]

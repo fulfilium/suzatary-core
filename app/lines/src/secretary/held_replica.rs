@@ -19,7 +19,6 @@ use crate::secretary::spoken::Plain;
 use crate::secretary::spoken::Spoken;
 use crate::wire::lines::{Heads, SkeletonNode, SkeletonPayload};
 use prodrome_data::event::{Actor, Envelope};
-use suzatary_base::answer::Renderable;
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
@@ -1308,27 +1307,20 @@ impl HeldReplica {
 
     /// Every key held, landed or in a pull's pieces, that is dead: one the prints held name as
     /// erased, one the box's rule retires over the landed row and the pieces, or one in `told`
-    /// (what the box's pull says an erasure names); each with the blocks its words fed where the
-    /// keys held open them. What a purge forgets, the blocks first and then the keys.
-    pub fn owed(&mut self, told: &BTreeSet<KeyName>) -> BTreeMap<KeyName, Vec<Renderable>> {
+    /// (what the box's pull says an erasure names). What a purge forgets; the compaction after it
+    /// forgets every block recorded under one of them ([`HeldLines::keeps`]).
+    pub fn owed(&mut self, told: &BTreeSet<KeyName>) -> BTreeSet<KeyName> {
         let holding = self.kept.rows.holding().into_owned();
         let ring = holding.keys();
         let pending = self.pending();
         let mut dead = self.lines.dead(&|key| ring.holds(key));
         dead.extend(self.outlines.retired(&pending, &|key| ring.holds(key)));
         dead.extend(told.iter().cloned());
-        let owed: BTreeSet<KeyName> = ring
-            .iter()
+        ring.iter()
             .map(|(name, _)| name)
             .filter(|name| dead.contains(*name))
             .cloned()
-            .collect();
-        let mut erased = self.lines.erased(ring, &owed);
-        erased.retain(|name, _| owed.contains(name));
-        for name in owed {
-            erased.entry(name).or_default();
-        }
-        erased
+            .collect()
     }
 
     /// Conversation `id` read as its transcript, from every line its skeleton names: a tab that

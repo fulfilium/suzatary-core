@@ -1,20 +1,21 @@
-//! A plugin as an instance declares it: its grant, and the bundle it runs, pinned by digest.
+//! A plugin as an instance declares it: what it is allowed, and the bundle it runs, pinned by
+//! digest.
 
 use serde::Deserialize;
 
-use super::{Digest, Grant, Whence};
+use super::{Allowed, Digest, Places, Whence};
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
 
-/// One `[[plugins]]` table, parsed: the grant, and where its bundle comes from with the digest of
-/// each file the box loads of it.
+/// One `[[plugins]]` table, parsed: what the plugin is allowed, and where its bundle comes from
+/// with the digest of each file the box loads of it.
 ///
 /// Deserialising is the one way to build one from text, through `Raw`'s `TryFrom`, so a value of
-/// this type cannot hold an origin or a credential the file did not declare.
+/// this type cannot hold a place, a credential or a grant the file did not declare.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Raw")]
 pub struct Manifest {
-    grant: Grant,
+    allowed: Allowed,
     pin: Pin,
 }
 
@@ -37,7 +38,24 @@ struct Raw {
     #[serde(default)]
     origins: Vec<String>,
     #[serde(default)]
+    servers: Vec<String>,
+    #[serde(default)]
     credentials: Vec<String>,
+    #[serde(default)]
+    grants: Vec<RawGrant>,
+}
+
+/// One `[[plugins.grants]]` table as the file spells it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawGrant {
+    name: String,
+    flow: String,
+    purpose: Vec<String>,
+    server: Option<String>,
+    origin: Option<String>,
+    #[serde(default)]
+    paths: Vec<String>,
 }
 
 impl TryFrom<Raw> for Manifest {
@@ -45,18 +63,30 @@ impl TryFrom<Raw> for Manifest {
 
     fn try_from(raw: Raw) -> Result<Self, Self::Error> {
         let origins: Vec<&str> = raw.origins.iter().map(String::as_str).collect();
-        let grant = raw
+        let allowed = Allowed::new(&raw.name, &origins)?;
+        let allowed = raw
+            .servers
+            .iter()
+            .try_fold(allowed, |allowed, server| allowed.with_server(server))?;
+        let allowed = raw
             .credentials
             .iter()
-            .try_fold(Grant::new(&raw.name, &origins)?, |grant, credential| {
-                grant.with_link(credential)
-            })?;
+            .try_fold(allowed, |allowed, credential| allowed.with_link(credential))?;
+        let allowed = raw.grants.iter().try_fold(allowed, |allowed, grant| {
+            let places = Places::parse(
+                &grant.name,
+                grant.server.as_deref(),
+                grant.origin.as_deref(),
+                &grant.paths,
+            )?;
+            allowed.with_grant(&grant.name, &grant.flow, &grant.purpose, places)
+        })?;
         let pin = Pin {
             from: Whence::parse(&raw.from)?,
             component: Digest::parse(&raw.component)?,
             schema: Digest::parse(&raw.schema)?,
         };
-        Ok(Self { grant, pin })
+        Ok(Self { allowed, pin })
     }
 }
 
@@ -96,15 +126,15 @@ impl Manifest {
     /// The [`ManifestError`] the file's table would be refused with.
     pub fn declare(name: &str, pin: Pin, origins: &[&str]) -> Result<Self, ManifestError> {
         Ok(Self {
-            grant: Grant::new(name, origins)?,
+            allowed: Allowed::new(name, origins)?,
             pin,
         })
     }
 
     /// What it may reach, which the host checks each request against.
     #[must_use]
-    pub fn grant(&self) -> &Grant {
-        &self.grant
+    pub fn allowed(&self) -> &Allowed {
+        &self.allowed
     }
 
     /// The bundle it runs.
@@ -119,7 +149,7 @@ impl Manifest {
     /// A name outside its namespace, or one it already declares.
     pub fn with_link(&self, name: &str) -> Result<Self, ManifestError> {
         Ok(Self {
-            grant: self.grant.with_link(name)?,
+            allowed: self.allowed.with_link(name)?,
             pin: self.pin.clone(),
         })
     }
@@ -128,7 +158,7 @@ impl Manifest {
     #[must_use]
     pub fn without_credential(&self, name: &str) -> Self {
         Self {
-            grant: self.grant.without_credential(name),
+            allowed: self.allowed.without_credential(name),
             pin: self.pin.clone(),
         }
     }
@@ -137,42 +167,42 @@ impl Manifest {
     #[must_use]
     pub fn with_origin(&self, origin: Origin) -> Self {
         Self {
-            grant: self.grant.with_origin(origin),
+            allowed: self.allowed.with_origin(origin),
             pin: self.pin.clone(),
         }
     }
 
     #[must_use]
     pub fn name(&self) -> &PluginName {
-        self.grant.name()
+        self.allowed.name()
     }
 
     #[must_use]
     pub fn allows(&self, origin: &Origin) -> bool {
-        self.grant.allows(origin)
+        self.allowed.allows(origin)
     }
 
     pub fn origins(&self) -> impl Iterator<Item = &Origin> {
-        self.grant.origins()
+        self.allowed.origins()
     }
 
     #[must_use]
     pub fn declared(&self, name: &str) -> Option<&CredentialName> {
-        self.grant.declared(name)
+        self.allowed.declared(name)
     }
 
     pub fn credentials(&self) -> impl Iterator<Item = &CredentialName> {
-        self.grant.credentials()
+        self.allowed.credentials()
     }
 
     #[must_use]
     pub fn ran(&self) -> SourceKey {
-        self.grant.ran()
+        self.allowed.ran()
     }
 
     #[must_use]
     pub fn link(&self, credential: &CredentialName) -> SourceKey {
-        self.grant.link(credential)
+        self.allowed.link(credential)
     }
 }
 
@@ -252,6 +282,110 @@ mod tests {
             assert_ne!(toml, CALENDAR, "{from:?} is not in the fixture");
             let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
             assert!(refused.contains(said), "{refused}");
+        }
+    }
+
+    const MAIL: &str = r#"
+        [[plugins]]
+        name = "mail"
+        from = "data:plugins/mail"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://api.example.test"]
+        servers = ["imap.example.test:993", "smtp.example.test:587"]
+        credentials = ["PLUGIN_MAIL_FEED"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_MAIL_READ"
+        flow = "device-code"
+        purpose = ["read"]
+        server = "imap.example.test:993"
+
+        [[plugins.grants]]
+        name = "PLUGIN_MAIL_SEND"
+        flow = "password"
+        purpose = ["send"]
+        server = "smtp.example.test:587"
+
+        [[plugins.grants]]
+        name = "PLUGIN_MAIL_API"
+        flow = "device-code"
+        purpose = ["read", "send"]
+        origin = "https://api.example.test"
+        paths = ["/mail/v1/"]
+    "#;
+
+    /// A grant is the security boundary of a plugin's sign-ins: each way its table could reach
+    /// past its plugin's places and namespace, or hold no purpose, is refused when the file is
+    /// read.
+    #[test]
+    fn every_grant_outside_its_plugin_is_refused_when_the_file_is_read() {
+        let manifest = parse(MAIL).expect("the mail manifest");
+        let names: Vec<&str> = manifest
+            .allowed()
+            .grants()
+            .map(|grant| grant.name().as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["PLUGIN_MAIL_API", "PLUGIN_MAIL_READ", "PLUGIN_MAIL_SEND"]
+        );
+        for (from, to, said) in [
+            ("[\"send\"]", "[]", "declares no purpose"),
+            ("[\"send\"]", "[\"write\"]", "is not a purpose"),
+            ("\"password\"", "\"auth-code\"", "not a flow"),
+            (
+                "server = \"smtp.example.test:587\"",
+                "server = \"smtp.example.test:25\"",
+                "which the plugin does not declare",
+            ),
+            (
+                "origin = \"https://api.example.test\"",
+                "origin = \"https://www.example.test\"",
+                "which the plugin does not declare",
+            ),
+            (
+                "server = \"imap.example.test:993\"\n",
+                "server = \"imap.example.test:993\"\norigin = \"https://api.example.test\"\n",
+                "must name one server",
+            ),
+            (
+                "paths = [\"/mail/v1/\"]",
+                "paths = []",
+                "must name one server",
+            ),
+            ("\"/mail/v1/\"", "\"/mail/../\"", "not a path prefix"),
+            ("\"PLUGIN_MAIL_READ\"", "\"MODEL_TOKEN\"", "must start with"),
+            (
+                "\"PLUGIN_MAIL_SEND\"",
+                "\"PLUGIN_MAIL_FEED\"",
+                "declared twice",
+            ),
+            (
+                "\"PLUGIN_MAIL_SEND\"",
+                "\"PLUGIN_MAIL_READ\"",
+                "declared twice",
+            ),
+            (
+                "\"smtp.example.test:587\"]",
+                "\"smtp.example.test\"]",
+                "not a server",
+            ),
+            (
+                "\"smtp.example.test:587\"]",
+                "\"imap.example.test:993\"]",
+                "declared twice as a server",
+            ),
+            (
+                "flow = \"password\"",
+                "flow = \"password\"\nsecret = \"x\"",
+                "unknown field",
+            ),
+        ] {
+            let toml = MAIL.replacen(from, to, 1);
+            assert_ne!(toml, MAIL, "{from:?} is not in the fixture");
+            let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
+            assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
         }
     }
 }

@@ -5,12 +5,14 @@ mod name;
 mod origin;
 mod refusal;
 mod said;
+mod server;
 
 pub use credential::CredentialName;
 pub use name::PluginName;
 pub use origin::{Origin, Scheme};
 pub use refusal::Refusal;
 pub use said::{MAX_SAID, Said};
+pub use server::Server;
 
 /// The most fetches one call may make; past it each is refused unsent.
 pub const MAX_FETCHES: usize = 64;
@@ -51,9 +53,38 @@ pub enum ManifestError {
         /// The namespace it had to be in.
         prefix: String,
     },
-    /// A credential declared twice.
+    /// A credential or a grant declared twice, or under one name as both.
     #[error("{0} is declared twice")]
     DuplicateCredential(String),
+    /// Not `host:port`.
+    #[error("{0:?} is not a server (host:port, nothing before or after it)")]
+    BadServer(String),
+    /// A server named twice.
+    #[error("{0} is declared twice as a server")]
+    DuplicateServer(String),
+    /// Not a flow the host signs in with.
+    #[error("{0:?} is not a flow the host signs in with (password, device-code)")]
+    BadFlow(String),
+    /// A grant for nothing.
+    #[error("{0} declares no purpose: a grant reads, sends, or both")]
+    EmptyPurpose(String),
+    /// A purpose word other than `read` and `send`, or one of them twice.
+    #[error("{0:?} is not a purpose (read or send, each at most once)")]
+    BadPurpose(String),
+    /// A grant that names no place, or a server and an origin both.
+    #[error("{0} must name one server, or one origin with its paths")]
+    GrantPlaces(String),
+    /// Not a path prefix: `/`, plain segments, and `/` at the end.
+    #[error("{0:?} is not a path prefix (starts and ends with /, plain segments between)")]
+    BadPath(String),
+    /// A grant reaching a place its plugin does not declare among its servers or origins.
+    #[error("{grant} reaches {place}, which the plugin does not declare")]
+    UndeclaredPlace {
+        /// The grant's name.
+        grant: String,
+        /// The server or origin it named.
+        place: String,
+    },
     /// A key, or a value of a closed list, that `[setup]` or one of its parts does not hold.
     #[error("{0:?} is not something a bundle's [setup] holds there")]
     SetupKey(String),

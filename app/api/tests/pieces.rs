@@ -1015,7 +1015,7 @@ fn replica_of(
         .take_husks(husks)
         .expect("every husk is its node's line, opened by no key held");
     if purge {
-        let owed = replica.owed(&BTreeSet::new()).into_keys().collect();
+        let owed = replica.owed(&BTreeSet::new());
         let _ = replica.forget(owed);
     }
     replica
@@ -1224,7 +1224,7 @@ fn a_purge_takes_the_husks_of_the_lines_whose_keys_it_owes() {
     );
     store.apply(&Write::Erased { conversation: 0 });
     let mut replica = pulled_again(&store, replica, books);
-    let owed: BTreeSet<_> = replica.owed(&BTreeSet::new()).into_keys().collect();
+    let owed: BTreeSet<_> = replica.owed(&BTreeSet::new());
     assert!(!owed.is_empty(), "the erasure leaves keys owed");
     let sizes = replica
         .lacking(&Scope::Nodes(Nodes::Naming(owed.clone())))

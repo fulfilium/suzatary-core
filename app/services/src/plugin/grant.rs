@@ -1,124 +1,184 @@
-//! What a plugin may reach: its name, the origins it may ask and the credentials it may name.
+//! One named authority the host holds for a plugin: how it is signed in, what it is for and
+//! where it may be sent.
 
-use std::collections::BTreeSet;
+use std::marker::PhantomData;
 
-use suzatary_health::health::SourceKey;
-use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
+use suzatary_health::health::plugin::{CredentialName, ManifestError, PluginName};
 
-/// A plugin's grant, the one thing the host checks a request against. A [`super::Manifest`] holds
-/// one beside its pin, and `plugin check` makes one from a tape.
+use super::{Place, Places, Purpose, Use};
+
+/// A grant, as a `[[plugins.grants]]` table declares it. Its name is a credential in its
+/// plugin's namespace, under which the host keeps its value; a plugin never sees the value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grant {
-    name: PluginName,
-    origins: BTreeSet<Origin>,
-    credentials: BTreeSet<CredentialName>,
+    name: CredentialName,
+    flow: Flow,
+    purpose: Purpose,
+    places: Places,
+}
+
+/// How the host signs in with a grant's value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    /// The value is a password: IMAP `LOGIN`.
+    Password,
+    /// The value is a bearer token the device-code flow minted: IMAP `AUTHENTICATE XOAUTH2`.
+    DeviceCode,
+}
+
+/// A grant that admits the use `U` at one place: the door that use goes through takes one, and
+/// only [`Grant::admit`] makes one.
+///
+/// ```compile_fail
+/// use suzatary_services::plugin::{Admitted, Grant, Reads};
+/// fn forged(grant: Grant) -> Admitted<Reads> {
+///     Admitted { grant, uses: std::marker::PhantomData }
+/// }
+/// ```
+#[derive(Debug)]
+pub struct Admitted<U: Use> {
+    grant: Grant,
+    uses: PhantomData<U>,
+}
+
+/// Why a grant does not admit a use.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unadmitted {
+    #[error("{grant} is not granted to {wanted}")]
+    Purpose {
+        grant: CredentialName,
+        wanted: &'static str,
+    },
+    #[error("{grant} does not reach {place}")]
+    Place {
+        grant: CredentialName,
+        place: String,
+    },
+}
+
+impl Flow {
+    fn parse(text: &str) -> Result<Self, ManifestError> {
+        match text {
+            "password" => Ok(Flow::Password),
+            "device-code" => Ok(Flow::DeviceCode),
+            _ => Err(ManifestError::BadFlow(text.to_owned())),
+        }
+    }
 }
 
 impl Grant {
-    /// `name` allowed `origins`, with no credential.
+    /// `plugin`'s grant, through the checks its table goes through. [`super::Allowed::with_grant`]
+    /// also holds its places to the plugin's.
     ///
     /// # Errors
-    /// A name or an origin the instance file would refuse, or an origin twice.
-    pub fn new(name: &str, origins: &[&str]) -> Result<Self, ManifestError> {
-        let name = PluginName::parse(name)?;
-        let mut allowed = BTreeSet::new();
-        for text in origins {
-            let origin = Origin::parse(text)?;
-            if !allowed.insert(origin.clone()) {
-                return Err(ManifestError::DuplicateOrigin(origin.to_string()));
-            }
-        }
+    /// A name outside the namespace, a flow the host does not sign in with, or an empty purpose.
+    pub fn declare(
+        plugin: &PluginName,
+        name: &str,
+        flow: &str,
+        purpose: &[String],
+        places: Places,
+    ) -> Result<Self, ManifestError> {
         Ok(Self {
-            name,
-            origins: allowed,
-            credentials: BTreeSet::new(),
+            name: CredentialName::parse(plugin, name)?,
+            flow: Flow::parse(flow)?,
+            purpose: Purpose::parse(name, purpose)?,
+            places,
         })
     }
 
-    /// This grant with one more credential, refused as the file would refuse it.
-    ///
-    /// # Errors
-    /// A name outside its namespace, or one it already declares.
-    pub fn with_link(&self, name: &str) -> Result<Self, ManifestError> {
-        let credential = CredentialName::parse(&self.name, name)?;
-        let mut credentials = self.credentials.clone();
-        if !credentials.insert(credential) {
-            return Err(ManifestError::DuplicateCredential(name.to_owned()));
-        }
-        Ok(Self {
-            credentials,
-            ..self.clone()
-        })
-    }
-
-    /// This grant without the credential `name`, the same grant when it declares none.
     #[must_use]
-    pub fn without_credential(&self, name: &str) -> Self {
-        Self {
-            credentials: self
-                .credentials
-                .iter()
-                .filter(|declared| declared.as_str() != name)
-                .cloned()
-                .collect(),
-            ..self.clone()
-        }
-    }
-
-    /// This grant allowed `origin` too; allowing twice is allowing once.
-    #[must_use]
-    pub fn with_origin(&self, origin: Origin) -> Self {
-        let mut origins = self.origins.clone();
-        origins.insert(origin);
-        Self {
-            origins,
-            ..self.clone()
-        }
-    }
-
-    /// The plugin's name, and its credentials' namespace.
-    #[must_use]
-    pub fn name(&self) -> &PluginName {
+    pub fn name(&self) -> &CredentialName {
         &self.name
     }
 
-    /// Whether a request to `origin` may be sent at all.
     #[must_use]
-    pub fn allows(&self, origin: &Origin) -> bool {
-        self.origins.contains(origin)
+    pub fn places(&self) -> &Places {
+        &self.places
     }
 
-    /// Every origin it may reach.
-    pub fn origins(&self) -> impl Iterator<Item = &Origin> {
-        self.origins.iter()
-    }
-
-    /// The declared credential a plugin named, or `None` for any name it did not declare,
-    /// including every name outside its namespace.
-    #[must_use]
-    pub fn declared(&self, name: &str) -> Option<&CredentialName> {
-        self.credentials
-            .iter()
-            .find(|declared| declared.as_str() == name)
-    }
-
-    /// Every credential it declares.
-    pub fn credentials(&self) -> impl Iterator<Item = &CredentialName> {
-        self.credentials.iter()
-    }
-
-    /// The source its runs are recorded under.
-    #[must_use]
-    pub fn ran(&self) -> SourceKey {
-        SourceKey::Plugin(self.name.clone())
-    }
-
-    /// The source the fetches of its `credential`'s link are recorded under.
-    #[must_use]
-    pub fn link(&self, credential: &CredentialName) -> SourceKey {
-        SourceKey::Link {
-            plugin: self.name.clone(),
-            credential: credential.clone(),
+    /// The witness that this grant may be used for `U` at `place`.
+    ///
+    /// # Errors
+    /// [`Unadmitted::Purpose`] when its purpose leaves out `U`, else [`Unadmitted::Place`] when
+    /// it does not reach `place`.
+    pub fn admit<U: Use>(&self, place: Place<'_>) -> Result<Admitted<U>, Unadmitted> {
+        if !self.purpose.admits::<U>() {
+            Err(Unadmitted::Purpose {
+                grant: self.name.clone(),
+                wanted: U::WORD,
+            })
+        } else if !self.places.admits(place) {
+            Err(Unadmitted::Place {
+                grant: self.name.clone(),
+                place: place.to_string(),
+            })
+        } else {
+            Ok(Admitted {
+                grant: self.clone(),
+                uses: PhantomData,
+            })
         }
+    }
+}
+
+impl<U: Use> Admitted<U> {
+    /// The credential its value is kept under.
+    #[must_use]
+    pub fn name(&self) -> &CredentialName {
+        &self.grant.name
+    }
+
+    #[must_use]
+    pub fn flow(&self) -> Flow {
+        self.grant.flow
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use suzatary_health::health::plugin::Server;
+
+    use super::super::{Reads, Sends};
+    use super::*;
+
+    fn grant(purpose: &[&str]) -> Grant {
+        let purpose: Vec<String> = purpose.iter().map(|word| (*word).to_owned()).collect();
+        let server = Places::parse("G", Some("imap.example.test:993"), None, &[]).expect("places");
+        Grant::declare(
+            &PluginName::known("mail"),
+            "PLUGIN_MAIL_G",
+            "device-code",
+            &purpose,
+            server,
+        )
+        .expect("a grant")
+    }
+
+    /// A security boundary: a read grant never reaches a door that sends, and a send grant
+    /// never one that reads.
+    #[test]
+    fn a_grant_admits_only_the_uses_its_purpose_names() {
+        let here = Server::parse("imap.example.test:993").expect("a server");
+        let at = Place::Server(&here);
+        let wanted = |refused: Unadmitted| match refused {
+            Unadmitted::Purpose { wanted, .. } => wanted,
+            Unadmitted::Place { .. } => "a place",
+        };
+        let read = grant(&["read"]);
+        assert!(read.admit::<Reads>(at).is_ok());
+        assert_eq!(read.admit::<Sends>(at).map_err(wanted).err(), Some("send"));
+        let send = grant(&["send"]);
+        assert!(send.admit::<Sends>(at).is_ok());
+        assert_eq!(send.admit::<Reads>(at).map_err(wanted).err(), Some("read"));
+        let both = grant(&["read", "send"]);
+        assert!(both.admit::<Reads>(at).is_ok() && both.admit::<Sends>(at).is_ok());
+        let there = Server::parse("imap.example.test:143").expect("a server");
+        assert_eq!(
+            both.admit::<Reads>(Place::Server(&there))
+                .map_err(wanted)
+                .err(),
+            Some("a place")
+        );
     }
 }

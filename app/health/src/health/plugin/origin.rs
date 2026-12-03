@@ -139,7 +139,7 @@ impl fmt::Display for Origin {
 }
 
 /// A port of one to five digits, `1..=65535`, no sign and no leading zero.
-fn parse_port(digits: &str) -> Option<u16> {
+pub(super) fn parse_port(digits: &str) -> Option<u16> {
     let plain = !digits.is_empty()
         && digits.len() <= 5
         && !digits.starts_with('0')
@@ -148,7 +148,7 @@ fn parse_port(digits: &str) -> Option<u16> {
 }
 
 /// A DNS name of LDH labels, an IPv4 address or a bracketed IPv6 address, lowercased.
-fn canonical_host(host: &str) -> Option<String> {
+pub(super) fn canonical_host(host: &str) -> Option<String> {
     if let Some(inner) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
         return inner
             .parse::<Ipv6Addr>()

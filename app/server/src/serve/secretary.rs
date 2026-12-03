@@ -275,6 +275,7 @@ pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>,
             Json(BlockRender {
                 html: html.as_str().to_owned(),
                 key,
+                copied: (&copied).into(),
             })
         })
         .map_err(|refused| Refusal::unprocessable(refused.to_string()))
