@@ -182,8 +182,7 @@ pub struct Publishing {
 impl Publishing {
     fn publish(
         &self,
-        id: &ConversationId,
-        index: usize,
+        (id, index, object): (&ConversationId, usize, &inbox::ProposalId),
         proposer: &proposer::Proposer,
         act: &Act,
     ) -> Performed {
@@ -204,8 +203,9 @@ impl Publishing {
                 reason: "this box has no git user.name and user.email to commit as".to_owned(),
             });
         };
-        // Never the default branch: merging is a person's.
-        let branch = format!("secretary/{id}-{index}");
+        // Never the default branch: merging is a person's. Named by the proposal, so a tap
+        // again finds what an earlier one pushed.
+        let branch = format!("secretary/{}", object.effect());
         let message = format!(
             "{}\n\nProposed-by: {}, proposal:{id}/{index}\n",
             message.trim_end(),
@@ -432,9 +432,9 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                         act.sentence()
                     ),
                 }),
-                Acting::Real { coder, .. } => coder.start(id, index, task),
+                Acting::Real { coder, .. } => coder.start((id, index), &object.effect(), task),
                 #[cfg(feature = "fixture")]
-                Acting::Recording { coder, .. } => coder.start(id, index, task),
+                Acting::Recording { coder, .. } => coder.start((id, index), &object.effect(), task),
             };
         }
         if let Act::Patch { .. } = act {
@@ -442,10 +442,12 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 Acting::NotYet => Performed::Tried(Tried::NotSent {
                     reason: format!("changes are not pushed by this build: {}", act.sentence()),
                 }),
-                Acting::Real { publishing, .. } => publishing.publish(id, index, proposer, act),
+                Acting::Real { publishing, .. } => {
+                    publishing.publish((id, index, object), proposer, act)
+                }
                 #[cfg(feature = "fixture")]
                 Acting::Recording { publishing, .. } => {
-                    publishing.publish(id, index, proposer, act)
+                    publishing.publish((id, index, object), proposer, act)
                 }
             };
         }
