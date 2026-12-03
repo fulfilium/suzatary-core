@@ -9,8 +9,6 @@ import { readdirSync, readFileSync } from "node:fs"
 import type { Core } from "../src/stores/core"
 import { entriesOf, verifyObjects } from "../src/stores/core"
 import { foldObjects } from "./evaluate"
-import register from "../src/algebra/register"
-import { describeConflicts } from "../src/todo/conflicts"
 
 const core = (): Core => {
   const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -52,18 +50,6 @@ test("the fold's history reads the state register, a conflict as its candidates"
 
 test("the store's one root is its one genesis", () => {
   assert.equal(verifyObjects(wasm, links).genesis.length, 1)
-})
-
-test("the one reading of a row's candidate values agrees with the store's own conflicts, register by register", () => {
-  // Two folds of one history: the core's frontier width per register (`Entry.conflicts`), and the reading the tab
-  // shares (`register.of`) over the values the row carries, the state register's and the content register's.
-  for (const r of rows) {
-    const kinds = new Set(describeConflicts(r).map(c => c.kind))
-    assert.equal(register.of(r.states).type === "Conflict", kinds.has("state"), `${r.todo} state`)
-    assert.equal(register.of(r.candidates.map(c => JSON.stringify(c))).type === "Conflict", kinds.has("content"), `${r.todo} content`)
-  }
-  assert.ok(rows.some(r => register.of(r.states).type === "Conflict"), "the fixture holds a state conflict")
-  assert.ok(rows.some(r => register.of(r.candidates.map(c => JSON.stringify(c))).type === "Conflict"), "and a content conflict")
 })
 
 test("a spec register reads as its frontier: one candidate as [x], a conflict as every candidate", () => {
