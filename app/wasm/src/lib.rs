@@ -14,6 +14,7 @@ mod grow;
 mod left_out;
 mod lifecycle;
 mod line_rows;
+mod locals;
 mod memo;
 mod object_rows;
 mod own_row;
