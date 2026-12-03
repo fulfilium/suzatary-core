@@ -570,7 +570,7 @@ web_outputs=(SUZATARY_WIRE_TS=suzatary-web-ts SUZATARY_PRODROME_CONFORMANCE=suza
 # in_build <build> <output>: the output in that wasm build (flake.nix's wasmBuilds).
 in_build() { case "$1 $2" in "development suzatary-wasm" | "development suzatary-views-wasm") echo "$2-dev" ;; *) echo "$2" ;; esac; }
 # What gate.yml's `build-<name>` jobs build once per tree (`--list`: `build <name> <output>...`).
-declare -A builds=()
+declare -A builds=([app]="suzatary suzatary-plugins")
 for o in "${web_outputs[@]#*=}"; do builds[web]+=" $o" builds[web-dev]+=" $(in_build development "$o")"; done
 ((!list)) || for name in "${!builds[@]}"; do echo "build $name ${builds[$name]# }"; done
 step tree web-inputs      $web runners    web_inputs

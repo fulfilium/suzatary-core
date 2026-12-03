@@ -239,7 +239,20 @@ jobs:
       matrix:
         include:
           - { lane: pr-history, steps: 'fmt,changelog', part: '', builds: '', deps: true, wasm: optimised }
-          - { lane: pr-nix, steps: 'public-tree,deployed-shape', part: '', builds: '', deps: false, wasm: optimised }
+    steps: *lane
+
+  # The deploy's builds of the tree run as a deploy runs them; it builds none of them itself.
+  gate-pr-nix:
+    name: gate (${{ matrix.lane }})
+    needs: [build-web, build-app]
+    if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: pr-nix, steps: 'public-tree,deployed-shape', part: '', builds: 'build-{web,app}', deps: false, wasm: optimised }
     steps: *lane
 
   # ONE BUILD PER TREE, handed to the lanes that read it as a binary cache in the run's artifacts;
@@ -253,7 +266,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { build: web, steps: 'web-inputs,build-web,e2e,nix-web,nix-module,release-free' }
+          - { build: web, steps: 'web-inputs,build-web,e2e,nix-web,nix-module,release-free,public-tree,deployed-shape' }
     steps: &build
       - *checkout
       - *affected
@@ -290,6 +303,18 @@ jobs:
       matrix:
         include:
           - { build: web-dev, steps: 'web-inputs,web-test,build-web,e2e' }
+    steps: *build
+
+  build-app:
+    name: build (${{ matrix.build }})
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    continue-on-error: true
+    strategy:
+      matrix:
+        include:
+          - { build: app, steps: 'public-tree,deployed-shape' }
     steps: *build
 
   # Each waits for its builds' jobs to end, whatever they ended as; the deploy's bundle (nix-web,
