@@ -43,11 +43,13 @@ use suzatary_store::store::Prodrome;
 
 use anyhow::Context as _;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
+use suzatary_base::effect_name::EffectName;
 use suzatary_held::excerpt::Excerpt;
 use suzatary_held::secretary::attached::Checked;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Draft;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
+use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::send::{Composed, Outgoing};
 use suzatary_secretary::conversation::round::Ending;
 use suzatary_secretary::secretary::system_prompt;
@@ -75,12 +77,19 @@ pub enum Postman {
 }
 
 impl Post for Postman {
-    fn send(&self, draft: &Draft, body: Filled, attachments: Checked) -> Performed {
+    fn send(
+        &self,
+        effect: &EffectName,
+        draft: &Draft,
+        body: Filled,
+        attachments: Checked,
+    ) -> Performed {
+        let named = Named::Effect(effect.clone());
         match self {
-            Postman::Real(instance) => post(instance, draft, body, attachments),
+            Postman::Real(instance) => post(instance, &named, draft, body, attachments),
             #[cfg(feature = "fixture")]
             Postman::Recording(path) => {
-                record(path, draft, body, attachments).unwrap_or_else(|failed| failed)
+                record(path, &named, draft, body, attachments).unwrap_or_else(|failed| failed)
             }
         }
     }
@@ -1146,7 +1155,13 @@ fn begin_recording(
 }
 
 /// Send through the account's transport; `From` is the roster's address, never the model's.
-fn post(instance: &Instance, draft: &Draft, body: Filled, attachments: Checked) -> Performed {
+fn post(
+    instance: &Instance,
+    named: &Named,
+    draft: &Draft,
+    body: Filled,
+    attachments: Checked,
+) -> Performed {
     let Some(sender) = instance.mail.accounts.sending(&draft.account) else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(
@@ -1169,12 +1184,12 @@ fn post(instance: &Instance, draft: &Draft, body: Filled, attachments: Checked) 
         Ok(out) => out,
         Err(refused) => return Performed::of_send(&refused),
     };
-    let message_id = crate::commands::mail::mint_message_id(sender.from());
+    let message_id = MessageId::of(named, out.sender());
     let now = chrono::Utc::now();
     match crate::commands::mail::deliver(instance, &sender, &out, &message_id, now.timestamp()) {
         Ok(_) => Performed::Done(Done::Sent {
             recipients: out.recipients(),
-            message_id,
+            message_id: message_id.as_str().to_owned(),
         }),
         Err(failed) => Performed::of_send(&failed),
     }
@@ -1184,6 +1199,7 @@ fn post(instance: &Instance, draft: &Draft, body: Filled, attachments: Checked) 
 #[cfg(feature = "fixture")]
 fn record(
     path: &Path,
+    named: &Named,
     draft: &Draft,
     body: Filled,
     attachments: Checked,
@@ -1227,8 +1243,9 @@ fn record(
         references: Vec::new(),
     })
     .map_err(|failed| not_sent(&failed))?;
+    let message_id = MessageId::of(named, out.sender());
     // Fixed date, for byte-stable records.
-    let mime = suzatary_mail::mail::send::build_mime(&out, "recorded@fixture", 1_788_912_000)
+    let mime = suzatary_mail::mail::send::build_mime(&out, message_id.as_str(), 1_788_912_000)
         .map_err(|failed| not_sent(&failed))?;
     let mut recorded = serde_json::to_value(draft).map_err(|failed| not_sent(&failed))?;
     if let Some(fields) = recorded.as_object_mut() {
@@ -1251,7 +1268,7 @@ fn record(
             .chain(&draft.cc)
             .map(String::clone)
             .collect(),
-        message_id: "<recorded@fixture>".to_owned(),
+        message_id: message_id.as_str().to_owned(),
     }))
 }
 

@@ -27,6 +27,7 @@ use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
 use suzatary_mail::mail::idle;
 use suzatary_mail::mail::imap::Session as _;
 use suzatary_mail::mail::mailbox::Query;
+use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::oauth::{Consent, DeviceCode, Imap, OauthError, Protocol, Smtp};
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
@@ -435,9 +436,10 @@ pub fn deliver(
     instance: &Instance,
     sender: &Sender,
     out: &Outgoing,
-    message_id: &str,
+    message_id: &MessageId,
     at: i64,
 ) -> Result<suzatary_mail::mail::send::Sent, SendError> {
+    let message_id = message_id.as_str();
     match sender {
         Sender::Microsoft { email, .. } => {
             let account = instance
@@ -501,11 +503,6 @@ pub fn deliver(
     }
 }
 
-#[must_use]
-pub fn mint_message_id(from: &str) -> String {
-    message_id(from)
-}
-
 pub fn send(path: &Path, args: &SendArgs) -> anyhow::Result<()> {
     let instance = &Instance::open(path)?;
     let sender = instance
@@ -543,14 +540,18 @@ pub fn send(path: &Path, args: &SendArgs) -> anyhow::Result<()> {
         references: args.references.clone(),
     };
 
-    let message_id = message_id(sender.from());
     let now = chrono::Utc::now();
     let out = Outgoing::new(composed);
+    let typed = Named::Typed {
+        at: now,
+        process: std::process::id(),
+    };
 
     if args.dry_run {
         return match out {
             Ok(out) => {
-                let mime = build_mime(&out, &message_id, now.timestamp())?;
+                let message_id = MessageId::of(&typed, out.sender());
+                let mime = build_mime(&out, message_id.as_str(), now.timestamp())?;
                 print!("{}", String::from_utf8_lossy(&mime));
                 emit(&serde_json::json!({
                     "dry_run": true,
@@ -566,7 +567,10 @@ pub fn send(path: &Path, args: &SendArgs) -> anyhow::Result<()> {
         };
     }
 
-    let sent = out.and_then(|out| deliver(instance, &sender, &out, &message_id, now.timestamp()));
+    let sent = out.and_then(|out| {
+        let message_id = MessageId::of(&typed, out.sender());
+        deliver(instance, &sender, &out, &message_id, now.timestamp())
+    });
 
     match sent {
         Ok(sent) => emit(&sent),
@@ -583,19 +587,6 @@ pub fn send(path: &Path, args: &SendArgs) -> anyhow::Result<()> {
             std::process::exit(1);
         }
     }
-}
-
-/// A bare `Message-Id` carrying the sender's domain, so a bounce is traceable to it.
-fn message_id(from: &str) -> String {
-    let domain = from.rsplit_once('@').map_or("localhost", |(_, d)| d);
-    let now = chrono::Utc::now();
-    // Pid and nanoseconds suffice: one message per invocation, sent by hand.
-    format!(
-        "{}.{}.{}@{domain}",
-        now.format("%Y%m%d%H%M%S"),
-        now.timestamp_subsec_nanos(),
-        std::process::id()
-    )
 }
 
 // `mail idle` never syncs: a debounced wake starts the same unit the timer does, through the one
