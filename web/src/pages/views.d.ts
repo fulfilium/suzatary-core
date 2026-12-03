@@ -15,6 +15,16 @@ export class Editor {
   free(): void;
 }
 
+/** The fold on screen (`app/pages/src/onscreen.rs`, `viewtree::export_machine!`): JSON of an `OnscreenEvent` in, of an `OnscreenFold` out. */
+export class Onscreen {
+  constructor();
+  /** undefined when the event changes nothing. */
+  step(event: string): string | undefined;
+  /** JSON of a `Wake`, for JSON of a `WakeAsk`. */
+  ask(question: string): string;
+  free(): void;
+}
+
 /** Once per tab. */
 export default function init(init: { module_or_path: Response | BufferSource | WebAssembly.Module }): Promise<unknown>;
 

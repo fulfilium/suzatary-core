@@ -76,6 +76,17 @@ impl NextChange {
     }
 }
 
+/// How two sets of heads stand in the causal order over what a replica holds: a set naming an
+/// object not held is unknown to every set but itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum Order {
+    Same,
+    Below,
+    Above,
+    Apart,
+    Unknown,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct TodoLinks {
     pub out: Vec<Neighbour>,
@@ -943,6 +954,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<SignedObject>();
     visit.visit::<ChainPayload>();
     visit.visit::<FoldPayload>();
+    visit.visit::<Order>();
     visit.visit::<TodoPayload>();
     // Named only inside `TodoPayload::diffs`'s `#[ts(type)]`.
     visit.visit::<FieldChange>();

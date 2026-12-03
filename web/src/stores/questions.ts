@@ -8,12 +8,13 @@ import type {
   ProposalRow,
   InboxProposalsPayload,
   MemoryPayload,
+  Order,
   SearchPayload,
   SkeletonScope,
   SpecNode,
 } from "../wire/generated/wire"
 import type { Basis, Dressed, Offset, Placed, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Order, Standing, Todos, Window } from "./core"
+import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Standing, Todos, Window } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
   barOf,

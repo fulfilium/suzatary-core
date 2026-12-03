@@ -4538,6 +4538,28 @@
       "maps": []
     }
   ],
+  "Order": [
+    {
+      "value": "Same",
+      "maps": []
+    },
+    {
+      "value": "Below",
+      "maps": []
+    },
+    {
+      "value": "Above",
+      "maps": []
+    },
+    {
+      "value": "Apart",
+      "maps": []
+    },
+    {
+      "value": "Unknown",
+      "maps": []
+    }
+  ],
   "Overview": [
     {
       "value": {

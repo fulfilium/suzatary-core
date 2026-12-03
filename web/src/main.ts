@@ -46,7 +46,7 @@ import syncing from "./shell/syncing";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
-import { store } from "./app/store";
+import { store, wake } from "./app/store";
 import type { DeskSay, Here, Talk, Unsent } from "./wire/generated/pages";
 import type desk from "./shell/desk";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./stores/sync";
@@ -54,7 +54,6 @@ import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
 import clock from "./algebra/clock";
-import due from "./app/due";
 import ownerzone from "./app/ownerzone";
 import login from "./app/login";
 import page from "./shell/page";
@@ -490,7 +489,7 @@ watchReplica(() => {
 watchUnsent(tell);
 readings.watch(() => paint(chrome.of(app.now(), seen())));
 hearTheme(() => paint(chrome.of(app.now(), seen())));
-// The fold is read again when what it shows next moves (`due`); a read that moved nothing waits longer each time.
+// The fold is read again when what it shows next moves (`wake`); a read that moved nothing waits longer each time.
 const rearm = clock.pacer();
 const arm = (n: clock.Next): void =>
   rearm(n, () => {
@@ -502,12 +501,12 @@ const arm = (n: clock.Next): void =>
         if (store.state() === was) arm(clock.at(Date.now(), false));
       });
   });
-store.subscribe((s) => arm(due.of(s, Date.now(), app.now().zone)));
+store.subscribe(() => arm(wake(Date.now(), app.now().zone)));
 // A timer counts only awake time, so it is armed again on waking; a store that did not open before sleep may open now,
 // and a deploy may have been missed.
 const woke = (): void => {
   if (document.visibilityState !== "visible") return;
-  arm(due.of(store.state(), Date.now(), app.now().zone));
+  arm(wake(Date.now(), app.now().zone));
   keyed();
   void builds.check().catch(() => {});
   askAgain();
