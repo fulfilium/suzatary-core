@@ -8,6 +8,30 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.329] - 2026-12-03
+
+- Completes `forgetbykey`: A sweep forgets what was rendered under a key by the key, not by deriving it again from the words
+
+### Added
+- **A plugin bundle declares its setup in its manifest, under `[setup]`.** The setup names a
+  group, a title, the origins its first table allows, one `label` parameter and one `secret`
+  step with the words its card shows. The host parses it once and refuses, by name: an unknown
+  key, a group outside the closed list, a secret outside the plugin's `PLUGIN_<NAME>_` names,
+  a text over 2 KiB, and a step kind, parameter kind or `send` purpose that is not hosted yet.
+
+### Changed
+- **Settings offers the calendar because the release ships its bundle.** The calendar's
+  Connect card, its secret card and its connection read their words from
+  `app/plugin-ics/plugin.toml`, and the host keeps no calendar template of its own. The cards
+  read as before. The box now also draws a removal's and a grant's card for the tab. The tab's
+  inbox list, which does not hold the release yet, names a calendar's Connect card "the Work
+  link" instead of "your Work calendar".
+- A block that the box renders while a model's answer is still streaming is no longer kept on disk, because no slot holds its words yet. The box renders it again, and keeps it, once the answer is written.
+- The upgrade empties the box's and each device's cache of answer blocks once, because a block kept before this release has no record of whose words it copies.
+
+### Fixed
+- An erasure now forgets every answer block the box rendered from the erased words, whatever version of the redaction rules or the renderer made it. The box records, beside its render cache, which slot's words each kept block copies, and the sweep forgets a slot's blocks by that record. Before, the sweep split the words again under the current rules, so a block rendered under older rules stayed on disk after its key was destroyed. A block whose compile overlaps the erasure of its words is shown but not kept.
+
 ## [2.1.328] - 2026-12-03
 
 ### Changed
