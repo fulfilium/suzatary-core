@@ -13,8 +13,9 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/prodrome/core"
-import { barOf, framed, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf, writtenAt } from "../src/prodrome/core"
+import { barOf, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf, writtenAt } from "../src/prodrome/core"
 import content from "../src/prodrome/content"
+import replicalog from "../src/prodrome/replicalog"
 import { CONTENT } from "../src/prodrome/objects"
 import questions from "../src/prodrome/questions"
 import type { ContentPayload, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
@@ -307,7 +308,7 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
             break
           }
           case "Load":
-            held.load(snapshotOf(1 + r.int(order.length)), framed([]))
+            held.load(snapshotOf(1 + r.int(order.length)), replicalog.framed([]))
             break
           case "Land":
             landed(held, 1 + r.int(order.length))
@@ -350,7 +351,7 @@ test("a husk one tab's purge kept stands through another tab's compaction, and a
     const probe = new core.Lines()
     try {
       const snapshot = rows.find(([k]) => k === "lines/snapshot")?.[1] as { readonly bytes: Uint8Array } | undefined
-      probe.load(snapshot?.bytes, framed(rows.filter(([k]) => String(k).startsWith("lines/log/")).map(([, v]) => v as Uint8Array)))
+      probe.load(snapshot?.bytes, replicalog.framed(rows.filter(([k]) => String(k).startsWith("lines/log/")).map(([, v]) => v as Uint8Array)))
       return JSON.parse(probe.husks()) as string[]
     } finally {
       probe.free()

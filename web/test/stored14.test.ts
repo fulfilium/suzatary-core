@@ -17,8 +17,8 @@ import { readFileSync } from "node:fs"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { REPLICA } from "../src/prodrome/objects"
+import replicalog from "../src/prodrome/replicalog"
 import type { Core } from "../src/prodrome/core"
-import { framed } from "../src/prodrome/core"
 import questions from "../src/prodrome/questions"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -90,7 +90,7 @@ const heldNow = async (name: string): Promise<{ readonly heads: string[]; readon
   const frames = rows.filter(([k]) => k.startsWith(`${name}/log/`)).map(([, v]) => v as Uint8Array)
   const held =
     name === "lines" ? new core.Lines() : name.startsWith("chain/") ? new core.Chain() : name === "inbox" ? new core.Proposals() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
-  held.load(snapshot?.bytes, framed(frames))
+  held.load(snapshot?.bytes, replicalog.framed(frames))
   const reading = { heads: JSON.parse(held.heads()) as string[], since: held.since() }
   held.free()
   return reading

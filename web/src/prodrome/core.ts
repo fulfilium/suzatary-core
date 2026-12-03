@@ -663,19 +663,6 @@ export const owedOf = (lines: Lines, told: readonly string[]): Erased => checked
 
 export const movedOf = (said: string): "All" | readonly string[] => checked("moved", said, d.alt(d.lit("All"), arr(str)));
 
-/** Frames, each after its length as four little-endian bytes. */
-export const framed = (frames: readonly Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(frames.reduce((k, f) => k + 4 + f.length, 0));
-  const view = new DataView(out.buffer);
-  let at = 0;
-  for (const f of frames) {
-    view.setUint32(at, f.length, true);
-    out.set(f, at + 4);
-    at += 4 + f.length;
-  }
-  return out;
-};
-
 export const planOf = (lines: Lines, quota: number | undefined): { readonly keep: readonly string[]; readonly ahead: readonly SkeletonNode[] } =>
   checked("plan", lines.plan(quota), obj<{ keep: string[]; ahead: SkeletonNode[] }>({ keep: arr(str), ahead: arr(payload.SkeletonNode) }));
 

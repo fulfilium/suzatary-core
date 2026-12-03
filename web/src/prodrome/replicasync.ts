@@ -10,7 +10,7 @@
 // (`kept`), so a write the device could not keep is no write at all.
 
 import type { LineStep, Pulls } from "./core"
-import { CONTENT } from "./objects"
+import { DEVICE } from "./objects"
 import copies from "./copies"
 import excluded from "./excluded"
 import type heads from "./heads"
@@ -209,7 +209,7 @@ export namespace replicasync {
     const own = spec.own ?? NO_OWN
     const KEPT = copies.kept(name)
     // Its objects carry their literals, so it holds no print and husks none.
-    const log = replicalog.of(name, CONTENT, spec.holds)
+    const log = replicalog.of(name, DEVICE, spec.holds)
     const told = (why: string | null): void => fx.told(`row/${KEPT}`, copies.unread(name, why))
     const asideTold = (what: string | null): void => fx.told(`aside/${KEPT}`, copies.aside(name, what))
     const row = (reader: string, why: string | null): void =>
