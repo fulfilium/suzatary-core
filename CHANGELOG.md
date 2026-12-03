@@ -8,6 +8,44 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.322] - 2026-12-03
+
+### Added
+- **`suzatary plugin check <bundle>` and `.#plugin-check` hold a plugin to the host's laws
+  offline.** A bundle is a directory with `plugin.toml`, its component, its schema and one or more
+  tapes. A tape is a plain-text record of the requests a run makes and their answers, the grant the
+  run is given and the instant it is replayed at, and it stands in for the network: a request that
+  is not on the tape is never sent. The check loads the component with the host's own code under
+  each tape's grant and holds it to four laws: it replays, its items admit into its schema, it is
+  deterministic, and it is idempotent from its own cursor. It prints an admission record with the
+  contract version and the sha256 of the component and of the schema, and reads no deployment.
+  The calendar plugin ships as such a bundle with one tape of invented calendars, and the gate
+  checks it.
+
+### Changed
+- **A plugin built against another contract version is refused by its version.** The host reads
+  the component's type before it links anything and names the version the component was built
+  against and the versions the host links, instead of the linker's own words.
+- **The calendar's reading schema is published with the plugin contract**, as
+  `app/wit/schemas/calendar.schema`. The calendar plugin ships it as its schema, and the
+  calendar reads any store whose schema has its registers.
+- The plugin host's tests, the plugin sync test and the browser tests' calendar now use the fence
+  plugin's `emit` mode, so they build no calendar connector.
+- A step of the merge gate may name the scripts it runs (`runs` in `scripts/merge-gate.sh`), and then reads no other script: a change to one script now skips the web, browser and Nix lanes that do not run it. A guard holds each list to what the step's command reaches.
+- The two laws over a store of objects run 2,048 cases instead of 20,000, about 55 seconds less per run.
+- The merge gate's test steps run up to as many test executables at once as the machine has cores (`scripts/test-units.sh`), instead of one after another: on GitHub's runners the `test` step's runs take about 145 s instead of 226 s.
+- The test build carries no debug information (`app/Cargo.toml`'s dev profile): each test executable is a quarter of its size and the workspace compiles in about four fifths of the time. A panic still names its file and line.
+- The cargo cache of the gate's lanes keeps master's whole build, with the tree it was built from; a lane marks the files that tree holds unchanged as old, so cargo compiles only what a pull request changed and what depends on it.
+
+### Fixed
+- **A deploy whose publication run succeeded fetches the release, though nix remembers the miss.**
+  The nix-daemon keeps the first fetch's miss for its `narinfo-cache-negative-ttl`, and an
+  untrusted user cannot lower that per fetch. The deploy now fetches again every 20 s for at most
+  300 s, and past that it names the bound and the host's TTL. The option it passed for this had
+  no effect and is removed. A host should set `nix.settings.narinfo-cache-negative-ttl` to 60.
+- The cargo cache no longer drops the crate `signature` and the crates above it, which a test of the same name had made it remove, so the lanes stop compiling them again.
+- A test of a Microsoft calendar consent waited for the consent's card to leave `running` and read `started`, the sign-in still waiting for its grant, as its end; on a loaded machine it failed.
+
 ## [2.1.321] - 2026-12-02
 
 ### Changed
