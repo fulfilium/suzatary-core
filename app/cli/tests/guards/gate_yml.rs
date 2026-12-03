@@ -652,11 +652,7 @@ fn builds() -> (BTreeMap<String, BTreeSet<String>>, BTreeMap<String, String>) {
 fn gate_yml_a_build_runs_for_the_steps_of_its_readers() {
     let (built, read) = builds();
     let lanes = jobs();
-    assert_eq!(
-        built.len(),
-        3,
-        "the web, web-dev and fixture builds: {built:?}"
-    );
+    assert_eq!(built.len(), 2, "the web and web-dev builds: {built:?}");
     for (build, steps) in &built {
         let name = format!("build-{build}");
         let readers: BTreeSet<String> = read

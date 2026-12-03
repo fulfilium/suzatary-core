@@ -13,8 +13,8 @@ name: Gate store
 # gate's verdict.
 #
 # THE CARGO LANES' BUILD. The same job runs the gate's cargo steps and keeps the whole of
-# `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo lanes restore;
-# a lane then compiles only what its pull request changed and what depends on it.
+# `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo and e2e
+# lanes restore; a lane then compiles only what its pull request changed and what depends on it.
 #
 # WHO REACHES WHAT. Only a push to master runs this, in the public repository alone; it names no
 # secret and pushes nothing to the Cachix. Its token may delete this repository's Actions caches

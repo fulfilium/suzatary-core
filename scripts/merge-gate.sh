@@ -489,15 +489,16 @@ step tree clippy          $rust nothing   clippy_all
 step tree clippy-fixture  $rust nothing   clippy_all --features suzatary/fixture --features suzatary-tooling/seams
 step tree doc             $rust nothing   env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path app/Cargo.toml -q --workspace --no-deps --features suzatary/fixture
 lane=tests
-# Every test executable the tree half runs, in one step; `--workspace` everywhere, since a `-p`
-# resolves other features and rebuilds wasmtime and the wit crates.
-# The cli's tests that need `fixture`, in app-build.sh --fixture's feature set, which e2e reuses.
+# Every test executable the tree half runs and the e2e fixture, in one step; `--workspace`
+# everywhere, since a `-p` resolves other features and rebuilds wasmtime and the wit crates.
+# The cli's tests that need `fixture`, in app-build.sh --fixture's feature set.
 fixture_tests=(--test all --features suzatary/fixture --features suzatary-secretary/nothing)
 # shellcheck disable=SC2329
 build_once() {
   cargo_app test -q --workspace --no-run &&
     cargo_app test -q --workspace --no-run --test guards --test fence --test plugin &&
-    cargo_app test -q --workspace --no-run "${fixture_tests[@]}"
+    cargo_app test -q --workspace --no-run "${fixture_tests[@]}" &&
+    scripts/app-build.sh --fixture >/dev/null
 }
 step tree build           $rust nothing   build_once
 # The plugin host's fences against hostile components (app/plugin/tests/fence.rs); loopback only.
@@ -569,7 +570,7 @@ web_outputs=(SUZATARY_WIRE_TS=suzatary-web-ts SUZATARY_PRODROME_CONFORMANCE=suza
 # in_build <build> <output>: the output in that wasm build (flake.nix's wasmBuilds).
 in_build() { case "$1 $2" in "development suzatary-wasm" | "development suzatary-views-wasm") echo "$2-dev" ;; *) echo "$2" ;; esac; }
 # What gate.yml's `build-<name>` jobs build once per tree (`--list`: `build <name> <output>...`).
-declare -A builds=([fixture]=suzatary-fixture)
+declare -A builds=()
 for o in "${web_outputs[@]#*=}"; do builds[web]+=" $o" builds[web-dev]+=" $(in_build development "$o")"; done
 ((!list)) || for name in "${!builds[@]}"; do echo "build $name ${builds[$name]# }"; done
 step tree web-inputs      $web runners    web_inputs
@@ -579,12 +580,12 @@ web_units() { if ((nightly)); then scripts/web-test.sh; else SUZATARY_WEB_ZONES=
 step tree web-test        files:web/test runners web_units
 step tree build-web       $web runners    scripts/build-web.sh
 lane=quiet
-# The store's fixture binary when it holds this tree's, else cargo's (web-e2e.sh links it).
+# The fixture is app-build.sh --fixture's, which web-e2e.sh builds and `build` built once.
 # shellcheck disable=SC2329
 e2e_scenes() {
   local scenes=() unit
   for unit in ${SUZATARY_GATE_UNITS:-}; do scenes+=("$(basename "$unit" .test.ts)"); done
-  SUZATARY_FIXTURE="${SUZATARY_FIXTURE:-$(nix_held suzatary-fixture)}" scripts/web-e2e.sh "${scenes[@]}"
+  scripts/web-e2e.sh "${scenes[@]}"
 }
 step tree e2e             files:web/e2e runners e2e_scenes
 # web-inputs writes web/src/wire/generated, which web-test and build-web read, and e2e serves the

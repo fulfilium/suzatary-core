@@ -111,7 +111,8 @@ jobs:
           { nix develop .#triage -c true; echo $? >"$RUNNER_TEMP/shell.code"; } \
             </dev/null >"$RUNNER_TEMP/shell.log" 2>&1 &
 
-      # The cargo lanes' build of master (`matrix.deps`), which gate-store.yml keeps.
+      # The build of master that gate-store.yml keeps, for the lanes that compile (`matrix.deps`):
+      # the cargo lanes, and the e2e lanes' fixture (scripts/app-build.sh --fixture).
       - name: the build of master
         if: steps.affected.outputs.run == 'true' && matrix.deps
         continue-on-error: true
@@ -291,17 +292,6 @@ jobs:
           - { build: web-dev, steps: 'web-inputs,web-test,build-web,e2e' }
     steps: *build
 
-  build-fixture:
-    name: build (${{ matrix.build }})
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 150
-    continue-on-error: true
-    strategy:
-      matrix:
-        include:
-          - { build: fixture, steps: 'web-inputs,build-web,e2e' }
-    steps: *build
-
   # Each waits for its builds' jobs to end, whatever they ended as; the deploy's bundle (nix-web,
   # which judges its brotli budget) and the timed scenes read the optimised wasm, the rest the
   # development one.
@@ -320,7 +310,7 @@ jobs:
 
   gate-e2e:
     name: gate (${{ matrix.lane }})
-    needs: [build-web-dev, build-fixture]
+    needs: build-web-dev
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
@@ -330,13 +320,13 @@ jobs:
         include:
           # Each part runs web-inputs and build-web for e2e; scripts/e2e-part.sh deals the untimed
           # scenes to the parts and the timed ones to `timed`.
-          - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', part: '1/4', builds: 'build-*', deps: false, wasm: development }
-          - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', part: '2/4', builds: 'build-*', deps: false, wasm: development }
-          - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', part: '3/4', builds: 'build-*', deps: false, wasm: development }
-          - { lane: e2e-4, steps: 'web-inputs,build-web,e2e', part: '4/4', builds: 'build-*', deps: false, wasm: development }
+          - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', part: '1/4', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', part: '2/4', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', part: '3/4', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-4, steps: 'web-inputs,build-web,e2e', part: '4/4', builds: 'build-web-dev', deps: true, wasm: development }
     steps: *lane
 
-  # The deploy's bundle reads the optimised modules alone, so it waits for no fixture.
+  # The deploy's bundle reads the optimised modules alone.
   gate-nix:
     name: gate (${{ matrix.lane }})
     needs: build-web
@@ -352,7 +342,7 @@ jobs:
 
   gate-timed:
     name: gate (${{ matrix.lane }})
-    needs: [build-web, build-fixture]
+    needs: build-web
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
@@ -360,5 +350,5 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { lane: e2e-timed, steps: 'web-inputs,build-web,e2e', part: 'timed', builds: 'build-*', deps: false, wasm: optimised }
+          - { lane: e2e-timed, steps: 'web-inputs,build-web,e2e', part: 'timed', builds: 'build-web', deps: true, wasm: optimised }
     steps: *lane
