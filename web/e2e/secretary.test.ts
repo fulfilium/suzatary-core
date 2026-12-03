@@ -451,7 +451,12 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   // The whole wheel done: the question stands the wheel's distance under the header, whatever frames it took.
   await app.page.waitFor(`document.querySelectorAll(".round")[2].getBoundingClientRect().top - document.querySelector("body > header").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
+  // At rest is read from the page: no sync bar drawn (it comes and goes around each answer the box adds, and the browser's
+  // anchoring moves the offset by whole pixels each time), and every block of the first `answers` answers drawn.
+  const atRest = (answers: number): string =>
+    `document.querySelector("#syncing").hidden === true && document.querySelectorAll(".turnanswer .answerblock.rich").length === ${3 * answers}`;
   // The wheel is the compositor's scroll: the position it reached and the page hearing it are both waited for, and the box is read at rest.
+  await app.page.waitFor(atRest(3), { timeout: 8000 });
   await app.page.scrollSettled();
   await mark("the reader's wheel, then 50 px drawn above");
   // Not the scroll offset: a bar above that comes or goes moves the offset while the browser's anchoring keeps the view still.
@@ -460,6 +465,8 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
   await app.page.waitFor(`document.querySelector(".newanswerpill").hidden === false`, { timeout: 8000 });
+  await app.page.waitFor(atRest(4), { timeout: 8000 });
+  await app.page.scrollSettled();
   await mark("the fourth answer drawn");
   // Within a pixel: the scroll offset is whole pixels, the layout is not.
   const after = await app.page.evaluate<number>(shown);
