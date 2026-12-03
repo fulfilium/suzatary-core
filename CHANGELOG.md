@@ -8,6 +8,30 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.323] - 2026-12-03
+
+### Changed
+- **A `[[plugins]]` table pins the bundle it runs by digest.** It names where the bundle comes from,
+  `from = "release:<bundle>"` (a bundle this repository's release ships), `"plugins:<commit>"` (the
+  public plugins repository at a commit, fetched from the binary cache) or `"data:<path>"` (a
+  bundle committed in the data repository). It also names the sha256 of the component and of the
+  schema (`component = "sha256:…"`, `schema = "sha256:…"`) in place of their paths. Every sync
+  refuses bytes of another digest. `.#plugin-check` prints both digests. **An instance must be
+  rewritten in the deploy that brings this**: pass the new table with `scripts/deploy.sh <rev>
+  --instance <file>`.
+- **A deploy admits every plugin's bundle before it moves any unit.** It fetches the public
+  repository's bundles from the binary cache (`scripts/plugin-bundles.sh`), and the new binary's
+  `suzatary plugin admit` holds each bundle to the digests its table pins and to the host's laws
+  over the bundle's tapes. A bundle it refuses moves nothing.
+- `.#suzatary-plugins` holds one directory per bundle (`ics/`), and the data push stages the data
+  repository's `plugins/`.
+- The lines' content fetch is decided by one machine in Rust with no IO (`replica::fetch` in the store crate): which names are read from the device, which go to the box in which answer, and when each waiting read is settled. `content.ts` only performs its effects. The bounds of one content answer come from the API crate, so the page no longer keeps its own copy of them.
+- `web/src/prodrome/` is now only the Prodrome's device host: the replica's log, its pull engine, the content fetch, the lanes, heads, hashing and timeline marks. It takes the application's databases, clock and words as data, and a test refuses any import of the application or any name of its stores there. The application's side of the replica moved to `web/src/stores/`; nothing stored changed.
+
+### Fixed
+- A name the progress bar was told is asked of the box, then found on the device by a later read, is now said to have come; before, its bytes stayed counted as asked.
+- A raised bound of answers out takes effect at the next event of any kind, not only at the next answer.
+
 ## [2.1.322] - 2026-12-03
 
 ### Added
