@@ -160,10 +160,10 @@ mod tests {
     use super::*;
 
     const POLL: Duration = Duration::from_secs(30);
-    const QUIET: Duration = Duration::from_secs(120);
+    const QUIET: Duration = Duration::from_mins(2);
     const PACE: Pace = Pace {
         quiet: QUIET,
-        cap: Duration::from_secs(600),
+        cap: Duration::from_mins(10),
     };
 
     fn run(

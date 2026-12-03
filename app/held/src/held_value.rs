@@ -4,10 +4,9 @@
 //! Every text a model reads goes through [`mask`], or through [`withheld`] when no holder is
 //! known. A placeholder names the value's kind and a hint, never the value.
 
-use std::sync::LazyLock;
+use std::ops::Range;
 
 use base64::Engine as _;
-use regex::Regex;
 use serde_json::Value;
 
 pub use crate::held_file::HeldFile;
@@ -172,6 +171,15 @@ pub enum Reach<H> {
     Withheld,
 }
 
+impl<H> Reach<H> {
+    pub fn map<B>(self, f: impl FnOnce(H) -> B) -> Reach<B> {
+        match self {
+            Reach::Revealable(h) => Reach::Revealable(f(h)),
+            Reach::Withheld => Reach::Withheld,
+        }
+    }
+}
+
 /// What a model reads in a value's place.
 ///
 /// A placeholder itself never reads as a number: a handle's base64 of ASCII text has a letter in
@@ -197,20 +205,145 @@ pub enum Placeholder {
 /// value, such as a code or a short account number, would show most of itself.
 pub(crate) const MIN_HINTED: usize = 9;
 
-/// A placeholder as written: a number's kind and hint, or a file's name and size, and whatever
-/// stands where a handle goes. A written placeholder whose handle does not decode is refused,
-/// never sent as its text.
-static WRITTEN: LazyLock<Regex> = LazyLock::new(|| {
-    let names: Vec<String> = Kind::ALL
-        .iter()
-        .map(|kind| regex::escape(kind.name()))
-        .collect();
-    Regex::new(&format!(
-        r"\[(?:({})(?: ending ([0-9]{{1,{HINT_DIGITS}}}))?|file ([^\[\]·\r\n]+?), (under 1 KB|[0-9]+\.[0-9] [KM]B)) · (?:tap to show · ([^\]]*)|withheld)\]",
-        names.join("|")
-    ))
-    .expect("a pattern built from the kinds' literal names")
-});
+/// What a placeholder says of its value: a number's kind and last digits, or a file's name and
+/// size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hint {
+    Number {
+        kind: Kind,
+        /// Its last `HINT_DIGITS` digits, `""` for a value too short to show any.
+        digits: String,
+    },
+    File {
+        name: String,
+        size: String,
+    },
+}
+
+impl Hint {
+    fn withheld(self) -> Placeholder {
+        match self {
+            Hint::Number { kind, digits } => Placeholder::Number {
+                kind,
+                digits,
+                reach: Reach::Withheld,
+            },
+            Hint::File { name, size } => Placeholder::File {
+                name,
+                size,
+                reach: Reach::Withheld,
+            },
+        }
+    }
+}
+
+/// A placeholder as written: its hint, and whatever stands where a handle goes, unread. The box
+/// reads the handle ([`Written::parse`]) and refuses one that does not decode; a reader that only
+/// hands the handle back to the box keeps it as text.
+///
+/// The spelling is `[<kind>( ending <1-4 digits>)? · <reach>]` or `[file <name>, <size> ·
+/// <reach>]`, the name the shortest run without a bracket, a middle dot or a line break that lets
+/// the rest read, and the reach `tap to show · <handle>` or `withheld`. It is scanned by hand: the
+/// tab's views module reads it too, and a regular expression engine would double that module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spelling<'a> {
+    pub hint: Hint,
+    pub reach: Reach<&'a str>,
+}
+
+/// Each placeholder spelled in `text`, beside its bytes, leftmost first, none overlapping another.
+pub fn spellings(text: &str) -> impl Iterator<Item = (Range<usize>, Spelling<'_>)> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        while let Some(found) = text[from..].find('[') {
+            let start = from + found;
+            let rest = &text[start + 1..];
+            match number(rest).or_else(|| file(rest)) {
+                Some((spelling, len)) => {
+                    from = start + 1 + len;
+                    return Some((start..from, spelling));
+                }
+                None => from = start + 1,
+            }
+        }
+        None
+    })
+}
+
+/// What follows a placeholder's hint, and the bytes up to and with its closing bracket.
+fn reach(text: &str) -> Option<(Reach<&str>, usize)> {
+    let rest = text.strip_prefix(" · ")?;
+    let lead = text.len() - rest.len();
+    if let Some(handle) = rest.strip_prefix("tap to show · ") {
+        let end = handle.find(']')?;
+        return Some((
+            Reach::Revealable(&handle[..end]),
+            text.len() - handle.len() + end + 1,
+        ));
+    }
+    rest.strip_prefix("withheld]")
+        .map(|_| (Reach::Withheld, lead + "withheld]".len()))
+}
+
+fn number(text: &str) -> Option<(Spelling<'_>, usize)> {
+    let kind = Kind::ALL
+        .into_iter()
+        .find(|kind| text.starts_with(kind.name()))?;
+    let after = &text[kind.name().len()..];
+    let hint = |digits: &str| Hint::Number {
+        kind,
+        digits: digits.to_owned(),
+    };
+    let ending = after.strip_prefix(" ending ").and_then(|rest| {
+        let n = rest
+            .bytes()
+            .take(HINT_DIGITS)
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let (reach, len) = reach(&rest[n..]).filter(|_| n > 0)?;
+        let hint = hint(&rest[..n]);
+        Some((Spelling { hint, reach }, text.len() - rest.len() + n + len))
+    });
+    ending.or_else(|| {
+        let (reach, len) = reach(after)?;
+        let hint = hint("");
+        Some((Spelling { hint, reach }, text.len() - after.len() + len))
+    })
+}
+
+fn file(text: &str) -> Option<(Spelling<'_>, usize)> {
+    let names = text.strip_prefix("file ")?;
+    let lead = text.len() - names.len();
+    names
+        .char_indices()
+        .take_while(|(_, c)| !matches!(c, '[' | ']' | '·' | '\r' | '\n'))
+        .find_map(|(at, c)| {
+            let end = at + c.len_utf8();
+            let rest = names[end..].strip_prefix(", ")?;
+            let size = size(rest)?;
+            let (reach, len) = reach(&rest[size..])?;
+            let hint = Hint::File {
+                name: names[..end].to_owned(),
+                size: rest[..size].to_owned(),
+            };
+            Some((Spelling { hint, reach }, lead + end + 2 + size + len))
+        })
+}
+
+/// The length of the size `text` begins with: `under 1 KB`, or tenths of a KB or MB.
+fn size(text: &str) -> Option<usize> {
+    if text.starts_with("under 1 KB") {
+        return Some("under 1 KB".len());
+    }
+    let whole = text.bytes().take_while(u8::is_ascii_digit).count();
+    let tail = &text.as_bytes()[whole..];
+    match tail {
+        [b'.', tenth, b' ', b'K' | b'M', b'B', ..] if whole > 0 && tenth.is_ascii_digit() => {
+            Some(whole + 5)
+        }
+        _ => None,
+    }
+}
 
 /// The last [`HINT_DIGITS`] digits of `value`, or none for a value under [`MIN_HINTED`] digits.
 fn last_digits(value: &str) -> String {
@@ -338,48 +471,26 @@ impl Placeholder {
         }
     }
 
-    /// The kind and hint of one match of [`WRITTEN`], withheld; `None` for a kind's name no kind
-    /// has, which the pattern built from the names never matches.
-    fn hinted(captures: &regex::Captures<'_>) -> Option<Self> {
-        let text = |at: usize| captures.get(at).map_or("", |part| part.as_str()).to_owned();
-        Some(match captures.get(1) {
-            Some(name) => Self::Number {
-                kind: Kind::ALL
-                    .into_iter()
-                    .find(|kind| kind.name() == name.as_str())?,
-                digits: text(2),
-                reach: Reach::Withheld,
-            },
-            None => Self::File {
-                name: text(3),
-                size: text(4),
-                reach: Reach::Withheld,
-            },
-        })
-    }
-
-    fn read(captures: &regex::Captures<'_>) -> Result<Self, Malformed> {
-        let whole = captures.get(0).map_or("", |whole| whole.as_str());
-        let malformed = || Malformed(whole.to_owned());
-        let hinted = Self::hinted(captures).ok_or_else(malformed)?;
-        let Some(handle) = captures.get(5) else {
-            return Ok(hinted);
+    fn read(written: &str, spelling: Spelling<'_>) -> Result<Self, Malformed> {
+        let malformed = || Malformed(written.to_owned());
+        let Reach::Revealable(handle) = spelling.reach else {
+            return Ok(spelling.hint.withheld());
         };
         match (
-            hinted,
-            Handle::parse(handle.as_str()).map_err(|_| malformed())?,
+            spelling.hint,
+            Handle::parse(handle).map_err(|_| malformed())?,
         ) {
-            (Self::Number { kind, digits, .. }, Handle::Value(place)) => Ok(Self::Number {
+            (Hint::Number { kind, digits }, Handle::Value(place)) => Ok(Self::Number {
                 kind,
                 digits,
                 reach: Reach::Revealable(place),
             }),
-            (Self::File { name, size, .. }, Handle::File(file)) => Ok(Self::File {
+            (Hint::File { name, size }, Handle::File(file)) => Ok(Self::File {
                 name,
                 size,
                 reach: Reach::Revealable(file),
             }),
-            (Self::Number { .. }, Handle::File(_)) | (Self::File { .. }, Handle::Value(_)) => {
+            (Hint::Number { .. }, Handle::File(_)) | (Hint::File { .. }, Handle::Value(_)) => {
                 Err(malformed())
             }
         }
@@ -406,16 +517,13 @@ impl Written {
     pub fn parse(text: &str) -> Result<Self, Malformed> {
         let mut parts = Vec::new();
         let mut at = 0;
-        for captures in WRITTEN.captures_iter(text) {
-            let Some(whole) = captures.get(0) else {
-                continue;
-            };
-            let placeholder = Placeholder::read(&captures)?;
-            if whole.start() > at {
-                parts.push(Part::Text(text[at..whole.start()].to_owned()));
+        for (place, spelling) in spellings(text) {
+            let placeholder = Placeholder::read(&text[place.clone()], spelling)?;
+            if place.start > at {
+                parts.push(Part::Text(text[at..place.start].to_owned()));
             }
             parts.push(Part::Held(placeholder));
-            at = whole.end();
+            at = place.end;
         }
         if at < text.len() {
             parts.push(Part::Text(text[at..].to_owned()));
@@ -436,19 +544,23 @@ impl Written {
 /// or file the box reads carries one the box printed of another holder, nor a file's own, so such
 /// a placeholder is a sender's attempt to have another holder's value or a file sent.
 fn foreign_withheld(text: &str, holder: &Holder) -> String {
-    WRITTEN
-        .replace_all(text, |captures: &regex::Captures<'_>| {
-            let whole = captures.get(0).map_or("", |whole| whole.as_str());
-            match Placeholder::read(captures) {
-                Ok(Placeholder::Number {
-                    reach: Reach::Revealable(place),
-                    ..
-                }) if place.holder() == holder && holder.named() => whole.to_owned(),
-                Ok(_) | Err(_) => Placeholder::hinted(captures)
-                    .map_or_else(|| whole.to_owned(), |hinted| hinted.print()),
-            }
-        })
-        .into_owned()
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (place, spelling) in spellings(text) {
+        out.push_str(&text[at..place.start]);
+        let written = &text[place.clone()];
+        let withheld = spelling.hint.clone().withheld();
+        match Placeholder::read(written, spelling) {
+            Ok(Placeholder::Number {
+                reach: Reach::Revealable(own),
+                ..
+            }) if own.holder() == holder && holder.named() => out.push_str(written),
+            Ok(_) | Err(_) => out.push_str(&withheld.print()),
+        }
+        at = place.end;
+    }
+    out.push_str(&text[at..]);
+    out
 }
 
 pub type Kinds = suzatary_base::finite::Set<Kind>;
@@ -1120,7 +1232,6 @@ mod tests {
         let text = format!(
             "Employee SSN {SSN}. Also [ITIN ending 1234 · tap to show · {other}] and {file}."
         );
-        // Character for character the spelling `web/test/heldvalue.test.ts` reads.
         assert_eq!(
             file,
             "[file w2.pdf, 4.0 KB · tap to show · held:file:\
@@ -1266,6 +1377,86 @@ mod tests {
     }
 
     /// Every source a file may be read from, from a name drawn by the test.
+    /// The pattern the scan reads, as a regular expression.
+    fn by_regex(text: &str) -> Vec<(Range<usize>, Spelling<'_>)> {
+        let names: Vec<String> = Kind::ALL
+            .iter()
+            .map(|kind| regex::escape(kind.name()))
+            .collect();
+        let pattern = regex::Regex::new(&format!(
+            r"\[(?:({})(?: ending ([0-9]{{1,{HINT_DIGITS}}}))?|file ([^\[\]·\r\n]+?), (under 1 KB|[0-9]+\.[0-9] [KM]B)) · (?:tap to show · ([^\]]*)|withheld)\]",
+            names.join("|")
+        ))
+        .expect("a pattern built from the kinds' literal names");
+        pattern
+            .captures_iter(text)
+            .map(|caps| {
+                let part = |at: usize| caps.get(at).map_or("", |part| part.as_str()).to_owned();
+                let hint = match caps.get(1) {
+                    Some(name) => Hint::Number {
+                        kind: *Kind::ALL
+                            .iter()
+                            .find(|kind| kind.name() == name.as_str())
+                            .expect("a kind's name"),
+                        digits: part(2),
+                    },
+                    None => Hint::File {
+                        name: part(3),
+                        size: part(4),
+                    },
+                };
+                let reach = caps
+                    .get(5)
+                    .map_or(Reach::Withheld, |handle| Reach::Revealable(handle.as_str()));
+                let whole = caps.get(0).expect("the match").range();
+                (whole, Spelling { hint, reach })
+            })
+            .collect()
+    }
+
+    /// Text built of the spelling's pieces, so most of it nearly spells a placeholder.
+    fn near_placeholders() -> impl Strategy<Value = String> {
+        let piece = prop::sample::select(vec![
+            "[",
+            "]",
+            " · ",
+            "·",
+            "SSN",
+            "ITIN",
+            "TIN",
+            "verification code",
+            "card",
+            " ending ",
+            "1",
+            "12345",
+            "file ",
+            "w2.pdf",
+            ", ",
+            "a, b",
+            "under 1 KB",
+            "4.0 KB",
+            "12 MB",
+            "0.5 KB",
+            "tap to show · ",
+            "held:x.0",
+            "withheld",
+            "withheld]",
+            "\n",
+            "é",
+            " ",
+        ]);
+        proptest::collection::vec(piece, 0..24).prop_map(|parts| parts.concat())
+    }
+
+    proptest! {
+        /// The scan finds what the regular expression found, at the same places, with the same
+        /// hints and handles.
+        #[test]
+        fn the_scan_finds_what_the_pattern_found(text in near_placeholders()) {
+            prop_assert_eq!(spellings(&text).collect::<Vec<_>>(), by_regex(&text));
+        }
+    }
+
     fn source(at: usize, name: &str) -> HeldFile {
         let id = crate::attachment::AttachmentId::of(name.as_bytes());
         match at % 3 {

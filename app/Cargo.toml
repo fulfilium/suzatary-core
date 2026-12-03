@@ -144,10 +144,10 @@ rmcp = { version = "=3.2.0", default-features = false, features = ["server", "tr
 schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 
 # --- MAIL. ⚠️ ONE rustls, STILL: `lettre`'s is the same 0.23 with `ring`; `imap` takes NO tls
-# feature (it pins 0.22), and `suzatary_io_mail::imap` hands it a stream our rustls built.
+# feature (it pins 0.22), and `suzatary_plugin::imap` hands it a stream our rustls built.
 imap = { version = "3.0.0-alpha.15", default-features = false }
 # SMTP with XOAUTH2 and STARTTLS, Microsoft's path (Proton Bridge's CA-marked certificate is
-# pinned in `suzatary_io_mail::smtp::submission`). No `builder`: the MIME is the pure core's.
+# pinned by `suzatary_plugin::Pin`). No `builder`: the MIME is the pure core's.
 lettre = { version = "0.11", default-features = false, features = [
   "smtp-transport",
   "rustls-tls",

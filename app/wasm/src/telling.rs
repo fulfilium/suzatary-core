@@ -1,0 +1,255 @@
+//! What a tab says of the writes the box has not taken, and what a hand-over does when a post gets
+//! no receipt. A refusal for good is said once per move that made it, and once per device where the
+//! device keeps a told set; a wait is said once per tab and once per such device; an answer for
+//! later is said once per tab and failure.
+
+use std::collections::BTreeSet;
+
+use suzatary_store::receipt::Unreceipted;
+use wasm_bindgen::prelude::*;
+
+use crate::{json, refused};
+
+/// One `written.of` engine's telling across the stores it hands over: the in-tab half of what was
+/// said; the device's half is the told set the host keeps.
+#[wasm_bindgen]
+#[derive(Debug, Default)]
+pub struct Telling {
+    /// The told-set keys of the waits said in this tab.
+    waits: BTreeSet<String>,
+    /// The failures for later said in this tab, by their words.
+    later: BTreeSet<String>,
+}
+
+/// A write the box refused or has not taken yet, as its store reports it.
+#[derive(Debug)]
+struct Untaken {
+    name: String,
+    reason: String,
+    /// The write's print, which names it in the device's told set; none for a store whose writes
+    /// the device does not keep.
+    print: Option<String>,
+    voice: Voice,
+}
+
+#[derive(Debug)]
+enum Voice {
+    /// Said, with what the person wrote in it, never empty.
+    Says(Option<String>),
+    /// A signature, refused or waiting with what it signs: that write says it.
+    Silent,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Memory<'a> {
+    /// The device's told set, as its row spells each key.
+    Device(&'a BTreeSet<String>),
+    Tab,
+}
+
+/// What the host says, in order, and then adds to the device's told set.
+#[derive(Debug, Default, serde::Serialize)]
+struct Told {
+    said: Vec<String>,
+    seen: Vec<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "type")]
+enum Failed {
+    /// Says `said` and posts nothing more: its writes go with the next sync.
+    Stop { said: Vec<String> },
+    /// Refuses the post's writes for good, in the failure's words, and posts the next piece.
+    Refuse,
+}
+
+/// The told-set key of a wait, beside the bare print of a refusal, so being told a write waits
+/// never keeps its refusal unsaid. A stored format: the device's `own/seen` row holds it.
+const WAITS: &str = "\u{0}waits";
+
+/// An entry of a store's `refusals()` or `waiting()`.
+#[derive(serde::Deserialize)]
+struct Spelled {
+    hash: String,
+    reason: String,
+    literal: Option<String>,
+    words: Option<String>,
+    signature: bool,
+}
+
+fn untaken(text: &str, what: &str) -> Result<Vec<Untaken>, JsError> {
+    let spelled: Vec<Spelled> =
+        serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))?;
+    Ok(spelled
+        .into_iter()
+        .map(|s| Untaken {
+            name: s.hash,
+            reason: s.reason,
+            print: s.literal,
+            voice: if s.signature {
+                Voice::Silent
+            } else {
+                Voice::Says(s.words.filter(|w| !w.is_empty()))
+            },
+        })
+        .collect())
+}
+
+fn told_set(text: &str) -> Result<BTreeSet<String>, JsError> {
+    serde_json::from_str(text).map_err(|e| refused(format!("told: {e}")))
+}
+
+#[wasm_bindgen]
+impl Telling {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> Telling {
+        Telling::default()
+    }
+
+    /// `{type: "Stop", said}` or `{type: "Refuse"}`: what a post of a `noun` that got the HTTP
+    /// `status` (`undefined`: no HTTP answer at all) and failed with `why` leads to.
+    pub fn failed(
+        &mut self,
+        noun: &str,
+        status: Option<u16>,
+        why: &str,
+    ) -> Result<String, JsError> {
+        json(&self.fail(noun, Unreceipted::of(status), why))
+    }
+
+    /// `{said, seen}` after a move: each refusal it made and each wait not said yet. `before` and
+    /// `refusals` are the store's `refusals()` either side of it, `waiting` its `waiting()` after,
+    /// and `told` the device's told set (`[<key>]`), or `undefined` where the device keeps none.
+    pub fn settled(
+        &mut self,
+        noun: &str,
+        before: &str,
+        refusals: &str,
+        waiting: &str,
+        told: Option<String>,
+    ) -> Result<String, JsError> {
+        let set = told.map(|t| told_set(&t)).transpose()?;
+        let memory = set.as_ref().map_or(Memory::Tab, Memory::Device);
+        let before: BTreeSet<String> = untaken(before, "refusals")?
+            .into_iter()
+            .map(|u| u.name)
+            .collect();
+        let refused = untaken(refusals, "refusals")?;
+        let made = refused.iter().filter(|u| !before.contains(&u.name));
+        json(&self.tell(noun, made, &untaken(waiting, "waiting")?, memory))
+    }
+
+    /// `{said, seen}` after a load: each refusal and each wait the device has not said yet, `told`
+    /// its told set (`[<key>]`).
+    pub fn loaded(
+        &mut self,
+        noun: &str,
+        refusals: &str,
+        waiting: &str,
+        told: &str,
+    ) -> Result<String, JsError> {
+        let told = told_set(told)?;
+        let refused = untaken(refusals, "refusals")?;
+        let untold = refused
+            .iter()
+            .filter(|u| u.print.as_ref().is_some_and(|p| !told.contains(p)));
+        json(&self.tell(
+            noun,
+            untold,
+            &untaken(waiting, "waiting")?,
+            Memory::Device(&told),
+        ))
+    }
+}
+
+impl Telling {
+    fn fail(&mut self, noun: &str, answer: Unreceipted, why: &str) -> Failed {
+        let said = match answer {
+            Unreceipted::Outdated => vec![format!(
+                "The box runs a newer build: reload, and this {noun} goes with the next sync."
+            )],
+            Unreceipted::Later if self.later.insert(why.to_owned()) => vec![format!(
+                "The box did not take a post of this tab's writes yet: {why}"
+            )],
+            Unreceipted::Unanswered | Unreceipted::Later => vec![],
+            Unreceipted::Refused => return Failed::Refuse,
+        };
+        Failed::Stop { said }
+    }
+
+    fn tell<'u>(
+        &mut self,
+        noun: &str,
+        refused: impl Iterator<Item = &'u Untaken>,
+        waiting: &[Untaken],
+        memory: Memory<'_>,
+    ) -> Told {
+        let mut told = Told::default();
+        for u in refused {
+            told.say(&u.voice, format!("The box refused a {noun}: {}", u.reason));
+            if let (Memory::Device(_), Some(print)) = (memory, &u.print) {
+                told.seen.push(print.clone());
+            }
+        }
+        for u in waiting {
+            let key = format!("{}{WAITS}", u.print.as_deref().unwrap_or(&u.name));
+            let on_device = match memory {
+                Memory::Device(set) => set.contains(&key),
+                Memory::Tab => false,
+            };
+            if on_device || self.waits.contains(&key) {
+                continue;
+            }
+            told.say(
+                &u.voice,
+                format!(
+                    "The box has not taken a {noun} yet: {}. It goes again with the next sync",
+                    u.reason
+                ),
+            );
+            if let (Memory::Device(_), Some(_)) = (memory, &u.print) {
+                told.seen.push(key.clone());
+            }
+            self.waits.insert(key);
+        }
+        told
+    }
+}
+
+impl Told {
+    fn say(&mut self, voice: &Voice, sentence: String) {
+        match voice {
+            Voice::Says(None) => self.said.push(sentence),
+            Voice::Says(Some(words)) => self
+                .said
+                .push(format!("{sentence}. What you wrote: “{words}”")),
+            Voice::Silent => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The keys the device's `own/seen` row already holds read the same: a refusal by its print, a
+    /// wait by its print and `\0waits`.
+    #[test]
+    fn the_told_keys_keep_their_bytes() {
+        let line = |name: &str, print: &str| Untaken {
+            name: name.to_owned(),
+            reason: "a rule".to_owned(),
+            print: Some(print.to_owned()),
+            voice: Voice::Says(None),
+        };
+        let refused = [line("a", "Change(a)")];
+        let told = Telling::default().tell(
+            "line",
+            refused.iter(),
+            &[line("b", "Change(b)")],
+            Memory::Device(&BTreeSet::new()),
+        );
+        assert_eq!(told.seen, ["Change(a)", "Change(b)\u{0}waits"]);
+    }
+}

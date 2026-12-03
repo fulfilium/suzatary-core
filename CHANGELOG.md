@@ -8,6 +8,21 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.331] - 2026-12-03
+
+### Changed
+- The plugin host has a read-only IMAP session (`suzatary_plugin::imap::Session`): it can list, examine, search, fetch with `BODY.PEEK` and idle, and has no command that changes the server. Each literal it reads is recorded for the provenance law. Its endpoint refuses an address on this box that the account does not declare, and a certificate that is not the declared pin, before the greeting. No plugin world uses it yet.
+- The routine Microsoft pull, the backfill, the junk sweep, the search of older mail and `suzatary mail idle` read through that session. Every pull now `EXAMINE`s its folder; the routine pull then `SELECT`s a folder only when it owes `\Seen` flags for mail read on the box, and refuses to store them when the folder's UIDVALIDITY changed in between.
+- The Proton Bridge's SMTP submission checks its pinned certificate with the host's `Pin`.
+
+## [2.1.330] - 2026-12-03
+
+### Changed
+- The core reads a conversation's and a mail's words once into text, references, held values and web addresses, and the page only draws them. The tab keeps no copy of the reference or held-value grammar, so the two can no longer disagree.
+- A placeholder in the box's spelling now becomes a chip whatever text stands where its handle goes. The tab used to check the handle's shape too; the box still reads the handle when the chip is tapped, and refuses one it did not print.
+- Five durations in the mail cache, the server's file watcher and three tests are written in minutes, as the newer clippy asks, so workspace clippy passes again. No behaviour changes.
+- What a tab says about the writes the box has not taken, and what a hand-over does after a post that got no receipt, is now decided by the core (the wasm module's `Telling`). The web app's hand-over only signs, posts and keeps answers. The sentences, the once-only rules and the keys the device keeps for what it said are unchanged.
+
 ## [2.1.329] - 2026-12-03
 
 - Completes `forgetbykey`: A sweep forgets what was rendered under a key by the key, not by deriving it again from the words

@@ -49,6 +49,7 @@ pub mod settings;
 pub mod sheet;
 pub mod shell;
 pub mod slices;
+mod span;
 pub mod thread;
 pub mod todo;
 pub mod todoparts;

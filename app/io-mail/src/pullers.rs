@@ -1,22 +1,22 @@
 //! The four pullers, one per account kind: Microsoft's IMAP, mbsync from the Proton Bridge, and
 //! lieer from Gmail on its own grant or on the box's Google grant.
 
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use suzatary_mail::mail::account::{MailAccount, MsImap};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::declared::{Declared, Landed, declared, line};
 use suzatary_mail::mail::fault::Fault;
-use suzatary_mail::mail::imap::{INBOX, ImapError, Pull, Pulled, Session, pull};
+use suzatary_mail::mail::imap::{INBOX, ImapError, MarksSeen, Pull, Pulled, Reads, pull, settle};
 use suzatary_mail::mail::oauth::Lapse;
 use suzatary_mail::mail::puller::{Puller, Unpulled};
 
+use crate::dial::Dial;
+use crate::folder::Folder;
 use crate::google::{Grants, NotReady};
-use crate::imap::{Folder, Outlook};
-use crate::oauth::TokenStore;
 use crate::sync::{read_sync_state, said, state_file, tail, write_sync_state};
 use suzatary_io_access::run::Cmd;
+use suzatary_plugin::imap::Marking;
 
 /// Looked up on `PATH`, as is [`MBSYNC`].
 pub const LIEER: &str = "gmi";
@@ -25,18 +25,19 @@ pub const MBSYNC: &str = "mbsync";
 /// A Microsoft account: every folder it declares ([`declared`]), each pulled on its own so one
 /// that fails costs that folder alone. Sent lands read, so it is searchable and never queued. A
 /// declared folder the server does not list fails the pull by name.
-pub struct Microsoft<O> {
+pub struct Microsoft<D> {
     pub account: MailAccount,
     pub declares: MsImap,
     /// `<mail root>/<subdir>`.
     pub maildir: PathBuf,
     pub state_dir: PathBuf,
-    pub open: O,
+    pub dial: D,
 }
 
-impl<O: Open> Puller for Microsoft<O> {
+impl<D: Dial> Puller for Microsoft<D> {
     fn pull(&self, since: chrono::NaiveDate) -> Result<String, Unpulled> {
-        let mut session = self.open.open(&self.account)?;
+        let (connected, grant) = self.dial.dial(&self.account)?;
+        let mut session = Marking::sign_in(connected, &grant).map_err(ImapError::from)?;
         let listed = session.list()?;
         let landed: Vec<(Declared, Landed)> = declared(&self.declares, since)
             .into_iter()
@@ -46,7 +47,7 @@ impl<O: Open> Puller for Microsoft<O> {
                         INBOX => None,
                         other => Some(other),
                     };
-                    pull_into(
+                    sync_folder(
                         &mut session,
                         &self.maildir.join(&folder.leaf),
                         &state_file(&self.state_dir, &self.account, state),
@@ -60,56 +61,14 @@ impl<O: Open> Puller for Microsoft<O> {
             })
             .collect();
         let said = line(&landed);
-        session.logout()?;
+        session.logout().map_err(ImapError::from)?;
         said
     }
 }
 
-/// How a Microsoft account's IMAP session is opened: authenticated, nothing selected.
-pub trait Open {
-    type Stream: Read + Write;
-
-    /// # Errors
-    /// [`ImapError::NeedsLogin`] when only a sign-in mends the account, else the token's or
-    /// the server's failure.
-    fn open(&self, account: &MailAccount) -> Result<Outlook<Self::Stream>, ImapError>;
-}
-
-/// Microsoft's IMAP endpoint over TLS, on a token minted silently from the account's grant.
-#[derive(Clone)]
-pub struct Granted {
-    tokens: TokenStore,
-}
-
-impl Granted {
-    #[must_use]
-    pub fn new(tokens: TokenStore) -> Self {
-        Self { tokens }
-    }
-}
-
-impl Open for Granted {
-    type Stream = crate::imap::TlsStream;
-
-    fn open(&self, account: &MailAccount) -> Result<Outlook, ImapError> {
-        let token = self
-            .tokens
-            .access::<suzatary_mail::mail::oauth::Imap>(account)
-            .map_err(|failed| ImapError::Unauthorised(failed.to_string()))?
-            .required()
-            .map_err(ImapError::NeedsLogin)?;
-        Outlook::connect(
-            crate::imap::IMAP_HOST,
-            crate::imap::IMAP_PORT,
-            account.email.as_str(),
-            &token,
-        )
-    }
-}
-
-/// One [`Pull`] into the maildir leaf `leaf`, its state kept at `state`, so a backfill and the
-/// INBOX pull never share UID sets.
-pub(crate) fn pull_into<S: Session + ?Sized>(
+/// One [`Pull`] into the maildir leaf `leaf`, its state read from `state`, so a backfill and the
+/// INBOX pull never share UID sets. The caller settles what it owes and writes the state.
+pub(crate) fn pull_into<S: Reads + ?Sized>(
     session: &mut S,
     leaf: &Path,
     state: &Path,
@@ -117,9 +76,19 @@ pub(crate) fn pull_into<S: Session + ?Sized>(
 ) -> Result<Pulled, ImapError> {
     let folder = Folder::new(leaf);
     folder.ensure()?;
-    let done = pull(session, &folder, read_sync_state(state)?, plan)?;
-    write_sync_state(state, &done.state)?;
-    Ok(done)
+    pull(session, &folder, read_sync_state(state)?, plan)
+}
+
+/// A routine pull of one declared folder: read, push the `\Seen` flags it owes, keep the state.
+fn sync_folder<S: Reads + MarksSeen + ?Sized>(
+    session: &mut S,
+    leaf: &Path,
+    state: &Path,
+    plan: &Pull,
+) -> Result<Pulled, ImapError> {
+    let pulled = pull_into(session, leaf, state, plan)?;
+    write_sync_state(state, &settle(session, &pulled.owed, pulled.state.clone())?)?;
+    Ok(pulled)
 }
 
 /// A Gmail account through lieer (`gmi sync` in its maildir), which reads lieer's own grant
