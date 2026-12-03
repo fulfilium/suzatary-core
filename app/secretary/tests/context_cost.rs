@@ -1,10 +1,7 @@
-//! THE AGENT'S `context` AT THE LIVE SHAPE: `agent::context` folds every line into the digest
-//! and reads its view, so work done for each line that grows with the store costs the square of
-//! the store. Two laws bound the call: its allocations grow with the store and not with its
-//! square, and at the live shape an optimised build answers in under two seconds of one core.
-//! The live shape here is `live_shape`'s size, each conversation one block in time with no
-//! claims, verbs, acts or notes: a box's store of that size interleaves them, and is not
-//! measured here.
+//! THE AGENT'S `context` AT THE LIVE SHAPE: its allocations grow with the store and not with its
+//! square, and an optimised build answers in under two seconds of one core.
+//! The shape is `live_shape`'s: each conversation one block in time, with none of the claims,
+//! verbs, acts or notes a box's store interleaves.
 
 use std::time::Duration;
 
@@ -33,8 +30,7 @@ fn answer(stores: &Stores) {
     );
 }
 
-/// The CPU time this thread has run, which the kernel counts in nanoseconds: what other
-/// processes and threads do on the machine does not add to it, as it adds to wall time.
+/// The CPU time this thread has run, to which other processes add nothing.
 fn cpu() -> Duration {
     let read = std::fs::read_to_string("/proc/thread-self/schedstat")
         .expect("Linux counts a thread's CPU time in /proc/thread-self/schedstat");
@@ -58,13 +54,9 @@ fn context(stores: &Stores) -> Duration {
         .expect("three timings")
 }
 
-/// Each doubling of the lines, from 1,000 to 4,000, costs `context` less than 2.25 times the
-/// allocations and less than 2.25 times their bytes; a square would cost four times. The law
-/// counts allocations and not CPU time, because the count is the same on every machine and under
-/// any load. CPU time is not: `/proc/thread-self/schedstat` can advance only at the scheduler's
-/// tick, 4 ms at 250 Hz, which is most of the 1,000-line call in a debug build, and the larger
-/// store leaves the cache, so its time grows faster than its work. A search that allocates
-/// nothing is not counted.
+/// Each doubling of the lines costs `context` less than 2.25 times the allocations and their
+/// bytes; a square costs four times. Not CPU time: `schedstat` can advance only at the 4 ms tick,
+/// most of the small call in a debug build. A search that allocates nothing is not counted.
 #[test]
 fn the_context_costs_what_the_store_holds_and_not_its_square() {
     let made = [1_000, 2_000, 4_000].map(|lines| {
@@ -72,11 +64,10 @@ fn the_context_costs_what_the_store_holds_and_not_its_square() {
         let made = allocation_counter::measure(|| answer(&stores));
         (lines, made.count_total, made.bytes_total)
     });
-    for ((fewer, count, bytes), (more, more_count, more_bytes)) in made.iter().zip(&made[1..]) {
+    for ((_, count, bytes), (_, more_count, more_bytes)) in made.iter().zip(&made[1..]) {
         assert!(
             more_count * 4 < count * 9 && more_bytes * 4 < bytes * 9,
-            "{fewer} lines made {count} allocations of {bytes} bytes, and {more} made \
-             {more_count} of {more_bytes}"
+            "lines, allocations, bytes: {made:?}"
         );
     }
 }
