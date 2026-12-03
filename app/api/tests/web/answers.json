@@ -52,6 +52,22 @@
   "BlockRender": [
     {
       "value": {
+        "copied": {
+          "slots": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "type": "Slots"
+        },
+        "html": "<h2>Plan</h2>",
+        "key": "cb49cd77c039fec78fd04a0499f0962bf25d1eb3ec62d29e8c81d01e965d4a1c 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
+      },
+      "maps": []
+    },
+    {
+      "value": {
+        "copied": {
+          "type": "NoSlot"
+        },
         "html": "<h2>Plan</h2>",
         "key": "cb49cd77c039fec78fd04a0499f0962bf25d1eb3ec62d29e8c81d01e965d4a1c 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
       },

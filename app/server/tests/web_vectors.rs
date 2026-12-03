@@ -2643,12 +2643,23 @@ fn the_answers_vector_holds_every_answer() {
             source: "= Plan".to_owned(),
         },
     ]);
-    samples.add([suzatary_api::wire::BlockRender {
-        html: "<h2>Plan</h2>".to_owned(),
-        key: suzatary_todo::rendering::ANSWER
-            .key(&suzatary_base::answer::Renderable::of("= Plan"))
-            .expect("a block prints"),
-    }]);
+    let plan = suzatary_todo::rendering::ANSWER
+        .key(&suzatary_base::answer::Renderable::of("= Plan"))
+        .expect("a block prints");
+    samples.add([
+        suzatary_api::wire::BlockRender {
+            html: "<h2>Plan</h2>".to_owned(),
+            key: plan.clone(),
+            copied: suzatary_api::wire::BlockCopied::Slots {
+                slots: vec!["a".repeat(64)],
+            },
+        },
+        suzatary_api::wire::BlockRender {
+            html: "<h2>Plan</h2>".to_owned(),
+            key: plan,
+            copied: suzatary_api::wire::BlockCopied::NoSlot,
+        },
+    ]);
     samples.add([row(1)]);
     samples.add([
         suzatary_api::wire::RevealPayload::Shown {

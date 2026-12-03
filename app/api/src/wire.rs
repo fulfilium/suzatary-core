@@ -734,6 +734,15 @@ pub struct BlockRender {
     pub html: String,
     /// [`suzatary_todo::template::Template::key`] of the answer template at the block.
     pub key: String,
+    pub copied: BlockCopied,
+}
+
+/// The slots whose words a block copies, each by its first key: the memory crate's `Copied`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type")]
+pub enum BlockCopied {
+    Slots { slots: Vec<String> },
+    NoSlot,
 }
 
 /// `GET /api/calendar/{date}`.
