@@ -23,6 +23,7 @@ suzatary-mail.workspace = true
 suzatary-health.workspace = true
 suzatary-triage.workspace = true
 suzatary-google.workspace = true
+suzatary-plugin.workspace = true
 prodrome_data.workspace = true
 prodrome_declared.workspace = true
 prodrome_store.workspace = true
