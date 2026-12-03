@@ -25,6 +25,7 @@ import {
   holdIn,
   inboxOf,
   linesLeft,
+  toldIn,
   listOf,
   listingOf,
   orderIn,
@@ -140,7 +141,9 @@ export namespace questions {
     // Over the conversations whose every line the device holds, saying how many of how many; the rest asked for behind
     // it.
     Search: { q: { readonly q: string }; a: SearchPayload }
-    Left: { q: Record<never, never>; a: excluded.T }
+    // Tells the worker's own reading of what the stores left out; `Told` tells one the page read.
+    Left: { q: Record<never, never>; a: null }
+    Told: { q: { readonly reader: string; readonly left: excluded.Left }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
     // The device's rendered blocks: the worker alone reads and writes them.
@@ -166,9 +169,15 @@ export namespace questions {
   export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
   export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>> }
 
-  // Said unasked. `Gone`: the box refused this device's key on a worker read; `Stale`: refused this build's contract;
-  // `Unloaded`: the core did not load.
-  export type Said = storeset.Said | chainsync.Said | { readonly type: "Gone" } | { readonly type: "Stale" } | { readonly type: "Unloaded"; readonly why: string }
+  // Said unasked. `Left`: what every reading left out, once that moved; `Gone`: the box refused this device's key on a
+  // worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
+  export type Said =
+    | storeset.Said
+    | chainsync.Said
+    | { readonly type: "Left"; readonly left: excluded.Left }
+    | { readonly type: "Gone" }
+    | { readonly type: "Stale" }
+    | { readonly type: "Unloaded"; readonly why: string }
   export type Out = Answered | { readonly said: Said }
 
   // Resolves once the lane may run; an answer awaits it after waiting on a store.
@@ -177,8 +186,13 @@ export namespace questions {
   export type Answering = (q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>
 
   export const serve = (core: Core, say: (s: Said) => void = () => {}): Answering => {
+    const leftOut = new core.LeftOut()
+    const told = (reader: string, left: excluded.Left): void => {
+      const all = toldIn(leftOut, reader, left)
+      if (all !== null) say({ type: "Left", left: all })
+    }
     const chains = chainsync.of(core, {
-      told: (reader, left) => say({ type: "Told", reader, left }),
+      told,
       said: say,
       refused: why => say({ type: "Refused", why }),
     })
@@ -204,7 +218,7 @@ export namespace questions {
     const setNow = (): string => {
       for (const c of chains.held()) {
         if (inSet.get(c.name) === c.store.version()) continue
-        say({ type: "Told", reader: `chain/${c.name}`, left: holdIn(set, c.name, c.store) })
+        told(`chain/${c.name}`, holdIn(set, c.name, c.store))
         inSet.set(c.name, c.store.version())
       }
       return chains
@@ -227,7 +241,7 @@ export namespace questions {
       kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
-    const stores = storeset.of(core, held, say, blocks)
+    const stores = storeset.of(core, held, say, told, blocks)
     const sync = stores.lines
     admit = sync.admit
     const proposals = stores.proposals
@@ -359,7 +373,7 @@ export namespace questions {
           return Promise.all([ready("Inbox", turn), allReady()]).then(() => {
             const of = proposals()
             const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))
-            say({ type: "Told", reader: "inbox", left: excluded.left(excluded.NONE, read.said) })
+            told("inbox", excluded.left(excluded.NONE, read.said))
             return text.object({ payload: read.text, held: text.printed(heldNames()) })
           })
         case "Conversations":
@@ -418,7 +432,11 @@ export namespace questions {
           return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
         // Asked after a reading, so it says at least what that reading left out.
         case "Left":
-          return excluded.join(excludedOf(proposals()), linesLeft(held))
+          told("stores", excluded.left([...excludedOf(proposals()), ...linesLeft(held)]))
+          return null
+        case "Told":
+          told(q.reader, q.left)
+          return null
         case "Owed":
           return Promise.all([
             Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => cs.reduce((n, c) => n + unsentIn(c.store).losses.length, 0)),

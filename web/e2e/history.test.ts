@@ -14,8 +14,9 @@ const { todos } = cast.world;
 const app = await suite("history");
 
 // The view as drawn, the window's scroll and the keyed node that has the keyboard: what back must give back.
+// The tree's data-at names the reading that priced it, so a later reading restamps it without changing the list.
 const VIEW = `({
-  html: new XMLSerializer().serializeToString(document.querySelector("#view")),
+  html: (() => { const v = document.querySelector("#view").cloneNode(true); v.querySelector(".tree")?.removeAttribute("data-at"); return new XMLSerializer().serializeToString(v); })(),
   scroll: Math.round(window.scrollY),
   focus: document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? "",
   hash: location.hash,

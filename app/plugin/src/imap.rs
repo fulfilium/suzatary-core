@@ -1,0 +1,24 @@
+//! The host's IMAP client: a read-only [`Session`] for one account's declared [`Endpoint`],
+//! signed in by the host with the account's grant.
+//!
+//! - [`Endpoint::connect`] resolves the name and refuses an address outside the declared
+//!   [`Reach`] before it opens a connection, then completes the TLS handshake against the declared
+//!   [`Trust`], a [`crate::Pin`] among them. It never reads the greeting.
+//! - A [`Session`] lists, examines, searches, fetches with `BODY.PEEK` and idles; it has no other
+//!   command. Each literal it reads is recorded in its [`crate::Received`].
+//! - A [`Marking`] adds the routine pull's one write, `\Seen`, and only built-in code makes one.
+
+mod endpoint;
+mod marking;
+#[cfg(any(test, feature = "scripted"))]
+pub mod scripted;
+mod session;
+mod session_error;
+
+pub use endpoint::{Connected, Endpoint, Reach, TlsStream, Trust};
+pub use marking::Marking;
+pub use session::{Field, Peek, Peeked, Session, XOAuth2};
+pub use session_error::SessionError;
+
+#[cfg(test)]
+mod tests;

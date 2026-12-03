@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::fault::Fault;
-use super::imap::{INBOX, ImapError, Maildir, Pull, Selected, Session, SyncState, pull};
+use super::imap::{
+    Criteria, INBOX, ImapError, Maildir, MarksSeen, Owed, Pull, Reads, Selected, SyncState, pull,
+    settle,
+};
 use super::puller::{Puller, Unpulled};
 
 /// One account's server and maildir; clones share the maildir, so a mailroom whose server
@@ -67,8 +70,9 @@ impl Puller for Mailroom {
             }
         };
         let state = self.maildir.state.borrow().clone();
+        let mut inbox = Inbox(messages);
         let pulled = pull(
-            &mut Inbox(messages),
+            &mut inbox,
             self.maildir.as_ref(),
             state,
             &Pull::Window {
@@ -76,7 +80,7 @@ impl Puller for Mailroom {
                 since,
             },
         )?;
-        *self.maildir.state.borrow_mut() = pulled.state;
+        *self.maildir.state.borrow_mut() = settle(&mut inbox, &pulled.owed, pulled.state)?;
         Ok(format!("{} new", pulled.fetched))
     }
 }
@@ -90,29 +94,31 @@ impl Inbox<'_> {
     }
 }
 
-impl Session for Inbox<'_> {
+impl Reads for Inbox<'_> {
     fn list(&mut self) -> Result<Vec<String>, ImapError> {
         Ok(vec![INBOX.to_owned()])
     }
 
-    fn select(&mut self, _folder: &str, _readonly: bool) -> Result<Selected, ImapError> {
+    fn examine(&mut self, _folder: &str) -> Result<Selected, ImapError> {
         Ok(Selected {
             uidvalidity: "1".to_owned(),
         })
     }
 
-    fn uid_search(&mut self, _criteria: &str) -> Result<Vec<u32>, ImapError> {
+    fn search(&mut self, _criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
         Ok(self.numbered().map(|(uid, _)| uid).collect())
     }
 
-    fn uid_fetch(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
+    fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
         Ok(self
             .numbered()
             .find(|(at, _)| *at == uid)
             .map(|(_, message)| message.clone()))
     }
+}
 
-    fn uid_mark_seen(&mut self, _uid: u32) -> Result<(), ImapError> {
+impl MarksSeen for Inbox<'_> {
+    fn mark_seen(&mut self, _owed: &Owed) -> Result<(), ImapError> {
         Ok(())
     }
 }

@@ -184,9 +184,11 @@ export const SIGNED_POST = `(async (path, body) => {
 export const opened = (title: string): string => `(async (title) => {
   // The build's files sit beside its app, which the page preloaded.
   const app = [...document.querySelectorAll("link[rel=modulepreload]")].map((l) => l.href).find((h) => h.endsWith("/app.js"));
-  const beside = (file) => new URL(file, app ?? document.baseURI).href;
-  const core = await import(beside("prodrome.js"));
-  await core.default({ module_or_path: fetch(beside("prodrome_bg.wasm")) });
+  const core = await import(new URL("prodrome.js", app ?? document.baseURI).href);
+  // The page starts the glue's one initialisation on its own; a second one would replace its instance and strand every
+  // object made on it. The glue holds an instance once that initialisation ends, and Lines is constructible only then.
+  const initialised = () => { try { new core.Lines().free(); return true; } catch { return false; } };
+  while (!initialised()) await new Promise(requestAnimationFrame);
   const lines = new core.Lines();
   let since = "";
   for (;;) {
