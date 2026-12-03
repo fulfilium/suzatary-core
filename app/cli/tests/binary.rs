@@ -130,11 +130,13 @@ pub(crate) fn keyed_fixture(root: &std::path::Path) -> Command {
 pub(crate) struct Serving {
     child: std::process::Child,
     log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// The address the server announced, at the port the system picked.
+    pub(crate) base: String,
 }
 
 #[cfg(feature = "fixture")]
 impl Serving {
-    /// The server over `instance`, answering once its log says it listens, with a script that
+    /// The server over `instance`, answering once it announces its address, with a script that
     /// says "Noted." to every turn and its mail kept under `root`.
     pub(crate) fn start(root: &std::path::Path, instance: &std::path::Path) -> Self {
         use std::io::BufRead as _;
@@ -164,23 +166,28 @@ impl Serving {
             let (said, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
-                    if line.contains("serve: http") {
-                        let _ = said.send(());
+                    if let Some(base) = serde_json::from_str::<serde_json::Value>(&line)
+                        .ok()
+                        .and_then(|announced| announced["base"].as_str().map(str::to_owned))
+                    {
+                        let _ = said.send(base);
                     }
                     log.lock().expect("the log").push(line);
                 }
             });
             heard
         };
-        let listening = keep(Box::new(child.stdout.take().expect("piped")));
+        let announced = keep(Box::new(child.stdout.take().expect("piped")));
         let _ = keep(Box::new(child.stderr.take().expect("piped")));
-        let serving = Serving { child, log };
-        assert!(
-            listening.recv().is_ok(),
-            "the server ended before it listened: {}",
-            serving.log()
-        );
-        serving
+        let Ok(base) = announced.recv() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "the server ended before it listened: {}",
+                log.lock().expect("the log").join("\n")
+            );
+        };
+        Serving { child, log, base }
     }
 
     pub(crate) fn id(&self) -> u32 {

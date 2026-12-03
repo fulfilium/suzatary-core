@@ -356,7 +356,6 @@ admit_plugins() {
 status=0
 said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" verify 2>&1)" || status=$?
 ((status != 0)) || admit_plugins
-[[ -z "$beside" ]] || { rm -f "$beside"; beside=""; }
 ((status == 0)) \
   || die "${rev:0:12} refuses the ${carried:+carried }instance ${carried:-$unit_instance} or one of the stores it names, in its own words:\n$said\nNothing moved. A refusal of the instance (a section or plugin world ${rev:0:12} does not read) means the instance must change in the same deploy: write what ${rev:0:12} reads and pass it with --instance <file>. A store that is not in the form ${rev:0:12} reads needs its migration first; a store finding needs clearing first."
 say "${rev:0:12} reads ${carried:-$unit_instance} and the stores it names"
@@ -365,10 +364,11 @@ say "${rev:0:12} reads ${carried:-$unit_instance} and the stores it names"
 # written `.writes`, so before the first hold of the new pin it passes whatever the files say; the
 # new binary's own check of every store's `.gitignore` is the proof that the migration ran.
 # It is asked again once the timers stop, since a run of the older app can begin a store until then.
+# It reads the instance that will be served, so the carried copy beside the live one.
 migrated() {
   local said
-  said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$unit_instance" migrate-ignores --check 2>&1)" \
-    || die "a store's .gitignore is not in its present form, in ${rev:0:12}'s words:\n$said\nNothing moved. Bring them first: SUZATARY_REPO=$app $(readlink -f "$roots/deploy-bin")/bin/suzatary --instance $unit_instance migrate-ignores"
+  said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" migrate-ignores --check 2>&1)" \
+    || die "a store's .gitignore is not in its present form, in ${rev:0:12}'s words:\n$said\nNothing moved. Bring them first: SUZATARY_REPO=$app $(readlink -f "$roots/deploy-bin")/bin/suzatary --instance ${carried:-$unit_instance} migrate-ignores"
 }
 migrated
 
@@ -376,9 +376,9 @@ migrated
 if [[ -n "${SUZATARY_APP_URL:-}" ]]; then
   url="$SUZATARY_APP_URL"
 else
-  url="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$unit_instance" \
+  url="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" \
     instance get web.app_url)" || url=""
-  [[ -n "$url" ]] || die "no app_url in $unit_instance; set SUZATARY_APP_URL. Nothing moved."
+  [[ -n "$url" ]] || die "no app_url in ${carried:-$unit_instance}; set SUZATARY_APP_URL. Nothing moved."
 fi
 about="${url%/}/api/about"
 
@@ -493,6 +493,8 @@ pause() {
   migrated
 }
 pause
+# Every read of the instance before the commit is done.
+[[ -z "$beside" ]] || { rm -f "$beside"; beside=""; }
 
 previous_rev="$(lock_read "$lock" revision)" || die "could not read the rev $lock names. Nothing moved."
 previous_ref="$(lock_read "$lock" lockedRef)" || die "could not read the branch $lock pinned. Nothing moved."
