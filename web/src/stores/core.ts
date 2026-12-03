@@ -49,6 +49,14 @@ export interface Core {
   lines_form: (bytes: Uint8Array) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
+  /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
+  own_lines_let_go: (lines: string, free: string) => string;
+  /** Two rows of a set of texts, `{literals}`, joined: their union. */
+  own_set_join: (a: string, b: string) => string;
+  /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */
+  own_seen_trim: (seen: string, lines: string) => string;
+  /** The told set's key of a wait for `print`. */
+  told_waits: (print: string) => string;
   /** `undefined` where the term reads `∅`. */
   fulfillment: (term: string, now: string, env: string) => number | undefined;
   link: (term: string, specs: string) => string;
@@ -57,6 +65,10 @@ export interface Core {
   lifecycle: (kind: string, todo: string, at: string, actor: string, note: string) => string;
   /** `unescape_markup`: the prose behind escaped markup, or `undefined` for markup a person wrote. */
   prose: (markup: string) => string | undefined;
+  /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
+  local_decisions: (fold: string) => string;
+  /** `Local::Intents`'s answer, of the JSON `[{act, answer, retracted}]` the tab's asks make. */
+  local_intents: (held: string) => string;
   /** The box's tripwire, `suzatary_base::tripwire`: the reason a compiled page is refused, or `undefined`. */
   suspicious: (html: string) => string | undefined;
   /** `prodrome::memo::name`: a node's content name. */

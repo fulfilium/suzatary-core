@@ -132,7 +132,7 @@ export namespace storeset {
       },
       blocks,
       bytes => replicalog.formOf(core.lines_form(bytes)),
-      core.own_lines_join,
+      core,
       new core.Fetches(),
     )
     const inbox = objectStore("inbox", new core.Proposals())
@@ -170,7 +170,7 @@ export namespace storeset {
       topics: entry("topics"),
       "topic-aliases": entry("topic-aliases"),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
-      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), signs: () => "Signs", told: { seen: ownlines.seen, told: ownlines.told } },
+      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }))
     // A hand-over that failed is said, and the next sync tries it again.
@@ -325,7 +325,7 @@ export namespace storeset {
 
     // The acts kept on the device, a write it could not keep said as a keep's is, and heard at once in this tab.
     const acted = async (names: readonly string[]): Promise<void> => {
-      const kept = await ownlines.acted(names)
+      const kept = await ownlines.acted(core, names)
       if (kept.type === "Error") say({ type: "Refused", why: `What you did with a refused ${LINE} was not kept on this device (${kept.e}); a reload shows it again.` })
       await lines.ownStepped({ delta: new TextEncoder().encode("[]"), moved: held.acted(JSON.stringify(names)), free: () => {} })
     }

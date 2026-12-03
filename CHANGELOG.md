@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.334] - 2026-12-03
+
+### Changed
+- The rules of the rows a device keeps of its own lines are now the core's: the key of a refusal or a wait the person was told of, the joins of the told set and of the refusals acted on, and what a settle lets go of each row. The web app only reads and writes the rows, under the device's lock, and wakes the other tabs. The rows keep their bytes.
+
+## [2.1.333] - 2026-12-03
+
+### Changed
+- The tab's two readings that filter, the decisions of a chain and the asks a page draws, are filtered by the core's module instead of by the page's TypeScript. The pages show the same decisions and asks. The Inbox's and Settings' asks now arrive one message later than the tab's change, because the module answers them.
+
 ## [2.1.332] - 2026-12-03
 
 ### Changed
