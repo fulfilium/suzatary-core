@@ -94,6 +94,8 @@ pub struct HeldLines<F: Folds = Replica> {
     /// The lines held as their husks, which no drop lets go: a husk stands where its print stood,
     /// so a reading never lacks it.
     husks: BTreeSet<Hash>,
+    /// How many held prints name each key: the keys whose words this device holds.
+    printed: BTreeMap<KeyName, usize>,
 }
 
 /// A part of a conversation read on its own, which some of its lines say: a round of the stream,
@@ -601,6 +603,7 @@ impl<F: Folds> HeldLines<F> {
             parts: BTreeMap::new(),
             moves: 0,
             husks: BTreeSet::new(),
+            printed: BTreeMap::new(),
         }
     }
 
@@ -749,7 +752,13 @@ impl<F: Folds> HeldLines<F> {
     fn swapped(&mut self, add: Vec<(Hash, Print)>, drop: &[Hash]) {
         let dropped: BTreeSet<&Hash> = drop
             .iter()
-            .filter(|name| self.prints.remove(*name).is_some())
+            .filter(|name| match self.prints.remove(*name) {
+                Some(print) => {
+                    self.count(&print, false);
+                    true
+                }
+                None => false,
+            })
             .collect();
         if !dropped.is_empty() {
             let gone: Vec<(ConversationId, Part)> = self
@@ -763,7 +772,10 @@ impl<F: Folds> HeldLines<F> {
         let mut arrived = Vec::new();
         for (name, print) in add {
             DECODES.with(|count| count.set(count.get() + 1));
-            self.prints.insert(name.clone(), print);
+            self.count(&print, true);
+            if let Some(was) = self.prints.insert(name.clone(), print) {
+                self.count(&was, false);
+            }
             arrived.push(name);
         }
         if !dropped.is_empty() || !arrived.is_empty() {
@@ -778,6 +790,19 @@ impl<F: Folds> HeldLines<F> {
             }
         } else {
             self.rebuild();
+        }
+    }
+
+    /// `print`'s keys counted in [`HeldLines::printed`], or counted out.
+    fn count(&mut self, print: &Print, held: bool) {
+        if let Print::Line { line, .. } = print {
+            for key in line.keys() {
+                let count = self.printed.entry(key.clone()).or_default();
+                *count = if held { *count + 1 } else { *count - 1 };
+                if *count == 0 {
+                    self.printed.remove(key);
+                }
+            }
         }
     }
 
@@ -1051,8 +1076,7 @@ impl<F: Folds> HeldLines<F> {
     }
 
     /// The record a device keeps beside a rendered block of the slots `copied` names: every key
-    /// it holds, with a line of the history that names it, that seals one of them, its first key or
-    /// a reseal of it. `NoSlot` where none does: the words were erased, or were never opened here,
+    /// it opens that seals one of them, its first key or a reseal of it. `NoSlot` where none does: the words were erased, or were never opened here,
     /// and the block is kept nowhere.
     #[must_use]
     pub fn sealed(&self, copied: &Copied) -> Copied {
@@ -1082,9 +1106,9 @@ impl<F: Folds> HeldLines<F> {
     }
 
     /// Whether a device keeps a block recorded as `record` ([`HeldLines::sealed`], joined over
-    /// every landing and drawing of it): while it still holds one key the record names, with its
-    /// line. Each such key's words hold the block, so the block copies words still held here; a
-    /// purge lets go of each key an erasure or a reseal kills, and the block goes with the last.
+    /// every landing and drawing of it): while it still opens one key the record names. Each such
+    /// key's words hold the block, so the block copies words still held here; a purge lets go of
+    /// each key an erasure or a reseal kills, and the block goes with the last.
     #[must_use]
     pub fn keeps(&self, record: &Copied) -> bool {
         match record {
@@ -1093,9 +1117,9 @@ impl<F: Folds> HeldLines<F> {
         }
     }
 
-    /// Whether the ring holds `key` and a line of the history names it.
+    /// Whether the ring holds `key` and a held print names it: the device holds the words it locks.
     fn opens(&self, key: &KeyName) -> bool {
-        self.keys.holds(key) && self.owners.contains_key(key)
+        self.keys.holds(key) && self.printed.contains_key(key)
     }
 
     /// The edges of the print `name`, and what it makes lacking or no longer lacking.
