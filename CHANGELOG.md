@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.327] - 2026-12-03
+
+### Added
+- The plugin host has the provenance law that a mailbox plugin's messages will pass before they land: a message is admitted only when its bytes are an IMAP literal or a whole base64url token of a fetched body that the host received in the same call. No plugin world uses it yet.
+- The lander (`suzatary_io_mail::land`) writes pulled messages into an account's declared leaves, skips a message whose canonical hash the leaf already holds, indexes once and tags the inbox leaves `+inbox`. The sync now indexes and tags through it, with the same commands and the same report line.
+
 ## [2.1.326] - 2026-12-03
 
 - Completes `contextcostflake`: The law that a context costs what the store holds, and not its square, holds on a loaded machine and in a debug build
