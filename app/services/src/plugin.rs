@@ -24,7 +24,7 @@ pub use grant::Grant;
 pub use item::admit;
 pub use manifest::{Manifest, Pin};
 pub use plugins::Plugins;
-pub use release::Release;
+pub use release::{Release, Shipped};
 pub use run::{Answer, Came, LastRun};
 pub use setup::{Asked, Setup};
 pub use url::PluginUrl;

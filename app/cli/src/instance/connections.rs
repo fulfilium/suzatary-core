@@ -399,7 +399,7 @@ sync = "gmail"
             )
             .expect("a digest"),
         };
-        Release::new([(ics, pin)].into())
+        Release::new([(ics, suzatary_services::plugin::Shipped { pin, setup: None })].into())
     }
 
     fn file() -> impl Strategy<Value = String> {
