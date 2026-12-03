@@ -367,14 +367,14 @@ scripts = []
 name = "io-typeset"
 path = "app/io-typeset"
 shape = "crate"
-depends = ["base", "io-access", "os", "prodrome-data", "prodrome-memo", "prodrome-typst-wasm", "todo", "topics"]
+depends = ["base", "io-access", "memory", "os", "prodrome-data", "prodrome-memo", "prodrome-typst-wasm", "todo", "topics"]
 scripts = []
 
 [[unit]]
 name = "io-chains"
 path = "app/io-chains"
 shape = "crate"
-depends = ["base", "conversations", "digest", "google", "io-access", "io-local", "lines", "os", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-todo", "record", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "conversations", "digest", "google", "io-access", "io-local", "lines", "memory", "os", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-todo", "record", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = []
 
 [[unit]]

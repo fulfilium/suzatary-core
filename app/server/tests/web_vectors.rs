@@ -541,6 +541,7 @@ impl<H: Health> Answers for Bundle<H> {
     fn block(
         &self,
         _block: &suzatary_base::answer::Renderable,
+        _: &suzatary_memory::secretary::copied::Copied,
     ) -> Result<suzatary_todo::render::Html, AnswerError> {
         Err(AnswerError(
             "the vectors fixture renders nothing; every block is its source".to_owned(),

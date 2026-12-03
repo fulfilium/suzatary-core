@@ -678,7 +678,11 @@ impl FakeAnswers {
 }
 
 impl Answers for FakeAnswers {
-    fn block(&self, block: &suzatary_base::answer::Renderable) -> Result<Html, AnswerError> {
+    fn block(
+        &self,
+        block: &suzatary_base::answer::Renderable,
+        _: &suzatary_memory::secretary::copied::Copied,
+    ) -> Result<Html, AnswerError> {
         if block.as_str().contains(BREAKS_THE_COMPILE) {
             return Err(AnswerError("the fake typst refused this block".to_owned()));
         }

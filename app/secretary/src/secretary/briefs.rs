@@ -27,6 +27,8 @@ pub struct Brief {
     pub date: NaiveDate,
     pub turn: usize,
     pub text: String,
+    /// Every turn `text` joins, oldest first; the first is `turn`.
+    pub joins: Vec<usize>,
 }
 
 /// Every brief in one conversation, oldest first. A brief whose round never
@@ -74,6 +76,7 @@ pub fn briefs(stored: &Stored) -> Vec<Brief> {
                     .map(|(_, text, _)| *text)
                     .collect::<Vec<_>>()
                     .join("\n\n"),
+                joins: words.iter().map(|(turn, _, _)| *turn).collect(),
             });
         }
     }

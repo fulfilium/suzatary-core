@@ -8,7 +8,8 @@ use thiserror::Error;
 pub struct AnswerError(pub String);
 
 pub trait Answers: Sync {
-    /// One [`Renderable`] block of an answer as typst's HTML, through the render boundary.
+    /// One [`Renderable`] block of an answer as typst's HTML, through the render boundary, kept
+    /// as a copy of the slots `copied` names.
     ///
     /// # Errors
     /// Typst refused the block, could not run, or the tripwire fired.
@@ -17,5 +18,6 @@ pub trait Answers: Sync {
     fn block(
         &self,
         block: &suzatary_base::answer::Renderable,
+        copied: &suzatary_memory::secretary::copied::Copied,
     ) -> Result<suzatary_todo::render::Html, AnswerError>;
 }

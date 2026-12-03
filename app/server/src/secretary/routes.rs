@@ -2344,6 +2344,7 @@ mod tests {
     use suzatary_conversations::secretary::store::Standing;
     use suzatary_inbox::secretary::proposal::Reasons;
     use suzatary_inbox::secretary::responded::Responded;
+    use suzatary_memory::secretary::copied::Copied;
     use suzatary_topics::secretary::answers::Answers;
     use suzatary_topics::secretary::readings::{Place, proposal, turn};
 
@@ -2471,6 +2472,7 @@ mod tests {
         fn block(
             &self,
             _block: &suzatary_base::answer::Renderable,
+            _: &suzatary_memory::secretary::copied::Copied,
         ) -> Result<suzatary_todo::render::Html, suzatary_topics::secretary::answers::AnswerError>
         {
             panic!("a turn that is not the model's was rendered");
@@ -2493,6 +2495,7 @@ mod tests {
                 },
                 by: None,
             },
+            &Copied::NoSlot,
             Place::at(0),
             None,
         );
@@ -2571,6 +2574,7 @@ mod tests {
                 turn: turn_said,
                 by: None,
             },
+            &Copied::NoSlot,
             Place::at(2),
             memory.map(memory_payload).as_ref(),
         )
@@ -2659,6 +2663,7 @@ mod tests {
         fn block(
             &self,
             block: &suzatary_base::answer::Renderable,
+            _: &suzatary_memory::secretary::copied::Copied,
         ) -> Result<suzatary_todo::render::Html, suzatary_topics::secretary::answers::AnswerError>
         {
             Ok(suzatary_todo::render::Html::from_render(format!(
@@ -2673,6 +2678,7 @@ mod tests {
         fn block(
             &self,
             _block: &suzatary_base::answer::Renderable,
+            _: &suzatary_memory::secretary::copied::Copied,
         ) -> Result<suzatary_todo::render::Html, suzatary_topics::secretary::answers::AnswerError>
         {
             Err(suzatary_topics::secretary::answers::AnswerError(
@@ -2694,11 +2700,18 @@ mod tests {
             },
             by: None,
         };
-        let blocks =
-            |answers: &dyn Answers| match turn(answers, &model_turn, Place::at(0), None).who {
-                wire::Speaker::Model { blocks } => blocks,
-                other => panic!("a model's turn reads as {other:?}"),
-            };
+        let blocks = |answers: &dyn Answers| match turn(
+            answers,
+            &model_turn,
+            &Copied::NoSlot,
+            Place::at(0),
+            None,
+        )
+        .who
+        {
+            wire::Speaker::Model { blocks } => blocks,
+            other => panic!("a model's turn reads as {other:?}"),
+        };
         let rendered = blocks(&AlwaysRenders);
         assert_eq!(rendered.len(), 2);
         assert_eq!(rendered[0].html.as_deref(), Some("<p>= Hello</p>"));
@@ -2726,7 +2739,7 @@ mod tests {
             by: None,
         };
         assert!(matches!(
-            turn(&NeverAsked, &person, Place::at(0), None).who,
+            turn(&NeverAsked, &person, &Copied::NoSlot, Place::at(0), None).who,
             wire::Speaker::Person { .. }
         ));
         let act = Said {
@@ -2739,7 +2752,7 @@ mod tests {
             by: None,
         };
         assert!(matches!(
-            turn(&NeverAsked, &act, Place::at(0), None).who,
+            turn(&NeverAsked, &act, &Copied::NoSlot, Place::at(0), None).who,
             wire::Speaker::Box { .. }
         ));
     }

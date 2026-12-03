@@ -5,7 +5,7 @@ use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::opened::Opened;
-use suzatary_todo::render_cache::RenderCache;
+use suzatary_memory::secretary::render_cache::RenderCache;
 
 /// The conversations held in memory, for tests.
 #[derive(Default)]
@@ -16,7 +16,7 @@ pub struct InMemory {
     pub keys: suzatary_memory::secretary::locked_text::InMemoryKeys,
     /// Where keys come from.
     pub entropy: Counting,
-    /// The blocks and sessions a sweep forgot.
+    /// The slots and sessions a sweep forgot.
     pub forgot: Forgot,
     /// The words opened.
     pub opened: Opened,
@@ -41,11 +41,14 @@ impl Forgot {
 }
 
 impl RenderCache for Forgot {
-    fn forget(&self, block: &suzatary_base::answer::Renderable) -> Result<(), String> {
+    fn forget(
+        &self,
+        slot: &suzatary_memory::secretary::locked_text::KeyName,
+    ) -> Result<(), String> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(block.as_str().to_owned());
+            .push(format!("slot {slot}"));
         Ok(())
     }
 }

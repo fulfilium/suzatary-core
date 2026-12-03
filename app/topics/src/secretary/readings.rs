@@ -38,6 +38,8 @@ use suzatary_inbox::wire::inbox::{
 };
 use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
+use suzatary_lines::secretary::transcript::Transcript;
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::salted_text::TextName;
@@ -112,7 +114,7 @@ pub trait Draw {
 struct Unrendered;
 
 impl Answers for Unrendered {
-    fn block(&self, _: &Renderable) -> Result<Html, AnswerError> {
+    fn block(&self, _: &Renderable, _: &Copied) -> Result<Html, AnswerError> {
         Err(AnswerError("not rendered here".to_owned()))
     }
 }
@@ -175,25 +177,30 @@ fn held_in(body: &str, draws: &dyn Draw) -> HeldIn {
     }
 }
 
-/// The block named `sha`, earlier attempts included; the page asks by name, never by text.
+/// The block named `sha`, earlier attempts included, and whose words it is; the page asks by name,
+/// never by text.
 #[must_use]
-pub fn block_named(stored: &Stored, sha: &str) -> Option<String> {
-    stored.turns.iter().find_map(|said| {
-        let text = match &said.turn {
-            Turn::Model { text, .. } => text,
-            Turn::Erased { words, .. } => match words.first() {
-                Some(words::Words::Kept {
-                    kept: suzatary_memory::secretary::line_words::LineWords::Model { text },
-                }) => text,
-                _ => return None,
-            },
-            Turn::Person { .. } | Turn::Tool { .. } | Turn::Act { .. } => return None,
-        };
-        suzatary_base::answer::blocks(text)
-            .into_iter()
-            .find(|block| suzatary_base::answer::sha(&block.source) == sha)
-            .map(|block| block.source)
-    })
+pub fn block_named(read: &Transcript, sha: &str) -> Option<(String, Copied)> {
+    read.stored()
+        .turns
+        .iter()
+        .enumerate()
+        .find_map(|(index, said)| {
+            let text = match &said.turn {
+                Turn::Model { text, .. } => text,
+                Turn::Erased { words, .. } => match words.first() {
+                    Some(words::Words::Kept {
+                        kept: suzatary_memory::secretary::line_words::LineWords::Model { text },
+                    }) => text,
+                    _ => return None,
+                },
+                Turn::Person { .. } | Turn::Tool { .. } | Turn::Act { .. } => return None,
+            };
+            suzatary_base::answer::blocks(text)
+                .into_iter()
+                .find(|block| suzatary_base::answer::sha(&block.source) == sha)
+                .map(|block| (block.source, read.prose([index])))
+        })
 }
 
 /// Newest first, each row read from its whole conversation. No route serves it and no device reads
@@ -336,7 +343,7 @@ pub fn search<S: std::borrow::Borrow<Stored>>(
 /// Whether any round of the conversation touches `about`: the talk the secretary beside a page
 /// reads, the rounds `conversation` keeps for that reference and nothing of them.
 #[must_use]
-pub fn talks(read: &suzatary_lines::secretary::transcript::Transcript, about: &Reference) -> bool {
+pub fn talks(read: &Transcript, about: &Reference) -> bool {
     let turns = &read.stored().turns;
     about::round_spans(turns)
         .into_iter()
@@ -347,7 +354,7 @@ pub fn talks(read: &suzatary_lines::secretary::transcript::Transcript, about: &R
 /// What is queued and the state are the claims' reading, the same on the box and in a tab.
 #[must_use]
 pub fn conversation(
-    read: &suzatary_lines::secretary::transcript::Transcript,
+    read: &Transcript,
     inbox: &inbox::Fold,
     window: &Window,
     dress: &Dress<'_>,
@@ -385,6 +392,7 @@ pub fn conversation(
                 turn(
                     dress.answers,
                     &stored.turns[index],
+                    &read.prose([index]),
                     Place {
                         index,
                         queued: queued.contains(&index),
@@ -624,9 +632,11 @@ impl Place {
     }
 }
 
+/// `copied` names the slot of the turn's prose, which its rendered blocks copy.
 pub fn turn<A: Answers + ?Sized>(
     answers: &A,
     said: &Said,
+    copied: &Copied,
     place: Place,
     memory: Option<&wire::MemoryPayload>,
 ) -> wire::TurnRow {
@@ -662,7 +672,7 @@ pub fn turn<A: Answers + ?Sized>(
         Turn::Model { text, .. } => row(
             text,
             wire::Speaker::Model {
-                blocks: blocks_of(answers, text),
+                blocks: blocks_of(answers, text, copied),
             },
         ),
         Turn::Tool {
@@ -731,12 +741,19 @@ fn erased(
 }
 
 /// A block the closed world refuses stays its text.
-pub fn blocks_of<A: Answers + ?Sized>(answers: &A, text: &str) -> Vec<wire::BlockRow> {
+pub fn blocks_of<A: Answers + ?Sized>(
+    answers: &A,
+    text: &str,
+    copied: &Copied,
+) -> Vec<wire::BlockRow> {
     suzatary_base::answer::blocks(text)
         .into_iter()
         .map(|block| wire::BlockRow {
             html: answers
-                .block(&suzatary_base::answer::Renderable::of(&block.source))
+                .block(
+                    &suzatary_base::answer::Renderable::of(&block.source),
+                    copied,
+                )
                 .ok()
                 .map(|html| html.as_str().to_owned()),
             source: block.source,

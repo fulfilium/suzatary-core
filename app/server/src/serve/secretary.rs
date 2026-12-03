@@ -25,6 +25,7 @@ use super::call::Call;
 use super::guard::{Reader, Writer};
 use super::params::{Asked, Params};
 use super::{Chained, State};
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::memory::FactId;
 
 pub(crate) struct Block {
@@ -245,17 +246,18 @@ pub(crate) fn erase(
 /// `GET …/blocks/<sha>`: the box renders only blocks a model wrote.
 pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>, Refusal> {
     let Block { id, sha } = &call.params;
-    let source = match call.state.workers.closed(id, sha) {
-        Some(source) => Some(source),
+    // A block a stream closed is no slot's words yet, so its render is kept nowhere.
+    let found = match call.state.workers.closed(id, sha) {
+        Some(source) => Some((source, Copied::NoSlot)),
         None => readings::block_named(
-            &suzatary_lines::secretary::conversations::read(
+            &*suzatary_lines::secretary::transcript::read(
                 call.chain.caps.secretary.conversations,
                 id,
             )?,
             sha,
         ),
     };
-    let Some(source) = source else {
+    let Some((source, copied)) = found else {
         return Err(Refusal::not_found(format!(
             "no answer in {id} holds a block {}",
             shown(sha)
@@ -268,7 +270,7 @@ pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>,
     call.chain
         .caps
         .answers
-        .block(&block)
+        .block(&block, &copied)
         .map(|html| {
             Json(BlockRender {
                 html: html.as_str().to_owned(),

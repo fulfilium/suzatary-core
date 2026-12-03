@@ -60,15 +60,19 @@ pub static MARKUP: Template<Markup> = Template::new(
 );
 
 /// An answer block, compiled in the closed world. Named by the code that splits an answer into
-/// blocks too: an erasure finds the blocks of erased words by splitting them again, so a split
-/// that moved would name blocks no erasure finds under the same function.
+/// blocks too, since a device finds the blocks of erased words by splitting them again. Named also
+/// by the box's record of whose words each kept block copies (`suzatary_io_typeset::copies`): a
+/// block kept before that record has none, so it is kept under another function, and it goes.
 pub static ANSWER: Template<Renderable> = Template::new(
     "/answer.typ",
     &[("/answer.typ", include_str!("rendering/answer.typ"))],
     Library::Closed,
     Output::Body,
     Kept::Disk,
-    &[include_str!("../../base/src/answer.rs")],
+    &[
+        include_str!("../../base/src/answer.rs"),
+        "a kept block is recorded as a copy of each slot it was read from",
+    ],
 );
 
 /// The functions whose values are kept beyond a process, on the box's disk and on a device. A
