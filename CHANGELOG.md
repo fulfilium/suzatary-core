@@ -8,6 +8,27 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.326] - 2026-12-03
+
+- Completes `contextcostflake`: The law that a context costs what the store holds, and not its square, holds on a loaded machine and in a debug build
+
+### Fixed
+- The law that the agent's `context` costs what the store holds, and not its square, counts the call's allocations and their bytes over 1,000, 2,000 and 4,000 lines instead of comparing two CPU times, so a coarse clock or a loaded machine no longer fails it.
+- A page's content fetch no longer resolves while the reader still lacks a name that a prefetch was reading or asking the box for. The fetch machine now reads such a name from the device again in the page's lane, which hands it to the reader, and settles the page's wait only then.
+
+## [2.1.325] - 2026-12-03
+
+### Changed
+- Each effect a tapped card performs is named by its proposal: a sent message's `Message-ID`, a
+  calendar event's id (Google) or `transactionId` (Microsoft), a patch's branch and a coding
+  session's link. The same proposal performed again names the same effect.
+- A Google Calendar insert of an id the calendar already holds is an outcome that names the event,
+  and adds nothing again.
+- `suzatary send` names its message by its own instant and process, as before.
+
+### Fixed
+- `scripts/deploy.sh <rev> --instance <file>` now reads the carried instance in every check before it commits it. The ignores check and the app address were read from the served instance, so a deploy whose instance has a new form (the plugin table of 2.1.323) stopped with `missing field 'from'` and moved nothing.
+
 ## [2.1.324] - 2026-12-03
 
 - Completes `sessionpinscope`: app/cli/tests/pins/session.pin pins the conversation's stored line format alone: it no longer embeds the secretary's verb list or its surface digest, which mcp-surface.json already pins, so a PR that adds a verb does not rewrite it.

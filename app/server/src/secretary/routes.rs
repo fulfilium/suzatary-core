@@ -10,6 +10,7 @@ use suzatary_api::wire::{DrawnPayload, Erasing, RecordPayload, Yes};
 use suzatary_base::capability::{Clock, Secret};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::effect_name::EffectName;
 use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
@@ -71,7 +72,14 @@ use suzatary_topics::wire::topics as wire;
 
 /// Sending a proposed message; in no capability bundle, so no verb can send.
 pub trait Post {
-    fn send(&self, draft: &Draft, body: Filled, attachments: Checked) -> Performed;
+    /// Send `draft` as the effect `effect` names, which its `Message-ID` carries.
+    fn send(
+        &self,
+        effect: &EffectName,
+        draft: &Draft,
+        body: Filled,
+        attachments: Checked,
+    ) -> Performed;
 }
 
 /// Performs a proposed act; like [`Post`], in no bundle, behind a tap's [`Consent`].
@@ -857,8 +865,8 @@ fn performed(
         tap,
     } = *reach;
     Ok(match prepared {
-        Prepared::Email(draft) => mailed(caps, effectors, id, draft),
-        Prepared::Forward(forward) => forwarded(caps, effectors, id, forward),
+        Prepared::Email(draft) => mailed(caps, effectors, (id, &object.id), draft),
+        Prepared::Forward(forward) => forwarded(caps, effectors, (id, &object.id), forward),
         Prepared::Changes(changeset) => apply(cards, &changeset),
         Prepared::Secret { name, value } => secret(
             effectors.secrets,
@@ -1621,7 +1629,7 @@ fn trusted(enrolling: Enrolling<'_>, enrolment: &Enrolment, endorsed: &Signed) -
 fn mailed(
     caps: &Server<'_>,
     effectors: &Effectors<'_>,
-    id: &ConversationId,
+    (id, object): (&ConversationId, &ProposalId),
     draft: &Draft,
 ) -> Performed {
     let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
@@ -1655,7 +1663,7 @@ fn mailed(
         Err(unfilled) => return not_sent(unfilled.to_string()),
     };
     match attached::checked(&draft.attachments, |one| fetch(caps, &read, one)) {
-        Ok(parts) => effectors.post.send(draft, body, parts),
+        Ok(parts) => effectors.post.send(&object.effect(), draft, body, parts),
         Err(refused) => not_sent(refused.to_string()),
     }
 }
@@ -1684,7 +1692,7 @@ fn fetch(
 fn forwarded(
     caps: &Server<'_>,
     effectors: &Effectors<'_>,
-    id: &ConversationId,
+    (id, object): (&ConversationId, &ProposalId),
     forward: &suzatary_inbox::secretary::proposal::Forward,
 ) -> Performed {
     let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
@@ -1730,7 +1738,9 @@ fn forwarded(
     };
     let read = suzatary_held::attachment::AttachmentId::of(&original.raw);
     match attached::read_from(&file.sha256, &read, forward.parts(original)) {
-        Ok(parts) => effectors.post.send(&forward.draft(), body, parts),
+        Ok(parts) => effectors
+            .post
+            .send(&object.effect(), &forward.draft(), body, parts),
         Err(changed) => not_sent(changed.to_string()),
     }
 }

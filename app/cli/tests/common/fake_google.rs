@@ -437,8 +437,23 @@ fn calendar(stream: TcpStream, request: &Request, held: &mut Held) {
         ("POST", "/calendar/v3/calendars/primary/events") => {
             let event: serde_json::Value =
                 serde_json::from_slice(&request.body).unwrap_or_default();
-            held.inserted.push(event);
-            respond(stream, 200, &[], r#"{"id": "inserted-1"}"#);
+            let id = event["id"].clone();
+            if held.inserted.iter().any(|kept| kept["id"] == id) {
+                respond(
+                    stream,
+                    409,
+                    &[],
+                    r#"{"error": {"code": 409, "message": "The requested identifier already exists."}}"#,
+                );
+            } else {
+                held.inserted.push(event);
+                respond(
+                    stream,
+                    200,
+                    &[],
+                    &serde_json::json!({ "id": id }).to_string(),
+                );
+            }
         }
         _ => respond(stream, 404, &[], "{}"),
     }

@@ -1,5 +1,5 @@
-//! The syncer: pull every account, index once, and tag the leaves whose sync path carries no
-//! tags. With `crate::older`, the only writer of the maildir and the index.
+//! The syncer: pull every account, then hand each account to [`crate::land`], which indexes once
+//! and tags the inbox leaves. With `crate::older`, the only writer of the maildir and the index.
 //!
 //! One account's failure is an [`AccountSync`] with a failed outcome, and the run goes on.
 
@@ -12,6 +12,7 @@ use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 use suzatary_mail::outcome::Outcome;
 use suzatary_triage::mail::verbs::Backfilled;
 
+use crate::land::{Batch, Index, Mailbox, land};
 use crate::oauth::TokenStore;
 use crate::pullers::{
     Google, Granted, LIEER, Lieer, MBSYNC, Mbsync, Microsoft, Open as _, pull_into,
@@ -37,6 +38,12 @@ pub struct Syncer {
     state_dir: PathBuf,
     tokens: TokenStore,
     grants: crate::google::Grants,
+}
+
+impl Index for Syncer {
+    fn run(&self, args: &[&str]) -> Result<String, String> {
+        said(&self.notmuch(args))
+    }
 }
 
 impl std::fmt::Debug for Syncer {
@@ -99,22 +106,17 @@ impl Syncer {
             .map(|account| self.one(account, since))
             .collect();
 
-        let indexed = said(&self.notmuch(&["new"])).unwrap_or_else(|failed| failed);
-        // IMAP and mbsync leave a folder untagged (lieer does not), and untagged mail never
-        // reaches the queue.
-        let untagged = self
+        let mailboxes: Vec<Mailbox> = self
             .accounts
             .accounts()
             .iter()
-            .filter(|account| account.label_from_folder())
-            .filter_map(|account| {
-                said(&self.notmuch(&["tag", "+inbox", &account.inbox_query()]))
-                    .err()
-                    .map(|failed| format!("tagging {}'s inbox: {}", account.email, tail(&failed)))
-            });
+            .map(|account| Mailbox::of(&self.mail_root, account))
+            .collect();
+        let batches: Vec<Batch<'_>> = mailboxes.iter().map(Batch::empty).collect();
+        let landed = land(self, &batches);
         SyncReport {
             synced,
-            notmuch: notmuch_line(&tail(&indexed), untagged),
+            notmuch: landed.notmuch,
             unheld,
         }
     }
@@ -248,15 +250,6 @@ pub(crate) fn said(cmd: &Cmd) -> Result<String, String> {
     succeed(cmd)
         .map(|ran| format!("{}{}", ran.out(), ran.err()))
         .map_err(|failed| failed.to_string())
-}
-
-/// The report's notmuch line: what indexing said, then each account that could not be tagged.
-fn notmuch_line(indexed: &str, untagged: impl Iterator<Item = String>) -> String {
-    std::iter::once(indexed.to_owned())
-        .filter(|line| !line.is_empty())
-        .chain(untagged)
-        .collect::<Vec<_>>()
-        .join("; ")
 }
 
 /// The last line of some output, as an [`Excerpt`](suzatary_held::excerpt::Excerpt): it is kept in

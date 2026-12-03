@@ -126,31 +126,16 @@ impl MailAccount {
         }
     }
 
-    /// True when the sync path leaves messages untagged, so the syncer must apply `+inbox` itself.
-    #[must_use]
-    pub fn label_from_folder(&self) -> bool {
-        !matches!(self.sync, Sync::Gmail | Sync::Google)
-    }
-
-    /// Narrower than [`MailAccount::query`], which would put years of sent mail in the queue;
-    /// each leaf's path is quoted, since notmuch reads an unquoted space (`Junk Email`) as the
-    /// end of the term, which matches nothing.
+    /// Narrower than [`MailAccount::query`], which would put years of sent mail in the queue.
     #[must_use]
     pub fn inbox_query(&self) -> String {
-        let folders = match &self.sync {
-            Sync::Gmail | Sync::Google => return self.query(),
+        match &self.sync {
+            Sync::Gmail | Sync::Google => self.query(),
             Sync::MsImap(MsImap { inbox_folders, .. })
-            | Sync::Proton(Proton { inbox_folders, .. }) => inbox_folders,
-        };
-        let leaves: Vec<String> = folders
-            .as_slice()
-            .iter()
-            .map(|folder| {
-                let path = format!("{}/{folder}/**", self.subdir).replace('"', "\"\"");
-                format!("path:\"{path}\"")
-            })
-            .collect();
-        format!("({})", leaves.join(" or "))
+            | Sync::Proton(Proton { inbox_folders, .. }) => {
+                leaves_query(&self.subdir, inbox_folders.as_slice())
+            }
+        }
     }
 
     /// Stored per-account state is named by it, so it must not change.
@@ -166,6 +151,20 @@ impl MailAccount {
             _ => None,
         }
     }
+}
+
+/// The mail under any of `leaves` of the maildir `subdir`. Each leaf's path is quoted, since
+/// notmuch reads an unquoted space (`Junk Email`) as the end of the term, which matches nothing.
+#[must_use]
+pub fn leaves_query<S: AsRef<str>>(subdir: &str, leaves: &[S]) -> String {
+    let paths: Vec<String> = leaves
+        .iter()
+        .map(|leaf| {
+            let path = format!("{subdir}/{}/**", leaf.as_ref()).replace('"', "\"\"");
+            format!("path:\"{path}\"")
+        })
+        .collect();
+    format!("({})", paths.join(" or "))
 }
 
 /// The filesystem-safe token an address's state and maildir folder are filed under

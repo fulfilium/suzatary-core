@@ -58,6 +58,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocation-counter"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb9e990c0a33699f1984d85a6abead615ccc72dd8130bf3e15dcabe2ca149c9"
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5025,10 +5031,13 @@ dependencies = [
 name = "suzatary-plugin"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "prodrome-data",
  "prodrome-declared",
+ "proptest",
  "serde",
+ "sha2",
  "suzatary-base",
  "suzatary-google",
  "suzatary-health",
@@ -5122,6 +5131,7 @@ dependencies = [
 name = "suzatary-secretary"
 version = "0.0.0"
 dependencies = [
+ "allocation-counter",
  "chrono",
  "hex",
  "prodrome-dag",
