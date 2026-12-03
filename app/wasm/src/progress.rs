@@ -178,11 +178,6 @@ impl<K: Ord + Copy> Progress<K> {
             .filter_map(|(store, one)| one.bar().map(|bar| (*store, bar)))
             .collect()
     }
-
-    #[must_use]
-    pub(crate) fn bar(&self, store: K) -> Option<Bar> {
-        self.0.get(&store).and_then(|one| one.bar())
-    }
 }
 
 #[cfg(test)]
@@ -200,6 +195,13 @@ mod tests {
             bytes.clone().prop_map(|bytes| Event::Came { bytes }),
             bytes.prop_map(|bytes| Event::Lost { bytes }),
         ]
+    }
+
+    fn shown(all: &Progress<u8>, store: u8) -> Option<Bar> {
+        all.bars()
+            .into_iter()
+            .find(|(s, _)| *s == store)
+            .map(|(_, bar)| bar)
     }
 
     fn script() -> impl Strategy<Value = Vec<(u8, Event)>> {
@@ -247,13 +249,13 @@ mod tests {
         fn a_bar_shows_exactly_while_bytes_are_lacking(script in script()) {
             let mut all = Progress::<u8>::default();
             for (store, event) in script {
-                let others = (0..3u8).filter(|s| *s != store).map(|s| (s, all.bar(s))).collect::<Vec<_>>();
+                let others = (0..3u8).filter(|s| *s != store).map(|s| (s, shown(&all, s))).collect::<Vec<_>>();
                 all.step(store, event);
                 for (s, bar) in others {
-                    prop_assert_eq!(all.bar(s), bar);
+                    prop_assert_eq!(shown(&all, s), bar);
                 }
                 let one = all.0.get(&store).copied().unwrap_or(IDLE);
-                match all.bar(store) {
+                match shown(&all, store) {
                     None => prop_assert!(one == IDLE),
                     Some(bar) => {
                         prop_assert!(bar.done < bar.needed);
@@ -262,7 +264,7 @@ mod tests {
                 }
                 prop_assert_eq!(
                     all.bars().into_iter().map(|(s, _)| s).collect::<Vec<_>>(),
-                    (0..3u8).filter(|s| all.bar(*s).is_some()).collect::<Vec<_>>(),
+                    (0..3u8).filter(|s| shown(&all, *s).is_some()).collect::<Vec<_>>(),
                 );
             }
         }
@@ -306,7 +308,7 @@ mod tests {
                     came += bytes;
                 }
                 let want = (came < needed).then_some(Bar { done: came, needed });
-                prop_assert_eq!(all.bar(0), want);
+                prop_assert_eq!(shown(&all, 0), want);
             }
         }
     }
@@ -322,7 +324,7 @@ mod tests {
             },
         );
         assert_eq!(
-            all.bar(1),
+            shown(&all, 1),
             Some(Bar {
                 done: 300,
                 needed: 900
@@ -336,7 +338,7 @@ mod tests {
             },
         );
         assert_eq!(
-            all.bar(1),
+            shown(&all, 1),
             Some(Bar {
                 done: 600,
                 needed: 900
@@ -349,6 +351,6 @@ mod tests {
                 weight: 300,
             },
         );
-        assert_eq!(all.bar(1), None);
+        assert_eq!(shown(&all, 1), None);
     }
 }
