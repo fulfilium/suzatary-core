@@ -1,14 +1,7 @@
 //! A store's content fetch on a device, as a machine with no IO: which names are read from the
 //! device, which go to the box in which answer and when, and when each name a fetch waits on is
 //! settled. The host performs each effect and reports how it ended; it keeps a promise per name
-//! and settles it as [`Effect::Settle`] says.
-//!
-//! What it holds to: a name is read from the device once, by the first fetch that names it, and
-//! asked of the box only if the device lacks it; no name is in two answers out at once; at most
-//! the host's bound of answers is out; a lane's answer goes out only while no earlier lane has a
-//! name queued; a prefetch's answer goes out only while no other answer is out and the page is
-//! shown, and its first failure fails the rest of the prefetch; and every byte the bar was told
-//! is asked is later said to have come or to be lost.
+//! and settles it as [`Effect::Settle`] says. Its laws are `tests/fetch.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -161,15 +154,11 @@ pub struct Unexpected {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetch {
     bounds: Bounds,
-    /// Each name a fetch waits on, until it is settled.
     waits: BTreeMap<String, Node>,
-    /// The names being read from the device, each with the lane it goes to the box in if the
-    /// device lacks it.
     reading: BTreeMap<String, Lane>,
     queues: [Vec<Node>; 3],
     reads: BTreeMap<ReadId, Vec<Node>>,
     out: BTreeMap<AskId, (Lane, Vec<String>)>,
-    /// The names whose bytes the bar was told are asked, and not yet told came or are lost.
     told: BTreeSet<String>,
     shown: Shown,
     next: u64,
@@ -263,6 +252,8 @@ impl Fetch {
             self.waits.insert(n.name.clone(), n.clone());
             self.reading.insert(n.name.clone(), lane);
         }
+        // A name being read goes to the box, if the device lacks it, in the earliest lane that
+        // asked for it.
         for n in &lacking {
             if let Some(l) = self.reading.get_mut(&n.name)
                 && *l > lane
