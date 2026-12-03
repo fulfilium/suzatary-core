@@ -24,11 +24,6 @@ export namespace chainsync {
   // A reading of the chain moved, and the heads the box last said of it, none before it spoke.
   export type Said = { readonly type: "Chain"; readonly chain: string; readonly box: readonly string[] | null }
 
-  // Of the heads `now` the box names after `was`, those this tab did not make. An object is in `made` before any of it is
-  // posted, so no order of the box's word and the receipt changes the answer.
-  export const elsewhere = (was: readonly string[], now: readonly string[], made: ReadonlySet<string>): readonly string[] =>
-    now.filter(h => !was.includes(h) && !made.has(h))
-
   export type Effects = {
     readonly told: (reader: string, left: excluded.Left) => void
     readonly said: (s: Said) => void
@@ -58,10 +53,6 @@ export namespace chainsync {
 
   // What an act says where it cannot be kept, in the words the page shows.
   const UNLANDED = "this browser holds no chain yet — syncing first; nothing was recorded"
-  const NO_KEY = "this browser cannot sign what it writes (it holds no key yet), so the box would refuse it"
-  const REVOKED = "this device's key was revoked, so nothing it writes is taken"
-  const UNTRUSTED =
-    "this device is not trusted to write yet: trust it from Settings → This device with the code from the box, or ask there, then tap its card on a trusted device"
 
   const Losses = d.json(d.obj<{ losses: string[] }>({ losses: d.arr(d.str) }))
   type Unsent = { readonly hash: string; readonly literal: string }
@@ -76,12 +67,14 @@ export namespace chainsync {
     const unsigned = Names(store.unsigned())
     return new Set([...unsentOf(store).map(o => o.hash), ...(unsigned.type === "Val" ? unsigned.v : [])])
   }
-  type Sealing = "Unsigned" | "Keyless" | "Trusted" | "Untrusted" | "Revoked"
-  const Sealed = d.json(d.oneOf<Sealing>({ Unsigned: null, Keyless: null, Trusted: null, Untrusted: null, Revoked: null }))
+  type Admission = { readonly type: "Admitted" } | { readonly type: "Pending"; readonly why: string } | { readonly type: "Refused"; readonly why: string }
+  const Admitted = d.json(
+    d.sum<Admission, "type">("type", { Admitted: {}, Pending: { why: d.str }, Refused: { why: d.str } }),
+  )
   // A signature is this tab's when the change it signs is, as the core reads what signs what.
   const signaturesMade = (c: Chain): void => {
-    const signing = Names(c.store.signing(JSON.stringify([...c.made])))
-    if (signing.type === "Val") for (const n of signing.v) c.made.add(n)
+    const through = Names(c.store.made_through(JSON.stringify([...c.made])))
+    if (through.type === "Val") for (const n of through.v) c.made.add(n)
   }
 
   // A chain's row as builds before the chains moved into the core kept it: all it held, and the names the box was known
@@ -211,23 +204,13 @@ export namespace chainsync {
 
     // Under a root nothing is sealed that this device cannot sign with a key the chain trusts, as the core reads it:
     // the box would refuse it. A key trusted since the last pull reads trusted after one exchange.
-    const sealing = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Sealing>> => Sealed((await ready(name)).store.sealing(actor, key))
+    const admission = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Admission>> => Admitted((await ready(name)).store.admission(actor, key))
     const trusted = async (name: string, actor: string): Promise<void> => {
       const key = (await signer.existing())?.public
-      const now = await sealing(name, actor, key)
-      const after = now.type === "Val" && (now.v === "Untrusted" || now.v === "Revoked") ? (await exchange(name), await sealing(name, actor, key)) : now
+      const now = await admission(name, actor, key)
+      const after = now.type === "Val" && now.v.type === "Pending" ? (await exchange(name), await admission(name, actor, key)) : now
       if (after.type !== "Val") throw new Error(`the core could not read this device's standing (${after.e})`)
-      switch (after.v) {
-        case "Unsigned":
-        case "Trusted":
-          return
-        case "Keyless":
-          throw new Error(NO_KEY)
-        case "Revoked":
-          throw new Error(REVOKED)
-        case "Untrusted":
-          throw new Error(UNTRUSTED)
-      }
+      if (after.v.type !== "Admitted") throw new Error(after.v.why)
     }
 
     // Sealed, signed and kept in the chain's turn, in one move; once kept the act stands, and a signature that fails is
@@ -295,7 +278,11 @@ export namespace chainsync {
       standing,
       reset,
       shown: on => Promise.all([...chains.values()].map(c => c.sync.shown(on))).then(() => undefined),
-      elsewhere: (name, was, now) => elsewhere(was, now, of1(name).made),
+      elsewhere: (name, was, now) => {
+        const c = of1(name)
+        const news = Names(c.store.elsewhere(JSON.stringify(was), JSON.stringify(now), JSON.stringify([...c.made])))
+        return news.type === "Val" ? news.v : []
+      },
     }
   }
 }
