@@ -1,7 +1,7 @@
-//! THE AGENT'S `context` AT THE LIVE SHAPE: `agent::context` reads the digest's view about twenty
-//! times, and a view finds each node by name, so a lookup that searches the whole tree costs the
-//! square of the store. Two laws bound the call's CPU time: it grows with the store and not with
-//! its square, and at the live shape an optimised build answers in under two seconds of one core.
+//! THE AGENT'S `context` AT THE LIVE SHAPE: `agent::context` folds every line into the digest
+//! and reads its view, so work done for each line that grows with the store costs the square of
+//! the store. Two laws bound the call: its allocations grow with the store and not with its
+//! square, and at the live shape an optimised build answers in under two seconds of one core.
 //! The live shape here is `live_shape`'s size, each conversation one block in time with no
 //! claims, verbs, acts or notes: a box's store of that size interleaves them, and is not
 //! measured here.
@@ -21,6 +21,18 @@ fn store(lines: usize, conversations: usize) -> Stores {
     .build()
 }
 
+/// One `context` call over `stores`, as the verb makes it.
+fn answer(stores: &Stores) {
+    let recollection = stores.recollection(16 * 1024);
+    let answer = live_shape::context(&recollection);
+    assert!(
+        answer["memory"]
+            .as_str()
+            .is_some_and(|memory| memory.contains("derived:")),
+        "{answer}"
+    );
+}
+
 /// The CPU time this thread has run, which the kernel counts in nanoseconds: what other
 /// processes and threads do on the machine does not add to it, as it adds to wall time.
 fn cpu() -> Duration {
@@ -34,36 +46,39 @@ fn cpu() -> Duration {
     Duration::from_nanos(nanoseconds)
 }
 
-/// The least of three CPU times of one `context` call over `stores`, as the verb makes it.
+/// The least of three CPU times of one `context` call over `stores`.
 fn context(stores: &Stores) -> Duration {
     (0..3)
         .map(|_| {
             let started = cpu();
-            let recollection = stores.recollection(16 * 1024);
-            let answer = live_shape::context(&recollection);
-            let took = cpu().saturating_sub(started);
-            assert!(
-                answer["memory"]
-                    .as_str()
-                    .is_some_and(|memory| memory.contains("derived:")),
-                "{answer}"
-            );
-            took
+            answer(stores);
+            cpu().saturating_sub(started)
         })
         .min()
         .expect("three timings")
 }
 
-/// Four times the lines cost `context` less than eight times the CPU; a ratio of two CPU times
-/// holds on any machine and under any load the gate puts beside it.
+/// Each doubling of the lines, from 1,000 to 4,000, costs `context` less than 2.25 times the
+/// allocations and less than 2.25 times their bytes; a square would cost four times. The law
+/// counts allocations and not CPU time, because the count is the same on every machine and under
+/// any load. CPU time is not: `/proc/thread-self/schedstat` can advance only at the scheduler's
+/// tick, 4 ms at 250 Hz, which is most of the 1,000-line call in a debug build, and the larger
+/// store leaves the cache, so its time grows faster than its work. A search that allocates
+/// nothing is not counted.
 #[test]
 fn the_context_costs_what_the_store_holds_and_not_its_square() {
-    let small = context(&store(1_000, 8));
-    let large = context(&store(4_000, 32));
-    assert!(
-        large < small * 8,
-        "1,000 lines took {small:?} of CPU and 4,000 took {large:?}"
-    );
+    let made = [1_000, 2_000, 4_000].map(|lines| {
+        let stores = store(lines, lines / 125);
+        let made = allocation_counter::measure(|| answer(&stores));
+        (lines, made.count_total, made.bytes_total)
+    });
+    for ((fewer, count, bytes), (more, more_count, more_bytes)) in made.iter().zip(&made[1..]) {
+        assert!(
+            more_count * 4 < count * 9 && more_bytes * 4 < bytes * 9,
+            "{fewer} lines made {count} allocations of {bytes} bytes, and {more} made \
+             {more_count} of {more_bytes}"
+        );
+    }
 }
 
 /// The live shape, about 13,000 lines over 100 conversations under a summarised tree, costs

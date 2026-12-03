@@ -64,6 +64,8 @@ suzatary-testkit = { path = "../testkit" }
 suzatary-io-model.workspace = true
 # The laws are properties over arbitrary strings.
 proptest.workspace = true
+# The allocations one `context` call makes, the work its cost law counts.
+allocation-counter.workspace = true
 
 [lints]
 workspace = true
