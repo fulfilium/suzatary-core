@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod clienterror;
+pub mod fold_key;
 pub mod query;
 pub mod routes;
 pub mod sync;

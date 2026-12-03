@@ -20,7 +20,6 @@ import richkeep from "../app/richkeep"
 import kv from "../app/kv"
 import heads from "../prodrome/heads"
 import excluded from "./excluded"
-import readings from "./readings"
 import { told } from "./said"
 import time from "../app/time"
 import onscreen, { store } from "../app/store"
@@ -104,14 +103,15 @@ const readUnsent = serial.of(async (): Promise<void> => {
   const u = await ask({ type: "Unsent", chain }, "Shell")
   if (app.now().chain !== chain) return
   unsentNow.dispatch(u)
-  readings.told(
-    `stranded/${chain}`,
-    excluded.left(excluded.NONE, [], u.stranded === 0 ? [] : [{
+  void ask({
+    type: "Told",
+    reader: `stranded/${chain}`,
+    left: excluded.left(excluded.NONE, [], u.stranded === 0 ? [] : [{
       chain,
       why: `${u.stranded} unsent ${u.stranded === 1 ? "act was" : "acts were"} written in a store the box no longer serves; kept on this device, and sent if it serves it again, unless this replica is reset`,
       cure: "None",
     }]),
-  )
+  }, "Shell")
 })
 
 /** How many acts and lines this device holds that the box has not taken, over everything it keeps. */
@@ -135,7 +135,7 @@ export function boxHeads(): folds.Known {
 }
 
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
-export const boxFolds: folds.Cache = folds.cache(boxHeads, chain => fold(chain), time.now)
+export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, chain => fold(chain), time.now)
 
 /**
  * `event` sealed by the worker as this tab's act onto the open chain, kept, and handed over behind the answer; the fold
@@ -266,15 +266,17 @@ export function refetchFold(): Promise<void> {
   const on = app.now().chain
   if (fetching !== null) return fetching.chain === on ? fetching.done : fetching.done.catch(() => {}).then(refetchFold)
   // What the box was known to hold when the fold was asked, which is what it read.
-  const known = boxFolds.key()
+  const known = boxFolds.known()
   const done = fold()
     .then(async payload => {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()
+      // The key is the views module's, so the fold is kept once that has loaded.
+      await loaded.ready
       boxFolds.put(on, known, payload)
       await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
-      readings.told(`box/${on}`, excluded.left(excluded.NONE, payload.failed))
+      void ask({ type: "Told", reader: `box/${on}`, left: excluded.left(excluded.NONE, payload.failed) }, "Shell")
       boxRead = true
       keep(payload, fetchedAt)
       void richkeep.keep(payload.entries)

@@ -10,7 +10,6 @@ import lanes from "../prodrome/lanes"
 import type storeset from "./storeset"
 import chains, { heardChain } from "./sync"
 import heads from "../prodrome/heads"
-import excluded from "./excluded"
 import { told } from "./said"
 import readings from "./readings"
 import progress from "./progress"
@@ -65,7 +64,7 @@ export namespace storesync {
     const answer = await remote.ask(question, lane)
     measure(`ask:${question.type}`, start)
     // Asked behind the answer, so it says what the reading left out and the answer waits for none of it.
-    if (whole) void remote.ask({ type: "Left" }, "Shell").then(left => readings.told("stores", excluded.left(left)))
+    if (whole) void remote.ask({ type: "Left" }, "Shell")
     return answer
   }
 
@@ -177,8 +176,6 @@ export namespace storesync {
   }
   export const heardWorker = (s: storeset.Said): void => {
     switch (s.type) {
-      case "Told":
-        return readings.told(s.reader, s.left)
       case "Bars":
         return bars.dispatch(s.e)
       case "Refused":
@@ -214,6 +211,8 @@ export namespace storesync {
         return fx.unloaded(s.why)
       case "Chain":
         return heardChain(s.chain, s.box)
+      case "Left":
+        return readings.heard(s.left)
       default:
         return heardWorker(s)
     }

@@ -499,14 +499,14 @@ test("a chain the box has not yet said whom it believes is not held and names no
   fakeIndexedDB()
   held = [...start]
   down = false
-  const said: { type: string; reader?: string; left?: { chains: unknown[] } }[] = []
+  const said: { type: string; left?: { chains: unknown[] } }[] = []
   const serve = questions.serve(core, s => said.push(s as never))
   const ask = <K extends questions.Kind>(q: questions.Of<K>): Promise<questions.Answer<K>> => serve(q, () => Promise.resolve()) as never
   await ask({ type: "Served", chains: ["life"] })
   assert.equal((await ask({ type: "List", chain: "life", at: null })).type, "Unheld", "not read before the box speaks")
   await ask({ type: "Exchange", chain: "life" })
   assert.equal((await ask({ type: "List", chain: "life", at: null })).type, "Read")
-  assert.deepEqual(said.filter(s => s.type === "Told" && (s.left?.chains.length ?? 0) > 0), [], "no chain is said not to read")
+  assert.deepEqual(said.filter(s => s.type === "Left" && (s.left?.chains.length ?? 0) > 0), [], "no chain is said not to read")
   await ask({ type: "Shown", on: false })
 })
 
@@ -517,11 +517,18 @@ test("a box whose own copy is not closed is held as it came, said once, and neve
   lacking = 3
   asked = []
   wholes = 0
+  // Each tab's word on its copy of the chain, counted as it comes.
   const told: string[] = []
-  const say = (s: questions.Said): void => {
-    if (s.type === "Told" && s.reader === "open/store/chain/life" && s.left.rows.length > 0) told.push(s.reader)
+  const say = (): ((s: questions.Said) => void) => {
+    let was = false
+    return s => {
+      if (s.type !== "Left") return
+      const has = s.left.rows.some(r => r.chain === "store/chain/life")
+      if (has && !was) told.push(s.type)
+      was = has
+    }
   }
-  const [one, other] = [await tab(say), await tab(say)]
+  const [one, other] = [await tab(say()), await tab(say())]
   for (let round = 0; round < 3; round += 1) {
     await one.ask({ type: "Act", chain: "life", event: act(9700 + round), at: AT, actor: "owner" }).catch(() => undefined)
     await one.ask({ type: "Exchange", chain: "life" })
@@ -542,7 +549,7 @@ test("a frame of an earlier build's form is kept aside on a chain, listed as a c
   down = false
   const rows: unknown[] = []
   const t = await tab(s => {
-    if (s.type === "Told" && s.left.rows.length > 0) rows.push(s)
+    if (s.type === "Left" && s.left.rows.length > 0) rows.push(s)
   })
   await t.ask({ type: "Exchange", chain: "life" })
   // A frame of this build, its form's four bytes changed: an earlier build's frame, as an update leaves it.
@@ -565,7 +572,7 @@ test("a frame of an earlier build's form is kept aside on a chain, listed as a c
     open.onerror = () => failed(new Error("not opened"))
   })
   const reloaded = await tab(s => {
-    if (s.type === "Told" && s.left.rows.length > 0) rows.push(s)
+    if (s.type === "Left" && s.left.rows.length > 0) rows.push(s)
   })
   await reloaded.ask({ type: "Exchange", chain: "life" })
   assert.deepEqual(await reloaded.ask({ type: "Earlier" }), ["chain/life"], "listed where the device's copies are")
