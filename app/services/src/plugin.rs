@@ -24,6 +24,8 @@ pub use grant::Grant;
 pub use item::admit;
 pub use manifest::{Manifest, Pin};
 pub use plugins::Plugins;
+#[cfg(any(test, feature = "nothing"))]
+pub use release::ICS_BUNDLE;
 pub use release::{Release, Shipped};
 pub use run::{Answer, Came, LastRun};
 pub use setup::{Asked, Setup};

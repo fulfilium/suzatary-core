@@ -289,8 +289,7 @@ mod tests {
     /// The ICS bundle's own `[setup]` parses into its group, title, origin and link's words.
     #[test]
     fn the_ics_bundle_s_setup_parses() {
-        let manifest: Table =
-            toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("a manifest");
+        let manifest: Table = toml::from_str(super::super::ICS_BUNDLE).expect("a manifest");
         let Some(Value::Table(table)) = manifest.get("setup").cloned() else {
             panic!("the ICS bundle declares a setup");
         };

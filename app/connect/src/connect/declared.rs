@@ -26,9 +26,8 @@ pub struct Declared {
     pub release: Release,
 }
 
-/// Test support: the calendar's bundle, as the box's release ships it.
 #[cfg(any(test, feature = "nothing"))]
-pub const ICS_BUNDLE: &str = include_str!("../../../plugin-ics/plugin.toml");
+pub use suzatary_services::plugin::ICS_BUNDLE;
 
 #[cfg(any(test, feature = "nothing"))]
 impl Declared {

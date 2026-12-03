@@ -46,6 +46,11 @@ impl Release {
     }
 }
 
+/// Test support: the calendar's bundle manifest, as the box's release ships it; the one source
+/// tree that includes it.
+#[cfg(any(test, feature = "nothing"))]
+pub const ICS_BUNDLE: &str = include_str!("../../../plugin-ics/plugin.toml");
+
 /// Test support: a release whose bundles are pinned to the digests of nothing, for a test that
 /// writes a plugin's first table and never syncs it.
 #[cfg(any(test, feature = "nothing"))]

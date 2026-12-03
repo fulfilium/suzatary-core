@@ -212,6 +212,5 @@ pub fn account(email: &str, kind: u8) -> MailAccount {
 
 /// The release the deployment runs: the calendar's bundle, as the box ships it.
 fn release() -> suzatary_services::plugin::Release {
-    suzatary_services::plugin::Release::default()
-        .shipping(include_str!("../../../plugin-ics/plugin.toml"))
+    suzatary_services::plugin::Release::default().shipping(suzatary_services::plugin::ICS_BUNDLE)
 }
