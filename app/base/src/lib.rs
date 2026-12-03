@@ -8,6 +8,7 @@ pub mod capability;
 pub mod chains;
 pub mod conversation_id;
 pub mod drive_path;
+pub mod effect_name;
 pub mod escape;
 pub mod finite;
 mod literals;
