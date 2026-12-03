@@ -4,6 +4,12 @@
 /** The JSON of the answer to the JSON of a `ShellAsk` (`app/pages/src/shell.rs`). */
 export function ask(json: string): string;
 
+/** `tiles::kept` (`app/tiles/src/running.rs`): JSON of `{running, tiles, behind, keep}` in, of each running page's fate out. */
+export function running_kept(json: string): string;
+
+/** `suzatary_api::fold_key` (`app/api/src/fold_key.rs`): JSON of `[[chain, heads | null], …]` in; undefined while a chain is unheard. */
+export function fold_key(known: string): string | undefined;
+
 /** The machine of one field of Typst source (`app/pages/src/editor.rs`): JSON of an `EditEvent` in, of an `EditStep` out. */
 export class Editor {
   constructor();

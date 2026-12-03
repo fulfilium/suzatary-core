@@ -42,6 +42,7 @@ export interface Core {
   Chains: new () => Chains;
   Readings: new () => Readings;
   Fetches: new () => Fetches;
+  LeftOut: new () => LeftOut;
   Telling: new () => Telling;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
@@ -56,6 +57,10 @@ export interface Core {
   lifecycle: (kind: string, todo: string, at: string, actor: string, note: string) => string;
   /** `unescape_markup`: the prose behind escaped markup, or `undefined` for markup a person wrote. */
   prose: (markup: string) => string | undefined;
+  /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
+  local_decisions: (fold: string) => string;
+  /** `Local::Intents`'s answer, of the JSON `[{act, answer, retracted}]` the tab's asks make. */
+  local_intents: (held: string) => string;
   /** The box's tripwire, `suzatary_base::tripwire`: the reason a compiled page is refused, or `undefined`. */
   suspicious: (html: string) => string | undefined;
   /** `prodrome::memo::name`: a node's content name. */
@@ -585,6 +590,16 @@ export function functionsOf(core: Core): ReadonlySet<string> {
 
 export const excludedOf = (s: { tips: () => string }): excluded.T => checked("tips", s.tips(), Tipped).excluded;
 export const linesLeft = (lines: Lines): excluded.T => checked("excluded", lines.excluded(), Tipped).excluded;
+
+/** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
+export interface LeftOut {
+  told: (reader: string, left: string) => string | undefined;
+  free: () => void;
+}
+export const toldIn = (l: LeftOut, reader: string, left: excluded.Left): excluded.Left | null => {
+  const all = l.told(reader, JSON.stringify(left));
+  return all === undefined ? null : checked("left out", all, excluded.leftDecoder);
+};
 
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));
 
