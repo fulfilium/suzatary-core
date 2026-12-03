@@ -2,6 +2,8 @@
 //! tier; learning is idempotent, and the cursor is saved after the learning, so a run cut short
 //! is run again. `suzatary plugin check` holds a bundle to the host's laws offline.
 
+mod admit;
+pub mod bundled;
 mod check;
 
 use std::path::{Path, PathBuf};
@@ -21,15 +23,18 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_os::durable;
 use suzatary_os::present::Present as _;
 use suzatary_plugin::{Budget, Effects, Fetch, Host, Run, Source, Wall};
-use suzatary_services::plugin::{Answer, Came, LastRun, Manifest, admit};
+use suzatary_services::plugin::{Answer, Came, LastRun, Manifest, Roots, admit};
 use suzatary_store::store::{Learnt, learn};
 
 use crate::instance::Instance;
 use suzatary_services::plugin::Plugins;
 
-/// Where the app's reference plugins are, when no `--components` names a directory: the box's
-/// timer roots `.#suzatary-plugins` and passes it here.
+/// Where the release's bundles are, when no `--components` names a directory: the box's timer
+/// roots `.#suzatary-plugins` and passes it here.
 pub const COMPONENTS: &str = "SUZATARY_PLUGINS";
+
+/// The directory the units' roots are linked in, a fetched bundle's among them.
+const ROOTS: &str = "SUZATARY_ROOTS";
 
 #[derive(Debug, ClapArgs)]
 pub struct Args {
@@ -45,6 +50,24 @@ enum Command {
     /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
     /// its admission record; reads no instance file, store or secret store.
     Check(CheckArgs),
+    /// Print, one a line, each bundle of the public plugins repository the instance names, as
+    /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
+    Fetches,
+    /// Hold every declared plugin's bundle to its pin and to the host's laws over its tapes:
+    /// what a deploy runs before it moves any unit.
+    Admit(Bundles),
+}
+
+/// Where the declared plugins' bundles are read.
+#[derive(Debug, Clone, Default, ClapArgs)]
+pub struct Bundles {
+    /// The release's bundles: `$SUZATARY_PLUGINS`, else the data root.
+    #[arg(long)]
+    components: Option<PathBuf>,
+    /// The prefix a fetched bundle's link starts with (`<prefix>plugin-<name>`):
+    /// `$SUZATARY_ROOTS/`, else the development roots.
+    #[arg(long)]
+    fetched: Option<PathBuf>,
 }
 
 #[derive(Debug, ClapArgs)]
@@ -57,10 +80,8 @@ pub struct CheckArgs {
 pub struct SyncArgs {
     /// The plugins to sync, by name; every plugin `[[plugins]]` declares when none is named.
     names: Vec<String>,
-    /// The directory the plugins' components and schemas are read from: `$SUZATARY_PLUGINS`,
-    /// else the data root.
-    #[arg(long)]
-    components: Option<PathBuf>,
+    #[command(flatten)]
+    bundles: Bundles,
 }
 
 /// Every plugin named runs even when another's run fails.
@@ -68,6 +89,8 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     match &args.command {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
+        Command::Fetches => admit::fetches(path),
+        Command::Admit(bundles) => admit::admit(path, bundles),
     }
 }
 
@@ -123,11 +146,11 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
         println!("plugin: none declared in {}", instance.path.display());
     }
     if !chosen.is_empty() {
-        let components = components(&instance, args.components.clone());
+        let roots = roots(&instance, &args.bundles);
         let host = Host::new(Budget::default()).context("starting the plugin host")?;
         let effects = effects(&instance);
         for manifest in chosen {
-            let report = sync(&host, manifest, &components, plugins, &effects, &health);
+            let report = sync(&host, manifest, &roots, plugins, &effects, &health);
             println!("{}", report.line);
             if report.learnt.is_none() {
                 unstored.push(manifest.name().to_string());
@@ -156,12 +179,41 @@ fn probe_drive(instance: &Instance, health: &suzatary_io_local::source_health::H
     }
 }
 
-/// Where the plugins are read from: `named`, else `$SUZATARY_PLUGINS`, else the data root.
+/// Where the release's bundles are: `named`, else `$SUZATARY_PLUGINS`, else the data root.
 #[must_use]
 pub fn components(instance: &Instance, named: Option<PathBuf>) -> PathBuf {
     named
         .or_else(|| std::env::var_os(COMPONENTS).map(PathBuf::from))
         .unwrap_or_else(|| instance.data().to_path_buf())
+}
+
+/// Where each declared plugin's bundle is read, as `bundles` names it or the environment does.
+/// The development roots are the scripts' own default, beside the units' roots.
+#[must_use]
+pub fn roots(instance: &Instance, bundles: &Bundles) -> Roots {
+    let fetched = bundles.fetched.clone().unwrap_or_else(|| {
+        let roots = std::env::var_os(ROOTS).map_or_else(
+            || {
+                std::env::var_os("XDG_STATE_HOME")
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        std::env::var_os("HOME")
+                            .map(|home| PathBuf::from(home).join(".local/state"))
+                    })
+                    .unwrap_or_default()
+                    .join("suzatary/roots-dev")
+            },
+            PathBuf::from,
+        );
+        let mut prefix = roots.into_os_string();
+        prefix.push("/");
+        PathBuf::from(prefix)
+    });
+    Roots {
+        release: components(instance, bundles.components.clone()),
+        fetched,
+        data: instance.data().to_path_buf(),
+    }
 }
 
 /// What a plugin's sync reaches: a transport with no redirect and nothing resolving off the
@@ -189,14 +241,14 @@ pub struct Report {
 pub fn sync(
     host: &Host,
     manifest: &Manifest,
-    components: &Path,
+    roots: &Roots,
     plugins: &Plugins,
     effects: &Effects,
     health: &suzatary_io_local::source_health::Health,
 ) -> Report {
     let name = manifest.name();
     let at = SystemClock.now();
-    let (report, fetches) = sync_once(host, manifest, components, plugins, effects);
+    let (report, fetches) = sync_once(host, manifest, roots, plugins, effects);
     let came = match report.learnt {
         Some(_) => Came::Learnt,
         None => Came::Failed {
@@ -207,7 +259,7 @@ pub fn sync(
         at: instant_of(at),
         came,
     };
-    if let Err(err) = health.join(&run.health(manifest, &fetches)) {
+    if let Err(err) = health.join(&run.health(manifest.grant(), &fetches)) {
         eprintln!("plugin {name}: its health was not recorded: {err}");
     }
     report
@@ -217,7 +269,7 @@ pub fn sync(
 fn sync_once(
     host: &Host,
     manifest: &Manifest,
-    components: &Path,
+    roots: &Roots,
     plugins: &Plugins,
     effects: &Effects,
 ) -> (Report, Vec<(CredentialName, Answer)>) {
@@ -226,8 +278,8 @@ fn sync_once(
         let line = format!("plugin {name}: {why}");
         (Report { line, learnt: None }, Vec::new())
     };
-    let source = match bundle(manifest, components).and_then(|(component, schema)| {
-        host.load(manifest.clone(), &component, &schema)
+    let source = match bundled::Files::pinned(manifest, roots).and_then(|files| {
+        host.load(manifest.grant().clone(), &files.component, &files.schema)
             .map_err(|refused| format!("not loaded: {refused}"))
     }) {
         Ok(source) => source,
@@ -276,38 +328,6 @@ fn sync_once(
     (Report { line, learnt }, fetches)
 }
 
-/// The plugin's component and schema, each read once; the bytes returned are the bytes the
-/// host loads.
-fn bundle(manifest: &Manifest, components: &Path) -> Result<(Vec<u8>, String), String> {
-    let component = inside(components, manifest.component().as_str())?;
-    let bytes = std::fs::read(&component)
-        .map_err(|err| format!("its component {} is unreadable: {err}", component.display()))?;
-    let schema = inside(components, manifest.schema().as_str())?;
-    let text = std::fs::read_to_string(&schema)
-        .map_err(|err| format!("its schema {} is unreadable: {err}", schema.display()))?;
-    Ok((bytes, text))
-}
-
-/// `relative` under `root`, once every link in it is followed: a manifest's path is plain
-/// segments, and this refuses one that a link inside the root turns into a path outside it.
-fn inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
-    let base = root
-        .canonicalize()
-        .map_err(|err| format!("its bundle's root {} is unreadable: {err}", root.display()))?;
-    let path = base
-        .join(relative)
-        .canonicalize()
-        .map_err(|err| format!("{relative} is unreadable under {}: {err}", root.display()))?;
-    if path.starts_with(&base) {
-        Ok(path)
-    } else {
-        Err(format!(
-            "{relative} resolves outside {}, and a bundle is read only from under its root",
-            root.display()
-        ))
-    }
-}
-
 /// Admit and learn the run's items, then save its cursor: what was learnt and the line's opening
 /// clause, or, when nothing was stored, only the clause. A run with an item its schema refuses
 /// learns nothing and keeps its old cursor, so the next run asks again.
@@ -324,7 +344,7 @@ fn learned(
     let events = synced
         .items
         .iter()
-        .map(|item| admit(source.schema(), source.manifest().name(), item))
+        .map(|item| admit(source.schema(), source.grant().name(), item))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|refused| format!("refused an item: {refused}"))?;
     let (learnt, unread) = if Occurrence::reads(source.schema()) {

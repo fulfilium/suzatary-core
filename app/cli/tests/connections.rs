@@ -89,7 +89,7 @@ fn serving_answering(
     let ada = common::login("ada@example.com");
     let whois = common::FakeWhois::new().naming(common::v4(), ada.clone());
     let fakes = Fakes::new(tag).whois(whois).configuration(Arc::new(
-        suzatary_cli::instance::InstanceEdits::new(path.clone()),
+        suzatary_cli::instance::InstanceEdits::new(path.clone(), common::release()),
     ));
     let fakes = Arc::new(match model {
         Some(model) => fakes.model(model),
@@ -112,7 +112,10 @@ fn serving_answering(
                 ..effects
             })
             .settings(SettingsFixture {
-                edits: Arc::new(suzatary_cli::instance::InstanceEdits::new(path.clone())) as _,
+                edits: Arc::new(suzatary_cli::instance::InstanceEdits::new(
+                    path.clone(),
+                    common::release(),
+                )) as _,
                 secrets: Arc::clone(&secrets) as _,
                 ..SettingsFixture::empty()
             }),
@@ -301,9 +304,10 @@ fn a_calendar_s_link_is_declared_before_its_card_and_cleared_before_it_is_droppe
         },
         move |server, _| {
             server.settings(SettingsFixture {
-                edits: Arc::new(suzatary_cli::instance::InstanceEdits::new(scratch(
-                    "declared",
-                ))) as _,
+                edits: Arc::new(suzatary_cli::instance::InstanceEdits::new(
+                    scratch("declared"),
+                    common::release(),
+                )) as _,
                 secrets: Arc::clone(&declared) as _,
                 declares: Arc::new(declared.declarations.clone()) as _,
                 ..SettingsFixture::empty()
@@ -424,9 +428,10 @@ fn a_calendar_added_by_hand_is_seen_without_a_restart() {
     };
     assert!(line().is_none(), "nothing is connected yet");
     let edited = format!(
-        "{}\n[[plugins]]\nname = \"ics\"\ncomponent = \"ics.wasm\"\nschema = \"ics.schema\"\n\
+        "{}\n[[plugins]]\nname = \"ics\"\nfrom = \"release:ics\"\ncomponent = \"{nothing}\"\nschema = \"{nothing}\"\n\
          origins = [\"https://calendar.example.test\"]\ncredentials = [\"PLUGIN_ICS_HOME\"]\n",
-        file(&served)
+        file(&served),
+        nothing = suzatary_services::plugin::Digest::of(b""),
     );
     std::fs::write(&served.path, edited).expect("a hand edit");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -841,9 +846,10 @@ fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
     std::fs::write(
         &served.path,
         format!(
-            "{INSTANCE}\n[[plugins]]\nname = \"ics\"\ncomponent = \"plugins/mine/ics.wasm\"\n\
-             schema = \"plugins/mine/ics.schema\"\n\
-             origins = [\"https://calendar.example.test\"]\n"
+            "{INSTANCE}\n[[plugins]]\nname = \"ics\"\nfrom = \"data:plugins/mine\"\n\
+             component = \"{nothing}\"\nschema = \"{nothing}\"\n\
+             origins = [\"https://calendar.example.test\"]\n",
+            nothing = suzatary_services::plugin::Digest::of(b""),
         ),
     )
     .expect("the plugin declared by hand");

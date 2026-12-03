@@ -1762,7 +1762,7 @@ impl suzatary_connect::settings::Edits for EditsRecorder {
         connection: &suzatary_connect::connect::Connection,
     ) -> Result<(), suzatary_connect::settings::EditError> {
         let mut declared = self.declared.lock().expect("not poisoned");
-        *declared = declared.with(connection)?;
+        *declared = declared.with(connection, &release())?;
         Ok(())
     }
 
@@ -1792,6 +1792,17 @@ impl suzatary_connect::settings::Configuration for EditsRecorder {
     ) -> Result<suzatary_connect::connect::Declared, suzatary_connect::settings::EditError> {
         Ok(self.declared.lock().expect("not poisoned").clone())
     }
+
+    fn release(&self) -> suzatary_services::plugin::Release {
+        release()
+    }
+}
+
+/// A release that ships the calendar's bundle, pinned to nothing: what a template pins a first
+/// calendar to in a test that never syncs it.
+#[must_use]
+pub fn release() -> suzatary_services::plugin::Release {
+    suzatary_services::plugin::Release::of_nothing(&["ics"])
 }
 
 /// Everything `State` needs for `/api/overview` and the settings writes beside the effect record.

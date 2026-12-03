@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use prodrome_declared::{Declaration, Refusal};
 use suzatary_health::health::plugin::Said;
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::Grant;
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store, Trap};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
@@ -72,7 +72,7 @@ pub enum LoadError {
 
 /// A component that passed [`Host::load`], ready to instantiate.
 pub struct Source {
-    manifest: Arc<Manifest>,
+    grant: Arc<Grant>,
     schema: Declaration,
     pre: SourcePre<Call>,
     budget: Budget,
@@ -112,12 +112,7 @@ impl Host {
     /// version before linking. One that imports anything else the linker does not hold is refused
     /// next, before anything of it runs: the linker's imports are the plugin's whole authority,
     /// and its schema the whole shape of what it may write.
-    pub fn load(
-        &self,
-        manifest: Manifest,
-        component: &[u8],
-        schema: &str,
-    ) -> Result<Source, LoadError> {
+    pub fn load(&self, grant: Grant, component: &[u8], schema: &str) -> Result<Source, LoadError> {
         let compiled = Component::from_binary(&self.engine, component)
             .map_err(|e| LoadError::NotAComponent(e.to_string()))?;
         let names = contract::names(&self.engine, &compiled);
@@ -134,7 +129,7 @@ impl Host {
             .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let schema = Declaration::admit(schema)?;
         Ok(Source {
-            manifest: Arc::new(manifest),
+            grant: Arc::new(grant),
             schema,
             pre,
             budget: self.budget,
@@ -156,10 +151,10 @@ impl HostWallClock for Stopped {
 }
 
 impl Source {
-    /// The manifest it was loaded with.
+    /// The grant it was loaded with.
     #[must_use]
-    pub fn manifest(&self) -> &Manifest {
-        &self.manifest
+    pub fn grant(&self) -> &Grant {
+        &self.grant
     }
 
     /// Its declared schema, admitted: what every item it emits must parse into.
@@ -175,7 +170,7 @@ impl Source {
     }
 
     /// Read the outside world from `cursor`, lending the plugin the names of the credentials its
-    /// manifest declares, in a fresh store under the host's [`Budget`].
+    /// grant declares, in a fresh store under the host's [`Budget`].
     #[must_use]
     pub fn sync(&self, effects: &Effects, cursor: Option<&[u8]>) -> Run {
         let stderr = MemoryOutputPipe::new(MAX_STDERR);
@@ -187,7 +182,7 @@ impl Source {
         };
         let wasi = wasi.build();
         let call = Call {
-            manifest: Arc::clone(&self.manifest),
+            grant: Arc::clone(&self.grant),
             effects: effects.clone(),
             wasi,
             table: ResourceTable::new(),
@@ -227,11 +222,7 @@ impl Source {
             .pre
             .instantiate(&mut *store)
             .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-        let lent: Vec<String> = self
-            .manifest
-            .credentials()
-            .map(ToString::to_string)
-            .collect();
+        let lent: Vec<String> = self.grant.credentials().map(ToString::to_string).collect();
         let answer = instance
             .suzatary_plugin_sync()
             .call_sync(&mut *store, cursor, &lent)

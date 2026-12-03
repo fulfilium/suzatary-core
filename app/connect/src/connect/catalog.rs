@@ -44,8 +44,6 @@ const ICS: Template = Template {
     title: "a calendar, by its secret iCal link",
     table: Table::Link(Fragment {
         plugin: &ICS_PLUGIN,
-        component: "ics.wasm",
-        schema: "ics.schema",
         origins: &["https://outlook.office365.com"],
     }),
     steps: &[StepShape::Secret {

@@ -4,15 +4,22 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use sha2::{Digest, Sha256};
 use suzatary_plugin::{Budget, Host, Law, Tape, Trial};
-use suzatary_services::plugin::Bundle;
+use suzatary_services::plugin::{Digest, Whence};
 
-/// The bundle's own manifest, at its directory's root.
-const MANIFEST: &str = "plugin.toml";
+use super::bundled::Files;
 
-/// The directory of its tapes, each a `.tape` file.
+/// The directory of a bundle's tapes, each a `.tape` file.
 const TAPES: &str = "tapes";
+
+/// What a bundle that passed every law was admitted with: what the record prints.
+pub struct Admitted {
+    pub contract: &'static str,
+    pub component: Digest,
+    pub schema: Digest,
+    /// One line for each tape: the laws it held and how many items its run emitted.
+    pub tapes: Vec<String>,
+}
 
 /// Check the bundle at `dir` law by law, stopping at the first that fails, and print its
 /// admission record.
@@ -20,19 +27,32 @@ const TAPES: &str = "tapes";
 /// # Errors
 /// The first law the bundle breaks, named.
 pub fn check(dir: &Path) -> anyhow::Result<()> {
-    let manifest = dir.join(MANIFEST);
-    let text = std::fs::read_to_string(&manifest)
-        .with_context(|| format!("reading {}", manifest.display()))?;
-    let bundle: Bundle = toml::from_str(&text)
-        .map_err(|e| anyhow::anyhow!("{}: {}", manifest.display(), e.message()))?;
-    let name = bundle.name();
-    let component =
-        std::fs::read(super::inside(dir, bundle.component().as_str()).map_err(anyhow::Error::msg)?)
-            .with_context(|| format!("plugin {name}: reading its component"))?;
-    let schema = std::fs::read_to_string(
-        super::inside(dir, bundle.schema().as_str()).map_err(anyhow::Error::msg)?,
-    )
-    .with_context(|| format!("plugin {name}: reading its schema"))?;
+    let files = Files::read(dir).map_err(anyhow::Error::msg)?;
+    let admitted = admitted(dir, &files)?;
+    let name = files.bundle.name();
+    let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    println!(
+        "plugin {name}: admitted at {at}, contract {}",
+        admitted.contract
+    );
+    println!(
+        "  component {} {}",
+        files.bundle.component(),
+        admitted.component
+    );
+    println!("  schema {} {}", files.bundle.schema(), admitted.schema);
+    for line in admitted.tapes {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// Hold `files`, the bundle at `dir`, to every law over each of its tapes.
+///
+/// # Errors
+/// The first law it breaks, named; a bundle with no tape.
+pub fn admitted(dir: &Path, files: &Files) -> anyhow::Result<Admitted> {
+    let name = files.bundle.name();
     let tapes = tapes(&dir.join(TAPES))?;
     let Some((first, rest)) = tapes.split_first() else {
         bail!(
@@ -41,65 +61,48 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
         );
     };
     let host = Host::new(Budget::default()).context("starting the plugin host")?;
-    let bundled = Bundled {
-        dir,
-        bundle: &bundle,
-        component: &component,
-        schema: &schema,
-    };
-    let (contract, line) = bundled.trial(&host, first)?;
-    let held = std::iter::once(Ok(line))
-        .chain(rest.iter().map(|path| Ok(bundled.trial(&host, path)?.1)))
+    let (contract, line) = trial(&host, dir, files, first)?;
+    let tapes = std::iter::once(Ok(line))
+        .chain(
+            rest.iter()
+                .map(|path| Ok(trial(&host, dir, files, path)?.1)),
+        )
         .collect::<anyhow::Result<Vec<String>>>()?;
-    let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
-    println!("plugin {name}: admitted at {at}, contract {contract}");
-    println!(
-        "  component {} sha256:{}",
-        bundle.component(),
-        hex::encode(Sha256::digest(&component))
-    );
-    println!(
-        "  schema {} sha256:{}",
-        bundle.schema(),
-        hex::encode(Sha256::digest(schema.as_bytes()))
-    );
-    for line in held {
-        println!("{line}");
-    }
-    Ok(())
+    let pin = files.pin(Whence::Release(name.clone()));
+    Ok(Admitted {
+        contract,
+        component: pin.component,
+        schema: pin.schema,
+        tapes,
+    })
 }
 
-/// A bundle's files, each read once.
-struct Bundled<'b> {
-    dir: &'b Path,
-    bundle: &'b Bundle,
-    component: &'b [u8],
-    schema: &'b str,
-}
-
-impl Bundled<'_> {
-    /// Load the component under the tape at `path`'s grant and hold it to the Trial laws: the
-    /// contract it was linked at, and the record's line for the tape.
-    fn trial(&self, host: &Host, path: &Path) -> anyhow::Result<(&'static str, String)> {
-        let name = self.bundle.name();
-        let shown = path.strip_prefix(self.dir).unwrap_or(path).display();
-        let text = std::fs::read_to_string(path).with_context(|| format!("reading {shown}"))?;
-        let tape = Tape::parse(&text)
-            .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
-        let manifest = (self.bundle)
-            .granted(tape.origins(), tape.credentials())
-            .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}'s grant: {refused}"))?;
-        let source = host
-            .load(manifest, self.component, self.schema)
-            .map_err(|refused| anyhow::anyhow!("plugin {name}: not loaded: {refused}"))?;
-        let trial = Trial::of(&source, &tape.effects());
-        let synced = trial
-            .laws(&source)
-            .map_err(|broken| anyhow::anyhow!("plugin {name}: {shown}: {broken}"))?;
-        let laws = Law::ALL.map(Law::as_str).join(", ");
-        let line = format!("  tape {shown}: {laws} ({} items)", synced.items.len());
-        Ok((source.contract(), line))
-    }
+/// Load the component under the tape at `path`'s grant and hold it to the Trial laws: the
+/// contract it was linked at, and the record's line for the tape.
+fn trial(
+    host: &Host,
+    dir: &Path,
+    files: &Files,
+    path: &Path,
+) -> anyhow::Result<(&'static str, String)> {
+    let name = files.bundle.name();
+    let shown = path.strip_prefix(dir).unwrap_or(path).display();
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {shown}"))?;
+    let tape = Tape::parse(&text)
+        .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
+    let grant = (files.bundle)
+        .granted(tape.origins(), tape.credentials())
+        .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}'s grant: {refused}"))?;
+    let source = host
+        .load(grant, &files.component, &files.schema)
+        .map_err(|refused| anyhow::anyhow!("plugin {name}: not loaded: {refused}"))?;
+    let trial = Trial::of(&source, &tape.effects());
+    let synced = trial
+        .laws(&source)
+        .map_err(|broken| anyhow::anyhow!("plugin {name}: {shown}: {broken}"))?;
+    let laws = Law::ALL.map(Law::as_str).join(", ");
+    let line = format!("  tape {shown}: {laws} ({} items)", synced.items.len());
+    Ok((source.contract(), line))
 }
 
 /// Every `.tape` file directly in `dir`, by name; none when there is no such directory.

@@ -104,7 +104,7 @@ impl Tape {
         })
     }
 
-    /// The origins the run's grant allows, as the tape spells them; the manifest's door parses
+    /// The origins the run's grant allows, as the tape spells them; the grant's door parses
     /// them.
     #[must_use]
     pub fn origins(&self) -> &[String] {

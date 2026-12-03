@@ -61,4 +61,8 @@ impl suzatary_connect::settings::Configuration for Noting<'_> {
     fn declared(&self) -> Result<suzatary_connect::connect::Declared, EditError> {
         self.edits.declared()
     }
+
+    fn release(&self) -> suzatary_services::plugin::Release {
+        self.edits.release()
+    }
 }

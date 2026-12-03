@@ -68,10 +68,12 @@ cd "$DATA"
 ALLOWED_PATTERN='^(events/(objects/[0-9a-f]{64}\.py|\.lock|\.gitattributes|\.gitignore)|events-suzatary/(objects/[0-9a-f]{64}\.py|\.lock|\.gitattributes|\.gitignore)|inbox/(objects/[0-9a-f]{64}\.py|\.gitattributes|\.gitignore)|secretary-lines/(objects/[0-9a-f]{64}\.py|\.gitattributes|\.gitignore)|memory/(objects/[0-9a-f]{64}\.py|\.gitattributes|\.gitignore)|digests/(objects/[0-9a-f]{64}\.py|\.gitattributes|\.gitignore)|decisions/(objects/[0-9a-f]{64}\.py|\.gitattributes|\.gitignore)|state\.json|requests/([0-9a-f]{64}\.json|\.gitignore))$'
 ADD_PATHS='events/ events-suzatary/ inbox/ secretary-lines/ memory/ digests/ decisions/ state.json requests/'
 WALKED='events/objects/ events-suzatary/objects/ inbox/objects/ secretary-lines/objects/ memory/objects/ digests/objects/ decisions/objects/ requests/'
-# Never while the data tree is this checkout, where those files are a human's.
+# Never while the data tree is this checkout, where those files are a human's. `plugins/` holds
+# the deployment's own bundles (`data:<path>`), each committed by its author, which the box loads
+# only by the digests the instance pins.
 if [ "$DATA" != "$REPO" ]; then
-  DATA_EXTRA='instance.toml mbsyncrc notes/ briefings/'
-  DATA_EXTRA_PATTERN='^(instance\.toml|mbsyncrc|notes/.*|briefings/.*)$'
+  DATA_EXTRA='instance.toml mbsyncrc notes/ briefings/ plugins/'
+  DATA_EXTRA_PATTERN='^(instance\.toml|mbsyncrc|notes/.*|briefings/.*|plugins/.*)$'
 fi
 
 # The data repository's commit and push; its own `exit`s end only it.

@@ -28,6 +28,15 @@ pub enum ManifestError {
     /// Not a relative `.schema` path of plain segments.
     #[error("{0:?} is not a schema path (relative, plain segments, ending in .schema)")]
     BadSchema(String),
+    /// Not `release:<bundle>`, `plugins:<commit>` or `data:<path>`.
+    #[error(
+        "{0:?} is not where a bundle comes from (release:<bundle>, plugins:<40-hex commit> or \
+         data:<relative path>)"
+    )]
+    BadFrom(String),
+    /// Not `sha256:` and 64 lower-case hex digits.
+    #[error("{0:?} is not a digest (sha256: and 64 lower-case hex digits)")]
+    BadDigest(String),
     /// Not `http(s)://host[:port]`.
     #[error("{0:?} is not an origin (http(s)://host[:port], nothing after it)")]
     BadOrigin(String),

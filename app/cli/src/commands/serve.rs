@@ -122,7 +122,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
             models: Arc::new(models_of(instance)),
             secrets: Arc::new(instance.secrets()),
             declares: Arc::new(instance.declarations.clone()),
-            edits: Arc::new(InstanceEdits::new(instance.path.clone())),
+            edits: Arc::new(InstanceEdits::of(instance)),
             forget: Arc::new(MailCache::of(instance)),
             stamp: serving.stamp,
             data: Arc::new(instance.data().to_path_buf()),
@@ -150,7 +150,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
     .with_google(google::Consenting::new(
         Google::new(serving.google),
         Arc::new(instance.secrets()),
-        Arc::new(InstanceEdits::new(instance.path.clone())),
+        Arc::new(InstanceEdits::of(instance)),
         &instance.deployment.app_url,
     ));
     serve::started_up(&first, &rest).await;

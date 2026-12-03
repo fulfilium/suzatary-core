@@ -982,11 +982,7 @@ fn completed(titles: &[String]) -> String {
 #[cfg(any(test, feature = "nothing"))]
 #[must_use]
 pub fn calendar() -> Manifest {
-    toml::from_str(
-        "name = \"ics\"\ncomponent = \"ics.wasm\"\nschema = \"ics.schema\"\n\
-         credentials = [\"PLUGIN_ICS_HOME\", \"PLUGIN_ICS_WORK\"]\n",
-    )
-    .expect("a manifest")
+    Manifest::of_nothing("ics", &["PLUGIN_ICS_HOME", "PLUGIN_ICS_WORK"])
 }
 
 #[cfg(any(test, feature = "nothing"))]
@@ -1003,16 +999,12 @@ pub(crate) mod tests {
     use super::*;
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
-        let credentials = links
+        let credentials: Vec<String> = links
             .iter()
-            .map(|link| format!("\"PLUGIN_{}_{link}\"", name.to_uppercase()))
-            .collect::<Vec<_>>()
-            .join(", ");
-        toml::from_str(&format!(
-            "name = \"{name}\"\ncomponent = \"{name}.wasm\"\nschema = \"{name}.schema\"\n\
-             credentials = [{credentials}]\n"
-        ))
-        .expect("a manifest")
+            .map(|link| format!("PLUGIN_{}_{link}", name.to_uppercase()))
+            .collect();
+        let credentials: Vec<&str> = credentials.iter().map(String::as_str).collect();
+        Manifest::of_nothing(name, &credentials)
     }
 
     fn state() -> impl Strategy<Value = SecretState> {
@@ -1198,7 +1190,8 @@ pub(crate) mod tests {
             let credential =
                 suzatary_health::health::plugin::CredentialName::parse(&plugin, &credential)
                     .expect("a name");
-            fetched = fetched.join(&run.health(&manifest(name, links), &[(credential, answer)]));
+            fetched =
+                fetched.join(&run.health(manifest(name, links).grant(), &[(credential, answer)]));
         }
         let store = match store {
             0 => Store::NotBegun,

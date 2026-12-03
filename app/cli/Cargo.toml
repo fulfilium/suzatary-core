@@ -113,7 +113,7 @@ rustix = { version = "1", features = ["process"] }
 # that sets an environment variable could reach, and removal is checkable.
 [features]
 default = []
-fixture = ["suzatary-secretary/fixture", "suzatary-io-access/fixture", "suzatary-server/fixture", "dep:prodrome_tags", "dep:suzatary-testkit"]
+fixture = ["suzatary-services/nothing", "suzatary-secretary/fixture", "suzatary-io-access/fixture", "suzatary-server/fixture", "dep:prodrome_tags", "dep:suzatary-testkit"]
 
 # THE TEST TARGET THAT IS NOT ABOUT THIS CRATE. `tests/guards.rs` live-fires the
 # repository's containment scripts with `git` against throwaway repositories, which a build

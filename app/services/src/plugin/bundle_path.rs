@@ -11,14 +11,6 @@ impl BundlePath {
     /// Parse one ending in `.<extension>`, or `None`; the caller names what it was parsing.
     #[must_use]
     pub fn parse(text: &str, extension: &str) -> Option<Self> {
-        let plain = |segment: &str| {
-            !segment.is_empty()
-                && segment != "."
-                && segment != ".."
-                && segment
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-        };
         let shaped = text
             .rsplit_once('.')
             .is_some_and(|(_, found)| found == extension)
@@ -26,11 +18,27 @@ impl BundlePath {
         shaped.then(|| Self(text.to_owned()))
     }
 
+    /// Parse a directory: plain segments with no extension asked of the last.
+    #[must_use]
+    pub fn directory(text: &str) -> Option<Self> {
+        text.split('/').all(plain).then(|| Self(text.to_owned()))
+    }
+
     /// The path, `/`-separated.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// One segment that names a file or a directory under its parent, never the parent itself.
+fn plain(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
 impl fmt::Display for BundlePath {

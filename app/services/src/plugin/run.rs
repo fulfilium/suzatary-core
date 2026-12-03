@@ -3,7 +3,7 @@
 
 use prodrome_data::instant::Instant;
 
-use super::Manifest;
+use super::Grant;
 use suzatary_health::health::Failure;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, Refusal};
@@ -87,7 +87,7 @@ impl LastRun {
     #[must_use]
     pub fn health(
         &self,
-        plugin: &Manifest,
+        plugin: &Grant,
         fetches: &[(CredentialName, Answer)],
     ) -> Healths<SourceKey> {
         let ran = match &self.came {
@@ -127,8 +127,8 @@ mod tests {
         Came::Learnt
     }
 
-    fn ics() -> Manifest {
-        Manifest::declare("ics", "ics.wasm", "ics.schema", &[]).expect("a manifest")
+    fn ics() -> Grant {
+        Grant::new("ics", &[]).expect("a grant")
     }
 
     fn home() -> CredentialName {

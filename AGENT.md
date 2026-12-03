@@ -534,13 +534,16 @@ a card asking for the calendar's secret link. A mail account and a Drive folder 
 the same way.
 
 The hand edit is the fallback, for a box where no model answers yet. Add the table, one
-credential per calendar, and list every origin the links are served from:
+credential per calendar, and list every origin the links are served from. `from` names the
+bundle, and `component` and `schema` pin its two files by digest: `nix run .#plugin-check --
+"$(nix build --no-link --print-out-paths .#suzatary-plugins)/ics"` prints both.
 
 ```toml
 [[plugins]]
 name = "ics"
-component = "ics.wasm"
-schema = "ics.schema"
+from = "release:ics"
+component = "sha256:<the component's digest>"
+schema = "sha256:<the schema's digest>"
 origins = ["https://calendar.example.test"]
 credentials = ["PLUGIN_ICS_WORK"]
 ```
@@ -574,7 +577,8 @@ $ scripts/deploy.sh "$(git rev-parse upstream/master)"
 ```
 
 `deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's `verify`
-against the live instance, then commits, restarts and pushes. If any of that fails, it moves
+against the live instance, and admits each plugin's bundle by the digests its table pins
+(`suzatary plugin admit`), then commits, restarts and pushes. If any of that fails, it moves
 nothing. A rollback is a
 deploy of an earlier commit.
 
@@ -593,8 +597,10 @@ only when nothing in §3 fits the service.
    one import is `fetch`. It is built for `wasm32-wasip2`, and the host links only WASI's
    clocks, random numbers and standard streams beside it. A component that imports a
    filesystem, a socket or anything else is refused before it runs.
-2. **Write the manifest's grant.** A `[[plugins]]` table names every origin the plugin may
-   fetch and every credential it may name. A credential's value is a secret URL, which
+2. **Write the manifest's grant.** A `[[plugins]]` table names where its bundle comes from
+   (`from`: `release:<bundle>`, `plugins:<commit>` of the public plugins repository, or
+   `data:<path>` in the data repository), the digest of its component and of its schema, every
+   origin the plugin may fetch and every credential it may name. A credential's value is a secret URL, which
    the host fetches for the plugin over https or loopback only. Names start with
    `PLUGIN_<NAME>_`, and the person sets each one with `./suzatary secret
    PLUGIN_<NAME>_<LABEL>`. The plugin never holds a value.
@@ -611,8 +617,11 @@ only when nothing in §3 fits the service.
    echoed secret is checked while it runs. `app/plugin/tests/fence.rs` proves those fences
    against a hostile component, and the merge gate runs it. Never weaken a fence to make
    a connector work.
-6. **Ship it with the app.** The box reads components from `.#suzatary-plugins`, so a
-   connector is a crate under `app/` in that output, offered upstream as in §6.
+6. **Ship it.** A bundle is a directory: `plugin.toml`, the component, the schema and
+   `tapes/`. `nix run .#plugin-check -- <bundle>` holds it to the host's laws offline and
+   prints the digests the table pins. A bundle for this deployment alone is committed under
+   the data repository's `plugins/<name>/` (`data:plugins/<name>`); the deploy refuses bytes
+   of another digest before it moves any unit.
 7. **Admission is the person's.** Show them every origin and every credential name. Only
    once they confirm that exact text does the table go into `instance.toml` and get
    committed. A new origin later means a new confirmation.

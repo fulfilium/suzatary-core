@@ -1013,7 +1013,7 @@ sent_folder = "Sent Items"
         let before = commented_instance();
         let path = write(&before, "edits-allow-web");
         let rule: suzatary_services::web::AllowRule = "*.gov.uk".parse().expect("a rule");
-        let edits = InstanceEdits::new(path.clone());
+        let edits = InstanceEdits::new(path.clone(), suzatary_services::plugin::Release::default());
         edits.allow_web(&rule).expect("allowed");
         edits
             .allow_web(&rule)
@@ -1038,7 +1038,7 @@ sent_folder = "Sent Items"
         let path = write(&before, "edits-allow-drive");
         let folder: suzatary_base::drive_path::DrivePath =
             "/shared-with-me/Ada Documents".parse().expect("a folder");
-        let edits = InstanceEdits::new(path.clone());
+        let edits = InstanceEdits::new(path.clone(), suzatary_services::plugin::Release::default());
         edits.allow_drive(&folder).expect("allowed");
         edits
             .allow_drive(&folder)

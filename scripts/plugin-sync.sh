@@ -15,5 +15,6 @@ mkdir -p "$roots"
 
 BIN="$(scripts/app-bin.sh)"
 PLUGINS="$(nix build "$REPO#suzatary-plugins" -o "$roots/plugins" --print-out-paths)"
+scripts/plugin-bundles.sh "$BIN/bin/suzatary" "$roots/"
 
-exec "$BIN/bin/suzatary" plugin sync --components "$PLUGINS" "$@"
+exec "$BIN/bin/suzatary" plugin sync --components "$PLUGINS" --fetched "$roots/" "$@"

@@ -539,7 +539,7 @@ step tree plugin-sync     $rust nothing   cargo_app test -q --workspace --test p
 # The reference plugin's bundle, held to the host's admission laws over its tapes by the tree's own
 # binary, as a plugin's author runs `.#plugin-check`.
 # shellcheck disable=SC2329
-plugin_check() { tree_app plugin check "$(nix_out suzatary-plugins)"; }
+plugin_check() { tree_app plugin check "$(nix_out suzatary-plugins)/ics"; }
 step tree plugin-check    $rust runners   plugin_check
 lane=web
 # Exported to the lane's later steps; Nix builds them, outside the cargo lock. The dependency

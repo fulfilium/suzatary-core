@@ -397,7 +397,7 @@ impl Opened {
             kept: chosen::file_store(instance),
             pdf: Pdftotext::new(instance.code()),
             tapped: suzatary_io_local::tapped::beside(&chosen::file_store(instance)),
-            configuration: InstanceEdits::new(instance.path.clone()),
+            configuration: InstanceEdits::of(instance),
             watches: Watches::open(instance.local.watches()),
             repos: chosen::mirrors(instance),
         }

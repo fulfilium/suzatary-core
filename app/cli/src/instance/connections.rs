@@ -7,11 +7,17 @@ use std::path::Path;
 use suzatary_connect::connect::{Connection, Declared, Table};
 use suzatary_connect::settings::EditError;
 use suzatary_health::health::plugin::{Origin, PluginName};
+use suzatary_services::plugin::Release;
 use toml_edit::{ArrayOfTables, DocumentMut, Item, TableLike, Value};
 
-pub(crate) fn add(path: &Path, text: &str, connection: &Connection) -> Result<String, EditError> {
+pub(crate) fn add(
+    path: &Path,
+    text: &str,
+    connection: &Connection,
+    release: &Release,
+) -> Result<String, EditError> {
     let before = declared(path, text)?;
-    let expected = before.with(connection)?;
+    let expected = before.with(connection, release)?;
     let moved = before.connections().contains_key(&connection.key());
     let mut doc = parse(text)?;
     match connection.template().table {
@@ -41,10 +47,12 @@ pub(crate) fn add(path: &Path, text: &str, connection: &Connection) -> Result<St
             if let Some(plugin) = held.and_then(|at| plugins.get_mut(at)) {
                 push(plugin, "credentials", &credential)?;
             } else {
+                let pin = fragment.manifest(release)?.pin().clone();
                 let mut plugin = toml_edit::Table::new();
                 plugin["name"] = toml_edit::value(fragment.plugin.as_str());
-                plugin["component"] = toml_edit::value(fragment.component);
-                plugin["schema"] = toml_edit::value(fragment.schema);
+                plugin["from"] = toml_edit::value(pin.from.to_string());
+                plugin["component"] = toml_edit::value(pin.component.to_string());
+                plugin["schema"] = toml_edit::value(pin.schema.to_string());
                 plugin["origins"] = toml_edit::value(
                     fragment
                         .origins
@@ -361,20 +369,37 @@ sync = "gmail"
     /// The calendar's plugin as a file may hold it: none, by hand with a link, or as its template.
     const ICS: [&str; 3] = [
         "",
-        "\n# a calendar, by hand\n[[plugins]]\nname = \"ics\"\ncomponent = \"plugins/mine/ics.wasm\"\nschema = \"plugins/mine/ics.schema\"\norigins = [\"https://calendar.example.test\"]\ncredentials = [\"PLUGIN_ICS_HOME\"]\n",
-        "\n[[plugins]]\nname = \"ics\"\ncomponent = \"ics.wasm\"\nschema = \"ics.schema\"\norigins = [\"https://outlook.office365.com\"]\n",
+        "\n# a calendar, by hand\n[[plugins]]\nname = \"ics\"\nfrom = \"data:plugins/mine\"\ncomponent = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\nschema = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\norigins = [\"https://calendar.example.test\"]\ncredentials = [\"PLUGIN_ICS_HOME\"]\n",
+        "\n[[plugins]]\nname = \"ics\"\nfrom = \"release:ics\"\ncomponent = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\nschema = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\norigins = [\"https://outlook.office365.com\"]\n",
     ];
 
     /// Tables a file may hold beside the required ones, each spelled as a person might.
     const MORE: [&str; 4] = [
         "\n[secretary]\nmodel = \"claude-opus-5-5\" # pinned\ndrive_allow = [\n    \"/Documents\",\n]\n",
         "\n[notify]\nchannels = [\"fcm\"]\n",
-        "\n[[plugins]]\nname = \"dueday\"\ncomponent = \"dueday.wasm\"\nschema = \"dueday.schema\"\norigins = [\"https://dueday.example.test\"]\n",
+        "\n[[plugins]]\nname = \"dueday\"\nfrom = \"data:plugins/dueday\"\ncomponent = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\nschema = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\norigins = [\"https://dueday.example.test\"]\n",
         "\n[persona]\ncity = \"Springfield\" # the owner's\n",
     ];
 
     fn path() -> PathBuf {
         suzatary_testkit::this_test().join("connections-instance.toml")
+    }
+
+    /// The release as these files pin it: an `ics` bundle, whose digests the tables above spell.
+    fn release() -> Release {
+        let ics = PluginName::parse("ics").expect("a name");
+        let pin = suzatary_services::plugin::Pin {
+            from: suzatary_services::plugin::Whence::Release(ics.clone()),
+            component: suzatary_services::plugin::Digest::parse(
+                "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            )
+            .expect("a digest"),
+            schema: suzatary_services::plugin::Digest::parse(
+                "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            )
+            .expect("a digest"),
+        };
+        Release::new([(ics, pin)].into())
     }
 
     fn file() -> impl Strategy<Value = String> {
@@ -419,7 +444,7 @@ sync = "gmail"
     fn edited() -> impl Strategy<Value = String> {
         (file(), proptest::collection::vec(connection(), 0..4)).prop_map(|(file, connections)| {
             connections.iter().fold(file, |text, connection| {
-                add(&path(), &text, connection).unwrap_or(text)
+                add(&path(), &text, connection, &release()).unwrap_or(text)
             })
         })
     }
@@ -445,32 +470,32 @@ sync = "gmail"
         #[test]
         fn an_add_and_its_remove_leave_the_file_as_it_was(text in edited(), connection in connection()) {
             let before = declared(&path(), &text).expect("the file reads");
-            match add(&path(), &text, &connection) {
+            match add(&path(), &text, &connection, &release()) {
                 // A move changes one account's sync and nothing else.
                 Ok(moved) if before.connections().contains_key(&connection.key()) => {
                     prop_assert_eq!(
                         declared(&path(), &moved),
-                        before.with(&connection).map_err(EditError::from)
+                        before.with(&connection, &release()).map_err(EditError::from)
                     );
                     prop_assert_eq!(moved.len(), text.len() + "google".len() - "gmail".len());
                 }
                 Ok(added) => {
                     prop_assert!(one_insertion(&text, &added), "--- before\n{text}\n--- after\n{added}");
-                    let with = before.with(&connection).expect("the algebra agrees");
+                    let with = before.with(&connection, &release()).expect("the algebra agrees");
                     prop_assert_eq!(declared(&path(), &added), Ok(with.clone()));
                     let removed = remove(&path(), &added, &connection).expect("it removes");
                     prop_assert_eq!(declared(&path(), &removed), with.without(&connection).map_err(EditError::from));
                     if with.plugins.len() == before.plugins.len() {
                         prop_assert_eq!(&removed, &text);
                     }
-                    let again = add(&path(), &removed, &connection).expect("it adds again");
+                    let again = add(&path(), &removed, &connection, &release()).expect("it adds again");
                     prop_assert_eq!(remove(&path(), &again, &connection), Ok(removed.clone()));
                     prop_assert_eq!(
-                        add(&path(), &added, &connection),
+                        add(&path(), &added, &connection, &release()),
                         Err(EditError::Connection(Refused::Duplicate(connection.called())))
                     );
                 }
-                Err(refused) => prop_assert_eq!(before.with(&connection).err().map(EditError::from), Some(refused)),
+                Err(refused) => prop_assert_eq!(before.with(&connection, &release()).err().map(EditError::from), Some(refused)),
             }
         }
 
@@ -493,7 +518,7 @@ sync = "gmail"
     #[test]
     fn a_first_calendar_declares_its_plugin_and_its_last_leaves_it_bare() {
         let work = Connection::parse("ics", &["Work".to_owned()]).expect("a calendar");
-        let added = add(&path(), BASE, &work).expect("added");
+        let added = add(&path(), BASE, &work, &release()).expect("added");
         assert!(added.starts_with(BASE), "{added}");
         assert!(
             added.contains("credentials = [\"PLUGIN_ICS_WORK\"]"),
@@ -509,10 +534,10 @@ sync = "gmail"
     fn a_lieer_account_moves_onto_google_in_place() {
         let hers =
             Connection::parse("google", &["her@example.test".to_owned()]).expect("an account");
-        let moved = add(&path(), BASE, &hers).expect("moved");
+        let moved = add(&path(), BASE, &hers, &release()).expect("moved");
         assert_eq!(moved, BASE.replace("sync = \"gmail\"", "sync = \"google\""));
         assert_eq!(
-            add(&path(), &moved, &hers),
+            add(&path(), &moved, &hers, &release()),
             Err(EditError::Connection(Refused::Duplicate(hers.called())))
         );
     }

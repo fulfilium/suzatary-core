@@ -271,6 +271,8 @@ pub trait Edits: Configuration {
 pub trait Configuration: Send + Sync {
     /// The tables as the file declares them now, not as read at start.
     fn declared(&self) -> Result<connect::Declared, EditError>;
+    /// The bundles this box's release ships, which a plugin's first table is pinned to.
+    fn release(&self) -> suzatary_services::plugin::Release;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -373,15 +375,7 @@ mod tests {
     /// Only the names a manifest declares, in its own namespace, are added.
     #[test]
     fn a_plugin_s_declared_credentials_are_settable_by_name() {
-        let manifest: suzatary_services::plugin::Manifest = toml::from_str(
-            r#"
-            name = "ics"
-            component = "ics.wasm"
-            schema = "ics.schema"
-            credentials = ["PLUGIN_ICS_WORK"]
-            "#,
-        )
-        .expect("a manifest");
+        let manifest = suzatary_services::plugin::Manifest::of_nothing("ics", &["PLUGIN_ICS_WORK"]);
         let declared = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[manifest]);
         assert!(Settable::mint(&declared, "PLUGIN_ICS_WORK").is_ok());
         assert!(Settable::mint(&declared, "PLUGIN_ICS_HOME").is_err());

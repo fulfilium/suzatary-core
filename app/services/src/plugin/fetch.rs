@@ -3,7 +3,7 @@
 
 use suzatary_base::capability::Secret;
 
-use super::{Manifest, PluginUrl};
+use super::{Grant, PluginUrl};
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 
 /// The most bytes of an answer's body the host reads.
@@ -35,7 +35,7 @@ impl Target {
     /// could not answer is [`Refusal::CredentialUnavailable`], never "unset".
     pub fn admit<E>(
         self,
-        manifest: &Manifest,
+        manifest: &Grant,
         resolve: impl FnOnce(&CredentialName) -> Result<Option<Secret>, E>,
     ) -> Result<Outgoing, Refusal> {
         let (url, credential) = match self {
@@ -104,17 +104,22 @@ mod tests {
     use super::*;
     use suzatary_health::health::plugin::Origin;
 
-    fn manifest() -> Manifest {
-        toml::from_str(
-            r#"
-            name = "fence"
-            component = "fence.wasm"
-            schema = "fence.schema"
-            origins = ["http://127.0.0.1:9000", "https://calendar.example", "http://calendar.example"]
-            credentials = ["PLUGIN_FENCE_ICS", "PLUGIN_FENCE_UNSET", "PLUGIN_FENCE_ELSEWHERE", "PLUGIN_FENCE_PLAIN"]
-            "#,
-        )
-        .expect("the fixture manifest")
+    fn manifest() -> Grant {
+        let origins = [
+            "http://127.0.0.1:9000",
+            "https://calendar.example",
+            "http://calendar.example",
+        ];
+        let mut grant = Grant::new("fence", &origins).expect("the fixture grant");
+        for credential in [
+            "PLUGIN_FENCE_ICS",
+            "PLUGIN_FENCE_UNSET",
+            "PLUGIN_FENCE_ELSEWHERE",
+            "PLUGIN_FENCE_PLAIN",
+        ] {
+            grant = grant.with_link(credential).expect("a credential");
+        }
+        grant
     }
 
     fn value(name: &str) -> Option<&'static str> {

@@ -17,12 +17,13 @@ use suzatary_cli::commands::plugin;
 use suzatary_google::calendar::{Calendar, Status};
 use suzatary_health::health::Reading;
 use suzatary_health::health::Register as _;
+use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_plugin::{Budget, Effects, Host, Wall};
-use suzatary_services::plugin::Manifest;
 use suzatary_services::plugin::Plugins;
+use suzatary_services::plugin::{Manifest, Roots, Whence};
 use suzatary_store::store::Reads;
 
 /// A feed whose body the test changes between syncs.
@@ -163,17 +164,32 @@ fn components() -> PathBuf {
     )
 }
 
+/// The calendar's table, pinned to the fence output's `calendar` bundle by its digests.
 fn manifest(origin: &str) -> Manifest {
+    let pin = (plugin::bundled::Files::read(&components().join("calendar")))
+        .unwrap_or_else(|failed| panic!("the fence's calendar bundle: {failed}"))
+        .pin(Whence::Release(PluginName::known("calendar")));
     toml::from_str(&format!(
         r#"
         name = "ics"
-        component = "fence.wasm"
-        schema = "calendar.schema"
+        from = "{}"
+        component = "{}"
+        schema = "{}"
         origins = ["{origin}"]
         credentials = ["PLUGIN_ICS_HOME", "PLUGIN_ICS_WORK"]
-        "#
+        "#,
+        pin.from, pin.component, pin.schema
     ))
     .expect("the calendar's manifest")
+}
+
+/// Where the test's bundles are read: the fence output is the release.
+fn roots() -> Roots {
+    Roots {
+        release: components(),
+        fetched: components(),
+        data: components(),
+    }
 }
 
 fn files(dir: &Path) -> Vec<String> {
@@ -229,7 +245,7 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     };
     let host = Host::new(Budget::default()).expect("the host");
     let health = suzatary_io_local::source_health::beside(&scratch.path().join("triage-heartbeat"));
-    let sync = || plugin::sync(&host, &manifest, &components(), &plugins, &effects, &health);
+    let sync = || plugin::sync(&host, &manifest, &roots(), &plugins, &effects, &health);
 
     let learnt = |report: &plugin::Report| report.learnt.expect("stored");
     let first = sync();

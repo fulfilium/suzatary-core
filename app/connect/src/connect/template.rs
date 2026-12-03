@@ -2,11 +2,11 @@
 
 use super::{Check, Group, Params, Shape, StepShape};
 use suzatary_health::health::Refused;
-use suzatary_health::health::plugin::{ManifestError, PluginName};
+use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Proton, Sync, slug_of};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::folders::Folders;
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::{Manifest, Release};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor.
@@ -236,28 +236,31 @@ impl AccountKind {
     }
 }
 
-/// The manifest a calendar-like template declares for its plugin.
+/// The manifest a calendar-like template declares for its plugin, whose bundle the release ships
+/// under the plugin's own name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fragment {
-    /// The plugin, which is also its credentials' namespace.
+    /// The plugin, which is also its credentials' namespace and its release bundle's name.
     pub plugin: &'static PluginName,
-    /// A path under the app's bundles.
-    pub component: &'static str,
-    pub schema: &'static str,
     /// The origins it may reach before any grant.
     pub origins: &'static [&'static str],
 }
 
 impl Fragment {
+    /// The plugin's first table, pinned to the bundle `release` ships.
+    ///
     /// # Errors
-    /// The refusal the file's table would get.
-    pub fn manifest(&self) -> Result<Manifest, ManifestError> {
-        Manifest::declare(
+    /// [`Refused::NoBundle`] when the release ships none, and the refusal the file's table would
+    /// get.
+    pub fn manifest(&self, release: &Release) -> Result<Manifest, Refused> {
+        let pin = release
+            .pin(self.plugin)
+            .ok_or_else(|| Refused::NoBundle(self.plugin.to_string()))?;
+        Ok(Manifest::declare(
             self.plugin.as_str(),
-            self.component,
-            self.schema,
+            pin.clone(),
             self.origins,
-        )
+        )?)
     }
 }
 

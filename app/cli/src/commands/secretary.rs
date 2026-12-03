@@ -244,7 +244,7 @@ impl Acting {
         ended: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
         Acting::Real {
-            roster: Arc::new(crate::instance::InstanceEdits::new(instance.path.clone())),
+            roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
             conversations: stores.conversations,
             tokens: crate::commands::mail::tokens(instance),
             inbox: stores.inbox,

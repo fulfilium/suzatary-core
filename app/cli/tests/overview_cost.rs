@@ -240,11 +240,7 @@ fn declared() -> Settables {
 }
 
 fn calendar() -> suzatary_services::plugin::Manifest {
-    toml::from_str(
-        "name = \"ics\"\ncomponent = \"ics.wasm\"\nschema = \"ics.schema\"\n\
-         credentials = [\"PLUGIN_ICS_HOME\", \"PLUGIN_ICS_WORK\"]\n",
-    )
-    .expect("a manifest")
+    suzatary_services::plugin::Manifest::of_nothing("ics", &["PLUGIN_ICS_HOME", "PLUGIN_ICS_WORK"])
 }
 
 /// A secret store holding every name, counting the questions it is asked.
