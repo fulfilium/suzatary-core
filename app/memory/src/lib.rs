@@ -7,6 +7,7 @@ pub mod secretary {
     //! A line's words, the keys that seal them, the stores that hold copies, and the memory's
     //! facts.
     pub mod carried;
+    pub mod copied;
     pub mod erasure;
     pub mod fact_life;
     pub mod holder;
@@ -16,6 +17,7 @@ pub mod secretary {
     pub mod memory;
     pub mod memory_event;
     pub mod provenance;
+    pub mod render_cache;
     pub mod salted_text;
     pub mod scrubbed_under;
     pub mod slots;
@@ -23,3 +25,7 @@ pub mod secretary {
     pub mod two_phase;
     pub mod words;
 }
+
+#[cfg(any(test, feature = "nothing"))]
+#[path = "../tests/support/nothing.rs"]
+mod nothing;

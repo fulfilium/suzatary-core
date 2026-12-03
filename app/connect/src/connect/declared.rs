@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{AccountKind, Channel, Connection, Key, Params, Table, TemplateId};
+use super::{AccountKind, Channel, Connection, Key, Params, Table, Template, TemplateId};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
@@ -21,41 +21,68 @@ pub struct Declared {
     pub drive: Vec<DrivePath>,
     /// `[notify] channels`.
     pub channels: Vec<Channel>,
+    /// The bundles the box's release ships: which `[[plugins]]` tables are a template's links,
+    /// and what a plugin's first table is pinned to.
+    pub release: Release,
+}
+
+#[cfg(any(test, feature = "nothing"))]
+pub use suzatary_services::plugin::ICS_BUNDLE;
+
+#[cfg(any(test, feature = "nothing"))]
+impl Declared {
+    /// Test support: tables that hold nothing, read under a release that ships the calendar.
+    #[must_use]
+    pub fn shipping_the_calendar() -> Self {
+        Self {
+            release: Release::default().shipping(ICS_BUNDLE),
+            ..Self::default()
+        }
+    }
 }
 
 impl Declared {
+    /// The connection these tables hold under `connection`'s key. A bundle's connection read
+    /// without the release, as a stored act reads, is keyed by the release's words first.
+    #[must_use]
+    pub fn holding(&self, connection: &Connection) -> Option<Connection> {
+        let key = connection.clone().shipped(&self.release).ok()?.key();
+        self.connections().remove(&key)
+    }
+
     /// Every connection these tables hold, plus the data repository, which every deployment has.
     #[must_use]
     pub fn connections(&self) -> BTreeMap<Key, Connection> {
-        let made = |id: TemplateId, params: Params| Connection::new(id, params).ok();
-        let mut connections = vec![made(TemplateId::GitRemote, Params::Nothing)];
-        connections.extend(
-            self.drive
-                .iter()
-                .map(|folder| made(TemplateId::DriveCli, Params::Folder(folder.clone()))),
-        );
+        let made = |template: Template, params: Params| Connection::new(template, params).ok();
+        let mut connections = vec![made(TemplateId::GitRemote.template(), Params::Nothing)];
+        connections.extend(self.drive.iter().map(|folder| {
+            made(
+                TemplateId::DriveCli.template(),
+                Params::Folder(folder.clone()),
+            )
+        }));
         connections.extend(self.accounts.iter().map(|account| {
             made(
-                AccountKind::of(&account.sync).template(),
+                AccountKind::of(&account.sync).template().template(),
                 AccountKind::params(account),
             )
         }));
-        for id in TemplateId::ALL {
-            match id.template().table {
-                Table::Link(fragment) => {
-                    connections.extend(
-                        self.links(fragment.plugin)
-                            .into_iter()
-                            .map(|label| made(id, Params::Label(label))),
-                    );
-                }
-                Table::Model => connections.push(made(id, Params::Nothing)),
-                Table::Channel(channel) if self.channels.contains(&channel) => {
-                    connections.push(made(id, Params::Nothing));
-                }
-                Table::Always | Table::Account(_) | Table::Folder | Table::Channel(_) => {}
+        for manifest in &self.plugins {
+            let bundle = TemplateId::Bundle(manifest.name().clone());
+            if let Ok(template) = super::template(&self.release, &bundle) {
+                connections.extend(
+                    self.links(manifest.name())
+                        .into_iter()
+                        .map(|label| made(template.clone(), Params::Label(label))),
+                );
             }
         }
+        connections.push(made(TemplateId::Model.template(), Params::Nothing));
+        connections.extend(
+            self.channels
+                .iter()
+                .map(|channel| made(channel.template().template(), Params::Nothing)),
+        );
         connections
             .into_iter()
             .flatten()
@@ -81,13 +108,15 @@ impl Declared {
 
     /// A connection that [moves](Connection::moves) the one under its key changes only that
     /// account's sync, so its folder and its mail stay where they are. A plugin's first table is
-    /// pinned to the bundle `release` ships.
+    /// pinned to the bundle the release ships.
     ///
     /// # Errors
-    /// [`Refused::Duplicate`] for a key already held, [`Refused::NoBundle`] for a plugin the
-    /// release ships no bundle of, and the refusal the file would get for the table it would
+    /// [`Refused::Template`] for a bundle the release offers no setup of, [`Refused::Duplicate`]
+    /// for a key already held, [`Refused::NoBundle`] for a plugin the release ships no bundle of,
+    /// and the refusal the file would get for the table it would
     /// leave.
-    pub fn with(&self, connection: &Connection, release: &Release) -> Result<Self, Refused> {
+    pub fn with(&self, connection: &Connection) -> Result<Self, Refused> {
+        let connection = &connection.clone().shipped(&self.release)?;
         let key = connection.key();
         let mut next = self.clone();
         match self.connections().get(&key) {
@@ -102,18 +131,18 @@ impl Declared {
             }
             Some(_) => return Err(Refused::Duplicate(connection.called())),
         }
-        match (connection.template().table, connection.params()) {
+        match (&connection.template().table, connection.params()) {
             (Table::Link(fragment), Params::Label(_)) => {
                 let name = link_name(connection)?;
                 match next
                     .plugins
                     .iter_mut()
-                    .find(|held| held.name() == fragment.plugin)
+                    .find(|held| *held.name() == fragment.plugin)
                 {
                     Some(held) => *held = held.with_link(&name)?,
                     None => next
                         .plugins
-                        .push(fragment.manifest(release)?.with_link(&name)?),
+                        .push(fragment.manifest(&self.release)?.with_link(&name)?),
                 }
             }
             (Table::Account(kind), params) => {
@@ -122,7 +151,7 @@ impl Declared {
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }
             (Table::Folder, Params::Folder(folder)) => next.drive.push(folder.clone()),
-            (Table::Channel(channel), _) => next.channels.push(channel),
+            (Table::Channel(channel), _) => next.channels.push(*channel),
             (table, _) => return Err(unwritten(connection, table)),
         }
         Ok(next)
@@ -131,16 +160,17 @@ impl Declared {
     /// A plugin's manifest stays when its last link goes, because a template's table cannot be
     /// told from one the person wrote.
     pub fn without(&self, connection: &Connection) -> Result<Self, Refused> {
+        let connection = &connection.clone().shipped(&self.release)?;
         let key = connection.key();
         if !self.connections().contains_key(&key) {
             return Err(Refused::Absent(connection.called()));
         }
         let mut next = self.clone();
-        match connection.template().table {
+        match &connection.template().table {
             Table::Link(fragment) => {
                 let name = link_name(connection)?;
                 for held in &mut next.plugins {
-                    if held.name() == fragment.plugin {
+                    if *held.name() == fragment.plugin {
                         *held = held.without_credential(&name);
                     }
                 }
@@ -149,7 +179,7 @@ impl Declared {
                 .accounts
                 .retain(|account| account.email.as_str() != key.name),
             Table::Folder => next.drive.retain(|folder| folder.to_string() != key.name),
-            Table::Channel(channel) => next.channels.retain(|held| *held != channel),
+            Table::Channel(channel) => next.channels.retain(|held| held != channel),
             table @ (Table::Always | Table::Model) => {
                 return Err(unwritten(connection, table));
             }
@@ -178,14 +208,14 @@ fn link_name(connection: &Connection) -> Result<String, Refused> {
         .into_iter()
         .next()
         .ok_or_else(|| Refused::Params {
-            template: connection.id().as_str(),
+            template: connection.id().as_str().to_owned(),
             wanted: connection.template().shape().wanted(),
         })
 }
 
-fn unwritten(connection: &Connection, table: Table) -> Refused {
+fn unwritten(connection: &Connection, table: &Table) -> Refused {
     Refused::Unwritten {
-        template: connection.id().as_str(),
+        template: connection.id().as_str().to_owned(),
         why: match table {
             Table::Always => "every deployment has exactly one data repository",
             Table::Model => "every deployment runs its model, and its sign-in is its own card",

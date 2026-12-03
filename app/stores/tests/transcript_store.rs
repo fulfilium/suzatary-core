@@ -64,8 +64,8 @@ use proptest::prelude::*;
 /// A cache that cannot forget.
 struct Stuck;
 
-impl suzatary_todo::render_cache::RenderCache for Stuck {
-    fn forget(&self, _: &suzatary_base::answer::Renderable) -> Result<(), String> {
+impl suzatary_memory::secretary::render_cache::RenderCache for Stuck {
+    fn forget(&self, _: &KeyName) -> Result<(), String> {
         Err("the disk said no".to_owned())
     }
 }
@@ -288,7 +288,13 @@ fn an_erasure_destroys_its_keys_and_their_renders() {
     assert_eq!(destroyed, 1);
     assert_eq!(held.keys.names().len(), before - 1);
     assert!(answer.iter().all(|key| !held.keys.names().contains(key)));
-    assert_eq!(held.forgot.sources(), ["First block.\n\n", "Second block."]);
+    assert_eq!(
+        held.forgot.sources(),
+        answer
+            .iter()
+            .map(|slot| format!("slot {slot}"))
+            .collect::<Vec<_>>()
+    );
     let entries = read(store, &morning).expect("read").entries();
     assert_eq!(entries[1], person(1, "the private thing"));
     assert!(matches!(

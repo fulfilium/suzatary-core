@@ -34,8 +34,8 @@ const seen = (r: Rng): chrome.Seen => ({
   bar: r.pick([null, bar("inbox"), bar("secretary")]),
   fold: r.pick<() => onscreen.Fold>([
     () => onscreen.UNLOADED,
-    () => ({ type: "Shown", entries: [], at: "t", by: { type: "Box", heads: ["a1"], fetchedAt: r.int(1e9), next: null, fresh: r.bool() } }),
-    () => ({ type: "Shown", entries: [], at: "t", by: { type: "Local", heads: ["a1"], next: null, fresh: r.bool() } }),
+    () => ({ type: "Shown", entries: [], at: "t", by: { type: "Now", reader: { type: "Box", fetchedAt: r.int(1e9) }, heads: ["a1"], next: null, fresh: r.pick(["Fresh", "Stale"] as const) } }),
+    () => ({ type: "Shown", entries: [], at: "t", by: { type: "Now", reader: { type: "Local" }, heads: ["a1"], next: null, fresh: r.pick(["Fresh", "Stale"] as const) } }),
     () => ({ type: "Shown", entries: [], at: "t", by: { type: "Cached", fetchedAt: r.int(1e9) } }),
   ])(),
   excluded: r.pick([excluded.NOTHING, excluded.left([{ name: "a1", why: "not held", resting: ["b2"] }]), excluded.left([], [{ chain: "suzatary", why: "a hole" }])]),
@@ -86,16 +86,16 @@ test("the banner is down while the fold is loaded and heard, and always for this
     const b = chrome.of(a, s).stale
     const f = s.fold
     const live = app.live(a)
-    const down = !onscreen.loaded(f) || (f.by.type === "Local" ? live !== "off" : onscreen.fresh(f) && live !== "off")
+    const local = f.type === "Shown" && f.by.type === "Now" && f.by.reader.type === "Local"
+    const down = !onscreen.loaded(f) || (local ? live !== "off" : onscreen.fresh(f) && live !== "off")
     assert.equal(b.type === "Hidden", down)
-    if (b.type === "Shown" && f.type === "Shown")
-      assert.equal(b.why.type, f.by.type === "Local" ? "Offline" : onscreen.fresh(f) ? "Unheard" : "Old")
+    if (b.type === "Shown" && f.type === "Shown") assert.equal(b.why.type, local ? "Offline" : onscreen.fresh(f) ? "Unheard" : "Old")
   })
 })
 
 test("an act on its way raises no banner, and no banner names an object", () => {
   forAll(200, r => {
-    const pending: onscreen.Fold = { type: "Shown", entries: [], at: "t", by: { type: "Local", heads: ["2f09bafc200d", "4405434d438f"], next: null, fresh: false } }
+    const pending: onscreen.Fold = { type: "Shown", entries: [], at: "t", by: { type: "Now", reader: { type: "Local" }, heads: ["2f09bafc200d", "4405434d438f"], next: null, fresh: "Stale" } }
     assert.deepEqual(stale.of(r.pick(["on", "unknown"] as const), pending), { type: "Hidden" })
     const b = stale.of("off", pending)
     assert.ok(b.type === "Shown")

@@ -1881,7 +1881,7 @@ mod tests {
     }
 
     /// A conversation set up from a template is a line of its own, `SetUp`, that prints and parses
-    /// back to itself; a template this build does not hold is no line at all.
+    /// back to itself; a template that is neither the catalog's nor a plugin's name is no line.
     #[test]
     fn a_set_up_line_reads_back_and_an_unknown_template_is_no_line() {
         use suzatary_connect::connect::TemplateId;
@@ -1905,9 +1905,9 @@ mod tests {
         assert_eq!(read, widened(entry.clone()));
         let start = read.start().expect("a set-up line begins a conversation");
         assert_eq!(start.kind, Kind::Topic);
-        assert_eq!(start.begun, Begun::SetUp(TemplateId::Gmail));
+        assert_eq!(start.begun, Begun::SetUp(&TemplateId::Gmail));
         assert_eq!(start.title.get().map(String::as_str), Some("Connect Gmail"));
-        let unknown = print.replace("template='lieer'", "template='fax'");
+        let unknown = print.replace("template='lieer'", "template='fax-machine'");
         assert_ne!(unknown, print, "the print names its template");
         assert!(parse_event::<LineEvent>(&LineVocabulary, &unknown).is_err());
     }

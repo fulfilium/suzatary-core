@@ -2,7 +2,6 @@
 //!
 //! The text form (`todo:life/x`) is the protocol with the model, which writes text, so one
 //! pair of functions prints and parses it, pinned by a round-trip law; it is the serde form too.
-//! `web/src/chat/refs.ts` parses the same form.
 //!
 //! Every part refuses `..`, a slash and an empty segment, so a `Reference` cannot name a path.
 
@@ -501,8 +500,8 @@ impl From<Reference> for String {
 /// Every reference named in a turn's prose, in order. A candidate [`FromStr`] refuses is
 /// dropped: erring toward "not a link" is the safe direction.
 ///
-/// `tokenise` in `web/src/chat/refs.ts` mirrors this scan: a candidate starts at a boundary
-/// outside an earlier candidate, and each spelling takes the longest run its shape allows.
+/// A candidate starts at a boundary outside an earlier candidate, and each spelling takes the
+/// longest run its shape allows.
 #[must_use]
 pub fn mentions(text: &str) -> Vec<Reference> {
     mentioned(text)
@@ -652,6 +651,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::arbitrary::reference;
 
     /// A regular expression for the same spellings, with `\d` read as `[0-9]`.
     fn by_regex(text: &str) -> Vec<Reference> {
@@ -716,56 +716,6 @@ mod tests {
         fn the_scan_finds_what_the_pattern_found(text in prose()) {
             prop_assert_eq!(mentions(&text), by_regex(&text));
         }
-    }
-
-    fn chain() -> impl Strategy<Value = ChainName> {
-        "[a-z][a-z0-9-]{0,31}".prop_map(|text| ChainName::new(text).expect("a slug"))
-    }
-
-    fn todo_id() -> impl Strategy<Value = TodoId> {
-        "[a-z0-9_-]{1,40}".prop_map(|text| TodoId::new(text).expect("an id"))
-    }
-
-    fn conversation() -> impl Strategy<Value = ConversationId> {
-        "[a-z0-9][a-z0-9-]{0,30}".prop_map(|text| ConversationId::new(text).expect("a slug"))
-    }
-
-    fn reference() -> impl Strategy<Value = Reference> {
-        prop_oneof![
-            (chain(), todo_id()).prop_map(|(chain, id)| Reference::Todo(TodoRef { chain, id })),
-            ("[0-9a-f]{8,64}", todo_id()).prop_map(|(genesis, id)| Reference::Global(GlobalTodo {
-                genesis: GenesisPrefix::new(genesis).expect("hex"),
-                id,
-            })),
-            "[0-9a-f]{6,64}".prop_map(|hash| Reference::Mail {
-                hash: MailHash::new(hash).expect("hex"),
-            }),
-            "[A-Za-z0-9._-]{1,64}".prop_map(|id| Reference::Thread {
-                id: ThreadId::new(id).expect("an id"),
-            }),
-            (2000i32..2100, 1u32..=12, 1u32..=28).prop_map(|(y, m, d)| Reference::Briefing {
-                date: chrono::NaiveDate::from_ymd_opt(y, m, d).expect("a day"),
-            }),
-            (conversation(), 0usize..1000).prop_map(|(conversation, index)| {
-                Reference::Proposal(ProposalRef {
-                    conversation,
-                    index,
-                })
-            }),
-            (chain(), "[0-9a-f]{8,64}").prop_map(|(chain, head)| Reference::Batch {
-                chain,
-                head: BatchHead::new(head).expect("hex"),
-            }),
-            (conversation(), 0usize..100_000, any::<bool>()).prop_map(
-                |(conversation, turn, round)| {
-                    Reference::Target(if round {
-                        Target::Round { conversation, turn }
-                    } else {
-                        Target::Note { conversation, turn }
-                    })
-                }
-            ),
-        ]
     }
 
     proptest! {
@@ -887,7 +837,7 @@ mod tests {
         }
     }
 
-    /// The nine spellings, found in a sentence; `web/test/refs.test.ts` pins the same prose.
+    /// The nine spellings, found in a sentence.
     #[test]
     fn mentions_finds_the_nine_spellings_in_prose() {
         let text = "Checked todo:life/book-flight, todo:+3f2a9c1b2d4e/fold-law and mail:a1b2c3d4e5f6, then \

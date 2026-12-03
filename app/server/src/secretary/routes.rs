@@ -10,6 +10,7 @@ use suzatary_api::wire::{DrawnPayload, Erasing, RecordPayload, Yes};
 use suzatary_base::capability::{Clock, Secret};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::effect_name::EffectName;
 use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
@@ -59,7 +60,7 @@ use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::opening::Opening;
 use suzatary_secretary::secretary::read_holders::ReadHolders;
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::{Manifest, Release};
 use suzatary_signatures::believed::ChainSides as _;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures;
@@ -71,7 +72,14 @@ use suzatary_topics::wire::topics as wire;
 
 /// Sending a proposed message; in no capability bundle, so no verb can send.
 pub trait Post {
-    fn send(&self, draft: &Draft, body: Filled, attachments: Checked) -> Performed;
+    /// Send `draft` as the effect `effect` names, which its `Message-ID` carries.
+    fn send(
+        &self,
+        effect: &EffectName,
+        draft: &Draft,
+        body: Filled,
+        attachments: Checked,
+    ) -> Performed;
 }
 
 /// Performs a proposed act; like [`Post`], in no bundle, behind a tap's [`Consent`].
@@ -98,6 +106,8 @@ pub struct Cards<'a> {
     /// How the person reaches the app at a terminal.
     pub reach: &'a Reach,
     pub settables: &'a Settables,
+    /// The bundles the release ships, whose setups word a card.
+    pub release: &'a Release,
 }
 
 /// The chains a standing changeset names, each folded once.
@@ -111,6 +121,7 @@ struct Drawn<'a> {
     plugins: Vec<Manifest>,
     reach: Reach,
     sources: std::collections::BTreeMap<String, String>,
+    release: Release,
 }
 
 impl<'a> Drawn<'a> {
@@ -162,6 +173,7 @@ impl<'a> Drawn<'a> {
             plugins: cards.plugins.map(<[_]>::to_vec).unwrap_or_default(),
             reach: cards.reach.clone(),
             sources: sources(lines, cards),
+            release: cards.release.clone(),
         }
     }
 }
@@ -243,6 +255,10 @@ impl Draw for Drawn<'_> {
 
     fn reach(&self) -> &Reach {
         &self.reach
+    }
+
+    fn release(&self) -> &Release {
+        &self.release
     }
 
     fn origins(&self, plugin: &str) -> Option<Vec<String>> {
@@ -754,7 +770,7 @@ fn minted(settables: &Settables, name: &str) -> Result<Settable, Refusal> {
     Settable::mint(settables, name).map_err(|_| {
         Refusal::conflict(format!(
             "nothing was stored: {} is no longer a secret this deployment declares",
-            Help::label(name)
+            Help::label(name, Release::none())
         ))
     })
 }
@@ -857,8 +873,8 @@ fn performed(
         tap,
     } = *reach;
     Ok(match prepared {
-        Prepared::Email(draft) => mailed(caps, effectors, id, draft),
-        Prepared::Forward(forward) => forwarded(caps, effectors, id, forward),
+        Prepared::Email(draft) => mailed(caps, effectors, (id, &object.id), draft),
+        Prepared::Forward(forward) => forwarded(caps, effectors, (id, &object.id), forward),
         Prepared::Changes(changeset) => apply(cards, &changeset),
         Prepared::Secret { name, value } => secret(
             effectors.secrets,
@@ -1161,9 +1177,12 @@ fn afterwards(
             ended,
         )
         .map(|_| ()),
-        Some(Then::Grant(plugin, origin)) => {
-            connections::grant(caps.secretary.files_into(), &plugin, &origin)
-        }
+        Some(Then::Grant(plugin, origin)) => connections::grant(
+            caps.secretary.files_into(),
+            &plugin,
+            &origin,
+            &caps.secretary.configuration.release(),
+        ),
         Some(Then::Connect(connection)) => {
             connections::connect(caps.secretary.files_into(), connection, card)
         }
@@ -1293,10 +1312,11 @@ fn secret(
             reason: "nothing was stored: this name is asked for by a card of its own".to_owned(),
         });
     }
+    let release = reading.0.release();
     match linked(reading, name, value) {
-        Link::Stored => verified(writer, verify, name, value),
+        Link::Stored => verified(writer, verify, name, value, &release),
         Link::Fetched(plugin) => {
-            let stored = verified(writer, verify, name, value);
+            let stored = verified(writer, verify, name, value, &release);
             if matches!(stored, Performed::Done(_)) {
                 *then = Some(Then::Check(plugin));
             }
@@ -1352,13 +1372,12 @@ fn connected(edits: &dyn Edits, connection: &Connection) -> Performed {
         });
     }
     match edits.add_connection(connection) {
-        Ok(()) => Performed::Done(Done::Acted {
-            what: format!(
-                "connected {}: wrote {}",
-                connection.key(),
-                connection.writes()
-            ),
-        }),
+        Ok(()) => {
+            let worded = connection.worded(&edits.release());
+            Performed::Done(Done::Acted {
+                what: format!("connected {}: wrote {}", worded.key(), worded.writes()),
+            })
+        }
         Err(failed) => Performed::Tried(Tried::NotSent {
             reason: format!("nothing was written: {failed}"),
         }),
@@ -1418,7 +1437,7 @@ fn disconnected(
                 .iter()
                 .filter(|name| !read.iter().any(|held| held == name.name()))
                 .map(|name| {
-                    let label = Help::label(name.name());
+                    let label = Help::label(name.name(), &after.release);
                     match removing.secrets.clear_secret(name) {
                         Ok(()) => format!("; forgot {label}"),
                         Err(failed) => format!("; {label} is still stored: {failed}"),
@@ -1621,7 +1640,7 @@ fn trusted(enrolling: Enrolling<'_>, enrolment: &Enrolment, endorsed: &Signed) -
 fn mailed(
     caps: &Server<'_>,
     effectors: &Effectors<'_>,
-    id: &ConversationId,
+    (id, object): (&ConversationId, &ProposalId),
     draft: &Draft,
 ) -> Performed {
     let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
@@ -1655,7 +1674,7 @@ fn mailed(
         Err(unfilled) => return not_sent(unfilled.to_string()),
     };
     match attached::checked(&draft.attachments, |one| fetch(caps, &read, one)) {
-        Ok(parts) => effectors.post.send(draft, body, parts),
+        Ok(parts) => effectors.post.send(&object.effect(), draft, body, parts),
         Err(refused) => not_sent(refused.to_string()),
     }
 }
@@ -1684,7 +1703,7 @@ fn fetch(
 fn forwarded(
     caps: &Server<'_>,
     effectors: &Effectors<'_>,
-    id: &ConversationId,
+    (id, object): (&ConversationId, &ProposalId),
     forward: &suzatary_inbox::secretary::proposal::Forward,
 ) -> Performed {
     let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
@@ -1730,7 +1749,9 @@ fn forwarded(
     };
     let read = suzatary_held::attachment::AttachmentId::of(&original.raw);
     match attached::read_from(&file.sha256, &read, forward.parts(original)) {
-        Ok(parts) => effectors.post.send(&forward.draft(), body, parts),
+        Ok(parts) => effectors
+            .post
+            .send(&object.effect(), &forward.draft(), body, parts),
         Err(changed) => not_sent(changed.to_string()),
     }
 }
@@ -1890,12 +1911,14 @@ fn store_answers(secrets: &dyn Secrets, settables: &Settables) -> Performed {
     }
 }
 
-/// Keep `value` under `name` once a model answers a test call with it.
+/// Keep `value` under `name` once a model answers a test call with it, worded as `release` words
+/// the name.
 fn verified(
     writer: &dyn Writes,
     verify: &dyn Verify,
     name: &Settable,
     value: &Secret,
+    release: &Release,
 ) -> Performed {
     if let Err(why) = verify.verify(name, value) {
         return Performed::Tried(Tried::NotSent {
@@ -1907,7 +1930,7 @@ fn verified(
     }
     match writer.write_secret(name, value) {
         Ok(()) => Performed::Done(Done::Acted {
-            what: format!("stored {}", Help::label(name.name())),
+            what: format!("stored {}", Help::label(name.name(), release)),
         }),
         // A put, so a retry is safe whether or not this one landed.
         Err(reason) => {
@@ -1966,21 +1989,23 @@ fn signed_in(
             let ended = again(format!("no token came of the sign-in: {why}"));
             (ended.clone(), Some((began, ended)))
         }
-        Some((began, Ok(token))) => match verified(reach.writer, reach.verify, name, &token) {
-            stored @ Performed::Done(Done::Acted { .. }) => (
-                stored,
-                Some((
-                    began,
-                    Performed::Done(Done::Acted {
-                        what: "signed in; the model's sign-in is stored".to_owned(),
-                    }),
-                )),
-            ),
-            refused => (
-                refused,
-                Some((began, again("the token it gave was not kept".to_owned()))),
-            ),
-        },
+        Some((began, Ok(token))) => {
+            match verified(reach.writer, reach.verify, name, &token, Release::none()) {
+                stored @ Performed::Done(Done::Acted { .. }) => (
+                    stored,
+                    Some((
+                        began,
+                        Performed::Done(Done::Acted {
+                            what: "signed in; the model's sign-in is stored".to_owned(),
+                        }),
+                    )),
+                ),
+                refused => (
+                    refused,
+                    Some((began, again("the token it gave was not kept".to_owned()))),
+                ),
+            }
+        }
     }
 }
 
@@ -2319,6 +2344,7 @@ mod tests {
     use suzatary_conversations::secretary::store::Standing;
     use suzatary_inbox::secretary::proposal::Reasons;
     use suzatary_inbox::secretary::responded::Responded;
+    use suzatary_memory::secretary::copied::Copied;
     use suzatary_topics::secretary::answers::Answers;
     use suzatary_topics::secretary::readings::{Place, proposal, turn};
 
@@ -2390,6 +2416,7 @@ mod tests {
             plugins: Vec::new(),
             reach: suzatary_connect::connect::PLAIN.clone(),
             sources: std::collections::BTreeMap::new(),
+            release: Release::default(),
         }
     }
 
@@ -2445,6 +2472,7 @@ mod tests {
         fn block(
             &self,
             _block: &suzatary_base::answer::Renderable,
+            _: &suzatary_memory::secretary::copied::Copied,
         ) -> Result<suzatary_todo::render::Html, suzatary_topics::secretary::answers::AnswerError>
         {
             panic!("a turn that is not the model's was rendered");
@@ -2467,6 +2495,7 @@ mod tests {
                 },
                 by: None,
             },
+            &Copied::NoSlot,
             Place::at(0),
             None,
         );
@@ -2545,6 +2574,7 @@ mod tests {
                 turn: turn_said,
                 by: None,
             },
+            &Copied::NoSlot,
             Place::at(2),
             memory.map(memory_payload).as_ref(),
         )
@@ -2633,6 +2663,7 @@ mod tests {
         fn block(
             &self,
             block: &suzatary_base::answer::Renderable,
+            _: &suzatary_memory::secretary::copied::Copied,
         ) -> Result<suzatary_todo::render::Html, suzatary_topics::secretary::answers::AnswerError>
         {
             Ok(suzatary_todo::render::Html::from_render(format!(
@@ -2647,6 +2678,7 @@ mod tests {
         fn block(
             &self,
             _block: &suzatary_base::answer::Renderable,
+            _: &suzatary_memory::secretary::copied::Copied,
         ) -> Result<suzatary_todo::render::Html, suzatary_topics::secretary::answers::AnswerError>
         {
             Err(suzatary_topics::secretary::answers::AnswerError(
@@ -2668,11 +2700,18 @@ mod tests {
             },
             by: None,
         };
-        let blocks =
-            |answers: &dyn Answers| match turn(answers, &model_turn, Place::at(0), None).who {
-                wire::Speaker::Model { blocks } => blocks,
-                other => panic!("a model's turn reads as {other:?}"),
-            };
+        let blocks = |answers: &dyn Answers| match turn(
+            answers,
+            &model_turn,
+            &Copied::NoSlot,
+            Place::at(0),
+            None,
+        )
+        .who
+        {
+            wire::Speaker::Model { blocks } => blocks,
+            other => panic!("a model's turn reads as {other:?}"),
+        };
         let rendered = blocks(&AlwaysRenders);
         assert_eq!(rendered.len(), 2);
         assert_eq!(rendered[0].html.as_deref(), Some("<p>= Hello</p>"));
@@ -2700,7 +2739,7 @@ mod tests {
             by: None,
         };
         assert!(matches!(
-            turn(&NeverAsked, &person, Place::at(0), None).who,
+            turn(&NeverAsked, &person, &Copied::NoSlot, Place::at(0), None).who,
             wire::Speaker::Person { .. }
         ));
         let act = Said {
@@ -2713,7 +2752,7 @@ mod tests {
             by: None,
         };
         assert!(matches!(
-            turn(&NeverAsked, &act, Place::at(0), None).who,
+            turn(&NeverAsked, &act, &Copied::NoSlot, Place::at(0), None).who,
             wire::Speaker::Box { .. }
         ));
     }

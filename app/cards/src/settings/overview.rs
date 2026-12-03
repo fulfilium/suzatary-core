@@ -24,6 +24,7 @@ use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_mail::mail::slot::Slot as MailSlot;
 use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::Release;
 
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -56,9 +57,9 @@ pub struct Asking {
 }
 
 impl Asking {
-    /// The waiting connection cards.
+    /// The waiting connection cards, a removal keyed as `release` words its connection.
     #[must_use]
-    pub fn open(inbox: &suzatary_inbox::secretary::inbox::Fold) -> Vec<Self> {
+    pub fn open(inbox: &suzatary_inbox::secretary::inbox::Fold, release: &Release) -> Vec<Self> {
         inbox
             .objects()
             .filter(|object| object.reading.open())
@@ -75,7 +76,7 @@ impl Asking {
                     Proposal::Act(Act::SignIn { .. }) => Need::SignIn,
                     Proposal::Act(Act::SignInCode { .. }) => Need::SignInCode,
                     Proposal::Act(Act::Disconnect { connection }) => {
-                        Need::Removal(connection.key())
+                        Need::Removal(connection.worded(release).key())
                     }
                     Proposal::Act(Act::Grant { plugin, .. }) => Need::Grant(plugin.clone()),
                     // No line draws these.
@@ -182,6 +183,8 @@ pub struct Declared<'a> {
     pub build: &'a Build,
     /// How a command is spelled at a terminal.
     pub reach: &'a connect::Reach,
+    /// The bundles the release ships, whose setups name their secrets.
+    pub release: &'a Release,
 }
 
 /// `GET /api/about` without prices, so a function of the chain alone.
@@ -299,9 +302,9 @@ impl Observed<'_> {
         (checked, standing)
     }
 
-    fn secret(&self, name: &str) -> Standing {
+    fn secret(&self, name: &str, release: &Release) -> Standing {
         Standing::of_secret(
-            name,
+            Help::label(name, release),
             self.secrets
                 .get(name)
                 .copied()
@@ -428,11 +431,12 @@ impl Overview {
     pub fn wire(
         self,
         names: &[&str],
+        release: &Release,
         asking: &[Asking],
         ask: String,
         offers: Vec<wire::Offer>,
     ) -> wire::Overview {
-        let worded = Words::of(names);
+        let worded = Words::of(names, release);
         let mut cards = Self::drawn(asking);
         let mut lines: BTreeMap<Group, Vec<wire::OverviewLine>> = BTreeMap::new();
         for ((group, slot), line) in self.0 {
@@ -464,10 +468,10 @@ impl Overview {
 struct Words(Vec<(String, String)>);
 
 impl Words {
-    fn of(names: &[&str]) -> Self {
+    fn of(names: &[&str], release: &Release) -> Self {
         let mut pairs: Vec<(String, String)> = names
             .iter()
-            .map(|name| ((*name).to_owned(), Help::label(name)))
+            .map(|name| ((*name).to_owned(), Help::label(name, release)))
             .collect();
         pairs.sort_by(|(a, _), (b, _)| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
         Self(pairs)
@@ -521,6 +525,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
         channels: declared.channels.to_vec(),
+        release: declared.release.clone(),
     }
     .connections();
     let connected = Connected {
@@ -579,9 +584,12 @@ impl Overview {
                     Slot::Secret(name.handle()),
                     needing(
                         line(
-                            suzatary_base::spelling::capitalised(&Help::label(name.name())),
+                            suzatary_base::spelling::capitalised(&Help::label(
+                                name.name(),
+                                declared.release,
+                            )),
                             None,
-                            observed.secret(name.name()),
+                            observed.secret(name.name(), declared.release),
                         ),
                         [secret(name.name())],
                     ),
@@ -594,7 +602,7 @@ impl Overview {
                 .iter()
                 .filter(|name| line.needs.contains(&secret(name.name())))
                 .filter(|name| observed.secrets.get(name.name()) == Some(&SecretState::Set))
-                .map(|name| (Help::label(name.name()), name.handle()))
+                .map(|name| (Help::label(name.name(), declared.release), name.handle()))
                 .collect();
         }
         self
@@ -783,7 +791,7 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 .map(|credential| {
                     let (_, read) = observed.read(&[manifest.link(credential)]);
                     let standing = observed
-                        .secret(credential.as_str())
+                        .secret(credential.as_str(), declared.release)
                         .join(read)
                         .join(store.clone());
                     Overview::line(
@@ -886,7 +894,9 @@ fn models(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 Calls::Recorded { key, credential } => (
                     match suzatary_health::health::reading_of(observed.registers.answered, key) {
                         Some(reading) => Standing::of_calls(Some(reading)),
-                        None => observed.secret(credential).join(Standing::Unobserved),
+                        None => observed
+                            .secret(credential, declared.release)
+                            .join(Standing::Unobserved),
                     },
                     vec![secret(credential), Need::SignIn, Need::SignInCode],
                 ),
@@ -941,7 +951,7 @@ fn coding(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                             "A tapped session fires the routine on {}.",
                             coding.repo
                         )),
-                        observed.secret(token),
+                        observed.secret(token, declared.release),
                     ),
                     [secret(token)],
                 ),

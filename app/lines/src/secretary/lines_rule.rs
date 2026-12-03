@@ -193,6 +193,9 @@ pub trait World {
 
     /// The upload `id` as a person's turn holds it, or none where the box holds no such upload.
     fn upload(&self, id: &AttachmentId) -> Result<Option<Upload>, String>;
+
+    /// The bundles the box's release ships, whose setups title their templates.
+    fn release(&self) -> &suzatary_services::plugin::Release;
 }
 
 /// An upload as a person's turn holds it.
@@ -257,7 +260,7 @@ impl Admission for LinesRule {
             .or_else(|| begins(line, held).err())
             .or_else(|| opened(change, held).err())
             .or_else(|| stamped(line, change, post).err())
-            .or_else(|| sealed(line, keys).err())
+            .or_else(|| sealed(line, keys, post.world).err())
             .or_else(|| said(change, keys, post).err())
             .or_else(|| stops(change, held).err())
             .or_else(|| again(change, post).err())
@@ -466,7 +469,7 @@ fn stamped(
 
 /// Whether each slot of `line` opens with its posted key and holds words as the box would seal
 /// them: under the current rules (else outdated), and unchanged by a scrub under them.
-fn sealed(line: &LineEvent, keys: &[TextKey]) -> Result<(), Inadmissible> {
+fn sealed(line: &LineEvent, keys: &[TextKey], world: &dyn World) -> Result<(), Inadmissible> {
     let slots = line.shape().slots();
     if keys.len() != slots {
         return Err(Inadmissible::finally(format!(
@@ -492,15 +495,15 @@ fn sealed(line: &LineEvent, keys: &[TextKey]) -> Result<(), Inadmissible> {
                 "slot {slot}'s words are not as the box would seal them"
             )));
         }
-        fits(line.shape(), &words)?;
+        fits(line.shape(), &words, world)?;
     }
     Ok(())
 }
 
 /// Whether `words` are what a line of `shape` says, read as the box reads it: a rename's are a
-/// [`Title`]; an opening's are empty or a [`Title`]; a setup's are its template's own name; a
-/// person's are a turn's ([`said`] reads the rest).
-fn fits(shape: &LineShape, words: &LineWords) -> Result<(), Inadmissible> {
+/// [`Title`]; an opening's are empty or a [`Title`]; a setup's are its template's own name, as the
+/// box's release words it; a person's are a turn's ([`said`] reads the rest).
+fn fits(shape: &LineShape, words: &LineWords, world: &dyn World) -> Result<(), Inadmissible> {
     if let (LineShape::Said { .. }, LineWords::Person { .. }) = (shape, words) {
         return Ok(());
     }
@@ -521,7 +524,12 @@ fn fits(shape: &LineShape, words: &LineWords) -> Result<(), Inadmissible> {
     match shape {
         LineShape::Opened { .. } if title.is_empty() => Ok(()),
         LineShape::Titled { .. } | LineShape::Opened { .. } => titled(),
-        LineShape::SetUp { template } if *title == template.template().called() => Ok(()),
+        LineShape::SetUp { template }
+            if suzatary_connect::connect::template(world.release(), template)
+                .is_ok_and(|template| *title == template.called()) =>
+        {
+            Ok(())
+        }
         LineShape::SetUp { .. } => Err(Inadmissible::finally(
             "a setup is titled by its template, and this one names another title",
         )),

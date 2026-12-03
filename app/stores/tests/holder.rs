@@ -9,6 +9,7 @@ use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::rescrub;
 use suzatary_lines::secretary::transcript;
 use suzatary_memory::secretary::erasure::Erasure;
+use suzatary_memory::secretary::locked_text::TextKey;
 use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
 use suzatary_store::store::{Doc as _, Gets as _, Prodrome as _};
@@ -85,13 +86,12 @@ fn spoken(
     said.expect("the owner's words have a key")
 }
 
-/// Law: a migration forgets every block its old words were rendered to. A model's answer
-/// written under older rules holds a code the current rules redact; while it stood, it was
-/// rendered from its words as they were locked, so its blocks hold the code. `migrate-scrub`
-/// seals the slot again, and the sweep that destroys the old key forgets each of those blocks,
-/// not the blocks of the words as the current rules read them.
+/// Law: a migration forgets every render of the slot it seals again. A model's answer written
+/// under older rules holds a code the current rules redact, and its renders hold the code under
+/// keys no reading under the current rules derives. `migrate-scrub` seals the slot again, and the
+/// sweep that destroys the old key forgets the slot's renders by the slot's name.
 #[test]
-fn a_migration_forgets_the_blocks_its_old_words_were_rendered_to() {
+fn a_migration_forgets_the_renders_of_the_slot_it_seals_again() {
     let held = InMemory::default();
     let id = ConversationId::new("2026-11-12-1").expect("a slug");
     let text = "Your verification code is 482913. fee\n\nThe second block.";
@@ -111,6 +111,7 @@ fn a_migration_forgets_the_blocks_its_old_words_were_rendered_to() {
             by: None,
         },
     ];
+    let mut answer = None;
     for (count, entry) in entries.iter().enumerate() {
         let (line, keys) = LineEvent::written_under(
             &ScrubbedUnder::Unversioned,
@@ -124,28 +125,16 @@ fn a_migration_forgets_the_blocks_its_old_words_were_rendered_to() {
         for key in &keys {
             held.keys.set(&key.name(), key).expect("kept");
         }
+        answer = keys.first().map(TextKey::name);
         held.lines.append(line).expect("appended");
     }
-    let rendered: Vec<String> = suzatary_base::answer::blocks(text)
-        .iter()
-        .map(|block| {
-            suzatary_base::answer::Renderable::of(&block.source)
-                .as_str()
-                .to_owned()
-        })
-        .collect();
-    assert!(
-        rendered.iter().any(|block| block.contains("482913")),
-        "the old words' blocks hold the code: {rendered:?}"
-    );
+    let answer = answer.expect("the answer has a key");
     rescrub::run(held.conversations(), at(9), rescrub::BATCH).expect("migrated");
-    let forgot = held.forgot.sources();
-    for block in &rendered {
-        assert!(
-            forgot.contains(block),
-            "{block:?} is still held; forgotten: {forgot:?}"
-        );
-    }
+    assert!(
+        held.forgot.sources().contains(&format!("slot {answer}")),
+        "{:?}",
+        held.forgot.sources()
+    );
 }
 
 /// Law: each act that kills a slot, an erasure and a reseal by `migrate-scrub`, deletes its

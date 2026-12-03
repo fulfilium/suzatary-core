@@ -371,7 +371,7 @@ fn connect(call: &Call<'_>, args: &ProposeActArgs) -> Result<(Connection, Reason
         .declared()
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
     declared
-        .with(&connection, &call.caps.configuration.release())
+        .with(&connection)
         .map_err(|refused| Refusal::bad_request(format!("no card was filed: {refused}")))?;
     Ok((connection, reasons))
 }

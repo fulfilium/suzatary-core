@@ -1242,7 +1242,7 @@ fn ends_within_two_minutes(t: &Train, child: std::process::Child) -> Output {
     let pid = child.id();
     let (said, ended) = std::sync::mpsc::channel();
     std::thread::spawn(move || said.send(child.wait_with_output()));
-    let Ok(out) = ended.recv_timeout(std::time::Duration::from_secs(120)) else {
+    let Ok(out) = ended.recv_timeout(std::time::Duration::from_mins(2)) else {
         let alive = alive(pid, &t.scratch);
         let printed = std::fs::read_to_string(t.scratch.join("train.stderr")).unwrap_or_default();
         let last = printed.lines().rev().take(20).collect::<Vec<_>>();

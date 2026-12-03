@@ -54,32 +54,11 @@ const NEW_YORK: time.Zone = { name: "America/New_York" }
 
 test("the owner's day across New York's fall-back is twenty-five hours, on a device in any zone", () =>
   everywhere(() => {
-    assert.equal(time.start(NEW_YORK, "2026-11-01"), Date.UTC(2026, 10, 1, 4), "midnight EDT")
-    assert.equal(time.nextDay(NEW_YORK, Date.UTC(2026, 10, 1, 12)), Date.UTC(2026, 10, 2, 5), "midnight EST")
     assert.equal(time.date(NEW_YORK, Date.UTC(2026, 10, 2, 4, 30)), "2026-11-01", "23:30 EST is still Sunday")
     assert.equal(time.date(NEW_YORK, Date.UTC(2026, 10, 2, 5)), "2026-11-02")
     assert.equal(time.minute(NEW_YORK, Date.UTC(2026, 10, 1, 5, 30)), "2026-11-01 01:30", "the first half past one, EDT")
     assert.equal(time.minute(NEW_YORK, Date.UTC(2026, 10, 1, 6, 30)), "2026-11-01 01:30", "and the second, EST")
   }))
-
-test("a day whose midnight its clock skips begins when its clock does", () =>
-  everywhere(() => {
-    const havana: time.Zone = { name: "America/Havana" }
-    const begins = time.start(havana, "2026-03-08")
-    assert.equal(time.date(havana, begins), "2026-03-08")
-    assert.equal(time.date(havana, begins - 60_000), "2026-03-07")
-  }))
-
-test("every instant falls in the owner's day it reads as, between its start and the next", () =>
-  everywhere(() =>
-    forAll(150, r => {
-      const zone: time.Zone = { name: r.pick(["UTC", "America/New_York", "Europe/London", "Europe/Berlin", "Pacific/Chatham"]) }
-      const t = Date.UTC(2026, 0, 1) + r.int(366 * 24 * 60) * 60_000 + r.int(60_000)
-      const today = time.date(zone, t)
-      assert.ok(time.start(zone, today) <= t && t < time.nextDay(zone, t), `${zone.name} ${t}`)
-      assert.equal(time.daysBetween(today, time.date(zone, time.nextDay(zone, t))), 1, "and the next is the following day")
-    }),
-  ))
 
 // The offset in force at `t`: the last that starts at or before it.
 const inForce = (os: readonly time.Offset[], t: number): number => os.filter(o => o.from <= t).at(-1)?.minutes ?? NaN

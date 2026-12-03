@@ -8,6 +8,118 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.335] - 2026-12-03
+
+### Changed
+- The web app no longer carries its own copy of the todo list rules (`todo/todos.ts`, `term.ts`, `conflicts.ts`): the Rust page holds them, and the fold vector is now checked against that page.
+
+## [2.1.334] - 2026-12-03
+
+### Changed
+- The rules of the rows a device keeps of its own lines are now the core's: the key of a refusal or a wait the person was told of, the joins of the told set and of the refusals acted on, and what a settle lets go of each row. The web app only reads and writes the rows, under the device's lock, and wakes the other tabs. The rows keep their bytes.
+
+## [2.1.333] - 2026-12-03
+
+### Changed
+- The tab's two readings that filter, the decisions of a chain and the asks a page draws, are filtered by the core's module instead of by the page's TypeScript. The pages show the same decisions and asks. The Inbox's and Settings' asks now arrive one message later than the tab's change, because the module answers them.
+
+## [2.1.332] - 2026-12-03
+
+### Changed
+- What the device's readings left out is joined by the core's worker module, which keeps each reader's last reading and tells the page the join when it moves; the key the tab keeps the box's folds under and the choice of which running pages a drawing of the tiles keeps are answered by the views module. The web app keeps no copy of these three rules in TypeScript.
+
+### Fixed
+- The history end-to-end scene no longer fails when a reading lands after back: it compares the list without the tree's `data-at`, the instant of the reading that priced it.
+
+## [2.1.331] - 2026-12-03
+
+### Changed
+- The plugin host has a read-only IMAP session (`suzatary_plugin::imap::Session`): it can list, examine, search, fetch with `BODY.PEEK` and idle, and has no command that changes the server. Each literal it reads is recorded for the provenance law. Its endpoint refuses an address on this box that the account does not declare, and a certificate that is not the declared pin, before the greeting. No plugin world uses it yet.
+- The routine Microsoft pull, the backfill, the junk sweep, the search of older mail and `suzatary mail idle` read through that session. Every pull now `EXAMINE`s its folder; the routine pull then `SELECT`s a folder only when it owes `\Seen` flags for mail read on the box, and refuses to store them when the folder's UIDVALIDITY changed in between.
+- The Proton Bridge's SMTP submission checks its pinned certificate with the host's `Pin`.
+
+## [2.1.330] - 2026-12-03
+
+### Changed
+- The core reads a conversation's and a mail's words once into text, references, held values and web addresses, and the page only draws them. The tab keeps no copy of the reference or held-value grammar, so the two can no longer disagree.
+- A placeholder in the box's spelling now becomes a chip whatever text stands where its handle goes. The tab used to check the handle's shape too; the box still reads the handle when the chip is tapped, and refuses one it did not print.
+- Five durations in the mail cache, the server's file watcher and three tests are written in minutes, as the newer clippy asks, so workspace clippy passes again. No behaviour changes.
+- What a tab says about the writes the box has not taken, and what a hand-over does after a post that got no receipt, is now decided by the core (the wasm module's `Telling`). The web app's hand-over only signs, posts and keeps answers. The sentences, the once-only rules and the keys the device keeps for what it said are unchanged.
+
+## [2.1.329] - 2026-12-03
+
+- Completes `forgetbykey`: A sweep forgets what was rendered under a key by the key, not by deriving it again from the words
+
+### Added
+- **A plugin bundle declares its setup in its manifest, under `[setup]`.** The setup names a
+  group, a title, the origins its first table allows, one `label` parameter and one `secret`
+  step with the words its card shows. The host parses it once and refuses, by name: an unknown
+  key, a group outside the closed list, a secret outside the plugin's `PLUGIN_<NAME>_` names,
+  a text over 2 KiB, and a step kind, parameter kind or `send` purpose that is not hosted yet.
+
+### Changed
+- **Settings offers the calendar because the release ships its bundle.** The calendar's
+  Connect card, its secret card and its connection read their words from
+  `app/plugin-ics/plugin.toml`, and the host keeps no calendar template of its own. The cards
+  read as before. The box now also draws a removal's and a grant's card for the tab. The tab's
+  inbox list, which does not hold the release yet, names a calendar's Connect card "the Work
+  link" instead of "your Work calendar".
+- A block that the box renders while a model's answer is still streaming is no longer kept on disk, because no slot holds its words yet. The box renders it again, and keeps it, once the answer is written.
+- The upgrade empties the box's and each device's cache of answer blocks once, because a block kept before this release has no record of whose words it copies.
+
+### Fixed
+- An erasure now forgets every answer block the box rendered from the erased words, whatever version of the redaction rules or the renderer made it. The box records, beside its render cache, which slot's words each kept block copies, and the sweep forgets a slot's blocks by that record. Before, the sweep split the words again under the current rules, so a block rendered under older rules stayed on disk after its key was destroyed. A block whose compile overlaps the erasure of its words is shown but not kept.
+
+## [2.1.328] - 2026-12-03
+
+### Changed
+- Whether this device may seal an act onto a chain, which signatures count as this tab's own, and which heads came from elsewhere are decided by the core's worker module, with the words of each refusal, so the chain sync keeps no copy of those rules in TypeScript.
+- The rules for which fold of the open chain the screen shows, and when it is read again, are now Rust in the views module (`app/pages/src/onscreen.rs`). The tab hands in each reading and draws what the module answers. The behaviour is the same: the tab's own reading beats the box's, a kept copy only fills an empty tab, and of one reader's two readings the causally later one stays. The device's kept fold keeps its bytes.
+
+## [2.1.327] - 2026-12-03
+
+### Added
+- The plugin host has the provenance law that a mailbox plugin's messages will pass before they land: a message is admitted only when its bytes are an IMAP literal or a whole base64url token of a fetched body that the host received in the same call. No plugin world uses it yet.
+- The lander (`suzatary_io_mail::land`) writes pulled messages into an account's declared leaves, skips a message whose canonical hash the leaf already holds, indexes once and tags the inbox leaves `+inbox`. The sync now indexes and tags through it, with the same commands and the same report line.
+
+## [2.1.326] - 2026-12-03
+
+- Completes `contextcostflake`: The law that a context costs what the store holds, and not its square, holds on a loaded machine and in a debug build
+
+### Fixed
+- The law that the agent's `context` costs what the store holds, and not its square, counts the call's allocations and their bytes over 1,000, 2,000 and 4,000 lines instead of comparing two CPU times, so a coarse clock or a loaded machine no longer fails it.
+- A page's content fetch no longer resolves while the reader still lacks a name that a prefetch was reading or asking the box for. The fetch machine now reads such a name from the device again in the page's lane, which hands it to the reader, and settles the page's wait only then.
+
+## [2.1.325] - 2026-12-03
+
+### Changed
+- Each effect a tapped card performs is named by its proposal: a sent message's `Message-ID`, a
+  calendar event's id (Google) or `transactionId` (Microsoft), a patch's branch and a coding
+  session's link. The same proposal performed again names the same effect.
+- A Google Calendar insert of an id the calendar already holds is an outcome that names the event,
+  and adds nothing again.
+- `suzatary send` names its message by its own instant and process, as before.
+
+### Fixed
+- `scripts/deploy.sh <rev> --instance <file>` now reads the carried instance in every check before it commits it. The ignores check and the app address were read from the served instance, so a deploy whose instance has a new form (the plugin table of 2.1.323) stopped with `missing field 'from'` and moved nothing.
+
+## [2.1.324] - 2026-12-03
+
+- Completes `sessionpinscope`: app/cli/tests/pins/session.pin pins the conversation's stored line format alone: it no longer embeds the secretary's verb list or its surface digest, which mcp-surface.json already pins, so a PR that adds a verb does not rewrite it.
+- Completes `servefreeport`: The fixture server binds a port the system picks and says which: under the fixture feature, serve takes port 0, derives the door and the application's address from what it bound, and prints the address once it listens. The browser lane then hands no port to any server, and its guess, its retry on a taken port and its free-port helper are deleted.
+- Completes `commentdiet`: A comment pass over code, scripts and Nix, and CLAUDE.md: keep a comment only where the code cannot say it (an invariant, a hazard, an outside constraint, a non-obvious reason); delete restatements, history and justifications. Run after the in-flight PRs land, since it touches nearly every file.
+
+### Changed
+- **A fixture server binds a port the system picks and says which.** Under the fixture build,
+  `suzatary serve` over an instance whose `app_url` and `[web.serving] port` name port 0 binds
+  first, reads the address the socket was given, and builds its door and its `app_url` from it. It
+  prints `{"base":"<url>"}` once it listens. The browser lane and the cargo tests that start a
+  server read that line, and no longer guess a free port or start a server again when its port
+  was taken. A production serve binds its fixed port and prints what it printed before.
+- The stored-format pins under `app/cli/tests/pins/` no longer hold the secretary's verb list, so a pull request that adds a verb rewrites the surface snapshot alone.
+- The comment pass reaches the tiles host (`web/src/shell/tiles.ts`, `placing.ts`) and the tiles crate: comments that repeat the code are gone, and every comment that states a contract stays. No code changed.
+- The typed tooling plan is deleted. Its port ended at the third stage, and the decision `typedtooling` holds what is left.
+
 ## [2.1.323] - 2026-12-03
 
 ### Changed

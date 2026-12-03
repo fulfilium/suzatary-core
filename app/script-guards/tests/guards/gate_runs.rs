@@ -905,7 +905,7 @@ fn merge_gate_stopped_by_term_stops_its_lanes() {
         let (said, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || said.send(running.wait()));
         let status = ended
-            .recv_timeout(std::time::Duration::from_secs(120))
+            .recv_timeout(std::time::Duration::from_mins(2))
             .unwrap_or_else(|_| panic!("{step}: the gate ended within two minutes"))
             .expect("the gate ends");
         assert!(!status.success(), "{step}: a stopped gate is not green");
@@ -1013,14 +1013,14 @@ fn merge_gate_keys_the_ignored_counterexamples_and_the_time_zone() {
     );
 }
 
-/// A throwaway workspace of five members (`suzatary-stores`, `suzatary-secretary` on it,
-/// `suzatary-io-sources` on that, `suzatary` on `io-sources`, `suzatary-wasm` on the stores)
-/// and test files over two modules, written into `gate`.
+/// A throwaway workspace (`suzatary-stores`, `suzatary-secretary` on it, `suzatary-io-sources`
+/// on that, `suzatary` on `io-sources`, `suzatary-wasm` on the stores, and a member for each
+/// other package `crate_reads` names) and test files over two modules, written into `gate`.
 /// As in a fresh checkout, the generated wire that `b.test.ts` and the app import is not on disk.
 fn units_fixture(gate: &Gate) {
     gate.write(
         "app/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"services\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\", \"plugin\"]\n",
     );
     for (dir, name, dep) in [
         ("stores", "suzatary-stores", ""),
@@ -1029,8 +1029,10 @@ fn units_fixture(gate: &Gate) {
             "suzatary-secretary",
             "suzatary-stores = { path = \"../stores\" }\n",
         ),
+        ("services", "suzatary-services", ""),
         ("io-local", "suzatary-io-local", ""),
         ("io-typeset", "suzatary-io-typeset", ""),
+        ("plugin", "suzatary-plugin", ""),
         (
             "io-sources",
             "suzatary-io-sources",

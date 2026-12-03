@@ -1,8 +1,6 @@
 // The clock as a source, observed: a reading names the next instant what it shows moves (push), and is read
 // again then (pull), never on a period.
 
-import time from "../app/time"
-
 export namespace clock {
   // Epoch milliseconds on this device's clock; not `exact` is a bound that may come before anything moves.
   export type Next = { readonly type: "Never" } | { readonly type: "At"; readonly ms: number; readonly exact: boolean }
@@ -12,24 +10,6 @@ export namespace clock {
 
   export const fold = <R>(n: Next, k: { readonly Never: () => R; readonly At: (ms: number, exact: boolean) => R }): R =>
     n.type === "At" ? k.At(n.ms, n.exact) : k.Never()
-
-  // The earlier, and at one instant exact where either is: a meet-semilattice whose top, `never`, is its identity.
-  const meet = (a: Next, b: Next): Next =>
-    fold(a, {
-      Never: () => b,
-      At: (x, e) => fold(b, { Never: () => a, At: (y, f) => (x < y ? a : y < x ? b : at(x, e || f)) }),
-    })
-
-  export const sooner = (...ns: readonly Next[]): Next => ns.reduce(meet, never)
-
-  // An instant is a point in time, so it is armed on this device's clock as it is.
-  export const of = (next: { readonly at: string; readonly exact: boolean } | null): Next => {
-    const ms = next === null ? null : time.ms(next.at)
-    return ms === null || next === null ? never : at(ms, next.exact)
-  }
-
-  // The owner's next midnight after `ms`, when what is printed to the day (an age, today's date) moves.
-  export const nextDay = (zone: time.Zone, ms: number): Next => at(time.nextDay(zone, ms))
 
   // A conservative bound asked again at once could come back at once again (a window over a moving term answers
   // "now"), so it is paced from the first wait, doubling to the longest; an exact answer is waited for exactly.

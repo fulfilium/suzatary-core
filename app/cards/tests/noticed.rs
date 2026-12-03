@@ -250,7 +250,7 @@ fn noticed(
         model: "a-cli/large",
         answered: &suzatary_health::health::Healths::default(),
         open: &[],
-        declared: Some(&suzatary_connect::connect::Declared::default()),
+        declared: Some(&suzatary_connect::connect::Declared::shipping_the_calendar()),
         health: Some(&suzatary_health::health::Healths::default()),
         heard: Some(&std::collections::BTreeSet::new()),
         pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
@@ -373,11 +373,8 @@ fn a_name_the_store_failed_on_costs_only_itself() {
 fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
     let work = suzatary_connect::connect::Connection::parse("ics", &["Work".to_owned()])
         .expect("a calendar");
-    let declared = suzatary_connect::connect::Declared::default()
-        .with(
-            &work,
-            &suzatary_services::plugin::Release::of_nothing(&["ics"]),
-        )
+    let declared = suzatary_connect::connect::Declared::shipping_the_calendar()
+        .with(&work)
         .expect("declared");
     let settables = suzatary_connect::settings::Settables::derive(
         suzatary_connect::settings::MODEL_TOKEN,
@@ -467,13 +464,8 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
     let declared = [&work, &home, &ada]
         .into_iter()
         .try_fold(
-            suzatary_connect::connect::Declared::default(),
-            |declared, connection| {
-                declared.with(
-                    connection,
-                    &suzatary_services::plugin::Release::of_nothing(&["ics"]),
-                )
-            },
+            suzatary_connect::connect::Declared::shipping_the_calendar(),
+            |declared, connection| declared.with(connection),
         )
         .expect("declared");
     let settables = suzatary_connect::settings::Settables::derive(

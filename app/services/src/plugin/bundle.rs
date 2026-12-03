@@ -2,17 +2,19 @@
 
 use serde::Deserialize;
 
-use super::{BundlePath, Grant};
+use super::{BundlePath, Grant, Setup};
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 /// `plugin.toml`, parsed: the plugin's name, its component and its schema, each a path under
-/// the bundle's directory. It grants nothing: a deployment's `[[plugins]]` table does.
+/// the bundle's directory, and the setup Settings offers it by, if it declares one. It grants
+/// nothing: a deployment's `[[plugins]]` table does.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Raw")]
 pub struct Bundle {
     name: PluginName,
     component: BundlePath,
     schema: BundlePath,
+    setup: Option<Setup>,
 }
 
 /// The file as its author spells it.
@@ -22,18 +24,24 @@ struct Raw {
     name: String,
     component: String,
     schema: String,
+    setup: Option<toml::Table>,
 }
 
 impl TryFrom<Raw> for Bundle {
     type Error = ManifestError;
 
     fn try_from(raw: Raw) -> Result<Self, Self::Error> {
+        let name = PluginName::parse(&raw.name)?;
         Ok(Self {
-            name: PluginName::parse(&raw.name)?,
             component: BundlePath::parse(&raw.component, "wasm")
                 .ok_or(ManifestError::BadComponent(raw.component))?,
             schema: BundlePath::parse(&raw.schema, "schema")
                 .ok_or(ManifestError::BadSchema(raw.schema))?,
+            setup: raw
+                .setup
+                .map(|table| Setup::parse(&name, table))
+                .transpose()?,
+            name,
         })
     }
 }
@@ -52,6 +60,11 @@ impl Bundle {
     #[must_use]
     pub fn schema(&self) -> &BundlePath {
         &self.schema
+    }
+
+    #[must_use]
+    pub fn setup(&self) -> Option<&Setup> {
+        self.setup.as_ref()
     }
 
     /// This bundle's plugin given `origins` and `credentials`, through the checks the instance

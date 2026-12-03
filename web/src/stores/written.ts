@@ -10,7 +10,6 @@ import lo from "../algebra/lo"
 import d from "../wire/decoder"
 import http from "../wire/http"
 import type { ReceiptPayload } from "../wire/generated/wire"
-import ownlines from "./ownlines"
 
 export namespace written {
   // A store this tab writes: each slot's key travels beside its writes, a chain's writes are signed only under the root
@@ -58,27 +57,17 @@ export namespace written {
   const Unsent = d.json(d.arr(d.arr(d.obj<Posted>({ hash: d.str, literal: d.str, keys: d.arr(d.str) }))))
   const Names = d.json(d.arr(d.str))
   const Changes = d.json(d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })))
-  // `signature`: a signature of a write, refused or waiting with it; it tells nothing of its own.
-  type Refused = { hash: string; reason: string; literal: string | null; words: string | null; signature: boolean }
-  const Refusals = d.json(
-    d.arr(d.obj<Refused>({ hash: d.str, reason: d.str, literal: d.nullable(d.str), words: d.nullable(d.str), signature: d.bool })),
-  )
   const read = <A>(what: string, decoded: lo.Settled<A>): A => {
     if (decoded.type === "Val") return decoded.v
     throw new CoreError(`${what}: unexpected shape (${decoded.e})`)
   }
-  const refusalsIn = (store: Written): ReadonlyMap<string, Refused> => new Map(read("refusals", Refusals(store.refusals())).map(r => [r.hash, r]))
-  // What the box has not taken yet, in its rule's words: a refusal for now, said once and posted again.
-  type Waits = { hash: string; reason: string; literal: string | null; words: string | null; signature: boolean }
-  const Waiting = d.json(d.arr(d.obj<Waits>({ hash: d.str, reason: d.str, literal: d.nullable(d.str), words: d.nullable(d.str), signature: d.bool })))
+  // The core's `Telling` answers these.
+  type Told = { readonly said: readonly string[]; readonly seen: readonly string[] }
+  const Told = d.json(d.obj<Told>({ said: d.arr(d.str), seen: d.arr(d.str) }))
+  type Failed = { readonly type: "Stop"; readonly said: readonly string[] } | { readonly type: "Refuse" }
+  const Failed = d.json(d.sum<Failed, "type">("type", { Stop: { said: d.arr(d.str) }, Refuse: {} }))
   // The worker has no window: its own timers.
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
-  const waitingIn = (store: Written): ReadonlyMap<string, Waits> => new Map(read("waiting", Waiting(store.waiting())).map(w => [w.hash, w]))
-  const waits = (noun: string, w: Waits): string =>
-    `The box has not taken a ${noun} yet: ${w.reason}. It goes again with the next sync${w.words === null || w.words === "" ? "" : `. What you wrote: “${w.words}”`}`
-  // A refusal in the box's words, and the person's own words where the write held some, to copy.
-  const sentence = (noun: string, r: Refused): string =>
-    `The box refused a ${noun}: ${r.reason}${r.words === null || r.words === "" ? "" : `. What you wrote: “${r.words}”`}`
 
   export const of = <N extends string>(core: Core, entry: (name: N) => Entry, say: (why: string) => void, timers: clock.Timers = TIMERS): T<N> => {
     // One wake per store, armed again after each hand-over and load: its lines dated ahead are posted again when the box
@@ -91,44 +80,27 @@ export namespace written {
       wake(on === undefined ? clock.never : clock.at(on), () => void handOver(name).catch(() => {}))
     }
 
+    const telling = new core.Telling()
+    // Said, and only then marked told on the device, so a record's words go only after.
+    const told = async (e: Entry, made: Told): Promise<void> => {
+      for (const sentence of made.said) say(sentence)
+      if (made.seen.length > 0) await e.told?.seen(made.seen)
+    }
+
     const settled = async (e: Entry, step: () => Stepped | undefined): Promise<void> => {
-      const before = refusalsIn(e.store)
+      const before = e.store.refusals()
       const made = step()
       if (made === undefined) return
       await e.stepped(made)
-      const fresh = [...refusalsIn(e.store)].filter(([hash]) => !before.has(hash)).map(([, r]) => r)
-      await tell(e, fresh)
-      await waited(e)
-    }
-
-    // Each line waiting in the rule's words said once, its words with it; where the device keeps which it told, once
-    // across its tabs and loads, else once while this tab knows it. A signature waits with what it signs, unsaid.
-    const toldHere = new Set<string>()
-    const waited = async (e: Entry): Promise<void> => {
-      const told = e.told === undefined ? new Set<string>() : await e.told.told()
-      const key = (w: Waits): string => (w.literal ?? w.hash) + ownlines.WAITS
-      const fresh = [...waitingIn(e.store).values()].filter(w => !told.has(key(w)) && !toldHere.has(key(w)))
-      for (const w of fresh) {
-        if (!w.signature) say(waits(e.noun, w))
-        toldHere.add(key(w))
-      }
-      const marked = fresh.flatMap(w => (w.literal === null ? [] : [key(w)]))
-      if (marked.length > 0) await e.told?.seen(marked)
-    }
-
-    // Each refusal said, with the person's words, and the device told it was said, so a record's words go only after. A
-    // signature is refused with what it signs and says nothing of its own: one sentence for one write.
-    const tell = async (e: Entry, refusals: readonly Refused[]): Promise<void> => {
-      for (const r of refusals) if (!r.signature) say(sentence(e.noun, r))
-      await e.told?.seen(refusals.flatMap(r => (r.literal === null ? [] : [r.literal])))
+      const device = e.told === undefined ? undefined : JSON.stringify([...(await e.told.told())])
+      await told(e, read("told", Told(telling.settled(e.noun, before, e.store.refusals(), e.store.waiting(), device))))
     }
 
     const said = async (name: N): Promise<void> => {
       const e = entry(name)
       if (e.told === undefined) return
-      const told = await e.told.told()
-      await tell(e, [...refusalsIn(e.store).values()].filter(r => r.literal !== null && !told.has(r.literal)))
-      await waited(e)
+      const device = JSON.stringify([...(await e.told.told())])
+      await told(e, read("told", Told(telling.loaded(e.noun, e.store.refusals(), e.store.waiting(), device))))
       retried(name)
     }
 
@@ -165,15 +137,14 @@ export namespace written {
       return signed
     }
 
-    // Each piece posted in turn, its receipt kept. An answer that is no receipt is read by the core's `unreceipted`: one for later stops
-    // the hand-over, said once per tab; a refusal of the post refuses its lines for good, said with their words as a
+    // Each piece posted in turn, its receipt kept. What an answer that is no receipt leads to is the core's: one for later
+    // stops the hand-over, said once per tab; a refusal of the post refuses its lines for good, said with their words as a
     // rule's refusal is, and the hand-over goes on to the next piece, so one post can never hold back the rest.
     //
     // NO TURN IS HELD ACROSS A REQUEST: what is unsent is signed and read in one of the store's turns, each post goes
     // outside every turn, and each answer is settled in a turn of its own, so an act, a reset or a compaction never waits
     // on the network. The hand-overs of one store run one after another on a lane of their own; a receipt for a write
     // a reset dropped meanwhile names nothing the store holds and is passed over.
-    const shapes = new Set<string>()
     const lanes = new Map<N, Promise<void>>()
     const handOver = (name: N): Promise<void> => {
       const next = (lanes.get(name) ?? Promise.resolve()).then(() => posted(name)).finally(() => retried(name))
@@ -199,19 +170,13 @@ export namespace written {
           )
           await e.exclusive(() => settled(e, () => e.store.answered(JSON.stringify(receipt))))
         } catch (x: unknown) {
-          // The store library's table of what an answer that is no receipt means (`receipt::Unreceipted`).
-          const answer = core.unreceipted(x instanceof http.ApiError ? x.status : undefined)
           const why = lo.reason(x)
-          switch (answer) {
-            case "Unanswered":
+          const then = read("failed", Failed(telling.failed(e.noun, x instanceof http.ApiError ? x.status : undefined, why)))
+          switch (then.type) {
+            case "Stop":
+              for (const sentence of then.said) say(sentence)
               return
-            case "Outdated":
-              return say(`The box runs a newer build: reload, and this ${e.noun} goes with the next sync.`)
-            case "Later":
-              if (!shapes.has(why)) say(`The box did not take a post of this tab's writes yet: ${why}`)
-              shapes.add(why)
-              return
-            case "Refused":
+            case "Refuse":
               await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), why)))
               break
           }

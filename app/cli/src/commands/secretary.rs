@@ -43,11 +43,13 @@ use suzatary_store::store::Prodrome;
 
 use anyhow::Context as _;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
+use suzatary_base::effect_name::EffectName;
 use suzatary_held::excerpt::Excerpt;
 use suzatary_held::secretary::attached::Checked;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Draft;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
+use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::send::{Composed, Outgoing};
 use suzatary_secretary::conversation::round::Ending;
 use suzatary_secretary::secretary::system_prompt;
@@ -75,12 +77,19 @@ pub enum Postman {
 }
 
 impl Post for Postman {
-    fn send(&self, draft: &Draft, body: Filled, attachments: Checked) -> Performed {
+    fn send(
+        &self,
+        effect: &EffectName,
+        draft: &Draft,
+        body: Filled,
+        attachments: Checked,
+    ) -> Performed {
+        let named = Named::Effect(effect.clone());
         match self {
-            Postman::Real(instance) => post(instance, draft, body, attachments),
+            Postman::Real(instance) => post(instance, &named, draft, body, attachments),
             #[cfg(feature = "fixture")]
             Postman::Recording(path) => {
-                record(path, draft, body, attachments).unwrap_or_else(|failed| failed)
+                record(path, &named, draft, body, attachments).unwrap_or_else(|failed| failed)
             }
         }
     }
@@ -173,8 +182,7 @@ pub struct Publishing {
 impl Publishing {
     fn publish(
         &self,
-        id: &ConversationId,
-        index: usize,
+        (id, index, object): (&ConversationId, usize, &inbox::ProposalId),
         proposer: &proposer::Proposer,
         act: &Act,
     ) -> Performed {
@@ -187,7 +195,10 @@ impl Publishing {
         } = act
         else {
             return Performed::Tried(Tried::NotSent {
-                reason: format!("not a change to a repository: {}", act.sentence()),
+                reason: format!(
+                    "not a change to a repository: {}",
+                    act.sentence(suzatary_services::plugin::Release::none())
+                ),
             });
         };
         let Some(author) = self.author.clone() else {
@@ -195,8 +206,9 @@ impl Publishing {
                 reason: "this box has no git user.name and user.email to commit as".to_owned(),
             });
         };
-        // Never the default branch: merging is a person's.
-        let branch = format!("secretary/{id}-{index}");
+        // Never the default branch: merging is a person's. Named by the proposal, so a tap
+        // again finds what an earlier one pushed.
+        let branch = format!("secretary/{}", object.effect());
         let message = format!(
             "{}\n\nProposed-by: {}, proposal:{id}/{index}\n",
             message.trim_end(),
@@ -306,7 +318,10 @@ impl Acting {
         let ledger = match self {
             Acting::NotYet => {
                 return Performed::Tried(Tried::NotSent {
-                    reason: format!("senders are not silenced by this build: {}", act.sentence()),
+                    reason: format!(
+                        "senders are not silenced by this build: {}",
+                        act.sentence(suzatary_services::plugin::Release::none())
+                    ),
                 });
             }
             Acting::Real { ledger, .. } => ledger,
@@ -324,7 +339,7 @@ impl Acting {
     }
 
     /// What a tapped calendar event comes to; `None` for any other act.
-    fn written(&self, act: &Act) -> Option<Performed> {
+    fn written(&self, effect: &EffectName, act: &Act) -> Option<Performed> {
         let Act::CalendarEvent {
             account,
             provider,
@@ -333,7 +348,7 @@ impl Acting {
         else {
             return None;
         };
-        Some(self.calendar_event(account, *provider, event))
+        Some(self.calendar_event(account, *provider, (event, effect)))
     }
 
     /// The tapped event, written to the calendar at `provider`. A Microsoft calendar is never
@@ -342,7 +357,7 @@ impl Acting {
         &self,
         account: &EmailAddress,
         provider: Provider,
-        event: &NewEvent,
+        named @ (event, _): (&NewEvent, &EffectName),
     ) -> Performed {
         match (self, provider) {
             (Acting::NotYet, _) => Performed::Tried(Tried::NotSent {
@@ -353,13 +368,13 @@ impl Acting {
             }),
             (Acting::Real { roster, tokens, .. }, Provider::Microsoft) => {
                 match microsoft_account(roster.as_ref(), account) {
-                    Ok(mail_account) => microsoft_event(tokens, &mail_account, event),
+                    Ok(mail_account) => microsoft_event(tokens, &mail_account, named),
                     Err(reason) => Performed::Tried(Tried::NotSent { reason }),
                 }
             }
-            (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, event),
+            (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, named),
             #[cfg(feature = "fixture")]
-            (Acting::Recording { google, .. }, _) => google_event(google, account, event),
+            (Acting::Recording { google, .. }, _) => google_event(google, account, named),
         }
     }
 
@@ -382,7 +397,10 @@ impl Acting {
     fn read_document(&self, id: &ConversationId, path: &DrivePath, act: &Act) -> Performed {
         match self {
             Acting::NotYet => Performed::Tried(Tried::NotSent {
-                reason: format!("documents are not read by this build: {}", act.sentence()),
+                reason: format!(
+                    "documents are not read by this build: {}",
+                    act.sentence(suzatary_services::plugin::Release::none())
+                ),
             }),
             Acting::Real {
                 conversations,
@@ -401,6 +419,16 @@ impl Acting {
     }
 }
 
+/// A tap this build does not perform: `what` it does not do, and the act's sentence.
+fn not_by_this_build(what: &str, act: &Act) -> Performed {
+    Performed::Tried(Tried::NotSent {
+        reason: format!(
+            "{what}: {}",
+            act.sentence(suzatary_services::plugin::Release::none())
+        ),
+    })
+}
+
 impl suzatary_server::secretary::routes::Perform for Acting {
     fn begin(
         &self,
@@ -417,33 +445,30 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         // A coding session spends the account's usage, so only the tap fires it.
         if let Act::CodingSession { task } = act {
             return match self {
-                Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!(
-                        "coding sessions are not started by this build: {}",
-                        act.sentence()
-                    ),
-                }),
-                Acting::Real { coder, .. } => coder.start(id, index, task),
+                Acting::NotYet => {
+                    not_by_this_build("coding sessions are not started by this build", act)
+                }
+                Acting::Real { coder, .. } => coder.start((id, index), &object.effect(), task),
                 #[cfg(feature = "fixture")]
-                Acting::Recording { coder, .. } => coder.start(id, index, task),
+                Acting::Recording { coder, .. } => coder.start((id, index), &object.effect(), task),
             };
         }
         if let Act::Patch { .. } = act {
             return match self {
-                Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!("changes are not pushed by this build: {}", act.sentence()),
-                }),
-                Acting::Real { publishing, .. } => publishing.publish(id, index, proposer, act),
+                Acting::NotYet => not_by_this_build("changes are not pushed by this build", act),
+                Acting::Real { publishing, .. } => {
+                    publishing.publish((id, index, object), proposer, act)
+                }
                 #[cfg(feature = "fixture")]
                 Acting::Recording { publishing, .. } => {
-                    publishing.publish(id, index, proposer, act)
+                    publishing.publish((id, index, object), proposer, act)
                 }
             };
         }
         if let Act::Noise { sender, .. } = act {
             return self.silenced(sender, act);
         }
-        if let Some(written) = self.written(act) {
+        if let Some(written) = self.written(&object.effect(), act) {
             return written;
         }
         // The allowed read's interpreter, so the document arrives redacted.
@@ -452,12 +477,9 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         }
         if let Act::Web { request, .. } = act {
             return match self {
-                Acting::NotYet => Performed::Tried(Tried::NotSent {
-                    reason: format!(
-                        "web requests are not performed by this build: {}",
-                        act.sentence()
-                    ),
-                }),
+                Acting::NotYet => {
+                    not_by_this_build("web requests are not performed by this build", act)
+                }
                 Acting::Real { conversations, .. } => {
                     let fetcher =
                         suzatary_io_sources::web::Fetcher::new(std::time::Duration::from_secs(10));
@@ -480,7 +502,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
             Acting::NotYet => Performed::Tried(Tried::NotSent {
                 reason: format!(
                     "acts are not yet performed by this build — {} was not begun",
-                    act.sentence()
+                    act.sentence(suzatary_services::plugin::Release::none())
                 ),
             }),
             Acting::Real {
@@ -530,7 +552,7 @@ fn microsoft_account(
 fn microsoft_event(
     tokens: &TokenStore,
     account: &account::MailAccount,
-    event: &NewEvent,
+    (event, effect): (&NewEvent, &EffectName),
 ) -> Performed {
     let address = account.email.address();
     let token = match tokens.access::<Calendar>(account) {
@@ -556,10 +578,18 @@ fn microsoft_event(
             });
         }
     };
-    ended(tokens.graph().insert(&token, event), address, event)
+    ended(
+        tokens.graph().insert(&token, event, effect),
+        address,
+        (event, effect),
+    )
 }
 
-fn google_event(google: &Grants, account: &EmailAddress, event: &NewEvent) -> Performed {
+fn google_event(
+    google: &Grants,
+    account: &EmailAddress,
+    (event, effect): (&NewEvent, &EffectName),
+) -> Performed {
     let grant = match google.live(account) {
         Ok(grant) => grant,
         Err(failed) => {
@@ -571,14 +601,31 @@ fn google_event(google: &Grants, account: &EmailAddress, event: &NewEvent) -> Pe
             );
         }
     };
-    ended(google.google().insert(&grant, event), account, event)
+    ended(
+        google.google().insert(&grant, event, effect),
+        account,
+        (event, effect),
+    )
 }
 
 /// How a tapped event's write ended.
-fn ended(inserted: Inserted, account: &EmailAddress, event: &NewEvent) -> Performed {
+fn ended(
+    inserted: Inserted,
+    account: &EmailAddress,
+    (event, effect): (&NewEvent, &EffectName),
+) -> Performed {
     match inserted {
         Inserted::Done => Performed::Done(Done::Acted {
-            what: format!("added {} to {account}'s calendar", event.sentence()),
+            what: format!(
+                "added {} to {account}'s calendar as event {effect}",
+                event.sentence()
+            ),
+        }),
+        Inserted::Held => Performed::Done(Done::Acted {
+            what: format!(
+                "{account}'s calendar already holds {} as event {effect}; nothing was added again",
+                event.sentence()
+            ),
         }),
         Inserted::NotSent(reason) => Performed::Tried(Tried::NotSent { reason }),
         Inserted::Unknown(reason) => Performed::Done(Done::MayHaveGone { reason }),
@@ -1146,7 +1193,13 @@ fn begin_recording(
 }
 
 /// Send through the account's transport; `From` is the roster's address, never the model's.
-fn post(instance: &Instance, draft: &Draft, body: Filled, attachments: Checked) -> Performed {
+fn post(
+    instance: &Instance,
+    named: &Named,
+    draft: &Draft,
+    body: Filled,
+    attachments: Checked,
+) -> Performed {
     let Some(sender) = instance.mail.accounts.sending(&draft.account) else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(
@@ -1169,12 +1222,12 @@ fn post(instance: &Instance, draft: &Draft, body: Filled, attachments: Checked) 
         Ok(out) => out,
         Err(refused) => return Performed::of_send(&refused),
     };
-    let message_id = crate::commands::mail::mint_message_id(sender.from());
+    let message_id = MessageId::of(named, out.sender());
     let now = chrono::Utc::now();
     match crate::commands::mail::deliver(instance, &sender, &out, &message_id, now.timestamp()) {
         Ok(_) => Performed::Done(Done::Sent {
             recipients: out.recipients(),
-            message_id,
+            message_id: message_id.as_str().to_owned(),
         }),
         Err(failed) => Performed::of_send(&failed),
     }
@@ -1184,6 +1237,7 @@ fn post(instance: &Instance, draft: &Draft, body: Filled, attachments: Checked) 
 #[cfg(feature = "fixture")]
 fn record(
     path: &Path,
+    named: &Named,
     draft: &Draft,
     body: Filled,
     attachments: Checked,
@@ -1227,8 +1281,9 @@ fn record(
         references: Vec::new(),
     })
     .map_err(|failed| not_sent(&failed))?;
+    let message_id = MessageId::of(named, out.sender());
     // Fixed date, for byte-stable records.
-    let mime = suzatary_mail::mail::send::build_mime(&out, "recorded@fixture", 1_788_912_000)
+    let mime = suzatary_mail::mail::send::build_mime(&out, message_id.as_str(), 1_788_912_000)
         .map_err(|failed| not_sent(&failed))?;
     let mut recorded = serde_json::to_value(draft).map_err(|failed| not_sent(&failed))?;
     if let Some(fields) = recorded.as_object_mut() {
@@ -1251,7 +1306,7 @@ fn record(
             .chain(&draft.cc)
             .map(String::clone)
             .collect(),
-        message_id: "<recorded@fixture>".to_owned(),
+        message_id: message_id.as_str().to_owned(),
     }))
 }
 
@@ -2055,8 +2110,20 @@ pub fn dismiss(
     )
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     println!("secretary: dismissed proposal {index} of {id} — {reason}");
-    transcript(&stored, &lines_of(instance, &stored)?, &words_of(instance));
+    transcript(
+        &stored,
+        &lines_of(instance, &stored)?,
+        &words_of(instance),
+        &release_of(instance),
+    );
     Ok(())
+}
+
+/// The bundles this box's release ships, whose setups word a calendar's card.
+fn release_of(instance: &Instance) -> suzatary_services::plugin::Release {
+    suzatary_connect::settings::Configuration::release(&crate::instance::InstanceEdits::of(
+        instance,
+    ))
 }
 
 fn words_of(instance: &Instance) -> impl Fn(&salted_text::TextName) -> inbox_reading::Words {
@@ -2262,6 +2329,7 @@ fn brief(
                 &answered.stored,
                 &lines_of(instance, &answered.stored)?,
                 &words_of(instance),
+                &release_of(instance),
             );
             println!("secretary: {} round(s); open it at {url}", answered.rounds);
         }
@@ -2641,10 +2709,11 @@ fn sweep(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result
         swept.rounds, swept.stored.id
     );
     let words = words_of(instance);
+    let release = release_of(instance);
     for (index, standing) in &swept.proposed {
         println!(
             "  {}  proposal:{}/{index}",
-            standing.object.asked.proposal.headline(&words),
+            standing.object.asked.proposal.headline(&words, &release),
             swept.stored.id
         );
     }
@@ -2746,7 +2815,12 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
         Some(model) => println!("{}  {}  ({model})", stored.id, stored.title),
         None => println!("{}  {}", stored.id, stored.title),
     }
-    transcript(&stored, &lines_of(instance, &stored)?, &words_of(instance));
+    transcript(
+        &stored,
+        &lines_of(instance, &stored)?,
+        &words_of(instance),
+        &release_of(instance),
+    );
     Ok(())
 }
 
@@ -2761,6 +2835,7 @@ fn transcript(
     stored: &store::Stored,
     lines: &Lines,
     words: &impl Fn(&salted_text::TextName) -> inbox_reading::Words,
+    release: &suzatary_services::plugin::Release,
 ) {
     for said in &stored.turns {
         match &said.turn {
@@ -2819,7 +2894,7 @@ fn transcript(
         let asked = &standing.object.asked;
         println!(
             "\nPROPOSAL {index} [{state}]\n  {}\n  why: {}\n  sources: {}",
-            asked.proposal.headline(words),
+            asked.proposal.headline(words, release),
             asked.reasons.why(),
             pointed(asked.reasons.sources()),
         );

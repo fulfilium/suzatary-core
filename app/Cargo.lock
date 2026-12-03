@@ -58,6 +58,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocation-counter"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb9e990c0a33699f1984d85a6abead615ccc72dd8130bf3e15dcabe2ca149c9"
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4421,6 +4427,7 @@ dependencies = [
  "thiserror",
  "tracing",
  "ts-rs",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -4773,7 +4780,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "hex",
- "imap",
  "lettre",
  "mail-parser",
  "percent-encoding",
@@ -4796,12 +4802,12 @@ dependencies = [
  "suzatary-io-local",
  "suzatary-mail",
  "suzatary-os",
+ "suzatary-plugin",
  "suzatary-store",
  "suzatary-testkit",
  "suzatary-triage",
  "tempfile",
  "thiserror",
- "webpki-roots",
 ]
 
 [[package]]
@@ -4868,12 +4874,14 @@ dependencies = [
  "prodrome-data",
  "prodrome-memo",
  "prodrome-typst-wasm",
+ "proptest",
  "rustix",
  "serde",
  "serde_json",
  "suzatary-base",
  "suzatary-connect",
  "suzatary-io-access",
+ "suzatary-memory",
  "suzatary-os",
  "suzatary-testkit",
  "suzatary-todo",
@@ -4906,6 +4914,7 @@ dependencies = [
  "suzatary-lines",
  "suzatary-memory",
  "suzatary-record",
+ "suzatary-services",
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-todo",
@@ -4988,6 +4997,7 @@ dependencies = [
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-health",
+ "suzatary-held",
  "suzatary-inbox",
  "suzatary-lines",
  "suzatary-mail",
@@ -5023,21 +5033,30 @@ dependencies = [
 name = "suzatary-plugin"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "imap",
  "prodrome-data",
  "prodrome-declared",
+ "proptest",
+ "rustls",
+ "rustls-pki-types",
  "serde",
+ "sha2",
  "suzatary-base",
  "suzatary-google",
  "suzatary-health",
  "suzatary-io-access",
+ "suzatary-mail",
  "suzatary-secretary",
  "suzatary-services",
+ "suzatary-triage",
  "thiserror",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
  "wasmtime",
  "wasmtime-wasi",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -5120,6 +5139,7 @@ dependencies = [
 name = "suzatary-secretary"
 version = "0.0.0"
 dependencies = [
+ "allocation-counter",
  "chrono",
  "hex",
  "prodrome-dag",
@@ -5596,6 +5616,9 @@ name = "tiles"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

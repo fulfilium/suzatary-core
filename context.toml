@@ -149,9 +149,6 @@ task = "lazysync"
 file = "docs/COLDSYNC-PLAN-2026-11-24.md"
 task = "coldsyncslow"
 [[in_force]]
-file = "docs/TYPEDTOOLING-PLAN-2026-11-19.md"
-task = "typedtooling"
-[[in_force]]
 file = "docs/IOSPLIT-PLAN-2026-11-22.md"
 task = "iosplit"
 [[in_force]]
@@ -293,7 +290,7 @@ scripts = []
 name = "lines"
 path = "app/lines"
 shape = "crate"
-depends = ["base", "connect", "conversations", "health", "held", "inbox", "memory", "prodrome-dag", "prodrome-data", "prodrome-memo", "prodrome-wasm-exports", "record", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "conversations", "health", "held", "inbox", "memory", "prodrome-dag", "prodrome-data", "prodrome-memo", "prodrome-wasm-exports", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
@@ -370,14 +367,14 @@ scripts = []
 name = "io-typeset"
 path = "app/io-typeset"
 shape = "crate"
-depends = ["base", "io-access", "os", "prodrome-data", "prodrome-memo", "prodrome-typst-wasm", "todo", "topics"]
+depends = ["base", "io-access", "memory", "os", "prodrome-data", "prodrome-memo", "prodrome-typst-wasm", "todo", "topics"]
 scripts = []
 
 [[unit]]
 name = "io-chains"
 path = "app/io-chains"
 shape = "crate"
-depends = ["base", "conversations", "digest", "google", "io-access", "io-local", "lines", "os", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-todo", "record", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "conversations", "digest", "google", "io-access", "io-local", "lines", "memory", "os", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-todo", "record", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = []
 
 [[unit]]
@@ -391,7 +388,7 @@ scripts = []
 name = "io-mail"
 path = "app/io-mail"
 shape = "crate"
-depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "prodrome-data", "prodrome-declared", "prodrome-store", "store", "triage"]
+depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "store", "triage"]
 scripts = []
 
 [[unit]]
@@ -405,7 +402,7 @@ scripts = []
 name = "plugin"
 path = "app/plugin"
 shape = "crate"
-depends = ["base", "health", "io-access", "prodrome-declared", "secretary", "services"]
+depends = ["base", "health", "io-access", "mail", "prodrome-declared", "secretary", "services", "triage"]
 scripts = ["scripts/plugin-sync.sh"]
 
 [[unit]]
@@ -440,7 +437,7 @@ scripts = []
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "health", "inbox", "lines", "mail", "memory", "prodrome-data", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]

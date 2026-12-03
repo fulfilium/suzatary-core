@@ -9,10 +9,9 @@
 // A page keeps running while the desk's tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element
 // is out of the document (`placing`), keeping what was typed in it, and where its scroller stood is put back when it is
 // drawn again. The host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden,
-// the one drawn longest ago first (`keep`); opened again, it is mounted again from its address.
+// the one drawn longest ago first (`desk.kept`); opened again, it is mounted again from its address.
 
 import type { Area, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route, Tab } from "../wire/generated/pages"
-import keep from "./keep"
 import desk from "./desk"
 import type { Mounted } from "../view/page"
 import { backButton } from "../view/page"
@@ -48,13 +47,11 @@ export namespace tiles {
     readonly heard: Set<() => void>
     // Made and waiting for its turn to mount, or mounted; a page whose turn was overtaken is never mounted.
     mounted: { readonly type: "Waiting" } | { readonly type: "Mounted"; readonly page: Mounted }
-    // The style last written on `root`.
     placed: string
     // What the person last pressed in it: a click or a tap, which focuses nothing in every browser.
     pressed: Element | null
   }
 
-  // A crumb row or a divider, with the style and the crumbs last written.
   type Mark = { readonly root: HTMLElement; placed: string; drew: string }
   // A mark the drawing names: `drew` is what `fill` writes, compared before it is written again.
   type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => HTMLElement; readonly fill: (e: HTMLElement) => void }
@@ -76,7 +73,6 @@ export namespace tiles {
     readonly goes: () => number
     // The address of the drawing on screen and where its pinned leaf stands; none before the first.
     readonly committed: () => Committed | null
-    // The routes drawn now.
     readonly drawn: () => readonly Route[]
     // Lets go the hidden pages of the routes `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (r: Route) => boolean) => void
@@ -132,7 +128,6 @@ export namespace tiles {
     return best
   }
 
-  // Writes `style` on `e` where it differs from what was written last.
   const restyle = (e: HTMLElement, was: string, style: string): string => {
     if (style !== was) {
       if (style === "") e.removeAttribute("style")
@@ -141,7 +136,6 @@ export namespace tiles {
     return style
   }
 
-  // `module` holds the desk's class.
   export const install = (view: HTMLElement, layers: HTMLElement, module: () => Promise<desk.Glue>, around: Around): Host => {
     const { moved, say, arrived, release } = around
     let live: Tile[] = []
@@ -156,7 +150,6 @@ export namespace tiles {
     // The bar, read from the desk's tree as an address moves it, before any page of it has loaded.
     let bar: readonly Tab[] | null = null
     let latest = 0
-    // The host's count of drawings, which says when a tile was last drawn.
     let drawings = 0
     const lines = el("div", { class: "tilelines" })
     const marks = new Map<string, Mark>()
@@ -196,7 +189,6 @@ export namespace tiles {
     const tileOf = (d: Drawn): placing.Tile => ({ id: d.key, rect: d.rect, fill: d.fill })
     const placeOf = (d: Drawn): string => [at(d.rect), placing.inset(tileOf(d), 16)].filter(x => x !== "").join(";")
 
-    // The marks named `want`, made by `make` where missing and dropped where no longer named.
     const mark = (want: readonly Want[]): void => {
       const named = new Set(want.map(w => w.key))
       for (const [k, m] of marks) if (!named.has(k)) (m.root.remove(), marks.delete(k))
@@ -222,8 +214,7 @@ export namespace tiles {
       return top ?? t.root.firstElementChild ?? t.root
     }
 
-    // A tile drawn or hidden, and its layer with it; whether it changed. Its program is told by `heard`, once its
-    // element stands where the drawing puts it.
+    // Whether it changed. Its program is told by `heard`, once its element stands where the drawing puts it.
     const show = (t: Tile, shown: program.Shown): boolean => {
       if (t.shown === shown) return false
       t.shown = shown
@@ -282,7 +273,6 @@ export namespace tiles {
             e.setAttribute("aria-valuemax", String(l.stops.length - 1))
             e.setAttribute("aria-valuenow", String(l.now))
             e.setAttribute("aria-valuetext", l.told)
-            // A divider with one stop has nowhere to go: no handle, and nothing to drag.
             e.toggleAttribute("data-fixed", l.stops.length < 2)
           },
         })),
@@ -317,7 +307,6 @@ export namespace tiles {
       counted()
     }
 
-    // A page asked for, as a new entry of the history or in the place of the one the reader is at.
     const request = async (from: DeskOrigin, to: Navigate<string>): Promise<void> => (await opened).requested(from, to)
 
     const newTile = (d: Drawn): Tile => {
@@ -368,7 +357,6 @@ export namespace tiles {
       release: () => release(t.key),
     })
 
-    // The divider `l` moved to its stop `i`: the same tiles, placed again.
     const snap = async (l: Line, i: number): Promise<void> => {
       const stop: Notch | undefined = l.stops[i]
       if (stop === undefined || i === l.now) return
@@ -530,12 +518,7 @@ export namespace tiles {
       arrived(here, d)
       moved()
       const next = arrange(d, roomOf())
-      const k = keep.kept(fresh ? [] : live, next.drawing, {
-        key: t => t.key,
-        same: (t, leaf) => t.page === leaf.page,
-        seen: t => t.seen,
-        mounted: t => t.mounted.type === "Mounted",
-      })
+      const k = d.kept(fresh ? [] : live, t => (t.mounted.type === "Mounted" ? { type: "Mounted", key: t.key, page: t.page, seen: t.seen } : t.mounted), next.drawing)
       for (const [key, { tile, leaf }] of [...k.drawn, ...k.hidden]) {
         tile.key = key
         tile.page = leaf.page
@@ -551,7 +534,6 @@ export namespace tiles {
         return []
       }
       gone.forEach(leave)
-      // The tiles kept stay where their elements stand; the pages new to the screen follow.
       live = [...live.filter(t => !gone.includes(t)), ...made]
       // Arranged again as it is drawn, for the room its tiles were chosen for: a divider moved while the pages loaded moved
       // the shares, never the tiles; a room that moved meanwhile is the observer's to draw.
@@ -563,7 +545,6 @@ export namespace tiles {
         const draw = draws[i]
         if (draw !== undefined) t.mounted = { type: "Mounted", page: draw(t.root) }
       }
-      // A page new to the screen, alone, starts at its top, unless the log says where it was.
       if (!again && lone() && made.length > 0) window.scrollTo(0, 0)
       moved()
       return made.map(t => t.root)

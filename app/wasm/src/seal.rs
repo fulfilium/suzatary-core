@@ -28,6 +28,7 @@ use wasm_bindgen::prelude::*;
 use crate::line_rows::{Step, hashes};
 use crate::own_row::Record;
 use crate::secretary::Lines;
+use crate::told::Told;
 use crate::{json, refused};
 
 /// Bytes the worker drew, handed out once each; a seal that needs more is refused.
@@ -66,6 +67,7 @@ enum Asked {
     },
     SetUp {
         template: String,
+        title: String,
     },
     Say {
         conversation: String,
@@ -226,9 +228,10 @@ impl Lines {
             Asked::Open { title } => Sealing::Open {
                 title: titled(&title)?,
             },
-            Asked::SetUp { template } => {
-                Sealing::SetUp(TemplateId::parse(&template).map_err(|e| refused(e.to_string()))?)
-            }
+            Asked::SetUp { template, title } => Sealing::SetUp {
+                template: TemplateId::parse(&template).map_err(|e| refused(e.to_string()))?,
+                title,
+            },
             Asked::Say {
                 conversation,
                 text,
@@ -288,12 +291,19 @@ impl Lines {
     }
 
     /// `{free: [<print>, …], refused: [<name>, …]}`: every own record the device may let go, and
-    /// the names of those it lets go as refused, which it keeps as acted on; `told`
-    /// (`[<print>, …]`) naming the refusals the person was told of.
+    /// the names of those it lets go as refused, which it keeps as acted on; `told` the device's
+    /// told set (`[<key>, …]`).
     pub fn releasable(&self, told: &str) -> Result<String, JsError> {
-        let told: std::collections::BTreeSet<String> =
+        let told: Vec<Told> =
             serde_json::from_str(told).map_err(|e| refused(format!("told: {e}")))?;
-        let released = self.0.releasable(&told);
+        let told_refused = told
+            .into_iter()
+            .filter_map(|told| match told {
+                Told::Refused(print) => Some(print),
+                Told::Waits(_) => None,
+            })
+            .collect();
+        let released = self.0.releasable(&told_refused);
         json(&serde_json::json!({
             "free": released.prints,
             "refused": released.refused.iter().map(Hash::as_str).collect::<Vec<_>>(),

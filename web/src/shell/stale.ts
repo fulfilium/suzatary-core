@@ -20,8 +20,8 @@ export namespace stale {
       ? HIDDEN
       : onscreen.by<Banner>(fold.by, {
           Local: () => (live === "off" ? { type: "Shown", why: { type: "Offline" } } : HIDDEN),
-          Box: b => (b.fresh && live !== "off" ? HIDDEN : { type: "Shown", why: b.fresh ? { type: "Unheard", since: b.fetchedAt } : { type: "Old", since: b.fetchedAt } }),
-          Cached: b => ({ type: "Shown", why: { type: "Old", since: b.fetchedAt } }),
+          Box: (now, since) => (now.fresh === "Fresh" && live !== "off" ? HIDDEN : { type: "Shown", why: now.fresh === "Fresh" ? { type: "Unheard", since } : { type: "Old", since } }),
+          Cached: since => ({ type: "Shown", why: { type: "Old", since } }),
         });
 
   export const said = (w: Why): string =>

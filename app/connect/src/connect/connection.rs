@@ -11,14 +11,49 @@ use suzatary_health::health::Refused;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::account_email::AccountEmail;
+use suzatary_services::plugin::Release;
 
 const MODEL_KEY: &str = "model";
 
 /// A template applied to parameters of its shape; [`Connection::new`] is its only constructor.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// It is the same connection whatever words its template was read with, so it compares by the
+/// template's name and the parameters.
+#[derive(Debug, Clone)]
 pub struct Connection {
-    template: TemplateId,
+    template: Template,
     params: Params,
+}
+
+impl Connection {
+    fn named(&self) -> (&TemplateId, &Params) {
+        (&self.template.id, &self.params)
+    }
+}
+
+impl PartialEq for Connection {
+    fn eq(&self, other: &Self) -> bool {
+        self.named() == other.named()
+    }
+}
+
+impl Eq for Connection {}
+
+impl PartialOrd for Connection {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Connection {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.named().cmp(&other.named())
+    }
+}
+
+impl std::hash::Hash for Connection {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.named().hash(state);
+    }
 }
 
 /// A connection's identity: a mail account is one key by its address, whatever syncs it.
@@ -36,11 +71,11 @@ impl fmt::Display for Key {
 }
 
 impl Connection {
-    pub fn new(template: TemplateId, params: Params) -> Result<Self, Refused> {
-        let shape = template.template().shape();
+    pub fn new(template: Template, params: Params) -> Result<Self, Refused> {
+        let shape = template.shape();
         if params.shape() != shape {
             return Err(Refused::Params {
-                template: template.as_str(),
+                template: template.id.as_str().to_owned(),
                 wanted: shape.wanted(),
             });
         }
@@ -48,30 +83,50 @@ impl Connection {
     }
 
     #[must_use]
-    pub const fn of_channel(channel: super::Channel) -> Self {
+    pub fn of_channel(channel: super::Channel) -> Self {
         Self {
-            template: channel.template(),
+            template: channel.template().template(),
             params: Params::Nothing,
         }
     }
 
-    /// A connection from the template's name and its parameters' texts.
+    /// A connection from the template's name and its parameters' texts, read where no release
+    /// is in hand: a bundle's template is [unshipped](Template::unshipped) until
+    /// [`Connection::shipped`].
     pub fn parse(template: &str, params: &[String]) -> Result<Self, Refused> {
-        let id = TemplateId::parse(template)?;
-        Self::new(
-            id,
-            Params::parse(id.template().shape(), id.as_str(), params)?,
-        )
+        let template = TemplateId::parse(template)?.template();
+        let params = Params::parse(template.shape(), template.id.as_str(), params)?;
+        Self::new(template, params)
+    }
+
+    /// This connection with its template's words from `release`.
+    ///
+    /// # Errors
+    /// [`Refused::Template`] for a bundle the release ships with no setup, or not at all.
+    pub fn shipped(self, release: &Release) -> Result<Self, Refused> {
+        Ok(Self {
+            template: super::template(release, &self.template.id)?,
+            params: self.params,
+        })
+    }
+
+    /// This connection with its template's words from `release`, or as it is where the release
+    /// offers no template of that name.
+    #[must_use]
+    pub fn worded(&self, release: &Release) -> Self {
+        self.clone()
+            .shipped(release)
+            .unwrap_or_else(|_| self.clone())
     }
 
     #[must_use]
-    pub const fn id(&self) -> TemplateId {
-        self.template
+    pub const fn id(&self) -> &TemplateId {
+        &self.template.id
     }
 
     #[must_use]
-    pub const fn template(&self) -> &'static Template {
-        self.template.template()
+    pub const fn template(&self) -> &Template {
+        &self.template
     }
 
     #[must_use]
@@ -82,7 +137,7 @@ impl Connection {
     #[must_use]
     pub fn key(&self) -> Key {
         let template = self.template();
-        let name = match (template.table, &self.params) {
+        let name = match (&template.table, &self.params) {
             (Table::Always, _) => "data".to_owned(),
             (Table::Model, _) => MODEL_KEY.to_owned(),
             (Table::Channel(channel), _) => channel.as_str().to_owned(),
@@ -106,7 +161,7 @@ impl Connection {
     pub fn moves(&self, held: &Connection) -> bool {
         self.key() == held.key()
             && matches!(
-                (held.template, self.template),
+                (&held.template.id, &self.template.id),
                 (TemplateId::Gmail, TemplateId::Google)
             )
     }
@@ -115,16 +170,16 @@ impl Connection {
     /// it onto the box's own sign-in; none for any other.
     #[must_use]
     pub fn moved_to_google(&self) -> Option<Self> {
-        let TemplateId::Gmail = self.template else {
+        let TemplateId::Gmail = self.template.id else {
             return None;
         };
-        Self::new(TemplateId::Google, self.params.clone()).ok()
+        Self::new(TemplateId::Google.template(), self.params.clone()).ok()
     }
 
     /// The sources its health is read from; none for what the box reads nothing from.
     #[must_use]
     pub fn sources(&self) -> Vec<SourceKey> {
-        match (self.template().table, &self.params) {
+        match (&self.template.table, &self.params) {
             (Table::Account(kind), Params::Address(email) | Params::Microsoft { email, .. }) => {
                 let email = AccountEmail::folded(email);
                 let mut sources = vec![SourceKey::Mail(email.clone())];
@@ -138,7 +193,7 @@ impl Connection {
             }
             (Table::Link(fragment), Params::Label(label)) => vec![SourceKey::Link {
                 plugin: fragment.plugin.clone(),
-                credential: CredentialName::link(fragment.plugin, label),
+                credential: CredentialName::link(&fragment.plugin, label),
             }],
             (Table::Folder, _) => vec![SourceKey::Drive],
             // `Connection::new` refuses the mismatched shapes; the box reads nothing from the rest.
@@ -156,7 +211,7 @@ impl Connection {
     #[must_use]
     pub fn called(&self) -> String {
         let template = self.template();
-        match (template.table, &self.params) {
+        match (&template.table, &self.params) {
             (Table::Link(_), Params::Label(label)) if template.group == Group::Calendar => {
                 format!("your {} calendar", label.shown())
             }
@@ -171,20 +226,18 @@ impl Connection {
                 | Table::Account(_)
                 | Table::Folder,
                 _,
-            ) => template.title.to_owned(),
+            ) => template.title.clone().into_owned(),
         }
     }
 
     /// The place in the instance file it writes; no table holds a secret's value.
     #[must_use]
     pub fn writes(&self) -> String {
-        match (self.template().table, &self.params) {
-            (Table::Link(fragment), _) => {
-                format!(
-                    "one link for {}",
-                    super::plugin_called(fragment.plugin.as_str())
-                )
-            }
+        match (&self.template.table, &self.params) {
+            (Table::Link(fragment), _) => format!(
+                "one link for {}",
+                super::catalog::grouped(self.template.group, fragment.plugin.as_str())
+            ),
             (Table::Account(_), _) => format!("a [[mail.accounts]] entry for {}", self.key().name),
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
             (Table::Channel(channel), _) => {
@@ -198,9 +251,13 @@ impl Connection {
     #[must_use]
     pub fn steps(&self) -> Vec<Step> {
         let template = self.template();
-        let plugin = match template.table {
-            Table::Link(fragment) => Some(fragment.plugin),
-            _ => None,
+        let plugin = match &template.table {
+            Table::Link(fragment) => Some(&fragment.plugin),
+            Table::Always
+            | Table::Model
+            | Table::Account(_)
+            | Table::Folder
+            | Table::Channel(_) => None,
         };
         template
             .steps
@@ -263,7 +320,7 @@ impl Literal for Connection {
         record(
             CONNECTION,
             vec![
-                Value::str(self.template.as_str()),
+                Value::str(self.template.id.as_str()),
                 self.params.texts().to_value(),
             ],
         )
@@ -288,7 +345,7 @@ struct Spelled {
 impl Serialize for Connection {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         Spelled {
-            template: self.template.as_str().to_owned(),
+            template: self.template.id.as_str().to_owned(),
             params: self.params.texts(),
         }
         .serialize(serializer)

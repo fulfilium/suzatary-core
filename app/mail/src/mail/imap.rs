@@ -1,5 +1,6 @@
-//! IMAP sync with no I/O: [`pull`] is both `sync` and `backfill`, over a [`Session`] and a
-//! [`Maildir`], with UID commands throughout, never sequence numbers.
+//! IMAP sync with no I/O: [`pull`] is both `sync` and `backfill`, over a read-only [`Reads`] and a
+//! [`Maildir`], with UID commands throughout, never sequence numbers. [`settle`] is the one write,
+//! over a [`MarksSeen`].
 //!
 //! - The file name is `<sha256(raw)[..16]>.u<uid>.ms` plus `:2,S` when read: notmuch keys its
 //!   index on the path, so the spelling is fixed.
@@ -9,18 +10,29 @@ use std::collections::BTreeSet;
 
 use sha2::{Digest, Sha256};
 
+mod criteria;
+
+pub use criteria::{Criteria, Key, Quoted};
+
 #[derive(Debug, thiserror::Error)]
 pub enum ImapError {
     /// The server refused, or the connection failed.
     #[error("the mail server refused {what}: {why}")]
     Server {
-        /// Which command — "SELECT INBOX", "UID FETCH 42".
+        /// Which command — "EXAMINE INBOX", "UID FETCH 42".
         what: String,
         why: String,
     },
+    /// The session could not be opened: the endpoint, the connection or the TLS handshake.
+    #[error("{0}")]
+    Unopened(String),
     /// The mailbox reported no UIDVALIDITY, which every server must.
     #[error("{0} reported no UIDVALIDITY")]
     NoUidValidity(String),
+    /// The folder's UIDVALIDITY changed between the read and the write, so its UIDs name other
+    /// messages now.
+    #[error("{0}'s UIDVALIDITY changed during the pull")]
+    Generation(String),
     /// The maildir could not be read or written; it is a rebuildable cache.
     #[error("the maildir could not be {what}: {why}")]
     Maildir {
@@ -47,7 +59,9 @@ impl ImapError {
         match self {
             ImapError::NeedsLogin(_) => crate::mail::fault::Fault::NeedsLogin,
             ImapError::Server { .. }
+            | ImapError::Unopened(_)
             | ImapError::NoUidValidity(_)
+            | ImapError::Generation(_)
             | ImapError::Maildir { .. }
             | ImapError::State { .. }
             | ImapError::Unauthorised(_) => crate::mail::fault::Fault::Unclassified,
@@ -55,7 +69,7 @@ impl ImapError {
     }
 }
 
-/// What a `SELECT`/`EXAMINE` answered that this machine needs.
+/// What an `EXAMINE` or `SELECT` answered that this machine needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selected {
     /// The generation every UID below is relative to.
@@ -65,22 +79,28 @@ pub struct Selected {
 /// The server name of the inbox, which RFC 3501 makes case-insensitive.
 pub const INBOX: &str = "INBOX";
 
-pub trait Session {
+/// A session that cannot change the server: it has no command that selects a folder writable or
+/// stores, copies, moves, appends or expunges.
+pub trait Reads {
     /// `LIST "" "*"`: the name of every folder the server holds.
     fn list(&mut self) -> Result<Vec<String>, ImapError>;
 
-    /// Select a mailbox; `readonly` is `EXAMINE`, which cannot mutate the server.
-    fn select(&mut self, folder: &str, readonly: bool) -> Result<Selected, ImapError>;
+    /// `EXAMINE`: open a folder read-only.
+    fn examine(&mut self, folder: &str) -> Result<Selected, ImapError>;
 
-    /// `UID SEARCH <criteria>`, in the server's order.
-    fn uid_search(&mut self, criteria: &str) -> Result<Vec<u32>, ImapError>;
+    /// `UID SEARCH`, ascending.
+    fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, ImapError>;
 
-    /// `UID FETCH <uid> (BODY.PEEK[])`, so reading does not mark it read
-    /// upstream. `None` when the message was expunged since the search.
-    fn uid_fetch(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError>;
+    /// `UID FETCH <uid> (BODY.PEEK[])`, so reading does not mark it read upstream. `None` when
+    /// the message was expunged since the search.
+    fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError>;
+}
 
-    /// `UID STORE <uid> +FLAGS.SILENT (\Seen)`.
-    fn uid_mark_seen(&mut self, uid: u32) -> Result<(), ImapError>;
+/// The routine pull's one write: `\Seen` on mail read on this box.
+pub trait MarksSeen {
+    /// `SELECT` the owed folder, refuse when its UIDVALIDITY is not the owed generation, and
+    /// `UID STORE <uids> +FLAGS.SILENT (\Seen)`.
+    fn mark_seen(&mut self, owed: &Owed) -> Result<(), ImapError>;
 }
 
 /// Bound to its directory when built, so the core handles no path.
@@ -151,8 +171,21 @@ pub fn window_start(today: chrono::NaiveDate) -> chrono::NaiveDate {
 /// file can be flagged `\Seen` upstream.
 #[must_use]
 pub fn maildir_name(raw: &[u8], uid: u32, unread: bool) -> String {
-    let digest = hex::encode(Sha256::digest(raw));
-    let name = format!("{}.u{uid}.ms", &digest[..16]);
+    flagged(format!("{}.u{uid}.ms", digest_stem(raw)), unread)
+}
+
+/// The name of a message that came through no IMAP session of this box's: a content digest
+/// alone, so landing the same bytes again rewrites one file.
+#[must_use]
+pub fn landed_name(raw: &[u8], unread: bool) -> String {
+    flagged(format!("{}.ms", digest_stem(raw)), unread)
+}
+
+fn digest_stem(raw: &[u8]) -> String {
+    hex::encode(&Sha256::digest(raw)[..8])
+}
+
+fn flagged(name: String, unread: bool) -> String {
     if unread { name } else { format!("{name}:2,S") }
 }
 
@@ -188,7 +221,7 @@ pub(crate) fn locally_seen_uids<S: AsRef<str>>(names: &[S]) -> BTreeSet<u32> {
 }
 
 /// One pull, of one of the two kinds the syncer runs; every setting a pull has is a function
-/// of its kind.
+/// of its kind. Both kinds `EXAMINE` their folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pull {
     /// The routine pull of a triage-input folder, seen or unseen on purpose: the queue is
@@ -200,9 +233,8 @@ pub enum Pull {
         /// The first day searched, on the owner's calendar.
         since: chrono::NaiveDate,
     },
-    /// A read-only pull of a whole server folder into its own maildir leaf: `EXAMINE`d, so a
-    /// full-history pull can never mark a real mailbox all-read, landing read, since it is
-    /// history.
+    /// A pull of a whole server folder into its own maildir leaf, landing read, since it is
+    /// history, and owing no flag, so a full-history pull never marks a real mailbox all-read.
     Backfill {
         /// Unquoted; the transport quotes it.
         folder: String,
@@ -220,27 +252,21 @@ impl Pull {
     }
 
     #[must_use]
-    pub fn criteria(&self) -> String {
+    pub fn criteria(&self) -> Criteria {
         match self {
-            Pull::Window { since, .. } => format!("SINCE {}", imap_date(*since)),
-            Pull::Backfill { .. } => "ALL".to_owned(),
+            Pull::Window { since, .. } => Criteria::of(vec![Key::Since(*since)]),
+            Pull::Backfill { .. } => Criteria::all(),
         }
     }
 
-    /// `EXAMINE` rather than `SELECT`.
-    #[must_use]
-    pub fn readonly(&self) -> bool {
-        match self {
-            Pull::Window { .. } => false,
-            Pull::Backfill { .. } => true,
-        }
-    }
-
-    /// Whether messages land unread, and so enter the triage queue; read-flags are pushed back
-    /// upstream exactly when they do, since only the routine pull selects its folder writable.
+    /// Whether messages land unread, and so enter the triage queue; read-flags are owed upstream
+    /// exactly when they do.
     #[must_use]
     pub fn unread(&self) -> bool {
-        !self.readonly()
+        match self {
+            Pull::Window { .. } => true,
+            Pull::Backfill { .. } => false,
+        }
     }
 
     #[must_use]
@@ -252,28 +278,38 @@ impl Pull {
     }
 }
 
+/// The `\Seen` flags a pull owes its folder: mail read on this box that this state fetched and
+/// has not pushed, in the generation the UIDs belong to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owed {
+    pub folder: String,
+    pub generation: String,
+    pub uids: BTreeSet<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pulled {
     pub fetched: usize,
     /// Found by the search and not returned by the fetch; none is recorded as fetched, so the next
     /// pull asks again.
     pub(crate) unreturned: usize,
-    pub pushed: usize,
-    /// The state to persist. The caller writes it; this module decides it.
+    pub owed: Owed,
+    /// The state to persist, or to [`settle`] first when `owed` is not empty. The caller writes
+    /// it; this module decides it.
     pub state: SyncState,
 }
 
-/// Run one pull: every decision here, every effect the capabilities'.
-pub fn pull<S: Session + ?Sized, M: Maildir + ?Sized>(
+/// Run one pull, read-only: every decision here, every effect the capabilities'.
+pub fn pull<S: Reads + ?Sized, M: Maildir + ?Sized>(
     session: &mut S,
     maildir: &M,
     state: SyncState,
     plan: &Pull,
 ) -> Result<Pulled, ImapError> {
-    let selected = session.select(plan.folder(), plan.readonly())?;
+    let selected = session.examine(plan.folder())?;
     let state = reconcile(state, &selected.uidvalidity);
 
-    let found = session.uid_search(&plan.criteria())?;
+    let found = session.search(&plan.criteria())?;
     let mut wanted: Vec<u32> = found
         .into_iter()
         .filter(|uid| !state.synced.contains(uid))
@@ -289,36 +325,49 @@ pub fn pull<S: Session + ?Sized, M: Maildir + ?Sized>(
     let mut fetched: BTreeSet<u32> = BTreeSet::new();
     for uid in wanted {
         // A message expunged since the search costs one message, not the run.
-        let Some(raw) = session.uid_fetch(uid)? else {
+        let Some(raw) = session.fetch_peek(uid)? else {
             continue;
         };
         maildir.write(&maildir_name(&raw, uid, plan.unread()), plan.unread(), &raw)?;
         fetched.insert(uid);
     }
 
-    let mut pushed: BTreeSet<u32> = BTreeSet::new();
-    if plan.unread() {
-        let known: BTreeSet<u32> = state.synced.union(&fetched).copied().collect();
-        let names = maildir.file_names()?;
-        let to_push: Vec<u32> = locally_seen_uids(&names)
+    let synced: BTreeSet<u32> = state.synced.union(&fetched).copied().collect();
+    let uids = if plan.unread() {
+        locally_seen_uids(&maildir.file_names()?)
             .into_iter()
-            .filter(|uid| known.contains(uid) && !state.seen_pushed.contains(uid))
-            .collect();
-        for uid in to_push {
-            session.uid_mark_seen(uid)?;
-            pushed.insert(uid);
-        }
-    }
+            .filter(|uid| synced.contains(uid) && !state.seen_pushed.contains(uid))
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
 
     Ok(Pulled {
         fetched: fetched.len(),
         unreturned: asked - fetched.len(),
-        pushed: pushed.len(),
-        state: SyncState {
-            uidvalidity: state.uidvalidity,
-            synced: state.synced.union(&fetched).copied().collect(),
-            seen_pushed: state.seen_pushed.union(&pushed).copied().collect(),
+        owed: Owed {
+            folder: plan.folder().to_owned(),
+            generation: selected.uidvalidity,
+            uids,
         },
+        state: SyncState { synced, ..state },
+    })
+}
+
+/// Push what a pull owes, and the state that records it pushed; nothing is sent when nothing is
+/// owed.
+pub fn settle<W: MarksSeen + ?Sized>(
+    writer: &mut W,
+    owed: &Owed,
+    state: SyncState,
+) -> Result<SyncState, ImapError> {
+    if owed.uids.is_empty() {
+        return Ok(state);
+    }
+    writer.mark_seen(owed)?;
+    Ok(SyncState {
+        seen_pushed: state.seen_pushed.union(&owed.uids).copied().collect(),
+        ..state
     })
 }
 
@@ -348,7 +397,7 @@ mod tests {
         /// UIDs the server can no longer produce — expunged between the search
         /// and the fetch.
         vanished: BTreeSet<u32>,
-        selected_readonly: Option<bool>,
+        examined: Vec<String>,
         stored_seen: Vec<u32>,
         searched: Vec<String>,
     }
@@ -362,41 +411,41 @@ mod tests {
                     .map(|(uid, body)| (*uid, body.as_bytes().to_vec()))
                     .collect(),
                 vanished: BTreeSet::new(),
-                selected_readonly: None,
+                examined: Vec::new(),
                 stored_seen: Vec::new(),
                 searched: Vec::new(),
             }
         }
     }
 
-    impl Session for FakeServer {
+    impl Reads for FakeServer {
         fn list(&mut self) -> Result<Vec<String>, ImapError> {
             Ok(vec![INBOX.to_owned()])
         }
-        fn select(&mut self, _folder: &str, readonly: bool) -> Result<Selected, ImapError> {
-            self.selected_readonly = Some(readonly);
+        fn examine(&mut self, folder: &str) -> Result<Selected, ImapError> {
+            self.examined.push(folder.to_owned());
             Ok(Selected {
                 uidvalidity: self.uidvalidity.clone(),
             })
         }
-        fn uid_search(&mut self, criteria: &str) -> Result<Vec<u32>, ImapError> {
-            self.searched.push(criteria.to_owned());
+        fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
+            self.searched.push(criteria.to_string());
             Ok(self.messages.keys().copied().collect())
         }
-        fn uid_fetch(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
+        fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
             if self.vanished.contains(&uid) {
                 return Ok(None);
             }
             Ok(self.messages.get(&uid).cloned())
         }
-        fn uid_mark_seen(&mut self, uid: u32) -> Result<(), ImapError> {
-            // A read-only select may not STORE, as on a real server.
-            assert_ne!(
-                self.selected_readonly,
-                Some(true),
-                "a read-only session must never STORE"
-            );
-            self.stored_seen.push(uid);
+    }
+
+    impl MarksSeen for FakeServer {
+        fn mark_seen(&mut self, owed: &Owed) -> Result<(), ImapError> {
+            if owed.generation != self.uidvalidity {
+                return Err(ImapError::Generation(owed.folder.clone()));
+            }
+            self.stored_seen.extend(&owed.uids);
             Ok(())
         }
     }
@@ -437,6 +486,18 @@ mod tests {
             synced: synced.iter().copied().collect(),
             seen_pushed: pushed.iter().copied().collect(),
         }
+    }
+
+    /// A pull and its settle, as the routine sync runs them: the state to persist.
+    fn synced(
+        server: &mut FakeServer,
+        maildir: &FakeMaildir,
+        held: SyncState,
+        plan: &Pull,
+    ) -> (Pulled, SyncState) {
+        let pulled = pull(server, maildir, held, plan).expect("a pull");
+        let kept = settle(server, &pulled.owed, pulled.state.clone()).expect("a settle");
+        (pulled, kept)
     }
 
     #[test]
@@ -503,14 +564,15 @@ mod tests {
     fn a_first_inbox_pull_fetches_everything_the_search_found() {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two"), (3, "three")]);
         let maildir = FakeMaildir::default();
-        let done = pull(&mut server, &maildir, SyncState::default(), &inbox()).expect("a pull");
+        let (done, kept) = synced(&mut server, &maildir, SyncState::default(), &inbox());
 
         assert_eq!(done.fetched, 3);
-        assert_eq!(done.pushed, 0);
-        assert_eq!(done.state.synced, [1u32, 2, 3].into_iter().collect());
-        assert_eq!(done.state.uidvalidity.as_deref(), Some("7"));
+        assert!(done.owed.uids.is_empty());
+        assert_eq!(kept.synced, [1u32, 2, 3].into_iter().collect());
+        assert_eq!(kept.uidvalidity.as_deref(), Some("7"));
         assert_eq!(server.searched, vec!["SINCE 01-Sep-2026".to_owned()]);
-        assert_eq!(server.selected_readonly, Some(false));
+        assert_eq!(server.examined, vec![INBOX.to_owned()]);
+        assert!(server.stored_seen.is_empty());
         assert_eq!(maildir.names().len(), 3);
     }
 
@@ -518,10 +580,10 @@ mod tests {
     fn a_second_pull_over_the_same_mailbox_fetches_nothing() {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two")]);
         let maildir = FakeMaildir::default();
-        let first = pull(&mut server, &maildir, SyncState::default(), &inbox()).expect("a pull");
-        let again = pull(&mut server, &maildir, first.state.clone(), &inbox()).expect("a pull");
+        let (_, first) = synced(&mut server, &maildir, SyncState::default(), &inbox());
+        let (again, kept) = synced(&mut server, &maildir, first.clone(), &inbox());
         assert_eq!(again.fetched, 0);
-        assert_eq!(again.state.synced, first.state.synced);
+        assert_eq!(kept.synced, first.synced);
     }
 
     #[test]
@@ -529,13 +591,13 @@ mod tests {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two"), (3, "three")]);
         server.vanished.insert(2);
         let maildir = FakeMaildir::default();
-        let done = pull(&mut server, &maildir, SyncState::default(), &inbox()).expect("a pull");
+        let (done, kept) = synced(&mut server, &maildir, SyncState::default(), &inbox());
         assert_eq!(done.fetched, 2);
         assert_eq!(
             done.unreturned, 1,
             "the vanished message is counted, not dropped"
         );
-        assert_eq!(done.state.synced, [1u32, 3].into_iter().collect());
+        assert_eq!(kept.synced, [1u32, 3].into_iter().collect());
     }
 
     /// Pushback needs all three: read locally, fetched by this syncer, not
@@ -551,31 +613,46 @@ mod tests {
             "bbbbbbbbbbbbbbbb.u9.ms:2,S",
             "1752513600.7.ms:2,S",
         ]);
-        let first = pull(&mut server, &maildir, SyncState::default(), &inbox()).expect("a pull");
-        assert_eq!(first.pushed, 1);
+        let (first, kept) = synced(&mut server, &maildir, SyncState::default(), &inbox());
+        assert_eq!(first.owed.uids, [1u32].into_iter().collect());
         assert_eq!(server.stored_seen, vec![1]);
-        assert_eq!(first.state.seen_pushed, [1u32].into_iter().collect());
+        assert_eq!(kept.seen_pushed, [1u32].into_iter().collect());
 
-        let again = pull(&mut server, &maildir, first.state, &inbox()).expect("a pull");
-        assert_eq!(again.pushed, 0);
+        let (again, _) = synced(&mut server, &maildir, kept, &inbox());
+        assert!(again.owed.uids.is_empty());
         assert_eq!(server.stored_seen, vec![1]);
     }
 
-    /// A backfill is read-only, lands already-read, and pushes nothing: one that
-    /// pushed flags would mark a real mailbox all-read.
+    /// A pull is read-only, so what it owes is pushed only by its settle, and only in the
+    /// generation the UIDs came from.
     #[test]
-    fn a_backfill_examines_lands_read_and_never_stores() {
+    fn a_settle_refuses_a_generation_the_folder_no_longer_has() {
+        let mut server = FakeServer::new("7", &[(1, "one")]);
+        let maildir = FakeMaildir::with(&["aaaaaaaaaaaaaaaa.u1.ms:2,S"]);
+        let pulled = pull(&mut server, &maildir, SyncState::default(), &inbox()).expect("a pull");
+        server.uidvalidity = "8".to_owned();
+        let refused = settle(&mut server, &pulled.owed, pulled.state);
+        assert!(
+            matches!(refused, Err(ImapError::Generation(ref folder)) if folder == INBOX),
+            "{refused:?}"
+        );
+        assert!(server.stored_seen.is_empty());
+    }
+
+    /// A backfill lands already-read and owes nothing: one that pushed flags would mark a real
+    /// mailbox all-read.
+    #[test]
+    fn a_backfill_examines_lands_read_and_owes_nothing() {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two"), (3, "three")]);
         let maildir = FakeMaildir::with(&["aaaaaaaaaaaaaaaa.u1.ms:2,S"]);
-        let done =
-            pull(&mut server, &maildir, SyncState::default(), &backfill(None)).expect("a backfill");
+        let (done, kept) = synced(&mut server, &maildir, SyncState::default(), &backfill(None));
 
-        assert_eq!(server.selected_readonly, Some(true));
+        assert_eq!(server.examined, vec!["Sent Items".to_owned()]);
         assert_eq!(server.searched, vec!["ALL".to_owned()]);
         assert_eq!(done.fetched, 3);
-        assert_eq!(done.pushed, 0);
+        assert!(done.owed.uids.is_empty());
         assert!(server.stored_seen.is_empty());
-        assert!(done.state.seen_pushed.is_empty());
+        assert!(kept.seen_pushed.is_empty());
         // Everything landed read, so none of it is triage input.
         assert!(
             maildir
@@ -592,15 +669,14 @@ mod tests {
     fn a_limited_backfill_takes_the_newest() {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two"), (3, "three"), (4, "four")]);
         let maildir = FakeMaildir::default();
-        let done = pull(
+        let (done, kept) = synced(
             &mut server,
             &maildir,
             SyncState::default(),
             &backfill(Some(2)),
-        )
-        .expect("a backfill");
+        );
         assert_eq!(done.fetched, 2);
-        assert_eq!(done.state.synced, [3u32, 4].into_iter().collect());
+        assert_eq!(kept.synced, [3u32, 4].into_iter().collect());
     }
 
     /// A UIDVALIDITY reset refetches, since the stored UIDs name other messages.
@@ -608,13 +684,13 @@ mod tests {
     fn a_uidvalidity_reset_refetches_the_window() {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two")]);
         let maildir = FakeMaildir::default();
-        let first = pull(&mut server, &maildir, SyncState::default(), &inbox()).expect("a pull");
+        let (first, kept) = synced(&mut server, &maildir, SyncState::default(), &inbox());
         assert_eq!(first.fetched, 2);
 
         server.uidvalidity = "8".to_owned();
-        let after = pull(&mut server, &maildir, first.state, &inbox()).expect("a pull");
+        let (after, kept) = synced(&mut server, &maildir, kept, &inbox());
         assert_eq!(after.fetched, 2);
-        assert_eq!(after.state.uidvalidity.as_deref(), Some("8"));
+        assert_eq!(kept.uidvalidity.as_deref(), Some("8"));
         // And the maildir did not grow: the name is the content.
         assert_eq!(maildir.names().len(), 2);
     }

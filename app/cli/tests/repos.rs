@@ -65,6 +65,21 @@ fn propose(patch: &str) -> String {
     )
 }
 
+/// The branch the first card of conversation `id` pushes to, named by its proposal; read while
+/// the card stands.
+fn branch(base: &str, id: &str) -> String {
+    let listed = common::inbox_listing(base, "2026-10-03T12:00:00");
+    let object = listed
+        .iter()
+        .find(|card| card["asked"] == format!("proposal:{id}/0"))
+        .and_then(|card| card["id"].as_str())
+        .expect("the card's proposal");
+    let effect = suzatary_inbox::secretary::inbox::ProposalId::new(object)
+        .expect("an id")
+        .effect();
+    format!("secretary/{effect}")
+}
+
 /// The tap opens a pull request: exactly the stored diff on a branch of its own, named by the
 /// proposal, with nothing on the remote before the tap and the default branch untouched after.
 #[test]
@@ -119,13 +134,13 @@ fn a_tapped_patch_opens_a_pull_request_and_nothing_before() {
         "proposing pushed nothing"
     );
 
+    let branch = branch(&base, &id);
     let mut tapped = common::act(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
     let after = common::body_json(&mut tapped);
     assert_eq!(common::status(&tapped), 200, "{after}");
-    let branch = format!("secretary/{id}-0");
     assert!(git(&["show", &format!("{branch}:cv.typ")]).contains("Principal investigator"));
     let message = git(&["log", "-1", "--format=%B", &branch]);
     assert!(message.starts_with("Retitle the CV"), "{message}");
@@ -457,11 +472,11 @@ fn a_pushed_branch_without_a_pull_request_is_finished_by_a_tap_again() {
         assert_eq!(common::status(&tapped), 200, "{after}");
         after
     };
+    let branch = branch(&base, &id);
     let stopped = tap();
     let said = stopped.to_string();
     assert!(
-        said.contains(&format!("pushed secretary/{id}-0 ("))
-            && said.contains("a pull request may be open"),
+        said.contains(&format!("pushed {branch} (")) && said.contains("a pull request may be open"),
         "{stopped}"
     );
     assert_eq!(stopped["proposals"][0]["state"], "unfinished", "{stopped}");

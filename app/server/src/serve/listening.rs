@@ -6,6 +6,8 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use anyhow::Context;
+
 /// A bound address and its protocol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listening {
@@ -56,11 +58,34 @@ impl Listening {
     }
 
     #[must_use]
-    pub(crate) fn at(&self) -> SocketAddr {
+    pub fn at(&self) -> SocketAddr {
         match self {
             Listening::Loopback(at) | Listening::Tls { at, .. } => *at,
         }
     }
+
+    /// Port 0 lets the system pick; the [`Bound`] holds the address the socket was given.
+    pub fn bind(self) -> anyhow::Result<Bound> {
+        let asked = self.at();
+        let listener =
+            std::net::TcpListener::bind(asked).with_context(|| format!("binding {asked}"))?;
+        listener.set_nonblocking(true)?;
+        let at = listener.local_addr()?;
+        let listening = match self {
+            Listening::Loopback(_) => Listening::Loopback(at),
+            Listening::Tls { cert, key, .. } => Listening::Tls { at, cert, key },
+        };
+        Ok(Bound {
+            listener,
+            listening,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Bound {
+    pub(crate) listener: std::net::TcpListener,
+    pub listening: Listening,
 }
 
 #[cfg(test)]

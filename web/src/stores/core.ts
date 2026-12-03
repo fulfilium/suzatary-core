@@ -6,6 +6,7 @@ import type {
   FoldPayload,
   InboxProposalsPayload,
   MemoryPayload,
+  Order,
   Phase,
   ProposalRow,
   ProvenanceRow,
@@ -41,11 +42,21 @@ export interface Core {
   Chains: new () => Chains;
   Readings: new () => Readings;
   Fetches: new () => Fetches;
+  LeftOut: new () => LeftOut;
+  Telling: new () => Telling;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
+  /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
+  own_lines_let_go: (lines: string, free: string) => string;
+  /** Two rows of a set of texts, `{literals}`, joined: their union. */
+  own_set_join: (a: string, b: string) => string;
+  /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */
+  own_seen_trim: (seen: string, lines: string) => string;
+  /** The told set's key of a wait for `print`. */
+  told_waits: (print: string) => string;
   /** `undefined` where the term reads `∅`. */
   fulfillment: (term: string, now: string, env: string) => number | undefined;
   link: (term: string, specs: string) => string;
@@ -54,6 +65,10 @@ export interface Core {
   lifecycle: (kind: string, todo: string, at: string, actor: string, note: string) => string;
   /** `unescape_markup`: the prose behind escaped markup, or `undefined` for markup a person wrote. */
   prose: (markup: string) => string | undefined;
+  /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
+  local_decisions: (fold: string) => string;
+  /** `Local::Intents`'s answer, of the JSON `[{act, answer, retracted}]` the tab's asks make. */
+  local_intents: (held: string) => string;
   /** The box's tripwire, `suzatary_base::tripwire`: the reason a compiled page is refused, or `undefined`. */
   suspicious: (html: string) => string | undefined;
   /** `prodrome::memo::name`: a node's content name. */
@@ -61,8 +76,6 @@ export interface Core {
   answer_key: (source: string) => string;
   /** `[<key>]`: of the kept blocks `[{key, bytes, used}]`, those to let go so the rest fit `budget` bytes. */
   blocks_evicted: (kept: string, budget: number) => string;
-  /** What a post's answer that is no receipt means, by its HTTP status (`undefined`: no HTTP answer). */
-  unreceipted: (status: number | undefined) => "Unanswered" | "Outdated" | "Later" | "Refused";
   /** `[<name>, …]` (`rendering::kept`). */
   kept_functions: () => string;
   /** `Erasure::for_good`'s sentence. */
@@ -88,6 +101,17 @@ export interface Todos {
   standing: (root: string | null, actor: string, key: string) => string;
   provenance: (root: string | null) => string;
   free: () => void;
+}
+
+/** What a hand-over says and does; each answer JSON. A `told` is the device's told set, `[<key>]`. */
+export interface Telling {
+  /** `{type: "Stop", said}` or `{type: "Refuse"}` after a post that failed with HTTP `status` (`undefined`: none). */
+  failed: (noun: string, status: number | undefined, why: string) => string;
+  /** `{said, seen}` after a move, given the store's `refusals()` before and after it and its `waiting()`; `told`
+   * `undefined` where the device keeps none for the store. */
+  settled: (noun: string, before: string, refusals: string, waiting: string, told: string | undefined) => string;
+  /** `{said, seen}` after a load. */
+  loaded: (noun: string, refusals: string, waiting: string, told: string) => string;
 }
 
 /** What a store of objects answers a hand-over (`written`), the box's alone as a tab's. */
@@ -161,11 +185,14 @@ export interface ChainStore extends Replicated, Written {
   todos: () => Todos;
   /** How the heads `a` stand to `b` over what stands. */
   order: (a: string, b: string) => string;
-  /** Whether an act written as `actor` and signed by `key` (`undefined`: none kept) would be taken, read off what stands
-   * under the root the box names. */
-  sealing: (actor: string, key: string | undefined) => string;
-  /** The names of the unsent signatures that sign one of `made` (JSON names). */
-  signing: (made: string) => string;
+  /** `{type: "Admitted"}`, or `{type: "Pending" | "Refused", why}`: whether an act written as `actor` and signed by `key`
+   * (`undefined`: none kept) would be taken, read off what stands under the root the box names. Pending reads admitted
+   * after an exchange if the box has since trusted the key. */
+  admission: (actor: string, key: string | undefined) => string;
+  /** `made` with the unsent signatures that sign one of it (JSON names). */
+  made_through: (made: string) => string;
+  /** Of the heads `now` after `was`, those not in `made` (JSON names). */
+  elsewhere: (was: string, now: string, made: string) => string;
 }
 
 export interface Proposals extends ObjectStore {
@@ -232,11 +259,8 @@ const UnsentOf = d.obj<UnsentRead>({
 });
 export const unsentIn = (chain: ChainStore): UnsentRead => checked("unsent", chain.unsent_reading(), UnsentOf);
 
-/** How two sets of heads stand in the causal order over what a chain holds. */
-export type Order = "Same" | "Below" | "Above" | "Apart" | "Unknown";
-const OrderOf = d.oneOf<Order>({ Same: null, Below: null, Above: null, Apart: null, Unknown: null });
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
-  checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), OrderOf);
+  checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
 
 /** One move of the lines' rows; freed once read. */
 
@@ -574,6 +598,16 @@ export function functionsOf(core: Core): ReadonlySet<string> {
 
 export const excludedOf = (s: { tips: () => string }): excluded.T => checked("tips", s.tips(), Tipped).excluded;
 export const linesLeft = (lines: Lines): excluded.T => checked("excluded", lines.excluded(), Tipped).excluded;
+
+/** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
+export interface LeftOut {
+  told: (reader: string, left: string) => string | undefined;
+  free: () => void;
+}
+export const toldIn = (l: LeftOut, reader: string, left: excluded.Left): excluded.Left | null => {
+  const all = l.told(reader, JSON.stringify(left));
+  return all === undefined ? null : checked("left out", all, excluded.leftDecoder);
+};
 
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));
 

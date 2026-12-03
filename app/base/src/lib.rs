@@ -3,11 +3,14 @@
 #![forbid(unsafe_code)]
 
 pub mod answer;
+#[cfg(feature = "arbitrary")]
+pub mod arbitrary;
 pub mod call_log;
 pub mod capability;
 pub mod chains;
 pub mod conversation_id;
 pub mod drive_path;
+pub mod effect_name;
 pub mod escape;
 pub mod finite;
 mod literals;

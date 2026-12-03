@@ -26,7 +26,6 @@ import { DEVICE } from "./objects"
 
 export namespace storeset {
   export type Said =
-    | { readonly type: "Told"; readonly reader: string; readonly left: excluded.Left }
     | { readonly type: "Bars"; readonly e: progress.Event }
     | { readonly type: "Moved"; readonly conversations: linesync.Moved }
     // Words of these conversations came to the core: no line moved, so only a reading that answers before its words are
@@ -98,8 +97,7 @@ export namespace storeset {
   const everyWritten: [Exclude<topics.Store, (typeof WRITTEN)[number]>] extends [never] ? true : never = true
   void everyWritten
 
-  export const of = (core: Core, held: Lines, say: (s: Said) => void, blocks: rendered.Device): T => {
-    const told = (reader: string, left: excluded.Left): void => say({ type: "Told", reader, left })
+  export const of = (core: Core, held: Lines, say: (s: Said) => void, told: (reader: string, left: excluded.Left) => void, blocks: rendered.Device): T => {
     const bars = (e: progress.Event): void => say({ type: "Bars", e })
     // A store a later epoch started over no longer holds what a reading was ready over, so every reading of it waits
     // again, as for a store never landed, until a pull of it ends whole.
@@ -134,7 +132,7 @@ export namespace storeset {
       },
       blocks,
       bytes => replicalog.formOf(core.lines_form(bytes)),
-      core.own_lines_join,
+      core,
       new core.Fetches(),
     )
     const inbox = objectStore("inbox", new core.Proposals())
@@ -172,7 +170,7 @@ export namespace storeset {
       topics: entry("topics"),
       "topic-aliases": entry("topic-aliases"),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
-      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), signs: () => "Signs", told: { seen: ownlines.seen, told: ownlines.told } },
+      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }))
     // A hand-over that failed is said, and the next sync tries it again.
@@ -327,7 +325,7 @@ export namespace storeset {
 
     // The acts kept on the device, a write it could not keep said as a keep's is, and heard at once in this tab.
     const acted = async (names: readonly string[]): Promise<void> => {
-      const kept = await ownlines.acted(names)
+      const kept = await ownlines.acted(core, names)
       if (kept.type === "Error") say({ type: "Refused", why: `What you did with a refused ${LINE} was not kept on this device (${kept.e}); a reload shows it again.` })
       await lines.ownStepped({ delta: new TextEncoder().encode("[]"), moved: held.acted(JSON.stringify(names)), free: () => {} })
     }

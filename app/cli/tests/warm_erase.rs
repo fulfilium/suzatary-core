@@ -98,11 +98,10 @@ fn served(base: &str, id: &str) -> String {
 fn running_server() -> (Instance, crate::binary::Serving, String) {
     let root = suzatary_testkit::this_test().join("box-root");
     std::fs::create_dir_all(root.join("state")).expect("a directory");
-    let port = crate::ports::outside_ephemeral();
     let built = crate::binary::keyed_fixture(&root)
         .args(["fixture-chain", "--root"])
         .arg(root.join("box"))
-        .args(["--port", &port.to_string(), "--repo"])
+        .args(["--port", "0", "--repo"])
         .arg(&root)
         .env("SUZATARY_FIXTURE_NO_MAIL", "1")
         .output()
@@ -119,7 +118,8 @@ fn running_server() -> (Instance, crate::binary::Serving, String) {
     )
     .expect("the fixture's instance reads");
     let serving = crate::binary::Serving::start(&root, &path);
-    (instance, serving, format!("http://127.0.0.1:{port}"))
+    let base = serving.base.clone();
+    (instance, serving, base)
 }
 
 /// Law: the server, a process of its own that has served the conversation, serves none of an

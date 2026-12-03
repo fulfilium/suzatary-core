@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
-use suzatary_base::answer::Renderable;
 use suzatary_held::redact::Scrubbed;
 
 use crate::secretary::conversations::Conversations;
@@ -99,11 +98,9 @@ enum Stands<'g> {
 
 /// A stale slot opened once and scrubbed once.
 enum Opened {
-    /// Its words through the current rules' door, and the blocks its seal's words were rendered
-    /// to, which the sweep forgets.
+    /// Its words through the current rules' door.
     Sealable {
         words: Scrubbed<LineWords>,
-        fed: Vec<Renderable>,
     },
     Withheld,
     Unopened,
@@ -115,10 +112,7 @@ impl Opened {
             return Self::Unopened;
         };
         match Scrubbed::of(&words) {
-            Ok(scrubbed) => Self::Sealable {
-                fed: transcript::rendered([&words, scrubbed.get()]),
-                words: scrubbed,
-            },
+            Ok(scrubbed) => Self::Sealable { words: scrubbed },
             Err(_) => Self::Withheld,
         }
     }
@@ -272,7 +266,7 @@ impl<'g> Reading<'g> {
         &'r self,
         census: &'r mut Census,
         mut opened: Openings,
-    ) -> impl Iterator<Item = (&'r Place, &'r TextKey, &'r [KeyName], Opened)> + 'r {
+    ) -> impl Iterator<Item = (&'r Place, &'r [KeyName], Opened)> + 'r {
         self.slots.iter().filter_map(move |(place, stands)| {
             census.stands(place, stands);
             let Stands::Stale {
@@ -289,7 +283,7 @@ impl<'g> Reading<'g> {
                 .remove(&((*name).clone(), *slot))
                 .unwrap_or_else(|| Opened::of(seal, *slot, key));
             census.opened(place, &opened);
-            Some((place, key, from.as_slice(), opened))
+            Some((place, from.as_slice(), opened))
         })
     }
 
@@ -358,15 +352,12 @@ fn resealed(
     loop {
         let mut batch: Vec<(LineEvent, TextKey)> = Vec::new();
         while batch.len() < batch_of.get() {
-            let Some((place, key, from, opened)) = stale.next() else {
+            let Some((place, from, opened)) = stale.next() else {
                 break;
             };
-            let Opened::Sealable { words, fed } = opened else {
+            let Opened::Sealable { words } = opened else {
                 continue;
             };
-            if from.contains(&key.name()) {
-                known.fed.insert(key.name(), fed);
-            }
             for from in from {
                 let count = held.entry(place.conversation.clone()).or_default();
                 batch.push(

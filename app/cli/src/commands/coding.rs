@@ -15,6 +15,7 @@ use suzatary_server::serve::Workers;
 
 use suzatary_base::capability::Clock as _;
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::effect_name::EffectName;
 use suzatary_connect::connect::RoutineId;
 use suzatary_held::leak::Matcher;
 use suzatary_inbox::coding::cleared::{Cleared, Withheld};
@@ -113,7 +114,7 @@ impl Firing {
             })
     }
 
-    fn fire(&self, task: &Task) -> Result<Fired, Performed> {
+    fn fire(&self, task: &Task, effect: &EffectName) -> Result<Fired, Performed> {
         match self {
             Self::Undeclared => Err(Performed::Tried(Tried::NotSent {
                 reason: "this deployment declares no [coding] routine; nothing was started"
@@ -130,8 +131,7 @@ impl Firing {
                         reason: withheld.to_string(),
                     })
                 })?;
-                let link = Link::drawn(&suzatary_io_local::texts::SystemEntropy)
-                    .map_err(|reason| Performed::Tried(Tried::NotSent { reason }))?;
+                let link = Link::of(effect);
                 Endpoint::resolve_over(
                     base.clone(),
                     routine.clone(),
@@ -171,8 +171,13 @@ impl Coder {
     /// Fire the routine with `task` and nothing else, write the session's first line,
     /// and answer the outcome the tap records; a refusal is an outcome in words.
     #[must_use]
-    pub fn start(&self, id: &ConversationId, index: usize, task: &Task) -> Performed {
-        let fired = match self.firing.fire(task) {
+    pub fn start(
+        &self,
+        (id, index): (&ConversationId, usize),
+        effect: &EffectName,
+        task: &Task,
+    ) -> Performed {
+        let fired = match self.firing.fire(task, effect) {
             Ok(fired) => fired,
             Err(failed) => return failed,
         };

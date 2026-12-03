@@ -6,7 +6,7 @@ use suzatary_api::wire;
 use suzatary_base::escape::Escaped;
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_google::calendar::page;
-use suzatary_lines::secretary::conversations;
+use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::briefings::Briefings;
 use suzatary_todo::render::Render;
@@ -72,18 +72,31 @@ pub fn briefing(
     answers: &dyn Answers,
     day: NaiveDate,
 ) -> Answered<wire::BriefingPayload> {
-    let brief = conversations::list(conversations)?
+    let read = transcript::each(conversations)?
+        .into_iter()
+        .map(|(_, read)| read.map_err(|failed| Refusal::internal(failed.to_string())))
+        .collect::<Result<Vec<_>, _>>()?;
+    let brief = read
         .iter()
-        .flat_map(secretary::briefs::briefs)
-        .filter(|brief| brief.date == day)
-        .max_by_key(|brief| brief.turn);
-    if let Some(brief) = brief {
+        .flat_map(|read| {
+            secretary::briefs::briefs(read.stored())
+                .into_iter()
+                .map(move |brief| (read, brief))
+        })
+        .filter(|(_, brief)| brief.date == day)
+        .max_by_key(|(_, brief)| brief.turn);
+    if let Some((read, brief)) = brief {
+        let copied = read.prose(brief.joins.iter().copied());
         return Ok(wire::BriefingPayload {
             date: day.to_string(),
             day: wire::BriefingDay::Brief {
                 conversation: brief.conversation.as_str().to_owned(),
                 turn: u32::try_from(brief.turn).unwrap_or(u32::MAX),
-                blocks: suzatary_topics::secretary::readings::blocks_of(answers, &brief.text),
+                blocks: suzatary_topics::secretary::readings::blocks_of(
+                    answers,
+                    &brief.text,
+                    &copied,
+                ),
                 text: brief.text,
             },
         });

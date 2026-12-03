@@ -76,8 +76,9 @@ pub enum Sealing {
         /// Its title.
         title: Option<Title>,
     },
-    /// A conversation set up from a template, titled by it.
-    SetUp(TemplateId),
+    /// A conversation set up from a template, titled by it: `title` is the template's, as the
+    /// box offered it.
+    SetUp { template: TemplateId, title: String },
     /// A person's question in a conversation the tab reads, its own opening line among them.
     Say {
         conversation: ConversationId,
@@ -594,11 +595,11 @@ impl HeldReplica {
                 seen,
             } => self.again(&writer, conversation, (question, how), &seen, at)?,
             Sealing::Open { title } => vec![writer.opening(&topic(title, at))?.1],
-            Sealing::SetUp(template) => vec![
+            Sealing::SetUp { template, title } => vec![
                 writer
                     .opening(&Entry::SetUp {
                         at,
-                        title: Words::kept(template.template().called()),
+                        title: Words::kept(suzatary_connect::connect::called(&title)),
                         template,
                     })?
                     .1,

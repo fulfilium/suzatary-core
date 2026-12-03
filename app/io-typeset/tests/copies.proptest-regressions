@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0bd35ae2a8e78ef908e859757702d4701b60608970b632fada2a0bdf937acd31 # shrinks to acts = [Render { slots: [3, 0], words: 0 }, Erase { slot: 3 }]
+cc 84d7fc56e41036f80c0bfd32fbcc3d5a39f1a5ac81c129890227357b0a88e7e8 # shrinks to acts = [Render { slots: [0], words: 0 }, Raced { slots: [0], words: 1, erased: 0 }, Render { slots: [0], words: 0 }, Erase { slot: 1 }]

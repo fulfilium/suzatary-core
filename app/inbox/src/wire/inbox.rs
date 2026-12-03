@@ -332,6 +332,8 @@ pub enum ProposedAct {
     /// Only the origin, never the link it was read from.
     Grant {
         plugin: String,
+        /// What the owner calls the plugin, such as "the calendar".
+        called: String,
         origin: String,
         sentence: String,
     },

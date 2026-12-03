@@ -1,6 +1,5 @@
 // A fulfillment in [0, 1]: its state and its colour. The pie that draws it is `view/pie.ts`.
 
-import type { Fulfillment } from "../wire/generated/wire"
 import tokens from "../view/tokens"
 
 export namespace fulfillment {
@@ -10,14 +9,9 @@ export namespace fulfillment {
   export const watch: State = { type: "Watch" }
   export const fine: State = { type: "Fine" }
 
-  // The number, or null where there is none: `∅`, or a value that does not link.
-  export const number = (v: Fulfillment | null): number | null => (typeof v === "number" ? v : null)
-
   // A value as the screen shows it, the whole percent: the core's `Observation::PERCENT`, `⌊100·v + ½⌋` over [0, 1],
   // so a view of it moves exactly where the core says the next change is.
   export const whole = (v: number): number => Math.floor(Math.min(1, Math.max(0, v)) * 100 + 0.5) / 100
-
-  export const observed = (v: Fulfillment | null): Fulfillment | null => (typeof v === "number" ? whole(v) : v)
 
   export const WATCH = 0.5
   export const FINE = 0.7

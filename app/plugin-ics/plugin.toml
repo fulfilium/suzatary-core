@@ -2,3 +2,13 @@
 name = "ics"
 component = "ics.wasm"
 schema = "ics.schema"
+
+# What Settings offers it by: one link per label, set in its card's field.
+[setup]
+group = "calendar"
+title = "a calendar, by its secret iCal link"
+origins = ["https://outlook.office365.com"]
+params = [{ name = "label", kind = "label" }]
+steps = [
+  { secret = "PLUGIN_ICS_{label}", purpose = ["read"], label = "your {label} calendar's secret link", text = "In your calendar's settings, copy its secret address in iCal format (a link ending in .ics). A Google account's calendars need no link: connect the account itself, which reads them through Google's own API." },
+]

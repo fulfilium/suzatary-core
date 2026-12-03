@@ -683,22 +683,22 @@ fn migrate_scrub_keeps_every_slot_through_a_file_that_does_not_read() {
 
 /// A render cache that forwards every forgetting and keeps a note of it.
 struct Recording<'a> {
-    renders: &'a dyn suzatary_todo::render_cache::RenderCache,
-    forgot: std::sync::Mutex<Vec<suzatary_base::answer::Renderable>>,
+    renders: &'a dyn suzatary_memory::secretary::render_cache::RenderCache,
+    forgot: std::sync::Mutex<Vec<KeyName>>,
 }
 
-impl suzatary_todo::render_cache::RenderCache for Recording<'_> {
-    fn forget(&self, block: &suzatary_base::answer::Renderable) -> Result<(), String> {
+impl suzatary_memory::secretary::render_cache::RenderCache for Recording<'_> {
+    fn forget(&self, slot: &KeyName) -> Result<(), String> {
         self.forgot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(block.clone());
-        self.renders.forget(block)
+            .push(slot.clone());
+        self.renders.forget(slot)
     }
 }
 
 /// Erasing a slot whose reseal waits outside the history destroys the reseal's key and the slot's
-/// and forgets every block rendered from the reseal's words, so no key on disk opens a seal of it.
+/// and forgets the slot's renders, so no key on disk opens a seal of it.
 #[test]
 fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
     use suzatary_lines::secretary::line_shape::LineShape;
@@ -709,8 +709,8 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
     let id = secretary_cli::written_before_the_rules(&instance);
     secretary_cli::migrated(&instance, true);
     let objects = instance.secretary.line_store().join("objects");
-    // A reseal of a slot whose words were rendered to blocks, its key, and those blocks.
-    let (reseal, slot, rendered) = {
+    // A reseal of an answer's slot, and the slot.
+    let (reseal, slot) = {
         let stores = instance.conversation_stores();
         let whole = stores.conversations();
         let graph = whole.lines.graph().expect("reads");
@@ -722,8 +722,8 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
                     return None;
                 };
                 let key = whole.keys.get(line.keys().next()?).ok()??;
-                let rendered = transcript::fed(&line, 0, &key);
-                (!rendered.is_empty()).then(|| ((name, line.clone()), of.clone(), rendered))
+                let answers = !transcript::fed(&line, 0, &key).is_empty();
+                answers.then(|| ((name, line.clone()), of.clone()))
             })
             .expect("a resealed answer")
     };
@@ -777,12 +777,7 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
-    for block in &rendered {
-        assert!(
-            forgot.contains(block),
-            "a block rendered from the reseal is kept"
-        );
-    }
+    assert!(forgot.contains(&slot), "the slot's renders are kept");
 
     std::fs::write(&file, &bytes).expect("restored");
     let heads = instance.secretary.line_store().join(".heads");

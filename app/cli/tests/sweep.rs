@@ -628,7 +628,7 @@ fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
     );
 }
 
-/// The sweep's round, pinned: its lines and what the model is shown and sent, for a script that
+/// The sweep's round, pinned: its lines and what the model is sent, for a script that
 /// proposes, calls a verb outside the sweep's set, then finishes.
 #[test]
 fn the_sweeps_round_is_pinned() {

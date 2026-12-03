@@ -346,7 +346,7 @@ impl FirstAccount {
     /// The connection a Connect card would make of it.
     pub fn connection(&self) -> Result<Connection, Refused> {
         let (kind, params) = self.applied()?;
-        Connection::new(kind.template(), params)
+        Connection::new(kind.template().template(), params)
     }
 
     fn applied(&self) -> Result<(AccountKind, Params), Refused> {

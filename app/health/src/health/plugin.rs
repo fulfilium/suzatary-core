@@ -54,4 +54,31 @@ pub enum ManifestError {
     /// A credential declared twice.
     #[error("{0} is declared twice")]
     DuplicateCredential(String),
+    /// A key, or a value of a closed list, that `[setup]` or one of its parts does not hold.
+    #[error("{0:?} is not something a bundle's [setup] holds there")]
+    SetupKey(String),
+    /// A part `[setup]` must hold, missing or of another type.
+    #[error("the setup has no {0}")]
+    SetupMissing(&'static str),
+    /// Not one of the closed groups.
+    #[error("{0:?} is not a group of the overview")]
+    SetupGroup(String),
+    /// A text over [`MAX_SETUP_TEXT`] bytes, named by what it is.
+    #[error("the setup's {0} is over {MAX_SETUP_TEXT} bytes")]
+    SetupText(&'static str),
+    /// A step, a parameter or a purpose the host does not host yet, named by its kind.
+    #[error("the setup's {0} is not hosted yet")]
+    SetupUnhosted(String),
+    /// A secret step's name in the plugin's namespace that is not the link its label names, the
+    /// one secret this stage hosts.
+    #[error("{name:?} is not a secret a step may name here: it must be {link}")]
+    SetupSecret {
+        /// The name the manifest gave.
+        name: String,
+        /// The one spelling a step may give in this stage.
+        link: String,
+    },
 }
+
+/// The most bytes of one text a bundle's `[setup]` holds: a title, a label or a step's text.
+pub const MAX_SETUP_TEXT: usize = 2048;

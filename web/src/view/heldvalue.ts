@@ -1,72 +1,22 @@
-// A held value's placeholder as the box writes it into mail and file text (`suzatary_held::held_value`), and the chip a tap reveals.
+// A held value's chip: the placeholder the core read (`span::spans`, over `suzatary_held::held_value`), which a tap reveals.
 
 import { el } from "./dom"
-import type { HeldKind } from "../wire/generated/wire"
+import type { ProseRun } from "../wire/generated/pages"
 
 export namespace heldvalue {
-  export type Token =
-    | { type: "Text"; text: string }
-    | { type: "Held"; kind: string; hint: string; handle: string | null; spelled: string }
+  export type Run = Extract<ProseRun, { type: "HeldNumber" | "HeldFile" }>
 
   // What a tap read back; `Gone` when the box no longer holds it or answered a replay.
   export type Opened = { type: "Shown"; value: string } | { type: "File"; name: string; media: string; bytes: string } | { type: "Gone" }
 
   export type Reveal = (handle: string) => Promise<Opened>
 
-  // Each kind as the box names it in a placeholder and a search row (`redact::Kind::name`, pinned by `held-kinds.json`).
-  export const NAMES: Readonly<Record<HeldKind, string>> = {
-    ssn: "SSN",
-    itin: "ITIN",
-    tin: "TIN",
-    ein: "EIN",
-    code: "verification code",
-    card: "card",
-    account: "account",
-    routing: "routing number",
-    iban: "IBAN",
-    passport: "passport",
-    a_number: "A-number",
-  }
-
-  const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")
-
-  // A number's kind and last digits, or `file` and its name and size, then the handle.
-  const PATTERN = new RegExp(
-    `\\[(?:(${Object.values(NAMES).map(escaped).join("|")})(?: ending (\\d{1,4}))?|(file) ([^[\\]·\\r\\n]+?, (?:under 1 KB|\\d+\\.\\d [KM]B))) · (?:tap to show · (held:(?:file:)?[A-Za-z0-9_-]+\\.(?:\\d+|file))|withheld)\\]`,
-    "g",
-  )
-
-  // A search row's phrase per kind, never a value or its digits.
-  export const named = (kinds: readonly HeldKind[]): string[] => kinds.map((k) => `names a held ${NAMES[k]}`)
-
-  export const text = (t: string): Token => ({ type: "Text", text: t })
-
-  export const fold = <R>(t: Token, onText: (text: string) => R, onHeld: (kind: string, hint: string, handle: string | null) => R): R =>
-    t.type === "Text" ? onText(t.text) : onHeld(t.kind, t.hint, t.handle)
-
-  export const print = (t: Token): string => (t.type === "Text" ? t.text : t.spelled)
-
-  // Total: the tokens print back to the input.
-  export const tokens = (s: string): Token[] => {
-    const out: Token[] = []
-    let at = 0
-    for (const m of s.matchAll(PATTERN)) {
-      const start = m.index ?? 0
-      if (start > at) out.push(text(s.slice(at, start)))
-      out.push({ type: "Held", kind: m[1] ?? m[3] ?? "", hint: m[2] ?? m[4] ?? "", handle: m[5] ?? null, spelled: m[0] })
-      at = start + m[0].length
-    }
-    return at < s.length ? [...out, text(s.slice(at))] : out
-  }
-
-  export const holds = (s: string): boolean => tokens(s).some((t) => t.type === "Held")
-
-  const isFile = (kind: string): boolean => kind === "file"
-
   // As the box's card names it: `SSN ending 3456`, a code, or `file w2.pdf, 48.2 KB`.
-  const described = (kind: string, hint: string): string => (hint === "" ? kind : isFile(kind) ? `${kind} ${hint}` : `${kind} ending ${hint}`)
+  const described = (r: Run): string =>
+    r.type === "HeldFile" ? `file ${r.name}, ${r.size}` : r.digits === "" ? r.kind : `${r.kind} ending ${r.digits}`
 
-  const dotted = (kind: string, hint: string): string => (isFile(kind) ? `${kind} ${hint}` : `${kind} ${hint === "" ? "••••••" : `••••${hint}`}`)
+  const dotted = (r: Run): string =>
+    r.type === "HeldFile" ? `file ${r.name}, ${r.size}` : `${r.kind} ${r.digits === "" ? "••••••" : `••••${r.digits}`}`
 
   // The file as a link named as the box read it, its object URL revoked once used; saving is the owner's act, and the
   // portal, which handles no download, saves nothing.
@@ -95,11 +45,12 @@ export namespace heldvalue {
   }
 
   // Dots and the last digits, or the file's name, replaced in place on a tap and kept nowhere but this node.
-  export const chip = (kind: string, hint: string, handle: string | null, reveal: Reveal): HTMLElement => {
-    const label = el("span", { class: "heldlabel" }, dotted(kind, hint))
-    const box = el("span", { class: "heldvalue", title: handle === null ? `${described(kind, hint)}, withheld` : described(kind, hint) }, label)
-    if (handle === null) return box
-    const button = el("button", { type: "button", class: "heldshow" }, isFile(kind) ? "Open" : "Show")
+  export const chip = (r: Run, reveal: Reveal): HTMLElement => {
+    const label = el("span", { class: "heldlabel" }, dotted(r))
+    const box = el("span", { class: "heldvalue", title: r.reach.type === "Withheld" ? `${described(r)}, withheld` : described(r) }, label)
+    if (r.reach.type === "Withheld") return box
+    const handle = r.reach.handle
+    const button = el("button", { type: "button", class: "heldshow" }, r.type === "HeldFile" ? "Open" : "Show")
     button.addEventListener("click", () => {
       button.disabled = true
       reveal(handle).then(
@@ -107,13 +58,13 @@ export namespace heldvalue {
           switch (opened.type) {
             case "Shown":
               label.textContent =
-                lastDigits(opened.value) === hint ? opened.value : `${dotted(kind, hint)} (changed since it was read; read it again)`
+                r.type === "HeldNumber" && lastDigits(opened.value) === r.digits ? opened.value : `${dotted(r)} (changed since it was read; read it again)`
               break
             case "File":
               label.replaceChildren(fileLink(opened.name, opened.media, opened.bytes))
               break
             case "Gone":
-              label.textContent = `${dotted(kind, hint)} (no longer held; ${isFile(kind) ? "read the file" : "open the message"} again)`
+              label.textContent = `${dotted(r)} (no longer held; ${r.type === "HeldFile" ? "read the file" : "open the message"} again)`
               break
           }
           button.remove()
@@ -125,20 +76,6 @@ export namespace heldvalue {
     })
     box.appendChild(button)
     return box
-  }
-
-  export const nodes = (s: string, reveal: Reveal): Node[] =>
-    tokens(s).map((t) =>
-      fold<Node>(t, (x) => document.createTextNode(x), (kind, hint, handle) => chip(kind, hint, handle, reveal)),
-    )
-
-  // Every placeholder in `root`'s text, a model's answer or a mail body, drawn as its chip.
-  export const within = <N extends Element>(root: N, reveal: Reveal): N => {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-    const found: Text[] = []
-    for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) if (n instanceof Text && holds(n.data)) found.push(n)
-    for (const t of found) t.replaceWith(...nodes(t.data, reveal))
-    return root
   }
 }
 export default heldvalue

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/stores/core"
 import { heldChain, storeOf } from "./held"
-import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf } from "../src/stores/core"
+import { conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
 import type { MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
@@ -56,7 +56,15 @@ const answers = ({ p, lines }: Reading): unknown[] => [
   ...listingOf(lines, p, []).list.conversations.map(c => conversationOf(lines, p, c.id, {}, box.memory)),
   searchOf(lines, "deed", true),
 ]
-const leftOf = ({ p, lines }: Reading): excluded.T => excluded.join(excludedOf(p), linesLeft(lines))
+// The worker's join of what the stores left out, as its `Left` question tells it.
+const leftOf = ({ p, lines }: Reading): excluded.T => {
+  const out = new core.LeftOut()
+  try {
+    return toldIn(out, "stores", excluded.left([...excludedOf(p), ...linesLeft(lines)]))?.objects ?? excluded.NONE
+  } finally {
+    out.free()
+  }
+}
 const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
   const lines = new core.Lines()
   const p = storeOf(new core.Proposals(), i)

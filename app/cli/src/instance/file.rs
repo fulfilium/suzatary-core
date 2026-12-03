@@ -360,7 +360,9 @@ impl Secretary {
     pub fn conversation_stores(
         &self,
         data: &std::path::Path,
-        renders: std::sync::Arc<dyn suzatary_todo::render_cache::RenderCache + Send + Sync>,
+        renders: std::sync::Arc<
+            dyn suzatary_memory::secretary::render_cache::RenderCache + Send + Sync,
+        >,
         sessions: std::sync::Arc<
             dyn suzatary_conversations::secretary::model_sessions::ModelSessions + Send + Sync,
         >,

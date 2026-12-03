@@ -59,6 +59,7 @@ fn act() -> impl Strategy<Value = ProposedAct> {
         })),
         1 => Just(ProposedAct::Grant {
             plugin: "ics".to_owned(),
+            called: "the calendar".to_owned(),
             origin: "https://cal.example.test".to_owned(),
             sentence: "let it fetch".to_owned(),
         }),

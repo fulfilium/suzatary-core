@@ -6,6 +6,7 @@
 //! are counted without their names, so a meeting with a long invitation is still a meeting.
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use suzatary_base::effect_name::EffectName;
 
 use super::Endpoints;
 use crate::calendar::bounds::{items, json};
@@ -128,8 +129,10 @@ pub fn insert_url(endpoints: &Endpoints) -> String {
     format!("{}/calendars/primary/events", endpoints.calendar())
 }
 
+/// `event` under the id `effect`, the box's own, so an insert of an id the calendar already
+/// holds answers that it exists.
 #[must_use]
-pub fn insert_body(event: &NewEvent) -> serde_json::Value {
+pub fn insert_body(event: &NewEvent, effect: &EffectName) -> serde_json::Value {
     let (start, end) = match event.when {
         When::Timed { start, end } => {
             let at = |at: NaiveDateTime| serde_json::json!({"dateTime": at.format("%Y-%m-%dT%H:%M:%SZ").to_string()});
@@ -142,6 +145,7 @@ pub fn insert_body(event: &NewEvent) -> serde_json::Value {
         }
     };
     let mut body = serde_json::json!({
+        "id": effect.as_str(),
         "summary": event.title.as_str(),
         "start": start,
         "end": end,
@@ -286,9 +290,11 @@ mod tests {
             insert_url(&Endpoints::google()),
             "https://www.googleapis.com/calendar/v3/calendars/primary/events"
         );
+        let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");
         assert_eq!(
-            insert_body(&event),
+            insert_body(&event, &effect),
             serde_json::json!({
+                "id": effect.as_str(),
                 "summary": "Dentist",
                 "location": "Main St 4",
                 "start": {"dateTime": "2026-10-20T14:00:00Z"},

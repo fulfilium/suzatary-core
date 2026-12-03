@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
+use suzatary_api::wire::Order;
 use suzatary_record::record::todo_event;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Object;
@@ -13,7 +14,7 @@ use wasm_bindgen::prelude::*;
 
 use suzatary_signatures::signatures::KeyStanding;
 
-use crate::line_rows::hashes;
+use crate::line_rows::{hash_list, hashes};
 use crate::{Event, Todos, json, refused};
 
 crate::object_rows::objects_store!(Chain = Event, chain);
@@ -112,7 +113,7 @@ impl Chain {
 }
 
 /// Whether an act may be sealed onto a chain, as the box would decide its signature.
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sealing {
     /// The box names no root, so the chain's writes go unsigned.
     Unsigned,
@@ -123,51 +124,86 @@ enum Sealing {
     Revoked,
 }
 
+/// What the page does with a `Sealing`: seal the act, refuse it, or refuse it unless an exchange
+/// with the box first makes the key trusted.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "type")]
+enum Admission {
+    Admitted,
+    Pending { why: &'static str },
+    Refused { why: &'static str },
+}
+
+impl From<Sealing> for Admission {
+    fn from(sealing: Sealing) -> Admission {
+        match sealing {
+            Sealing::Unsigned | Sealing::Trusted => Admission::Admitted,
+            Sealing::Keyless => Admission::Refused {
+                why: "this browser cannot sign what it writes (it holds no key yet), so the box would refuse it",
+            },
+            Sealing::Revoked => Admission::Pending {
+                why: "this device's key was revoked, so nothing it writes is taken",
+            },
+            Sealing::Untrusted => Admission::Pending {
+                why: "this device is not trusted to write yet: trust it from Settings → This device with the code from the box, or ask there, then tap its card on a trusted device",
+            },
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl Chain {
-    /// `"Unsigned"`, `"Keyless"`, `"Trusted"`, `"Untrusted"` or `"Revoked"`: whether an act
-    /// written as `actor` and signed by `key` (`undefined`: none kept) would be taken, read off
-    /// what stands under the root the box names, as the box reads the key of a vouching device.
-    pub fn sealing(&self, actor: &str, key: Option<String>) -> Result<String, JsError> {
-        let Some(root) = self.0.replica().policy().and_then(|p| p.root.clone()) else {
-            return json(&Sealing::Unsigned);
-        };
-        let Some(key) = key else {
-            return json(&Sealing::Keyless);
-        };
-        let todos = self.todos()?;
-        let sealing = match todos.standing_of(Some(root), actor, &key)? {
-            KeyStanding::Trusted => Sealing::Trusted,
-            KeyStanding::Untrusted => Sealing::Untrusted,
-            KeyStanding::Revoked => Sealing::Revoked,
-        };
-        json(&sealing)
+    /// `{type: "Admitted"}`, or `{type: "Pending" | "Refused", why}`: whether an act written as
+    /// `actor` and signed by `key` (`undefined`: none kept) would be taken, read off what stands
+    /// under the root the box names, as the box reads the key of a vouching device. A pending
+    /// answer reads admitted after an exchange if the box has since trusted the key.
+    pub fn admission(&self, actor: &str, key: Option<String>) -> Result<String, JsError> {
+        json(&Admission::from(self.sealing(actor, key)?))
     }
 
-    /// The names of the unsent signatures that sign one of `made` (a JSON array of names): a
-    /// signature is this tab's when the change it signs is.
-    pub fn signing(&self, made: &str) -> Result<String, JsError> {
+    /// The names `made` with those of the unsent signatures that sign one of them (JSON arrays of
+    /// names): a signature is this tab's when the change it signs is.
+    pub fn made_through(&self, made: &str) -> Result<String, JsError> {
         let made = hashes(made, "made")?;
         let replica = self.0.replica();
-        let signing: Vec<&str> = replica
+        let signatures = replica
             .untaken()
             .into_iter()
             .map(|own| &own.node)
             .filter(|o| o.is_signature() && o.rests_on().iter().any(|n| made.contains(n)))
-            .map(|o| o.name().as_str())
+            .map(suzatary_store::replica::held::Node::name);
+        let through: BTreeSet<&str> = made.iter().chain(signatures).map(Hash::as_str).collect();
+        json(&through)
+    }
+
+    /// Of the heads `now` the box names after `was`, those not in `made` (JSON arrays of names),
+    /// in the order of `now`.
+    pub fn elsewhere(&self, was: &str, now: &str, made: &str) -> Result<String, JsError> {
+        let (was, made) = (hashes(was, "was")?, hashes(made, "made")?);
+        let now = hash_list(now, "now")?;
+        let news: Vec<&str> = now
+            .iter()
+            .filter(|h| !was.contains(*h) && !made.contains(*h))
+            .map(Hash::as_str)
             .collect();
-        json(&signing)
+        json(&news)
     }
 }
 
-/// How two sets of heads stand in the causal order over what stands.
-#[derive(serde::Serialize)]
-enum Order {
-    Same,
-    Below,
-    Above,
-    Apart,
-    Unknown,
+impl Chain {
+    fn sealing(&self, actor: &str, key: Option<String>) -> Result<Sealing, JsError> {
+        let Some(root) = self.0.replica().policy().and_then(|p| p.root.clone()) else {
+            return Ok(Sealing::Unsigned);
+        };
+        let Some(key) = key else {
+            return Ok(Sealing::Keyless);
+        };
+        Ok(match self.todos()?.standing_of(Some(root), actor, &key)? {
+            KeyStanding::Trusted => Sealing::Trusted,
+            KeyStanding::Untrusted => Sealing::Untrusted,
+            KeyStanding::Revoked => Sealing::Revoked,
+        })
+    }
 }
 
 #[wasm_bindgen]
@@ -364,8 +400,8 @@ mod tests {
     fn a_signature_is_made_here_when_the_change_it_signs_is() {
         let mut chain = begun();
         assert_eq!(
-            chain.sealing("owner", None).ok().as_deref(),
-            Some("\"Unsigned\"")
+            chain.admission("owner", None).ok().as_deref(),
+            Some(r#"{"type":"Admitted"}"#)
         );
         act(&mut chain, "alpha", "a");
         act(&mut chain, "beta", "b");
@@ -389,15 +425,48 @@ mod tests {
         let signing = |made: &[String]| -> Vec<String> {
             serde_json::from_str(
                 &chain
-                    .signing(&serde_json::json!(made).to_string())
+                    .made_through(&serde_json::json!(made).to_string())
                     .expect("read"),
             )
             .expect("json")
         };
+        let sorted = |mut names: Vec<String>| {
+            names.sort();
+            names
+        };
         assert_eq!(
             signing(&alpha),
-            vec![of_alpha["hash"].as_str().expect("a name").to_owned()]
+            sorted(vec![
+                alpha[0].clone(),
+                of_alpha["hash"].as_str().expect("a name").to_owned()
+            ])
         );
         assert_eq!(signing(&[]), Vec::<String>::new());
+    }
+
+    proptest::proptest! {
+        /// `elsewhere` is the old `now.filter(h => !was.includes(h) && !made.has(h))` over names
+        /// drawn from six, so a head is often in `was`, in `made`, in both and repeated in `now`.
+        #[test]
+        fn elsewhere_keeps_the_heads_after_was_that_this_tab_did_not_make(
+            was in proptest::collection::vec(0usize..6, 0..6),
+            now in proptest::collection::vec(0usize..6, 0..8),
+            made in proptest::collection::vec(0usize..6, 0..6),
+        ) {
+            let name = |i: usize| format!("{i:x}").repeat(64);
+            let names = |ix: &[usize]| ix.iter().map(|&i| name(i)).collect::<Vec<_>>();
+            let expected: Vec<String> = names(&now)
+                .into_iter()
+                .filter(|h| !names(&was).contains(h) && !names(&made).contains(h))
+                .collect();
+            let got = begun()
+                .elsewhere(
+                    &serde_json::json!(names(&was)).to_string(),
+                    &serde_json::json!(names(&now)).to_string(),
+                    &serde_json::json!(names(&made)).to_string(),
+                )
+                .expect("read");
+            proptest::prop_assert_eq!(serde_json::from_str::<Vec<String>>(&got).expect("json"), expected);
+        }
     }
 }

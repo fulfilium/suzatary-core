@@ -18,9 +18,9 @@ use suzatary_conversations::secretary::model_sessions::ModelSessions;
 use suzatary_conversations::secretary::store;
 use suzatary_conversations::secretary::store::{Entry, Stored};
 use suzatary_memory::secretary::locked_text::{KeyName, TextKey};
+use suzatary_memory::secretary::render_cache::RenderCache;
 use suzatary_memory::secretary::words::{Gone, Words};
 use suzatary_store::store::{Doc, Gets, Prodrome, Reads, StoreError};
-use suzatary_todo::render_cache::RenderCache;
 
 #[derive(Clone, Copy)]
 pub struct Conversations<'a> {
@@ -29,8 +29,8 @@ pub struct Conversations<'a> {
     /// The key of every slot of words not erased, by name.
     pub keys: &'a dyn Doc<KeyName, TextKey>,
     pub entropy: &'a dyn Entropy,
-    /// What the box keeps of the HTML the words were rendered to, emptied of a text before its
-    /// key is destroyed.
+    /// What the box keeps of the HTML the words were rendered to, emptied of a slot's copies
+    /// before its key is destroyed.
     pub renders: &'a dyn RenderCache,
     /// The model CLI's sessions, deleted before a key of their conversation is destroyed.
     pub sessions: &'a dyn ModelSessions,

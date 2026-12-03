@@ -2,6 +2,7 @@
 // the service worker never serves a chain silently, since an undated number has no provenance.
 
 import type { Authored, Entry } from "../wire/generated/wire";
+import type { CachedFold } from "../wire/generated/pages";
 import d from "../wire/decoder";
 import lo from "../algebra/lo";
 import payload from "../wire/generated/payload";
@@ -14,13 +15,6 @@ export function cacheKey(): string {
 
 // `localStorage` throws when full; a fold that would not fit is not kept rather than evicting the reader's settings.
 export const MAX_CHARS = 700_000;
-
-export interface CachedFold {
-  readonly at: string;
-  /** ms since the epoch, from the writer's clock. */
-  readonly fetchedAt: number;
-  readonly entries: Entry[];
-}
 
 function slimAuthored(authored: Authored): Authored {
   return { ...authored, detail: "", rich: { ...authored.rich, detail: null } };
