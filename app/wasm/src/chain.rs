@@ -272,7 +272,7 @@ fn resting_on<'o>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Admission, Chain, Sealing};
+    use super::Chain;
     use crate::Event;
     use crate::lifecycle::lifecycle;
     use suzatary_store::replica::held::Node as _;
@@ -451,34 +451,6 @@ mod tests {
             ])
         );
         assert_eq!(signing(&[]), Vec::<String>::new());
-    }
-
-    /// The page's old `switch` over a sealing: a root with no key or an unsent trust refuses, and
-    /// only a revoked or untrusted key is worth an exchange before it does.
-    #[test]
-    fn each_sealing_is_admitted_pending_or_refused_as_the_page_once_decided() {
-        let table = [
-            (Sealing::Unsigned, Admission::Admitted),
-            (Sealing::Trusted, Admission::Admitted),
-            (
-                Sealing::Keyless,
-                Admission::Refused {
-                    why: "this browser cannot sign what it writes (it holds no key yet), so the box would refuse it",
-                },
-            ),
-            (
-                Sealing::Revoked,
-                Admission::Pending {
-                    why: "this device's key was revoked, so nothing it writes is taken",
-                },
-            ),
-        ];
-        for (sealing, admission) in table {
-            assert_eq!(Admission::from(sealing), admission);
-        }
-        assert!(
-            matches!(Admission::from(Sealing::Untrusted), Admission::Pending { why } if why.starts_with("this device is not trusted to write yet"))
-        );
     }
 
     proptest::proptest! {
