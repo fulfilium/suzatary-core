@@ -2,8 +2,9 @@
 // (a function's name and its source's `memo::name`), so a kept copy is never stale. The worker's table and the device's
 // rows may each drop any entry, least recently used first; a key the box answers twice, differently, is a finding,
 // told to the box and dropped. ⚠️ Each row of an answer block records the keys whose words it copies (`Lines.copies`),
-// and the device keeps it only while the core holds every one (`Lines.kept`), and only of this build's functions: a
-// block of erased or resealed words is written by no join and swept by the compaction after the purge.
+// and the device keeps it only while the core still holds one of them with its line (`Lines.kept`), and only of this
+// build's functions: a block of erased or resealed words is written by no join and swept by the compaction after the
+// purge.
 
 import table from "../algebra/table"
 import idb from "./idb"
@@ -183,7 +184,8 @@ export namespace rendered {
       )
     // `cs` the core keeps joined into the rows with their records, in one transaction with the replicas, so it is decided
     // against every frame on the device; `Behind` where another tab wrote one this tab has not taken. A row joined again
-    // records the union, so a forget of any key either named lets it go. A device that keeps nothing answers `null`.
+    // records the union: the same HTML copies the words of every slot that landed or drew it. A device that keeps nothing
+    // answers `null`.
     const joinOnce = (cs: readonly Copy[]): Promise<table.Key[] | "Behind" | null> =>
       idb
         .withBeside(BLOCKS, [REPLICA], "readwrite", async (s, [replica]): Promise<table.Key[] | "Behind"> => {
@@ -201,11 +203,16 @@ export namespace rendered {
           })
           t.join(disagree)
           const found = new Set([...inTab, ...disagree.map(([k]) => k)])
-          const union = (k: table.Key, i: number): string[] => [...new Set([...(rows[i]?.seals ?? []), ...(seals.get(k) ?? [])])].sort()
+          const same = (i: number, html: string, record: readonly string[]): boolean => {
+            const row = rows[i]
+            return row !== null && row !== undefined && row.html === html && row.seals.length === record.length && row.seals.every(x => record.includes(x))
+          }
           await Promise.all(
-            live.map(([k, html], i): Promise<unknown> =>
-              found.has(k) ? idb.done(s.delete(k)) : idb.done(s.put({ key: k, html, bytes: bytesOf(html), used: at, seals: union(k, i) } satisfies Row)),
-            ),
+            live.flatMap(([k, html], i): Promise<unknown>[] => {
+              if (found.has(k)) return [idb.done(s.delete(k))]
+              const record = [...new Set([...(rows[i]?.seals ?? []), ...(seals.get(k) ?? [])])].sort()
+              return same(i, html, record) ? [] : [idb.done(s.put({ key: k, html, bytes: bytesOf(html), used: at, seals: record } satisfies Row))]
+            }),
           )
           await Promise.all(fx.evicted(await metas(s), fx.budget).map(key => idb.done(s.delete(key))))
           return [...found]

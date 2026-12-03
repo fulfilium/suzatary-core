@@ -4,5 +4,5 @@
 #
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
-cc 693ba2e8b5e5ebac9503cc133f43a1ac2ec88b148967a8417833a71f6ea60a67 # shrinks to acts = [Write(Said { conversation: 1, model: false, echoes: false }), Stale(1), Keep([(1, Index(9223372036854775808))]), Ask(0, Index(14542362189181)), Reseal]
-cc 472b73f0f7375eed36e91fc571c7149591a6d76f6b4b90472a28d75abe6d9cfc # shrinks to acts = [Stale(0), Reseal, Write(Stop { conversation: 0 }), Keep([(0, Index(6148914691236517206))])]
+cc 495534cfccebb1275d4cd3450f67b66a6b2a5e2bc8712d89ba75bd16ef3e0039 # shrinks to acts = [Stale(0), Keep(0, [(0, Index(9223372036854775808))]), Reseal]
+cc 790854f28d2490d4ede54f48778d363fd2da8da3d09704d28c8969cd60f7fc16 # shrinks to acts = [Write(Said { conversation: 1, model: false, echoes: false }), Write(Said { conversation: 0, model: false, echoes: false }), Keep(0, [(0, Index(0)), (0, Index(16538122748500144983))]), Write(Erase { conversation: 0, lines: [Index(17157284070032682733)] })]

@@ -95,9 +95,12 @@ const device = (held: Set<string>, behind: () => boolean = () => false) => {
       Promise.resolve(
         behind()
           ? "Behind"
-          : cs.flatMap(({ key, copied }) => (copied.type === "Slots" && copied.slots.every(x => held.has(x)) ? [{ key, seals: copied.slots }] : [])),
+          : cs.flatMap(({ key, copied }) => {
+              const seals = copied.type === "Slots" ? copied.slots.filter(x => held.has(x)) : []
+              return seals.length > 0 ? [{ key, seals }] : []
+            }),
       ),
-    kept: rows => rows.flatMap(r => (r.seals.length > 0 && r.seals.every(x => held.has(x)) ? [r.key] : [])),
+    kept: rows => rows.flatMap(r => (r.seals.some(x => held.has(x)) ? [r.key] : [])),
     behind: () => Promise.resolve(void (seen.behind += 1)),
   })
   return { store, seen }
@@ -119,15 +122,17 @@ test("a join writes only the copies the core records, takes the log first where 
   await store.join([[erased, "<p>erased words</p>", slots("gone")], [kept, "<p>other words</p>", slots("live")], [stranger, "<p>old</p>", slots("live")]])
   assert.ok(!fake.printed().some(r => r.includes("erased words")), "a copy of words no held key seals is written nowhere")
   assert.deepEqual(await store.get([erased, kept]), [null, "<p>other words</p>"])
-  // A block joined again as a copy of another slot records both, so a forget of either lets it go.
+  // A block joined again as a copy of another slot records both: it goes once neither is held.
   await store.join([[both, "<p>both</p>", slots("live")]])
   await store.join([[both, "<p>both</p>", slots("other")]])
   // A row an earlier build kept records no key.
   await idb.within(BLOCKS, "readwrite", s => idb.done(s.put({ key: table.key("answer", "older"), html: "<p>older</p>", bytes: 1, used: 1 })))
   assert.deepEqual((await swept(store)).sort(), [table.key("answer", "older")], "a sweep takes a row with no record")
   held.delete("other")
-  assert.deepEqual(await swept(store), [both], "a sweep takes a row once a key its record names is let go")
-  assert.deepEqual(await store.get([kept, both]), ["<p>other words</p>", null])
+  assert.deepEqual(await swept(store), [], "a row stays while one key its record names is held")
+  held.delete("live")
+  assert.deepEqual((await swept(store)).sort(), [both, kept].sort(), "and goes once none is")
+  assert.deepEqual(await store.get([kept, both]), [null, null])
   // The tab is behind once: it takes the log, and the join is decided again.
   let once = true
   const late = device(new Set(["gone"]), () => ((once = !once), !once))

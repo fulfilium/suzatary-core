@@ -3,7 +3,7 @@
 //! its objects are already in the module, and nothing crosses again.
 
 use crate::topics::TopicReading;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pulls::Puller;
 use prodrome_dag::dag::Unread;
@@ -22,6 +22,7 @@ use suzatary_lines::secretary::held_replica::Quota;
 use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
+use suzatary_lines::secretary::transcript::Transcript;
 use suzatary_lines::wire::lines::{NodeHeader, SkeletonScope};
 use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::locked_text::KeyName;
@@ -58,31 +59,56 @@ fn answer_prefix() -> String {
     format!("{} ", suzatary_todo::rendering::ANSWER.function().as_str())
 }
 
-/// A block of a model's answer as a page asks the box for its HTML.
+/// A block of a model's answer as a page asks the box for its HTML, and the slot of the turn it
+/// was drawn for: a block the device already holds is a copy of that slot's words too.
 #[derive(serde::Serialize)]
 struct AnsweredBlock<'a> {
     conversation: &'a str,
     source: &'a str,
     key: String,
+    copied: suzatary_api::wire::BlockCopied,
 }
 
-/// Each block of the model's turns of `turns`, by the conversation each is in.
+/// The slot of turn `turn` of a conversation, read from its transcript where every line of it is
+/// held, each conversation read once; `NoSlot` where it is not, so a drawing records nothing.
+fn drawn_for(lines: &mut HeldReplica) -> impl FnMut(&str, usize) -> Copied + '_ {
+    let mut read: BTreeMap<String, Option<std::sync::Arc<Transcript>>> = BTreeMap::new();
+    move |conversation, turn| {
+        read.entry(conversation.to_owned())
+            .or_insert_with(|| {
+                let id = ConversationId::new(conversation).ok()?;
+                match lines.transcript(&id)? {
+                    Whole::Read(read) => read.ok(),
+                    Whole::Lacking(_) => None,
+                }
+            })
+            .as_ref()
+            .map_or(Copied::NoSlot, |read| read.prose([turn]))
+    }
+}
+
+/// Each block of the model's turns of `turns`, by the conversation each is in, with the slot
+/// `slot` names for its turn.
 fn answered_blocks<'a>(
     turns: impl Iterator<Item = (&'a str, &'a TurnRow)>,
+    mut slot: impl FnMut(&str, usize) -> Copied,
 ) -> Result<Vec<AnsweredBlock<'a>>, JsError> {
     turns
         .flat_map(|(conversation, t)| match &t.who {
-            Speaker::Model { blocks } => blocks.iter().map(|b| (conversation, b)).collect(),
+            Speaker::Model { blocks } => {
+                blocks.iter().map(|b| (conversation, t.index, b)).collect()
+            }
             Speaker::Person { .. }
             | Speaker::Verb { .. }
             | Speaker::Act { .. }
             | Speaker::Box { .. } => Vec::new(),
         })
-        .map(|(conversation, b)| {
+        .map(|(conversation, turn, b)| {
             Ok(AnsweredBlock {
                 conversation,
                 source: &b.source,
                 key: crate::rendering::answer_key(&b.source)?,
+                copied: (&slot(conversation, turn)).into(),
             })
         })
         .collect()
@@ -365,7 +391,10 @@ impl Lines {
             .collect::<Result<Vec<_>, JsError>>()?;
         let said = WindowSaid {
             about: about.0,
-            blocks: answered_blocks(p.turns.iter().map(|t| (id.as_str(), t)))?,
+            blocks: answered_blocks(
+                p.turns.iter().map(|t| (id.as_str(), t)),
+                drawn_for(&mut self.0),
+            )?,
             drawing,
             receipts: p.turns.iter().filter(|t| t.reads_memory()).count()
                 + p.proposals.iter().filter(|p| p.reads_memory()).count(),
@@ -450,6 +479,7 @@ impl Lines {
                 .rounds
                 .iter()
                 .flat_map(|r| r.answer.iter().map(move |a| (r.conversation.as_str(), a))),
+            drawn_for(&mut self.0),
         )?;
         read(&stream, &blocks)
     }
@@ -475,8 +505,8 @@ impl Lines {
     /// Of the blocks `asked` (`[{key, copied}]`, `copied` as the box's `BlockRender` says it), each a
     /// device keeps, with the record it keeps beside it: `[{key, seals}]`. A block of another
     /// template copies no slot's words and is kept with no record; an answer block is kept only
-    /// where every slot it copies is sealed under a key held (`HeldLines::sealed`), so a block of
-    /// words an erasure let go is kept nowhere, whenever its answer lands.
+    /// where a slot it copies is sealed under a key held (`HeldLines::sealed`), so a block of words
+    /// an erasure let go is kept nowhere, whenever its answer lands.
     pub fn copies(&self, asked: &str) -> Result<String, JsError> {
         #[derive(serde::Deserialize)]
         struct Asked {
@@ -512,8 +542,8 @@ impl Lines {
     }
 
     /// Of the rows `rows` (`[{key, seals}]`, as [`Lines::copies`] recorded them), the keys a device
-    /// keeps: every key of another template, and an answer key while the ring holds every key its
-    /// record names. A row with no record, as a build before records kept, goes.
+    /// keeps: every key of another template, and an answer key while one key its record names is
+    /// held (`HeldLines::keeps`). A row with no record, as a build before records kept, goes.
     pub fn kept(&self, rows: &str) -> Result<String, JsError> {
         let rows: Vec<Recorded> =
             serde_json::from_str(rows).map_err(|e| refused(format!("kept: {e}")))?;

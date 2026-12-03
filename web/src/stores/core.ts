@@ -589,9 +589,10 @@ export const linesLeft = (lines: Lines): excluded.T => checked("excluded", lines
 
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));
 
-/** A model's answer's block, by the conversation it is in, as the box renders it: `key` is the one it keeps its HTML under. */
-export type AnsweredBlock = { readonly conversation: string; readonly source: string; readonly key: string };
-const AnsweredBlocks: d.Decoder<AnsweredBlock[]> = arr(obj<AnsweredBlock>({ conversation: str, source: str, key: str }));
+/** A model's answer's block, by the conversation it is in, as the box renders it: `key` is the one it keeps its HTML under,
+ * and `copied` the slot of the turn it was drawn for, where the device read that turn whole. */
+export type AnsweredBlock = { readonly conversation: string; readonly source: string; readonly key: string; readonly copied: BlockCopied };
+const AnsweredBlocks: d.Decoder<AnsweredBlock[]> = arr(obj<AnsweredBlock>({ conversation: str, source: str, key: str, copied: payload.BlockCopied }));
 
 /** The text a page parses, and what the worker reads beside it. */
 export type Beside<T, S> = { readonly text: text.Text<T>; readonly said: S };

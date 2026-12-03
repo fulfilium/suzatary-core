@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use crate::secretary::locked_text::KeyName;
 
 /// The keys whose words a rendered text copies. The box names each slot it was read from by the key
-/// it was first sealed under, as an erasure and a reseal name it; a device names every key it holds
-/// that seals one of those slots (`HeldLines::sealed`). A render is kept under each name, so a
-/// forget of any one forgets it.
+/// it was first sealed under, as an erasure and a reseal name it, and keeps a render under each, so
+/// a forget of any one forgets it. A device names every key it holds that seals one of those slots,
+/// and keeps a render while it still holds one (`HeldLines::sealed`, `HeldLines::keeps`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Copied {
     Slots(Owners),

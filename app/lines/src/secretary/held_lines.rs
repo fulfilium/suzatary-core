@@ -1051,9 +1051,9 @@ impl<F: Folds> HeldLines<F> {
     }
 
     /// The record a device keeps beside a rendered block of the slots `copied` names: every key
-    /// the ring holds that seals one of them, its first key or a reseal of it, so the words the block
-    /// was rendered from are under one of them. `NoSlot` where a slot has no such key: its words
-    /// were erased, or never opened here, and the block is kept nowhere.
+    /// it holds, with a line of the history that names it, that seals one of them, its first key or
+    /// a reseal of it. `NoSlot` where none does: the words were erased, or were never opened here,
+    /// and the block is kept nowhere.
     #[must_use]
     pub fn sealed(&self, copied: &Copied) -> Copied {
         match copied {
@@ -1066,33 +1066,36 @@ impl<F: Folds> HeldLines<F> {
                         reseals.entry(of).or_default().extend(line.keys());
                     }
                 }
-                let held = |slot: &KeyName| -> Vec<KeyName> {
-                    std::iter::once(slot)
-                        .chain(reseals.get(slot).into_iter().flatten().copied())
-                        .filter(|key| self.keys.holds(key))
-                        .cloned()
-                        .collect()
-                };
-                let each: Vec<Vec<KeyName>> = slots.iter().map(held).collect();
-                if each.iter().any(Vec::is_empty) {
-                    Copied::NoSlot
-                } else {
-                    Copied::of(each.into_iter().flatten())
-                }
+                Copied::of(
+                    slots
+                        .iter()
+                        .flat_map(|slot| {
+                            std::iter::once(slot)
+                                .chain(reseals.get(slot).into_iter().flatten().copied())
+                        })
+                        .filter(|key| self.opens(key))
+                        .cloned(),
+                )
             }
             Copied::NoSlot => Copied::NoSlot,
         }
     }
 
-    /// Whether a device keeps a block recorded as `record` ([`HeldLines::sealed`]): while the ring
-    /// holds every key the record names. A purge lets go of each key an erasure or a reseal kills,
-    /// so it forgets every block recorded under one of them.
+    /// Whether a device keeps a block recorded as `record` ([`HeldLines::sealed`], joined over
+    /// every landing and drawing of it): while it still holds one key the record names, with its
+    /// line. Each such key's words hold the block, so the block copies words still held here; a
+    /// purge lets go of each key an erasure or a reseal kills, and the block goes with the last.
     #[must_use]
     pub fn keeps(&self, record: &Copied) -> bool {
         match record {
-            Copied::Slots(keys) => keys.iter().all(|key| self.keys.holds(key)),
+            Copied::Slots(keys) => keys.iter().any(|key| self.opens(key)),
             Copied::NoSlot => false,
         }
+    }
+
+    /// Whether the ring holds `key` and a line of the history names it.
+    fn opens(&self, key: &KeyName) -> bool {
+        self.keys.holds(key) && self.owners.contains_key(key)
     }
 
     /// The edges of the print `name`, and what it makes lacking or no longer lacking.

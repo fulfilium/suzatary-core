@@ -275,6 +275,12 @@ export namespace questions {
     // The reading set whole beside the HTML the device holds of its blocks and the proposals drawn; the blocks it lacks.
     const dressing = async <T>(read: text.Text<T>, bs: readonly AnsweredBlock[], drawn: readonly ProposalRow[]): Promise<Worded<Dressed<T>>> => {
       const got = bs.length === 0 ? [] : await blocks.get(bs.map(b => b.key))
+      // A block held and drawn for a turn is a copy of that turn's words too: its record takes the turn's slot.
+      const drawnHeld = bs.flatMap((b, i): rendered.Copy[] => {
+        const h = got[i]
+        return h === null || h === undefined || b.copied.type === "NoSlot" ? [] : [[b.key, h, b.copied]]
+      })
+      if (drawnHeld.length > 0) await blocks.join(drawnHeld)
       const html = Object.fromEntries(bs.flatMap((b, i) => { const h = got[i]; return h === null || h === undefined ? [] : [[b.source, h]] }))
       const missing = bs.filter((_, i) => got[i] === null || got[i] === undefined)
       return { text: text.object<Dressed<T>>({ read, html: text.printed(html), drawn: text.printed(drawn) }), missing }
