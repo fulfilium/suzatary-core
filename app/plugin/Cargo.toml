@@ -27,6 +27,9 @@ wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 # A plugin's clock subscriptions sleep on the runtime wasmtime-wasi already runs.
 tokio.workspace = true
+# The provenance law digests what a call received, and decodes a fetched body's base64url.
+sha2.workspace = true
+base64.workspace = true
 
 # THE FENCES, RUN BY NAME. Each mode of the fence plugin (`app/plugin-fence`) tries one rule and
 # the test asserts its typed refusal. It needs the components the flake builds, which a bare
@@ -43,6 +46,7 @@ toml.workspace = true
 # The fence test writes and reads calendar occurrences, the reading schema's events.
 suzatary-google.workspace = true
 prodrome_data.workspace = true
+proptest.workspace = true
 
 [lints]
 workspace = true

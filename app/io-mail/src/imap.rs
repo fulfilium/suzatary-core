@@ -308,6 +308,32 @@ impl Folder {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// Every file under `new/` and `cur/`, in any order; none for a leaf not yet made.
+    pub fn files(&self) -> Result<Vec<PathBuf>, ImapError> {
+        let mut files = Vec::new();
+        for leaf in ["new", "cur"] {
+            let dir = self.path.join(leaf);
+            let Some(entries) =
+                std::fs::read_dir(&dir)
+                    .present()
+                    .map_err(|error| ImapError::Maildir {
+                        what: "read",
+                        why: format!("listing {}: {error}", dir.display()),
+                    })?
+            else {
+                continue;
+            };
+            for entry in entries {
+                let entry = entry.map_err(|error| ImapError::Maildir {
+                    what: "read",
+                    why: format!("reading an entry under {}: {error}", dir.display()),
+                })?;
+                files.push(entry.path());
+            }
+        }
+        Ok(files)
+    }
 }
 
 impl Maildir for Folder {
@@ -329,30 +355,14 @@ impl Maildir for Folder {
     }
 
     fn file_names(&self) -> Result<Vec<String>, ImapError> {
-        let mut names = Vec::new();
-        for leaf in ["new", "cur"] {
-            let dir = self.path.join(leaf);
-            let Some(entries) =
-                std::fs::read_dir(&dir)
-                    .present()
-                    .map_err(|error| ImapError::Maildir {
-                        what: "read",
-                        why: format!("listing {}: {error}", dir.display()),
-                    })?
-            else {
-                continue;
-            };
-            for entry in entries {
-                let entry = entry.map_err(|error| ImapError::Maildir {
-                    what: "read",
-                    why: format!("reading an entry under {}: {error}", dir.display()),
-                })?;
-                // Lossy rather than skipped: a non-UTF-8 name is another syncer's file, still
-                // real mail.
-                names.push(entry.file_name().to_string_lossy().into_owned());
-            }
-        }
-        Ok(names)
+        Ok(self
+            .files()?
+            .iter()
+            .filter_map(|path| path.file_name())
+            // Lossy rather than skipped: a non-UTF-8 name is another syncer's file, still real
+            // mail.
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect())
     }
 }
 
