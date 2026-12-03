@@ -4,6 +4,7 @@
 //! file holds only what Graph spells in its own way.
 
 use chrono::{NaiveDate, NaiveDateTime};
+use suzatary_base::effect_name::EffectName;
 use suzatary_mail::mail::oauth::Endpoints;
 
 use crate::calendar::bounds::{items, json};
@@ -139,8 +140,10 @@ fn occurrence(item: &serde_json::Value, name: &CalendarName) -> Option<Occurrenc
     )
 }
 
+/// `event` with `effect` as its `transactionId`, which Graph keeps so a second insert of it
+/// writes no second event.
 #[must_use]
-pub fn insert_body(event: &NewEvent) -> serde_json::Value {
+pub fn insert_body(event: &NewEvent, effect: &EffectName) -> serde_json::Value {
     let at = |at: NaiveDateTime| serde_json::json!({"dateTime": at.format("%Y-%m-%dT%H:%M:%S").to_string(), "timeZone": "UTC"});
     let midnight = |day: NaiveDate| at(day.and_time(chrono::NaiveTime::MIN));
     let (start, end, all_day) = match event.when {
@@ -148,6 +151,7 @@ pub fn insert_body(event: &NewEvent) -> serde_json::Value {
         When::AllDay { start, end } => (midnight(start), midnight(end), true),
     };
     let mut body = serde_json::json!({
+        "transactionId": effect.as_str(),
         "subject": event.title.as_str(),
         "isAllDay": all_day,
         "start": start,
@@ -299,9 +303,11 @@ mod tests {
             "Main St 4",
         )
         .expect("an event");
+        let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");
         assert_eq!(
-            insert_body(&timed),
+            insert_body(&timed, &effect),
             serde_json::json!({
+                "transactionId": effect.as_str(),
                 "subject": "Dentist",
                 "isAllDay": false,
                 "location": {"displayName": "Main St 4"},
@@ -316,8 +322,9 @@ mod tests {
         )
         .expect("an event");
         assert_eq!(
-            insert_body(&day),
+            insert_body(&day, &effect),
             serde_json::json!({
+                "transactionId": effect.as_str(),
                 "subject": "Holiday",
                 "isAllDay": true,
                 "start": {"dateTime": "2026-10-20T00:00:00", "timeZone": "UTC"},

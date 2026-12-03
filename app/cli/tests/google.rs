@@ -775,10 +775,13 @@ fn a_revoked_grant_needs_the_sign_in_and_a_missing_client_the_client() {
 }
 
 /// However many events Google answers with, at most `EVENTS` of each calendar are read.
-#[test]
-fn the_calendars_are_read_bounded_and_learned_once() {
-    let fake = FakeGoogle::start(0, ADA);
-    fake.answering_events(400);
+/// The fake's client kept and its grant for Ada, by the fake's own exchange.
+fn granted(
+    fake: &FakeGoogle,
+) -> (
+    suzatary_io_mail::google::Google,
+    suzatary_io_mail::google::Grant,
+) {
     let secrets = Arc::new(SecretRecorder::new());
     let settables = suzatary_connect::settings::Settables::google(&[account(Sync::Google)]);
     for (name, value) in [
@@ -836,6 +839,14 @@ fn the_calendars_are_read_bounded_and_learned_once() {
         refresh: granted.refresh,
         parts: suzatary_google::google::Scopes::all(),
     };
+    (google, grant)
+}
+
+#[test]
+fn the_calendars_are_read_bounded_and_learned_once() {
+    let fake = FakeGoogle::start(0, ADA);
+    fake.answering_events(400);
+    let (google, grant) = granted(&fake);
 
     let now = chrono::NaiveDate::from_ymd_opt(2026, 10, 17)
         .and_then(|day| day.and_hms_opt(9, 0, 0))
@@ -949,19 +960,72 @@ fn an_event_is_written_only_by_its_tapped_card() {
     assert_eq!(common::status(&tapped), 200);
     let after = common::body_json(&mut tapped);
     assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
+    let inserted = serving.fake.inserted();
+    let named = inserted[0]["id"].as_str().unwrap_or_default().to_owned();
     assert_eq!(
-        serving.fake.inserted(),
+        inserted,
         vec![serde_json::json!({
+            "id": named,
             "summary": "Dentist",
             "location": "Main St 4",
             "start": {"dateTime": "2026-10-20T14:00:00Z"},
             "end": {"dateTime": "2026-10-20T14:45:00Z"},
         })]
     );
+    assert!(
+        after["proposals"][0]["outcome"]
+            .as_str()
+            .is_some_and(|outcome| outcome.contains(&format!("as event {named}"))),
+        "the outcome names the event the insert carried: {after}"
+    );
 }
 
 /// The fix is performed by the same tap, and the account's mail stays where it was read, the
 /// grant holding the calendars alone. A forged callback writes nothing.
+/// The event's id is the box's, from its proposal: an insert of an id the calendar holds writes
+/// nothing and answers that the event is there.
+#[test]
+fn an_insert_of_an_id_the_calendar_holds_answers_that_it_is_there() {
+    let fake = FakeGoogle::start(0, ADA);
+    let (google, grant) = granted(&fake);
+    let start = chrono::NaiveDate::from_ymd_opt(2026, 10, 20)
+        .and_then(|day| day.and_hms_opt(14, 0, 0))
+        .expect("an instant");
+    let event = suzatary_google::calendar::NewEvent::new(
+        "Dentist",
+        suzatary_google::calendar::When::timed(start, start + chrono::Duration::minutes(45))
+            .expect("a span"),
+        "",
+    )
+    .expect("an event");
+    let effect =
+        suzatary_inbox::secretary::inbox::ProposalId::new("p0123456789abcdef0123456789abcdef")
+            .expect("an id")
+            .effect();
+    let inserted = |effect| google.insert(&grant, &event, effect);
+    assert_eq!(
+        inserted(&effect),
+        suzatary_io_mail::calendar::Inserted::Done
+    );
+    assert_eq!(
+        inserted(&effect),
+        suzatary_io_mail::calendar::Inserted::Held
+    );
+    let written = fake.inserted();
+    assert_eq!(written.len(), 1, "the event, once");
+    assert_eq!(
+        written[0]["id"],
+        effect.as_str(),
+        "under the proposal's name"
+    );
+    let other =
+        suzatary_inbox::secretary::inbox::ProposalId::new("p1123456789abcdef0123456789abcdef")
+            .expect("an id")
+            .effect();
+    assert_eq!(inserted(&other), suzatary_io_mail::calendar::Inserted::Done);
+    assert_eq!(fake.inserted().len(), 2, "another proposal, another event");
+}
+
 #[test]
 fn a_lieer_card_that_lacks_a_grant_is_fixed_from_its_button() {
     fixed_from_its_button("google-fix", &Sync::Gmail);

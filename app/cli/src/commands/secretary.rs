@@ -333,7 +333,7 @@ impl Acting {
     }
 
     /// What a tapped calendar event comes to; `None` for any other act.
-    fn written(&self, act: &Act) -> Option<Performed> {
+    fn written(&self, effect: &EffectName, act: &Act) -> Option<Performed> {
         let Act::CalendarEvent {
             account,
             provider,
@@ -342,7 +342,7 @@ impl Acting {
         else {
             return None;
         };
-        Some(self.calendar_event(account, *provider, event))
+        Some(self.calendar_event(account, *provider, (event, effect)))
     }
 
     /// The tapped event, written to the calendar at `provider`. A Microsoft calendar is never
@@ -351,7 +351,7 @@ impl Acting {
         &self,
         account: &EmailAddress,
         provider: Provider,
-        event: &NewEvent,
+        named @ (event, _): (&NewEvent, &EffectName),
     ) -> Performed {
         match (self, provider) {
             (Acting::NotYet, _) => Performed::Tried(Tried::NotSent {
@@ -362,13 +362,13 @@ impl Acting {
             }),
             (Acting::Real { roster, tokens, .. }, Provider::Microsoft) => {
                 match microsoft_account(roster.as_ref(), account) {
-                    Ok(mail_account) => microsoft_event(tokens, &mail_account, event),
+                    Ok(mail_account) => microsoft_event(tokens, &mail_account, named),
                     Err(reason) => Performed::Tried(Tried::NotSent { reason }),
                 }
             }
-            (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, event),
+            (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, named),
             #[cfg(feature = "fixture")]
-            (Acting::Recording { google, .. }, _) => google_event(google, account, event),
+            (Acting::Recording { google, .. }, _) => google_event(google, account, named),
         }
     }
 
@@ -452,7 +452,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         if let Act::Noise { sender, .. } = act {
             return self.silenced(sender, act);
         }
-        if let Some(written) = self.written(act) {
+        if let Some(written) = self.written(&object.effect(), act) {
             return written;
         }
         // The allowed read's interpreter, so the document arrives redacted.
@@ -539,7 +539,7 @@ fn microsoft_account(
 fn microsoft_event(
     tokens: &TokenStore,
     account: &account::MailAccount,
-    event: &NewEvent,
+    (event, effect): (&NewEvent, &EffectName),
 ) -> Performed {
     let address = account.email.address();
     let token = match tokens.access::<Calendar>(account) {
@@ -565,10 +565,18 @@ fn microsoft_event(
             });
         }
     };
-    ended(tokens.graph().insert(&token, event), address, event)
+    ended(
+        tokens.graph().insert(&token, event, effect),
+        address,
+        (event, effect),
+    )
 }
 
-fn google_event(google: &Grants, account: &EmailAddress, event: &NewEvent) -> Performed {
+fn google_event(
+    google: &Grants,
+    account: &EmailAddress,
+    (event, effect): (&NewEvent, &EffectName),
+) -> Performed {
     let grant = match google.live(account) {
         Ok(grant) => grant,
         Err(failed) => {
@@ -580,14 +588,31 @@ fn google_event(google: &Grants, account: &EmailAddress, event: &NewEvent) -> Pe
             );
         }
     };
-    ended(google.google().insert(&grant, event), account, event)
+    ended(
+        google.google().insert(&grant, event, effect),
+        account,
+        (event, effect),
+    )
 }
 
 /// How a tapped event's write ended.
-fn ended(inserted: Inserted, account: &EmailAddress, event: &NewEvent) -> Performed {
+fn ended(
+    inserted: Inserted,
+    account: &EmailAddress,
+    (event, effect): (&NewEvent, &EffectName),
+) -> Performed {
     match inserted {
         Inserted::Done => Performed::Done(Done::Acted {
-            what: format!("added {} to {account}'s calendar", event.sentence()),
+            what: format!(
+                "added {} to {account}'s calendar as event {effect}",
+                event.sentence()
+            ),
+        }),
+        Inserted::Held => Performed::Done(Done::Acted {
+            what: format!(
+                "{account}'s calendar already holds {} as event {effect}; nothing was added again",
+                event.sentence()
+            ),
         }),
         Inserted::NotSent(reason) => Performed::Tried(Tried::NotSent { reason }),
         Inserted::Unknown(reason) => Performed::Done(Done::MayHaveGone { reason }),
