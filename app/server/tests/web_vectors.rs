@@ -541,6 +541,7 @@ impl<H: Health> Answers for Bundle<H> {
     fn block(
         &self,
         _block: &suzatary_base::answer::Renderable,
+        _: &suzatary_memory::secretary::copied::Copied,
     ) -> Result<suzatary_todo::render::Html, AnswerError> {
         Err(AnswerError(
             "the vectors fixture renders nothing; every block is its source".to_owned(),
@@ -851,6 +852,7 @@ fn the_vectors_match_what_the_pure_ts_modules_compute() {
         plugins: None,
         reach: &suzatary_connect::connect::PLAIN,
         settables: &suzatary_connect::settings::Settables::default(),
+        release: suzatary_services::plugin::Release::none(),
     };
     let conversation_payload =
         secretary_routes::newest(&server_of(&bundle), &cards, &conversation_id)
@@ -1303,6 +1305,7 @@ fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
         plugins: None,
         reach: &suzatary_connect::connect::PLAIN,
         settables: &suzatary_connect::settings::Settables::default(),
+        release: suzatary_services::plugin::Release::none(),
     };
     let payload = secretary_routes::newest(&server_of(&bundle), &cards, &id)
         .expect("the conversation renders");
@@ -1374,6 +1377,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
         plugins: None,
         reach: &suzatary_connect::connect::PLAIN,
         settables: &suzatary_connect::settings::Settables::default(),
+        release: suzatary_services::plugin::Release::none(),
     };
     let server = server_of(&bundle);
     let payload = secretary_routes::newest(&server, &cards, &id).expect("the conversation renders");
@@ -1450,6 +1454,7 @@ fn the_proposals_vector_is_every_stage_and_its_decision() {
         plugins: None,
         reach: &suzatary_connect::connect::PLAIN,
         settables: &suzatary_connect::settings::Settables::default(),
+        release: suzatary_services::plugin::Release::none(),
     };
     let payload =
         secretary_routes::newest(&server_of(&bundle), &cards, &id).expect("every stage folds");
@@ -2073,6 +2078,7 @@ fn the_answers_vector_holds_every_answer() {
         plugins: None,
         reach: &suzatary_connect::connect::PLAIN,
         settables: &suzatary_connect::settings::Settables::default(),
+        release: suzatary_services::plugin::Release::none(),
     };
     let policy = chain_policy();
     let at = now();
@@ -2860,6 +2866,16 @@ fn the_answers_vector_holds_every_answer() {
             Phase::MayHaveGone,
             Phase::Checked,
             Phase::Dismissed,
+        ]);
+    }
+    {
+        use suzatary_api::wire::Order;
+        samples.add([
+            Order::Same,
+            Order::Below,
+            Order::Above,
+            Order::Apart,
+            Order::Unknown,
         ]);
     }
 

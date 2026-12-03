@@ -201,6 +201,7 @@
           ./app/Cargo.lock
           ./app/wit/schemas
           ./app/todo/examples
+          ./app/plugin-ics/plugin.toml
         ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ supports);
         modelSrc = lib.fileset.toSource { root = ./.; fileset = modelFiles; };
         # In cargo's own profiles and the generators' own feature sets, since against the release,

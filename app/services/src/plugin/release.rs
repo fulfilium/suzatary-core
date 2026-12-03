@@ -2,26 +2,54 @@
 
 use std::collections::BTreeMap;
 
-use super::Pin;
+use super::{Pin, Setup};
 use suzatary_health::health::plugin::PluginName;
 
 /// Every bundle of the release's `.#suzatary-plugins`, by its directory's name: what a template
-/// pins when it writes a plugin's first table.
+/// pins when it writes a plugin's first table, and the setup Settings offers it by.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Release(BTreeMap<PluginName, Pin>);
+pub struct Release(BTreeMap<PluginName, Shipped>);
+
+/// One bundle of the release.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shipped {
+    pub pin: Pin,
+    /// `None` for a bundle Settings does not offer.
+    pub setup: Option<Setup>,
+}
 
 impl Release {
+    /// The release that ships no bundle: what a reader holds where the box's release is not,
+    /// such as the browser.
     #[must_use]
-    pub fn new(pins: BTreeMap<PluginName, Pin>) -> Self {
-        Self(pins)
+    pub fn none() -> &'static Self {
+        static NONE: Release = Release(BTreeMap::new());
+        &NONE
+    }
+
+    #[must_use]
+    pub fn new(bundles: BTreeMap<PluginName, Shipped>) -> Self {
+        Self(bundles)
     }
 
     /// The pin of the bundle named `bundle`, or `None` when the release ships none.
     #[must_use]
     pub fn pin(&self, bundle: &PluginName) -> Option<&Pin> {
-        self.0.get(bundle)
+        self.0.get(bundle).map(|shipped| &shipped.pin)
+    }
+
+    /// Each bundle that declares a setup, with it, in the bundles' order.
+    pub fn setups(&self) -> impl Iterator<Item = (&PluginName, &Setup)> {
+        self.0
+            .iter()
+            .filter_map(|(name, shipped)| Some((name, shipped.setup.as_ref()?)))
     }
 }
+
+/// Test support: the calendar's bundle manifest, as the box's release ships it; the one source
+/// tree that includes it.
+#[cfg(any(test, feature = "nothing"))]
+pub const ICS_BUNDLE: &str = include_str!("../../../plugin-ics/plugin.toml");
 
 /// Test support: a release whose bundles are pinned to the digests of nothing, for a test that
 /// writes a plugin's first table and never syncs it.
@@ -34,9 +62,33 @@ impl Release {
                 .iter()
                 .map(|bundle| {
                     let name = PluginName::known(bundle);
-                    (name.clone(), Pin::of_nothing(super::Whence::Release(name)))
+                    let pin = Pin::of_nothing(super::Whence::Release(name.clone()));
+                    (name, Shipped { pin, setup: None })
                 })
                 .collect(),
         )
+    }
+
+    /// This release, and each bundle of `other` this one ships nothing by the name of.
+    #[must_use]
+    pub fn or_shipping(mut self, other: Self) -> Self {
+        for (name, shipped) in other.0 {
+            self.0.entry(name).or_insert(shipped);
+        }
+        self
+    }
+
+    /// This release, with `bundle` shipped as `plugin.toml`'s `text` declares it.
+    ///
+    /// # Panics
+    /// When `text` is no bundle manifest.
+    #[must_use]
+    pub fn shipping(mut self, text: &str) -> Self {
+        let bundle: super::Bundle = toml::from_str(text).expect("a bundle manifest");
+        let name = bundle.name().clone();
+        let pin = Pin::of_nothing(super::Whence::Release(name.clone()));
+        let setup = bundle.setup().cloned();
+        self.0.insert(name, Shipped { pin, setup });
+        self
     }
 }

@@ -75,7 +75,7 @@ impl Verb for ProposeCodingSession {
             .file(call, Proposal::Act(act.clone()), &reasons)?;
         Ok(json!({
             "proposed": index,
-            "sentence": act.sentence(),
+            "sentence": act.sentence(suzatary_services::plugin::Release::none()),
             "next": "The owner reads the whole task on a card. Their tap starts the session; its \
                      branch and report come back to this conversation as a card of their own. \
                      You cannot start one and there is no verb that can.",

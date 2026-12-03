@@ -12,6 +12,8 @@ pub mod editing;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod kit;
+#[cfg(feature = "host")]
+pub mod machine;
 pub mod node;
 pub mod paint;
 pub mod patch;

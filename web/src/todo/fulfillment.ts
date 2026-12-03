@@ -17,8 +17,6 @@ export namespace fulfillment {
   // so a view of it moves exactly where the core says the next change is.
   export const whole = (v: number): number => Math.floor(Math.min(1, Math.max(0, v)) * 100 + 0.5) / 100
 
-  export const observed = (v: Fulfillment | null): Fulfillment | null => (typeof v === "number" ? whole(v) : v)
-
   export const WATCH = 0.5
   export const FINE = 0.7
 

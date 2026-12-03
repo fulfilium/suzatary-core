@@ -12,6 +12,7 @@ use suzatary_connect::connect::RoutineId;
 use suzatary_connect::settings::Help;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::memory;
+use suzatary_services::plugin::Release;
 use suzatary_services::repos::Visibility;
 use suzatary_services::web::WebKind;
 
@@ -156,9 +157,10 @@ pub fn of(act: &ProposedAct) -> Card {
         } => disconnect(connection, writes, forgets, *cached, sentence),
         ProposedAct::Grant {
             plugin,
+            called,
             origin,
             sentence,
-        } => grant(plugin, origin, sentence),
+        } => grant(plugin, called, origin, sentence),
         ProposedAct::Erase { sentence } => erase(sentence),
         ProposedAct::Retract { sentence } => retract(sentence),
         ProposedAct::Afresh { sentence } => afresh(sentence),
@@ -388,24 +390,18 @@ fn disconnect(
 }
 
 /// The origin is named alone: the link it was read from is never stored.
-fn grant(plugin: &str, origin: &str, sentence: &str) -> Card {
+fn grant(plugin: &str, called: &str, origin: &str, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
             done: "allowed".to_owned(),
             asks: Asks::Confirm {
-                question: format!(
-                    "Let {} fetch from {origin}?",
-                    suzatary_connect::connect::plugin_called(plugin)
-                ),
+                question: format!("Let {called} fetch from {origin}?"),
                 yes: "Yes, allow it".to_owned(),
             },
             ..answer("allow", "Allow")
         }],
         ..card(
-            &format!(
-                "Let {} reach a new address",
-                suzatary_connect::connect::plugin_called(plugin)
-            ),
+            &format!("Let {called} reach a new address"),
             sentence,
             vec![
                 field("Plugin", plugin),
@@ -936,9 +932,15 @@ fn secret(label: &str, found: Option<&str>, link: Option<&str>) -> Card {
     }
 }
 
-/// A secret ask in the owner's words; its stored name stays on the box.
+/// A secret ask in the owner's words, a bundle's link worded where `release` ships the bundle;
+/// its stored name stays on the box.
 #[must_use]
-pub fn secret_act(name: &str, routine: Option<&RoutineId>, model: Option<&str>) -> ProposedAct {
+pub fn secret_act(
+    name: &str,
+    routine: Option<&RoutineId>,
+    model: Option<&str>,
+    release: &Release,
+) -> ProposedAct {
     if model == Some(name) {
         return ProposedAct::Secret {
             label: "the model's sign-in".to_owned(),
@@ -946,10 +948,10 @@ pub fn secret_act(name: &str, routine: Option<&RoutineId>, model: Option<&str>) 
             link: None,
         };
     }
-    let help = Help::of(name, routine);
+    let help = Help::of(name, routine, release);
     ProposedAct::Secret {
-        label: Help::label(name),
-        found: help.as_ref().map(|help| help.text.to_owned()),
+        label: Help::label(name, release),
+        found: help.as_ref().map(|help| help.text.clone().into_owned()),
         link: help.and_then(|help| help.link),
     }
 }
@@ -1267,7 +1269,7 @@ mod tests {
 
     #[test]
     fn a_secret_asks_for_its_value_with_no_second_press() {
-        let card = of(&secret_act("NTFY_TOPIC", None, None));
+        let card = of(&secret_act("NTFY_TOPIC", None, None, Release::none()));
         let store = &card.answers[0];
         assert_eq!(
             (store.verb.as_str(), &store.asks),
@@ -1304,7 +1306,12 @@ mod tests {
     /// model's sign-in.
     #[test]
     fn the_model_s_credential_is_worded_as_its_sign_in() {
-        let card = of(&secret_act("ANY_NAME", None, Some("ANY_NAME")));
+        let card = of(&secret_act(
+            "ANY_NAME",
+            None,
+            Some("ANY_NAME"),
+            Release::none(),
+        ));
         assert_eq!(card.title, "Store the model's sign-in");
         assert!(!format!("{card:?}").contains("ANY_NAME"), "{card:?}");
     }

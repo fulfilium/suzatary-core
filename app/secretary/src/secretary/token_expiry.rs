@@ -36,7 +36,7 @@ pub fn acts(
     for (name, expires) in expiring {
         let day = expires.date();
         let id = todo(name, day);
-        let label = Help::label(name.name());
+        let label = Help::label(name.name(), suzatary_services::plugin::Release::none());
         acts.extend(
             open.iter()
                 .filter(|todo| todo.id.starts_with(&prefix(name)) && todo.id < id)

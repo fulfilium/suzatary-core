@@ -21,6 +21,7 @@ use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_mail::mail::account::Sync;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
+use suzatary_services::plugin::Release;
 use suzatary_store::store::Prodrome;
 
 /// What the rule reads of a deployment's Google accounts.
@@ -152,11 +153,11 @@ fn unmet(
             (link == *connection).then(|| retiring(link, card))
         }
         Proposal::Act(Act::Grant { plugin, origin }) => outside(declared, plugin, origin)
-            .then(|| Owed::one(proposal.clone(), asking(plugin, origin))),
+            .then(|| Owed::one(proposal.clone(), asking(plugin, origin, &declared.release))),
         Proposal::Act(Act::Connect { connection }) => {
-            let owed = match declared.connections().get(&connection.key()) {
+            let owed = match declared.holding(connection) {
                 None => true,
-                Some(held) => connection.moves(held),
+                Some(held) => connection.moves(&held),
             };
             owed.then(|| Owed::one(proposal.clone(), connecting(connection)))
         }
@@ -392,10 +393,10 @@ fn outside(declared: &Declared, plugin: &PluginName, origin: &Origin) -> bool {
         .any(|manifest| manifest.name() == plugin && !manifest.allows(origin))
 }
 
-fn asking(plugin: &PluginName, origin: &Origin) -> String {
+fn asking(plugin: &PluginName, origin: &Origin, release: &Release) -> String {
     format!(
         "The link is served from {origin}, which {} may not reach yet.",
-        suzatary_connect::connect::plugin_called(plugin.as_str())
+        suzatary_connect::connect::plugin_called(plugin.as_str(), release)
     )
 }
 
@@ -413,8 +414,13 @@ pub type Filer<'a> = (
     &'a dyn Clock,
 );
 
-/// File the box's card asking to let `plugin` reach `origin`.
-pub fn grant(to: Filer<'_>, plugin: &PluginName, origin: &Origin) -> Result<(), Refusal> {
+/// File the box's card asking to let `plugin`, a bundle of `release`, reach `origin`.
+pub fn grant(
+    to: Filer<'_>,
+    plugin: &PluginName,
+    origin: &Origin,
+    release: &Release,
+) -> Result<(), Refusal> {
     tapped(
         to,
         Owed::one(
@@ -422,7 +428,7 @@ pub fn grant(to: Filer<'_>, plugin: &PluginName, origin: &Origin) -> Result<(), 
                 plugin: plugin.clone(),
                 origin: origin.clone(),
             }),
-            asking(plugin, origin),
+            asking(plugin, origin, release),
         ),
     )
 }

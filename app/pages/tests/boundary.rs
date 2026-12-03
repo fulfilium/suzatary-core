@@ -72,6 +72,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::desk::Opening>();
     d.visit::<suzatary_pages::desk::Said>();
     d.visit::<suzatary_pages::shell::Ask>();
+    suzatary_pages::onscreen(&mut d);
     d.visit::<suzatary_pages::shell::Answered>();
     d.visit::<suzatary_pages::shell::Pressed>();
     d.visit::<viewtree::Navigate<String>>();

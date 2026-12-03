@@ -492,6 +492,10 @@ fn medians(steps: &[suzatary_lines::parts::Parts]) -> String {
 pub(crate) struct OnADevice;
 
 impl suzatary_lines::secretary::lines_rule::World for OnADevice {
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
+    }
+
     fn now(&self) -> prodrome_data::literal::Datetime {
         prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 1, 0, 0).expect("an instant")
     }

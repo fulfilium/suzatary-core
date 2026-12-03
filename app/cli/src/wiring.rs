@@ -38,13 +38,13 @@ use suzatary_io_typeset::unrendered::Unrendered;
 use suzatary_mail::mail::account::Roster;
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::memory_event::MemoryEvent;
+use suzatary_memory::secretary::render_cache::RenderCache;
 use suzatary_record::record::ChainEvent;
 use suzatary_secretary::agent::Agent;
 use suzatary_secretary::secretary::Secretary;
 use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Only, Reads, Signing};
 use suzatary_todo::decisions::{DecisionEvent, Decisions};
-use suzatary_todo::render_cache::RenderCache;
 
 use crate::instance::{ChainDir, Instance};
 use crate::interpreters::{Declared, DriveAccess, Forecast, Junk, WebAccess};

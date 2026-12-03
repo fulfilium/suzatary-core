@@ -34,6 +34,7 @@ pub mod memory;
 pub mod message;
 mod named;
 pub mod needsyou;
+mod onscreen;
 pub mod palette;
 pub mod part;
 pub mod places;
@@ -199,6 +200,13 @@ viewtree::export_application!(Desk = desk::Desk);
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_editing!(Editor);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_machine!(Onscreen = onscreen::Fold);
+
+/// `Onscreen`'s types.
+pub fn onscreen(visit: &mut impl ts_rs::TypeVisitor) {
+    viewtree::machine::declare::<onscreen::Fold>(visit);
+}
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]

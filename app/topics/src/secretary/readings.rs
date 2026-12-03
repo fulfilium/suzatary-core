@@ -38,10 +38,13 @@ use suzatary_inbox::wire::inbox::{
 };
 use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
+use suzatary_lines::secretary::transcript::Transcript;
+use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::salted_text::TextName;
 use suzatary_memory::secretary::words;
+use suzatary_services::plugin::Release;
 use suzatary_services::web::WebRequest;
 use suzatary_todo::render::Html;
 use suzatary_todo::wire::todo::Fulfillment;
@@ -100,6 +103,8 @@ pub trait Draw {
     fn model(&self) -> Option<&str>;
     /// The origins `plugin` may fetch from now.
     fn origins(&self, plugin: &str) -> Option<Vec<String>>;
+    /// The bundles the box's release ships, whose setups word their templates.
+    fn release(&self) -> &suzatary_services::plugin::Release;
     /// How the person reaches the app at a terminal.
     fn reach(&self) -> &suzatary_connect::connect::Reach;
     /// In the box's words: a message by sender, subject and date, a file by its source.
@@ -109,7 +114,7 @@ pub trait Draw {
 struct Unrendered;
 
 impl Answers for Unrendered {
-    fn block(&self, _: &Renderable) -> Result<Html, AnswerError> {
+    fn block(&self, _: &Renderable, _: &Copied) -> Result<Html, AnswerError> {
         Err(AnswerError("not rendered here".to_owned()))
     }
 }
@@ -131,6 +136,10 @@ impl Draw for Undrawn {
 
     fn origins(&self, _: &str) -> Option<Vec<String>> {
         None
+    }
+
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
     }
 
     fn reach(&self) -> &suzatary_connect::connect::Reach {
@@ -168,25 +177,30 @@ fn held_in(body: &str, draws: &dyn Draw) -> HeldIn {
     }
 }
 
-/// The block named `sha`, earlier attempts included; the page asks by name, never by text.
+/// The block named `sha`, earlier attempts included, and whose words it is; the page asks by name,
+/// never by text.
 #[must_use]
-pub fn block_named(stored: &Stored, sha: &str) -> Option<String> {
-    stored.turns.iter().find_map(|said| {
-        let text = match &said.turn {
-            Turn::Model { text, .. } => text,
-            Turn::Erased { words, .. } => match words.first() {
-                Some(words::Words::Kept {
-                    kept: suzatary_memory::secretary::line_words::LineWords::Model { text },
-                }) => text,
-                _ => return None,
-            },
-            Turn::Person { .. } | Turn::Tool { .. } | Turn::Act { .. } => return None,
-        };
-        suzatary_base::answer::blocks(text)
-            .into_iter()
-            .find(|block| suzatary_base::answer::sha(&block.source) == sha)
-            .map(|block| block.source)
-    })
+pub fn block_named(read: &Transcript, sha: &str) -> Option<(String, Copied)> {
+    read.stored()
+        .turns
+        .iter()
+        .enumerate()
+        .find_map(|(index, said)| {
+            let text = match &said.turn {
+                Turn::Model { text, .. } => text,
+                Turn::Erased { words, .. } => match words.first() {
+                    Some(words::Words::Kept {
+                        kept: suzatary_memory::secretary::line_words::LineWords::Model { text },
+                    }) => text,
+                    _ => return None,
+                },
+                Turn::Person { .. } | Turn::Tool { .. } | Turn::Act { .. } => return None,
+            };
+            suzatary_base::answer::blocks(text)
+                .into_iter()
+                .find(|block| suzatary_base::answer::sha(&block.source) == sha)
+                .map(|block| (block.source, read.prose([index])))
+        })
 }
 
 /// Newest first, each row read from its whole conversation. No route serves it and no device reads
@@ -253,7 +267,10 @@ pub fn inbox(
                     id: object.id.to_string(),
                     asked: object.asked.asked.clone(),
                     serves: object.asked.price.serves().cloned(),
-                    headline: object.asked.proposal.headline(|text| words(text, memory)),
+                    headline: object
+                        .asked
+                        .proposal
+                        .headline(|text| words(text, memory), Release::none()),
                     by: object
                         .asked
                         .proposer
@@ -326,7 +343,7 @@ pub fn search<S: std::borrow::Borrow<Stored>>(
 /// Whether any round of the conversation touches `about`: the talk the secretary beside a page
 /// reads, the rounds `conversation` keeps for that reference and nothing of them.
 #[must_use]
-pub fn talks(read: &suzatary_lines::secretary::transcript::Transcript, about: &Reference) -> bool {
+pub fn talks(read: &Transcript, about: &Reference) -> bool {
     let turns = &read.stored().turns;
     about::round_spans(turns)
         .into_iter()
@@ -337,7 +354,7 @@ pub fn talks(read: &suzatary_lines::secretary::transcript::Transcript, about: &R
 /// What is queued and the state are the claims' reading, the same on the box and in a tab.
 #[must_use]
 pub fn conversation(
-    read: &suzatary_lines::secretary::transcript::Transcript,
+    read: &Transcript,
     inbox: &inbox::Fold,
     window: &Window,
     dress: &Dress<'_>,
@@ -375,6 +392,7 @@ pub fn conversation(
                 turn(
                     dress.answers,
                     &stored.turns[index],
+                    &read.prose([index]),
                     Place {
                         index,
                         queued: queued.contains(&index),
@@ -614,9 +632,11 @@ impl Place {
     }
 }
 
+/// `copied` names the slot of the turn's prose, which its rendered blocks copy.
 pub fn turn<A: Answers + ?Sized>(
     answers: &A,
     said: &Said,
+    copied: &Copied,
     place: Place,
     memory: Option<&wire::MemoryPayload>,
 ) -> wire::TurnRow {
@@ -652,7 +672,7 @@ pub fn turn<A: Answers + ?Sized>(
         Turn::Model { text, .. } => row(
             text,
             wire::Speaker::Model {
-                blocks: blocks_of(answers, text),
+                blocks: blocks_of(answers, text, copied),
             },
         ),
         Turn::Tool {
@@ -721,12 +741,19 @@ fn erased(
 }
 
 /// A block the closed world refuses stays its text.
-pub fn blocks_of<A: Answers + ?Sized>(answers: &A, text: &str) -> Vec<wire::BlockRow> {
+pub fn blocks_of<A: Answers + ?Sized>(
+    answers: &A,
+    text: &str,
+    copied: &Copied,
+) -> Vec<wire::BlockRow> {
     suzatary_base::answer::blocks(text)
         .into_iter()
         .map(|block| wire::BlockRow {
             html: answers
-                .block(&suzatary_base::answer::Renderable::of(&block.source))
+                .block(
+                    &suzatary_base::answer::Renderable::of(&block.source),
+                    copied,
+                )
                 .ok()
                 .map(|html| html.as_str().to_owned()),
             source: block.source,
@@ -758,6 +785,7 @@ fn receipt(fact: memory::FactId, memory: Option<&wire::MemoryPayload>) -> wire::
 }
 
 fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) -> ProposedAct {
+    let connection = &connection.worded(draws.release());
     ProposedAct::Connect {
         connection: connection.called(),
         writes: connection.writes(),
@@ -767,29 +795,30 @@ fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) 
             .map(|step| step.sentence(draws.reach()))
             .collect(),
         // The plugin's origins as declared now, or its template's for a first link.
-        reach: match connection.template().table {
-            Table::Link(fragment) => draws.origins(fragment.plugin.as_str()).unwrap_or_else(|| {
-                fragment
-                    .origins
-                    .iter()
-                    .map(|origin| (*origin).to_owned())
-                    .collect()
-            }),
-            _ => Vec::new(),
+        reach: match &connection.template().table {
+            Table::Link(fragment) => draws
+                .origins(fragment.plugin.as_str())
+                .unwrap_or_else(|| fragment.origins.iter().map(ToString::to_string).collect()),
+            Table::Always
+            | Table::Model
+            | Table::Account(_)
+            | Table::Folder
+            | Table::Channel(_) => Vec::new(),
         },
         sentence,
     }
 }
 
-fn disconnect_on_wire(connection: &Connection, sentence: String) -> ProposedAct {
+fn disconnect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) -> ProposedAct {
+    let connection = &connection.worded(draws.release());
     ProposedAct::Disconnect {
         connection: connection.called(),
         writes: connection.writes(),
         forgets: connection
             .secrets()
             .iter()
-            .map(|name| suzatary_connect::settings::Help::label(name))
-            .chain(match connection.template().table {
+            .map(|name| suzatary_connect::settings::Help::label(name, draws.release()))
+            .chain(match &connection.template().table {
                 Table::Account(AccountKind::Microsoft) => {
                     Some("its sign-in to read and send mail".to_owned())
                 }
@@ -797,7 +826,7 @@ fn disconnect_on_wire(connection: &Connection, sentence: String) -> ProposedAct 
                 _ => None,
             })
             .collect(),
-        cached: match connection.template().table {
+        cached: match &connection.template().table {
             Table::Account(_) => Cached::Mail,
             _ => Cached::Nothing,
         },
@@ -871,9 +900,9 @@ fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> Proposed
         Act::Consent { slot, account } => ProposedAct::Consent(ConsentCard {
             slot: *slot,
             account: account.as_str().to_owned(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         }),
-        Act::Secret { name, .. } => card::secret_act(name, routine, draws.model()),
+        Act::Secret { name, .. } => card::secret_act(name, routine, draws.model(), draws.release()),
         Act::Web { request, rule } => ProposedAct::Web {
             request: request.kind(),
             target: match request {
@@ -885,7 +914,7 @@ fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> Proposed
                 .as_ref()
                 .map(suzatary_services::web::AllowRule::sentence)
                 .unwrap_or_default(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Patch {
             repo,
@@ -900,45 +929,50 @@ fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> Proposed
             message: message.clone(),
             files: patch.files(),
             patch: patch.as_str().to_owned(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::DriveRead { path, size } => ProposedAct::Drive {
             path: path.to_string(),
             name: path.name().unwrap_or("/").to_owned(),
             folder: suzatary_inbox::secretary::acts::folder_of(path).to_string(),
             size: size.map(suzatary_base::spelling::bytes).unwrap_or_default(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::CodingSession { task } => ProposedAct::CodingSession {
             task: task.as_str().to_owned(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Device(enrolment) => ProposedAct::Device {
             actor: enrolment.actor.as_str().to_owned(),
             key: enrolment.key.as_str().to_owned(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::SignIn { .. } => ProposedAct::SignIn {
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::SignInCode { url } => ProposedAct::SignInCode {
             url: url.as_str().to_owned(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Noise { sender, message } => ProposedAct::Noise {
             sender: sender.clone(),
             message: message.clone(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::UnlockStore { .. } => ProposedAct::UnlockStore {
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
-        Act::Connect { connection } => connect_on_wire(connection, draws, act.sentence()),
-        Act::Disconnect { connection } => disconnect_on_wire(connection, act.sentence()),
+        Act::Connect { connection } => {
+            connect_on_wire(connection, draws, act.sentence(draws.release()))
+        }
+        Act::Disconnect { connection } => {
+            disconnect_on_wire(connection, draws, act.sentence(draws.release()))
+        }
         Act::Grant { plugin, origin } => ProposedAct::Grant {
             plugin: plugin.to_string(),
+            called: suzatary_connect::connect::plugin_called(plugin.as_str(), draws.release()),
             origin: origin.to_string(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::GoogleClient { redirect } => ProposedAct::GoogleClient {
             redirect: redirect.to_string(),
@@ -946,7 +980,7 @@ fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> Proposed
                 .iter()
                 .map(|&step| step.to_owned())
                 .collect(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::GoogleSignIn { account, scopes } => ProposedAct::GoogleSignIn {
             account: account.to_string(),
@@ -955,25 +989,25 @@ fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> Proposed
                 .map(|part| part.sentence().to_owned())
                 .collect(),
             consent,
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::CalendarEvent { account, event, .. } => ProposedAct::CalendarEvent {
             account: account.to_string(),
             event: event.sentence(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Erase { .. } => ProposedAct::Erase {
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Retract { .. } => ProposedAct::Retract {
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Afresh { .. } => ProposedAct::Afresh {
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
         Act::Restore { card } => ProposedAct::Restore {
             card: card.to_string(),
-            sentence: act.sentence(),
+            sentence: act.sentence(draws.release()),
         },
     }
 }
