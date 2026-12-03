@@ -211,7 +211,7 @@ pub(crate) const MIN_HINTED: usize = 9;
 pub enum Hint {
     Number {
         kind: Kind,
-        /// Its last [`HINT_DIGITS`] digits, `""` for a value too short to show any.
+        /// Its last `HINT_DIGITS` digits, `""` for a value too short to show any.
         digits: String,
     },
     File {
