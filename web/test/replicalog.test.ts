@@ -10,7 +10,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import replicalog from "../src/prodrome/replicalog"
-import { CONTENT, REPLICA } from "../src/prodrome/objects"
+import { DEVICE, REPLICA } from "../src/stores/objects"
 import idb from "../src/app/idb"
 import { fakeIndexedDB } from "./fakeidb"
 
@@ -62,7 +62,7 @@ const read = async (log: replicalog.T, r: replicalog.Reader): Promise<replicalog
 
 test("an earlier build's frames and snapshot go without a word where the box alone writes the store", async () => {
   fakeIndexedDB()
-  const log = replicalog.of("inbox", CONTENT, "BoxAlone")
+  const log = replicalog.of("inbox", DEVICE, "BoxAlone")
   await log.append(part(READS, 1))
   await log.append(part(EARLIER, 2))
   await put("inbox/snapshot", { through: 0, bytes: part(EARLIER, 3) })
@@ -77,7 +77,7 @@ test("an earlier build's frames and snapshot go without a word where the box alo
 
 test("an earlier build's copy is kept aside, one copy, where this device writes the store, and nothing is named", async () => {
   fakeIndexedDB()
-  const log = replicalog.of("topics", CONTENT, "OwnWrites")
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
   await log.append(part(EARLIER, 1))
   await log.append(part(READS, 2))
   await put("topics/snapshot", { through: 0, bytes: part(EARLIER, 3) })
@@ -93,7 +93,7 @@ test("an earlier build's copy is kept aside, one copy, where this device writes 
 
 test("a part of this build's form that does not read, and a row that is no part, are kept aside, named, each under its own key", async () => {
   fakeIndexedDB()
-  const log = replicalog.of("topics", CONTENT, "OwnWrites")
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
   await log.append(part(READS, 1))
   await log.append(part(UNREAD, 2))
   await put("topics/log/000000000003", { not: "a frame" })
@@ -101,7 +101,7 @@ test("a part of this build's form that does not read, and a row that is no part,
   assert.equal(took.unread, "2 of its frames", "named for the store's row")
   assert.equal(under(await rows(), "aside/topics/unread/").length, 2)
   // A second part set aside later, appended by another tab, does not overwrite the first.
-  const other = replicalog.of("topics", CONTENT, "OwnWrites")
+  const other = replicalog.of("topics", DEVICE, "OwnWrites")
   await other.read()
   await other.append(part(UNREAD, 4))
   const again = await log.since()
@@ -112,12 +112,12 @@ test("a part of this build's form that does not read, and a row that is no part,
 
 test("setting aside the last frame raises the floor: its place is never given again", async () => {
   fakeIndexedDB()
-  const log = replicalog.of("topics", CONTENT, "OwnWrites")
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
   await log.append(part(READS, 1))
   await log.append(part(UNREAD, 2))
   await read(log, reader())
   // A second tab already read up to place 2; the next frame must come after it, or that tab never reads it.
-  const other = replicalog.of("topics", CONTENT, "OwnWrites")
+  const other = replicalog.of("topics", DEVICE, "OwnWrites")
   await other.read()
   await log.append(part(READS, 3))
   assert.ok(under(await rows(), "topics/log/").includes("topics/log/000000000003"), "the next frame takes place 3, after the one set aside")
@@ -129,7 +129,7 @@ test("setting aside the last frame raises the floor: its place is never given ag
 
 test("a reset whose snapshot does not print deletes nothing", async () => {
   fakeIndexedDB()
-  const log = replicalog.of("topics", CONTENT, "OwnWrites")
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
   await log.append(part(READS, 1))
   await log.append(part(READS, 2))
   await read(log, reader())

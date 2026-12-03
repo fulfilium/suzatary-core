@@ -2,8 +2,8 @@
 // memoised algebra through the box's tripwire, placed in keyed DOM, so a change compiles and places only its spine;
 // every redraw reports, per node and by depth, what hit, what was computed and what was placed.
 
-import type { Core } from "../prodrome/core"
-import { loadCore } from "../prodrome/core"
+import type { Core } from "../stores/core"
+import { loadCore } from "../stores/core"
 import memo from "../algebra/memo"
 import reading from "../algebra/reading"
 import table from "../algebra/table"

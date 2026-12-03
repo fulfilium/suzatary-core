@@ -68,7 +68,7 @@ impl Holder {
             // `scripts/vault-backup.sh` keeps seven daily snapshots.
             Holder::Vault => Fate::Remains("for up to seven days"),
             Holder::DataHistory => Fate::Remains("until that history is rewritten"),
-            // `web/src/prodrome/ownlines.ts` keeps them until the box answers; a revoked device's
+            // `web/src/stores/ownlines.ts` keeps them until the box answers; a revoked device's
             // wipe deletes them.
             Holder::DeviceLines => {
                 Fate::Remains("on that device until it hands them over, or its wipe")

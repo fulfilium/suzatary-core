@@ -2,7 +2,7 @@
 
 import { CoreError } from "./core"
 import type questions from "./questions"
-import lanes from "./lanes"
+import lanes from "../prodrome/lanes"
 
 export namespace remote {
   export type Remote = {

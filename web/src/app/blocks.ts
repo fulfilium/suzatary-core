@@ -2,7 +2,7 @@
 // no block to the device and hashes no source.
 
 import rendered from "./rendered"
-import remote from "../prodrome/remote"
+import remote from "../stores/remote"
 import type table from "../algebra/table"
 
 export namespace blocks {

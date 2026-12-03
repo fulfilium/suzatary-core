@@ -1064,7 +1064,7 @@ fn units_fixture(gate: &Gate) {
         "import { a } from \"./a\"\nimport { decode } from \"./wire/generated/payload\"\nconsole.log(a, decode)\nvoid import(\"./later\").then(m => console.log(m.later))\n",
     );
     gate.write("web/src/later.ts", "export const later = 1\n");
-    for bundle in ["boot", "sw", "typst/worker", "prodrome/worker"] {
+    for bundle in ["boot", "sw", "typst/worker", "stores/worker"] {
         gate.write(&format!("web/src/{bundle}.ts"), "console.log(1)\n");
     }
     gate.write("app/pages/src/lib.rs", "a page\n");

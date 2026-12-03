@@ -6,11 +6,11 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 
-import type { Rows } from "../src/prodrome/objects"
-import { alterRow, heldRow, heldRows, holdRow } from "../src/prodrome/objects"
+import type { Rows } from "../src/stores/objects"
+import { alterRow, heldRow, heldRows, holdRow } from "../src/stores/objects"
 import door from "../src/app/idb"
-import ownlines from "../src/prodrome/ownlines"
-import type { Core } from "../src/prodrome/core"
+import ownlines from "../src/stores/ownlines"
+import type { Core } from "../src/stores/core"
 import { forAllAsync } from "./gen"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]

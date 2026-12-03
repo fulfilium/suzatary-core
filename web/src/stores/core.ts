@@ -22,7 +22,9 @@ import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
 import text from "../wire/text";
-import content from "./content";
+import content from "../prodrome/content";
+import type { Fetches } from "../prodrome/content";
+import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
@@ -38,6 +40,7 @@ export interface Core {
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
   Chains: new () => Chains;
   Readings: new () => Readings;
+  Fetches: new () => Fetches;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
@@ -92,21 +95,21 @@ export interface Posted {
   since: () => string;
   /** `[[{hash, literal, keys}]]`: what the tab wrote and may post, in posts the box takes whole; `keys` each slot's. */
   unsent: () => string;
-  answered: (receipt: string) => LineStep;
+  answered: (receipt: string) => Stepped;
   /** `names` refused for good in the box's words. */
-  refuse: (names: string, reason: string) => LineStep;
+  refuse: (names: string, reason: string) => Stepped;
   /** `[{hash, reason}]`: what the box refused for good. */
   refusals: () => string;
   /** `[<name>, …]`: the unsent changes no signature covers. */
   unsigned: () => string;
   /** The device's `Signed` of a change, kept unsent. */
-  signed: (literal: string) => LineStep;
+  signed: (literal: string) => Stepped;
 }
 
 /** A store whose writes the asks may refuse. */
 export interface Refusable {
   /** The asks' refusals of this store's writes, held as refused; none where nothing moved. */
-  refused_in: (asks: ObjectStore) => LineStep | undefined;
+  refused_in: (asks: ObjectStore) => Stepped | undefined;
 }
 
 /** A store this tab writes, as the stores' table says (`Written`): what the box has not taken yet too. */
@@ -118,29 +121,14 @@ export interface Written extends Posted {
   due: (ahead: number | undefined, now: number) => number | undefined;
 }
 
-/** A replica whose pull the core's machine decides (`replica::pull`): an event in, its effects out. */
-export interface Pulls {
-  /** The effects (JSON) for the event `kind` with its argument `arg`, the box's answer to an ask in `text`, heard at
-   * `at` (`pulls.rs`). */
-  pull: (kind: string, arg: string, text: string, at: number) => string;
-  /** The frame the last step's effect names by `delta`, read before the next step. */
-  frame: (index: number) => Uint8Array;
-  wanted: () => boolean;
-  ever_whole: () => boolean;
-  /** Whether the landed row has heard the box. */
-  heard: () => boolean;
-  apply: (frame: Uint8Array) => string;
-  load: (bytes: Uint8Array | undefined, frames: Uint8Array) => string;
-  snapshot: () => Uint8Array;
-}
 
 /** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
 export interface Replicated extends Posted, Pulls {
   heads: () => string;
   behind: (heads: string) => boolean;
   piece: (answer: string, fetchedAt: number) => Uint8Array;
-  land: () => LineStep;
-  start_over: () => LineStep;
+  land: () => Stepped;
+  start_over: () => Stepped;
   /** Whether the landed row holds all it says it holds. */
   closed: () => boolean;
   /** `[{hash, literal}]`: `events` (JSON prints) each sealed as a `Change` over the kept reading and the changes before
@@ -251,14 +239,9 @@ export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly str
   checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), OrderOf);
 
 /** One move of the lines' rows; freed once read. */
-export interface LineStep {
-  readonly delta: Uint8Array;
-  readonly moved: string;
-  free: () => void;
-}
 
-/** A line this tab sealed: the move of its own lines (as a `LineStep` reads), its name and its conversation. */
-export interface Sealed extends LineStep {
+/** A line this tab sealed: the move of its own lines (as a `Stepped` reads), its name and its conversation. */
+export interface Sealed extends Stepped {
   readonly type: "Sealed";
   readonly name: string;
   readonly conversation: string;
@@ -304,14 +287,14 @@ export interface Lines extends Written, Refusable, Pulls {
   behind: (heads: string) => boolean;
   /** A skeleton answer kept as a piece: its frame. */
   piece: (answer: string, keys: string, fetchedAt: number) => Uint8Array;
-  land: () => LineStep;
-  start_over: () => LineStep;
+  land: () => Stepped;
+  start_over: () => Stepped;
   /** Whether the landed row holds all it says it holds. */
   closed: () => boolean;
   /** The keys let go from every row, each line whose every key is gone kept as its husk. */
-  forget: (gone: string) => LineStep;
+  forget: (gone: string) => Stepped;
   /** `[{hash, husk}]`: husks answered for prints, kept where no held key opens them. */
-  take_husks: (given: string) => LineStep;
+  take_husks: (given: string) => Stepped;
   husks: () => string;
   /** Of the block keys, those a device may keep: an answer key only while its words' keys are held. */
   admits: (keys: string) => string;
@@ -650,6 +633,9 @@ export const conversationScope = (id: string): SkeletonScope => ({ type: "Conver
 export const lackingIn = (held: Lines, scope: SkeletonScope): readonly SkeletonNode[] =>
   checked("lacking", held.lacking(JSON.stringify(scope)), arr(payload.SkeletonNode));
 
+/** When a node's object was written: a line's instant, or null for structure, which a whole fetch takes first. */
+export const writtenAt = (n: SkeletonNode): string | null => (n.header.node === "line" ? n.header.at : null);
+
 export const lacksIn = (held: Lines, scope: SkeletonScope): { readonly nodes: number; readonly lines: number } =>
   checked("lacks", held.lacks(JSON.stringify(scope)), obj<{ nodes: number; lines: number }>({ nodes: num, lines: num }));
 
@@ -657,19 +643,6 @@ export const lacksIn = (held: Lines, scope: SkeletonScope): { readonly nodes: nu
 export const owedOf = (lines: Lines, told: readonly string[]): Erased => checked("owed", lines.owed(JSON.stringify(told)), Erased);
 
 export const movedOf = (said: string): "All" | readonly string[] => checked("moved", said, d.alt(d.lit("All"), arr(str)));
-
-/** Frames, each after its length as four little-endian bytes. */
-export const framed = (frames: readonly Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(frames.reduce((k, f) => k + 4 + f.length, 0));
-  const view = new DataView(out.buffer);
-  let at = 0;
-  for (const f of frames) {
-    view.setUint32(at, f.length, true);
-    out.set(f, at + 4);
-    at += 4 + f.length;
-  }
-  return out;
-};
 
 export const planOf = (lines: Lines, quota: number | undefined): { readonly keep: readonly string[]; readonly ahead: readonly SkeletonNode[] } =>
   checked("plan", lines.plan(quota), obj<{ keep: string[]; ahead: SkeletonNode[] }>({ keep: arr(str), ahead: arr(payload.SkeletonNode) }));

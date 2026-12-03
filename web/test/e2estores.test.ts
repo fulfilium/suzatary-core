@@ -7,8 +7,8 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
 
-import { REPLICA } from "../src/prodrome/objects"
-import signer from "../src/prodrome/signer"
+import { REPLICA } from "../src/stores/objects"
+import signer from "../src/stores/signer"
 
 // The stores the app's database creates from nothing, as its own upgrade creates them.
 const created = (): Set<string> => {

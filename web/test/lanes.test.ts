@@ -5,7 +5,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import lanes from "../src/prodrome/lanes"
-import questions from "../src/prodrome/questions"
+import questions from "../src/stores/questions"
 import { forAllAsync } from "./gen"
 
 type Seen = { readonly type: "Arrived" | "Started" | "Read" | "Sent"; readonly id: number }

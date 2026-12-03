@@ -1,8 +1,8 @@
 // The core's fold and evaluator driven by hand, as the conformance and the worker's tests ask them: the tab asks the
 // core for readings whole (`Readings`, `Todos.thirty`), so these calls are the tests' alone.
 
-import type { Chains, Core, Linker, Named, Todos } from "../src/prodrome/core"
-import { CoreError, objectsOf } from "../src/prodrome/core"
+import type { Chains, Core, Linker, Named, Todos } from "../src/stores/core"
+import { CoreError, objectsOf } from "../src/stores/core"
 import d from "../src/wire/decoder"
 import payload from "../src/wire/generated/payload"
 import type { SpecNode } from "../src/wire/generated/wire"

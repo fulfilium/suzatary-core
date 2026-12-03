@@ -3,12 +3,12 @@
 
 import type { Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
-import type heads from "./heads"
+import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
 import linesync from "./linesync"
 import type progress from "./progress"
-import replicalog from "./replicalog"
-import replicasync from "./replicasync"
+import replicalog from "../prodrome/replicalog"
+import replicasync from "../prodrome/replicasync"
 import stores from "./stores"
 import topics from "./topics"
 import written from "./written"
@@ -20,6 +20,9 @@ import storereads from "../wire/storereads"
 import type { Act, Sealing } from "../wire/generated/pages"
 import { measure } from "../app/perf"
 import d from "../wire/decoder"
+import time from "../app/time"
+import copies from "./copies"
+import { DEVICE } from "./objects"
 
 export namespace storeset {
   export type Said =
@@ -113,8 +116,10 @@ export namespace storeset {
           form: bytes => replicalog.formOf(core.objects_form(bytes)),
           // A store this tab writes may hold a write not yet sent; the box alone writes the rest.
           holds: WRITTEN.some(w => w === name) ? "OwnWrites" : "BoxAlone",
+          now: time.now,
+          device: DEVICE,
         },
-        { told, bars: e => bars({ ...e, name }), moved: said => (said === "[]" ? undefined : (say({ type: "Moved", conversations: "All" }), after())), replaced: replaced(name) },
+        { ...copies.words(name, told), bars: e => bars({ ...e, name }), moved: said => (said === "[]" ? undefined : (say({ type: "Moved", conversations: "All" }), after())), replaced: replaced(name) },
       ),
     })
 
@@ -130,6 +135,7 @@ export namespace storeset {
       blocks,
       bytes => replicalog.formOf(core.lines_form(bytes)),
       core.own_lines_join,
+      new core.Fetches(),
     )
     const inbox = objectStore("inbox", new core.Proposals())
     const topicStores: { readonly [N in topics.Store]: { readonly store: TopicStore; readonly sync: replicasync.T } } = {

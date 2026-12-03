@@ -3,7 +3,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import excluded from "../src/prodrome/excluded"
+import excluded from "../src/stores/excluded"
 import { forAll, type Rng } from "./gen"
 
 const NAMES = ["a1", "b2", "c3", "d4", "e5", "f6"]

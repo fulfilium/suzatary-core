@@ -127,7 +127,7 @@ function serving(base: string): Promise<void> {
 
 /**
  * This browser's device key, trusted at the box's terminal (SPEC law 42): minted in the page as
- * `web/src/prodrome/signer.ts` mints it (non-extractable, the same database), its public half registered by
+ * `web/src/stores/signer.ts` mints it (non-extractable, the same database), its public half registered by
  * `suzatary device trust`.
  */
 export async function trustThisDevice(page: Page, base: string, instance?: string): Promise<string> {

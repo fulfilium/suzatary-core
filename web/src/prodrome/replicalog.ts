@@ -20,10 +20,25 @@
 import idb from "../app/idb"
 import lo from "../algebra/lo"
 import d from "../wire/decoder"
-import { BLOCKS, REPLICA } from "./objects"
-import { framed } from "./core"
 
 export namespace replicalog {
+  // Where a store's replica lives on the device: its log, the content kept by name beside it, and a store whose keys a
+  // compaction may let go of in the same transaction. All three are stores of one database.
+  export type Device = { readonly log: idb.Db; readonly prints: idb.Db; readonly beside: idb.Db }
+
+  // Frames, each after its length as four little-endian bytes: the form the core loads a log in.
+  export const framed = (frames: readonly Uint8Array[]): Uint8Array => {
+    const out = new Uint8Array(frames.reduce((k, f) => k + 4 + f.length, 0))
+    const view = new DataView(out.buffer)
+    let at = 0
+    for (const f of frames) {
+      view.setUint32(at, f.length, true)
+      out.set(f, at + 4)
+      at += 4 + f.length
+    }
+    return out
+  }
+
   // One frame, by the place it was appended at.
   export type Frame = { readonly at: number; readonly bytes: Uint8Array }
 
@@ -71,8 +86,8 @@ export namespace replicalog {
     // `bytes` appended after the last place given.
     readonly append: (bytes: Uint8Array) => Promise<lo.Settled<Appended>>
     // In one transaction: the frames after this tab's place handed to `take`, `print`'s snapshot kept, every frame up to
-    // it, each print `husked` names and each block `swept` names of those kept deleted.
-    readonly compact: (take: (frames: readonly Frame[]) => void, print: () => Uint8Array, husked: () => readonly string[], swept?: (blocks: readonly string[]) => readonly string[]) => Promise<lo.Settled<Folded>>
+    // it, each print `husked` names and each key of the store beside it that `swept` names deleted.
+    readonly compact: (take: (frames: readonly Frame[]) => void, print: () => Uint8Array, husked: () => readonly string[], swept?: (keys: readonly string[]) => readonly string[]) => Promise<lo.Settled<Folded>>
     // In one transaction, under a new identity: every frame this tab read or appended and the snapshot deleted, and
     // `print`'s snapshot kept in their place, with what the store holds aside. A frame another tab appended after this
     // tab's place stays, for this tab to read. Nothing a reset keeps lives only in memory between its steps.
@@ -96,8 +111,9 @@ export namespace replicalog {
   const FloorRow = d.obj<{ at: number; id: string }>({ at: d.num, id: d.str })
   const fresh = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")
 
-  // The replica of `store`, whose content by name is kept in `prints`, a store of the same database.
-  export const of = (store: string, prints: idb.Db, holds: Holds): T => {
+  // The replica of `store`, on `device`.
+  export const of = (store: string, device: Device, holds: Holds): T => {
+    const { log: REPLICA, prints, beside } = device
     const NAME = `replica/${store}`
     // A device that keeps nothing has no log to wake a tab for.
     const channel = typeof BroadcastChannel === "undefined" || !idb.available() ? null : new BroadcastChannel(NAME)
@@ -231,8 +247,8 @@ export namespace replicalog {
       compact: (take, print, husked, swept = () => []) =>
         alone(() =>
           settled(
-            idb.withBeside(REPLICA, [prints, BLOCKS], "readwrite", async (s, [content, blocks]): Promise<Folded> => {
-              if (content === undefined || blocks === undefined) throw new Error("a compaction spans the replica, its prints and the blocks")
+            idb.withBeside(REPLICA, [prints, beside], "readwrite", async (s, [content, blocks]): Promise<Folded> => {
+              if (content === undefined || blocks === undefined) throw new Error("a compaction spans the replica, its prints and the store beside them")
               const snapshot = await snapshotIn(s)
               if (!(await goesOn(s, snapshot, await floorIn(s)))) return "Behind"
               const later = await frames(s, after)

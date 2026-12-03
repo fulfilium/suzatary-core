@@ -5,7 +5,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 
-import type { Core } from "../src/prodrome/core"
+import type { Core } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import type { TypstOpened, TypstRow, TypstState, TypstText } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"

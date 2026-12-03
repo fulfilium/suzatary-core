@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs"
 import { atTheTerminal } from "./harness"
 import http from "../src/wire/http"
 import * as box from "../src/wire/box"
-import signer from "../src/prodrome/signer"
+import signer from "../src/stores/signer"
 
 const required = (name: string): string => {
   const v = process.env[name]

@@ -6,6 +6,7 @@
 
 import lo from "../algebra/lo"
 import idb from "../app/idb"
+import type replicalog from "../prodrome/replicalog"
 
 export const DB_NAME = "suzatary"
 const STORE_NAME = "chain"
@@ -71,6 +72,8 @@ export const REPLICA: idb.Db = { ...DB, store: REPLICA_NAME }
 
 /** Typst's HTML by the key the box names it under, beside the replicas (`rendered.device`). */
 export const BLOCKS: idb.Db = { ...DB, store: BLOCKS_NAME }
+// Every store's replica on this device: its log beside the lines' content and the rendered blocks a compaction sweeps.
+export const DEVICE: replicalog.Device = { log: REPLICA, prints: CONTENT, beside: BLOCKS }
 
 /**
  * The row an earlier build kept of `chain`, read by `parse` and handed to `keep`, and deleted once `keep` settled: a

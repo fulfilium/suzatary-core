@@ -4,17 +4,18 @@
 
 import type { ChainStore, Core, Standing } from "./core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
-import { carried, dropCarried } from "./objects"
+import { carried, dropCarried, DEVICE } from "./objects"
 import type excluded from "./excluded"
 import copies from "./copies"
-import replicalog from "./replicalog"
-import replicasync from "./replicasync"
+import replicalog from "../prodrome/replicalog"
+import replicasync from "../prodrome/replicasync"
 import signer from "./signer"
 import written from "./written"
 import idb from "../app/idb"
 import type lo from "../algebra/lo"
 import d from "../wire/decoder"
 import storereads from "../wire/storereads"
+import time from "../app/time"
 
 export namespace chainsync {
   // `made`: the name of every object this tab made: each act's change, and each signature of one of them.
@@ -134,9 +135,11 @@ export namespace chainsync {
           ask: since => storereads.chainText(name, since),
           form: bytes => replicalog.formOf(core.objects_form(bytes)),
           holds: "OwnWrites",
+          now: time.now,
+          device: DEVICE,
         },
         {
-          told: fx.told,
+          ...copies.words(copies.chain(name), fx.told),
           bars: () => {},
           // Every move is said, even one that moved no reading: what is unsent and the box's heads are read too.
           moved: () => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) }),

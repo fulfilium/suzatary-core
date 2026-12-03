@@ -1,7 +1,7 @@
 /**
  * The browser's core against the reference's own vectors. The Prodrome's suite checks the Rust; this checks that the
  * WebAssembly build, loaded and called across the JS boundary as a tab does, still produces the reference's numbers:
- * `wasm-bindgen`'s glue, `wasm-opt`'s rewrite and the JSON shapes and guards in `web/src/prodrome/core.ts` are each a
+ * `wasm-bindgen`'s glue, `wasm-opt`'s rewrite and the JSON shapes and guards in `web/src/stores/core.ts` are each a
  * place an answer could change that no `cargo test` covers.
  *
  * Which place a vector file comes from says what it is evidence about. `$SUZATARY_PRODROME_CONFORMANCE` is the seeded,
@@ -23,11 +23,11 @@ import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
-import type { Core, Todos } from "../src/prodrome/core";
+import type { Core, Todos } from "../src/stores/core";
 import type { CoreEnv } from "./evaluate";
 import wire from "../src/wire/generated/payload";
 import type { Found } from "../src/wire/generated/wire";
-import signer from "../src/prodrome/signer";
+import signer from "../src/stores/signer";
 import { linked, linkedKnots } from "./evaluate";
 import {
   appendTo,
@@ -39,7 +39,7 @@ import {
   objectsOf,
   termJson,
   verifyObjects,
-} from "../src/prodrome/core";
+} from "../src/stores/core";
 
 /** The built core, from the flake's derivation. A missing variable is a
  * FAILURE and never a skip: a suite that quietly stops checking the thing it

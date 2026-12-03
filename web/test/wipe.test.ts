@@ -6,7 +6,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import wipe from "../src/app/wipe"
-import type signer from "../src/prodrome/signer"
+import type signer from "../src/stores/signer"
 import { SLUG, forAll } from "./gen"
 import type { Rng } from "./gen"
 
@@ -237,7 +237,7 @@ test("it deletes the replica, the rendered text and the key, whatever the browse
 })
 
 test("the lines' snapshot and frames, their keys among them, and the rendered blocks are in databases a wipe deletes even unlisted", async () => {
-  const { DB_NAME, REPLICA } = await import("../src/prodrome/objects")
+  const { DB_NAME, REPLICA } = await import("../src/stores/objects")
   const rendered = (await import("../src/app/rendered")).default
   assert.ok(wipe.known().includes(DB_NAME), "every store's row, objects and keys, is a row of the replica's database")
   assert.ok(wipe.known().includes(REPLICA.name), "and so is the lines' snapshot and its frames, which hold the keys")

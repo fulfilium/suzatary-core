@@ -4,7 +4,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import folds from "../src/prodrome/folds"
+import folds from "../src/stores/folds"
 import type { FoldPayload } from "../src/wire/generated/wire"
 import { forAllAsync } from "./gen"
 

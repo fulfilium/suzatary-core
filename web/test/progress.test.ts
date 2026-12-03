@@ -4,8 +4,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import progress from "../src/prodrome/progress"
-import stores from "../src/prodrome/stores"
+import progress from "../src/stores/progress"
+import stores from "../src/stores/stores"
 import { forAll } from "./gen"
 
 test("law: a pull's first piece names the bytes the whole pull brings, and each piece adds its own weight to what came", () =>

@@ -1,8 +1,8 @@
 import { el } from "../view/dom"
 import { percent } from "../view/format"
 import pie from "../view/pie"
-import progress from "../prodrome/progress"
-import stores from "../prodrome/stores"
+import progress from "../stores/progress"
+import stores from "../stores/stores"
 
 export namespace syncing {
   export type Line = { readonly name: stores.Name; readonly done: number; readonly needed: number }
