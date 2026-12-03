@@ -277,13 +277,25 @@ const FORTNIGHT_MS: i64 = 14 * 86_400_000;
 
 /// Any `Decay` of the spec whose end falls in the fortnight from `now`, both ends in.
 fn dated(spec: &Value, now: i64) -> bool {
-    let own = spec.get("kind").and_then(Value::as_str) == Some("decay")
-        && spec
-            .get("endDate")
-            .and_then(Value::as_str)
-            .and_then(ms_of)
-            .is_some_and(|at| at >= now && at <= now + FORTNIGHT_MS);
-    own || children(spec).any(|c| dated(c, now))
+    decay_ends(spec).any(|at| at >= now && at <= now + FORTNIGHT_MS)
+}
+
+/// When [`dated`] next reads otherwise for one of `specs` after `now`: an end enters the
+/// fortnight a fortnight before it and leaves it a millisecond after it. `None` for never.
+pub(crate) fn dated_next<'a>(specs: impl Iterator<Item = &'a Value>, now: i64) -> Option<i64> {
+    specs
+        .flat_map(decay_ends)
+        .flat_map(|at| [at - FORTNIGHT_MS, at + 1])
+        .filter(|&edge| edge > now)
+        .min()
+}
+
+/// The end of every `Decay` in a spec, epoch milliseconds.
+fn decay_ends(spec: &Value) -> Box<dyn Iterator<Item = i64> + '_> {
+    let own = (spec.get("kind").and_then(Value::as_str) == Some("decay"))
+        .then(|| spec.get("endDate").and_then(Value::as_str).and_then(ms_of))
+        .flatten();
+    Box::new(own.into_iter().chain(children(spec).flat_map(decay_ends)))
 }
 
 /// Every term a term's fields hold, read structurally.
@@ -366,7 +378,7 @@ impl Worth {
 }
 
 /// The screen's whole percent: the core's `Observation::PERCENT`.
-fn whole(v: f64) -> f64 {
+pub(crate) fn whole(v: f64) -> f64 {
     (v.clamp(0.0, 1.0) * 100.0 + 0.5).floor() / 100.0
 }
 
