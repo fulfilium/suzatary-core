@@ -507,13 +507,15 @@ suzatary_fence() {
     export SUZATARY_FENCE_PLUGINS
 }
 step tree fence-plugin    $rust runners   suzatary_fence
+# units_test <step> <cargo test argument>...: the step's executables in the pool, whose last times
+# are kept beside the passes, so a train's gate hands them to the runs after it.
 # shellcheck disable=SC2329
 units_test() {
   local host code=0
   host="$(rustc -vV | sed -n 's/^host: //p')"
-  local -x SUZATARY_TEST_POOL
+  local -x SUZATARY_TEST_POOL SUZATARY_TEST_DURATIONS="$kept_dir/durations/$1"
   SUZATARY_TEST_POOL="$(mktemp -d "$logs/pool.XXXXXX")"
-  cargo_app test -q --workspace --no-fail-fast "$@" \
+  cargo_app test -q --workspace --no-fail-fast "${@:2}" \
     --config "target.$host.runner=['$root/scripts/test-units.sh']" || code=$?
   "$root/scripts/test-units.sh" --wait "$SUZATARY_TEST_POOL" || code=$?
   return "$code"
@@ -522,13 +524,13 @@ units_test() {
 # shellcheck disable=SC2329
 rust_test() {
   local code=0
-  units_test --tests || code=$?
+  units_test test --tests || code=$?
   cargo_app test -q --workspace --no-fail-fast --doc || code=$?
   return "$code"
 }
 step tree test            crates nothing  rust_test
 # shellcheck disable=SC2329
-rust_test_fixture() { units_test "${fixture_tests[@]}"; }
+rust_test_fixture() { units_test test-fixture "${fixture_tests[@]}"; }
 step tree test-fixture    crates nothing  rust_test_fixture
 # The script guards build their crate and the testkit: they skip other members but manifests.
 script_guards_reads="$rust,$(git ls-files -- app | awk -F/ 'NF > 2 && $2 != "script-guards" && $2 != "testkit" && $3 != "Cargo.toml" { print $1 "/" $2 "/" $3 }' | LC_ALL=C sort -u | paste -sd, -)"
