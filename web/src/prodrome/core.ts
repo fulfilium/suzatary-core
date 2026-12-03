@@ -38,6 +38,7 @@ export interface Core {
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
   Chains: new () => Chains;
   Readings: new () => Readings;
+  Fetches: new () => Fetches;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
@@ -196,6 +197,20 @@ export interface Chains {
 /** The set at one instant, read once: a term linked through it binds as the box binds a row. */
 export interface Linker {
   link: (term: string) => string;
+  free: () => void;
+}
+
+/** A store's content fetch, decided by the core's machine (`replica::fetch`, `app/wasm/src/fetches.rs`): each event a
+ * method, each answering its effects as JSON; `atOnce` is how many answers may be out. */
+export interface Fetches {
+  readonly most_names: number;
+  readonly most_bytes: number;
+  begin: (lane: string, nodes: string, lacking: string, atOnce: number) => string;
+  read: (read: number, held: string, atOnce: number) => string;
+  read_failed: (read: number, atOnce: number) => string;
+  answered: (ask: number, atOnce: number) => string;
+  failed: (ask: number, atOnce: number) => string;
+  shown: (on: boolean, atOnce: number) => string;
   free: () => void;
 }
 

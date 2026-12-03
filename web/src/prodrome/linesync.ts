@@ -1,7 +1,7 @@
 // The lines as one store of the core's worker. The core holds their replica whole (`Lines`); this fetches what it lacks
 // and keeps each move it answers on the device as its frame (`replicalog`), holding no node, key or head of its own.
 
-import type { Lines } from "./core"
+import type { Fetches, Lines } from "./core"
 import { CoreError, admitsOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf } from "./core"
 import content from "./content"
 import replicasync from "./replicasync"
@@ -77,12 +77,11 @@ export namespace linesync {
   // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
 
-  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join): T => {
+  export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, join: ownlines.Join, fetches: Fetches): T => {
     const moved = (said: string): void => fx.moved(movedOf(said))
 
-    let shown = false
     const came = (touched: readonly string[]): void => fx.came(touched, wholeOf(held, touched))
-    const fetcher = content.fetcher({
+    const fetcher = content.fetcher(fetches, {
       ask: hashes => storereads.content("lines", hashes),
       asked: bytes => fx.bars({ type: "Asked", name: "lines", bytes }),
       came: bytes => fx.bars({ type: "Came", name: "lines", bytes }),
@@ -104,7 +103,6 @@ export namespace linesync {
         else if (said.length > 0) came(said)
         await engine.keep(delta)
       },
-      shown: () => shown,
     })
     const fetching = fetcher.fetch
 
@@ -365,8 +363,7 @@ export namespace linesync {
       fetched: nodes => fetching("Behind", nodes),
       holds: id => held.holds(id),
       shown: on => {
-        shown = on
-        if (on) fetcher.wake()
+        fetcher.shown(on)
         return engine.shown(on)
       },
       lacking: scope => lacksIn(held, scope).lines,

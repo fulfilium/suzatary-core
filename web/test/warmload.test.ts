@@ -266,8 +266,8 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
     let held = new core.Lines()
     let handed: string[] = []
     let asked: string[] = []
-    const fetcherOf = (reader: Lines): content.Fetcher =>
-      content.fetcher({
+    const fetcherOf = (reader: Lines): content.Fetcher => {
+      const f = content.fetcher(new core.Fetches(), {
         ask: hashes => {
           asked.push(...hashes)
           return Promise.resolve({ objects: hashes.map(h => ({ held: "literal" as const, hash: h, literal: literals.get(h)! })) })
@@ -283,8 +283,10 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
           return Promise.resolve()
         },
         husked: husks => Promise.resolve(void reader.take_husks(JSON.stringify(husks)).free()),
-        shown: () => true,
       })
+      f.shown(true)
+      return f
+    }
     let fetcher = fetcherOf(held)
     try {
       for (let step = 0; step < 12; step += 1) {

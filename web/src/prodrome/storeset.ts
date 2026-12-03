@@ -130,6 +130,7 @@ export namespace storeset {
       blocks,
       bytes => replicalog.formOf(core.lines_form(bytes)),
       core.own_lines_join,
+      new core.Fetches(),
     )
     const inbox = objectStore("inbox", new core.Proposals())
     const topicStores: { readonly [N in topics.Store]: { readonly store: TopicStore; readonly sync: replicasync.T } } = {
