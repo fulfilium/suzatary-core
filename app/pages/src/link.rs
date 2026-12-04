@@ -1,5 +1,3 @@
-//! What the tab knows of its live connection to the chain, and the words of the header's live line.
-
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -29,8 +27,8 @@ pub(crate) enum Live {
 #[ts(rename = "LiveLine")]
 pub(crate) struct Line {
     #[serde(rename = "className")]
-    pub(crate) class_name: &'static str,
-    pub(crate) meaning: String,
+    class_name: &'static str,
+    meaning: String,
 }
 
 impl Link {

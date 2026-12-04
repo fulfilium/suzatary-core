@@ -7,9 +7,11 @@ use ts_rs::TS;
 use viewtree::machine::Machine;
 
 use crate::link::Link;
-use crate::stale::Banner;
 use crate::todos::{dated_next, whole};
 use crate::zone::{Offset, ms, next_day_ms};
+
+mod stale;
+use stale::Banner;
 
 /// The open chain's fold on screen, which the host steps with each reading as it lands
 /// (`web/src/app/store.ts`): nothing yet, or one reading's rows, each value as the screen
@@ -45,10 +47,10 @@ pub(crate) enum By {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(rename = "OnscreenNow")]
 pub(crate) struct Now {
-    pub(crate) reader: Reader,
+    reader: Reader,
     heads: BTreeSet<String>,
     next: Option<NextChange>,
-    pub(crate) fresh: Freshness,
+    fresh: Freshness,
 }
 
 /// The box, or the tab's own core over the replica it holds.
@@ -231,9 +233,7 @@ impl Machine for Fold {
     fn ask(&self, asked: &Question) -> Answer {
         match asked {
             Question::Wake { now, offsets } => Answer::Wake(self.wake(*now, offsets)),
-            Question::Banner { link, offsets } => {
-                Answer::Banner(Banner::of(self.why_stale(link.live()), offsets))
-            }
+            Question::Banner { link, offsets } => Answer::Banner(self.banner(link.live(), offsets)),
         }
     }
 }

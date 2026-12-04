@@ -1,5 +1,3 @@
-//! The bar and the More sheet, as the header draws them from the desk's destinations.
-
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -8,7 +6,7 @@ use crate::destination::{Part, Tab};
 /// Light, dark, or the machine's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Theme {
+enum Theme {
     Auto,
     Light,
     Dark,
@@ -17,7 +15,7 @@ pub(crate) enum Theme {
 /// A place in the bar or the sheet; `count` is how many things wait there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "NavItem")]
-pub(crate) struct Item {
+struct Item {
     label: String,
     href: String,
     active: bool,
@@ -27,7 +25,7 @@ pub(crate) struct Item {
 /// A chain the sheet offers: `name` is the chain, `label` the owner's word for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "NavPick")]
-pub(crate) struct Pick {
+struct Pick {
     name: String,
     label: String,
     here: bool,
@@ -35,7 +33,7 @@ pub(crate) struct Pick {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "NavMore")]
-pub(crate) struct More {
+struct More {
     /// A place in the sheet is the one lit.
     on: bool,
     open: bool,
@@ -56,10 +54,10 @@ pub(crate) struct Nav {
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(rename = "NavStanding")]
 pub(crate) struct Standing {
-    pub(crate) waiting: u32,
-    pub(crate) picks: Vec<Pick>,
-    pub(crate) open: bool,
-    pub(crate) theme: Theme,
+    waiting: u32,
+    picks: Vec<Pick>,
+    open: bool,
+    theme: Theme,
 }
 
 impl Nav {

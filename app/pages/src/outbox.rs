@@ -1,6 +1,3 @@
-//! What the shell says, once and on any page, about this tab's acts the box has not taken, in
-//! words that name no object.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -26,7 +23,7 @@ pub(crate) struct Outbox {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OutboxSaid")]
-pub(crate) enum Said {
+enum Said {
     Quiet,
     Said { text: String, about: About },
 }
@@ -34,7 +31,7 @@ pub(crate) enum Said {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OutboxAbout")]
-pub(crate) enum About {
+enum About {
     Refused { todo: String },
     Several,
 }
@@ -81,10 +78,30 @@ fn sentence(refused: usize, trust: usize, late: usize) -> String {
     .join(" ")
 }
 
+/// What the shell hands in: the state, the unsent set and the clock.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(rename = "OutboxAsk")]
+pub(crate) struct Asked {
+    outbox: Outbox,
+    unsent: BTreeMap<String, Unsent>,
+    #[ts(type = "number")]
+    now: i64,
+}
+
+pub(crate) fn step(
+    Asked {
+        outbox,
+        unsent,
+        now,
+    }: Asked,
+) -> Stepped {
+    outbox.step(&unsent, now)
+}
+
 impl Outbox {
     /// Said once per todo and state: a state it was already told of says nothing, a todo that
     /// settled is forgotten.
-    pub(crate) fn step(&self, unsent: &BTreeMap<String, Unsent>, now: i64) -> Stepped {
+    fn step(&self, unsent: &BTreeMap<String, Unsent>, now: i64) -> Stepped {
         let since: BTreeMap<String, i64> = unsent
             .iter()
             .filter(|(_, u)| **u == Unsent::Sending)

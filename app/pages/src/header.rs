@@ -1,5 +1,3 @@
-//! What the header says each time the tab moves: the bar, and the live line.
-
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 

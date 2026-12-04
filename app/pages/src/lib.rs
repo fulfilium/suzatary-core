@@ -56,7 +56,6 @@ pub mod sheet;
 pub mod shell;
 pub mod slices;
 mod span;
-mod stale;
 pub mod thread;
 pub mod todo;
 pub mod todoparts;

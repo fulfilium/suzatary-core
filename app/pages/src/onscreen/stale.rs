@@ -1,15 +1,11 @@
-//! The stale banner: whether the page says that what it shows may be old, and in which words.
-
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::{By, Fold, Freshness, Now, Reader};
 use crate::link::Live;
-use crate::onscreen::{By, Fold, Freshness, Now, Reader};
 use crate::zone::{Offset, when_ms};
 
-/// Why the numbers on screen are not this moment's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Why {
+enum Why {
     /// This browser folded the rows itself while the stream is down.
     Offline,
     /// A fresh fold that nobody can confirm, because the stream is down.
@@ -29,11 +25,11 @@ pub(crate) enum Banner {
 impl Fold {
     /// A fold of this browser's own while the stream is up says nothing: its numbers are this
     /// moment's, and an act it holds is marked on its own row.
-    pub(crate) fn why_stale(&self, live: Live) -> Option<Why> {
+    pub(crate) fn banner(&self, live: Live, offsets: &[Offset]) -> Banner {
         let Fold::Shown { by, .. } = self else {
-            return None;
+            return Banner::Hidden;
         };
-        match by {
+        let why = match by {
             By::Cached { fetched_at } => Some(Why::Old { since: *fetched_at }),
             By::Now(Now {
                 reader: Reader::Local,
@@ -48,12 +44,7 @@ impl Fold {
                 (Freshness::Fresh, Live::Off) => Some(Why::Unheard { since: *fetched_at }),
                 (Freshness::Stale, _) => Some(Why::Old { since: *fetched_at }),
             },
-        }
-    }
-}
-
-impl Banner {
-    pub(crate) fn of(why: Option<Why>, offsets: &[Offset]) -> Banner {
+        };
         let Some(why) = why else {
             return Banner::Hidden;
         };

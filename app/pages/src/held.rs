@@ -1,5 +1,4 @@
-//! What the tab holds of the open chain, as a page reads it: the rows its fold shows
-//! (`Local::Fold`), and what it wrote that the box has not taken (`Local::Unsent`).
+//! What the tab holds of the open chain: its fold's rows and the acts the box has not taken.
 
 use std::collections::BTreeMap;
 

@@ -1,6 +1,4 @@
-//! Who `/api/me` says this tab is, parsed once where it arrives.
-
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// A login that writes, a login that only reads, or this box's own node, which the gate names
@@ -13,12 +11,17 @@ pub(crate) enum Login {
     Writes { login: String, actor: String },
 }
 
-impl Login {
-    pub(crate) fn of(login: String, actor: Option<String>) -> Login {
-        match (login.as_str(), actor) {
-            ("", _) => Login::Box,
-            (_, None) => Login::Reads { login },
-            (_, Some(actor)) => Login::Writes { login, actor },
-        }
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(rename = "LoginAsk")]
+pub(crate) struct Asked {
+    login: String,
+    actor: Option<String>,
+}
+
+pub(crate) fn of(Asked { login, actor }: Asked) -> Login {
+    match (login.as_str(), actor) {
+        ("", _) => Login::Box,
+        (_, None) => Login::Reads { login },
+        (_, Some(actor)) => Login::Writes { login, actor },
     }
 }

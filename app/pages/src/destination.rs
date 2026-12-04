@@ -1,5 +1,4 @@
-//! The places the bar offers, in its order: the one list the root's workspaces, the bar, the More
-//! sheet, the crumbs' words and the keyboard's `g` table read.
+//! The places the bar offers, in its order: the one list the bar, the sheet, the crumbs and `g` read.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
