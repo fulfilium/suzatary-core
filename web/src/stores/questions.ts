@@ -14,11 +14,16 @@ import type {
   SpecNode,
 } from "../wire/generated/wire"
 import type { Basis, Dressed, Offset, Placed, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Standing, Todos, Window } from "./core"
+import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Standing, Todos, Window, Withheld } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
   barOf,
   chosenOf,
+  drawnIn,
+  listedIn,
+  movedIn,
+  seekFirst,
+  seekPulled,
   conversationOf,
   windowOf,
   excludedOf,
@@ -69,10 +74,7 @@ export namespace questions {
 
   // `Absent` once a whole pull says the box holds no line of it either; `Unheard` until then; `Refused` where it is a
   // topic this device began and the box refused, in the box's words.
-  export type Unheard = { readonly type: "Unheard" }
-  export type Unheld = { readonly type: "Absent" } | Unheard | { readonly type: "Refused"; readonly why: string }
-  const ABSENT: Unheld = { type: "Absent" }
-  const UNHEARD: Unheard = { type: "Unheard" }
+  export type Unheld = Withheld
 
   export type One = Unheld | { readonly type: "Held"; readonly payload: ConversationPayload } | NotHere
 
@@ -197,7 +199,7 @@ export namespace questions {
       refused: why => say({ type: "Refused", why }),
     })
     const set: Chains = new core.Chains()
-    const inSet = new Map<string, number>()
+    const session = new core.Session()
     const readings = new core.Readings()
 
     // Each chain's reading of what stands, made once per move of it.
@@ -216,16 +218,14 @@ export namespace questions {
     // Every chain held, restored, before the set is read.
     const allReady = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.ready(c.name)))
     const setNow = (): string => {
-      for (const c of chains.held()) {
-        if (inSet.get(c.name) === c.store.version()) continue
+      const held = chains.held()
+      const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
+      for (const c of held) {
+        if (!changed.includes(c.name)) continue
         told(`chain/${c.name}`, holdIn(set, c.name, c.store))
-        inSet.set(c.name, c.store.version())
+        session.kept(c.name, c.store.version())
       }
-      return chains
-        .held()
-        .map(c => `${c.name}:${c.store.version()}`)
-        .sort()
-        .join(";")
+      return named
     }
     // The chains a reading is priced through: each that holds what a pull landed.
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
@@ -256,28 +256,22 @@ export namespace questions {
       ready(stores, turn)
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
         .catch((e: unknown): Whole<A> => notHere(scope(), e))
-    // The conversations whose rows the last list drew with their words.
-    let drawn: readonly string[] = []
     // Read once what the device keeps of `scope` is held, never waiting on the box.
     const local = <A>(turn: Turn, scope: SkeletonScope, read: () => A): Promise<A> =>
       ready("All", turn)
         .then(() => sync.asked(() => scope))
         .then(turn)
         .then(read)
-    // Where the lines hold none of `id`, the device may not have pulled it yet; only a whole pull says the box holds none.
+    // Where the lines hold none of `id`, the device may not have pulled it yet (`seek.rs`).
     const conversation = async <A>(id: string, turn: Turn, read: () => Promise<A> | A): Promise<A | Unheld> => {
       await ready("All", turn)
-      if (sync.holds(id)) return read()
-      // A held conversation is never read as refused; a refused topic is said before the box is asked of it.
-      const refused = (): Unheld | null => {
-        const why = held.refused_topic(id)
-        return why === undefined ? null : { type: "Refused", why }
-      }
-      const first = refused()
-      if (first !== null) return first
+      const refused = (): string | undefined => held.refused_topic(id)
+      const seek = seekFirst(core, sync.holds(id), refused())
+      if (seek.type !== "Pull") return seek.type === "Read" ? read() : seek.said
       const pulled = await stores.pull()
       await turn()
-      return sync.holds(id) ? read() : (refused() ?? (pulled ? ABSENT : UNHEARD))
+      const after = seekPulled(core, sync.holds(id), refused(), pulled)
+      return after.type === "Say" ? after.said : read()
     }
 
     // Read again only once the inbox, the chains held or the memory moved; until then an ask gets the first reading,
@@ -379,20 +373,23 @@ export namespace questions {
         case "Conversations":
           // A row once drawn with its words keeps them: where a line it reads is not here yet, the answer waits for that
           // row's own lines (or for their fetch to fail), and for no other row's.
-          return local(turn, TITLES_SCOPE, () => listingOf(held, proposals(), drawn)).then(async (now): Promise<ConversationsPayload> => {
-            let read = now
-            for (let asked = ""; read.need.length > 0 && read.need.map(n => n.hash).join(",") !== asked; ) {
-              asked = read.need.map(n => n.hash).join(",")
+          return local(turn, TITLES_SCOPE, () => new core.Relist()).then(relist => {
+            const listing = async (): Promise<ConversationsPayload> => {
+              const read = listingOf(held, proposals(), drawnIn(session))
+              const next = listedIn(relist, read.need.map(n => n.hash))
+              if (next.type === "Answer") {
+                session.drew(JSON.stringify(read.words))
+                return read.list
+              }
               const came = await sync.fetched(read.need).then(
                 () => true,
                 () => false,
               )
               await turn()
-              read = listingOf(held, proposals(), drawn)
-              if (!came) break
+              relist.fetched(came)
+              return listing()
             }
-            drawn = read.words
-            return read.list
+            return listing().finally(() => relist.free())
           })
         case "Conversation": {
           const { id, window, memory } = q
@@ -410,19 +407,18 @@ export namespace questions {
         }
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
-          const given = new Map(drawn.map(d => [d.from, d.row]))
           // A window about a reference no round held touches is the whole conversation, and says whether a pull has
           // ended whole since: a reading of the lines held now, asked again as they move.
-          return conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole())))
+          return conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole(), drawn)))
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
-              const { about, blocks, drawing, receipts } = w.said
-              const dressed = await dressing(w.text, blocks, drawing.flatMap(d => given.get(d.from) ?? []))
+              const { about, blocks, drawn: given, drawing, receipts } = w.said
+              const dressed = await dressing(w.text, blocks, given)
               return {
                 type: "Held",
                 text: text.object<PageWindow & { readonly type: "Read" }>({ type: text.printed("Read"), payload: dressed.text, about: text.printed(about) }),
                 missing: dressed.missing,
-                drawing: drawing.filter(d => !given.has(d.from)),
+                drawing,
                 receipts,
               }
             })
