@@ -1,7 +1,7 @@
 //! The places the bar offers, in its order: the one list the root's workspaces, the bar, the More
 //! sheet, the crumbs' words and the keyboard's `g` table read.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use tiles::Page;
@@ -21,7 +21,7 @@ pub(crate) struct Destination {
 
 /// Where a destination is offered: the bar, the More sheet's places, or the sheet's part about
 /// this app itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "BarPart")]
 pub(crate) enum Part {
     Bar,
@@ -89,7 +89,7 @@ pub(crate) fn all() -> [Destination; 8] {
 }
 
 /// A destination as the bar draws it: lit where it is the focused workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Tab {
     pub(crate) label: String,
     /// `#` first.

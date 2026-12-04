@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
@@ -53,7 +53,7 @@ pub(crate) struct Own {
 }
 
 /// Where a todo's last act this tab holds stands, when the box has not taken it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 pub(crate) enum Unsent {
     Sending,
     /// Kept until this device is trusted.
