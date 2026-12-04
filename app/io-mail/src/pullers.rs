@@ -12,10 +12,11 @@ use suzatary_mail::mail::oauth::Lapse;
 use suzatary_mail::mail::puller::{Puller, Unpulled};
 
 use crate::dial::Dial;
-use crate::folder::Folder;
 use crate::google::{Grants, NotReady};
 use crate::sync::{read_sync_state, said, state_file, tail, write_sync_state};
 use suzatary_io_access::run::Cmd;
+use suzatary_plugin::imap::Heard;
+use suzatary_plugin::land::Folder;
 
 /// Looked up on `PATH`, as is [`MBSYNC`].
 pub const LIEER: &str = "gmi";
@@ -66,8 +67,9 @@ impl<D: Dial> Puller for Microsoft<D> {
 }
 
 /// One [`Pull`] into the maildir leaf `leaf`, its state read from `state`, so a backfill and the
-/// INBOX pull never share UID sets. The caller settles what it owes and writes the state.
-pub(crate) fn pull_into<S: Reads + ?Sized>(
+/// INBOX pull never share UID sets. The caller settles what it owes and writes the state. Only
+/// bytes the session read are written.
+pub(crate) fn pull_into<S: Reads + Heard + ?Sized>(
     session: &mut S,
     leaf: &Path,
     state: &Path,
@@ -75,11 +77,17 @@ pub(crate) fn pull_into<S: Reads + ?Sized>(
 ) -> Result<Pulled, ImapError> {
     let folder = Folder::new(leaf);
     folder.ensure()?;
-    pull(session, &folder, read_sync_state(state)?, plan)
+    let received = session.received().clone();
+    pull(
+        session,
+        &folder.leaf(&received),
+        read_sync_state(state)?,
+        plan,
+    )
 }
 
 /// A routine pull of one declared folder: read, push the `\Seen` flags it owes, keep the state.
-fn sync_folder<S: Reads + MarksSeen + ?Sized>(
+fn sync_folder<S: Reads + Heard + MarksSeen + ?Sized>(
     session: &mut S,
     leaf: &Path,
     state: &Path,
@@ -184,6 +192,13 @@ fn ran(cmd: &Cmd) -> Result<String, Unpulled> {
 
 #[cfg(test)]
 mod tests {
+    use suzatary_base::capability::{ImapToken, Secret};
+    use suzatary_mail::mail::account_email::AccountEmail;
+    use suzatary_mail::mail::imap::maildir_name;
+    use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
+
+    use crate::dial::{Dialled, outlook};
+
     use super::*;
 
     /// What `gmi sync` prints when the provider refuses the refresh with `code`.
@@ -193,6 +208,45 @@ mod tests {
              google.auth.exceptions.RefreshError: ('{code}: words', {{'error': '{code}', \
              'error_description': 'words'}})\n"
         )
+    }
+
+    /// A pull writes exactly the files `maildir_name` says, of bytes its session read.
+    #[test]
+    fn pull_writes_exactly_what_maildir_name_says_it_should() {
+        let scratch = suzatary_testkit::scratch("pull-payoff");
+        let root = scratch.path().join("leaf");
+        let held = [b"one".to_vec(), b"two".to_vec(), b"three".to_vec()];
+        let server = Scripted::new(Log::default(), vec![Mailbox::numbered(INBOX, held.clone())]);
+        let (endpoint, grant) = outlook().expect("the box's grant");
+        let ada = AccountEmail::new("ada@example.test").expect("an address");
+        let connected = server.connected(&endpoint, &grant).expect("a read grant");
+        let token = ImapToken::from_refresh(Secret::new("t"));
+        let mut session = Dialled::new(connected, &ada, token)
+            .session()
+            .expect("a sign-in");
+
+        let done = pull_into(
+            &mut session,
+            &root,
+            &scratch.path().join("state.json"),
+            &Pull::Window {
+                folder: INBOX.to_owned(),
+                since: chrono::NaiveDate::from_ymd_opt(2026, 9, 1).expect("a date"),
+            },
+        )
+        .expect("a pull");
+        assert_eq!(done.fetched, 3);
+
+        let mut expected: Vec<String> = (1..)
+            .zip(&held)
+            .map(|(uid, raw)| maildir_name(raw, uid, true))
+            .collect();
+        expected.sort();
+        let mut landed = Folder::new(&root)
+            .file_names()
+            .expect("lists what pull wrote");
+        landed.sort();
+        assert_eq!(landed, expected);
     }
 
     #[test]

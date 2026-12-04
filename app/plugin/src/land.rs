@@ -1,18 +1,28 @@
 //! The lander: how pulled messages enter the corpus, whatever pulled them. Each message is
-//! written into a leaf its account declares, unless that leaf already holds a message of its
-//! canonical hash ([`canonical_hash`], the triage queue's own key); then the index runs once,
-//! and each account's inbox leaves are tagged `+inbox`, which is what puts mail in the queue.
+//! written into a leaf its account declares, unless that leaf already holds a message of the same
+//! key (the triage queue's own, the canonical hash, which the caller passes in); then the index
+//! runs once, and each account's inbox leaves are tagged `+inbox`, which is what puts mail in the
+//! queue.
+//!
+//! A message reaches a file only through the provenance law. [`Mailbox::batch`] asks the call's
+//! [`Received`] about every message and makes no [`Batch`] otherwise, and [`Folder`]'s one writer
+//! is a [`Leaf`], which asks it again; nothing else here or elsewhere writes mail into a maildir.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use suzatary_mail::mail::account::{MailAccount, leaves_query};
-use suzatary_mail::mail::imap::{ImapError, Maildir as _, landed_name};
+use suzatary_mail::mail::imap::{ImapError, landed_name};
 use suzatary_os::present::Present as _;
 
-use crate::folder::Folder;
-use crate::mailbox::dedup::canonical_hash;
-use crate::sync::tail;
+use crate::{Forged, Received};
+
+mod folder;
+
+pub use folder::{Folder, Leaf};
+
+/// The identity of a message among the mail a leaf holds.
+pub type Key = fn(&[u8]) -> String;
 
 /// Whether a leaf's mail is triage input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +69,15 @@ pub struct Undeclared {
     pub account: String,
     /// Its place in the batch, from 0.
     pub at: usize,
+}
+
+/// Why a batch was not made.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    #[error(transparent)]
+    Forged(#[from] Forged),
+    #[error(transparent)]
+    Undeclared(#[from] Undeclared),
 }
 
 /// Messages for one mailbox, every leaf among its declared ones.
@@ -120,8 +139,14 @@ impl Mailbox {
         )
     }
 
-    /// `messages`, each leaf found among the declared ones.
-    pub fn batch(&self, messages: Vec<Message>) -> Result<Batch<'_>, Undeclared> {
+    /// `messages`, each of bytes `received` holds and each leaf found among the declared ones.
+    pub fn batch(&self, received: &Received, messages: Vec<Message>) -> Result<Batch<'_>, Refused> {
+        received.admit(
+            &messages
+                .iter()
+                .map(|message| &message.raw)
+                .collect::<Vec<_>>(),
+        )?;
         let messages = messages
             .into_iter()
             .enumerate()
@@ -135,7 +160,7 @@ impl Mailbox {
                         at,
                     })
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, Undeclared>>()?;
         Ok(Batch {
             mailbox: self,
             messages,
@@ -168,8 +193,8 @@ impl<'m> Batch<'m> {
 
 /// Write every batch, index once, then tag each mailbox's inbox leaves. A batch that cannot be
 /// written costs that batch alone, and the index still runs for the rest.
-pub fn land(index: &impl Index, batches: &[Batch<'_>]) -> Landed {
-    let wrote = batches.iter().map(write).collect();
+pub fn land(index: &impl Index, key: Key, batches: &[Batch<'_>]) -> Landed {
+    let wrote = batches.iter().map(|batch| write(batch, key)).collect();
     let indexed = index.run(&["new"]).unwrap_or_else(|failed| failed);
     let untagged = batches.iter().filter_map(|batch| {
         let query = batch.mailbox.inbox_query()?;
@@ -189,7 +214,7 @@ pub fn land(index: &impl Index, batches: &[Batch<'_>]) -> Landed {
     Landed { wrote, notmuch }
 }
 
-fn write(batch: &Batch<'_>) -> Result<Wrote, ImapError> {
+fn write(batch: &Batch<'_>, key: Key) -> Result<Wrote, ImapError> {
     let mut leaves: BTreeMap<&str, (Folder, BTreeSet<String>)> = BTreeMap::new();
     let mut wrote = Wrote {
         written: 0,
@@ -201,11 +226,11 @@ fn write(batch: &Batch<'_>) -> Result<Wrote, ImapError> {
             std::collections::btree_map::Entry::Vacant(entry) => {
                 let folder = Folder::new(batch.mailbox.root.join(leaf));
                 folder.ensure()?;
-                let hashes = held(&folder)?;
+                let hashes = held(&folder, key)?;
                 entry.insert((folder, hashes))
             }
         };
-        if !hashes.insert(canonical_hash(raw)) {
+        if !hashes.insert(key(raw)) {
             wrote.held += 1;
             continue;
         }
@@ -213,15 +238,24 @@ fn write(batch: &Batch<'_>) -> Result<Wrote, ImapError> {
             Seen::Unseen => true,
             Seen::Seen => false,
         };
-        folder.write(&landed_name(raw, unread), unread, raw)?;
+        folder.deliver(&landed_name(raw, unread), unread, raw)?;
         wrote.written += 1;
     }
     Ok(wrote)
 }
 
-/// The canonical hash of every message `folder` holds, whoever wrote it. A file the index moved
-/// from `new/` to `cur/` since the listing is not read, which costs at most a second copy.
-fn held(folder: &Folder) -> Result<BTreeSet<String>, ImapError> {
+/// The last line of some output, as an [`Excerpt`](suzatary_held::excerpt::Excerpt): it is kept in
+/// the sync report and read by the agent, so it names no address.
+#[must_use]
+pub fn tail(text: &str) -> String {
+    suzatary_held::excerpt::Excerpt::of(text.trim().lines().next_back().unwrap_or(""))
+        .as_str()
+        .to_owned()
+}
+
+/// The key of every message `folder` holds, whoever wrote it. A file the index moved from `new/`
+/// to `cur/` since the listing is not read, which costs at most a second copy.
+fn held(folder: &Folder, key: Key) -> Result<BTreeSet<String>, ImapError> {
     let mut hashes = BTreeSet::new();
     for path in folder.files()? {
         let read = std::fs::read(&path)
@@ -230,7 +264,7 @@ fn held(folder: &Folder) -> Result<BTreeSet<String>, ImapError> {
                 what: "read",
                 why: format!("reading {}: {error}", path.display()),
             })?;
-        hashes.extend(read.map(|raw| canonical_hash(&raw)));
+        hashes.extend(read.map(|raw| key(&raw)));
     }
     Ok(hashes)
 }
@@ -238,6 +272,8 @@ fn held(folder: &Folder) -> Result<BTreeSet<String>, ImapError> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+
+    use suzatary_mail::mail::imap::Maildir as _;
 
     use super::*;
 
@@ -247,6 +283,31 @@ mod tests {
              To: bob@example.test\r\nSubject: {subject}\r\n\r\n{body}\r\n"
         )
         .into_bytes()
+    }
+
+    /// What a call that received exactly `messages` holds.
+    fn received(messages: &[Message]) -> Received {
+        let received = Received::default();
+        for message in messages {
+            received.literal(&message.raw);
+        }
+        received
+    }
+
+    /// A batch of `messages` out of a call that received each.
+    fn batch_of(mailbox: &Mailbox, messages: Vec<Message>) -> Batch<'_> {
+        mailbox
+            .batch(&received(&messages), messages)
+            .expect("declared")
+    }
+
+    fn key(raw: &[u8]) -> String {
+        // The headers' subject stands in for the canonical hash: another body is the same message.
+        String::from_utf8_lossy(raw)
+            .lines()
+            .find(|line| line.starts_with("Subject:"))
+            .unwrap_or_default()
+            .to_owned()
     }
 
     fn arriving(leaf: &str, seen: Seen, raw: Vec<u8>) -> Message {
@@ -305,19 +366,24 @@ mod tests {
         let inbox = Folder::new(scratch.path().join("ada/Inbox"));
         inbox.ensure().expect("made");
         // Another syncer's file of the same headers and another body: one message to triage.
+        let first = message("hello", "first copy");
+        let held = Received::default();
+        held.literal(&first);
         inbox
-            .write("1752513600.lieer", true, &message("hello", "first copy"))
+            .leaf(&held)
+            .write("1752513600.lieer", true, &first)
             .expect("written");
         let mailbox = mailbox(scratch.path());
-        let batch = mailbox
-            .batch(vec![
+        let batch = batch_of(
+            &mailbox,
+            vec![
                 arriving("Inbox", Seen::Unseen, message("hello", "second copy")),
                 arriving("Inbox", Seen::Unseen, message("other", "new")),
                 // Held by the leaf, not by the account: Sent holds no `hello`.
                 arriving("Sent", Seen::Seen, message("hello", "sent copy")),
-            ])
-            .expect("declared");
-        let landed = land(&Asked::default(), &[batch]);
+            ],
+        );
+        let landed = land(&Asked::default(), key, &[batch]);
         assert_eq!(
             landed.wrote[0].as_ref().ok(),
             Some(&Wrote {
@@ -340,12 +406,11 @@ mod tests {
         );
         let ada = mailbox(scratch.path());
         let batches = [
-            ada.batch(vec![arriving("Sent", Seen::Seen, message("a", "b"))])
-                .expect("declared"),
-            kept_only.batch(Vec::new()).expect("declared"),
+            batch_of(&ada, vec![arriving("Sent", Seen::Seen, message("a", "b"))]),
+            batch_of(&kept_only, Vec::new()),
         ];
         let asked = Asked::default();
-        land(&asked, &batches);
+        land(&asked, key, &batches);
         assert_eq!(
             asked.0.into_inner(),
             vec![
@@ -370,7 +435,8 @@ mod tests {
         ];
         let first = land(
             &Asked::default(),
-            &[mailbox.batch(messages.clone()).expect("declared")],
+            key,
+            &[batch_of(&mailbox, messages.clone())],
         );
         assert_eq!(
             first.wrote[0].as_ref().ok(),
@@ -380,10 +446,7 @@ mod tests {
             })
         );
         let before = files(scratch.path());
-        let again = land(
-            &Asked::default(),
-            &[mailbox.batch(messages).expect("declared")],
-        );
+        let again = land(&Asked::default(), key, &[batch_of(&mailbox, messages)]);
         assert_eq!(
             again.wrote[0].as_ref().ok(),
             Some(&Wrote {
@@ -398,13 +461,74 @@ mod tests {
     #[test]
     fn a_leaf_the_account_does_not_declare_is_refused_by_place() {
         let scratch = suzatary_testkit::scratch("land-undeclared");
+        let messages = vec![
+            arriving("Inbox", Seen::Unseen, message("one", "a")),
+            arriving("../bob/Inbox", Seen::Unseen, message("two", "b")),
+        ];
         let refused = mailbox(scratch.path())
-            .batch(vec![
-                arriving("Inbox", Seen::Unseen, message("one", "a")),
-                arriving("../bob/Inbox", Seen::Unseen, message("two", "b")),
-            ])
+            .batch(&received(&messages), messages)
             .expect_err("undeclared");
-        assert_eq!(refused.at, 1);
+        assert_eq!(
+            refused,
+            Refused::Undeclared(Undeclared {
+                account: "ada@example.test".to_owned(),
+                at: 1
+            })
+        );
         assert!(!scratch.path().join("ada").exists());
+    }
+
+    use proptest::prelude::*;
+
+    /// A message that is the `n`th of a generated set: its subject is unique, so its key is too.
+    fn numbered(n: usize, noise: &[u8]) -> Vec<u8> {
+        let mut raw = message(&format!("subject {n}"), "body");
+        raw.extend(noise);
+        raw
+    }
+
+    proptest! {
+        /// Whatever the server sent and whatever the plugin returns, a batch exists only when every
+        /// message is bytes of the call, a refusal names the first that is not, and a landing
+        /// writes no file the call did not receive.
+        #[test]
+        fn a_batch_is_made_only_of_bytes_the_call_received(
+            sent in 0..6usize,
+            returned in proptest::collection::vec((0..8usize, any::<bool>()), 0..8),
+            noise in proptest::collection::vec(any::<u8>(), 0..16),
+        ) {
+            let scratch = suzatary_testkit::scratch("land-law");
+            let mailbox = mailbox(scratch.path());
+            let heard = Received::default();
+            for n in 0..sent {
+                heard.literal(&numbered(n, &[]));
+            }
+            // `n` below `sent` is a message the server sent; any other is the plugin's own. One
+            // more byte makes a sent message another one.
+            let messages: Vec<Message> = returned
+                .iter()
+                .map(|(n, altered)| {
+                    let raw = numbered(*n, if *altered { &noise } else { &[] });
+                    arriving("Inbox", Seen::Unseen, raw)
+                })
+                .collect();
+            let first_forged = messages.iter().position(|message| {
+                !(0..sent).any(|n| numbered(n, &[]) == message.raw)
+            });
+            let made = mailbox.batch(&heard, messages);
+            match (first_forged, made) {
+                (None, Ok(batch)) => {
+                    let landed = land(&Asked::default(), key, &[batch]);
+                    prop_assert!(landed.wrote[0].is_ok());
+                }
+                (Some(at), Err(Refused::Forged(forged))) => {
+                    prop_assert_eq!(forged.at, at);
+                    prop_assert!(files(scratch.path()).is_empty());
+                }
+                (expected, made) => {
+                    prop_assert!(false, "expected a forgery at {expected:?}, made {made:?}");
+                }
+            }
+        }
     }
 }

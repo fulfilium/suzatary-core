@@ -1,0 +1,56 @@
+use crate::Received;
+use crate::land::{Batch, Mailbox, Message, Refused};
+
+/// What a `mailbox` call answered, held with what the host received in that call. Its messages
+/// reach a file through [`Pulled::admit`] and nowhere else.
+#[derive(Debug, Clone)]
+pub struct Pulled {
+    messages: Vec<Message>,
+    cursor: Vec<u8>,
+    searched: Vec<String>,
+    received: Received,
+}
+
+/// A pull whose every message the law admitted and whose leaves its account declares.
+#[derive(Debug)]
+pub struct Admitted<'m> {
+    /// What the lander writes.
+    pub batch: Batch<'m>,
+    /// The cursor the next call starts from: kept only when every message is landed.
+    pub cursor: Vec<u8>,
+    /// Each folder and window the call covered, for the report.
+    pub searched: Vec<String>,
+}
+
+impl Pulled {
+    pub(crate) fn new(
+        messages: Vec<Message>,
+        cursor: Vec<u8>,
+        searched: Vec<String>,
+        received: Received,
+    ) -> Self {
+        Self {
+            messages,
+            cursor,
+            searched,
+            received,
+        }
+    }
+
+    /// How many messages the plugin returned.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.messages.len()
+    }
+
+    /// Hold every message to the law for `mailbox`'s account. A message of bytes the host did not
+    /// receive in the call, or of a leaf the account does not declare, refuses the whole pull, and
+    /// the cursor is not released.
+    pub fn admit(self, mailbox: &Mailbox) -> Result<Admitted<'_>, Refused> {
+        Ok(Admitted {
+            batch: mailbox.batch(&self.received, self.messages)?,
+            cursor: self.cursor,
+            searched: self.searched,
+        })
+    }
+}

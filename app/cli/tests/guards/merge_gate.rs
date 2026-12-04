@@ -1360,7 +1360,12 @@ fn merge_gate_roots_the_web_inputs_dependency_builds() {
         })
         .map(|(names, _)| names.split_whitespace().collect::<Vec<_>>())
         .expect("web-inputs roots the dependency builds it holds");
-    for deps in ["suzatary-wasm-deps", "suzatary-model-deps"] {
+    for deps in [
+        "suzatary-wasm-deps",
+        "suzatary-wasm-libs",
+        "suzatary-views-wasm-libs",
+        "suzatary-model-deps",
+    ] {
         assert!(rooted.contains(&deps), "web-inputs roots {deps}");
     }
 }

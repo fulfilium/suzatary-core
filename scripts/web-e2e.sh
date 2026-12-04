@@ -87,7 +87,7 @@ fi
 #
 # Files are dealt longest first to the least-loaded shard, by each file's last time in $durations
 # (by size until every file has one).
-durations="${XDG_CACHE_HOME:-$HOME/.cache}/suzatary/e2e-durations"
+durations="${SUZATARY_E2E_DURATIONS:-$(git rev-parse --path-format=absolute --git-common-dir)/gate/durations/e2e}"
 names=("$@")
 if [[ $# -eq 0 ]]; then
   for file in web/e2e/*.test.ts; do names+=("$(basename "$file" .test.ts)"); done
@@ -102,16 +102,13 @@ if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
   ((shards <= ${#shared[@]})) || shards=${#shared[@]}
   dealt="$(mktemp -d)"
   weights() {
-    local name timed timeds=()
-    for name in "${shared[@]}"; do
-      timed="$(awk -v n="$name" '$1 == n { print $2 }' "$durations" 2>/dev/null || true)"
-      if [[ -z "$timed" ]]; then
-        for each in "${shared[@]}"; do echo "$(wc -c <"web/e2e/$each.test.ts") $each"; done
-        return
-      fi
-      timeds+=("$timed $name")
-    done
-    printf '%s\n' "${timeds[@]}"
+    local timed
+    timed="$(printf '%s\n' "${shared[@]}" | scripts/durations.sh weigh "$durations")"
+    if grep -q '^inf' <<<"$timed"; then
+      for each in "${shared[@]}"; do echo "$(wc -c <"web/e2e/$each.test.ts") $each"; done
+    else
+      cut -f1,2 --output-delimiter=' ' <<<"$timed"
+    fi
   }
   load=() pids=()
   for ((i = 0; i < shards; i++)); do load[i]=0; : >"$dealt/$i.names"; done
@@ -151,10 +148,11 @@ if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
     cat "$dealt/alone.log"
     ((code == 0)) || failed=1
   fi
-  mkdir -p "$(dirname "$durations")"
-  { cat "$dealt"/*.log | sed -nE 's/^(✔|✖) ([a-z]+): .* \(([0-9]+)(\.[0-9]+)?ms\)$/\2 \3/p' | sort -u |
-      awk '{ ms[$1] += $2 } END { for (n in ms) print n, ms[n] }'
-    cat "$durations" 2>/dev/null || true; } | awk '!seen[$1]++' >"$dealt/durations" && mv "$dealt/durations" "$durations"
+  # Every file that exists stays in the record, whichever files this run named.
+  for file in web/e2e/*.test.ts; do basename "$file" .test.ts; done >"$dealt/live"
+  cat "$dealt"/*.log | sed -nE 's/^(✔|✖) ([a-z]+): .* \(([0-9]+)(\.[0-9]+)?ms\)$/\2 \3/p' | sort -u |
+    awk '{ ms[$1] += $2 } END { for (n in ms) printf "%s\t%d\n", n, ms[n] }' |
+    scripts/durations.sh keep "$durations" "$dealt/live"
   rm -rf "$dealt"
   exit "$failed"
 fi

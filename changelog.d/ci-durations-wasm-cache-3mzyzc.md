@@ -1,0 +1,3 @@
+### Changed
+- The gate's cargo runner and the end-to-end runner keep their per-part times in one record per step (`scripts/durations.sh`), which drops a time kept for an executable that no longer exists. The end-to-end times now sit beside the gate's other kept times, also in a direct run of `scripts/web-e2e.sh`.
+- The browser modules build in three layers: the third-party crates (`suzatary-wasm-deps` and the `-dev` one, shared), each module's model crates (`suzatary-wasm-libs`, `suzatary-views-wasm-libs` and their `-dev` pair) and the module. An edit to a browser crate rebuilds only that module. `suzatary-views-wasm-deps` and `suzatary-views-wasm-dev-deps` are gone.

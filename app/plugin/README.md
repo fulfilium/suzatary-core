@@ -1,13 +1,20 @@
 # suzatary-plugin
 
-The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source` world with
-its grant.
+The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source` or `mailbox`
+world with its grant, and lands the mail a `mailbox` returns.
 
 ## Use
 
-- `Host::new` holds one wasmtime engine and linker; `Host::load` loads a component and refuses
-  one built against another contract version (`LoadError::Contract`) or one that imports a WASI
+- `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
+  and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
+  the host does not link (`LoadError::Contract`; 0.4 and 0.5 are linked) or one that imports a WASI
   filesystem or sockets.
+- `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
+  one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`
+  is the only way to a `land::Batch`: it holds every message to the provenance law and every leaf
+  to the account's declared ones, and releases the cursor only then.
+- `land::land` writes batches and indexes once. `land::Folder` lists and creates a maildir leaf,
+  and its one writer, `Leaf`, writes only bytes the call's `Received` holds.
 - Each call runs in a fresh store under a `Budget` of time and memory. `fetch` crosses
   `suzatary_services::plugin::Target::admit`, and a credential is resolved by name inside the host.
 - `Run` and `Synced` describe a call's result; `RunError` says why a call stopped.

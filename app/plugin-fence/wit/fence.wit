@@ -1,13 +1,17 @@
-/// The fence plugin's worlds: the source world plus the WASI clock it sleeps on, and an escapee
-/// that also imports two powers the host does not link.
+/// The fence plugin's worlds: the source world plus the WASI clock it sleeps on, the mailbox world,
+/// and an escapee that also imports two powers the host does not link.
 ///
 /// Only the names and types of what is imported matter to the host, so each WASI interface here
 /// holds just the functions the fence calls.
 package suzatary:fence;
 
 world fence {
-    include suzatary:plugin/source@0.4.0;
+    include suzatary:plugin/source@0.5.0;
     import wasi:clocks/monotonic-clock@0.2.0;
+}
+
+world mail {
+    include suzatary:plugin/mailbox@0.5.0;
 }
 
 world escapee {

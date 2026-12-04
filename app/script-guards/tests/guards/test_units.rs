@@ -60,7 +60,9 @@ fn every_queued_run_runs_where_cargo_ran_it_and_one_failure_fails_the_pool() {
         assert!(status.success());
     }
     let durations = scratch.join("kept/durations/test");
-    // No times kept yet, then the times this round kept.
+    // A time kept for an executable that no longer exists is dropped when the record is written.
+    std::fs::create_dir_all(durations.parent().expect("a directory")).expect("the directory");
+    std::fs::write(&durations, "renamed all\t5\n").expect("an old record");
     for round in ["first", "second"] {
         let (code, said) = queue_and_wait(&scratch, round, &durations);
         assert_eq!(code, 101, "{round}: a failed run fails the pool: {said}");
@@ -75,9 +77,13 @@ fn every_queued_run_runs_where_cargo_ran_it_and_one_failure_fails_the_pool() {
         let kept = std::fs::read_to_string(&durations).expect("the times are kept");
         let names: Vec<&str> = kept
             .lines()
-            .filter_map(|line| line.split_once('\t').map(|(_, name)| name))
+            .filter_map(|line| line.split_once('\t').map(|(name, _)| name))
             .collect();
-        assert_eq!(names.len(), 3, "{round}: one time a run: {kept}");
+        assert_eq!(
+            names.len(),
+            3,
+            "{round}: one time a run, none for a renamed one: {kept}"
+        );
         for name in ["alpha all", "beta all", "gamma all"] {
             assert!(names.contains(&name), "{round}: {name} timed: {kept}");
         }

@@ -1,0 +1,10 @@
+/// The fence's source at the previous contract version, which the host still links. It has no
+/// clock to sleep on, and no mode of it sleeps.
+///
+/// A resolve that held both versions of the contract names its bindings by version, so this world
+/// has its own directory.
+package suzatary:old;
+
+world old {
+    include suzatary:plugin/source@0.4.0;
+}
