@@ -3,7 +3,7 @@
 //! its objects are already in the module, and nothing crosses again.
 
 use crate::topics::TopicReading;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::pulls::Puller;
 use prodrome_dag::dag::Unread;
@@ -316,25 +316,28 @@ impl Lines {
 
     /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
     /// from?}`: read further back where it starts after turn `from`, and grouped into rounds on
-    /// the owner's days under `offsets` (`[{from, minutes}]`). Asked about a reference no round
+    /// the owner's days under `page.offsets` (`[{from, minutes}]`). Asked about a reference no round
     /// held touches, it is the whole conversation, which `whole` (a pull has ended whole since)
     /// says is all of it. Said beside it: what it found of `about`, each block of its answers as
     /// [`Lines::stream`] says them, each card the box draws with the print of its row, and how
-    /// many rows read the memory's words.
+    /// many rows read the memory's words. `page.given` (`[{from, row}]`) is the cards the page holds as
+    /// the box drew them: a card whose print it names is not drawn again, and said as `drawn`.
     pub fn window(
         &mut self,
         id: &str,
         inbox: &Proposals,
         asked: &str,
         memory: Option<String>,
-        offsets: &str,
+        page: &str,
         whole: bool,
     ) -> Result<Read, JsError> {
         let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
         let asked: Asked =
             serde_json::from_str(asked).map_err(|e| refused(format!("window: {e}")))?;
-        let offsets: Vec<Offset> =
-            serde_json::from_str(offsets).map_err(|e| refused(format!("offsets: {e}")))?;
+        let Page { offsets, given } =
+            serde_json::from_str(page).map_err(|e| refused(format!("page: {e}")))?;
+        let given: HashMap<String, serde_json::Value> =
+            given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
         let fold = inbox.fold()?;
         let about = match query::about(asked.about.as_deref()).map_err(|r| said(&r))? {
@@ -370,6 +373,10 @@ impl Lines {
                 })
             })
             .collect::<Result<Vec<_>, JsError>>()?;
+        let (drawn, drawing): (Vec<_>, Vec<_>) = drawing
+            .into_iter()
+            .partition(|d| given.contains_key(&d.from));
+        let drawn = drawn.iter().filter_map(|d| given.get(&d.from)).collect();
         // A drawn block copies its turn's slot: the window reads the conversation whole.
         let whole = match self.0.transcript(&id) {
             Some(Whole::Read(Ok(read))) => Some(read),
@@ -383,6 +390,7 @@ impl Lines {
                     .map_or(Copied::NoSlot, |read| read.prose([turn]))
             })?,
             drawing,
+            drawn,
             receipts: p.turns.iter().filter(|t| t.reads_memory()).count()
                 + p.proposals.iter().filter(|p| p.reads_memory()).count(),
         };
@@ -663,6 +671,20 @@ struct Asked {
     from: Option<usize>,
 }
 
+/// What a page holds of a window: the owner's days, and the cards it holds.
+#[derive(serde::Deserialize)]
+struct Page {
+    offsets: Vec<Offset>,
+    given: Vec<Given>,
+}
+
+/// A card the page holds as the box drew it, and the print of the row it was drawn from.
+#[derive(serde::Deserialize)]
+struct Given {
+    from: String,
+    row: serde_json::Value,
+}
+
 /// A card the box draws, and the print of the row it draws it from.
 #[derive(serde::Serialize)]
 struct Drawing<'a> {
@@ -674,6 +696,9 @@ struct Drawing<'a> {
 struct WindowSaid<'a> {
     about: About,
     blocks: Vec<AnsweredBlock<'a>>,
+    /// The cards the box would draw that the page already holds, as it holds them.
+    drawn: Vec<&'a serde_json::Value>,
+    /// The cards the box would draw that the page does not hold.
     drawing: Vec<Drawing<'a>>,
     receipts: usize,
 }
