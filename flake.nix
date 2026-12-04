@@ -272,13 +272,8 @@
 
         # THE BROWSER MODULES: `package` compiled to wasm32 from the manifests, the model crates and
         # `crates`, so a server edit rebuilds none; panic locations are remapped off the vendor
-        # directory. Three derivations, each read only by what is above it: `deps` (the third-party
-        # crates, shared by both modules; moves with the lock), `libs` (the model crates a module
-        # uses, built over empty browser crates; moves with a model crate) and the module (its
-        # browser crates, then bindgen and wasm-opt). An edit to a browser crate rebuilds that
-        # module alone. A module's `libs` is built from its own package alone: under whole-module
-        # LTO cargo compiles a shared crate differently for another set of packages, and the
-        # module would compile it again.
+        # directory. Three layers: `deps` (third-party crates, both modules; moves with the lock),
+        # `libs` (a module's model crates, over empty browser crates) and the module.
         wasmBuilds = {
           optimised = { profile = "wasm-release"; suffix = ""; wasmOpt = true; };
           development = { profile = "wasm-dev"; suffix = "-dev"; wasmOpt = false; };
@@ -321,7 +316,6 @@
           libs = { pname, package }: craneLib.mkCargoDerivation (args // {
             pname = pname + suffix + "-libs";
             cargoArtifacts = deps;
-            # The browser crates compile as nothing, so this builds the model crates they use.
             postUnpack = lib.concatMapStrings (c: ''
               mkdir -p source/app/${c}/src
               : >source/app/${c}/src/lib.rs
@@ -339,8 +333,7 @@
             pname = pname + suffix;
             src = wasmSrc crates;
             cargoArtifacts = libs;
-            # Cargo takes a source file older than its artifact as unchanged, and the layer built
-            # these crates empty a moment ago.
+            # Cargo skips a file older than its artifact, and `libs` built these crates empty.
             postUnpack = lib.concatMapStrings (c: ''
               find source/app/${c} -name '*.rs' -exec touch {} +
             '') crates;
@@ -383,7 +376,6 @@
         suzatary-wasm-dev-deps = (wasmLayers "development").deps;
         suzatary-wasm-dev-libs = (prodromeModule "development").libs;
         suzatary-wasm-dev = (prodromeModule "development").module;
-        # The pages in the view-tree shape, loaded by the page that is drawn from them.
         viewsModule = build: wasmModule build {
           pname = "suzatary-views-wasm";
           package = "suzatary-pages";
@@ -473,13 +465,8 @@
           '';
           meta.description = "Suzatary's release bundles, one directory each: ics/, the calendar";
         });
-        # TYPST FOR THE TAB: the Prodrome's `typst-wasm` at `inputs.prodrome`'s revision, copied
-        # beside `prodrome_bg.wasm` and loaded when a Typst view is first drawn.
         suzatary-typst-wasm = prodrome.packages.${system}.prodrome-typst-wasm;
 
-        # THE FRONTEND'S WIRE TYPES, GENERATED, so the frontend's shell needs no toolchain. It and
-        # the vectors below build from `modelSrc` alone, so the private tree and the public one give
-        # one derivation.
         suzatary-wire-ts = modelCrate {
           pname = "suzatary-wire-ts";
           doCheck = false;
@@ -527,7 +514,6 @@
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # What `scripts/wire.sh` copies into web/src/wire/generated: the wire's files, the pages' and the view tree's.
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
           paths = [ suzatary-wire-ts suzatary-pages-ts ];
@@ -638,8 +624,6 @@
           meta.description = "Suzatary's Junk churn seed: disposable-email-domains + blocklistproject/Lists, normalised into one domains.txt";
         };
 
-        # Every Typst package a compile here may import; `scripts/build-web.sh` bundles the same
-        # files for the tab.
         typstPackages = typst-design.lib.packagePath pkgs;
 
         fontPaths = [
@@ -661,14 +645,10 @@
           # nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH.
           packages = with pkgs; [ cargo rustc rustfmt clippy lld mold ];
           RUST_BACKTRACE = "1";
-          # The shells link with mold, which links the dozen test executables far faster than GNU
-          # ld; per target, so a wasm32 build and the Nix derivations are untouched.
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
         };
 
-        # What the workspace's tests run beside the toolchain, in every shell that runs them: typst
-        # renders pages and answer blocks, and poppler reads a PDF's text layer.
         testTools = {
           packages = with pkgs; [ typst poppler-utils ];
           TYPST_FONT_PATHS = pkgs.lib.concatStringsSep ":" fontPaths;
@@ -741,8 +721,6 @@
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
         };
-        # A user repository's `./suzatary`: the binary with this source as its code root, so its
-        # scripts and secretspec.toml are the ones it was built with.
         apps.default = {
           type = "app";
           program = toString (pkgs.writeShellScript "suzatary" ''
@@ -754,7 +732,6 @@
 
         # `.#rust` is the EDITOR's shell for `app/`.
         devShells.rust = pkgs.mkShell {
-          # No pkg-config, no OpenSSL, no interpreter.
           packages = rustToolchain.packages ++ testTools.packages ++ [ pkgs.rust-analyzer ];
           inherit (rustToolchain) RUST_BACKTRACE CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS
             CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS;
@@ -792,34 +769,16 @@
             # ⚠️ `nodejs_24` BY NAME, not the alias, which moves with nixpkgs: web-test.sh
             # (`--test`, `crypto.subtle`) and web-e2e.sh (a global `WebSocket`) need node 24.
             esbuild typescript nodejs_24
-            # brotli: scripts/build-web.sh precompresses the frontend at
-            # quality 11, so the server never compresses a file per request.
             brotli
-            # THE BROWSER IS PART OF THE TOOLCHAIN: `scripts/web-e2e.sh` drives it headless over
-            # CDP, with node 24's global WebSocket as the client.
             chromium
-            # typst and poppler-utils come with testTools, below.
             openssl curl
             protonmail-bridge pass gnupg  # Proton: Bridge serves localhost IMAP; pass/gnupg back its keyring on this headless box
-            # Resolves secretspec.toml's secrets from `pass`; the `keyring` provider needs a DBus
-            # secret service, which this headless box does not run.
             secretspec
-            # `wasm-tools component new` wraps a plugin guest, `component wit` reads back its imports.
             wasm-tools
-            # util-linux: scripts/train.sh's flock, and the `script` that gives
-            # the remote gate's keep-alive session its pty.
             util-linux
-            # getent: the account's home, where scripts/train.sh finds cargo's.
             getent
-            # The leak guard's secret scanner (scripts/public-tree.sh): a
-            # maintained rule set, run offline over a directory, never
-            # verifying a finding against its issuer.
             gitleaks
-            # actionlint: the guards lint .github/workflows/gate.yml, the workflow core runs a
-            # train's tree half with (app/cli/tests/guards/gate_yml.rs).
             actionlint
-            # The nightly unit has no login profile, so every tool train.sh and the gate call is
-            # here, and both scripts check theirs at their start.
             gh git openssh systemdMinimal
           ] ++ mailTools ++ rustToolchain.packages ++ testTools.packages;
         });

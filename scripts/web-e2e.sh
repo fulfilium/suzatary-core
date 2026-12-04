@@ -87,7 +87,7 @@ fi
 #
 # Files are dealt longest first to the least-loaded shard, by each file's last time in $durations
 # (by size until every file has one).
-durations="${SUZATARY_E2E_DURATIONS:-${XDG_CACHE_HOME:-$HOME/.cache}/suzatary/e2e-durations}"
+durations="${SUZATARY_E2E_DURATIONS:-$(git rev-parse --path-format=absolute --git-common-dir)/gate/durations/e2e}"
 names=("$@")
 if [[ $# -eq 0 ]]; then
   for file in web/e2e/*.test.ts; do names+=("$(basename "$file" .test.ts)"); done

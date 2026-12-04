@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# The one record of how long each part of a step took, for the runners that deal their parts out
-# longest first (`test-units.sh`, `web-e2e.sh`). A record is a file of `<name><TAB><milliseconds>`
-# lines, one per part. `weigh` reads it; `keep` writes it, and drops a part that no longer exists.
-#
-#   durations.sh weigh <record>          names (and any fields after a TAB) on stdin
-#       prints `<ms><TAB><name>[<TAB>fields]` per line, `inf` for a name the record lacks
-#   durations.sh keep <record> <live>    new `<name><TAB><ms>` lines on stdin; <live> lists every
-#       name that exists now. The record becomes the new times, then the old ones, of live names.
+# One record of each part's time in a step, `<name><TAB><ms>` per line, for the runners that start
+# the longest first. `weigh <record>` prints `<ms><TAB><line>` for each stdin line led by a name
+# (`inf` when the record lacks it); `keep <record> <live>` puts the stdin times before the old ones
+# and keeps only the names listed in the file <live>.
 set -euo pipefail
 
 case "${1:-}" in
@@ -15,12 +11,10 @@ case "${1:-}" in
       { print ($1 in ms ? ms[$1] : "inf") "\t" $0 }' <(cat "$2" 2>/dev/null || true) -
     ;;
   keep)
-    record="$2"
-    mkdir -p "$(dirname "$record")"
-    { cat; cat "$record" 2>/dev/null || true; } |
-      awk -F'\t' 'FILENAME == ARGV[1] { live[$0] = 1; next } ($1 in live) && !seen[$1]++' "$3" - \
-        >"$record.part"
-    mv "$record.part" "$record"
+    mkdir -p "$(dirname "$2")"
+    { cat; cat "$2" 2>/dev/null || true; } |
+      awk -F'\t' 'FILENAME == ARGV[1] { live[$0] = 1; next } ($1 in live) && !seen[$1]++' "$3" - >"$2.part"
+    mv "$2.part" "$2"
     ;;
   *)
     echo "usage: durations.sh weigh <record> | keep <record> <live>" >&2

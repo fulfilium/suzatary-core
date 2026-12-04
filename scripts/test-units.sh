@@ -2,8 +2,7 @@
 # The merge gate's cargo runner. Cargo runs one test executable at a time, in package order, while
 # the other cores idle; so the runner only queues each run with its directory and environment, and
 # `--wait` starts them nproc at a time, longest first by their last times in SUZATARY_TEST_DURATIONS
-# (an untimed one first, else in the order queued), keeps the new times there (`durations.sh`, which
-# drops an executable that no longer exists), prints each run's
+# (an untimed one first, else in the order queued), keeps the new times there (`durations.sh`), prints each run's
 # output in the order queued, and exits 101 when one failed or ended with no exit code. A member not
 # in SUZATARY_GATE_UNITS, when the gate names units, is not queued.
 #
