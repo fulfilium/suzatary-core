@@ -551,7 +551,7 @@ lane=web
 web_inputs() {
   local deps
   web_outputs || return
-  for deps in suzatary-wasm-deps suzatary-views-wasm-deps suzatary-model-deps; do nix_held "$deps" >/dev/null || true; done
+  for deps in suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps; do nix_held "$deps" >/dev/null || true; done
   . scripts/web-inputs.sh
 }
 # publication.yml pushes these outputs for the live half.

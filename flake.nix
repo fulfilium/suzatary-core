@@ -272,24 +272,35 @@
 
         # THE BROWSER MODULES: `package` compiled to wasm32 from the manifests, the model crates and
         # `crates`, so a server edit rebuilds none; panic locations are remapped off the vendor
-        # directory.
+        # directory. Three derivations, each read only by what is above it: `deps` (the third-party
+        # crates, shared by both modules; moves with the lock), `libs` (the model crates a module
+        # uses, built over empty browser crates; moves with a model crate) and the module (its
+        # browser crates, then bindgen and wasm-opt). An edit to a browser crate rebuilds that
+        # module alone. A module's `libs` is built from its own package alone: under whole-module
+        # LTO cargo compiles a shared crate differently for another set of packages, and the
+        # module would compile it again.
         wasmBuilds = {
           optimised = { profile = "wasm-release"; suffix = ""; wasmOpt = true; };
           development = { profile = "wasm-dev"; suffix = "-dev"; wasmOpt = false; };
         };
-        wasmModule = build: { pname, package, name, crates, description }: let
-          inherit (wasmBuilds.${build}) profile wasmOpt;
+        browserCrates = [ "wasm" "viewtree" "tiles" "pages" ];
+        wasmSrc = crates: lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions ([
+            ./app/Cargo.toml
+            ./app/Cargo.lock
+            # The published reading schemas, which the calendar's reader compiles in.
+            ./app/wit/schemas
+          ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ map (c: ./app + "/${c}") crates);
+        };
+        wasmLayers = build: let
+          inherit (wasmBuilds.${build}) profile suffix;
+          cargoBuild = packages: ''
+            cargo build --offline --frozen \
+              --profile ${profile} --target wasm32-unknown-unknown ${lib.concatMapStringsSep " " (p: "-p ${p}") packages}
+          '';
           args = commonArgs // {
-            pname = pname + wasmBuilds.${build}.suffix;
-            src = lib.fileset.toSource {
-              root = ./.;
-              fileset = lib.fileset.unions ([
-                ./app/Cargo.toml
-                ./app/Cargo.lock
-                # The published reading schemas, which the calendar's reader compiles in.
-                ./app/wit/schemas
-              ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ crates);
-            };
+            src = wasmSrc [ ];
             inherit cargoVendorDir;
             preBuild = ''
               for registry in "$cargoVendorDir"/*/; do
@@ -298,18 +309,42 @@
             '';
             nativeBuildInputs = [ pkgs.lld ];
             doCheck = false;
-            buildPhaseCargoCommand = ''
-              cargo build --offline --frozen \
-                --profile ${profile} --target wasm32-unknown-unknown -p ${package}
-            '';
           };
-          # Exposed so the merge gate can root it: a build-time input no output holds, which a
+          # Exposed so the merge gate can root them: a build-time input no output holds, which a
           # collection of the store takes.
-          deps = depsOf args;
+          deps = depsOf (args // {
+            pname = "suzatary-wasm" + suffix;
+            buildPhaseCargoCommand = cargoBuild [ "suzatary-wasm" "suzatary-pages" ];
+          });
         in {
-          inherit deps;
-          module = craneLib.mkCargoDerivation (args // {
+          inherit args cargoBuild deps;
+          libs = { pname, package }: craneLib.mkCargoDerivation (args // {
+            pname = pname + suffix + "-libs";
             cargoArtifacts = deps;
+            # The browser crates compile as nothing, so this builds the model crates they use.
+            postUnpack = lib.concatMapStrings (c: ''
+              mkdir -p source/app/${c}/src
+              : >source/app/${c}/src/lib.rs
+            '') browserCrates;
+            buildPhaseCargoCommand = cargoBuild [ package ];
+          });
+        };
+        wasmModule = build: { pname, package, name, crates, description }: let
+          inherit (wasmBuilds.${build}) profile wasmOpt suffix;
+          layers = wasmLayers build;
+          libs = layers.libs { inherit pname package; };
+        in {
+          inherit libs;
+          module = craneLib.mkCargoDerivation (layers.args // {
+            pname = pname + suffix;
+            src = wasmSrc crates;
+            cargoArtifacts = libs;
+            # Cargo takes a source file older than its artifact as unchanged, and the layer built
+            # these crates empty a moment ago.
+            postUnpack = lib.concatMapStrings (c: ''
+              find source/app/${c} -name '*.rs' -exec touch {} +
+            '') crates;
+            buildPhaseCargoCommand = layers.cargoBuild [ package ];
             nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen ];
             doInstallCargoArtifacts = false;
             # `wasm-opt -Os` over what bindgen emits, naming the proposals rustc's wasm32 baseline
@@ -339,24 +374,26 @@
           pname = "suzatary-wasm";
           package = "suzatary-wasm";
           name = "prodrome";
-          crates = [ ./app/wasm ];
+          crates = [ "wasm" ];
           description = "Suzatary's browser module: the Prodrome's exports at Suzatary's schemas, with the JS glue";
         };
-        suzatary-wasm-deps = (prodromeModule "optimised").deps;
+        suzatary-wasm-deps = (wasmLayers "optimised").deps;
+        suzatary-wasm-libs = (prodromeModule "optimised").libs;
         suzatary-wasm = (prodromeModule "optimised").module;
-        suzatary-wasm-dev-deps = (prodromeModule "development").deps;
+        suzatary-wasm-dev-deps = (wasmLayers "development").deps;
+        suzatary-wasm-dev-libs = (prodromeModule "development").libs;
         suzatary-wasm-dev = (prodromeModule "development").module;
         # The pages in the view-tree shape, loaded by the page that is drawn from them.
         viewsModule = build: wasmModule build {
           pname = "suzatary-views-wasm";
           package = "suzatary-pages";
           name = "views";
-          crates = [ ./app/viewtree ./app/tiles ./app/pages ];
+          crates = [ "viewtree" "tiles" "pages" ];
           description = "Suzatary's pages as Rust programs, with the JS glue the painter loads";
         };
-        suzatary-views-wasm-deps = (viewsModule "optimised").deps;
+        suzatary-views-wasm-libs = (viewsModule "optimised").libs;
         suzatary-views-wasm = (viewsModule "optimised").module;
-        suzatary-views-wasm-dev-deps = (viewsModule "development").deps;
+        suzatary-views-wasm-dev-libs = (viewsModule "development").libs;
         suzatary-views-wasm-dev = (viewsModule "development").module;
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
@@ -652,8 +689,8 @@
           inherit suzatary-bin;
           # The dependency builds, exposed so a gate can root them: no output keeps them alive.
           suzatary-deps = cargoArtifacts;
-          inherit suzatary-wasm-deps suzatary-views-wasm-deps suzatary-model-deps;
-          inherit suzatary-wasm-dev-deps suzatary-views-wasm-dev-deps;
+          inherit suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps;
+          inherit suzatary-wasm-dev-deps suzatary-wasm-dev-libs suzatary-views-wasm-dev-libs;
           inherit suzatary-wire-ts;
           inherit suzatary-pages-ts suzatary-web-ts;
           inherit suzatary-web;
