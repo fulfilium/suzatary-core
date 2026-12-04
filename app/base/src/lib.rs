@@ -19,6 +19,7 @@ mod literals;
 #[allow(rustdoc::broken_intra_doc_links)]
 pub mod narrowing;
 pub mod offsets;
+pub mod opaque;
 #[cfg(any(test, feature = "nothing"))]
 pub mod own;
 pub mod persona;
@@ -27,6 +28,7 @@ pub mod refusal;
 pub mod repo_ids;
 pub mod rule_version;
 pub mod spelling;
+pub mod stamp;
 pub mod table;
 pub mod term_json;
 pub mod thirty;

@@ -114,3 +114,9 @@ impl<'de, K: Finite + serde::Deserialize<'de>> serde::Deserialize<'de> for Set<K
         Ok(Vec::<K>::deserialize(deserializer)?.into_iter().collect())
     }
 }
+
+impl<K: Finite + prodrome_json::FromJson> prodrome_json::FromJson for Set<K> {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        Ok(Vec::<K>::read(at)?.into_iter().collect())
+    }
+}

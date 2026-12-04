@@ -3254,6 +3254,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "prodrome-json"
+version = "0.12.0"
+source = "git+https://github.com/fulfilium/prodrome?rev=955b7440d463f2551ab98245aa81264cfa75130e#955b7440d463f2551ab98245aa81264cfa75130e"
+dependencies = [
+ "prodrome-derive",
+]
+
+[[package]]
 name = "prodrome-memo"
 version = "0.12.0"
 source = "git+https://github.com/fulfilium/prodrome?rev=955b7440d463f2551ab98245aa81264cfa75130e#955b7440d463f2551ab98245aa81264cfa75130e"
@@ -4423,6 +4431,7 @@ dependencies = [
  "prodrome-dag",
  "prodrome-data",
  "prodrome-fpl",
+ "prodrome-json",
  "prodrome-memo",
  "prodrome-term",
  "proptest",
