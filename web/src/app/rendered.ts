@@ -1,18 +1,17 @@
 // Typst's HTML on this device, the box's tabulation synced by union: each key the box's own, named by the core both run
-// (a function's name and its source's `memo::name`), so a kept copy is never stale. The worker's table and the device's
-// rows may each drop any entry, least recently used first; a key the box answers twice, differently, is a finding,
-// told to the box and dropped. ⚠️ Each row of an answer block records the keys whose words it copies (`Lines.copies`),
-// and the device keeps it only while the core still holds one of them with its line (`Lines.kept`), and only of this
-// build's functions: a block of erased or resealed words is written by no join and swept by the compaction after the
-// purge.
+// (a function's name and its source's `memo::name`), so a kept copy is never stale. The core's `Blocks`
+// (`app/wasm/src/memo.rs`) decides everything about what is kept: which key a worker's table lets go, which key the box
+// answered twice differently (a finding, told to the box and dropped), which row a write or a sweep touches. This file
+// reads and writes the device's rows as it is told and asks the box.
 
-import table from "../algebra/table"
+import type table from "../algebra/table"
 import idb from "./idb"
 import http from "../wire/http"
 import { BLOCKS, REPLICA } from "../stores/objects"
 import type { Core } from "../stores/core"
 import type { Recorded } from "../stores/core"
-import { evictedBy, functionsOf } from "../stores/core"
+import { answeredBy, askedOf, heldBy, loadedInto, sweptBy } from "../stores/core"
+import type { OnTable, Blocks } from "../stores/core"
 import type { BlockCopied, BlockRender } from "../wire/generated/wire"
 
 export namespace rendered {
@@ -24,22 +23,15 @@ export namespace rendered {
   // A todo's markup: it copies no slot's words, and the core keeps a block of any template but the answer's whatever a
   // purge forgets.
   export const unslotted = (ps: readonly Pair[]): Copy[] => ps.map(([k, html]): Copy => [k, html, { type: "NoSlot" }])
-  export type Meta = Omit<Row, "html" | "seals">
   export type Usage = { count: number; bytes: number }
 
   export const BUDGET = 20 * 1024 * 1024
-  const KEPT = 2048
-
-  const ours = (fs: ReadonlySet<string>) => (k: table.Key): boolean => fs.has(table.fnOf(k))
 
   // A monoid under combine; none is its identity.
   export const none: Usage = { count: 0, bytes: 0 }
   export const combine = (...us: Usage[]): Usage =>
     us.reduce((a, b) => ({ count: a.count + b.count, bytes: a.bytes + b.bytes }), none)
-  export const usageOf = (ms: readonly Meta[]): Usage => combine(...ms.map(m => ({ count: 1, bytes: m.bytes })))
-
-  // UTF-16 code units, twice over: what the string costs in memory, near enough to what the store charges.
-  const bytesOf = (html: string) => html.length * 2
+  export const usageOf = (ms: readonly Pick<Row, "bytes">[]): Usage => combine(...ms.map(m => ({ count: 1, bytes: m.bytes })))
 
   // A key holding one value answers it; a miss or a finding answers null. A join answers the findings it made.
   export type Store = {
@@ -60,12 +52,6 @@ export namespace rendered {
     readonly kept: (rows: readonly Recorded[]) => readonly table.Key[]
     readonly behind: () => Promise<void>
   }
-
-  export const memory = (fs: ReadonlySet<string>, t: table.Table<string> = table.of(table.lru(KEPT))): Store => ({
-    get: ks => Promise.resolve(ks.map(k => table.hit(t.get(k)) ?? null)),
-    join: cs => Promise.resolve(t.join(cs.filter(([k]) => ours(fs)(k)).map(([k, html]): Pair => [k, html]))),
-    usage: () => Promise.resolve(usageOf(t.pairs().map(([key, html]) => ({ key, bytes: bytesOf(html), used: 0 })))),
-  })
 
   // The value kept under `k`, or the box's answer, joined under the key the box names it by.
   export const through = async (store: Store, k: table.Key | null, ask: () => Promise<BlockRender>): Promise<string> => {
@@ -150,21 +136,28 @@ export namespace rendered {
       }
       r.onerror = () => no(new Error(String(r.error)))
     })
-  const metas = async (s: IDBObjectStore): Promise<Meta[]> => (await rows(s)).map(({ key, bytes, used }) => ({ key, bytes, used }))
 
   export type Effects = {
     readonly budget: number
     readonly now: () => number
-    readonly own: ReadonlySet<string>
+    readonly blocks: Blocks
     readonly admit: Admit
-    // The keys to let go so the rest fit the budget, by the core's order (`blocks_evicted`).
-    readonly evicted: (ms: readonly Meta[], budget: number) => readonly string[]
   }
 
-  // The worker's table over the device's rows. A row and a joined value that differ are a finding: the row goes and the
-  // table holds both, answering neither.
-  const indexed = (fx: Effects, t: table.Table<string> = table.of(table.lru(KEPT))): Device => {
-    const mine = ours(fx.own)
+  // What each asked key answers, once the device's row has answered the gaps in the table.
+  const answerOf = (a: OnTable, read: ReadonlyMap<string, string | null>): string | null => {
+    switch (a.type) {
+      case "Held":
+        return a.html
+      case "Gap":
+        return read.get(a.key) ?? null
+      case "Disputed":
+        return null
+    }
+  }
+
+  // The worker's table over the device's rows, by the core's rules.
+  const indexed = (fx: Effects): Device => {
     // The rows of `ks`, read and marked used in one transaction: a miss, or a store that does not answer, is null.
     const read = (ks: readonly table.Key[]): Promise<(string | null)[]> =>
       within(
@@ -182,72 +175,55 @@ export namespace rendered {
         },
         ks.map(() => null),
       )
-    // `cs` the core keeps joined into the rows with their records, in one transaction with the replicas, so it is decided
-    // against every frame on the device; `Behind` where another tab wrote one this tab has not taken. A row joined again
-    // records the union: the same HTML copies the words of every slot that landed or drew it. A device that keeps nothing
-    // answers `null`.
+    // `cs` joined into the rows in one transaction with the replicas, so the core decides it against every frame on the
+    // device; `Behind` where another tab wrote one this tab has not taken. A device that keeps nothing answers `null`.
     const joinOnce = (cs: readonly Copy[]): Promise<table.Key[] | "Behind" | null> =>
       idb
         .withBeside(BLOCKS, [REPLICA], "readwrite", async (s, [replica]): Promise<table.Key[] | "Behind"> => {
           if (replica === undefined) throw new Error("a join spans the blocks and the replicas")
           const recorded = await fx.admit.copies(cs.map(([key, , copied]) => ({ key, copied })), replica)
           if (recorded === "Behind") return "Behind"
-          const seals = new Map(recorded.map(r => [r.key, r.seals]))
-          const live = cs.flatMap(([k, html]): Pair[] => (seals.has(k) ? [[k, html]] : []))
-          const at = fx.now()
-          const inTab = t.join(live)
-          const rows = await Promise.all(live.map(async ([k]) => rowOf(await idb.done(s.get(k)))))
-          const disagree = live.flatMap(([k, html], i) => {
-            const row = rows[i]
-            return row !== null && row !== undefined && row.html !== html ? [((): Pair => [k, row.html])()] : []
+          const held = await rows(s)
+          const named = new Set(cs.map(([k]) => k))
+          const plan = answeredBy(fx.blocks, {
+            answers: cs.map(([key, html]) => ({ key, html })),
+            recorded,
+            rows: held.map(({ key, bytes, used, seals }) => ({ key, bytes, used, seals })),
+            stored: held.filter(r => named.has(r.key)).map(({ key, html }) => ({ key, html })),
+            now: fx.now(),
+            budget: fx.budget,
           })
-          t.join(disagree)
-          const found = new Set([...inTab, ...disagree.map(([k]) => k)])
-          const same = (i: number, html: string, record: readonly string[]): boolean => {
-            const row = rows[i]
-            return row !== null && row !== undefined && row.html === html && row.seals.length === record.length && row.seals.every(x => record.includes(x))
-          }
           await Promise.all(
-            live.flatMap(([k, html], i): Promise<unknown>[] => {
-              if (found.has(k)) return [idb.done(s.delete(k))]
-              const record = [...new Set([...(rows[i]?.seals ?? []), ...(seals.get(k) ?? [])])].sort()
-              return same(i, html, record) ? [] : [idb.done(s.put({ key: k, html, bytes: bytesOf(html), used: at, seals: record } satisfies Row))]
-            }),
+            plan.does.map(x =>
+              x.type === "Put"
+                ? idb.done(s.put({ key: x.key, html: x.html, bytes: x.bytes, used: x.used, seals: x.seals } satisfies Row))
+                : idb.done(s.delete(x.key)),
+            ),
           )
-          await Promise.all(fx.evicted(await metas(s), fx.budget).map(key => idb.done(s.delete(key))))
-          return [...found]
+          return plan.found
         })
         .catch(() => null)
     return {
       get: async ks => {
-        const held = ks.map(k => t.get(k))
-        const misses = ks.filter((_, i) => held[i]!.type === "Miss")
-        const found = misses.length === 0 ? [] : await read(misses)
-        const byKey = new Map(misses.map((k, i) => [k, found[i] ?? null]))
-        return ks.map((k, i) => {
-          const l = held[i]!
-          if (l.type !== "Miss") return table.hit(l) ?? null
-          const html = byKey.get(k) ?? null
-          if (html !== null) t.insert(k, html)
-          return html
-        })
+        const asked = askedOf(fx.blocks, ks)
+        const gaps = asked.flatMap(a => (a.type === "Gap" ? [a.key] : []))
+        const found = gaps.length === 0 ? [] : await read(gaps)
+        const byKey = new Map(gaps.map((k, i) => [k, found[i] ?? null]))
+        loadedInto(fx.blocks, [...byKey].flatMap(([key, html]) => (html === null ? [] : [{ key, html }])))
+        return asked.map(a => answerOf(a, byKey))
       },
-      join: async given => {
-        const cs = given.filter(([k]) => mine(k))
+      join: async cs => {
         if (cs.length === 0) return []
         const first = await joinOnce(cs)
         const done = first === "Behind" ? await fx.admit.behind().then(() => joinOnce(cs)) : first
         // A device that keeps nothing: the table is the only copy.
-        return done === "Behind" ? [] : (done ?? t.join(cs.map(([k, html]): Pair => [k, html])))
+        return done === "Behind" ? [] : (done ?? heldBy(fx.blocks, cs.map(([key, html]) => ({ key, html }))))
       },
       swept: async s => {
         const held = (await rows(s)).map(({ key, seals }) => ({ key, seals }))
-        const keep = new Set(fx.admit.kept(held.filter(r => mine(r.key))))
-        const gone = held.map(r => r.key).filter(k => !keep.has(k))
-        gone.forEach(k => t.remove(k))
-        return gone
+        return sweptBy(fx.blocks, held.map(r => r.key), fx.admit.kept(held))
       },
-      usage: () => within("readonly", async s => usageOf(await metas(s)), none),
+      usage: () => within("readonly", async s => usageOf(await rows(s)), none),
     }
   }
 
@@ -257,7 +233,7 @@ export namespace rendered {
 
   // The device's rows, made once by each tab's worker (`questions.serve`), of the functions its core keeps blocks of.
   export const device = (core: Core, admit: Admit): Device =>
-    indexed({ budget: BUDGET, now: Date.now, own: functionsOf(core), admit, evicted: (ms, budget) => evictedBy(core, ms, budget) })
+    indexed({ budget: BUDGET, now: Date.now, blocks: new core.Blocks(), admit })
 
   export type Asking = {
     readonly get: (ks: readonly table.Key[]) => Promise<(string | null)[]>
