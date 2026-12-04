@@ -16,6 +16,9 @@ prodrome_declared.workspace = true
 suzatary-base.workspace = true
 suzatary-secretary.workspace = true
 suzatary-health.workspace = true
+suzatary-held.workspace = true
+# THE LANDER (`land`): a maildir's files, written durably.
+suzatary-os.workspace = true
 suzatary-services.workspace = true
 suzatary-io-access.workspace = true
 thiserror.workspace = true
@@ -59,6 +62,9 @@ toml.workspace = true
 suzatary-google.workspace = true
 prodrome_data.workspace = true
 proptest.workspace = true
+# `imap::scripted`, for the fence tests of a mailbox.
+suzatary-plugin = { path = ".", features = ["scripted"] }
+suzatary-testkit = { path = "../testkit" }
 
 [lints]
 workspace = true

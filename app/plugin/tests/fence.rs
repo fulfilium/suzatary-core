@@ -26,10 +26,14 @@ use suzatary_health::health::plugin::{
 };
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
+use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
+use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
+use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Budget, Effects, Host, Law, LoadError, Run, RunError, Source, Tape, Trial, Wall,
+    Ask, Budget, Effects, Host, Law, LoadError, MailSource, Pulled, Run, RunError, Source, Tape,
+    Trial, Wall,
 };
-use suzatary_services::plugin::{Allowed, admit};
+use suzatary_services::plugin::{Allowed, Grant, Places, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path of every request it answers.
 struct Server {
@@ -71,6 +75,13 @@ impl Server {
                             occurrence("daily", "Daily"),
                             occurrence("review", "Review")
                         )
+                    }
+                    // A Gmail `format=raw` answer: the message as one base64url token.
+                    "/gmail/s3cret" => {
+                        use base64::Engine as _;
+                        let raw =
+                            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sent("one"));
+                        format!(r#"{{"id":"18c0ffee","raw":"{raw}","sizeEstimate":120}}"#)
                     }
                     _ => String::new(),
                 };
@@ -559,4 +570,242 @@ fn a_trial_over_a_tape_names_the_first_law_a_run_breaks() {
         held(tape(&answer("Learned(occurrence='x')"))),
         Err(Law::Items)
     );
+}
+
+/// The message the servers send.
+const SENT: &str = "From: Ada <ada@example.test>\r\nSubject: sent\r\n\r\nhello\r\n";
+
+fn sent(subject: &str) -> Vec<u8> {
+    SENT.replace("sent", subject).into_bytes()
+}
+
+/// The deployment's table of accounts, as a test has it: one scripted server behind every grant.
+struct Accounts {
+    folders: Vec<Held>,
+}
+
+impl Opens for Accounts {
+    fn open(&self, grant: &Grant) -> Result<Box<dyn Reading>, SessionError> {
+        let endpoint = Endpoint::new("imap.example.test", 993, Reach::Public, Trust::Roots)?;
+        let server = Scripted::new(Log::default(), self.folders.clone());
+        let connected = server.connected(&endpoint, grant)?;
+        let session = Session::sign_in(connected, "ada@example.test", |_| {
+            Ok::<_, std::convert::Infallible>(Some(Secret::new("not-a-password")))
+        })?;
+        Ok(Box::new(session))
+    }
+}
+
+const MAIL: &str = "PLUGIN_MAILBOX_PASSWORD";
+
+fn mail_allowed(origin: &str, purpose: &str) -> Allowed {
+    let server = "imap.example.test:993";
+    Allowed::new("mailbox", &[origin])
+        .and_then(|allowed| allowed.with_link("PLUGIN_MAILBOX_RAW"))
+        .and_then(|allowed| allowed.with_server(server))
+        .and_then(|allowed| {
+            allowed.with_grant(
+                MAIL,
+                "password",
+                &[purpose.to_owned()],
+                Places::Server(suzatary_health::health::plugin::Server::parse(server)?),
+            )
+        })
+        .expect("a mailbox manifest")
+}
+
+fn mail_source(purpose: &str) -> (Server, Arc<Secrets>, MailSource) {
+    let server = Server::start();
+    let secrets = Arc::new(Secrets {
+        values: BTreeMap::from([(
+            "PLUGIN_MAILBOX_RAW".to_owned(),
+            format!("{}/gmail/s3cret", server.origin),
+        )]),
+        asked: Mutex::new(Vec::new()),
+    });
+    let source = host()
+        .load_mailbox(
+            mail_allowed(&server.origin, purpose),
+            &read("SUZATARY_FENCE_PLUGINS", "mailbox.wasm"),
+        )
+        .expect("the fence plugin is a mailbox");
+    (server, secrets, source)
+}
+
+fn two_messages() -> Arc<Accounts> {
+    Arc::new(Accounts {
+        folders: vec![Held::numbered("INBOX", [sent("one"), sent("two")])],
+    })
+}
+
+fn day() -> Ask {
+    Ask::Routine(chrono::NaiveDate::from_ymd_opt(2026, 9, 1).expect("a date"))
+}
+
+fn pull(source: &MailSource, secrets: &Arc<Secrets>, cursor: &str) -> Run<Pulled> {
+    source.pull(
+        &effects(secrets),
+        two_messages(),
+        &day(),
+        Some(cursor.as_bytes()),
+    )
+}
+
+fn account(root: &std::path::Path) -> Mailbox {
+    Mailbox::new(
+        root,
+        "ada@example.test",
+        "ada",
+        vec![("INBOX".to_owned(), Role::Inbox)],
+    )
+}
+
+struct Indexed;
+
+impl Index for Indexed {
+    fn run(&self, _args: &[&str]) -> Result<String, String> {
+        Ok(String::new())
+    }
+}
+
+fn key(raw: &[u8]) -> String {
+    format!("{:x}", raw.iter().map(|b| u64::from(*b)).sum::<u64>())
+}
+
+/// The refusal a pull's admission ends in, or none.
+fn admitted(run: Run<Pulled>, root: &std::path::Path) -> Result<usize, Refused> {
+    let pulled = run.result.expect("the plugin answered");
+    let account = account(root);
+    let count = pulled.count();
+    pulled.admit(&account).map(|_| count)
+}
+
+/// A whole pull over the scripted server: the plugin opens a session, searches, fetches and
+/// answers, and the lander writes exactly what the server sent.
+#[test]
+fn a_mailbox_pull_lands_what_the_server_sent() {
+    let (_server, secrets, source) = mail_source("read");
+    let run = pull(&source, &secrets, &format!("honest {MAIL}"));
+    let pulled = run.result.expect("a pull");
+    assert_eq!(pulled.count(), 2);
+    let scratch = suzatary_testkit::scratch("fence-mailbox-lands");
+    let account = account(scratch.path());
+    let admitted = pulled
+        .admit(&account)
+        .expect("the law admits what was read");
+    assert_eq!(admitted.cursor, b"done");
+    assert_eq!(admitted.searched, ["INBOX"]);
+    let landed = land(&Indexed, key, &[admitted.batch]);
+    assert_eq!(
+        landed.wrote[0].as_ref().map(|wrote| wrote.written).ok(),
+        Some(2)
+    );
+    let files = suzatary_plugin::land::Folder::new(scratch.path().join("ada/INBOX"))
+        .file_names()
+        .expect("listed");
+    assert_eq!(files.len(), 2);
+}
+
+fn forged_at(refused: Result<usize, Refused>) -> Option<usize> {
+    match refused {
+        Err(Refused::Forged(forged)) => Some(forged.at),
+        Ok(_) | Err(Refused::Undeclared(_)) => None,
+    }
+}
+
+/// Bytes the host did not receive in this call reach no file, whatever the plugin did to the ones
+/// it did or whatever it made up.
+#[test]
+fn a_message_the_host_did_not_receive_in_the_call_is_refused() {
+    let (_server, secrets, source) = mail_source("read");
+    let scratch = suzatary_testkit::scratch("fence-mailbox-forged");
+    for mode in ["forge", "truncate", "invent"] {
+        let run = pull(&source, &secrets, &format!("{mode} {MAIL}"));
+        assert_eq!(forged_at(admitted(run, scratch.path())), Some(0), "{mode}");
+    }
+    assert!(!scratch.path().join("ada").exists());
+}
+
+/// What an earlier call received admits nothing now: a plugin keeps a message in its cursor, and
+/// the call that returns it read none.
+#[test]
+fn a_message_kept_in_the_cursor_from_an_earlier_call_is_refused() {
+    let (_server, secrets, source) = mail_source("read");
+    let scratch = suzatary_testkit::scratch("fence-mailbox-replay");
+    let first = pull(&source, &secrets, &format!("keep {MAIL}"));
+    let ada = account(scratch.path());
+    let kept = first
+        .result
+        .expect("the first call")
+        .admit(&ada)
+        .expect("honest");
+    assert!(kept.cursor.starts_with(b"replay "));
+    let cursor = String::from_utf8(kept.cursor).expect("text");
+    let again = pull(&source, &secrets, &cursor);
+    assert_eq!(forged_at(admitted(again, scratch.path())), Some(0));
+}
+
+/// Gmail's `format=raw` answer carries the message as a base64url token of a body `fetch`
+/// returned, which is bytes the host received.
+#[test]
+fn a_message_that_is_a_token_of_a_fetched_body_is_admitted() {
+    let (_server, secrets, source) = mail_source("read");
+    let scratch = suzatary_testkit::scratch("fence-mailbox-gmail");
+    let run = pull(&source, &secrets, "gmail");
+    assert_eq!(admitted(run, scratch.path()).ok(), Some(1));
+}
+
+/// A session opens only under a grant the manifest declares, and one that admits a read.
+#[test]
+fn a_session_opens_only_under_a_declared_grant_that_admits_a_read() {
+    let (_server, secrets, source) = mail_source("read");
+    let run = pull(&source, &secrets, "honest PLUGIN_MAILBOX_OTHER");
+    assert!(
+        matches!(&run.result, Err(RunError::Plugin(said)) if said.to_string().contains("no grant PLUGIN_MAILBOX_OTHER is declared")),
+        "{:?}",
+        run.result
+    );
+    let (_server, secrets, sending) = mail_source("send");
+    let run = pull(&sending, &secrets, &format!("honest {MAIL}"));
+    assert!(
+        matches!(run.result, Err(RunError::Plugin(_))),
+        "{:?}",
+        run.result
+    );
+}
+
+/// The host links both contract versions: a source built at the previous one loads and runs, a
+/// mailbox does not load as a source, and a source does not load as a mailbox.
+#[test]
+fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
+    let server = Server::start();
+    let secrets = Arc::new(Secrets {
+        values: BTreeMap::from([(
+            "PLUGIN_FENCE_FEED".to_owned(),
+            format!("{}/secret/s3cret", server.origin),
+        )]),
+        asked: Mutex::new(Vec::new()),
+    });
+    let load = |name: &str| {
+        host().load(
+            manifest("fence", &server.origin, &FENCE),
+            &read("SUZATARY_FENCE_PLUGINS", name),
+            FENCE_SCHEMA,
+        )
+    };
+    for (name, version) in [("old.wasm", "0.4.0"), ("fence.wasm", "0.5.0")] {
+        let source = load(name).expect("a hosted version");
+        assert_eq!(source.contract(), version);
+        let run = source.sync(&effects(&secrets), None);
+        assert_eq!(run.result.map(|synced| synced.items.len()), Ok(1), "{name}");
+    }
+    assert!(matches!(
+        load("mailbox.wasm"),
+        Err(LoadError::NotASource(_))
+    ));
+    let as_mailbox = host().load_mailbox(
+        mail_allowed(&server.origin, "read"),
+        &read("SUZATARY_FENCE_PLUGINS", "old.wasm"),
+    );
+    assert!(matches!(as_mailbox, Err(LoadError::NotASource(_))));
 }

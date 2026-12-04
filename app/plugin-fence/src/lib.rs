@@ -7,11 +7,16 @@
 //! the events of a published reading schema (`app/wit/schemas/`) and no connector is built. Its world adds the WASI
 //! monotonic clock to the source world, so one mode can sleep. Built with the `escapee`
 //! feature it targets a world that also imports a filesystem and a network, which the host must
-//! refuse to load at all.
+//! refuse to load at all. Built with `old` it is the same source at the previous contract version,
+//! and with `mailbox` it is a mailbox whose modes try the provenance law (`mailbox.rs`).
 //!
 //! The component-model glue `wit-bindgen` generates, and its `export!` expands where it is
 //! called, is `unsafe`, so this crate cannot forbid `unsafe` as the app's crates do. It is the
 //! adversary in these tests and never loaded by the app: what its unsafety could do is exactly
 //! what the host's fences are tested to contain.
 
+#[cfg(not(feature = "mailbox"))]
 mod source;
+
+#[cfg(feature = "mailbox")]
+mod mailbox;

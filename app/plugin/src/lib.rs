@@ -1,4 +1,5 @@
-//! The plugin host: it runs a component of `app/wit/plugin.wit`'s `source` world with its grant.
+//! The plugin host: it runs a component of `app/wit/plugin.wit`'s `source` or `mailbox` world with
+//! its grant, and lands the mail a `mailbox` returns only when the provenance law admits it.
 //!
 //! One [`Host`] holds one wasmtime `Engine` and one `Linker`. The linker holds `fetch`, which
 //! crosses `suzatary_services::plugin::Target::admit`, and the WASI clocks, random numbers and
@@ -21,8 +22,11 @@ mod clock;
 mod contract;
 mod host;
 pub mod imap;
+pub mod land;
+mod mail_source;
 mod pin;
 mod provenance;
+mod pulled;
 mod run;
 pub mod submission;
 mod tape;
@@ -31,8 +35,10 @@ mod trial;
 pub use budget::Budget;
 pub use contract::HOSTED;
 pub use host::{Host, HostError, LoadError, Source};
+pub use mail_source::{Ask, MailSource};
 pub use pin::Pin;
 pub use provenance::{Forged, Received};
+pub use pulled::{Admitted, Pulled};
 pub use run::{Effects, Fetch, Run, RunError, Synced, Wall};
 pub use tape::{Tape, TapeError};
 pub use trial::{Broken, Law, Trial};

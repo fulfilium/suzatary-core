@@ -1,4 +1,4 @@
-//! The syncer: pull every account, then hand each account to [`crate::land`], which indexes once
+//! The syncer: pull every account, then hand each account to [`suzatary_plugin::land`], which indexes once
 //! and tags the inbox leaves. With `crate::older`, the only writer of the maildir and the index.
 //!
 //! One account's failure is an [`AccountSync`] with a failed outcome, and the run goes on.
@@ -13,11 +13,12 @@ use suzatary_mail::outcome::Outcome;
 use suzatary_triage::mail::verbs::Backfilled;
 
 use crate::dial::{Dial as _, Granted};
-use crate::land::{Batch, Index, Mailbox, land};
+use crate::mailbox::dedup::canonical_hash;
 use crate::oauth::TokenStore;
 use crate::pullers::{Google, LIEER, Lieer, MBSYNC, Mbsync, Microsoft, pull_into};
 use suzatary_io_access::run::{Cmd, succeed};
 use suzatary_os::present::Present as _;
+use suzatary_plugin::land::{Batch, Index, Mailbox, land};
 
 /// The file whose hold a sync and a removed account's mail delete both take, in the sync's own
 /// state directory.
@@ -112,7 +113,7 @@ impl Syncer {
             .map(|account| Mailbox::of(&self.mail_root, account))
             .collect();
         let batches: Vec<Batch<'_>> = mailboxes.iter().map(Batch::empty).collect();
-        let landed = land(self, &batches);
+        let landed = land(self, canonical_hash, &batches);
         SyncReport {
             synced,
             notmuch: landed.notmuch,
@@ -254,13 +255,7 @@ pub(crate) fn said(cmd: &Cmd) -> Result<String, String> {
         .map_err(|failed| failed.to_string())
 }
 
-/// The last line of some output, as an [`Excerpt`](suzatary_held::excerpt::Excerpt): it is kept in
-/// the sync report and read by the agent, so it names no address.
-pub(crate) fn tail(text: &str) -> String {
-    suzatary_held::excerpt::Excerpt::of(text.trim().lines().next_back().unwrap_or(""))
-        .as_str()
-        .to_owned()
-}
+pub(crate) use suzatary_plugin::land::tail;
 
 #[cfg(test)]
 mod tests {

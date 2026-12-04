@@ -3,9 +3,20 @@ use std::path::{Path, PathBuf};
 use suzatary_mail::mail::imap::{ImapError, Maildir};
 use suzatary_os::present::Present as _;
 
-/// One maildir leaf, `~/Mail/<subdir>/<leaf>`, in the layout `notmuch new` walks.
+use crate::Received;
+
+/// One maildir leaf, `~/Mail/<subdir>/<leaf>`, in the layout `notmuch new` walks. It lists and
+/// creates; the one way to write a message into it is its [`Leaf`], which holds the call's
+/// [`Received`].
 pub struct Folder {
     path: PathBuf,
+}
+
+/// A [`Folder`] that writes only bytes its call's [`Received`] holds: the one writer of a
+/// message into a maildir, whoever pulled it.
+pub struct Leaf<'r> {
+    folder: &'r Folder,
+    received: &'r Received,
 }
 
 impl Folder {
@@ -58,8 +69,30 @@ impl Folder {
     }
 }
 
-impl Maildir for Folder {
-    fn write(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
+impl Folder {
+    /// This leaf as a writer of what `received` holds.
+    #[must_use]
+    pub fn leaf<'r>(&'r self, received: &'r Received) -> Leaf<'r> {
+        Leaf {
+            folder: self,
+            received,
+        }
+    }
+
+    /// Every file name under `new/` and `cur/`.
+    pub fn file_names(&self) -> Result<Vec<String>, ImapError> {
+        Ok(self
+            .files()?
+            .iter()
+            .filter_map(|path| path.file_name())
+            // Lossy rather than skipped: a non-UTF-8 name is another syncer's file, still real
+            // mail.
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect())
+    }
+
+    /// Callers hold bytes the law admitted: [`Leaf`] and the lander.
+    pub(super) fn deliver(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
         let leaf = if unread { "new" } else { "cur" };
         let landed = self.path.join(leaf).join(name);
         // Synced before the caller records the UID as fetched: a power cut never loses a
@@ -75,32 +108,38 @@ impl Maildir for Folder {
             why: format!("delivering {}: {error}", landed.display()),
         })
     }
+}
+
+impl Maildir for Leaf<'_> {
+    fn write(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
+        self.received
+            .admit(&[raw])
+            .map_err(|forged| ImapError::Maildir {
+                what: "written",
+                why: forged.to_string(),
+            })?;
+        self.folder.deliver(name, unread, raw)
+    }
 
     fn file_names(&self) -> Result<Vec<String>, ImapError> {
-        Ok(self
-            .files()?
-            .iter()
-            .filter_map(|path| path.file_name())
-            // Lossy rather than skipped: a non-UTF-8 name is another syncer's file, still real
-            // mail.
-            .map(|name| name.to_string_lossy().into_owned())
-            .collect())
+        self.folder.file_names()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use suzatary_base::capability::{ImapToken, Secret};
-    use suzatary_mail::mail::account_email::AccountEmail;
-    use suzatary_mail::mail::imap::{INBOX, Pull, SyncState, maildir_name, pull};
-    use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
-
-    use crate::dial::{Dialled, outlook};
-
     use super::*;
 
     fn scratch(tag: &str) -> PathBuf {
         suzatary_testkit::this_test().join(format!("folder-{tag}"))
+    }
+
+    fn received(held: &[&[u8]]) -> Received {
+        let received = Received::default();
+        for bytes in held {
+            received.literal(bytes);
+        }
+        received
     }
 
     /// A refetch never gives notmuch two copies of one message.
@@ -109,12 +148,11 @@ mod tests {
         let root = scratch("write-idempotent");
         let folder = Folder::new(&root);
         folder.ensure().expect("ensure");
+        let received = received(&[b"first", b"second"]);
+        let leaf = folder.leaf(&received);
 
-        folder
-            .write("same.ms", true, b"first")
-            .expect("first write");
-        folder
-            .write("same.ms", true, b"second")
+        leaf.write("same.ms", true, b"first").expect("first write");
+        leaf.write("same.ms", true, b"second")
             .expect("second write");
 
         let new_entries: Vec<_> = std::fs::read_dir(root.join("new"))
@@ -126,46 +164,6 @@ mod tests {
             b"second",
             "the rewrite's bytes win"
         );
-    }
-
-    #[test]
-    fn pull_writes_exactly_what_maildir_name_says_it_should() {
-        let root = scratch("pull-payoff");
-        let folder = Folder::new(&root);
-        folder.ensure().expect("ensure");
-
-        let held = [b"one".to_vec(), b"two".to_vec(), b"three".to_vec()];
-        let server = Scripted::new(Log::default(), vec![Mailbox::numbered(INBOX, held.clone())]);
-        let (endpoint, grant) = outlook().expect("the box's grant");
-        let ada = AccountEmail::new("ada@example.test").expect("an address");
-        let connected = server.connected(&endpoint, &grant).expect("a read grant");
-        let token = ImapToken::from_refresh(Secret::new("t"));
-        let mut session = Dialled::new(connected, &ada, token)
-            .session()
-            .expect("a sign-in");
-
-        let done = pull(
-            &mut session,
-            &folder,
-            SyncState::default(),
-            &Pull::Window {
-                folder: INBOX.to_owned(),
-                since: chrono::NaiveDate::from_ymd_opt(2026, 9, 1).expect("a date"),
-            },
-        )
-        .expect("a pull");
-        assert_eq!(done.fetched, 3);
-
-        let mut expected: Vec<String> = (1..)
-            .zip(&held)
-            .map(|(uid, raw)| maildir_name(raw, uid, true))
-            .collect();
-        expected.sort();
-
-        let mut landed = folder.file_names().expect("lists what pull wrote");
-        landed.sort();
-
-        assert_eq!(landed, expected);
     }
 
     #[test]
@@ -184,12 +182,12 @@ mod tests {
         let root = scratch("write-split");
         let folder = Folder::new(&root);
         folder.ensure().expect("ensure");
+        let received = received(&[b"hello unread", b"hello read"]);
+        let leaf = folder.leaf(&received);
 
-        folder
-            .write("unread.ms", true, b"hello unread")
+        leaf.write("unread.ms", true, b"hello unread")
             .expect("writes unread");
-        folder
-            .write("read.ms:2,S", false, b"hello read")
+        leaf.write("read.ms:2,S", false, b"hello read")
             .expect("writes read");
 
         assert_eq!(
@@ -215,9 +213,10 @@ mod tests {
         );
 
         folder.ensure().expect("ensure");
-        folder.write("in-new.ms", true, b"a").expect("writes new/");
-        folder
-            .write("in-cur.ms:2,S", false, b"b")
+        let received = received(&[b"a", b"b"]);
+        let leaf = folder.leaf(&received);
+        leaf.write("in-new.ms", true, b"a").expect("writes new/");
+        leaf.write("in-cur.ms:2,S", false, b"b")
             .expect("writes cur/");
 
         let mut names = folder.file_names().expect("lists both directories");
@@ -233,8 +232,10 @@ mod tests {
         let root = scratch("tmp-clean");
         let folder = Folder::new(&root);
         folder.ensure().expect("ensure");
-        folder.write("a.ms", true, b"a").expect("writes");
-        folder.write("b.ms:2,S", false, b"b").expect("writes");
+        let received = received(&[b"a", b"b"]);
+        let leaf = folder.leaf(&received);
+        leaf.write("a.ms", true, b"a").expect("writes");
+        leaf.write("b.ms:2,S", false, b"b").expect("writes");
 
         let tmp_entries: Vec<_> = std::fs::read_dir(root.join("tmp"))
             .expect("reads tmp/")
@@ -243,5 +244,22 @@ mod tests {
             tmp_entries.is_empty(),
             "tmp/ should be empty after a write lands"
         );
+    }
+
+    /// The door is the law: bytes the call did not receive reach no file.
+    #[test]
+    fn bytes_the_call_did_not_receive_are_not_written() {
+        let root = scratch("forged");
+        let folder = Folder::new(&root);
+        folder.ensure().expect("ensure");
+        let received = received(&[b"sent by the server"]);
+
+        let refused = folder
+            .leaf(&received)
+            .write("forged.ms", true, b"a plugin's own words")
+            .expect_err("refused");
+
+        assert!(refused.to_string().contains("no bytes this call received"));
+        assert!(folder.file_names().expect("listed").is_empty());
     }
 }

@@ -19,6 +19,10 @@ path = "src/lib.rs"
 # The same plugin targeting a world that also imports a filesystem and a network, which the
 # host must refuse to load.
 escapee = []
+# The same source built against the previous contract version, which the host still links.
+old = []
+# A mailbox instead of a source: every mode tries the provenance law or a session's fences.
+mailbox = []
 
 [dependencies]
 wit-bindgen.workspace = true
