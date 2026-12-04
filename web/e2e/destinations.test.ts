@@ -94,6 +94,7 @@ app.scene("an address nothing is routed at says so, names the address, and leads
 });
 
 const openMore = async (): Promise<void> => {
+  await app.page.waitFor(`[...document.querySelectorAll(".tabbar .tab")].some((tab) => tab.textContent?.includes("More"))`);
   await app.page.evaluate(
     `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
   );

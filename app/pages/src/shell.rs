@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::chrome;
 use crate::dock::{self, Presses, Say};
 use crate::header::{self, Header};
 use crate::held::Unsent;
@@ -27,9 +26,6 @@ pub enum Ask {
         press: Press,
     },
     Shortcuts,
-    Heads {
-        heads: Vec<String>,
-    },
     Header(header::Asked),
     Outbox {
         outbox: Outbox,
@@ -78,7 +74,6 @@ pub fn answer(a: Ask) -> Answered {
         Ask::Href { route } => Answered::Text(route.href()),
         Ask::Key { press } => Answered::Key(keys::action(&press)),
         Ask::Shortcuts => Answered::Shortcuts(keys::shortcuts()),
-        Ask::Heads { heads } => Answered::Text(chrome::heads_shown(&heads)),
         Ask::Header(asked) => Answered::Header(header::of(asked)),
         Ask::Outbox {
             outbox,
