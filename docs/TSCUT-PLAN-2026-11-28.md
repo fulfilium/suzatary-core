@@ -428,14 +428,16 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 5: the worker's logic in the core
 
-- **Status (2.1.337):** in progress, one piece to a pull request. Landed: `written.ts` (#43),
+- **Status (2.1.337):** in progress, one piece to a pull request. Landed: the reading session of `questions.ts` (`Session`, `Relist`, `seek`; the kept readings and the
+  price memo were in `readings.rs` already), `written.ts` (#43),
   `local.ts`'s two filters (#45), the own-lines row's rules (#49), and this piece: the sync
   progress step (`app/wasm/src/progress.rs`, held by the worker as `Bars`), the left-out sentences and
   their causes (`left_out.rs`), and the live line's heads (`chrome.rs`, through the shell's
   `Heads` question). `keep.ts`, `register.of`, `rounds.ts`, `grouped.ts`, `days.ts` and
   `thirty.ts` are gone from the tree. Left in TypeScript: `heads.of` and `heads.same` (a sorted
   set, which crossing the boundary would cost more than it computes), `folds.ts`'s reuse test
-  (`fits`, with its cache of promises), the reading session of `questions.ts`, the blocks'
+  (`fits`, with its cache of promises), `questions.ts`'s memos of resource handles (`todosOf`, the
+  inbox's `last`) and its lane scheduler (`listen`), the blocks'
   eviction (`rendered.ts`, `richkeep.ts`), `app/store.ts`'s replace-and-next rule, and the
   reference print in `chat/refs.ts`. The sentences are in `app/wasm` and `app/pages`, not all in
   `chrome.rs`: the worker builds the left-out words and loads only the core.

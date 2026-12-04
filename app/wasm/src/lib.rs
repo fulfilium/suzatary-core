@@ -25,9 +25,12 @@ mod prose;
 mod pulls;
 mod readings;
 mod receipt;
+mod relist;
 mod rendering;
 mod seal;
 mod secretary;
+mod seek;
+mod session;
 mod signatures;
 mod telling;
 mod todos;
@@ -44,6 +47,8 @@ pub use chains::{Chains, Linker};
 pub use fetches::Fetches;
 pub use left_out::LeftOut;
 pub use readings::Readings;
+pub use relist::Relist;
+pub use session::Session;
 
 type Event = suzatary_record::record::ChainEvent;
 
