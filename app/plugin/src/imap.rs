@@ -11,6 +11,7 @@
 
 mod endpoint;
 mod marking;
+mod reading;
 #[cfg(any(test, feature = "scripted"))]
 pub mod scripted;
 mod session;
@@ -18,6 +19,7 @@ mod session_error;
 
 pub use endpoint::{Connected, Endpoint, Reach, TlsStream, Trust};
 pub use marking::Marking;
+pub use reading::{Heard, Opens, Reading};
 pub use session::{Field, Peek, Peeked, Session};
 pub use session_error::SessionError;
 

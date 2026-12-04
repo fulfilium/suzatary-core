@@ -26,6 +26,12 @@ impl<S: Read + Write> Marking<S> {
     }
 }
 
+impl<S: Read + Write> super::Heard for Marking<S> {
+    fn received(&self) -> &crate::Received {
+        self.0.received()
+    }
+}
+
 impl<S: Read + Write> MarksSeen for Marking<S> {
     fn mark_seen(&mut self, owed: &Owed) -> Result<(), ImapError> {
         let uids: Vec<u32> = owed.uids.iter().copied().collect();
