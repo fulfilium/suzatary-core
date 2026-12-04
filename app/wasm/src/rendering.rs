@@ -11,14 +11,3 @@ pub fn answer_key(source: &str) -> Result<String, JsError> {
         .key(&Renderable::of(source))
         .map_err(|e| JsError::new(&e.to_string()))
 }
-
-/// The names of the functions a device keeps blocks of, as JSON `[<name>, …]`: a block under any
-/// other was named by another build, and goes.
-#[wasm_bindgen]
-pub fn kept_functions() -> Result<String, JsError> {
-    crate::json(
-        &suzatary_todo::rendering::kept()
-            .map(prodrome_data::event::Hash::as_str)
-            .to_vec(),
-    )
-}

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 299834e4e8d5214681c27d035d7a349af7122392bc98d2a470a13ee6a34e13c1 # shrinks to acts = [Load("cb49cd77c039fec78fd04a0499f0962bf25d1eb3ec62d29e8c81d01e965d4a1c k1", 2), Join([("ea0ca1ae640ce4033aa1d9e319b4e0819ac95efa84cb4412863bb5be7f7eb9c4 k0", 0)]), Load("0000 stranger", 0), Join([("cb49cd77c039fec78fd04a0499f0962bf25d1eb3ec62d29e8c81d01e965d4a1c k0", 0), ("ea0ca1ae640ce4033aa1d9e319b4e0819ac95efa84cb4412863bb5be7f7eb9c4 k1", 0), ("cb49cd77c039fec78fd04a0499f0962bf25d1eb3ec62d29e8c81d01e965d4a1c k1", 0)])]
