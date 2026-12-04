@@ -8,7 +8,8 @@
 //! in the first. A round's day is the owner's date of its first dated turn, and a separator stands
 //! above a round whose day differs from the last dated round's before it.
 
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use suzatary_base::offsets::{self, Offset};
 use ts_rs::TS;
 
@@ -16,7 +17,7 @@ use crate::secretary::readings::Window;
 use crate::wire::topics::{Attempt, ConversationPayload, ProposalRow, Speaker, TurnRow};
 
 /// A round by its turns' and cards' own indices, never positions: `?about=` leaves gaps.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Round {
     /// The opening's index, else the first trace turn's, else the answer's, else the run's first.
     pub key: usize,
@@ -32,7 +33,7 @@ pub struct Round {
 }
 
 /// What stands above a round.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Above {
     /// The round is undated, or on the day of the dated round before it.
@@ -42,7 +43,7 @@ pub enum Above {
 }
 
 /// A window and its rounds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[ts(rename = "GroupedWindow")]
 pub struct Grouped {
     #[serde(flatten)]
@@ -51,7 +52,7 @@ pub struct Grouped {
 }
 
 /// What a window asked about a reference found in the lines held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[ts(rename = "WindowAbout")]
 pub enum About {
     /// The window asked: the rounds touching its reference, or every round where it names none.

@@ -3000,7 +3000,64 @@ fn the_answers_vector_holds_every_answer() {
         covered, names,
         "every answer has a sample, and nothing else does"
     );
+    pages_read_what_serde_printed(&samples.0);
     write_or_check(&samples.0, "answers.json");
+}
+
+/// A page's door reads a sample through `FromJson`; the value read prints as the sample did.
+fn reads_back<T: Serialize + prodrome_json::FromJson>(sample: &serde_json::Value) {
+    let text = sample.to_string();
+    let read: T = prodrome_json::from_str(&text).unwrap_or_else(|why| panic!("{text}: {why}"));
+    assert_eq!(
+        &serde_json::to_value(read).expect("it prints"),
+        sample,
+        "{text}"
+    );
+}
+
+/// Every answer a page reads (`runtime::answered`), by its TypeScript name.
+fn pages_read_what_serde_printed(samples: &BTreeMap<String, Vec<Sample>>) {
+    macro_rules! doors {
+        ($($ty:ty),* $(,)?) => {
+            [$((<$ty as ts_rs::TS>::name(), reads_back::<$ty> as fn(&serde_json::Value))),*]
+        };
+    }
+    let readers = doors![
+        suzatary_cards::wire::cards::AboutPayload,
+        suzatary_cards::wire::cards::Overview,
+        suzatary_topics::wire::topics::AttachmentRow,
+        suzatary_topics::wire::topics::ConversationPayload,
+        suzatary_topics::wire::topics::ConversationsPayload,
+        suzatary_topics::wire::topics::InboxProposalsPayload,
+        suzatary_topics::wire::topics::MemoryPayload,
+        suzatary_topics::wire::topics::SearchPayload,
+        suzatary_topics::wire::topics::StreamPayload,
+        suzatary_topics::wire::topics::TopicsPayload,
+        suzatary_api::wire::AuthoredPayload,
+        suzatary_api::wire::BriefingPayload,
+        suzatary_api::wire::BriefingsPayload,
+        suzatary_api::wire::CalendarPayload,
+        suzatary_api::wire::DrawnPayload,
+        suzatary_api::wire::FoldPayload,
+        suzatary_api::wire::InboxPayload,
+        suzatary_api::wire::MailSearchPayload,
+        suzatary_api::wire::RecordPayload,
+        suzatary_api::wire::ReleasesPayload,
+        suzatary_api::wire::ThreadPayload,
+        suzatary_api::wire::TodoPayload,
+        suzatary_api::wire::Uploaded,
+        suzatary_api::wire::WaitingPayload,
+        suzatary_todo::wire::todo::FieldChange,
+        suzatary_triage::wire::triage::WatchesPayload,
+    ];
+    for (name, read) in readers {
+        let held = samples
+            .get(&name)
+            .unwrap_or_else(|| panic!("{name} has no sample"));
+        for sample in held {
+            read(&sample.value);
+        }
+    }
 }
 
 mod erased {

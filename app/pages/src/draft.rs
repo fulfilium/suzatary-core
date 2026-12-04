@@ -2,6 +2,7 @@
 //! question resting on it, in one post, so the box keeps no conversation nobody spoke in.
 
 use serde::{Deserialize, Serialize};
+use suzatary_base::opaque::Opaque;
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Maxlength, Placeholder, Type, Value};
 use viewtree::{Node, Program, view};
@@ -211,7 +212,7 @@ impl Program for Draft {
                 Input::Answered {
                     ask: Ask::Acted,
                     answer,
-                } => answered::<serde_json::Value>(answer)
+                } => answered::<Opaque>(answer)
                     .err()
                     .map(|words| Effect::Toast { words })
                     .into_iter()

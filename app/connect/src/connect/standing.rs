@@ -1,6 +1,7 @@
 //! Where a line of the overview, and so a connection, stands.
 
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use ts_rs::TS;
 
 use crate::secrets::SecretState;
@@ -8,7 +9,7 @@ use suzatary_health::health::{Instant, Reading};
 
 /// Where a line stands; the arms are ordered by how much they ask of the owner, which
 /// [`Standing::join`] reads, so do not reorder them.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(rename = "LineStanding")]
 pub enum Standing {

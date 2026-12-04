@@ -2,6 +2,7 @@
 //! argument, so [`DrivePath`] refuses an option or a step outside a folder.
 //! Folders match by segment, so `/my-files/Docs` never allows `/my-files/Docs2`.
 
+use prodrome_json::FromJson;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ const MAX_SEGMENT: usize = 255;
 pub struct DrivePathError(pub String);
 
 /// An absolute path in the owner's Drive: `/` or `/section/folder/…/name`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub struct DrivePath {
     segments: Vec<String>,

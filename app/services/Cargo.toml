@@ -12,6 +12,7 @@ name = "suzatary_services"
 path = "src/lib.rs"
 
 [dependencies]
+prodrome_json.workspace = true
 prodrome_data.workspace = true
 prodrome_declared.workspace = true
 suzatary-base.workspace = true

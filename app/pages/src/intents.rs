@@ -1,18 +1,18 @@
 //! What this tab asked and the replicas do not hold yet (`web/src/stores/intents.ts`), and what
 //! a control draws of it.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use ts_rs::TS;
 
 use crate::runtime::{Act, Said};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, FromJson, TS)]
 pub struct Intents {
     /// In the order first asked.
     pub(crate) asked: Vec<Intent>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 pub(crate) struct Intent {
     pub(crate) act: Act,
     /// The answer to the last asking, `None` while it is on its way.

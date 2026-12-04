@@ -1,9 +1,21 @@
 //! What a conversation is for.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    FromJson,
+    ts_rs::TS,
 )]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "ConversationKind")]

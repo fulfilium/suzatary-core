@@ -2,11 +2,12 @@
 //! suggestion it may revise or drop.
 
 use prodrome_data::event::Actor;
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use ts_rs::TS;
 
 /// Ordered `Inferred < Owner`, so the join of a frontier's writers is the owner's where any is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, FromJson, TS)]
 pub enum Provenance {
     Inferred,
     /// Any other actor wrote it: every other writer of a topic store is a device of the owner.

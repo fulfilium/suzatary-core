@@ -1,6 +1,7 @@
 //! A stored message forwarded on a tap.
 
 use prodrome_data::literal::{ProdromeError, Value};
+use prodrome_json::FromJson;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +27,9 @@ pub struct Forward {
     pub message: Forwarded,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ts_rs::TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, JsonSchema, ts_rs::TS,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Style {
     /// Its headers and text below the note, its attachments attached.

@@ -5,13 +5,16 @@
 //! a sync's sign-in, a model's refused credential), and stored with it; nothing reads a failure's
 //! words to learn its class again.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::health::plugin::Refusal;
 
 /// What a failed check came to, as the box classifies it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson, TS,
+)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(rename = "FailureClass")]
 pub enum Failure {
@@ -42,7 +45,9 @@ pub enum Failure {
 }
 
 /// The statuses a service refuses a link with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson, TS,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Revocation {
     /// 401.
@@ -156,7 +161,7 @@ impl Failure {
         Failure::KeyRefused,
         Failure::Limited(crate::health::Limited {
             limit: crate::health::Limit::Usage,
-            until: chrono::DateTime::UNIX_EPOCH.naive_utc(),
+            until: suzatary_base::stamp::Stamp(chrono::DateTime::UNIX_EPOCH.naive_utc()),
         }),
         Failure::Unusable,
         Failure::Unreachable,

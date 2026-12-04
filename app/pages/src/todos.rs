@@ -2,12 +2,14 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::Mark;
+use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use suzatary_api::wire::{Authoring, BriefingsPayload, NewTodo};
+use suzatary_base::opaque::Opaque;
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
 use suzatary_record::todo::{Price, TodoFields};
@@ -262,7 +264,7 @@ impl Filter {
             && (!self.attention || e.unconfirmed || !conflicts(e).is_empty())
             && (!self.waiting || a.is_some_and(|a| !a.waiting_on.is_empty()))
             && (!self.dated
-                || a.and_then(|a| a.spec.as_ref())
+                || a.and_then(|a| a.spec.as_deref())
                     .is_some_and(|s| dated(s, now)))
             && self.category.takes(a.map_or("", |a| a.category.as_str()))
             && self.kind.takes(a.map_or("", kind))
@@ -390,7 +392,7 @@ struct Line {
 }
 
 /// Where a node stands, as the core's tree names it: the root, a group or a todo.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 #[serde(tag = "type", content = "v")]
 enum Place {
     All,
@@ -400,7 +402,7 @@ enum Place {
 }
 
 /// Where a value falls, as the core bands it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson)]
 enum Band {
     Problem,
     Watch,
@@ -456,10 +458,10 @@ fn todo_of(p: &Place) -> Option<&str> {
 }
 
 /// A node of the tree as the worker answers it: where it stands, its term and its price.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, FromJson)]
 struct Grown {
     place: Place,
-    term: Value,
+    term: Opaque,
     priced: Priced,
     children: Vec<Grown>,
 }
@@ -475,7 +477,7 @@ struct Asked {
 }
 
 /// A term's price: its value (`None` for `∅`), or why it does not link (`questions.Priced`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, FromJson)]
 #[serde(tag = "type")]
 enum Priced {
     Value { v: Option<f64> },
@@ -483,19 +485,19 @@ enum Priced {
 }
 
 /// What a reading answers (`questions.Read`, beside the chains held).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, FromJson)]
 struct ReadAnswered {
     held: BTreeSet<String>,
     read: ReadAnswer,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, FromJson)]
 #[serde(tag = "type")]
 enum ReadAnswer {
     Read {
-        reading: Value,
-        specs: BTreeMap<String, Vec<Value>>,
-        functions: BTreeMap<String, Value>,
+        reading: Opaque,
+        specs: BTreeMap<String, Vec<Opaque>>,
+        functions: BTreeMap<String, Opaque>,
     },
     Unheld,
 }
@@ -876,7 +878,7 @@ impl Model {
                 let a = e.authored.as_ref().filter(|a| kind(a) != "decision")?;
                 let specs = match &self.basis {
                     Basis::Read(r) => r.specs.get(&e.todo).cloned().unwrap_or_default(),
-                    Basis::Rows => a.spec.clone().into_iter().collect(),
+                    Basis::Rows => a.spec.iter().map(|spec| spec.0.clone()).collect(),
                 };
                 Some(Placed {
                     todo: e.todo.clone(),
@@ -1301,8 +1303,8 @@ impl Model {
     }
 
     fn held(&mut self, ask: Hold, reading: Reading<Answer>) -> Vec<Fx> {
-        let value = |r: Reading<Answer>| match read::<Value>(r) {
-            Reading::Val { v } => Some(v),
+        let value = |r: Reading<Answer>| match read::<Opaque>(r) {
+            Reading::Val { v } => Some(v.0),
             Reading::Loading | Reading::Error { .. } => None,
         };
         match ask {
@@ -1540,9 +1542,12 @@ impl Model {
             }) => {
                 self.basis = Basis::Read(Box::new(Read {
                     at: at.to_owned(),
-                    name: reading,
-                    specs,
-                    functions,
+                    name: reading.0,
+                    specs: specs
+                        .into_iter()
+                        .map(|(todo, terms)| (todo, terms.into_iter().map(|t| t.0).collect()))
+                        .collect(),
+                    functions: functions.into_iter().map(|(name, f)| (name, f.0)).collect(),
                     held,
                 }));
                 self.problem = None;

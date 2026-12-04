@@ -5,6 +5,7 @@
 //!
 //! Every part refuses `..`, a slash and an empty segment, so a `Reference` cannot name a path.
 
+use prodrome_json::FromJson;
 use std::fmt;
 use std::str::FromStr;
 
@@ -139,7 +140,7 @@ impl BatchHead {
 const DAY: &str = "%Y-%m-%d";
 
 /// A todo on its chain: an id is unique only within one store.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub struct TodoRef {
     pub chain: ChainName,
@@ -219,7 +220,7 @@ impl fmt::Display for GlobalTodo {
 }
 
 /// One proposal in a secretary conversation: the card a tap names.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub struct ProposalRef {
     pub conversation: ConversationId,
@@ -319,7 +320,7 @@ impl From<ProposalRef> for String {
 }
 
 /// What a turn, a source or a sentence points at; each arm is a destination with a page.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub enum Reference {
     Todo(TodoRef),

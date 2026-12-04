@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use serde::de::DeserializeOwned;
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::Subs;
@@ -191,7 +191,7 @@ pub enum Effect<A> {
 }
 
 /// The shell's setting for capture of its window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Screenshots {
     Allowed,
@@ -385,7 +385,7 @@ impl Asking {
 }
 
 /// A line sealed: its conversation, a new one's the id of its opening line.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, FromJson)]
 pub(crate) struct Sealed {
     pub(crate) conversation: String,
 }
@@ -599,14 +599,14 @@ pub(crate) enum Register {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 pub struct Scrolled {
     pub(crate) by: Mover,
     pub(crate) at: Place,
 }
 
 /// Who moved the scroll; `Page` covers everything but the reader.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Mover {
     Reader,
@@ -614,7 +614,7 @@ pub(crate) enum Mover {
 }
 
 /// `Bottom` is within a screen of the end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Place {
     Bottom,
@@ -640,7 +640,7 @@ pub(crate) struct Window {
 }
 
 /// An act as the tab's set of intents names it (`web/src/stores/asks.ts`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Act {
     Answer {
@@ -677,7 +677,7 @@ pub(crate) enum Act {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 pub(crate) enum Lifecycle {
     Completed,
     Tended,
@@ -686,14 +686,14 @@ pub(crate) enum Lifecycle {
 }
 
 /// A proposal as its card saw it: `from` is its signature then.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub(crate) struct Asked {
     pub(crate) conversation: String,
     pub(crate) index: u32,
     pub(crate) from: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Answering {
     Tap {
@@ -714,13 +714,13 @@ pub(crate) enum Answering {
     Fix,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub(crate) struct Endorsement {
     pub(crate) key: String,
     pub(crate) signature: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum TopicWrite {
     Add { target: String, topic: String },
@@ -744,7 +744,7 @@ pub(crate) enum Secret {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Outcome {
     Already,
@@ -752,7 +752,7 @@ pub enum Outcome {
 }
 
 /// `intents.Answer`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Said {
     Taken,
@@ -867,7 +867,7 @@ impl<H, A> Reply<H, A> {
 
 /// A refusal, or an answer of another shape, is an error in its words.
 #[must_use]
-pub(crate) fn read<T: DeserializeOwned>(r: Reading<Answer>) -> Reading<T> {
+pub(crate) fn read<T: FromJson>(r: Reading<Answer>) -> Reading<T> {
     match r {
         Reading::Loading => Reading::Loading,
         Reading::Error { e } => Reading::Error { e },
@@ -882,11 +882,10 @@ pub const UNREAD: &str = "the box answered in a shape this page does not read";
 
 /// # Errors
 /// The box refused it, or answered in another shape.
-pub(crate) fn answered<T: DeserializeOwned>(a: Answer) -> Result<T, String> {
+pub(crate) fn answered<T: FromJson>(a: Answer) -> Result<T, String> {
     match a {
         Answer::Done { body } => {
-            let text = std::str::from_utf8(body.bytes()).map_err(|e| format!("{UNREAD} ({e})"))?;
-            serde_json::from_str(text).map_err(|e| format!("{UNREAD} ({e})"))
+            prodrome_json::from_slice(body.bytes()).map_err(|e| format!("{UNREAD} ({e})"))
         }
         Answer::Refused { words, .. } => Err(words),
     }
@@ -940,7 +939,7 @@ impl<T> Held<T> {
     }
 }
 
-impl<T: DeserializeOwned> Held<T> {
+impl<T: FromJson> Held<T> {
     #[must_use]
     pub(crate) fn of(reading: Reading<Answer>, behind: Option<Behind>) -> Self {
         Held {
