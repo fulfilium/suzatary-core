@@ -1,8 +1,7 @@
-// Typst's HTML on this device, the box's tabulation synced by union: each key the box's own, named by the core both run
-// (a function's name and its source's `memo::name`), so a kept copy is never stale. The core's `Blocks`
-// (`app/wasm/src/memo.rs`) decides everything about what is kept: which key a worker's table lets go, which key the box
-// answered twice differently (a finding, told to the box and dropped), which row a write or a sweep touches. This file
-// reads and writes the device's rows as it is told and asks the box.
+// Typst's HTML on this device, the box's tabulation synced by union under keys the core names. The core's `Blocks`
+// (`app/wasm/src/memo.rs`) decides what is kept: which key the table lets go, which key the box answered twice differently
+// (a finding, told to the box and dropped), and which row a write or a sweep touches. This file reads and writes the
+// device's rows as it is told, and asks the box.
 
 import type table from "../algebra/table"
 import idb from "./idb"
@@ -144,7 +143,7 @@ export namespace rendered {
     readonly admit: Admit
   }
 
-  // What each asked key answers, once the device's row has answered the gaps in the table.
+  // What each key answers, once the device's rows have answered the table's gaps.
   const answerOf = (a: OnTable, read: ReadonlyMap<string, string | null>): string | null => {
     switch (a.type) {
       case "Held":
@@ -156,7 +155,6 @@ export namespace rendered {
     }
   }
 
-  // The worker's table over the device's rows, by the core's rules.
   const indexed = (fx: Effects): Device => {
     // The rows of `ks`, read and marked used in one transaction: a miss, or a store that does not answer, is null.
     const read = (ks: readonly table.Key[]): Promise<(string | null)[]> =>

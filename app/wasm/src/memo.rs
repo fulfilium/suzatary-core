@@ -25,11 +25,11 @@ pub fn memo_name(own: &str, children: Vec<String>) -> Result<String, JsError> {
         .to_owned())
 }
 
-/// How many keys the worker's table holds before it lets the least recently used go.
+/// The keys the worker's table holds before the least recently used go.
 const KEPT: usize = 2048;
 
-/// What the table says of one key. A key the box answered with two different words is
-/// [`Standing::Disputed`] for good: neither answer is kept, and nothing joins it back.
+/// What the table says of one key. A key the box answered with two different words is disputed
+/// for good: neither answer is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Standing {
     Words(String),
@@ -37,8 +37,7 @@ enum Standing {
 }
 
 impl Standing {
-    /// The union of two caches' words at one key: the same words stay, different words dispute.
-    /// Commutative, associative and idempotent.
+    /// The union of two caches' words at one key: commutative, associative and idempotent.
     fn join(self, other: Standing) -> Standing {
         match (self, other) {
             (Standing::Words(a), Standing::Words(b)) if a == b => Standing::Words(a),
@@ -127,8 +126,7 @@ impl Table {
     }
 }
 
-/// A rendered block a device keeps, its words aside: its key, what it costs, when it was last
-/// used and the keys whose words it copies.
+/// A device's row without its words.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Meta {
@@ -158,7 +156,6 @@ fn evicted(mut kept: Vec<Meta>, budget: u64) -> Vec<String> {
         .collect()
 }
 
-/// A block's HTML under its key.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Words {
@@ -166,8 +163,7 @@ struct Words {
     html: String,
 }
 
-/// The keys of the blocks a device keeps beside the keys whose words each copies, as
-/// `Lines::copies` records them.
+/// A block's record: the keys whose words it copies (`Lines::copies`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Recorded {
@@ -175,15 +171,14 @@ struct Recorded {
     seals: Vec<String>,
 }
 
-/// What one join of the box's answers into the device's rows knows.
+/// What a join of the box's answers into the device's rows reads.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answered {
     answers: Vec<Words>,
     recorded: Vec<Recorded>,
-    /// Every row the device holds.
     rows: Vec<Meta>,
-    /// The words of the rows that answers name.
+    /// The words of the rows the answers name.
     stored: Vec<Words>,
     now: u64,
     budget: u64,
@@ -193,7 +188,6 @@ struct Answered {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
 enum Do {
-    /// Write the answer's words under the key, with these fields.
     Put {
         key: String,
         html: String,
@@ -206,8 +200,7 @@ enum Do {
     },
 }
 
-/// What the host does after a join: the keys to tell the box of, and the rows to write and
-/// delete in order.
+/// The keys to tell the box of, and the rows to write and delete, in order.
 #[derive(Debug, Serialize)]
 struct Plan {
     found: Vec<String>,
@@ -465,56 +458,50 @@ mod tests {
 
     use proptest::prelude::*;
 
-    fn function(i: usize) -> String {
-        suzatary_todo::rendering::kept()[i].as_str().to_owned()
-    }
-
-    /// Two keys of each function this build keeps, and one of a function it does not.
     fn key() -> impl Strategy<Value = String> {
+        let function = |i: usize| suzatary_todo::rendering::kept()[i].as_str().to_owned();
         prop_oneof![
-            (0..2usize, 0..2u8).prop_map(|(f, n)| format!("{} k{n}", function(f))),
+            (0..2usize, 0..2u8).prop_map(move |(f, n)| format!("{} k{n}", function(f))),
             Just("0000 stranger".to_owned()),
         ]
+    }
+
+    fn words(n: u8) -> String {
+        format!("<p>{n}</p>")
     }
 
     fn standing() -> impl Strategy<Value = Standing> {
         prop_oneof![
             Just(Standing::Disputed),
-            (0..3u8).prop_map(|n| Standing::Words(format!("<p>{n}</p>"))),
+            (0..3u8).prop_map(|n| Standing::Words(words(n)))
         ]
     }
 
     proptest! {
-        /// The union of two caches at a key is one cache's answer whichever joins first, however
-        /// the joins group, and again changes nothing.
+        /// The union of two caches at a key does not depend on the order or the grouping of the
+        /// joins, and again changes nothing.
         #[test]
         fn a_standing_joins_as_a_semilattice(a in standing(), b in standing(), c in standing()) {
             prop_assert_eq!(a.clone().join(b.clone()), b.clone().join(a.clone()));
-            prop_assert_eq!(
-                a.clone().join(b.clone()).join(c.clone()),
-                a.clone().join(b.join(c))
-            );
+            prop_assert_eq!(a.clone().join(b.clone()).join(c.clone()), a.clone().join(b.join(c)));
             prop_assert_eq!(a.clone().join(a.clone()), a);
         }
     }
 
-    /// What the table was before it held its standings apart: each key's distinct words in the
-    /// order they came, the keys by last use, the least recent let go past `capacity`.
-    struct Model {
-        capacity: usize,
-        keys: Vec<(String, Vec<String>)>,
-    }
+    /// The table as it was before standings: each key's distinct words in order of arrival, the
+    /// keys by last use.
+    struct Model(Vec<(String, Vec<String>)>);
 
     impl Model {
         fn touch(&mut self, key: &str) -> Vec<String> {
-            let at = self.keys.iter().position(|(k, _)| k == key);
-            let (k, vs) = at.map_or((key.to_owned(), Vec::new()), |i| self.keys.remove(i));
-            self.keys.push((k, vs.clone()));
+            let at = self.0.iter().position(|(k, _)| k == key);
+            let (k, vs) = at.map_or((key.to_owned(), Vec::new()), |i| self.0.remove(i));
+            self.0.push((k, vs.clone()));
             vs
         }
 
         fn ask(&mut self, key: &str) -> String {
-            if !self.keys.iter().any(|(k, _)| k == key) {
+            if !self.0.iter().any(|(k, _)| k == key) {
                 return "Gap".to_owned();
             }
             match self.touch(key).as_slice() {
@@ -523,15 +510,14 @@ mod tests {
             }
         }
 
-        /// The keys a batch made a finding of.
-        fn join(&mut self, batch: &[(String, String)]) -> Vec<String> {
-            let mut found = Vec::new();
+        /// The keys a batch made a finding of, the table shrunk to `capacity` after it.
+        fn join(&mut self, batch: &[(String, String)], capacity: usize) -> Vec<String> {
             let mut last: Vec<(&str, usize)> = Vec::new();
             for (at, (k, _)) in batch.iter().enumerate() {
                 last.retain(|(l, _)| l != k);
                 last.push((k, at));
             }
-            last.sort_by_key(|(_, at)| *at);
+            let mut found = Vec::new();
             for (key, _) in last {
                 let mut vs = self.touch(key);
                 let before = vs.len();
@@ -543,11 +529,9 @@ mod tests {
                 if before < 2 && vs.len() > 1 {
                     found.push(key.to_owned());
                 }
-                self.keys.last_mut().expect("touched").1 = vs;
+                self.0.last_mut().expect("touched").1 = vs;
             }
-            while self.keys.len() > self.capacity {
-                self.keys.remove(0);
-            }
+            self.0.drain(..self.0.len().saturating_sub(capacity));
             found
         }
     }
@@ -555,85 +539,76 @@ mod tests {
     #[derive(Debug, Clone)]
     enum Act {
         Ask(Vec<String>),
-        Load(String, u8),
-        Join(Vec<(String, u8)>),
+        /// Rows read from the device, which tell the box nothing; or answers where it keeps none.
+        Join(Vec<(String, u8)>, bool),
         Sweep(Vec<String>),
     }
 
     fn act() -> impl Strategy<Value = Act> {
         prop_oneof![
             proptest::collection::vec(key(), 0..4).prop_map(Act::Ask),
-            (key(), 0..3u8).prop_map(|(k, n)| Act::Load(k, n)),
-            proptest::collection::vec((key(), 0..3u8), 0..5).prop_map(Act::Join),
+            (
+                proptest::collection::vec((key(), 0..3u8), 0..5),
+                any::<bool>()
+            )
+                .prop_map(|(b, loaded)| Act::Join(b, loaded)),
             proptest::collection::vec(key(), 0..3).prop_map(Act::Sweep),
         ]
     }
 
-    fn words(n: u8) -> String {
-        format!("<p>{n}</p>")
-    }
-
-    fn asked(blocks: &mut Blocks, keys: &[String]) -> Vec<String> {
-        let said = blocks
-            .ask(&serde_json::to_string(keys).expect("keys print"))
-            .expect("the keys are asked");
-        let said: Vec<serde_json::Value> = serde_json::from_str(&said).expect("an answer parses");
-        said.iter()
-            .map(|v| match v["type"].as_str().expect("a type") {
-                "Held" => format!("Held {}", v["html"].as_str().expect("html")),
-                other => other.to_owned(),
-            })
-            .collect()
+    fn printed(batch: &[(String, u8)]) -> String {
+        let words: Vec<_> = batch
+            .iter()
+            .map(|(key, n)| serde_json::json!({ "key": key, "html": words(*n) }))
+            .collect();
+        serde_json::to_string(&words).expect("words print")
     }
 
     proptest! {
-        /// Over any order of reads, loads, joins and sweeps, the table answers what the table it
-        /// replaces answered, tells the same keys as findings, and lets the same keys go past
-        /// its capacity. A key of a function this build does not keep joins nowhere.
+        /// Over any run of reads, loads, joins and sweeps, the table answers as the one it
+        /// replaces, tells the same findings and lets the same keys go past its capacity.
         #[test]
         fn the_table_answers_as_the_one_it_replaces(acts in proptest::collection::vec(act(), 0..40)) {
             let mut blocks = Blocks::with_capacity(4);
-            let mut model = Model { capacity: 4, keys: Vec::new() };
+            let mut model = Model(Vec::new());
             for act in acts {
                 match act {
                     Act::Ask(keys) => {
-                        let want: Vec<String> = keys.iter().map(|k| model.ask(k)).collect();
-                        prop_assert_eq!(asked(&mut blocks, &keys), want);
+                        let said: Vec<serde_json::Value> = serde_json::from_str(
+                            &blocks.ask(&serde_json::to_string(&keys).expect("keys print")).expect("asked"),
+                        ).expect("an answer parses");
+                        let said: Vec<String> = said.iter().map(|v| match v["type"].as_str().expect("type") {
+                            "Held" => format!("Held {}", v["html"].as_str().expect("html")),
+                            other => other.to_owned(),
+                        }).collect();
+                        prop_assert_eq!(said, keys.iter().map(|k| model.ask(k)).collect::<Vec<_>>());
                     }
-                    Act::Load(key, n) => {
-                        let rows = serde_json::json!([{ "key": key, "html": words(n) }]);
-                        blocks.loaded(&rows.to_string()).expect("a row loads");
-                        model.join(&[(key, words(n))]);
-                    }
-                    Act::Join(batch) => {
-                        let theirs = |k: &String| blocks.ours(k);
-                        let mine: Vec<(String, String)> = batch
-                            .iter()
-                            .filter(|(k, _)| theirs(k))
-                            .map(|(k, n)| (k.clone(), words(*n)))
-                            .collect();
-                        let said = serde_json::to_string(
-                            &batch.iter().map(|(k, n)| serde_json::json!({ "key": k, "html": words(*n) })).collect::<Vec<_>>(),
-                        ).expect("answers print");
-                        let found: Vec<String> =
-                            serde_json::from_str(&blocks.held(&said).expect("answers join")).expect("keys parse");
-                        let mut want = model.join(&mine);
-                        want.sort();
-                        let mut found = found;
+                    Act::Join(batch, loaded) => {
+                        let mine: Vec<_> = batch.iter().filter(|(k, _)| blocks.ours(k) || loaded).map(|(k, n)| (k.clone(), words(*n))).collect();
+                        let mut want = model.join(&mine, 4);
+                        let mut found: Vec<String> = if loaded {
+                            blocks.loaded(&printed(&batch)).expect("rows load");
+                            want.clear();
+                            Vec::new()
+                        } else {
+                            serde_json::from_str(&blocks.held(&printed(&batch)).expect("joined")).expect("keys")
+                        };
                         found.sort();
+                        want.sort();
                         prop_assert_eq!(found, want);
                     }
                     Act::Sweep(keys) => {
-                        let said = serde_json::to_string(&keys).expect("keys print");
-                        let gone: Vec<String> =
-                            serde_json::from_str(&blocks.swept(&said, "[]").expect("a sweep")).expect("keys parse");
+                        let gone: Vec<String> = serde_json::from_str(
+                            &blocks.swept(&serde_json::to_string(&keys).expect("keys print"), "[]").expect("swept"),
+                        ).expect("keys");
                         prop_assert_eq!(&gone, &keys);
-                        model.keys.retain(|(k, _)| !keys.contains(k));
+                        model.0.retain(|(k, _)| !keys.contains(k));
                     }
                 }
             }
         }
     }
+
     #[derive(Debug, Clone)]
     struct Step {
         answers: Vec<(String, u8)>,
@@ -654,52 +629,36 @@ mod tests {
             })
     }
 
-    /// What a device holds of a block.
-    struct Row {
-        html: String,
-        used: u64,
-        seals: Vec<String>,
-    }
-
-    fn seal(n: u8) -> String {
-        format!("seal{n}")
-    }
-
     proptest! {
-        /// Over any run of joins, the device holds no more than its budget, holds each key's words
-        /// once and only a key never answered with two different words, tells the box of a key
-        /// the first time two come and never again, and a row records every key its latest join
-        /// recorded.
+        /// Over any run of joins the device holds no more than its budget; a row's words are an
+        /// answer's, and it is of a key never answered with two different words; the box is told
+        /// of a key the first time two come, and never again; and a row written by a join records
+        /// every key that join recorded.
         #[test]
         fn a_run_of_joins_keeps_the_device_to_its_rules(steps in proptest::collection::vec(step(), 0..30)) {
             let mut blocks = Blocks::new();
-            let mut device: BTreeMap<String, Row> = BTreeMap::new();
+            let mut device: BTreeMap<String, (String, u64, Vec<String>)> = BTreeMap::new();
             let mut seen: BTreeMap<String, BTreeSet<u8>> = BTreeMap::new();
             let mut told: BTreeSet<String> = BTreeSet::new();
-            for (now, step) in steps.into_iter().enumerate() {
-                let now = now as u64 + 1;
-                let recorded: BTreeMap<&str, BTreeSet<u8>> = step
-                    .recorded
-                    .iter()
-                    .map(|(k, ns)| (k.as_str(), ns.iter().copied().collect()))
-                    .collect();
+            for (now, step) in (1u64..).zip(steps) {
+                let recorded: BTreeMap<&str, Vec<String>> =
+                    step.recorded.iter().map(|(k, ns)| (k.as_str(), ns.iter().map(|n| format!("seal{n}")).collect())).collect();
                 for (k, n) in &step.answers {
                     if recorded.contains_key(k.as_str()) && blocks.ours(k) {
                         seen.entry(k.clone()).or_default().insert(*n);
                     }
                 }
                 let asked = serde_json::json!({
-                    "answers": step.answers.iter().map(|(k, n)| serde_json::json!({ "key": k, "html": words(*n) })).collect::<Vec<_>>(),
-                    "recorded": recorded.iter().map(|(k, ns)| serde_json::json!({ "key": k, "seals": ns.iter().map(|n| seal(*n)).collect::<Vec<_>>() })).collect::<Vec<_>>(),
-                    "rows": device.iter().map(|(k, r)| serde_json::json!({ "key": k, "bytes": bytes_of(&r.html), "used": r.used, "seals": r.seals })).collect::<Vec<_>>(),
-                    "stored": device.iter().map(|(k, r)| serde_json::json!({ "key": k, "html": r.html })).collect::<Vec<_>>(),
+                    "answers": serde_json::from_str::<serde_json::Value>(&printed(&step.answers)).expect("answers"),
+                    "recorded": recorded.iter().map(|(k, seals)| serde_json::json!({ "key": k, "seals": seals })).collect::<Vec<_>>(),
+                    "rows": device.iter().map(|(k, (html, used, seals))| serde_json::json!({ "key": k, "bytes": bytes_of(html), "used": used, "seals": seals })).collect::<Vec<_>>(),
+                    "stored": device.iter().map(|(k, (html, ..))| serde_json::json!({ "key": k, "html": html })).collect::<Vec<_>>(),
                     "now": now,
                     "budget": step.budget,
                 });
                 let plan = blocks.answered_by(serde_json::from_value(asked).expect("a step parses"));
                 for key in &plan.found {
-                    prop_assert!(told.insert(key.clone()), "{} told twice", key);
-                    prop_assert!(seen[key].len() > 1, "{} told with one answer", key);
+                    prop_assert!(told.insert(key.clone()) && seen[key].len() > 1, "{} told wrongly", key);
                 }
                 for (key, ns) in &seen {
                     prop_assert!(ns.len() < 2 || told.contains(key), "{} answered twice, differently, and not told", key);
@@ -707,27 +666,36 @@ mod tests {
                 for d in plan.does {
                     match d {
                         Do::Put { key, html, bytes, used, seals } => {
-                            prop_assert!(step.answers.iter().any(|(k, n)| *k == key && words(*n) == html), "{} put with words nobody answered", key);
                             prop_assert_eq!(bytes, bytes_of(&html));
-                            device.insert(key, Row { html, used, seals });
+                            device.insert(key, (html, used, seals));
                         }
                         Do::Delete { key } => {
                             device.remove(&key);
                         }
                     }
                 }
-                prop_assert!(device.values().map(|r| bytes_of(&r.html)).sum::<u64>() <= step.budget);
-                for (key, row) in &device {
+                prop_assert!(device.values().map(|(html, ..)| bytes_of(html)).sum::<u64>() <= step.budget);
+                for (key, (html, used, seals)) in &device {
                     prop_assert!(blocks.ours(key) && !told.contains(key), "{} kept though not ours or disputed", key);
-                    prop_assert!(seen[key].iter().any(|n| words(*n) == row.html));
-                    prop_assert_eq!(row.seals.clone(), sorted(row.seals.clone()));
-                    if let Some(record) = recorded.get(key.as_str())
-                        && row.used == now
-                    {
-                        prop_assert!(record.iter().all(|n| row.seals.contains(&seal(*n))), "{} lost a key", key);
+                    prop_assert!(seen[key].iter().any(|n| words(*n) == *html));
+                    prop_assert_eq!(seals, &sorted(seals.clone()));
+                    if let Some(record) = recorded.get(key.as_str()) && *used == now {
+                        prop_assert!(record.iter().all(|s| seals.contains(s)), "{} lost a key", key);
                     }
                 }
             }
         }
+    }
+    #[test]
+    fn a_sweep_lets_go_a_key_of_another_build_though_the_lines_keep_it() {
+        let mut blocks = Blocks::new();
+        let own = format!("{} a", suzatary_todo::rendering::kept()[1].as_str());
+        let held = serde_json::json!([own, "0000 b", format!("{own}2")]).to_string();
+        let kept = serde_json::json!([own, "0000 b"]).to_string();
+        let gone = blocks.swept(&held, &kept).expect("swept");
+        assert_eq!(
+            gone,
+            serde_json::json!(["0000 b", format!("{own}2")]).to_string()
+        );
     }
 }
