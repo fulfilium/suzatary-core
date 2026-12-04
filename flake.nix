@@ -272,24 +272,30 @@
 
         # THE BROWSER MODULES: `package` compiled to wasm32 from the manifests, the model crates and
         # `crates`, so a server edit rebuilds none; panic locations are remapped off the vendor
-        # directory.
+        # directory. Three layers: `deps` (third-party crates, both modules; moves with the lock),
+        # `libs` (a module's model crates, over empty browser crates) and the module.
         wasmBuilds = {
           optimised = { profile = "wasm-release"; suffix = ""; wasmOpt = true; };
           development = { profile = "wasm-dev"; suffix = "-dev"; wasmOpt = false; };
         };
-        wasmModule = build: { pname, package, name, crates, description }: let
-          inherit (wasmBuilds.${build}) profile wasmOpt;
+        browserCrates = [ "wasm" "viewtree" "tiles" "pages" ];
+        wasmSrc = crates: lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions ([
+            ./app/Cargo.toml
+            ./app/Cargo.lock
+            # The published reading schemas, which the calendar's reader compiles in.
+            ./app/wit/schemas
+          ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ map (c: ./app + "/${c}") crates);
+        };
+        wasmLayers = build: let
+          inherit (wasmBuilds.${build}) profile suffix;
+          cargoBuild = packages: ''
+            cargo build --offline --frozen \
+              --profile ${profile} --target wasm32-unknown-unknown ${lib.concatMapStringsSep " " (p: "-p ${p}") packages}
+          '';
           args = commonArgs // {
-            pname = pname + wasmBuilds.${build}.suffix;
-            src = lib.fileset.toSource {
-              root = ./.;
-              fileset = lib.fileset.unions ([
-                ./app/Cargo.toml
-                ./app/Cargo.lock
-                # The published reading schemas, which the calendar's reader compiles in.
-                ./app/wit/schemas
-              ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ crates);
-            };
+            src = wasmSrc [ ];
             inherit cargoVendorDir;
             preBuild = ''
               for registry in "$cargoVendorDir"/*/; do
@@ -298,18 +304,40 @@
             '';
             nativeBuildInputs = [ pkgs.lld ];
             doCheck = false;
-            buildPhaseCargoCommand = ''
-              cargo build --offline --frozen \
-                --profile ${profile} --target wasm32-unknown-unknown -p ${package}
-            '';
           };
-          # Exposed so the merge gate can root it: a build-time input no output holds, which a
+          # Exposed so the merge gate can root them: a build-time input no output holds, which a
           # collection of the store takes.
-          deps = depsOf args;
+          deps = depsOf (args // {
+            pname = "suzatary-wasm" + suffix;
+            buildPhaseCargoCommand = cargoBuild [ "suzatary-wasm" "suzatary-pages" ];
+          });
         in {
-          inherit deps;
-          module = craneLib.mkCargoDerivation (args // {
+          inherit args cargoBuild deps;
+          libs = { pname, package }: craneLib.mkCargoDerivation (args // {
+            pname = pname + suffix + "-libs";
             cargoArtifacts = deps;
+            postUnpack = lib.concatMapStrings (c: ''
+              mkdir -p source/app/${c}/src
+              : >source/app/${c}/src/lib.rs
+            '') browserCrates;
+            buildPhaseCargoCommand = cargoBuild [ package ];
+          });
+        };
+        wasmModule = build: { pname, package, name, crates, description }: let
+          inherit (wasmBuilds.${build}) profile wasmOpt suffix;
+          layers = wasmLayers build;
+          libs = layers.libs { inherit pname package; };
+        in {
+          inherit libs;
+          module = craneLib.mkCargoDerivation (layers.args // {
+            pname = pname + suffix;
+            src = wasmSrc crates;
+            cargoArtifacts = libs;
+            # Cargo skips a file older than its artifact, and `libs` built these crates empty.
+            postUnpack = lib.concatMapStrings (c: ''
+              find source/app/${c} -name '*.rs' -exec touch {} +
+            '') crates;
+            buildPhaseCargoCommand = layers.cargoBuild [ package ];
             nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen ];
             doInstallCargoArtifacts = false;
             # `wasm-opt -Os` over what bindgen emits, naming the proposals rustc's wasm32 baseline
@@ -339,24 +367,25 @@
           pname = "suzatary-wasm";
           package = "suzatary-wasm";
           name = "prodrome";
-          crates = [ ./app/wasm ];
+          crates = [ "wasm" ];
           description = "Suzatary's browser module: the Prodrome's exports at Suzatary's schemas, with the JS glue";
         };
-        suzatary-wasm-deps = (prodromeModule "optimised").deps;
+        suzatary-wasm-deps = (wasmLayers "optimised").deps;
+        suzatary-wasm-libs = (prodromeModule "optimised").libs;
         suzatary-wasm = (prodromeModule "optimised").module;
-        suzatary-wasm-dev-deps = (prodromeModule "development").deps;
+        suzatary-wasm-dev-deps = (wasmLayers "development").deps;
+        suzatary-wasm-dev-libs = (prodromeModule "development").libs;
         suzatary-wasm-dev = (prodromeModule "development").module;
-        # The pages in the view-tree shape, loaded by the page that is drawn from them.
         viewsModule = build: wasmModule build {
           pname = "suzatary-views-wasm";
           package = "suzatary-pages";
           name = "views";
-          crates = [ ./app/viewtree ./app/tiles ./app/pages ];
+          crates = [ "viewtree" "tiles" "pages" ];
           description = "Suzatary's pages as Rust programs, with the JS glue the painter loads";
         };
-        suzatary-views-wasm-deps = (viewsModule "optimised").deps;
+        suzatary-views-wasm-libs = (viewsModule "optimised").libs;
         suzatary-views-wasm = (viewsModule "optimised").module;
-        suzatary-views-wasm-dev-deps = (viewsModule "development").deps;
+        suzatary-views-wasm-dev-libs = (viewsModule "development").libs;
         suzatary-views-wasm-dev = (viewsModule "development").module;
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
@@ -436,13 +465,8 @@
           '';
           meta.description = "Suzatary's release bundles, one directory each: ics/, the calendar";
         });
-        # TYPST FOR THE TAB: the Prodrome's `typst-wasm` at `inputs.prodrome`'s revision, copied
-        # beside `prodrome_bg.wasm` and loaded when a Typst view is first drawn.
         suzatary-typst-wasm = prodrome.packages.${system}.prodrome-typst-wasm;
 
-        # THE FRONTEND'S WIRE TYPES, GENERATED, so the frontend's shell needs no toolchain. It and
-        # the vectors below build from `modelSrc` alone, so the private tree and the public one give
-        # one derivation.
         suzatary-wire-ts = modelCrate {
           pname = "suzatary-wire-ts";
           doCheck = false;
@@ -490,7 +514,6 @@
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # What `scripts/wire.sh` copies into web/src/wire/generated: the wire's files, the pages' and the view tree's.
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
           paths = [ suzatary-wire-ts suzatary-pages-ts ];
@@ -601,8 +624,6 @@
           meta.description = "Suzatary's Junk churn seed: disposable-email-domains + blocklistproject/Lists, normalised into one domains.txt";
         };
 
-        # Every Typst package a compile here may import; `scripts/build-web.sh` bundles the same
-        # files for the tab.
         typstPackages = typst-design.lib.packagePath pkgs;
 
         fontPaths = [
@@ -624,14 +645,10 @@
           # nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH.
           packages = with pkgs; [ cargo rustc rustfmt clippy lld mold ];
           RUST_BACKTRACE = "1";
-          # The shells link with mold, which links the dozen test executables far faster than GNU
-          # ld; per target, so a wasm32 build and the Nix derivations are untouched.
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
         };
 
-        # What the workspace's tests run beside the toolchain, in every shell that runs them: typst
-        # renders pages and answer blocks, and poppler reads a PDF's text layer.
         testTools = {
           packages = with pkgs; [ typst poppler-utils ];
           TYPST_FONT_PATHS = pkgs.lib.concatStringsSep ":" fontPaths;
@@ -652,8 +669,8 @@
           inherit suzatary-bin;
           # The dependency builds, exposed so a gate can root them: no output keeps them alive.
           suzatary-deps = cargoArtifacts;
-          inherit suzatary-wasm-deps suzatary-views-wasm-deps suzatary-model-deps;
-          inherit suzatary-wasm-dev-deps suzatary-views-wasm-dev-deps;
+          inherit suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps;
+          inherit suzatary-wasm-dev-deps suzatary-wasm-dev-libs suzatary-views-wasm-dev-libs;
           inherit suzatary-wire-ts;
           inherit suzatary-pages-ts suzatary-web-ts;
           inherit suzatary-web;
@@ -704,8 +721,6 @@
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
         };
-        # A user repository's `./suzatary`: the binary with this source as its code root, so its
-        # scripts and secretspec.toml are the ones it was built with.
         apps.default = {
           type = "app";
           program = toString (pkgs.writeShellScript "suzatary" ''
@@ -717,7 +732,6 @@
 
         # `.#rust` is the EDITOR's shell for `app/`.
         devShells.rust = pkgs.mkShell {
-          # No pkg-config, no OpenSSL, no interpreter.
           packages = rustToolchain.packages ++ testTools.packages ++ [ pkgs.rust-analyzer ];
           inherit (rustToolchain) RUST_BACKTRACE CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS
             CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS;
@@ -755,34 +769,16 @@
             # ⚠️ `nodejs_24` BY NAME, not the alias, which moves with nixpkgs: web-test.sh
             # (`--test`, `crypto.subtle`) and web-e2e.sh (a global `WebSocket`) need node 24.
             esbuild typescript nodejs_24
-            # brotli: scripts/build-web.sh precompresses the frontend at
-            # quality 11, so the server never compresses a file per request.
             brotli
-            # THE BROWSER IS PART OF THE TOOLCHAIN: `scripts/web-e2e.sh` drives it headless over
-            # CDP, with node 24's global WebSocket as the client.
             chromium
-            # typst and poppler-utils come with testTools, below.
             openssl curl
             protonmail-bridge pass gnupg  # Proton: Bridge serves localhost IMAP; pass/gnupg back its keyring on this headless box
-            # Resolves secretspec.toml's secrets from `pass`; the `keyring` provider needs a DBus
-            # secret service, which this headless box does not run.
             secretspec
-            # `wasm-tools component new` wraps a plugin guest, `component wit` reads back its imports.
             wasm-tools
-            # util-linux: scripts/train.sh's flock, and the `script` that gives
-            # the remote gate's keep-alive session its pty.
             util-linux
-            # getent: the account's home, where scripts/train.sh finds cargo's.
             getent
-            # The leak guard's secret scanner (scripts/public-tree.sh): a
-            # maintained rule set, run offline over a directory, never
-            # verifying a finding against its issuer.
             gitleaks
-            # actionlint: the guards lint .github/workflows/gate.yml, the workflow core runs a
-            # train's tree half with (app/cli/tests/guards/gate_yml.rs).
             actionlint
-            # The nightly unit has no login profile, so every tool train.sh and the gate call is
-            # here, and both scripts check theirs at their start.
             gh git openssh systemdMinimal
           ] ++ mailTools ++ rustToolchain.packages ++ testTools.packages;
         });

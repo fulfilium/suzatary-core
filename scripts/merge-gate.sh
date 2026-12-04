@@ -479,7 +479,7 @@ gate_scripts="merge-gate.sh background.sh groups.sh nix-out.sh gate-units.mjs"
 nix_scripts="app-builds.sh build-web.sh followed.sh secret-rules.toml sign-apk.sh typst-packages.mjs wasm-ceiling.sh web-inputs.sh web-static.sh wire.sh"
 declare -A runs=(
   [fence-plugin]="$nix_scripts" [web-inputs]="$nix_scripts" [build-web]="$nix_scripts"
-  [web-test]="web-test.sh gen-tokens.mjs $nix_scripts" [e2e]="web-e2e.sh e2e-servers.sh e2e-part.sh app-build.sh $nix_scripts"
+  [web-test]="web-test.sh gen-tokens.mjs $nix_scripts" [e2e]="web-e2e.sh durations.sh e2e-servers.sh e2e-part.sh app-build.sh $nix_scripts"
   [nix-web]="$nix_scripts" [nix-module]="$nix_scripts" [release-free]="release-free.sh $nix_scripts"
 )
 
@@ -551,7 +551,7 @@ lane=web
 web_inputs() {
   local deps
   web_outputs || return
-  for deps in suzatary-wasm-deps suzatary-views-wasm-deps suzatary-model-deps; do nix_held "$deps" >/dev/null || true; done
+  for deps in suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps; do nix_held "$deps" >/dev/null || true; done
   . scripts/web-inputs.sh
 }
 # publication.yml pushes these outputs for the live half.
@@ -585,7 +585,7 @@ lane=quiet
 e2e_scenes() {
   local scenes=() unit
   for unit in ${SUZATARY_GATE_UNITS:-}; do scenes+=("$(basename "$unit" .test.ts)"); done
-  scripts/web-e2e.sh "${scenes[@]}"
+  SUZATARY_E2E_DURATIONS="$kept_dir/durations/e2e" scripts/web-e2e.sh "${scenes[@]}"
 }
 step tree e2e             files:web/e2e runners e2e_scenes
 # web-inputs writes web/src/wire/generated, which web-test and build-web read, and e2e serves the
