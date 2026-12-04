@@ -111,7 +111,8 @@ impl Outbox {
             .iter()
             .filter(|(k, u)| {
                 self.told.get(*k) != Some(*u)
-                    && (**u != Unsent::Sending || now - since[*k] >= LATE_MS)
+                    && (**u != Unsent::Sending
+                        || since.get(*k).is_some_and(|at| now - at >= LATE_MS))
             })
             .map(|(k, u)| (k, *u))
             .collect();
