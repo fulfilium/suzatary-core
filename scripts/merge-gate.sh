@@ -426,7 +426,7 @@ fi
 cli_only=CHANGELOG.md,changelog.d,CLAUDE.md,app/release.toml
 rust_base=web/src,web/test,web/e2e,web/typst,android,docs,memory
 rust=all-but:$rust_base,$cli_only
-web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/actor.wit
+web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-fence/wit-old,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/v0.4/plugin.wit,app/wit/actor.wit
 web=all-but:android,docs,memory,$cli_only,$web_app_skips
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.

@@ -7,15 +7,15 @@ use std::time::{Duration, Instant};
 use prodrome_declared::{Declaration, Refusal};
 use suzatary_health::health::plugin::Said;
 use suzatary_services::plugin::Allowed;
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store, Trap};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
-use crate::call::{Call, Source as World, SourcePre};
-use crate::contract;
-use crate::{Budget, Effects, Run, RunError, Synced, Wall};
+use crate::call::{Call, Mail, mailbox::MailboxPre, v0_4, v0_5};
+use crate::contract::{self, Built, Contract};
+use crate::{Budget, Effects, MailSource, Run, RunError, Synced, Wall};
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
 const MAX_STDERR: usize = 64 * 1024;
@@ -30,7 +30,11 @@ const MAX_LINES: usize = 100;
 /// thread ends with the last value holding the engine.
 pub struct Host {
     engine: Engine,
-    linker: Linker<Call>,
+    /// What a `source` imports, of either contract version.
+    sources: Linker<Call>,
+    /// What a `mailbox` imports: a session of the host's own beside `fetch`, so no `source` can
+    /// import one.
+    mailboxes: Linker<Call>,
     budget: Budget,
 }
 
@@ -62,20 +66,27 @@ pub enum LoadError {
         /// The versions this host links.
         hosts: &'static [&'static str],
     },
-    /// It imports what the host does not link, or does not export `sync`, so it never runs.
-    #[error("not a source this host runs: {0}")]
+    /// It imports what the host does not link, or does not export its world's function, so it
+    /// never runs.
+    #[error("not a plugin this host runs: {0}")]
     NotASource(String),
     /// Its declared schema breaks a law of admission, which the refusal names.
     #[error("its schema is {0}")]
     Schema(#[from] Refusal),
 }
 
-/// A component that passed [`Host::load`], ready to instantiate.
+/// A `source` component that passed [`Host::load`], ready to instantiate.
 pub struct Source {
     allowed: Arc<Allowed>,
     schema: Declaration,
-    pre: SourcePre<Call>,
+    pre: Pre,
     budget: Budget,
+}
+
+/// The component prepared at the contract version it was built against.
+enum Pre {
+    V0_4(v0_4::SourcePre<Call>),
+    V0_5(v0_5::SourcePre<Call>),
 }
 
 impl Host {
@@ -95,18 +106,24 @@ impl Host {
                 }
             })
             .map_err(|e| HostError::Ticker(e.to_string()))?;
-        let mut linker = Linker::new(&engine);
-        World::add_to_linker::<Call, HasSelf<Call>>(&mut linker, |call| call)
-            .and_then(|()| crate::call::wasi(&mut linker))
-            .map_err(|e| HostError::Link(e.to_string()))?;
+        let link = |imports: fn(&mut Linker<Call>) -> wasmtime::Result<()>| {
+            let mut linker = Linker::new(&engine);
+            imports(&mut linker)
+                .map(|()| linker)
+                .map_err(|e| HostError::Link(e.to_string()))
+        };
+        let sources = link(crate::call::sources)?;
+        let mailboxes = link(crate::call::mailboxes)?;
         Ok(Self {
             engine,
-            linker,
+            sources,
+            mailboxes,
             budget,
         })
     }
 
-    /// Compile `component`, prepare it, then admit `schema`, the plugin's declared schema.
+    /// Compile `component`, prepare it as a `source`, then admit `schema`, the plugin's declared
+    /// schema.
     ///
     /// A component built against a contract version this host does not link is refused by its
     /// version before linking. One that imports anything else the linker does not hold is refused
@@ -118,20 +135,16 @@ impl Host {
         component: &[u8],
         schema: &str,
     ) -> Result<Source, LoadError> {
-        let compiled = Component::from_binary(&self.engine, component)
-            .map_err(|e| LoadError::NotAComponent(e.to_string()))?;
-        let names = contract::names(&self.engine, &compiled);
-        if let Some(built) = contract::unhosted(names.iter().map(String::as_str)) {
-            return Err(LoadError::Contract {
-                built,
-                hosts: contract::HOSTED,
-            });
-        }
-        let pre = self
-            .linker
+        let (compiled, contract) = self.compile(component)?;
+        let prepared = self
+            .sources
             .instantiate_pre(&compiled)
-            .and_then(SourcePre::new)
             .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
+        let pre = match contract {
+            Contract::V0_4 => v0_4::SourcePre::new(prepared).map(Pre::V0_4),
+            Contract::V0_5 => v0_5::SourcePre::new(prepared).map(Pre::V0_5),
+        }
+        .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let schema = Declaration::admit(schema)?;
         Ok(Source {
             allowed: Arc::new(allowed),
@@ -139,6 +152,45 @@ impl Host {
             pre,
             budget: self.budget,
         })
+    }
+
+    /// Compile `component`, prepare it as a `mailbox`, which only the current contract has.
+    pub fn load_mailbox(
+        &self,
+        allowed: Allowed,
+        component: &[u8],
+    ) -> Result<MailSource, LoadError> {
+        let (compiled, contract) = self.compile(component)?;
+        match contract {
+            Contract::V0_5 => {}
+            Contract::V0_4 => {
+                return Err(LoadError::NotASource(format!(
+                    "contract {contract} has no mailbox world"
+                )));
+            }
+        }
+        let pre = self
+            .mailboxes
+            .instantiate_pre(&compiled)
+            .and_then(MailboxPre::new)
+            .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
+        Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
+    }
+
+    fn compile(&self, component: &[u8]) -> Result<(Component, Contract), LoadError> {
+        let compiled = Component::from_binary(&self.engine, component)
+            .map_err(|e| LoadError::NotAComponent(e.to_string()))?;
+        let names = contract::names(&self.engine, &compiled);
+        match contract::built(names.iter().map(String::as_str)) {
+            Built::At(contract) => Ok((compiled, contract)),
+            Built::Refused(built) => Err(LoadError::Contract {
+                built,
+                hosts: contract::HOSTED,
+            }),
+            Built::Unnamed => Err(LoadError::NotASource(
+                "it names nothing of the plugin contract".to_owned(),
+            )),
+        }
     }
 }
 
@@ -171,13 +223,113 @@ impl Source {
     /// The version of the contract it is linked at.
     #[must_use]
     pub fn contract(&self) -> &'static str {
-        contract::LINKED
+        match self.pre {
+            Pre::V0_4(_) => Contract::V0_4,
+            Pre::V0_5(_) => Contract::V0_5,
+        }
+        .version()
     }
 
     /// Read the outside world from `cursor`, lending the plugin the names of the credentials its
     /// plugin declares, in a fresh store under the host's [`Budget`].
     #[must_use]
     pub fn sync(&self, effects: &Effects, cursor: Option<&[u8]>) -> Run {
+        let mut call = Fresh::new(
+            self.engine(),
+            &self.allowed,
+            effects,
+            self.budget,
+            Mail::Closed,
+        );
+        let result = self.call(&mut call.store, cursor);
+        call.end(result).0
+    }
+
+    fn engine(&self) -> &Engine {
+        match &self.pre {
+            Pre::V0_4(pre) => pre.engine(),
+            Pre::V0_5(pre) => pre.engine(),
+        }
+    }
+
+    fn call(&self, store: &mut Store<Call>, cursor: Option<&[u8]>) -> Result<Synced, RunError> {
+        let lent = lent(&self.allowed);
+        let answer = match &self.pre {
+            Pre::V0_4(pre) => {
+                let instance = pre
+                    .instantiate(&mut *store)
+                    .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
+                instance
+                    .suzatary_plugin_sync()
+                    .call_sync(&mut *store, cursor, &lent)
+                    .map_err(|e| stopped(store, &e, RunError::Trapped))?
+                    .map(|synced| Synced {
+                        items: synced.items,
+                        cursor: synced.cursor,
+                    })
+            }
+            Pre::V0_5(pre) => {
+                let instance = pre
+                    .instantiate(&mut *store)
+                    .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
+                instance
+                    .suzatary_plugin_sync()
+                    .call_sync(&mut *store, cursor, &lent)
+                    .map_err(|e| stopped(store, &e, RunError::Trapped))?
+                    .map(|synced| Synced {
+                        items: synced.items,
+                        cursor: synced.cursor,
+                    })
+            }
+        };
+        in_time(store)?;
+        answer.map_err(|said| RunError::Plugin(Said::clip(said)))
+    }
+}
+
+/// The names of the credentials a plugin declares, which a call lends it.
+pub(crate) fn lent(allowed: &Allowed) -> Vec<String> {
+    allowed.credentials().map(ToString::to_string).collect()
+}
+
+/// An answer after the deadline came from time past the budget, as a clock wait can end there and
+/// return before the epoch next stops the plugin.
+pub(crate) fn in_time(store: &Store<Call>) -> Result<(), RunError> {
+    if Instant::now() >= store.data().deadline {
+        return Err(RunError::Deadline);
+    }
+    Ok(())
+}
+
+/// Why a call into a component ended without an answer.
+pub(crate) fn stopped(
+    store: &Store<Call>,
+    e: &wasmtime::Error,
+    or: fn(Said) -> RunError,
+) -> RunError {
+    if store.data().limits.exceeded {
+        RunError::Memory
+    } else if e.downcast_ref::<Trap>() == Some(&Trap::Interrupt) {
+        RunError::Deadline
+    } else {
+        or(Said::clip(format!("{e:#}")))
+    }
+}
+
+/// One call's store, with its standard error held for the record.
+pub(crate) struct Fresh {
+    pub(crate) store: Store<Call>,
+    stderr: MemoryOutputPipe,
+}
+
+impl Fresh {
+    pub(crate) fn new(
+        engine: &Engine,
+        allowed: &Arc<Allowed>,
+        effects: &Effects,
+        budget: Budget,
+        mail: Mail,
+    ) -> Self {
         let stderr = MemoryOutputPipe::new(MAX_STDERR);
         let mut wasi = WasiCtxBuilder::new();
         wasi.stderr(stderr.clone());
@@ -187,65 +339,38 @@ impl Source {
         };
         let wasi = wasi.build();
         let call = Call {
-            allowed: Arc::clone(&self.allowed),
+            allowed: Arc::clone(allowed),
             effects: effects.clone(),
             wasi,
             table: ResourceTable::new(),
             started: Instant::now(),
-            deadline: Instant::now() + self.budget.time,
-            limits: Limits::new(self.budget),
+            deadline: Instant::now() + budget.time,
+            limits: Limits::new(budget),
             fetches: Vec::new(),
+            mail,
         };
-        let mut store = Store::new(self.pre.engine(), call);
+        let mut store = Store::new(engine, call);
         store.limiter(|call| &mut call.limits);
-        store.set_epoch_deadline(self.budget.ticks());
+        store.set_epoch_deadline(budget.ticks());
         store.epoch_deadline_trap();
-        let result = self.call(&mut store, cursor);
-        let said = String::from_utf8_lossy(&stderr.contents())
+        Self { store, stderr }
+    }
+
+    /// The call as the host saw it, and the mail it held.
+    pub(crate) fn end<T>(self, result: Result<T, RunError>) -> (Run<T>, Mail) {
+        let said = String::from_utf8_lossy(&self.stderr.contents())
             .lines()
             .take(MAX_LINES)
             .map(Said::clip)
             .collect();
-        Run {
-            result,
-            fetches: store.into_data().fetches,
-            said,
-        }
-    }
-
-    fn call(&self, store: &mut Store<Call>, cursor: Option<&[u8]>) -> Result<Synced, RunError> {
-        let stopped = |store: &Store<Call>, e: &wasmtime::Error, or: fn(Said) -> RunError| {
-            if store.data().limits.exceeded {
-                RunError::Memory
-            } else if e.downcast_ref::<Trap>() == Some(&Trap::Interrupt) {
-                RunError::Deadline
-            } else {
-                or(Said::clip(format!("{e:#}")))
-            }
-        };
-        let instance = self
-            .pre
-            .instantiate(&mut *store)
-            .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-        let lent: Vec<String> = self
-            .allowed
-            .credentials()
-            .map(ToString::to_string)
-            .collect();
-        let answer = instance
-            .suzatary_plugin_sync()
-            .call_sync(&mut *store, cursor, &lent)
-            .map_err(|e| stopped(store, &e, RunError::Trapped))?;
-        // An answer after the deadline came from time past the budget, as a clock wait can end
-        // there and return before the epoch next stops the plugin.
-        if Instant::now() >= store.data().deadline {
-            return Err(RunError::Deadline);
-        }
-        answer
-            .map(|synced| Synced {
-                items: synced.items,
-                cursor: synced.cursor,
-            })
-            .map_err(|said| RunError::Plugin(Said::clip(said)))
+        let call = self.store.into_data();
+        (
+            Run {
+                result,
+                fetches: call.fetches,
+                said,
+            },
+            call.mail,
+        )
     }
 }

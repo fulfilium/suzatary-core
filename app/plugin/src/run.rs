@@ -72,9 +72,9 @@ pub struct Fetch {
 
 /// One call, as the host saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Run {
+pub struct Run<T = Synced> {
     /// The answer.
-    pub result: Result<Synced, RunError>,
+    pub result: Result<T, RunError>,
     /// Every fetch asked for, in order, refused or answered.
     pub fetches: Vec<Fetch>,
     /// The lines the plugin wrote to its standard error, each bounded, at most a hundred.
