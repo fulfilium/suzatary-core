@@ -21,8 +21,8 @@ use prodrome_core::laws::script::{self, Script, Who, a_script};
 use prodrome_core::laws::{Broken, Registers};
 use prodrome_dag::policy::Policy;
 use prodrome_dag::registers::fold;
-use prodrome_data::event::{Actor, Hash, canonical_envelope};
-use prodrome_data::policy::{Everything, Untrusted};
+use prodrome_data::event::{Hash, canonical_envelope};
+use prodrome_data::policy::Everything;
 use prodrome_memo::{Cache, Lru};
 use prodrome_store::store::Held as Replicated;
 use proptest::prelude::*;
@@ -42,6 +42,7 @@ use crate::script_law::{
     STEPS, a_decision_write, a_digest_write, a_membership_write, a_memory_write, a_todo_write,
     an_alias_write, an_ask_write, an_inbox_write,
 };
+use crate::world::{owners, triage};
 
 /// The scripts drawn for each store: each step writes and reads files.
 const CASES: u32 = 8;
@@ -242,16 +243,8 @@ fn holds_at<E: Store, P: Policy<E> + Clone>(
     .map_err(|broken| TestCaseError::fail(broken.to_string()))
 }
 
-fn triage() -> Untrusted {
-    Untrusted::of([Actor::new("triage").expect("an actor")])
-}
-
 fn chain(root: PathBuf) -> Objects<suzatary_record::record::ChainEvent> {
     Objects::chain(suzatary_record::record::open(root, triage()))
-}
-
-fn owners() -> BTreeSet<Actor> {
-    [Who::Ada.actor()].into()
 }
 
 fn digests(root: PathBuf) -> Objects<DigestEvent> {
