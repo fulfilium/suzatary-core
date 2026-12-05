@@ -1588,7 +1588,7 @@ impl Train {
 }
 
 /// `owned` as the borrowed pairs `train_with` takes.
-fn pairs(owned: &[(&'static str, String)]) -> Vec<(&str, &str)> {
+fn pairs<'a>(owned: &'a [(&'static str, String)]) -> Vec<(&'a str, &'a str)> {
     owned.iter().map(|(k, v)| (*k, v.as_str())).collect()
 }
 

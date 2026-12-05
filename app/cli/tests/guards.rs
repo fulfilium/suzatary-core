@@ -1744,3 +1744,184 @@ fn every_shipped_settings_file_but_the_interactive_one_refuses_other_sessions() 
     }
     assert_eq!(seen, 2, "the triage and the secretary files");
 }
+
+fn build_web_script() -> String {
+    std::fs::read_to_string(repo().join("scripts").join("build-web.sh"))
+        .expect("scripts/build-web.sh reads")
+}
+
+/// Every `scripts/<name>.sh` that `scripts/build-web.sh` runs, itself or through a script it
+/// sources, is a) carried by the `suzatary-web` derivation's `fileset` in `flake.nix`, or the
+/// build cannot find it, and b) invoked through `bash` or sourced with `.`, since the sandbox has
+/// no `/usr/bin/env` for a shebang.
+#[test]
+fn wiring_the_web_derivation_carries_every_script_build_web_runs() {
+    let mut names: Vec<String> = Vec::new();
+    let mut scripts = vec![("build-web".to_owned(), build_web_script())];
+    while let Some((caller, script)) = scripts.pop() {
+        for line in commands(&script).lines() {
+            let mut rest = line;
+            while let Some(idx) = rest.find("scripts/") {
+                let after = &rest[idx + "scripts/".len()..];
+                let end = after
+                    .find(|c: char| {
+                        !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+                    })
+                    .unwrap_or(after.len());
+                let token = &after[..end];
+                if let Some(name) = token.strip_suffix(".sh")
+                    && !name.is_empty()
+                {
+                    let called = line.trim_start();
+                    assert!(
+                        called.starts_with("bash ") || called.starts_with(". "),
+                        "scripts/{caller}.sh invokes scripts/{name}.sh on a line not \
+                         prefixed with `bash ` or `. ` ({line:?}) — a bare exec would break \
+                         under the sandbox, which has no /usr/bin/env for a shebang (the \
+                         2026-09-22 outage this test pins)"
+                    );
+                    if called.starts_with(". ") {
+                        let sourced = std::fs::read_to_string(
+                            repo().join("scripts").join(format!("{name}.sh")),
+                        )
+                        .expect("a sourced script reads");
+                        scripts.push((name.to_owned(), sourced));
+                    }
+                    names.push(name.to_owned());
+                }
+                rest = &after[end..];
+            }
+        }
+    }
+    assert!(
+        !names.is_empty(),
+        "scripts/build-web.sh does not name any scripts/<name>.sh script — this test has \
+         nothing to check, which means it can no longer catch the 2026-09-22 outage"
+    );
+
+    let flake = std::fs::read_to_string(repo().join("flake.nix")).expect("flake.nix reads");
+    let derivation_start = flake
+        .find("suzatary-web = pkgs.stdenv.mkDerivation")
+        .expect("flake.nix names the suzatary-web derivation");
+    let after_derivation = &flake[derivation_start..];
+    let fileset_start = after_derivation
+        .find("fileset = lib.fileset.unions [")
+        .expect("suzatary-web declares a fileset = lib.fileset.unions [ ... ] block");
+    let block_rest = &after_derivation[fileset_start..];
+    let block_end = block_rest
+        .find(']')
+        .expect("the fileset block closes with ]");
+    let block = &block_rest[..block_end];
+    assert!(
+        block.contains("./web"),
+        "the fileset block found at byte {fileset_start} of the suzatary-web derivation \
+         does not look like the right one (missing ./web)"
+    );
+
+    for name in &names {
+        let needle = format!("./scripts/{name}.sh");
+        assert!(
+            block.contains(&needle),
+            "suzatary-web's fileset is missing {needle:?} — scripts/build-web.sh runs it \
+             but the derivation does not carry it, which is exactly the 2026-09-22 outage \
+             (ef60db05 added the call, the derivation's fileset only listed build-web.sh, \
+             so `nix build .#suzatary-web` failed \"No such file or directory\" until \
+             db07c247)"
+        );
+    }
+}
+
+/// A wasm module that does not build fails the web inputs, so the gate's `web-inputs` step is red
+/// and nothing after it reads an empty module path: here `nix` always fails and the static checks
+
+/// No source reads the machine's zone: an instant is UTC by definition and a day is the owner's
+/// (`suzatary_base::zone`), so chrono's local zone would be a third meaning, right only on a box
+/// that happens to run in UTC.
+#[test]
+fn no_source_reads_the_machines_zone() {
+    let needles = [
+        concat!("chrono::", "Local"),
+        concat!("Local", "::now"),
+        concat!("naive_", "local"),
+    ];
+    let app = repo().join("app");
+    let mut walk = vec![app.clone()];
+    let mut reading = Vec::new();
+    while let Some(dir) = walk.pop() {
+        for entry in std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
+            .filter_map(Result::ok)
+        {
+            let path = entry.path();
+            if path.file_name().is_some_and(|name| name == "target") {
+                continue;
+            }
+            if path.is_dir() {
+                walk.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs")
+                && std::fs::read_to_string(&path)
+                    .is_ok_and(|text| needles.iter().any(|needle| text.contains(needle)))
+            {
+                reading.push(
+                    path.strip_prefix(&app)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string(),
+                );
+            }
+        }
+    }
+    assert!(
+        reading.is_empty(),
+        "these read the machine's zone: {reading:?}"
+    );
+}
+
+/// No source cuts the day off an instant it reads as now or as an event's `at`: that is UTC's
+/// day, the next one every evening in New York, so a day of an instant is the owner's
+/// (`Zone::day`), and the calendar plugin, skipped, takes UTC's day with a day of slack either
+/// side, so the owner's day is always inside it.
+#[test]
+fn no_source_cuts_utcs_day_off_an_instant() {
+    let needles = [
+        concat!("at())", ".date()"),
+        concat!("now())", ".date()"),
+        concat!("now.", "date()"),
+        concat!(".date_", "naive()"),
+    ];
+    let app = repo().join("app");
+    let mut walk = vec![app.clone()];
+    let mut cutting = Vec::new();
+    while let Some(dir) = walk.pop() {
+        for entry in std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
+            .filter_map(Result::ok)
+        {
+            let path = entry.path();
+            if path
+                .file_name()
+                .is_some_and(|name| name == "target" || name == "tests" || name == "plugin-ics")
+            {
+                continue;
+            }
+            if path.is_dir() {
+                walk.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                for (n, line) in text.lines().enumerate() {
+                    if needles.iter().any(|needle| line.contains(needle)) {
+                        cutting.push(format!(
+                            "{}:{}",
+                            path.strip_prefix(&app).unwrap_or(&path).display(),
+                            n + 1
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        cutting.is_empty(),
+        "these cut UTC's day off an instant; use the owner's zone (Zone::day): {cutting:?}"
+    );
+}
