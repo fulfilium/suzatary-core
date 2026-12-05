@@ -3,8 +3,7 @@ name: Gate
 # THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master and for a train's
 # branch `gate/<train sha>`. Each job checks out one commit and runs one lane of
 # scripts/merge-gate.sh's tree half with `--steps`. On a pull request that commit is GitHub's merge
-# of the pull request into master, and the `pr-` lanes also run the steps a train ran on the box
-# (app/tooling's BOX_BEFORE and BOX_AFTER). A guard test holds the lists to every step of the half.
+# of the pull request into master, and the `pr-` lanes run the steps no job holds. A guard test holds the lists to every step of the half.
 #
 # A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
@@ -227,8 +226,7 @@ jobs:
           echo "::error::the gate did not reach a verdict (exit ${CODE:-none}), which says nothing of the tree"
           exit 1
 
-  # The steps a train runs on the box before and after its push (app/tooling's BOX_BEFORE and
-  # BOX_AFTER), which no train runs for a pull request.
+  # The steps no job holds, which a pull request runs in its own lanes.
   gate-pr:
     name: gate (${{ matrix.lane }})
     if: ${{ github.event_name == 'pull_request' }}

@@ -12,7 +12,6 @@
 mod endpoint;
 mod marking;
 mod reading;
-#[cfg(any(test, feature = "scripted"))]
 pub mod scripted;
 mod session;
 mod session_error;

@@ -11,7 +11,7 @@ use suzatary_tooling::instant::Instant;
 use suzatary_tooling::oid::Oid;
 use suzatary_tooling::reading::Judged;
 use suzatary_tooling::row::{Line, SetAside};
-use suzatary_tooling::{Half, LandOrder, Outcome, Reading, Row, Scope, Seen, Table};
+use suzatary_tooling::{Half, Outcome, Reading, Row, Scope, Seen, Table};
 
 /// train.sh's `verdict` before this tool, kept as the oracle of law 1: the sorted unique first
 /// words of the rows read, `unknown` for none, the word itself for one, `finding` for both.
@@ -27,22 +27,6 @@ fn shell_verdict(lines: &[&str]) -> String {
         word @ ("ok" | "failed") => word.into(),
         _ => "finding".into(),
     }
-}
-
-/// train.sh's `verdict_all` and `rank` before this tool, the oracle of the land's order.
-fn shell_verdict_all(halves: [&str; 2]) -> String {
-    let rank = |word: &str| {
-        ["ok", "unknown", "failed", "finding"]
-            .iter()
-            .position(|w| *w == word)
-    };
-    halves
-        .into_iter()
-        .fold(
-            "ok",
-            |all, word| if rank(word) <= rank(all) { all } else { word },
-        )
-        .into()
 }
 
 const READINGS: [Reading; 4] = [
@@ -197,38 +181,6 @@ fn law_1_a_reading_is_the_join_of_its_rows() {
     });
 }
 
-/// The land's order: a total order with green least and finding greatest, and a train's verdict is
-/// what train.sh's `verdict_all` gave, so only two greens land.
-#[test]
-fn a_trains_verdict_is_the_greatest_half_in_the_land_order() {
-    let order: Vec<LandOrder> = READINGS.iter().map(|r| LandOrder::of(*r)).collect();
-    assert_eq!(
-        order,
-        [
-            LandOrder::Unjudged,
-            LandOrder::Green,
-            LandOrder::Red,
-            LandOrder::Finding
-        ]
-    );
-    assert!(LandOrder::Green < LandOrder::Unjudged && LandOrder::Unjudged < LandOrder::Red);
-    for tree in READINGS {
-        for live in READINGS {
-            let verdict = LandOrder::verdict([tree, live]);
-            assert_eq!(
-                verdict.to_string(),
-                shell_verdict_all([&tree.to_string(), &live.to_string()]),
-                "{tree} beside {live}"
-            );
-            assert_eq!(
-                verdict == Reading::Agreed(Outcome::Green),
-                tree == Reading::Agreed(Outcome::Green) && live == Reading::Agreed(Outcome::Green),
-                "{tree} beside {live}: green only when both are"
-            );
-        }
-    }
-}
-
 /// The live half's key, written apart from `Judged::of`: each file's last row that names data
 /// (a file is written in order), and between files the later instant, a tie to the later file.
 fn newest_key(files: &[Vec<Line>]) -> Option<Beside> {
@@ -343,11 +295,11 @@ fn a_land_reads_the_live_half_at_its_newest_row() {
     );
 }
 
-/// The land order with set-asides: a set-aside takes out of its key's reading the one red row it
+/// The reading with set-asides: a set-aside takes out of its key's reading the one red row it
 /// names and nothing else; one of a row that is not red, of another data, or of no row changes
 /// nothing; so a red nobody set aside beside a green is still a finding.
 #[test]
-fn the_land_order_with_set_asides() {
+fn the_reading_with_set_asides() {
     proptest!(|(lines in any_lines(), aside in any_aside())| {
         for half in Half::BOTH {
             let before = Judged::of(half, std::slice::from_ref(&lines));
@@ -373,25 +325,25 @@ fn the_land_order_with_set_asides() {
         Line::Row(row(Outcome::Red, 2)),
         Line::Row(row(Outcome::Green, 3)),
     );
-    let order = |lines: &[Line]| LandOrder::of(Judged::of(Half::Tree, &[lines.to_vec()]).reading);
-    assert_eq!(order(&[red.clone(), green.clone()]), LandOrder::Finding);
+    let order = |lines: &[Line]| Judged::of(Half::Tree, &[lines.to_vec()]).reading;
+    assert_eq!(order(&[red.clone(), green.clone()]), Reading::Finding);
     assert_eq!(
         order(&[red.clone(), green.clone(), aside(1)]),
-        LandOrder::Green
+        Reading::Agreed(Outcome::Green)
     );
     assert_eq!(
         order(&[red.clone(), again, green.clone(), aside(1)]),
-        LandOrder::Finding,
+        Reading::Finding,
         "a set-aside names one row, never every red of the tree"
     );
     assert_eq!(
         order(&[red.clone(), green.clone(), aside(3)]),
-        LandOrder::Finding,
+        Reading::Finding,
         "a set-aside of a green row changes nothing"
     );
     assert_eq!(
         order(&[red, aside(1)]),
-        LandOrder::Unjudged,
+        Reading::Unjudged,
         "nothing left to land on"
     );
 }
