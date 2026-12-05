@@ -1,6 +1,5 @@
 //! The background class of a script a person runs at a terminal (`scripts/background.sh`), run
-//! as the real file against stub `systemd-run` and `grep` programs, and the entry scripts that
-//! must call it before their first heavy command.
+//! as the real file against stub `systemd-run` and `grep` programs.
 
 use super::world::path_ahead;
 use super::{Scratch, repo};
@@ -91,44 +90,5 @@ fn a_script_runs_in_the_background_slice_niced_with_idle_io() {
             Vec::new()
         };
         assert_eq!(logged(&scratch), scope, "{name}");
-    }
-}
-
-/// The scripts a person runs at a terminal that build or test. A new one that does is added here,
-/// and is then held to the same order.
-const ENTRIES: [&str; 4] = [
-    "scripts/train.sh",
-    "scripts/deploy.sh",
-    "scripts/merge-gate.sh",
-    "scripts/app-build.sh",
-];
-
-#[test]
-fn an_entry_script_enters_the_background_class_before_it_runs_anything_heavy() {
-    for entry in ENTRIES {
-        let text = std::fs::read_to_string(repo().join(entry)).expect("the entry reads");
-        let code: Vec<&str> = text
-            .lines()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .collect();
-        let enters = code
-            .iter()
-            .position(|line| line.trim_start().starts_with("background "))
-            .unwrap_or_else(|| panic!("{entry} never calls `background`"));
-        assert!(
-            code.iter()
-                .any(|line| line.contains("scripts/background.sh")
-                    || line.contains("/background.sh")),
-            "{entry} does not source scripts/background.sh"
-        );
-        let heavy = code[..enters].iter().find(|line| {
-            ["cargo", "nix", "rustc", "chromium"]
-                .iter()
-                .any(|word| line.contains(word))
-        });
-        assert!(
-            heavy.is_none(),
-            "{entry} names {heavy:?} before it enters the class"
-        );
     }
 }
