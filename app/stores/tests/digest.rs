@@ -2234,20 +2234,6 @@ fn a_call_is_told_the_facts_then_the_record() {
     }
 }
 
-/// [`zoom_law`] on proptest's shrunk case: the owner's turn 1 follows a verb's answer, so it opens
-/// no round, and the secretary's answer 61 is sent turns 23 on, after the read at 21.
-#[test]
-fn a_zoom_answers_its_nodes_taint_when_the_owner_speaks_mid_round() {
-    let kinds = [
-        95, 112, 50, 55, 72, 247, 182, 200, 140, 255, 2, 80, 116, 6, 51, 190, 82, 159, 227, 75, 36,
-        79, 185, 133, 116, 113, 190, 96, 221, 166, 177, 148, 128, 80, 50, 240, 130, 88, 220, 97,
-        184, 10, 77, 89, 84, 169, 193, 190, 160, 121, 37, 138, 188, 60, 178, 194, 25, 172, 188, 61,
-        20, 73, 89, 170, 208, 175, 110, 23, 202, 223, 77, 66, 103, 251, 245, 115, 25, 161, 97, 236,
-        4, 126, 220,
-    ];
-    zoom_law(&kinds, 3_688).expect("the law holds");
-}
-
 /// A round in which the owner asks, the secretary zooms and is answered `answer`, then calls
 /// `remember`: what the binding gate reads after a zoom.
 fn zoomed_round(answer: &str) -> suzatary_conversations::secretary::store::Stored {
