@@ -77,6 +77,15 @@ fn refused(refusal: &Refusal) -> String {
         | Refusal::CredentialNotAUrl(_)
         | Refusal::InTheClear(_)
         | Refusal::Echoed(_)
+        | Refusal::PathNotAllowed(_)
+        | Refusal::HeaderNotDeclared(_)
+        | Refusal::HeaderTwice(_)
+        | Refusal::BadHeaderValue(_)
+        | Refusal::GrantNotDeclared(_)
+        | Refusal::GrantNotForReading(_)
+        | Refusal::GrantNotReaching(_)
+        | Refusal::GrantNoBearer(_)
+        | Refusal::SignInFailed { .. }
         | Refusal::TooManyFetches => refusal.to_string(),
     }
 }

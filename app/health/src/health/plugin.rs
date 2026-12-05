@@ -1,6 +1,7 @@
 //! What a plugin is named and may name, and why the host refused it.
 
 mod credential;
+mod header;
 mod name;
 mod origin;
 mod refusal;
@@ -8,6 +9,7 @@ mod said;
 mod server;
 
 pub use credential::CredentialName;
+pub use header::{HeaderName, MAX_HEADER_VALUE, printable};
 pub use name::PluginName;
 pub use origin::{Origin, Scheme};
 pub use refusal::Refusal;
@@ -42,9 +44,16 @@ pub enum ManifestError {
     /// Not `http(s)://host[:port]`.
     #[error("{0:?} is not an origin (http(s)://host[:port], nothing after it)")]
     BadOrigin(String),
-    /// An origin named twice.
+    /// An origin named twice, whole or under prefixes.
     #[error("{0} is allowed twice")]
     DuplicateOrigin(String),
+    /// Not a header name a plugin may declare: a token of letters, digits and `-`, and none of the
+    /// headers that carry an identity or frame the message.
+    #[error("{0:?} is not a header a plugin may declare")]
+    BadHeader(String),
+    /// A header declared twice.
+    #[error("the header {0} is declared twice")]
+    DuplicateHeader(String),
     /// A credential outside `PLUGIN_<NAME>_`.
     #[error("{name:?} is not a credential this plugin may name: it must start with {prefix}")]
     CredentialOutsideNamespace {
@@ -63,8 +72,18 @@ pub enum ManifestError {
     #[error("{0} is declared twice as a server")]
     DuplicateServer(String),
     /// Not a flow the host signs in with.
-    #[error("{0:?} is not a flow the host signs in with (password, device-code)")]
+    #[error(
+        "{0:?} is not a flow the host signs in with (password, device-code, auth-code, jwt-bearer)"
+    )]
     BadFlow(String),
+    /// A flow's table that is missing a part or holds one the flow cannot use.
+    #[error("the flow of {grant} is refused: {why}")]
+    FlowData {
+        /// The grant's name.
+        grant: String,
+        /// What is wrong, naming no secret.
+        why: String,
+    },
     /// A grant for nothing.
     #[error("{0} declares no purpose: a grant reads, sends, or both")]
     EmptyPurpose(String),

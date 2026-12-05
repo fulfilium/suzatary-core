@@ -105,7 +105,7 @@ impl Req {
 
     #[must_use]
     pub fn form(url: impl Into<String>, fields: &[(&str, &str)]) -> Self {
-        Self::post(url, suzatary_google::url::encode_form(fields))
+        Self::post(url, suzatary_base::form::encode_form(fields))
             .header("Content-Type", "application/x-www-form-urlencoded")
     }
 

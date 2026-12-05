@@ -660,23 +660,26 @@ fn a_code_google_already_redeemed_keeps_nothing() {
     let redirect =
         suzatary_google::google::RedirectUri::of_app("https://example.test").expect("a callback");
     let verifier =
-        suzatary_google::google::Verifier::draw(&suzatary_io_local::texts::SystemEntropy)
+        suzatary_services::plugin::Verifier::draw(&suzatary_io_local::texts::SystemEntropy)
             .expect("a verifier");
-    let state = suzatary_google::google::State::draw(&suzatary_io_local::texts::SystemEntropy)
+    let state = suzatary_services::plugin::State::draw(&suzatary_io_local::texts::SystemEntropy)
         .expect("a state");
-    let client = suzatary_google::google::Client::of_download(
+    let client = suzatary_google::google::client_of_download(
         &suzatary_base::capability::Secret::new(fake_google::client_file(REDIRECT)),
         &redirect,
     )
     .expect("the fake's client");
-    let link = suzatary_google::google::authorize(
-        google.endpoints(),
-        &client.id,
-        &redirect,
-        (&state, &verifier.challenge()),
-        &suzatary_google::google::Scopes::all(),
-        &ada(),
-    );
+    let link = google
+        .endpoints()
+        .flow()
+        .authorize(
+            &client.id,
+            redirect.as_str(),
+            (&state, &verifier.challenge()),
+            suzatary_google::google::Scope::ALL.map(suzatary_google::google::Scope::as_str),
+            &ada(),
+        )
+        .expect("the flow's own parts");
     let (_, location) = redirected(&link);
     let query = location
         .split_once('?')
@@ -688,8 +691,8 @@ fn a_code_google_already_redeemed_keeps_nothing() {
             .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
             .map(|value| value.replace("%2F", "/"))
     };
-    let Ok(suzatary_google::google::Callback::Code { code, .. }) =
-        suzatary_google::google::Callback::of_query(
+    let Ok(suzatary_services::plugin::Callback::Code { code, .. }) =
+        suzatary_services::plugin::Callback::of_query(
             field("state").as_deref(),
             field("code").as_deref(),
             None,
@@ -714,12 +717,12 @@ fn a_code_google_already_redeemed_keeps_nothing() {
         .find_map(|pair| pair.strip_prefix("code="))
         .map(|code| code.replace("%2F", "/"))
         .expect("a second code");
-    let Ok(suzatary_google::google::Callback::Code { code, .. }) =
-        suzatary_google::google::Callback::of_query(Some(state.as_str()), Some(&fresh), None)
+    let Ok(suzatary_services::plugin::Callback::Code { code, .. }) =
+        suzatary_services::plugin::Callback::of_query(Some(state.as_str()), Some(&fresh), None)
     else {
         panic!("a code");
     };
-    let other = suzatary_google::google::Verifier::draw(&suzatary_io_local::texts::SystemEntropy)
+    let other = suzatary_services::plugin::Verifier::draw(&suzatary_io_local::texts::SystemEntropy)
         .expect("a verifier");
     assert!(
         google
@@ -805,28 +808,32 @@ fn granted(
     let redirect =
         suzatary_google::google::RedirectUri::of_app("https://example.test").expect("a callback");
     let verifier =
-        suzatary_google::google::Verifier::draw(&suzatary_io_local::texts::SystemEntropy)
+        suzatary_services::plugin::Verifier::draw(&suzatary_io_local::texts::SystemEntropy)
             .expect("a verifier");
-    let state = suzatary_google::google::State::draw(&suzatary_io_local::texts::SystemEntropy)
+    let state = suzatary_services::plugin::State::draw(&suzatary_io_local::texts::SystemEntropy)
         .expect("a state");
     let client = suzatary_io_mail::google::Grant::client(secrets.as_ref())
         .expect("the store answers")
         .expect("a client");
-    let (_, location) = redirected(&suzatary_google::google::authorize(
-        google.endpoints(),
-        &client.id,
-        &redirect,
-        (&state, &verifier.challenge()),
-        &suzatary_google::google::Scopes::all(),
-        &ada(),
-    ));
+    let link = google
+        .endpoints()
+        .flow()
+        .authorize(
+            &client.id,
+            redirect.as_str(),
+            (&state, &verifier.challenge()),
+            suzatary_google::google::Scope::ALL.map(suzatary_google::google::Scope::as_str),
+            &ada(),
+        )
+        .expect("the flow's own parts");
+    let (_, location) = redirected(&link);
     let code = location
         .split('&')
         .find_map(|pair| pair.strip_prefix("code="))
         .map(|code| code.replace("%2F", "/"))
         .expect("a code");
-    let Ok(suzatary_google::google::Callback::Code { code, .. }) =
-        suzatary_google::google::Callback::of_query(Some(state.as_str()), Some(&code), None)
+    let Ok(suzatary_services::plugin::Callback::Code { code, .. }) =
+        suzatary_services::plugin::Callback::of_query(Some(state.as_str()), Some(&code), None)
     else {
         panic!("a code");
     };

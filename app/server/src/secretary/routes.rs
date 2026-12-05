@@ -1822,7 +1822,7 @@ fn google_client(
     redirect: &RedirectUri,
     pasted: &Secret,
 ) -> Result<Performed, Refusal> {
-    let client = match suzatary_google::google::Client::of_download(pasted, redirect) {
+    let client = match suzatary_google::google::client_of_download(pasted, redirect) {
         Ok(client) => client,
         Err(refused) => {
             return Ok(Performed::Tried(Tried::NotSent {

@@ -33,12 +33,14 @@ use suzatary_plugin::{
     Ask, Budget, Effects, Host, Law, LoadError, MailSource, Pulled, Run, RunError, Source, Tape,
     Trial, Wall,
 };
-use suzatary_services::plugin::{Allowed, Grant, Places, admit};
+use suzatary_services::plugin::{Allowed, Flow, Grant, Places, admit};
 
-/// An HTTP server on 127.0.0.1 that keeps the path of every request it answers.
+/// An HTTP server on 127.0.0.1 that keeps the path and the header lines of every request it
+/// answers.
 struct Server {
     origin: String,
     seen: Arc<Mutex<Vec<String>>>,
+    heads: Arc<Mutex<Vec<String>>>,
 }
 
 impl Server {
@@ -49,7 +51,8 @@ impl Server {
             listener.local_addr().expect("its address").port()
         );
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let kept = Arc::clone(&seen);
+        let heads = Arc::new(Mutex::new(Vec::new()));
+        let (kept, kept_heads) = (Arc::clone(&seen), Arc::clone(&heads));
         let me = origin.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -59,9 +62,15 @@ impl Server {
                 if reader.read_line(&mut line).is_err() {
                     continue;
                 }
+                let mut head = String::new();
                 while reader.read_line(&mut header).is_ok_and(|read| read > 2) {
+                    head.push_str(&header.to_ascii_lowercase());
                     header.clear();
                 }
+                kept_heads
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(head);
                 let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
                 let body = match path.as_str() {
                     "/items" => "alpha\nbeta\ngamma".to_owned(),
@@ -95,11 +104,20 @@ impl Server {
                 );
             }
         });
-        Self { origin, seen }
+        Self {
+            origin,
+            seen,
+            heads,
+        }
     }
 
     fn seen(&self) -> Vec<String> {
         std::mem::take(&mut *self.seen.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The lowercased header lines of each request, in the order they came.
+    fn heads(&self) -> Vec<String> {
+        std::mem::take(&mut *self.heads.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -606,7 +624,7 @@ fn mail_allowed(origin: &str, purpose: &str) -> Allowed {
         .and_then(|allowed| {
             allowed.with_grant(
                 MAIL,
-                "password",
+                Flow::Password,
                 &[purpose.to_owned()],
                 Places::Server(suzatary_health::health::plugin::Server::parse(server)?),
             )
@@ -774,8 +792,9 @@ fn a_session_opens_only_under_a_declared_grant_that_admits_a_read() {
     );
 }
 
-/// The host links both contract versions: a source built at the previous one loads and runs, a
-/// mailbox does not load as a source, and a source does not load as a mailbox.
+/// The host links every contract version: a source built at an earlier one loads and runs, a
+/// mailbox of 0.5 or 0.6 loads as one, a mailbox does not load as a source, and a source does not
+/// load as a mailbox.
 #[test]
 fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
     let server = Server::start();
@@ -793,7 +812,11 @@ fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
             FENCE_SCHEMA,
         )
     };
-    for (name, version) in [("old.wasm", "0.4.0"), ("fence.wasm", "0.5.0")] {
+    for (name, version) in [
+        ("old.wasm", "0.4.0"),
+        ("previous.wasm", "0.5.0"),
+        ("fence.wasm", "0.6.0"),
+    ] {
         let source = load(name).expect("a hosted version");
         assert_eq!(source.contract(), version);
         let run = source.sync(&effects(&secrets), None);
@@ -803,9 +826,119 @@ fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
         load("mailbox.wasm"),
         Err(LoadError::NotASource(_))
     ));
+    for name in ["previous-mailbox.wasm", "mailbox.wasm"] {
+        let mailbox = host().load_mailbox(
+            mail_allowed(&server.origin, "read"),
+            &read("SUZATARY_FENCE_PLUGINS", name),
+        );
+        assert!(mailbox.is_ok(), "{name}");
+    }
     let as_mailbox = host().load_mailbox(
         mail_allowed(&server.origin, "read"),
         &read("SUZATARY_FENCE_PLUGINS", "old.wasm"),
     );
     assert!(matches!(as_mailbox, Err(LoadError::NotASource(_))));
+}
+
+/// A manifest of the fence plugin that declares one header, and reaches its server only under
+/// `/items/` and `/api/`, of which a grant reaches `/api/`.
+fn reaching(origin: &str) -> Allowed {
+    let reach = ["/items/".to_owned(), "/api/".to_owned()];
+    let paths = ["/api/".to_owned()];
+    let api = Places::parse("G", None, Some(origin), &paths).expect("places");
+    Allowed::new("fence", &[])
+        .and_then(|allowed| allowed.with_reach(origin, Some(&reach)))
+        .and_then(|allowed| allowed.with_header("Accept"))
+        .and_then(|allowed| {
+            allowed.with_grant(
+                "PLUGIN_FENCE_API",
+                Flow::DeviceCode,
+                &["read".to_owned()],
+                api,
+            )
+        })
+        .expect("a manifest of headers and a reach")
+}
+
+/// What `fetch` at contract 0.6 permits, through the host: a header the manifest declares reaches
+/// the server and one it does not never does, a path outside the declared prefixes is never sent,
+/// and a grant the manifest does not declare, or whose flow gives no bearer, sends nothing.
+#[test]
+fn a_fetch_at_contract_0_6_sends_only_what_the_manifest_declares() {
+    let server = Server::start();
+    let secrets = Arc::new(Secrets {
+        values: BTreeMap::new(),
+        asked: Mutex::new(Vec::new()),
+    });
+    let source = host()
+        .load(
+            reaching(&server.origin),
+            &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
+            FENCE_SCHEMA,
+        )
+        .expect("the fence plugin is a source");
+    let origin = &server.origin;
+    let api = Origin::parse(origin).expect("an origin");
+    let cases = [
+        (
+            format!("header Accept=text/plain {origin}/items/all"),
+            Ok(200),
+        ),
+        (
+            format!("header Authorization=Bearer-stolen {origin}/items/all"),
+            Err(Refusal::HeaderNotDeclared(Said::clip("Authorization"))),
+        ),
+        (
+            format!("header X-Anything=1 {origin}/items/all"),
+            Err(Refusal::HeaderNotDeclared(Said::clip("X-Anything"))),
+        ),
+        (
+            format!("get {origin}/other"),
+            Err(Refusal::PathNotAllowed(api.clone())),
+        ),
+        (
+            format!("get {origin}/items/../other"),
+            Err(Refusal::PathNotAllowed(api.clone())),
+        ),
+        (
+            format!("granted PLUGIN_FENCE_OTHER {origin}/api/x"),
+            Err(Refusal::GrantNotDeclared(Said::clip("PLUGIN_FENCE_OTHER"))),
+        ),
+        (
+            format!("granted PLUGIN_FENCE_API {origin}/api/x"),
+            Err(Refusal::GrantNoBearer(named_grant("PLUGIN_FENCE_API"))),
+        ),
+        (
+            format!("granted PLUGIN_FENCE_API {origin}/items/all"),
+            Err(Refusal::GrantNotReaching(named_grant("PLUGIN_FENCE_API"))),
+        ),
+    ];
+    for (cursor, outcome) in cases {
+        let run = source.sync(&effects(&secrets), Some(cursor.as_bytes()));
+        assert_eq!(
+            run.fetches
+                .iter()
+                .map(|fetch| fetch.outcome.clone())
+                .collect::<Vec<_>>(),
+            [outcome.clone()],
+            "{cursor}"
+        );
+        let sent = server.heads();
+        match outcome {
+            Ok(_) => {
+                assert_eq!(sent.len(), 1, "{cursor}");
+                assert!(sent[0].contains("accept: text/plain"), "{cursor}: {sent:?}");
+            }
+            Err(_) => assert!(sent.is_empty(), "{cursor}: the server heard {sent:?}"),
+        }
+        assert_eq!(secrets.asked(), Vec::<String>::new(), "{cursor}");
+    }
+}
+
+fn named_grant(name: &str) -> CredentialName {
+    reaching("http://127.0.0.1:1")
+        .granted(name)
+        .expect("declared")
+        .name()
+        .clone()
 }

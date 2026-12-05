@@ -1,6 +1,7 @@
 //! The one Google Cloud OAuth client this box signs in with, as the owner made it.
 
 use suzatary_base::capability::Secret;
+use suzatary_services::plugin::{Client, ClientId, ClientSecret};
 
 use super::RedirectUri;
 
@@ -9,56 +10,6 @@ pub const CLIENT_ID: &str = "GOOGLE_CLIENT_ID";
 
 /// The name the client's secret is stored under.
 pub const CLIENT_SECRET: &str = "GOOGLE_CLIENT_SECRET";
-
-/// The longest id or secret the box keeps; Google's are well under it.
-const LONGEST: usize = 256;
-
-/// A Google OAuth client's id: `<number>-<letters>.apps.googleusercontent.com`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClientId(String);
-
-impl ClientId {
-    /// `None` for text Google does not issue as a client id.
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        let head = text.strip_suffix(".apps.googleusercontent.com")?;
-        (text.len() <= LONGEST
-            && !head.is_empty()
-            && head
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
-        .then(|| Self(text.to_owned()))
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// A Google OAuth client's secret: a value only the token endpoint is sent.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClientSecret(Secret);
-
-impl ClientSecret {
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        (!text.is_empty() && text.len() <= LONGEST && text.bytes().all(|b| b.is_ascii_graphic()))
-            .then(|| Self(Secret::new(text)))
-    }
-
-    /// The secret itself, for the token request alone.
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        self.0.expose()
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Client {
-    pub id: ClientId,
-    pub secret: ClientSecret,
-}
 
 /// Why a pasted client file was not kept. Each says what to do, and none quotes the secret.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -102,35 +53,39 @@ struct Web {
     redirect_uris: Vec<String>,
 }
 
-impl Client {
-    /// The client in the file Google's Download JSON gives, kept only when it is a web client
-    /// listing `redirect` exactly: Google compares the redirect byte for byte. Its refusal never
-    /// quotes the secret.
-    pub fn of_download(pasted: &Secret, redirect: &RedirectUri) -> Result<Self, ClientRefused> {
-        let download: Download =
-            serde_json::from_str(pasted.expose().trim()).map_err(|_| ClientRefused::NotTheFile)?;
-        let web = match download {
-            Download { web: Some(web), .. } => web,
-            Download {
-                installed: Some(_), ..
-            } => return Err(ClientRefused::NotAWebClient),
-            Download { .. } => return Err(ClientRefused::NotTheFile),
-        };
-        let id = ClientId::parse(&web.client_id).ok_or(ClientRefused::Malformed("client id"))?;
-        let secret = ClientSecret::parse(&web.client_secret)
-            .ok_or(ClientRefused::Malformed("client secret"))?;
-        if !web.redirect_uris.iter().any(|uri| uri == redirect.as_str()) {
-            return Err(ClientRefused::RedirectNotListed {
-                wanted: redirect.to_string(),
-                listed: if web.redirect_uris.is_empty() {
-                    "none".to_owned()
-                } else {
-                    web.redirect_uris.join(", ")
-                },
-            });
-        }
-        Ok(Self { id, secret })
+/// The client in the file Google's Download JSON gives, kept only when it is a web client with
+/// an id Google issues, listing `redirect` exactly: Google compares the redirect byte for byte.
+/// Its refusal never quotes the secret.
+pub fn client_of_download(
+    pasted: &Secret,
+    redirect: &RedirectUri,
+) -> Result<Client, ClientRefused> {
+    let download: Download =
+        serde_json::from_str(pasted.expose().trim()).map_err(|_| ClientRefused::NotTheFile)?;
+    let web = match download {
+        Download { web: Some(web), .. } => web,
+        Download {
+            installed: Some(_), ..
+        } => return Err(ClientRefused::NotAWebClient),
+        Download { .. } => return Err(ClientRefused::NotTheFile),
+    };
+    let id = Some(web.client_id.as_str())
+        .filter(|text| text.ends_with(".apps.googleusercontent.com"))
+        .and_then(ClientId::parse)
+        .ok_or(ClientRefused::Malformed("client id"))?;
+    let secret =
+        ClientSecret::parse(&web.client_secret).ok_or(ClientRefused::Malformed("client secret"))?;
+    if !web.redirect_uris.iter().any(|uri| uri == redirect.as_str()) {
+        return Err(ClientRefused::RedirectNotListed {
+            wanted: redirect.to_string(),
+            listed: if web.redirect_uris.is_empty() {
+                "none".to_owned()
+            } else {
+                web.redirect_uris.join(", ")
+            },
+        });
     }
+    Ok(Client { id, secret })
 }
 
 #[cfg(test)]
@@ -157,7 +112,7 @@ mod tests {
 
     #[test]
     fn a_web_client_listing_the_callback_is_kept() {
-        let client = Client::of_download(
+        let client = client_of_download(
             &file(
                 "web",
                 &["https://box.example.test/api/oauth/google/callback"],
@@ -178,7 +133,7 @@ mod tests {
             vec!["https://other.example.test/api/oauth/google/callback"],
         ] {
             let refused =
-                Client::of_download(&file("web", &uris), &redirect()).expect_err("refused");
+                client_of_download(&file("web", &uris), &redirect()).expect_err("refused");
             let said = refused.to_string();
             assert!(
                 said.contains("https://box.example.test/api/oauth/google/callback "),

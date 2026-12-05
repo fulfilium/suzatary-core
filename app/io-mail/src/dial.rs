@@ -15,7 +15,7 @@ use suzatary_mail::mail::oauth::Imap;
 use suzatary_plugin::imap::{
     Connected, Endpoint, Marking, Reach, Session, SessionError, TlsStream, Trust,
 };
-use suzatary_services::plugin::{Grant, Places};
+use suzatary_services::plugin::{Flow, Grant, Places};
 
 use crate::oauth::TokenStore;
 
@@ -65,7 +65,7 @@ pub fn outlook() -> Result<(Endpoint, Grant), ImapError> {
         .and_then(|places| {
             let read = ["read".to_owned()];
             let microsoft = PluginName::known("microsoft");
-            Grant::declare(&microsoft, OUTLOOK_GRANT, "device-code", &read, places)
+            Grant::declare(&microsoft, OUTLOOK_GRANT, Flow::DeviceCode, &read, places)
         })
         .map_err(|error| ImapError::Unopened(error.to_string()))?;
     let endpoint = Endpoint::new(OUTLOOK_HOST, OUTLOOK_PORT, Reach::Public, Trust::Roots)?;

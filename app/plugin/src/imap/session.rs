@@ -95,6 +95,9 @@ impl<S: Read + Write> Session<S> {
                     .authenticate("XOAUTH2", &bearer)
                     .map_err(unauthorised)?
             }
+            Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+                return Err(SessionError::NotASocketFlow(name.clone()));
+            }
         };
         Ok(Self {
             inner,

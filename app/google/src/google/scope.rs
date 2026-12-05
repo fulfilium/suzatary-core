@@ -3,10 +3,12 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::literal::{ProdromeError, Value};
+use suzatary_services::plugin::PartDef;
 
 use prodrome_data::literal::codec::Literal;
 
-/// One part of a Google account the box reads, each the set of Google scopes it needs.
+/// One part of a Google account the box reads. What it needs of Google, and how it is told to the
+/// owner, is the flow's table (`grant.toml`), which holds a part of each of these names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scope {
     /// The mail, as lieer's sync of Gmail asks for it.
@@ -15,29 +17,17 @@ pub enum Scope {
     Calendar,
 }
 
-/// Asked beside every consent, so the grant names the account it was given for.
-const IDENTITY: [&str; 2] = ["openid", "email"];
-
 impl Scope {
     /// Every part, in the order a card lists them.
     pub const ALL: [Scope; 2] = [Scope::Mail, Scope::Calendar];
 
     /// The Google scopes it needs; a grant holds the part only when it holds every one.
     #[must_use]
-    pub const fn urls(self) -> &'static [&'static str] {
-        match self {
-            // lieer's own three (`Remote.SCOPES`); gmail.modify also sends (`Sending::granting`).
-            Scope::Mail => &[
-                "https://www.googleapis.com/auth/gmail.readonly",
-                "https://www.googleapis.com/auth/gmail.labels",
-                "https://www.googleapis.com/auth/gmail.modify",
-            ],
-            // Every calendar read; events written only into a calendar the account owns.
-            Scope::Calendar => &[
-                "https://www.googleapis.com/auth/calendar.readonly",
-                "https://www.googleapis.com/auth/calendar.events.owned",
-            ],
-        }
+    pub fn urls(self) -> &'static [String] {
+        super::auth_code()
+            .parts()
+            .get(self.as_str())
+            .map_or(&[], PartDef::scopes)
     }
 
     /// Its name, as a stored act spells it.
@@ -50,11 +40,11 @@ impl Scope {
     }
 
     #[must_use]
-    pub const fn sentence(self) -> &'static str {
-        match self {
-            Scope::Mail => "its mail (read and send)",
-            Scope::Calendar => "its calendars (view and edit)",
-        }
+    pub fn sentence(self) -> &'static str {
+        super::auth_code()
+            .parts()
+            .get(self.as_str())
+            .map_or("", PartDef::sentence)
     }
 
     #[must_use]
@@ -74,32 +64,28 @@ impl Scopes {
         Self(Scope::ALL.into_iter().collect())
     }
 
+    /// The parts a grant names, as the flow reads them; `None` when it names none of Google's
+    /// parts, or a name that is none.
+    #[must_use]
+    pub fn named<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<Self> {
+        let parts = names
+            .into_iter()
+            .map(Scope::parse)
+            .collect::<Option<Vec<Scope>>>()?;
+        Self::of(parts)
+    }
+
+    /// The parts a flow's `granted` holds that are Google's, `None` for none of them.
+    #[must_use]
+    pub fn held<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<Self> {
+        Self::of(names.into_iter().filter_map(Scope::parse))
+    }
+
     /// The parts named, `None` for none, since a consent for nothing asks Google nothing.
     #[must_use]
     pub fn of(parts: impl IntoIterator<Item = Scope>) -> Option<Self> {
         let parts: BTreeSet<Scope> = parts.into_iter().collect();
         (!parts.is_empty()).then_some(Self(parts))
-    }
-
-    /// The parts a grant holds, read from Google's space-separated `scope`: a part is held when
-    /// every scope it needs is, so a part unticked on the consent page is not.
-    #[must_use]
-    pub fn granted(scope: &str) -> BTreeSet<Scope> {
-        let held: BTreeSet<&str> = scope.split_ascii_whitespace().collect();
-        Scope::ALL
-            .into_iter()
-            .filter(|part| part.urls().iter().all(|url| held.contains(url)))
-            .collect()
-    }
-
-    /// The `scope` parameter: the account's identity, then each part's scopes.
-    #[must_use]
-    pub fn requested(&self) -> String {
-        IDENTITY
-            .into_iter()
-            .chain(self.0.iter().flat_map(|part| part.urls().iter().copied()))
-            .collect::<Vec<_>>()
-            .join(" ")
     }
 
     /// Its parts `held` does not hold, `None` when it holds them all.
@@ -311,22 +297,26 @@ mod tests {
         }
     }
 
+    /// The flow's table declares each part of [`Scope`] with scopes and a sentence, and a grant of
+    /// them all reads back as all of them.
     #[test]
-    fn a_part_is_granted_only_whole() {
-        let all = Scopes::all().requested();
-        assert!(all.starts_with("openid email "), "{all}");
-        assert_eq!(
-            Scopes::granted(&all),
-            Scope::ALL.into_iter().collect::<BTreeSet<_>>()
-        );
-        let without_events =
-            all.replace("https://www.googleapis.com/auth/calendar.events.owned", "");
-        assert_eq!(
-            Scopes::granted(&without_events),
-            BTreeSet::from([Scope::Mail])
-        );
-        assert!(Scopes::granted("openid email").is_empty());
-        assert_eq!(Scopes::of([]), None);
+    fn every_scope_is_a_part_the_flow_declares() {
+        let flow = crate::google::auth_code();
+        for scope in Scope::ALL {
+            assert!(!scope.urls().is_empty(), "{scope:?}");
+            assert!(!scope.sentence().is_empty(), "{scope:?}");
+        }
+        assert_eq!(flow.parts().all().count(), Scope::ALL.len());
+        let asked = flow
+            .parts()
+            .requested(Scope::ALL.map(Scope::as_str))
+            .expect("declared parts");
+        let held = flow.parts().granted(&asked);
+        let named: BTreeSet<Scope> = held
+            .iter()
+            .filter_map(|part| Scope::parse(part.as_str()))
+            .collect();
+        assert_eq!(named, Scope::ALL.into_iter().collect());
     }
 
     #[test]

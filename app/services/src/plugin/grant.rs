@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use suzatary_health::health::plugin::{CredentialName, ManifestError, PluginName};
 
-use super::{Place, Places, Purpose, Use};
+use super::{Flow, Place, Places, Purpose, Use};
 
 /// A grant, as a `[[plugins.grants]]` table declares it. Its name is a credential in its
 /// plugin's namespace, under which the host keeps its value; a plugin never sees the value.
@@ -15,15 +15,6 @@ pub struct Grant {
     flow: Flow,
     purpose: Purpose,
     places: Places,
-}
-
-/// How the host signs in with a grant's value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Flow {
-    /// The value is a password: IMAP `LOGIN`.
-    Password,
-    /// The value is a bearer token the device-code flow minted: IMAP `AUTHENTICATE XOAUTH2`.
-    DeviceCode,
 }
 
 /// A grant that admits the use `U` at one place: the door that use goes through takes one, and
@@ -56,32 +47,22 @@ pub enum Unadmitted {
     },
 }
 
-impl Flow {
-    fn parse(text: &str) -> Result<Self, ManifestError> {
-        match text {
-            "password" => Ok(Flow::Password),
-            "device-code" => Ok(Flow::DeviceCode),
-            _ => Err(ManifestError::BadFlow(text.to_owned())),
-        }
-    }
-}
-
 impl Grant {
     /// `plugin`'s grant, through the checks its table goes through. [`super::Allowed::with_grant`]
     /// also holds its places to the plugin's.
     ///
     /// # Errors
-    /// A name outside the namespace, a flow the host does not sign in with, or an empty purpose.
+    /// A name outside the namespace or an empty purpose.
     pub fn declare(
         plugin: &PluginName,
         name: &str,
-        flow: &str,
+        flow: Flow,
         purpose: &[String],
         places: Places,
     ) -> Result<Self, ManifestError> {
         Ok(Self {
             name: CredentialName::parse(plugin, name)?,
-            flow: Flow::parse(flow)?,
+            flow,
             purpose: Purpose::parse(name, purpose)?,
             places,
         })
@@ -90,6 +71,11 @@ impl Grant {
     #[must_use]
     pub fn name(&self) -> &CredentialName {
         &self.name
+    }
+
+    #[must_use]
+    pub fn flow(&self) -> &Flow {
+        &self.flow
     }
 
     #[must_use]
@@ -130,8 +116,8 @@ impl<U: Use> Admitted<U> {
     }
 
     #[must_use]
-    pub fn flow(&self) -> Flow {
-        self.grant.flow
+    pub fn flow(&self) -> &Flow {
+        &self.grant.flow
     }
 }
 
@@ -148,7 +134,7 @@ mod tests {
         Grant::declare(
             &PluginName::known("mail"),
             "PLUGIN_MAIL_G",
-            "device-code",
+            Flow::DeviceCode,
             &purpose,
             server,
         )

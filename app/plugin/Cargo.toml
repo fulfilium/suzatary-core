@@ -30,6 +30,9 @@ wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 # A plugin's clock subscriptions sleep on the runtime wasmtime-wasi already runs.
 tokio.workspace = true
+# A service account's assertion is an RS256 JWT, signed here.
+jsonwebtoken.workspace = true
+serde_json.workspace = true
 # The provenance law digests what a call received, and decodes a fetched body's base64url.
 sha2.workspace = true
 base64.workspace = true

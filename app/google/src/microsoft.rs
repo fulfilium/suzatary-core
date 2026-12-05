@@ -33,8 +33,8 @@ pub fn events_url(
     format!(
         "{}/me/calendars/{}/calendarView?{}&$top={EVENTS}",
         endpoints.graph(),
-        crate::url::percent_encode(calendar),
-        crate::url::encode_form(&[
+        suzatary_base::form::percent_encode(calendar),
+        suzatary_base::form::encode_form(&[
             ("startDateTime", &instant(from)),
             ("endDateTime", &instant(to)),
         ])

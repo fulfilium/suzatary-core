@@ -91,7 +91,7 @@ mod tests {
     use std::net::TcpListener;
 
     use suzatary_health::health::plugin::PluginName;
-    use suzatary_services::plugin::Places;
+    use suzatary_services::plugin::{Flow, Places};
 
     use super::*;
     use crate::imap::{Reach, Trust};
@@ -102,7 +102,7 @@ mod tests {
         Grant::declare(
             &PluginName::known("mail"),
             "PLUGIN_MAIL_G",
-            "password",
+            Flow::Password,
             &purpose,
             places,
         )

@@ -22,7 +22,7 @@ use suzatary_mail::mail::transport::Transport;
 use suzatary_plugin::Pin;
 use suzatary_plugin::imap::{Endpoint, Reach, Trust};
 use suzatary_plugin::submission::{Security, Submission};
-use suzatary_services::plugin::{Grant, Places};
+use suzatary_services::plugin::{Flow, Grant, Places};
 
 use suzatary_io_access::http::{Http, HttpError, Req, Ureq};
 use suzatary_io_access::secrets::Resolves;
@@ -113,7 +113,7 @@ pub fn microsoft() -> Result<Submission, SendError> {
     declared(
         "microsoft",
         MICROSOFT_GRANT,
-        "device-code",
+        Flow::DeviceCode,
         (MICROSOFT_HOST, MICROSOFT_PORT),
         Reach::Public,
         Trust::Roots,
@@ -130,7 +130,7 @@ pub fn bridge(cert: &Path) -> Result<Submission, SendError> {
     declared(
         "proton",
         BRIDGE_GRANT,
-        "password",
+        Flow::Password,
         (BRIDGE_HOST, BRIDGE_PORT),
         Reach::Loopback,
         Trust::Pinned(Pin::new(read_bridge_certificate(cert)?)),
@@ -141,7 +141,7 @@ pub fn bridge(cert: &Path) -> Result<Submission, SendError> {
 fn declared(
     plugin: &'static str,
     grant: &str,
-    flow: &str,
+    flow: Flow,
     (host, port): (&str, u16),
     reach: Reach,
     trust: Trust,

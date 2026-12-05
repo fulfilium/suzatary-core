@@ -231,13 +231,19 @@ impl<S: Read + Write> Conversation<S> {
 
     /// AUTH with the mechanism the grant's flow names, so a bearer token is never sent as a
     /// PLAIN password. The initial response rides on the AUTH line.
-    fn sign_in(&mut self, flow: Flow, user: &str, secret: &Secret) -> Result<(), SendError> {
+    fn sign_in(&mut self, flow: &Flow, user: &str, secret: &Secret) -> Result<(), SendError> {
         let (mechanism, initial) = match flow {
             Flow::Password => ("PLAIN", format!("\0{user}\0{}", secret.expose())),
             Flow::DeviceCode => (
                 "XOAUTH2",
                 format!("user={user}\x01auth=Bearer {}\x01\x01", secret.expose()),
             ),
+            Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+                return Err(SendError::Transport {
+                    step: Step::Auth,
+                    why: "this grant's flow signs in over HTTPS, not to a mail server".to_owned(),
+                });
+            }
         };
         let encoded = base64::engine::general_purpose::STANDARD.encode(initial);
         let line = format!("AUTH {mechanism} {encoded}\r\n");
@@ -252,7 +258,7 @@ impl<S: Read + Write> Conversation<S> {
                      the server answered {reply}"
                 ),
             }),
-            Flow::DeviceCode | Flow::Password => {
+            Flow::DeviceCode | Flow::Password | Flow::AuthCode(_) | Flow::JwtBearer(_) => {
                 judge(Step::Auth, reply, Expect::Completion).map(|_| ())
             }
         }
@@ -356,7 +362,7 @@ mod tests {
     }
 
     /// The AUTH line the flow's mechanism writes for `her@example.test` and [`SECRET`].
-    fn auth_line(flow: Flow) -> String {
+    fn auth_line(flow: &Flow) -> String {
         match flow {
             Flow::Password => format!(
                 "AUTH PLAIN {}",
@@ -368,6 +374,9 @@ mod tests {
                     "user=her@example.test\x01auth=Bearer {SECRET}\x01\x01"
                 ))
             ),
+            Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+                unreachable!("the fixtures sign in with a password or a device code")
+            }
         }
     }
 
@@ -594,10 +603,6 @@ mod tests {
     fn submission(port: u16, pin: &[u8], flow: Flow, script: Script, reach: Reach) -> Submission {
         let at = format!("127.0.0.1:{port}");
         let places = Places::parse("G", Some(&at), None, &[]).expect("places");
-        let flow = match flow {
-            Flow::Password => "password",
-            Flow::DeviceCode => "device-code",
-        };
         let send = ["send".to_owned()];
         let grant = Grant::declare(
             &PluginName::known("mail"),
@@ -642,7 +647,7 @@ mod tests {
     #[test]
     fn the_pinned_ca_certificate_is_accepted_and_the_message_arrives_intact() {
         for flow in FLOWS {
-            let (sent, seen) = sent_to(Script::new(Stop::Nowhere), flow, BRIDGE_CERT, MIME);
+            let (sent, seen) = sent_to(Script::new(Stop::Nowhere), flow.clone(), BRIDGE_CERT, MIME);
             assert_eq!(sent, Ok(()), "{flow:?}");
             let seen = seen.expect("it conversed");
             assert_eq!(seen.message, MIME, "{flow:?}");
@@ -652,7 +657,7 @@ mod tests {
                     "EHLO localhost".to_owned(),
                     "STARTTLS".to_owned(),
                     "EHLO localhost".to_owned(),
-                    auth_line(flow),
+                    auth_line(&flow),
                     "MAIL FROM:<her@example.test>".to_owned(),
                     "RCPT TO:<him@example.test>".to_owned(),
                     "RCPT TO:<third@example.test>".to_owned(),
@@ -675,7 +680,7 @@ mod tests {
         let seen = seen.expect("it conversed");
         assert_eq!(
             seen.commands[..2],
-            ["EHLO localhost".to_owned(), auth_line(Flow::Password)]
+            ["EHLO localhost".to_owned(), auth_line(&Flow::Password)]
         );
         assert_eq!(seen.message, MIME);
     }
@@ -699,7 +704,7 @@ mod tests {
         for flow in FLOWS {
             let (sent, seen) = sent_to(
                 Script::new(Stop::Refuse(Step::Auth)),
-                flow,
+                flow.clone(),
                 BRIDGE_CERT,
                 MIME,
             );
@@ -710,7 +715,7 @@ mod tests {
             assert!(why.contains("535 5.7.8 Authentication failed"), "{why}");
             let hinted = why.contains("is SMTP AUTH enabled");
             assert_eq!(hinted, flow == Flow::DeviceCode, "{flow:?}: {why}");
-            for leak in [SECRET.to_owned(), auth_line(flow)] {
+            for leak in [SECRET.to_owned(), auth_line(&flow)] {
                 assert!(!why.contains(&leak), "{why}");
             }
             seen.expect("it conversed");
@@ -735,7 +740,7 @@ mod tests {
         ];
         for flow in FLOWS {
             for (ending, refused_at) in cases {
-                let (sent, seen) = sent_to(Script::new(ending), flow, BRIDGE_CERT, MIME);
+                let (sent, seen) = sent_to(Script::new(ending), flow.clone(), BRIDGE_CERT, MIME);
                 let failed = sent.expect_err("the server stopped it");
                 seen.expect("it conversed");
                 match (refused_at, &failed) {
@@ -857,7 +862,7 @@ mod tests {
             let submission = submission(
                 port,
                 BRIDGE_CERT,
-                flow,
+                flow.clone(),
                 Script::new(Stop::Nowhere),
                 Reach::Loopback,
             );
