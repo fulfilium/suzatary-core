@@ -78,6 +78,14 @@ crumb row stands.
 - `Address: Home` adds a printed form; `print` and `parse` then keep the whole tree in a string. A
   share prints as its decimal weight, and one prints nothing.
 
+## A history of trees
+
+`entry(&from, &to)` says how a host's history takes a move: `Entry::Replace` where `to` holds the
+pages of `from` in the same shapes and differs only in a focus inside a node that fits, a share
+or the place of a page, and `Entry::Push` where a page comes or goes or a node that never fits
+changes its child. A host keeps one printed tree for each entry, so Back reads a tree and restores
+every workspace.
+
 ## Kept as data
 
 `save(&tiles)` answers the tree as plain values of this crate's types (`Node<P>`: pages, shares,
