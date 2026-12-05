@@ -8,15 +8,12 @@ use std::sync::{Arc, Mutex};
 
 use super::fake_google::{Request, form, read, respond};
 
-/// The one scope the calendar consent asks for.
 pub const SCOPE: &str = "https://graph.microsoft.com/Calendars.ReadWrite offline_access";
 
-/// The access token every refresh mints.
 pub const ACCESS: &str = "EwB-fake-access";
 
 pub const USER_CODE: &str = "ABCD-EFGH";
 
-/// What the organisation's administrator has done about the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tenant {
     #[default]
@@ -33,7 +30,6 @@ struct Held {
     refresh: BTreeSet<String>,
     events: usize,
     inserted: Vec<serde_json::Value>,
-    /// The requests Graph saw, as `METHOD path`.
     asked: Vec<String>,
 }
 
@@ -70,12 +66,10 @@ impl FakeGraph {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Let an administrator approve, or refuse, the app for the organisation.
     pub fn tenant(&self, tenant: Tenant) {
         self.held().tenant = tenant;
     }
 
-    /// End every grant the person gave, as a lapse or a password change does.
     pub fn ending_every_grant(&self) {
         self.held().refresh.clear();
     }

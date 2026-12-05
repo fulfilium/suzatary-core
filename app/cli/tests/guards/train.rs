@@ -295,19 +295,15 @@ impl Train {
         self.pr_from(n, "origin/master", title, &[], files);
     }
 
-    /// Pull request `n` from origin's master: `removed` deleted, then `files` written.
     fn pr_removing(&self, n: u32, title: &str, removed: &[&str], files: &[(&str, &str)]) {
         run_git(&self.author(), &["fetch", "-q", "origin"]);
         self.pr_from(n, "origin/master", title, removed, files);
     }
 
-    /// Pull request `n`, stacked: its branch starts from pull request `on`'s.
     fn stacked(&self, n: u32, on: u32, title: &str, files: &[(&str, &str)]) {
         self.pr_from(n, &format!("pr{on}"), title, &[], files);
     }
 
-    /// Pull request `n`: `removed` deleted and `files` written on a branch from `from`, pushed and
-    /// named.
     fn pr_from(&self, n: u32, from: &str, title: &str, removed: &[&str], files: &[(&str, &str)]) {
         let author = self.author();
         run_git(&author, &["checkout", "-q", "-B", &format!("pr{n}"), from]);
@@ -401,7 +397,6 @@ impl Train {
         run_git(&self.scratch.join("origin.git"), &["rev-parse", "master"])
     }
 
-    /// `scripts/train.sh <args>` in the operator's clone, with the stub gate and `gh`.
     fn train(&self, args: &[&str]) -> Output {
         self.train_with(args, &[])
     }
@@ -447,7 +442,6 @@ impl Train {
         cmd
     }
 
-    /// `train` through a pseudo-terminal (`script`), as the operator runs it at one.
     fn at_a_terminal(&self, args: &[&str]) -> Output {
         self.at_a_terminal_with(args, &[])
     }
@@ -488,7 +482,6 @@ impl Train {
         self.scratch.join("probes")
     }
 
-    /// How many times the gate has run with `flag`.
     fn probes(&self, flag: &str) -> usize {
         std::fs::read_to_string(self.probes_file())
             .unwrap_or_default()
@@ -497,12 +490,10 @@ impl Train {
             .count()
     }
 
-    /// `git <args>` in the repository deployments run, its stdout trimmed.
     fn core(&self, args: &[&str]) -> String {
         run_git(&self.scratch.join("core.git"), args)
     }
 
-    /// `git <args>` in the operator's clone, its stdout trimmed.
     fn git(&self, args: &[&str]) -> String {
         run_git(&self.work(), args)
     }
@@ -1317,7 +1308,6 @@ fn alive(train: u32, scratch: &Path) -> String {
         .join("\n")
 }
 
-/// The open descriptors of the process `pid`, each with what it names.
 fn fds(pid: &str) -> Vec<(String, PathBuf)> {
     std::fs::read_dir(format!("/proc/{pid}/fd"))
         .into_iter()
@@ -1330,7 +1320,6 @@ fn fds(pid: &str) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-/// The processes that hold `path` open, by pid.
 fn holders(path: &Path) -> Vec<String> {
     let path = path.canonicalize().expect("the path");
     std::fs::read_dir("/proc")
@@ -1341,7 +1330,6 @@ fn holders(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Polls `done` for two minutes.
 fn within_two_minutes(done: impl Fn() -> bool) -> bool {
     (0..1200).any(|_| {
         done() || {
@@ -1555,7 +1543,6 @@ impl Train {
             .collect()
     }
 
-    /// The stub `gh`'s calls to GitHub's API.
     fn github_calls(&self) -> Vec<String> {
         std::fs::read_to_string(self.scratch.join("github.log"))
             .unwrap_or_default()
@@ -2003,7 +1990,6 @@ impl Train {
         );
     }
 
-    /// The gate branches pushed to core.
     fn gate_pushes(&self) -> usize {
         self.core_pushes()
             .iter()
@@ -2934,7 +2920,6 @@ fn genesis_of(store: &Path) -> String {
         .expect("a genesis")
 }
 
-/// A `flake.lock` pinning the application at `rev`, as the roadmap's lock spells it.
 pub(super) fn pinned(rev: &str) -> String {
     format!(
         "{{\n  \"nodes\": {{\n    \"suzatary\": {{\n      \"locked\": {{\n        \"rev\": \"{rev}\"\n      }}\n    }}\n  }}\n}}\n"
@@ -3029,7 +3014,6 @@ pub(super) fn release_files(version: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// `git <args>` in the fixture roadmap's origin, its stdout trimmed.
 pub(super) fn roadmap_origin(data: &Path, args: &[&str]) -> String {
     run_git(&data.join("roadmap.git"), args)
 }
@@ -4259,7 +4243,6 @@ impl Train {
         .collect()
     }
 
-    /// The todos the nightly gate filed on the fixture's upkeep chain, `ops`, by id.
     fn nightly_todos(data: &Path) -> std::collections::BTreeMap<String, String> {
         Self::nightly_todos_in(data, "events-ops")
     }
@@ -4565,7 +4548,6 @@ fn train_gate_github_red_says_a_log_could_not_be_read() {
 }
 
 impl Train {
-    /// The comments posted on pull request `n`, as the stub `gh` kept them.
     fn comments(&self, n: u32) -> String {
         std::fs::read_to_string(self.scratch.join("comments").join(n.to_string()))
             .unwrap_or_default()
