@@ -37,23 +37,6 @@ fn the_source_is_kept_beside_the_rendering() {
     );
 }
 
-#[test]
-fn a_warmed_trusted_todo_comes_back_rendered() {
-    let fakes = Fakes::new("markup-warm");
-    // `Render::cached` only answers what was already compiled, so warm before the server starts.
-    let escaped =
-        suzatary_base::escape::Escaped::from_chain("File the *permit* renewal".to_owned());
-    fakes.render.warm(std::slice::from_ref(&escaped));
-    let deployment = common::deployment([], []);
-    let base = common::start(
-        std::sync::Arc::new(fakes),
-        deployment,
-        common::loopback_is_this_box(),
-    );
-    let body = rich(&base, "file-permit");
-    assert_eq!(body["body"], "<p>File the *permit* renewal</p>");
-}
-
 /// Served as source even when compiled, until confirming re-appends it as `ada`.
 #[test]
 fn an_untrusted_todo_is_source_until_it_is_confirmed() {

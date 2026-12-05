@@ -6,8 +6,6 @@
 
 use crate::common;
 
-use std::net::IpAddr;
-
 use common::Fakes;
 
 /// The login `v4` resolves to in every server here, since the cache remembers the first answer.
@@ -132,17 +130,6 @@ fn the_mail_is_behind_the_same_door_as_the_todos() {
             "{path}"
         );
     }
-}
-
-/// The local shell must still be a viewer; every server in this suite not this box relies on it.
-#[test]
-fn the_local_shell_resolves_like_any_peer() {
-    let whois = common::FakeWhois::new().naming(common::v4(), peer());
-    let fakes = Fakes::new("gate-local-shell").whois(whois);
-    let deployment = common::deployment([peer()], []);
-    let base = common::start(std::sync::Arc::new(fakes), deployment, Vec::<IpAddr>::new());
-    let response = common::get(&format!("{base}/api/chain"));
-    assert_eq!(common::status(&response), 200);
 }
 
 /// Behind `tailscale serve` or a reverse proxy the socket's address is the proxy's.

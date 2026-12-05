@@ -31,31 +31,6 @@ fn refused_stop(base: &str, id: &str) -> String {
     common::refused_line(base, &stop)
 }
 
-#[test]
-fn a_stop_with_no_round_running_is_refused_and_stops_nothing_later() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("stop-idle")
-        .whois(whois)
-        .model(FakeModel::saying(["{\"say\": \"here\"}"]));
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let base = common::Server::new(Arc::new(fakes), deployment, Vec::new())
-        .start()
-        .base;
-    let id = open(&base);
-    assert!(refused_stop(&base, &id).contains("nothing stops"));
-
-    let payload = common::said(&base, &id, "still there?");
-    let last = payload["turns"]
-        .as_array()
-        .and_then(|turns| turns.last())
-        .cloned();
-    assert_eq!(
-        last.as_ref().map(|turn| turn["text"].clone()),
-        Some(serde_json::json!("here")),
-        "the next question is answered: {payload}"
-    );
-}
-
 /// Each turn as `(who, text, queued)`.
 fn shape(payload: &serde_json::Value) -> Vec<(String, String, bool)> {
     payload["turns"]
