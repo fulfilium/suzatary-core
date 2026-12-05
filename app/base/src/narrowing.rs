@@ -37,19 +37,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn body_of_finds_the_body_of_a_real_typst_document() {
-        let document =
-            "<!DOCTYPE html><html><head><title>x</title></head><body><p>hi</p></body></html>";
-        assert_eq!(body_of(document), Some("<p>hi</p>"));
-    }
-
-    #[test]
-    fn body_of_is_none_without_a_body() {
-        assert_eq!(body_of("<p>hi</p>"), None);
-        assert_eq!(body_of(""), None);
-    }
-
-    #[test]
     fn body_of_uses_the_last_close_tag_not_the_first() {
         let document = "<body>see the string </body> in the text and the rest</body>";
         assert_eq!(

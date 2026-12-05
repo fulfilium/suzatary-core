@@ -228,38 +228,4 @@ mod tests {
             prop_assert!(!Excerpt::head(&text, most).as_str().contains('@'));
         }
     }
-
-    /// The recogniser's time over the excerpt of a long message: 2 MB of mixed-script prose with an
-    /// address every 4 KB. Printed as a measurement; run with `--release --ignored --nocapture`.
-    #[test]
-    #[ignore = "a measurement, run by hand"]
-    fn the_recogniser_over_a_long_message_measured() {
-        let paragraph = "Ada wrote that the box was slow. Привет, мир. 你好，世界。 Done at 12:30; see https://x.example/a?b=c. ";
-        let address = "ada@mail.example.test";
-        let mut message = String::new();
-        while message.len() < 2_000_000 {
-            for _ in 0..40 {
-                message.push_str(paragraph);
-            }
-            message.push_str(address);
-            message.push(' ');
-        }
-        for (what, run) in [
-            (
-                "replace_addresses",
-                &(|| drop(suzatary_address::replace_addresses(&message, ADDRESS))) as &dyn Fn(),
-            ),
-            ("Excerpt::of", &|| drop(Excerpt::of(&message))),
-        ] {
-            let started = std::time::Instant::now();
-            for _ in 0..5 {
-                run();
-            }
-            println!(
-                "{what}: {:?} per pass over {} bytes",
-                started.elapsed() / 5,
-                message.len()
-            );
-        }
-    }
 }

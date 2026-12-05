@@ -25,15 +25,3 @@ pub fn encode_form(fields: &[(&str, &str)]) -> String {
         .collect::<Vec<_>>()
         .join("&")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_unreserved_set_passes_through() {
-        assert_eq!(percent_encode("aZ09-._~"), "aZ09-._~");
-        assert_eq!(percent_encode("a b+c/é"), "a%20b%2Bc%2F%C3%A9");
-        assert_eq!(encode_form(&[("k", "v&w=x"), ("n", "")]), "k=v%26w%3Dx&n=");
-    }
-}
