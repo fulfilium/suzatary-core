@@ -853,7 +853,7 @@ fn reaching(origin: &str) -> Allowed {
         .and_then(|allowed| {
             allowed.with_grant(
                 "PLUGIN_FENCE_API",
-                Flow::DeviceCode,
+                Flow::DeviceCode(suzatary_grant::DeviceCode::known()),
                 &["read".to_owned()],
                 api,
             )

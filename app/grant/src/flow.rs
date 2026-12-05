@@ -6,7 +6,7 @@ use serde::Deserialize;
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 use crate::auth_code::RawAuthCode;
-use crate::{AuthCode, JwtBearer, Parts};
+use crate::{AuthCode, DeviceCode, JwtBearer, Parts};
 
 /// How the host signs in with a grant's value. Each variant that has a provider to talk to holds
 /// the endpoints, scopes and client names its bundle declares.
@@ -14,8 +14,8 @@ use crate::{AuthCode, JwtBearer, Parts};
 pub enum Flow {
     /// The value is a password: IMAP `LOGIN`.
     Password,
-    /// The value is a bearer token the device-code flow minted: IMAP `AUTHENTICATE XOAUTH2`.
-    DeviceCode,
+    /// The value is the refresh token the device-code flow kept.
+    DeviceCode(DeviceCode),
     /// The value is a refresh token the authorization-code flow with PKCE kept.
     AuthCode(Box<AuthCode>),
     /// The value is a service account's key, which signs an assertion for a token.
@@ -23,7 +23,7 @@ pub enum Flow {
 }
 
 impl Flow {
-    /// The flow a manifest's word names, for the flows that declare no data.
+    /// The flow a manifest's word names, for the flows that declare no data, which is the password.
     ///
     /// # Errors
     /// [`ManifestError::BadFlow`] for any other word, which includes the flows that need their
@@ -31,7 +31,6 @@ impl Flow {
     pub fn parse(text: &str) -> Result<Self, ManifestError> {
         match text {
             "password" => Ok(Flow::Password),
-            "device-code" => Ok(Flow::DeviceCode),
             _ => Err(ManifestError::BadFlow(text.to_owned())),
         }
     }
@@ -80,6 +79,12 @@ pub enum RawFlowTable {
         token: String,
         scope: String,
     },
+    DeviceCode {
+        token: String,
+        #[serde(rename = "client-id")]
+        client_id: String,
+        scope: String,
+    },
 }
 
 /// One part of an authorization-code flow, as the file spells it.
@@ -95,6 +100,13 @@ impl RawFlow {
     pub fn declare(self, plugin: &PluginName, grant: &str) -> Result<Flow, ManifestError> {
         match self {
             RawFlow::Word(word) => Flow::parse(&word),
+            RawFlow::Table(RawFlowTable::DeviceCode {
+                token,
+                client_id,
+                scope,
+            }) => Ok(Flow::DeviceCode(DeviceCode::declare(
+                grant, &token, &client_id, &scope,
+            )?)),
             RawFlow::Table(RawFlowTable::JwtBearer { token, scope }) => {
                 Ok(Flow::JwtBearer(JwtBearer::declare(grant, &token, &scope)?))
             }
