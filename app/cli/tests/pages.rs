@@ -20,8 +20,6 @@ const AT: &str = "2026-10-01T12:00:00";
 type Lifecycle =
     fn(&str, Datetime, &str, &str) -> Result<TodoEvent, prodrome_data::literal::ProdromeError>;
 
-/// One step of a generated history: a todo authored at a flat price, two records written by two
-/// replicas that did not see each other (a conflict), or a lifecycle event with its note.
 #[derive(Debug, Clone)]
 enum Step {
     Authored(f64, String),
@@ -39,7 +37,6 @@ fn when(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 9, 0, 0, 0).expect("a real instant")
 }
 
-/// Words, and now and then a reference: linked or spelled, to a todo of this store or another's.
 fn body() -> impl proptest::strategy::Strategy<Value = String> {
     use proptest::prelude::*;
     let reference = prop_oneof![
@@ -147,7 +144,6 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// The binary's stdout for `args`, or its stderr where it refused.
 fn reads(args: &[&str]) -> Result<String, String> {
     let out = crate::binary::suzatary()
         .args(args)
@@ -183,7 +179,6 @@ fn captures(pattern: &str, html: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The price as `todos open --json` prints it, from the page's `todos open` text spelling.
 fn priority(drawn: &str) -> serde_json::Value {
     match drawn {
         "—" => serde_json::json!({ "type": "Unlinked" }),
@@ -192,7 +187,6 @@ fn priority(drawn: &str) -> serde_json::Value {
     }
 }
 
-/// The list page read back: each row's id, price and words.
 fn listed(html: &str) -> Vec<(String, serde_json::Value, String)> {
     captures(
         r#"<li class="trow"><a class="topen" href="todo/([a-z0-9_-]+)\.html"><span class="tmark"><span class="tpct">([^<]*)</span></span><span><span class="ttitle">([^<]*)</span>"#,
@@ -203,8 +197,6 @@ fn listed(html: &str) -> Vec<(String, serde_json::Value, String)> {
     .collect()
 }
 
-/// One todo's page read back: its state, its price, each candidate's block, and the objects of its
-/// history.
 fn drawn_todo(html: &str) -> serde_json::Value {
     let (head, history) = html.split_once(">History</h").expect("a history");
     let line = &captures(r"<strong>([^<]*)</strong>, ([^,]*), as of ", head)[0];
@@ -222,7 +214,6 @@ fn drawn_todo(html: &str) -> serde_json::Value {
     })
 }
 
-/// `todo show`'s reading of the same parts.
 fn shown_parts(shown: &serde_json::Value) -> serde_json::Value {
     let each = |list: &str, field: &str| -> Vec<serde_json::Value> {
         shown[list]
@@ -249,7 +240,6 @@ fn words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The text a reader sees: the HTML without its tags.
 fn text(html: &str) -> String {
     let tags = regex::Regex::new(r"<[^>]*>").expect("a literal pattern");
     unescaped(&tags.replace_all(html, " "))
@@ -266,7 +256,6 @@ fn said(html: &str) -> String {
         .join(" ")
 }
 
-/// The most anchors a page holds one inside another: one, where no anchor holds an anchor.
 fn deepest_anchor(html: &str) -> usize {
     let tags = regex::Regex::new(r"<(/?)a[ >]").expect("a literal pattern");
     let mut depth = 0usize;
@@ -300,8 +289,6 @@ fn the_stores_words(store: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// The application's own words: the two templates, the verb that writes the shell, and the block
-/// grammar a record is printed in.
 fn the_applications_words() -> BTreeSet<String> {
     [
         include_str!("../../todo/src/rendering/todos.typ"),
@@ -318,13 +305,6 @@ fn the_applications_words() -> BTreeSet<String> {
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig::with_cases(8))]
 
-    /// The pages show their readings: the list page's rows, prices and words are `todos open`'s,
-    /// in its order; a todo has a page exactly where `todo show` answers for it, and the page's
-    /// state, price, candidates (a conflict whole) and history are `todo show`'s; a reference to
-    /// a todo of the store, spelled whole and outside a link and code, is a link to its page, and
-    /// no anchor holds another; every link leads to a page of the site; and no page holds a word,
-    /// in its text or its attributes, that is neither in an object of the store nor the
-    /// application's.
     #[test]
     fn the_pages_show_what_todos_open_and_todo_show_read(
         steps in proptest::collection::vec(step(), 0..10)
@@ -491,7 +471,6 @@ fn a_private_store_is_not_published() {
     );
 }
 
-/// `git` in `root`, as one writer at the instant the workflow test pushes.
 fn git(root: &Path, args: &[&str]) {
     let done = std::process::Command::new("git")
         .arg("-C")
@@ -537,7 +516,6 @@ impl Outline {
             .map(|line| line.trim_start())
     }
 
-    /// The lines after the top line `head`, up to the next line no deeper than it.
     fn after(&self, head: &str) -> Self {
         let top = self.0.iter().map(|line| depth(line)).min().unwrap_or(0);
         let at = self
@@ -558,14 +536,12 @@ impl Outline {
         self.after(&format!("{key}:"))
     }
 
-    /// The keys of its top lines, in order.
     fn keys(&self) -> Vec<&str> {
         self.top()
             .map(|line| line.split(':').next().expect("a key"))
             .collect()
     }
 
-    /// What its top line `key:` holds, less a comment after it.
     fn value(&self, key: &str) -> Option<&str> {
         let key = format!("{key}: ");
         self.top()
@@ -573,7 +549,6 @@ impl Outline {
             .map(|value| value.split(" #").next().expect("a value").trim_end())
     }
 
-    /// The literal block `key: |` as its text.
     fn literal(&self, key: &str) -> String {
         let block = self.after(&format!("{key}: |"));
         let indent = block.0.iter().map(|line| depth(line)).min().unwrap_or(0);
@@ -583,8 +558,6 @@ impl Outline {
             .fold(String::new(), |text, line| text + &line[indent..] + "\n")
     }
 
-    /// The items of the sequence it is, each with its `- ` written as two spaces, so that its keys
-    /// share one depth.
     fn items(&self) -> Vec<Self> {
         let top = self.0.iter().map(|line| depth(line)).min().unwrap_or(0);
         let mut items: Vec<Self> = Vec::new();
@@ -604,7 +577,6 @@ impl Outline {
     }
 }
 
-/// The permissions `job` asks, by name.
 fn asked(jobs: &Outline, job: &str) -> BTreeMap<String, String> {
     let permissions = jobs.under(job).under("permissions");
     permissions

@@ -12,7 +12,6 @@ use suzatary_lines::secretary::conversations;
 fn ada() -> suzatary_base::capability::Login {
     common::login("ada@example.com")
 }
-/// A writing server over the fixture's chain with a scripted model, and its `Fakes`.
 fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
     let fakes = Arc::new(
@@ -30,7 +29,6 @@ fn deployment() -> suzatary_connect::deployment::Deployment {
     common::deployment([ada()], [(ada(), common::actor("ada"))])
 }
 
-/// The conversation once the round the act started has answered.
 fn heard_the_model(base: &str) -> serde_json::Value {
     common::poll_conversation(base, "default", |payload| {
         payload["turns"]
@@ -40,7 +38,6 @@ fn heard_the_model(base: &str) -> serde_json::Value {
     })
 }
 
-/// What `/api/author` built for `update`: its print and the note it carries.
 fn authored_update(base: &str, update: &serde_json::Value) -> (String, String) {
     let mut authored = common::act(
         &format!("{base}/api/author"),
@@ -65,7 +62,6 @@ fn authored_update(base: &str, update: &serde_json::Value) -> (String, String) {
     }
 }
 
-/// Hand `print` to the box as a tab does: sealed and signed.
 fn post_authored(base: &str, fakes: &Fakes, print: &str) {
     let event = prodrome_data::event::parse_event(
         &suzatary_record::record::TodoVocabulary::default(),

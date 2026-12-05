@@ -34,7 +34,6 @@ fn keys() -> BoxKeys {
     .expect("the deployment's keys")
 }
 
-/// A box declaring `keys`' root, `phone` trusted for ada at the terminal.
 fn signing_box(tag: &str, phone: &Secret) -> (String, Arc<Fakes>) {
     let (running, fakes) = signing_server(tag, phone);
     (running.base, fakes)
@@ -49,8 +48,6 @@ fn signing_server(tag: &str, phone: &Secret) -> (common::Running, Arc<Fakes>) {
     )
 }
 
-/// A box over `fakes` and `deployment`, its one chain under `keys`' root, `phone` trusted for ada
-/// at the terminal, and the agent's key for triage.
 fn signing_over(
     fakes: Fakes,
     mut deployment: suzatary_connect::deployment::Deployment,
@@ -83,7 +80,6 @@ fn signing_over(
     (server.start(), fakes)
 }
 
-/// A tab's act, signed by `key`: the two prints a tab posts.
 fn act(fakes: &Fakes, key: &Secret, todo: &str) -> (Hash, Vec<String>) {
     let at = prodrome_data::literal::Datetime::new(2026, 9, 2, 11, 0, 0, 0).expect("an instant");
     let change = common::written(
@@ -111,7 +107,6 @@ fn adopted(receipt: &serde_json::Value) -> usize {
     receipt["adopted"].as_array().map_or(0, Vec::len)
 }
 
-/// The tap on card `index` of the default conversation, carrying `key`'s endorsement.
 fn tap(base: &str, fakes: &Fakes, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
     let history: Dag<ChainEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
     let added = Enrolment {
@@ -155,7 +150,6 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
         "{refused}"
     );
 
-    // A card for a key is asked for by the device holding it, and only by it.
     let body = serde_json::json!({ "key": new.public().as_str() });
     assert_eq!(
         common::status(&common::act(&format!("{base}/api/act/key"), &body)),
@@ -185,7 +179,6 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
     assert_eq!(adopted(&post(&base, &theirs)), 0);
     let (tapped, request) = tap(&base, &fakes, index, &phone, &new);
     assert_eq!(tapped, 200);
-    // The record names the device that asked and what the box wrote for it: the key, signed.
     let record = running
         .requests
         .get(&request)
@@ -264,7 +257,6 @@ fn a_box_route_is_held_to_the_key_that_asked() {
 
     let (status, why) = said(common::act_signed(&accept, &body, &phone));
     assert_ne!(status, 403, "a trusted phone passes the door: {why}");
-    // Kept once, as the phone's, and checkable from the record.
     let recorded = running
         .requests
         .get(&common::request_named(
@@ -344,7 +336,6 @@ fn a_read_signed_by_a_revoked_key_is_answered_with_the_wipe() {
     );
 }
 
-/// What `suzatary device pair` keeps for `code`, minted at the server's clock for ada.
 fn paired(running: &common::Running, code: &str) {
     use suzatary_signatures::signatures::{Code, Pairing, Pairings as _, Salt};
     let at = chrono::DateTime::parse_from_rfc3339(common::STAMPED)
@@ -596,7 +587,6 @@ fn a_stray_key_cannot_flood_the_inbox_with_device_cards() {
     );
 }
 
-/// A model that proposes the ntfy topic, then answers three rounds of another conversation.
 fn replaying_model() -> common::FakeModel {
     common::FakeModel::saying([
         r#"{"say": "I will ask for the key.",
@@ -613,7 +603,6 @@ fn replaying_model() -> common::FakeModel {
     ])
 }
 
-/// The secret names a deployment with an ntfy channel may set.
 fn ntfy() -> suzatary_connect::settings::Settables {
     suzatary_connect::settings::Settables::derive(
         suzatary_io_model::model::TOKEN,
@@ -633,8 +622,6 @@ fn ntfy_settings(settings: common::SettingsFixture) -> common::SettingsFixture {
     }
 }
 
-/// A box whose model proposes a secret, whose secret writes are recorded, and whose phone is
-/// trusted: every effect a replay could repeat can be counted.
 struct Replaying {
     running: common::Running,
     fakes: Arc<Fakes>,
@@ -682,8 +669,6 @@ impl Replaying {
         (common::status(&answer), text)
     }
 
-    /// The same request sent again, which must be answered from its record: `first`'s status,
-    /// and in place of its body only that body's digest.
     fn replayed(&self, path: &str, body: &serde_json::Value, first: &(u16, String)) {
         use sha2::Digest as _;
         let mut again = common::act_signed(&self.url(path), body, &self.phone);
@@ -708,7 +693,6 @@ impl Replaying {
         );
     }
 
-    /// `body` posted to `path` and then replayed: the first answers `ok`, the replay the same.
     fn twice(&self, path: &str, body: &serde_json::Value, ok: u16) -> serde_json::Value {
         let first = self.fresh(path, body);
         assert_eq!(first.0, ok, "{path}: {}", first.1);
@@ -731,7 +715,6 @@ impl Replaying {
 #[test]
 fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
     let r = replaying("signatures-replay");
-    // A card the secretary proposed, tapped with the key's value.
     let carded = r.open("A key");
     let _ = common::say(
         &r.running.base,
@@ -750,7 +733,6 @@ fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
         "the tapped secret was set exactly once"
     );
 
-    // A device card dismissed once.
     let mut card = common::act_signed(
         &r.url("/api/act/key"),
         &serde_json::json!({ "key": seed('5').public().as_str() }),
@@ -827,7 +809,6 @@ const MARKER: &str = "marker-unpushed-9c2e";
 const KEPT: &str = "The car is on level four of the Elm garage";
 const GONE: &str = "Ada moved to Oslo in September";
 
-/// Every request a test sent: each body's digest, and each request's path, status and name.
 #[derive(Default)]
 struct Sent {
     digests: Vec<String>,
@@ -861,8 +842,6 @@ impl Sent {
     }
 }
 
-/// A body `route` reads and performs, with the secret or the marker wherever it takes words, and
-/// the key that signs it.
 fn performed_body(route: &str) -> (serde_json::Value, Secret) {
     use base64::Engine as _;
     let phone = seed('1');
@@ -871,7 +850,6 @@ fn performed_body(route: &str) -> (serde_json::Value, Secret) {
         .trim_start_matches("{chain}/")
     {
         "act/device" => serde_json::json!({ "platform": "android", "token": SECRET }),
-        // A card for a key is asked by the device holding it.
         "act/key" => {
             return (
                 serde_json::json!({ "key": seed('7').public().as_str() }),
@@ -912,8 +890,6 @@ fn performed_body(route: &str) -> (serde_json::Value, Secret) {
     (body, phone)
 }
 
-/// No file under `dir` holds any of `words` or `digests`, and each record holds exactly the
-/// provenance fields.
 fn provenance_only(dir: &std::path::Path, words: &[&str], digests: &[String]) {
     for entry in std::fs::read_dir(dir).expect("the records") {
         let path = entry.expect("an entry").path();
@@ -956,8 +932,6 @@ fn provenance_only(dir: &std::path::Path, words: &[&str], digests: &[String]) {
     }
 }
 
-/// A model that remembers two facts in one round, then proposes the ntfy topic and answers once
-/// more.
 fn private_model() -> common::FakeModel {
     common::FakeModel::saying([
         r#"{"say": "", "calls": [
@@ -1016,7 +990,6 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         .expect("an index");
     let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
 
-    // Every route the server lists that asks a signature, sent a body it performs.
     let mut listed = 0;
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -1084,8 +1057,6 @@ fn id_in(route: &str) -> &'static str {
     }
 }
 
-/// No pushed record holds a byte of anything sent or answered, no store holds the value, and a
-/// replay's answer is a status and a digest.
 fn nothing_kept(r: &Replaying, sent: &Sent) {
     provenance_only(
         &common::requests_dir(r.running.port()),
@@ -1133,7 +1104,6 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
         "inside the window, read in UTC whatever the offset"
     );
 
-    // With no stamp or no nonce it is unsigned; with a nonce that is not one, malformed.
     let bytes = serde_json::to_vec(&body).expect("JSON prints");
     let name = common::request_named(&url, &body, common::STAMPED, &phone.public());
     let signed = phone.sign(&name);
@@ -1166,7 +1136,6 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
     );
 }
 
-/// `suzatary device revoke` as the verb runs it ([`revoke_key`]), for ada on the chain.
 fn revoked(r: &Replaying, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
     let chain: &dyn suzatary_store::store::Prodrome<ChainEvent> = &r.fakes.chain;
     revoke_key(

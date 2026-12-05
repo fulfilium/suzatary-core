@@ -416,7 +416,6 @@ fn production_callers(needle: &str) -> Vec<String> {
         .expect("app/cli has a parent")
         .to_path_buf();
     let mut callers = Vec::new();
-    // The cli's test support holds the fixture, compiled into the dev binary.
     let mut walk = vec![app.clone(), app.join("cli/tests/support")];
     while let Some(dir) = walk.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {

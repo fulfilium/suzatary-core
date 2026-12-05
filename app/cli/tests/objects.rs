@@ -18,7 +18,6 @@ fn guest() -> suzatary_base::capability::Login {
     common::login("guest@example.com")
 }
 
-/// A server where `v4` writes as `ada` and `guest@example.com` (via `v6`) may only read.
 fn writer(tag: &str) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new()
         .naming(common::v4(), ada())
@@ -52,7 +51,6 @@ fn signature(object: &Envelope) -> Envelope {
     Envelope::Signed(common::phone().sign(&seal_hash(object)))
 }
 
-/// What a post of `objects` lands, each object then its signature, by name.
 fn landed(objects: &[&Envelope]) -> serde_json::Value {
     objects
         .iter()
@@ -150,7 +148,6 @@ fn the_csrf_triple_guards_the_sync_route() {
             .contains("x-suzatary-act")
     );
 
-    // Labelled cross-site by the browser that sent it.
     for site in ["cross-site", "same-site", "none"] {
         let mut response = common::agent()
             .post(format!("{base}/api/objects"))
@@ -193,7 +190,6 @@ fn the_csrf_triple_guards_the_sync_route() {
     assert_eq!(common::status(&form), 403);
 }
 
-/// A sealed act from a phone lands on the chain, and the answer names it.
 #[test]
 fn a_sealed_act_from_a_phone_lands_on_the_chain() {
     let (base, caps) = writer("sync-lands");
@@ -232,8 +228,6 @@ fn a_sealed_act_from_a_phone_lands_on_the_chain() {
     assert_eq!(row["state"], "completed");
 }
 
-/// A tab holds the box's objects in the Prodrome's replica, appends there, and posts the one
-/// object that answers.
 #[test]
 fn a_change_a_phone_appended_lands_through_adoption() {
     use prodrome_store::store::{MemoryStore, Replica as _};
@@ -287,7 +281,6 @@ fn a_change_a_phone_appended_lands_through_adoption() {
     assert_eq!(row["state"], "completed");
 }
 
-/// Posting the same object twice is the same hash twice; the hash is the identity.
 #[test]
 fn a_re_post_appends_nothing_and_says_it_was_already_held() {
     let (base, caps) = writer("sync-idempotent");
@@ -304,7 +297,6 @@ fn a_re_post_appends_nothing_and_says_it_was_already_held() {
     assert_eq!(events(&caps).len(), after);
 }
 
-/// The name is the hash of the print, never the client's claim.
 #[test]
 fn bytes_that_are_not_an_object_are_refused_by_name() {
     let (base, caps) = writer("sync-rehash");
@@ -353,7 +345,6 @@ fn an_object_naming_another_actor_is_refused() {
     assert_eq!(events(&caps).len(), before);
 }
 
-/// A parent nobody holds is refused, with everything under it.
 #[test]
 fn an_object_resting_on_nothing_the_box_holds_is_refused() {
     let (base, caps) = writer("sync-orphan");
@@ -382,7 +373,6 @@ fn an_object_resting_on_nothing_the_box_holds_is_refused() {
 #[test]
 fn a_post_in_reverse_order_still_lands_parents_first() {
     let (base, caps) = writer("sync-order");
-    // One todo twice, so the second change rests on the first.
     let tab = common::tab(&caps.chain);
     let first = common::acted(
         &tab,
@@ -405,11 +395,9 @@ fn a_post_in_reverse_order_still_lands_parents_first() {
     assert_eq!(caps.chain.verify(), Vec::<String>::new());
 }
 
-/// Nothing joins the two heads, and the fold reads both branches' facts.
 #[test]
 fn divergence_leaves_both_heads_and_the_box_writes_nothing() {
     let (base, caps) = writer("sync-merge");
-    // Two tabs of the same box, neither seeing the other's act.
     let (one, other) = (common::tab(&caps.chain), common::tab(&caps.chain));
     let before = caps.chain.objects().expect("reads").len();
     let mine = common::acted(
@@ -424,7 +412,6 @@ fn divergence_leaves_both_heads_and_the_box_writes_nothing() {
     let mut response = post(&base, &[&theirs]);
     let body = common::body_json(&mut response);
     let heads = body["heads"].as_array().expect("a set");
-    // Each act's head is its phone's signature of it.
     for name in [&mine, &theirs].map(|object| seal_hash(&signature(object))) {
         assert!(heads.contains(&serde_json::json!(name.as_str())), "{body}");
     }
@@ -560,7 +547,6 @@ fn objects_since_answers_only_what_the_caller_lacks() {
     }
 }
 
-/// `GET /api/me` is the actor a replica must seal as, or `null` for a read-only login.
 #[test]
 fn me_names_the_actor_or_says_this_login_cannot_seal() {
     let whois = common::FakeWhois::new()
@@ -586,7 +572,6 @@ fn me_names_the_actor_or_says_this_login_cannot_seal() {
     assert!(viewer["actor"].is_null(), "a viewer may not seal: {viewer}");
 }
 
-/// `POST /api/author` appends nothing and answers the event's canonical print.
 #[test]
 fn author_hands_back_an_event_and_writes_nothing() {
     let (base, caps) = writer("sync-author");
@@ -640,7 +625,6 @@ fn author_hands_back_an_event_and_writes_nothing() {
 #[test]
 fn confirming_content_a_trusted_actor_wrote_confirms_nothing() {
     let (base, _caps) = writer("sync-confirm");
-    // `file-permit` is a trusted actor's own record in the fixture chain.
     let mut response = common::act(
         &format!("{base}/api/author"),
         &serde_json::json!({"confirm": {"todo": "file-permit"}}),
