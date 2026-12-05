@@ -16,7 +16,7 @@ use suzatary_store::replica::fetch::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 /// One store's content fetch.
 #[wasm_bindgen]
@@ -70,10 +70,6 @@ fn lane_text(lane: Lane) -> &'static str {
         Lane::Behind => "Behind",
         Lane::Ahead => "Ahead",
     }
-}
-
-fn parsed<A: for<'a> Deserialize<'a>>(what: &str, text: &str) -> Result<A, JsError> {
-    serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))
 }
 
 fn print(effect: Effect) -> Printed {

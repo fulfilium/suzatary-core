@@ -14,7 +14,7 @@ use suzatary_topics::secretary::topics::topic::Topic;
 use suzatary_topics::secretary::topics::write::{Planned, Write};
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 crate::object_rows::objects_store!(Memberships = MembershipEvent, written);
 crate::object_rows::objects_store!(TopicAliases = AliasEvent, written);
@@ -60,8 +60,7 @@ enum Asked {
 }
 
 fn write_of(text: &str) -> Result<Write, JsError> {
-    let asked: Asked =
-        serde_json::from_str(text).map_err(|e| refused(format!("a topic write: {e}")))?;
+    let asked: Asked = parsed("a topic write", text)?;
     Ok(match asked {
         Asked::Add { target, topic } => Write::Add {
             target: target_of(&target)?,
@@ -87,8 +86,7 @@ pub fn topic_refusal(text: &str) -> Option<String> {
 
 /// `text`, a JSON array of topics, each through [`Topic::new`].
 pub(crate) fn topics_of(text: &str) -> Result<std::collections::BTreeSet<Topic>, JsError> {
-    let named: Vec<String> =
-        serde_json::from_str(text).map_err(|e| refused(format!("topics: {e}")))?;
+    let named: Vec<String> = parsed("topics", text)?;
     named.into_iter().map(|name| topic_of(&name)).collect()
 }
 

@@ -34,7 +34,7 @@ pub(crate) const SHAPE: Shape = Shape {
     lands: Lands::ByPiece,
     settles: Settles::Around,
 };
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 /// One move of the rows: its frame and what it moved. Free it once read.
 #[wasm_bindgen]
@@ -136,10 +136,8 @@ impl Lines {
     /// (`{<name>: <hex>}`; the answer's own are not read), heard at `fetched_at` (ms since the Unix
     /// epoch). It moves no reading.
     pub fn piece(&mut self, answer: &str, keys: &str, fetched_at: f64) -> Result<Vec<u8>, JsError> {
-        let answer: SkeletonPayload =
-            serde_json::from_str(answer).map_err(|e| refused(format!("answer: {e}")))?;
-        let keys: std::collections::BTreeMap<KeyName, String> =
-            serde_json::from_str(keys).map_err(|e| refused(format!("keys: {e}")))?;
+        let answer: SkeletonPayload = parsed("answer", answer)?;
+        let keys: std::collections::BTreeMap<KeyName, String> = parsed("keys", keys)?;
         let delta = self
             .0
             .piece(answer, KeyRing::of(&keys), whole(fetched_at, "fetched_at")?)
@@ -164,8 +162,7 @@ impl Lines {
     /// The keys `gone` (`[<name>, …]`) let go from every row, and every line each key of whose
     /// words is then gone husked: a purge's.
     pub fn forget(&mut self, gone: &str) -> Result<Step, JsError> {
-        let gone: BTreeSet<KeyName> =
-            serde_json::from_str(gone).map_err(|e| refused(format!("gone: {e}")))?;
+        let gone: BTreeSet<KeyName> = parsed("gone", gone)?;
         step(&self.0.forget(gone))
     }
 
@@ -177,8 +174,7 @@ impl Lines {
             hash: String,
             husk: String,
         }
-        let given: Vec<Given> =
-            serde_json::from_str(given).map_err(|e| refused(format!("husks: {e}")))?;
+        let given: Vec<Given> = parsed("husks", given)?;
         let given = given
             .into_iter()
             .map(|g| {
@@ -401,8 +397,7 @@ fn moved(moved: &Moved) -> Result<String, JsError> {
 }
 
 pub(crate) fn hash_list(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    let names: Vec<String> =
-        serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))?;
+    let names: Vec<String> = parsed(what, text)?;
     names
         .into_iter()
         .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
