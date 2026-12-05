@@ -1,7 +1,6 @@
 # TOPICS PLAN: one stream, with topics (2026-10-21)
 
-*Status: stages 1 to 4 are built, with provenance. Stage 5 is open. Git holds the text of the
-built stages.*
+*Status: stages 1 to 5 are built, with provenance. Git holds the text of the built stages.*
 
 ## 0. The decision
 
@@ -56,13 +55,13 @@ add of a suggestion keeps it. The law is `the_secretary_never_undoes_the_owners_
 secretary's actor is `assistant`, so the topics the carry and the backfill wrote read as
 suggestions. A round that has read words not the owner's may only use topics in use.
 
-## 4. Stage 5: one stream (open)
+## 4. Stage 5: one stream (built)
 
-Every new round goes to `default`. `POST /api/secretary/conversations`, the conversation list,
-the New topic button, the carry verb and the backfill verb are deleted with their tests, once the
-owner has run the two verbs. `CLIENT_MIN` moves to 6, because an old page would offer New topic.
-A tab's unsent `topics.Write` is kept and planned again against a new epoch's reading, so a write
-made offline across a migration of the box's topic stores is not lost.
+Every new round goes to `default`. The New topic page and button, the carry verb and the backfill
+verb are deleted with their tests. `CLIENT_MIN` rose by one, so a page that still offers New topic
+is refused with 426. A tab keeps each topic write until the box holds its events, and plans it again
+against a new epoch's reading, so a write made offline across a migration of the box's topic stores
+is not lost (`a_write_made_offline_survives_the_epoch_moving`).
 
 ## 5. Questions for the owner
 

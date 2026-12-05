@@ -124,7 +124,6 @@ pub(crate) fn word(route: &Route) -> &'static str {
         Route::Briefing { .. } => "Briefing",
         Route::Conversation { .. } => "Conversation",
         Route::Conversations => "Conversations",
-        Route::NewTopic => "New topic",
         Route::Memory => "Memory",
         Route::Aside { .. } => "Secretary",
         Route::Todos

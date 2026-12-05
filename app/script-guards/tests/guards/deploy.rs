@@ -336,7 +336,17 @@ if [ "$1 $3 $4" = "--instance plugin fetches" ]; then
   exit 0
 fi
 if [ "$1 $3 $4" = "--instance plugin admit" ]; then
+  instance="$2"
   [ ! -f "$DEPLOY_STATE/plugin-refused" ] || { echo "plugin ics: release:ics REFUSED: its component is another digest"; exit 1; }
+  if [ -f "$DEPLOY_STATE/plugin-repinned" ]; then
+    shift 2
+    while [ "$#" -gt 0 ]; do
+      [ "$1" != --repin-to ] || { { cat "$instance"; echo "repinned = true"; } >"$2"; }
+      shift
+    done
+    echo "plugin ics: release:ics admitted, contract 0.4.0, 1 tape(s); component re-pinned"
+    exit 0
+  fi
   echo "plugin ics: release:ics admitted, contract 0.4.0, 1 tape(s)"
   exit 0
 fi
@@ -1416,6 +1426,35 @@ fn deploy_moves_nothing_for_a_bundle_it_does_not_admit() {
     assert!(
         stderr.contains("the plugins' bundles are admitted: plugin ics: release:ics admitted"),
         "{stderr}"
+    );
+}
+
+/// A bundle whose component alone was built again is admitted by the new binary, which writes the
+/// instance with the new digest: the deploy carries that file in its one commit, with no
+/// `--instance` from a person.
+#[test]
+fn deploy_carries_the_instance_the_binary_repinned() {
+    let repinned = Box_::new("plugin-repinned");
+    repinned.set("next-result", "success");
+    repinned.set("plugin-repinned", "");
+    let out = repinned.deploy(&[&repinned.new], &[]);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("component re-pinned"), "{stderr}");
+    assert!(
+        repinned.log().contains("--live") && repinned.log().contains("--repin-to"),
+        "{}",
+        repinned.log()
+    );
+    let changed = run_git(
+        &repinned.user(),
+        &["show", "--name-only", "--format=", "HEAD"],
+    );
+    assert_eq!(changed, "flake.lock\ninstance.toml");
+    assert!(
+        std::fs::read_to_string(repinned.user().join("instance.toml"))
+            .expect("the instance")
+            .ends_with("repinned = true\n")
     );
 }
 

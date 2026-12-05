@@ -40,9 +40,6 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::composer::Read>();
     d.visit::<suzatary_pages::conversations::Flags>();
     d.visit::<suzatary_pages::conversations::Hold>();
-    d.visit::<suzatary_pages::draft::Flags>();
-    d.visit::<suzatary_pages::draft::Hold>();
-    d.visit::<suzatary_pages::draft::Ask>();
     d.visit::<suzatary_pages::needsyou::Flags>();
     d.visit::<suzatary_pages::needsyou::Hold>();
     d.visit::<suzatary_pages::needsyou::Route>();

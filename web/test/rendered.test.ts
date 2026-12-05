@@ -1,11 +1,11 @@
-// rendered's laws: usage is a monoid, a join is union, and the device keeps what the core's records keep. The eviction
-// order is the core's (`app/wasm/src/memo.rs`).
+// rendered's laws: usage is a monoid, a join is union, and the device keeps what the core's records keep. Which key goes and
+// which is a finding is the core's (`app/wasm/src/memo.rs`, with its own laws); these are the device's transport.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import rendered from "../src/app/rendered"
-import type { Core } from "../src/stores/core"
+import { answerKey, device, swept } from "./blockdevice"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { BLOCKS } from "../src/stores/objects"
@@ -16,7 +16,7 @@ import type { Rng } from "./gen"
 const NO_SLOT = { type: "NoSlot" } as const
 const slots = (...ss: string[]) => ({ type: "Slots", slots: ss }) as const
 
-const metas = (r: Rng): rendered.Meta[] => keys(r, 20).map(key => ({ key, bytes: 1 + r.int(100), used: r.int(50) }))
+const metas = (r: Rng): { bytes: number }[] => keys(r, 20).map(() => ({ bytes: 1 + r.int(100) }))
 const usage = (r: Rng): rendered.Usage => ({ count: r.int(9), bytes: r.int(1000) })
 
 test("law: usage is a monoid under combine, and the usage of a concatenation is the combine", () =>
@@ -30,32 +30,39 @@ test("law: usage is a monoid under combine, and the usage of a concatenation is 
   }))
 
 
+// A key of a function this build keeps blocks of, and one of another build's.
+const [mine, theirs] = [answerKey("mine"), table.key("0000", "theirs")]
+
 test("law: joining the box's pairs is union: again is once, and a second value at a key is a finding read as nothing", async () => {
-  const store = rendered.memory(new Set(["markup"]))
-  const k = table.key("markup", "ab")
-  assert.deepEqual(await store.join([[k, "<p>a</p>", NO_SLOT]]), [])
-  assert.deepEqual(await store.join([[k, "<p>a</p>", NO_SLOT]]), [])
-  assert.deepEqual(await store.get([k]), ["<p>a</p>"])
-  assert.deepEqual(await store.join([[k, "<p>b</p>", NO_SLOT]]), [k])
-  assert.deepEqual(await store.get([k]), [null])
+  fakeIndexedDB()
+  const { store } = device(new Set(["live"]))
+  const [a, b] = [[mine, "<p>a</p>", slots("live")], [mine, "<p>b</p>", slots("live")]] as const
+  assert.deepEqual(await store.join([a]), [])
+  assert.deepEqual(await store.join([a]), [])
+  assert.deepEqual(await store.get([mine]), ["<p>a</p>"])
+  assert.deepEqual(await store.join([b]), [mine])
+  assert.deepEqual(await store.get([mine]), [null])
+  assert.deepEqual(await store.join([a]), [], "a finding is told once")
+  assert.deepEqual(await store.get([mine]), [null], "and no later answer gives the key back")
 })
 
 test("through answers what the device holds, or asks once and keeps the answer", async () => {
-  const store = rendered.memory(new Set(["answer"]))
-  const k = table.key("answer", "cd")
+  fakeIndexedDB()
+  const { store } = device(new Set(["live"]))
   let asked = 0
-  const ask = () => ((asked += 1), Promise.resolve({ html: "<p>x</p>", key: k, copied: NO_SLOT }))
-  assert.equal(await rendered.through(store, k, ask), "<p>x</p>")
-  assert.equal(await rendered.through(store, k, ask), "<p>x</p>")
+  const ask = () => ((asked += 1), Promise.resolve({ html: "<p>x</p>", key: mine, copied: slots("live") }))
+  assert.equal(await rendered.through(store, mine, ask), "<p>x</p>")
+  assert.equal(await rendered.through(store, mine, ask), "<p>x</p>")
   assert.equal(asked, 1)
 })
 
 test("throughAll answers what through would for each, asks once a miss, and a failed ask is null", async () => {
-  const store = rendered.memory(new Set(["answer"]))
-  const [held, missed, failed] = ["aa", "bb", "cc"].map(n => table.key("answer", n))
-  await store.join([[held!, "<p>held</p>", NO_SLOT]])
+  fakeIndexedDB()
+  const { store } = device(new Set(["live"]))
+  const [held, missed, failed] = ["aa", "bb", "cc"].map(answerKey)
+  await store.join([[held!, "<p>held</p>", slots("live")]])
   let asked = 0
-  const ask = (k: table.Key, html: string) => () => ((asked += 1), Promise.resolve({ html, key: k, copied: NO_SLOT }))
+  const ask = (k: table.Key, html: string) => () => ((asked += 1), Promise.resolve({ html, key: k, copied: slots("live") }))
   const first = await rendered.throughAll(store, [
     { k: held!, ask: ask(held!, "<p>not asked</p>") },
     { k: missed!, ask: ask(missed!, "<p>missed</p>") },
@@ -67,56 +74,28 @@ test("throughAll answers what through would for each, asks once a miss, and a fa
 })
 
 test("through answers what a box of another build renders, and keeps it under neither name", async () => {
-  const store = rendered.memory(new Set(["answer-of-this-build"]))
-  const mine = table.key("answer-of-this-build", "cd")
-  const theirs = table.key("answer-of-the-box", "cd")
-  assert.equal(await rendered.through(store, mine, () => Promise.resolve({ html: "<p>x</p>", key: theirs, copied: NO_SLOT })), "<p>x</p>")
+  fakeIndexedDB()
+  const { store } = device(new Set(["live"]))
+  assert.equal(await rendered.through(store, mine, () => Promise.resolve({ html: "<p>x</p>", key: theirs, copied: slots("live") })), "<p>x</p>")
   assert.deepEqual(await store.get([mine, theirs]), [null, null])
 })
 
 test("law: a join keeps blocks of the build's own functions alone", () =>
   forAllAsync(100, async r => {
-    const fns = ["markup", "answer", "older-markup", "older-answer"]
-    const own = new Set(fns.filter(() => r.bool(0.5)))
-    const rows = table.of<string>(table.keep())
-    const store = rendered.memory(own, rows)
-    await store.join(keys(r, 12).map((arg, i): rendered.Copy => [table.key(fns[r.int(fns.length)]!, arg), `<p>${i}</p>`, NO_SLOT]))
-    assert.ok(rows.pairs().every(([k]) => own.has(table.fnOf(k))), "a join takes no stranger")
+    fakeIndexedDB()
+    const { store } = device()
+    const [own, other] = [answerKey("x").split(" ")[0]!, "0000"]
+    const fns = [own, other]
+    const joined = keys(r, 12).map((arg, i): rendered.Copy => [table.key(fns[r.int(fns.length)]!, arg), `<p>${i}</p>`, NO_SLOT])
+    await store.join(joined)
+    const got = await store.get(joined.map(([k]) => k))
+    joined.forEach(([k], i) => assert.ok(got[i] === null || table.fnOf(k) === own, "a join takes no stranger"))
   }))
-
-// A worker's device over the fake IndexedDB and a core that seals a slot under its own name while `held` holds it, and how
-// often it was behind.
-const device = (held: Set<string>, behind: () => boolean = () => false) => {
-  const seen = { behind: 0 }
-  // A core keeping blocks of `answer` alone; nothing here comes near the budget, so it lets nothing go.
-  const core = { kept_functions: () => JSON.stringify(["answer"]), blocks_evicted: () => "[]" } as unknown as Core
-  const store = rendered.device(core, {
-    copies: cs =>
-      Promise.resolve(
-        behind()
-          ? "Behind"
-          : cs.flatMap(({ key, copied }) => {
-              const seals = copied.type === "Slots" ? copied.slots.filter(x => held.has(x)) : []
-              return seals.length > 0 ? [{ key, seals }] : []
-            }),
-      ),
-    kept: rows => rows.flatMap(r => (r.seals.some(x => held.has(x)) ? [r.key] : [])),
-    behind: () => Promise.resolve(void (seen.behind += 1)),
-  })
-  return { store, seen }
-}
-
-// A compaction's sweep: the rows it names deleted in its transaction.
-const swept = (store: rendered.Device): Promise<string[]> =>
-  idb.within(BLOCKS, "readwrite", async s => {
-    const gone = await store.swept(s)
-    await Promise.all(gone.map(k => idb.done(s.delete(k))))
-    return gone
-  })
 
 test("a join writes only the copies the core records, takes the log first where another tab wrote to it, and a sweep takes the rest", async () => {
   const fake = fakeIndexedDB()
-  const [erased, kept, both, stranger] = [table.key("answer", "erased"), table.key("answer", "kept"), table.key("answer", "both"), table.key("older-answer", "x")]
+  const [erased, kept, both] = ["erased", "kept", "both"].map(answerKey) as [string, string, string]
+  const stranger = table.key("0000", "x")
   const held = new Set(["live", "other"])
   const { store } = device(held)
   await store.join([[erased, "<p>erased words</p>", slots("gone")], [kept, "<p>other words</p>", slots("live")], [stranger, "<p>old</p>", slots("live")]])
@@ -126,8 +105,8 @@ test("a join writes only the copies the core records, takes the log first where 
   await store.join([[both, "<p>both</p>", slots("live")]])
   await store.join([[both, "<p>both</p>", slots("other")]])
   // A row an earlier build kept records no key.
-  await idb.within(BLOCKS, "readwrite", s => idb.done(s.put({ key: table.key("answer", "older"), html: "<p>older</p>", bytes: 1, used: 1 })))
-  assert.deepEqual((await swept(store)).sort(), [table.key("answer", "older")], "a sweep takes a row with no record")
+  await idb.within(BLOCKS, "readwrite", s => idb.done(s.put({ key: answerKey("older"), html: "<p>older</p>", bytes: 1, used: 1 })))
+  assert.deepEqual((await swept(store)).sort(), [answerKey("older")], "a sweep takes a row with no record")
   held.delete("other")
   assert.deepEqual(await swept(store), [], "a row stays while one key its record names is held")
   held.delete("live")
@@ -140,3 +119,17 @@ test("a join writes only the copies the core records, takes the log first where 
   assert.equal(late.seen.behind, 1, "a tab behind takes the log before it joins")
   assert.ok(fake.printed().some(r => r.includes("erased words")), "and joins what its core then records")
 })
+
+test("law: two workers over one device that answer the same words, in either order and after reading each other's row, both draw the key and find nothing", () =>
+  forAllAsync(60, async r => {
+    fakeIndexedDB()
+    const held = new Set(["live"])
+    const [a, b] = [device(held).store, device(held).store]
+    const copy = [mine, "<p>x</p>", slots("live")] as const
+    const [first, second] = r.bool(0.5) ? [a, b] : [b, a]
+    assert.deepEqual(await first.join([copy]), [])
+    if (r.bool(0.5)) assert.deepEqual(await second.get([mine]), ["<p>x</p>"], "the other worker reads the row")
+    assert.deepEqual(await second.join([copy]), [], "the same words are no finding")
+    assert.deepEqual(await first.get([mine]), ["<p>x</p>"])
+    assert.deepEqual(await second.get([mine]), ["<p>x</p>"])
+  }))

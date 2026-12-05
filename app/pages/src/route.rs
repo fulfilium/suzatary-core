@@ -57,7 +57,6 @@ pub enum Route {
         focus: bool,
     },
     Memory,
-    NewTopic,
     /// The conversations, as a list.
     Conversations,
     Conversation {
@@ -189,7 +188,6 @@ impl Route {
                     focus,
                 }),
                 "memory" => Some(Route::Memory),
-                "new" => Some(Route::NewTopic),
                 _ => id(rest).map(|id| Route::Conversation {
                     id,
                     refs: list(q.get("ref")),
@@ -245,7 +243,6 @@ impl Route {
                 ])
             ),
             Route::Memory => "#/secretary/memory".to_owned(),
-            Route::NewTopic => "#/secretary/new".to_owned(),
             Route::Conversations => "#/conversations".to_owned(),
             Route::Conversation {
                 id,
@@ -327,7 +324,6 @@ impl Route {
             | Route::Calendar { .. }
             | Route::Secretary { .. }
             | Route::Memory
-            | Route::NewTopic
             | Route::Conversations
             | Route::Conversation { .. }
             | Route::Aside { .. }
@@ -353,7 +349,6 @@ impl Route {
             | Route::Briefing { .. }
             | Route::Calendar { .. }
             | Route::Secretary { .. }
-            | Route::NewTopic
             | Route::Conversations
             | Route::Aside { .. }
             | Route::Unknown { .. } => Fold::Unshown,
@@ -383,7 +378,6 @@ impl Route {
             | Route::Secretary { .. }
             | Route::Conversations
             | Route::Memory
-            | Route::NewTopic
             | Route::Conversation { .. } => None,
         }
     }
@@ -405,7 +399,7 @@ impl Page for Route {
             Route::Briefings | Route::Briefing { .. } => Kind::Briefings,
             Route::Calendar { .. } => Kind::Calendar,
             Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
-            Route::Memory | Route::NewTopic | Route::Conversation { .. } => Kind::Conversation,
+            Route::Memory | Route::Conversation { .. } => Kind::Conversation,
             Route::Aside { .. } => Kind::Aside,
         }
     }
@@ -431,7 +425,6 @@ impl Page for Route {
             | Route::Settings
             | Route::Briefing { .. }
             | Route::Memory
-            | Route::NewTopic
             | Route::Conversation { .. }
             | Route::Unknown { .. } => measure::COLUMN,
         };

@@ -34,6 +34,7 @@ use suzatary_topics::secretary::topics::reading::{
 };
 use suzatary_topics::secretary::topics::standing::Standing;
 use suzatary_topics::secretary::topics::topic::Topic;
+use suzatary_topics::secretary::topics::write::{Planned, Write};
 
 const NAMES: [&str; 4] = ["travel", "trips", "work", "job"];
 
@@ -60,11 +61,12 @@ fn at(minute: u32) -> Datetime {
     Datetime::new(2026, 10, 21, 8 + (minute / 60) % 12, minute % 60, 0, 0).expect("an instant")
 }
 
-/// A store at schema `E` holding one genesis, the same on every device.
-fn begun<E: Schema<Vocabulary: Default>>() -> MemoryStore<E> {
+/// A store at schema `E` holding one genesis, the same on every device of one epoch; an epoch
+/// is named by the digit its genesis nonce repeats.
+fn begun<E: Schema<Vocabulary: Default>>(epoch: char) -> MemoryStore<E> {
     let store = MemoryStore::default();
     let genesis: Envelope<E> =
-        Envelope::Genesis(mk_genesis("topics", &"0".repeat(32)).expect("a genesis"));
+        Envelope::Genesis(mk_genesis("topics", &epoch.to_string().repeat(32)).expect("a genesis"));
     let print = canonical_envelope(&genesis).into_bytes();
     store
         .receive(
@@ -96,9 +98,13 @@ struct Device {
 
 impl Device {
     fn new(n: usize) -> Self {
+        Self::in_epoch(n, '0')
+    }
+
+    fn in_epoch(n: usize, epoch: char) -> Self {
         Self {
-            memberships: begun(),
-            aliases: begun(),
+            memberships: begun(epoch),
+            aliases: begun(epoch),
             actor: Owner::new(Actor::new(format!("device{n}")).expect("an actor"))
                 .expect("not the secretary"),
             clock: 0,
@@ -153,38 +159,35 @@ impl Device {
     fn apply(&mut self, op: &Op) -> usize {
         let reading = self.read();
         let at = self.tick();
-        match op {
-            Op::Add(n, name) => self.write_memberships(
-                reading
-                    .add(&target(*n), &topic(NAMES[*name]), at, &self.actor)
-                    .into_iter()
-                    .collect(),
-            ),
-            Op::Remove(n, name) => self.write_memberships(reading.remove(
-                &target(*n),
-                &topic(NAMES[*name]),
-                at,
-                &self.actor,
-            )),
-            Op::Rename(from, to) => {
-                let events =
-                    reading.rename(&topic(NAMES[*from]), &topic(NAMES[*to]), at, &self.actor);
+        match op.write() {
+            Some(write) => self.write(&write, at),
+            None => match op {
+                Op::Suggest(n, name) => self.write_memberships(
+                    reading
+                        .suggestion(&target(*n), &topic(NAMES[*name]), at)
+                        .into_iter()
+                        .collect(),
+                ),
+                Op::Drop(n, name) => match reading.standing(&target(*n), &topic(NAMES[*name])) {
+                    Standing::Suggested(suggestion) => self.write_memberships(suggestion.drop(at)),
+                    Standing::Kept | Standing::Declined | Standing::Open(_) => 0,
+                },
+                Op::Add(..) | Op::Remove(..) | Op::Rename(..) => 0,
+            },
+        }
+    }
+
+    /// The events of `write` over this device's reading, written; how many objects.
+    fn write(&self, write: &Write, at: Datetime) -> usize {
+        match write.plan(&self.read(), at, &self.actor) {
+            Planned::Memberships(events) => self.write_memberships(events),
+            Planned::Aliases(events) => {
                 let written = events.len();
                 for event in events {
                     self.aliases.append(event).expect("appended");
                 }
                 written
             }
-            Op::Suggest(n, name) => self.write_memberships(
-                reading
-                    .suggestion(&target(*n), &topic(NAMES[*name]), at)
-                    .into_iter()
-                    .collect(),
-            ),
-            Op::Drop(n, name) => match reading.standing(&target(*n), &topic(NAMES[*name])) {
-                Standing::Suggested(suggestion) => self.write_memberships(suggestion.drop(at)),
-                Standing::Kept | Standing::Declined | Standing::Open(_) => 0,
-            },
         }
     }
 
@@ -225,6 +228,25 @@ enum Op {
 }
 
 impl Op {
+    /// The owner's write this op asks, none for the secretary's.
+    fn write(&self) -> Option<Write> {
+        match self {
+            Op::Add(n, name) => Some(Write::Add {
+                target: target(*n),
+                topic: topic(NAMES[*name]),
+            }),
+            Op::Remove(n, name) => Some(Write::Remove {
+                target: target(*n),
+                topic: topic(NAMES[*name]),
+            }),
+            Op::Rename(from, to) => Some(Write::Rename {
+                from: topic(NAMES[*from]),
+                to: topic(NAMES[*to]),
+            }),
+            Op::Suggest(..) | Op::Drop(..) => None,
+        }
+    }
+
     fn secretarys(&self) -> bool {
         matches!(self, Op::Suggest(..) | Op::Drop(..))
     }
@@ -237,6 +259,14 @@ fn any_op() -> impl Strategy<Value = Op> {
         3 => op(),
         2 => (0usize..4, 0usize..4).prop_map(|(n, name)| Op::Suggest(n, name)),
         1 => (0usize..4, 0usize..4).prop_map(|(n, name)| Op::Drop(n, name)),
+    ]
+}
+
+/// The owner's adds and removes, which keep their spelling: no rename moves a name.
+fn owner_choice() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        (0usize..4, 0usize..4).prop_map(|(n, name)| Op::Add(n, name)),
+        (0usize..4, 0usize..4).prop_map(|(n, name)| Op::Remove(n, name)),
     ]
 }
 
@@ -328,6 +358,60 @@ proptest! {
             }
             if from != device {
                 all[*device].take(&all[*from]);
+            }
+        }
+    }
+
+    /// A write made offline is not lost when the box's stores start a new epoch. The objects the
+    /// tab wrote rest on a genesis the new epoch lacks, and the new epoch cannot take them; the
+    /// tab keeps each write and plans it again over the new epoch's reading, in the order it was
+    /// made. Each topic then stands as the last of the tab's writes to it left it.
+    #[test]
+    fn a_write_made_offline_survives_the_epoch_moving(
+        offline in proptest::collection::vec(owner_choice(), 0..12),
+        migrated in proptest::collection::vec(owner_choice(), 0..12),
+    ) {
+        let mut tab = Device::in_epoch(0, '0');
+        let mut kept = Vec::new();
+        let mut wrote = 0;
+        for op in &offline {
+            let write = op.write().expect("an owner's choice");
+            let when = tab.tick();
+            wrote += tab.write(&write, when);
+            kept.push((write, when));
+        }
+        let mut the_box = Device::in_epoch(1, '1');
+        let migrating: usize = migrated.iter().map(|op| the_box.apply(op)).sum();
+        let probe = Device::in_epoch(2, '1');
+        probe.take(&the_box);
+        probe.take(&tab);
+        let joined = suzatary_topics::secretary::topics::reading::of(
+            &probe.memberships.held().expect("held").dag.nodes().expect("nodes"),
+            &probe.aliases.held().expect("held").dag.nodes().expect("nodes"),
+        );
+        prop_assert_eq!(
+            joined.is_err(),
+            wrote > 0 && migrating > 0,
+            "a store holds one genesis: the old epoch's writes do not join the new"
+        );
+
+        let mut moved = Device::in_epoch(0, '1');
+        moved.clock = tab.clock;
+        moved.take(&the_box);
+        for (write, when) in &kept {
+            moved.write(write, *when);
+        }
+        let reading = moved.read();
+        for (n, name) in (0..4).flat_map(|n| NAMES.map(|name| (n, name))) {
+            let last = kept.iter().rev().find_map(|(write, _)| match write {
+                Write::Add { target: t, topic: p } | Write::Remove { target: t, topic: p }
+                    if *t == target(n) && *p == topic(name) => Some(matches!(write, Write::Add { .. })),
+                Write::Add { .. } | Write::Remove { .. } | Write::Rename { .. } => None,
+            });
+            match last {
+                Some(true) => prop_assert!(matches!(reading.standing(&target(n), &topic(name)), Standing::Kept), "{name} on {n}"),
+                Some(false) => prop_assert!(!matches!(reading.standing(&target(n), &topic(name)), Standing::Kept), "{name} on {n}"),
+                None => {}
             }
         }
     }

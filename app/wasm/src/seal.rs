@@ -75,11 +75,6 @@ enum Asked {
         references: Vec<String>,
         files: Vec<Filed>,
     },
-    /// A topic opened under `title` and its first question, sealed in one move.
-    Begin {
-        title: String,
-        say: Asking,
-    },
     Stop {
         conversation: String,
     },
@@ -246,10 +241,6 @@ impl Lines {
                     files,
                 }
                 .question()?,
-            },
-            Asked::Begin { title, say } => Sealing::Begin {
-                title: titled(&title)?,
-                question: say.question()?,
             },
             Asked::Stop { conversation } => Sealing::Stop {
                 conversation: ConversationId::new(conversation)
