@@ -1029,14 +1029,11 @@ fn an_insert_of_an_id_the_calendar_holds_answers_that_it_is_there() {
     assert_eq!(fake.inserted().len(), 2, "another proposal, another event");
 }
 
+/// An account whose mail lieer reads and one whose mail Proton's Bridge reads are each fixed
+/// from the card's button.
 #[test]
-fn a_lieer_card_that_lacks_a_grant_is_fixed_from_its_button() {
+fn a_card_that_lacks_a_grant_is_fixed_from_its_button() {
     fixed_from_its_button("google-fix", &Sync::Gmail);
-}
-
-/// The same, for an account whose mail Proton's Bridge reads.
-#[test]
-fn a_proton_card_that_lacks_a_grant_is_fixed_from_its_button() {
     fixed_from_its_button(
         "google-fix-proton",
         &Sync::Proton(suzatary_mail::mail::account::Proton {
