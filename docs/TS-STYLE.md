@@ -30,8 +30,8 @@ hold, and so do the style rules in `AGENTS.md`, which apply to both languages.
    and early returns; `let` only where a loop is clearer.
 7. **Short names in small scopes** (`k`, `v`, `xs`, `t`), full names at module
    level. Type-level helpers (`KeysOf`, `ToEntries`) where they remove a cast.
-8. **Almost no comments.** A module gets one line saying what idea it names; a
-   function gets a comment only for a decision the types cannot carry. No
+8. **Almost no comments.** Give a module one line that names its idea; give a
+   function a comment only for a decision the types cannot carry. No
    narration, no history, no restating the code.
 9. **Laws are node tests.** Each algebra's laws (functor identity, monoid
    identity and associativity, round trips) are tested in `web/test/` over the
