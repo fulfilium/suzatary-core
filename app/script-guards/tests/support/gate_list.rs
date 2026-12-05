@@ -91,6 +91,7 @@ pub fn steps() -> Vec<Step> {
         .filter(|line| {
             !line.starts_with("together ")
                 && !line.starts_with("heavy ")
+                && !line.starts_with("keyed_by_outputs ")
                 && !line.starts_with("cli_only ")
                 && !line.starts_with("build ")
         })
@@ -124,6 +125,18 @@ pub fn togethers() -> Vec<Vec<String>> {
         .iter()
         .filter_map(|line| line.strip_prefix("together "))
         .map(|names| names.split_whitespace().map(str::to_owned).collect())
+        .collect()
+}
+
+/// The steps `--list` declares keyed by the content of web-inputs' outputs: they are not run
+/// with it, but when what it made moved.
+#[must_use]
+pub fn keyed_by_outputs() -> BTreeSet<String> {
+    list()
+        .iter()
+        .filter_map(|line| line.strip_prefix("keyed_by_outputs "))
+        .flat_map(str::split_whitespace)
+        .map(str::to_owned)
         .collect()
 }
 
