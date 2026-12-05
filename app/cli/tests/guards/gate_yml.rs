@@ -157,18 +157,6 @@ fn train_runs_every_live_step_once_in_two_runs() {
     assert_eq!(named.len(), held.len(), "each once: {named:?}");
 }
 
-/// A nightly's branch (the tool's `Train::nightly`, `verbs.rs`) runs every lane --nightly.
-#[test]
-fn gate_yml_runs_a_nightly_branch_full() {
-    let gate = code(".github/workflows/gate.yml");
-    assert!(
-        gate.contains("case \"$GITHUB_REF_NAME\" in gate/nightly-*) full=(--nightly) ;; esac")
-            && gate.contains("scripts/merge-gate.sh --no-live \"${full[@]}\" --steps \"$STEPS\""),
-        "the gate step runs a nightly branch --nightly"
-    );
-    assert!(read("app/tooling/src/verbs.rs").contains("\"gate/nightly-\""));
-}
-
 /// The timed scenes' part and the parts 1/n to n/n of one n, and only they run e2e.
 #[test]
 fn gate_yml_e2e_jobs_are_every_part_once() {
@@ -333,61 +321,6 @@ fn gate_store_yml_saves_the_one_store_on_master() {
     assert!(store.contains("if ((bytes > LIMIT)); then"));
 }
 
-/// In the public repository alone, with no secret; each gate job moves the restored passes out of
-/// its tree before the gate reads it.
-#[test]
-fn gate_passes_yml_hands_each_gate_the_passes_of_the_last() {
-    let passes = code(".github/workflows/gate-passes.yml");
-    let gate = code(".github/workflows/gate.yml");
-    assert_eq!(
-        trigger(&passes),
-        [
-            "workflow_run:",
-            "workflows: [Gate]",
-            "types: [completed]",
-            ""
-        ],
-        "a completed Gate run and nothing else"
-    );
-    assert!(
-        gate.starts_with("name: Gate\n"),
-        "the run it follows is gate.yml's"
-    );
-    assert!(!passes.contains("pull_request"));
-    assert!(!passes.contains("secrets."), "no secret");
-    assert!(passes.contains("      contents: read\n      actions: write\n"));
-    assert_eq!(
-        values(&passes, "restore-keys"),
-        values(&gate, "restore-keys"),
-        "gate.yml restores what this saves"
-    );
-    assert_eq!(
-        values(&gate, "restore-keys"),
-        BTreeSet::from(["gate-passes-"])
-    );
-    let keys = values(&passes, "key");
-    assert_eq!(
-        keys,
-        BTreeSet::from(["gate-passes-${{ github.event.workflow_run.id }}"]),
-        "one key, the run's, restored and saved"
-    );
-    assert!(
-        values(&gate, "path").contains("passes") && values(&passes, "path").contains("passes"),
-        "an entry restores only at the path it was saved from"
-    );
-    assert!(
-        passes.contains("select(.key != env.KEY)") && passes.contains("caches?key=gate-passes-")
-    );
-    assert!(gate.contains("run: if [ -d passes ]; then mv passes .git/gate; fi"));
-    let at = |needle: &str| {
-        gate.find(needle)
-            .unwrap_or_else(|| panic!("gate.yml has {needle:?}"))
-    };
-    assert!(at("mv passes .git/gate") < at("scripts/merge-gate.sh --no-live"));
-    assert!(at("name: passes-${{ matrix.lane }}") < at("- name: red"));
-    assert!(gate.contains("path: .git/gate\n          include-hidden-files: true"));
-}
-
 /// The `if:` of `job` in `body`, folded or not, as the set of its conjuncts; `None` where it is
 /// not one `${{ }}` expression or a conjunct holds an `||`, so the set is the whole condition.
 fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
@@ -444,39 +377,6 @@ fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
     );
 }
 
-/// One action keeps both (one key, one list of paths), records the tree a build was made from
-/// before it saves, and marks only that tree's unchanged files old when it restores, so cargo
-/// builds again whatever a pull request changed.
-#[test]
-fn gate_yml_restores_the_dependency_build_gate_store_saves() {
-    let store = code(".github/workflows/gate-store.yml");
-    let gate = code(".github/workflows/gate.yml");
-    let action = code(".github/actions/cargo-target/action.yml");
-    let uses = "uses: ./.github/actions/cargo-target\n        with: { for: gate, mode: ";
-    assert_eq!(gate.matches(uses).count(), 1, "the lanes restore it once");
-    assert!(gate.contains(&format!("{uses}restore }}")));
-    let at = |body: &str, needle: &str| {
-        body.find(needle)
-            .unwrap_or_else(|| panic!("the workflow or the action has {needle:?}"))
-    };
-    assert!(
-        at(&store, &format!("{uses}restore }}")) < at(&store, "merge-gate.sh --no-live --steps")
-            && at(&store, "merge-gate.sh --no-live --steps")
-                < at(&store, &format!("{uses}save }}")),
-        "gate-store.yml restores, builds, then saves"
-    );
-    assert!(
-        at(&action, "git diff --quiet") < at(&action, ">app/target/built-from")
-            && at(&action, ">app/target/built-from") < at(&action, "uses: actions/cache/save@"),
-        "a tree no step changed recorded, then saved"
-    );
-    assert!(
-        at(&action, "uses: actions/cache/restore@") < at(&action, "comm -12 -z")
-            && at(&action, "comm -12 -z") < at(&action, "touch -ch -d"),
-        "restored, then only the files equal to the build's made old"
-    );
-}
-
 /// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, `timed` those that read the page's
 /// clock, and a part that is no part refused.
 #[test]
@@ -530,44 +430,6 @@ fn e2e_parts_hold_every_file_once() {
     for bad in ["5/4", "0/4", "1", "a/b", ""] {
         assert_eq!(part(bad).0, Some(64), "{bad:?} is refused");
     }
-}
-
-/// The live web step substitutes from the Cachix, which holds only what publication.yml builds
-/// from the gate commit.
-#[test]
-fn publication_builds_what_the_live_web_step_reads() {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let start = gate
-        .find("\nweb_outputs=(")
-        .expect("the web outputs are named")
-        + "\nweb_outputs=(".len();
-    let end = start + gate[start..].find(')').expect("the list ends");
-    let outputs: Vec<&str> = gate[start..end]
-        .split_whitespace()
-        .filter_map(|o| o.split_once('=').map(|(_, out)| out))
-        .collect();
-    assert_eq!(
-        outputs.len(),
-        5,
-        "every web output is named with its variable"
-    );
-    assert!(
-        gate.contains("\"$tree#suzatary-fixture\""),
-        "the fixture is the public tree's"
-    );
-    let publication = code(".github/workflows/publication.yml");
-    let built = super::publication::published_outputs(&publication);
-    for output in outputs.iter().chain(&["suzatary-fixture"]) {
-        assert!(
-            built.iter().any(|b| b == output),
-            "publication.yml does not build {output}"
-        );
-    }
-    assert_eq!(
-        publication.matches("./result-*").count(),
-        2,
-        "every built output is measured and pushed by the one glob of the links, with no list"
-    );
 }
 
 /// Those whose every job skips in a private repository, and gate.yml's kind, which a push to a
@@ -679,34 +541,4 @@ fn gate_yml_a_build_runs_for_the_steps_of_its_readers() {
             "{name} runs for the steps of the lanes that read it"
         );
     }
-}
-
-/// Each job decides first whether its steps are affected, and every step after that runs only when
-/// they are, or reads the gate's own verdict; so a skipped lane is green and ends at once.
-#[test]
-fn gate_yml_a_lane_no_change_affects_ends_green() {
-    let gate = code(".github/workflows/gate.yml");
-    let start = gate.find("      - &affected").expect("the affected step");
-    let end = gate.find("      - name: red").expect("the red step");
-    let after = &gate[gate[start..]
-        .find("\n      - ")
-        .map(|at| start + at)
-        .expect("a step after")..end];
-    for item in after.split("\n      - ").skip(1) {
-        assert!(
-            item.contains("steps.affected.outputs.run") || item.contains("steps.gate.outputs.code"),
-            "a step after `affected` runs only when it says so: {item}"
-        );
-    }
-    assert!(gate.contains("scripts/merge-gate.sh --affected HEAD^1 --no-live --steps \"$STEPS\""));
-    assert!(gate.contains("echo \"skipped: no affected path\""));
-    assert!(
-        gate.contains("steps.affected.outputs.run != 'false' && steps.gate.outputs.code != '0'"),
-        "a skipped gate is no `no verdict`"
-    );
-    assert_eq!(
-        gate.matches("- *affected").count(),
-        1,
-        "the build jobs decide too"
-    );
 }

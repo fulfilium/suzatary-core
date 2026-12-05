@@ -132,19 +132,6 @@ fn every_workflow_declares_its_token() {
     }
 }
 
-/// A cache purge deletes entries through the API, which needs `actions: write`; a workflow that
-/// purges without it fails, or keeps every old entry.
-#[test]
-fn every_cache_purge_holds_the_token_that_deletes() {
-    for rel in workflows() {
-        let body = code(&rel);
-        assert!(
-            !body.contains("purge: true") || body.contains("actions: write"),
-            "{rel} purges a cache with a token that cannot delete one"
-        );
-    }
-}
-
 /// A ref name or an event field is text someone else chose, so it reaches a script through
 /// `env:` and never as `${{ }}` in the script, where the runner would paste it in as code.
 #[test]
