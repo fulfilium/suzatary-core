@@ -2187,6 +2187,7 @@ fn the_answers_vector_holds_every_answer() {
         suzatary_api::query::Hashes::parse(Some(&names.join(","))).expect("the lines' names");
     samples.add([routes::content(&lines.lines, &hashes).expect("the lines' content")]);
     samples.add([skeleton]);
+    samples.add([inbox_skeleton_of(&bundle)]);
     samples.add([suzatary_api::wire::WaitingPayload {
         count: 2,
         unplaced: std::collections::BTreeMap::from([(
