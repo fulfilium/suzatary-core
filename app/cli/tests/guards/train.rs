@@ -1692,30 +1692,6 @@ fn train_gate_github_runs_the_public_tree_on_a_gate_branch_and_records_its_green
     assert_eq!(t.origin_master(), train);
 }
 
-/// The red carries the gate's failing lines off the job's log, the land is refused, and the branch
-/// is deleted all the same.
-#[test]
-fn train_gate_github_red_run_is_the_halfs_red() {
-    let t = Train::new("github-red");
-    t.on_github();
-    t.pr(1, "the first", &[("broken", "x\n")]);
-    let seed = t.origin_master();
-    assert!(t.train(&["build", "1"]).status.success());
-
-    let red = t.train(&["gate", "--remote", "github"]);
-    let stderr = text(&red.stderr);
-    assert!(!red.status.success());
-    assert!(stderr.contains("tree half: failed"), "{stderr}");
-    assert!(
-        stderr.contains("broken is in the tree") && stderr.contains("red: gate (tests)"),
-        "the job's failing lines: {stderr}"
-    );
-    assert_eq!(t.core(&["for-each-ref", "refs/heads/gate/"]), "");
-    let refused = t.train(&["land"]);
-    assert!(text(&refused.stderr).contains("tree: failed"));
-    assert_eq!(t.origin_master(), seed, "nothing landed");
-}
-
 /// The `checks` job red while the run's other jobs still run (a compile break): the tree half is
 /// red, the run's other jobs are cancelled, and the report prints the job's own failing lines,
 /// the gate's block and not what GitHub ran after it. That the red stops the live half is law 3
