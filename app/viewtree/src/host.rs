@@ -2,6 +2,7 @@
 //! effects as JSON. The host names each ask by a [`Handle`] and never reads one. [`export_element!`](crate::export_element) makes it a wasm-bindgen class,
 //! and [`export_application!`](crate::export_application) one that also hears the address.
 
+use prodrome_json::FromJson;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -13,14 +14,14 @@ use crate::subpatch::SubPatch;
 
 /// The host holds each ask a program wrote, by the program's own `Slot`, and the program gets back
 /// the ask a handle names. An ask is the program's: an effect's asks, a source's slot.
-pub trait Hosted: Program<Flags: DeserializeOwned, Slot: Kinded, Sub: Serialize> {
+pub trait Hosted: Program<Flags: FromJson, Slot: Kinded, Sub: Serialize> {
     /// An effect as the host reads it, each ask as a handle.
     type Told: Serialize;
     /// `ask` gives each ask of the effect a handle, once.
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told;
 
     /// An input as the host prints it, each ask as a handle.
-    type Input: DeserializeOwned;
+    type Input: FromJson;
     /// `ask` gives the ask its handle names, and none for a handle that names no ask of this case;
     /// the input then steps nothing.
     fn input(
@@ -29,7 +30,7 @@ pub trait Hosted: Program<Flags: DeserializeOwned, Slot: Kinded, Sub: Serialize>
     ) -> Option<Self::Msg>;
     /// An input whose answer the host hands over beside it as text, in UTF-8: the program parses
     /// that text once, into the type that reads it, and no answer is printed inside an input's JSON.
-    type Reply: DeserializeOwned;
+    type Reply: FromJson;
     fn reply(
         reply: Self::Reply,
         text: Vec<u8>,
@@ -54,9 +55,7 @@ pub struct Host<P: Hosted> {
 
 impl<P: Hosted> Host<P> {
     pub fn start(flags: &str) -> Result<(Self, Vec<u8>), String> {
-        let flags = serde_json::from_str::<serde_json::Value>(flags)
-            .and_then(serde_json::from_value)
-            .map_err(|e| format!("flags: {e}"))?;
+        let flags = prodrome_json::from_str(flags).map_err(|e| format!("flags: {e}"))?;
         let (runtime, frame) = Runtime::start(flags);
         let mut host = Self {
             runtime,
@@ -71,18 +70,14 @@ impl<P: Hosted> Host<P> {
     /// A bad input steps nothing, and neither does one that names an ask this host holds no more:
     /// that is `None`, as an event no handler took.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
-        let input = serde_json::from_str::<serde_json::Value>(input)
-            .and_then(serde_json::from_value)
-            .map_err(|e| format!("input: {e}"))?;
+        let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
         let msg = P::input(input, |handle| self.asks.resolve(handle));
         Ok(msg.map(|msg| self.sent(msg)))
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
-        let reply = serde_json::from_str::<serde_json::Value>(reply)
-            .and_then(serde_json::from_value)
-            .map_err(|e| format!("reply: {e}"))?;
+        let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
         let msg = P::reply(reply, text, |handle| self.asks.resolve(handle));
         Ok(msg.map(|msg| self.sent(msg)))
     }

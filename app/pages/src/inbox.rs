@@ -2,7 +2,7 @@
 //! this app cannot resolve is plain text with no control.
 
 use crate::waiting::Standing;
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::UnplacedProposal;
 use ts_rs::TS;
@@ -20,7 +20,7 @@ use crate::runtime::{self, Context, Listening, Local, Slot, read, watch};
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
 use crate::zone;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "InboxFlags")]
 pub struct Flags {
     pub context: Context,
@@ -149,7 +149,7 @@ impl Program for Inbox {
                     }
                     Hold::Card(key) => {
                         if let Reading::Val { v } = read::<Opaque>(reading) {
-                            m.cards.held(key, v.0);
+                            m.cards.held(key, &v.0);
                         }
                         Vec::new()
                     }

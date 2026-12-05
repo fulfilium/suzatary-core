@@ -1,6 +1,6 @@
 //! One message: its body as text (mail is never markup here), its links, headers and todos.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_api::wire::MailPage;
 use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
@@ -21,7 +21,7 @@ use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
 use crate::zone::{Offset, minute};
 
 /// Its notmuch id or a prefix of its hash.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "MessageAt")]
 pub struct At {
     pub id: String,

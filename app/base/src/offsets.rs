@@ -3,10 +3,11 @@
 //! offset.
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
+use prodrome_json::FromJson;
 use serde::Deserialize;
 use ts_rs::TS;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, FromJson, TS)]
 pub struct Offset {
     /// Epoch milliseconds.
     #[ts(type = "number")]

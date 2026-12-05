@@ -1,6 +1,6 @@
 //! One mail thread, oldest first, with only the newest open. Bodies are text.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_api::wire::{MailPage, ThreadPayload};
 use suzatary_base::reference::{Reference, ThreadId};
 use ts_rs::TS;
@@ -16,7 +16,7 @@ use crate::reading::{Msg, View, json};
 use crate::runtime::Answer;
 use crate::zone::Offset;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "ThreadAt")]
 pub struct At {
     pub id: String,

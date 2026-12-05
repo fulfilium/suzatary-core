@@ -4,7 +4,6 @@
 use prodrome_json::FromJson;
 use std::collections::BTreeSet;
 
-use serde::Deserialize;
 use ts_rs::TS;
 use viewtree::Attr::{Href, Role, Title, Type};
 use viewtree::{Node, Program, view};
@@ -13,7 +12,7 @@ use crate::places::Place;
 use crate::runtime::{self, Context, Listening, Local, Never, Slot, read, watch};
 use crate::waiting::{CHAINS, Readings, Waiting, Watched, Where, open};
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "NeedsYouFlags")]
 pub struct Flags {
     pub context: Context,

@@ -4,7 +4,9 @@
 use crate::part::Tag;
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
+use suzatary_base::opaque;
 use suzatary_base::reference::Reference;
 use suzatary_inbox::wire::inbox::{
     Asker, Asks, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom, FixThen,
@@ -72,7 +74,7 @@ impl Key {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, FromJson)]
 #[serde(tag = "type")]
 pub enum Step {
     #[default]
@@ -87,7 +89,7 @@ pub enum Step {
 }
 
 /// A card's state on this device; a value's words are its field's alone, in the DOM.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, FromJson)]
 pub(crate) struct Ui {
     step: Step,
     text: String,
@@ -318,9 +320,9 @@ impl Cards {
             .collect()
     }
 
-    pub(crate) fn held(&mut self, key: Key, v: serde_json::Value) {
+    pub(crate) fn held(&mut self, key: Key, v: &serde_json::Value) {
         self.uis
-            .insert(key, serde_json::from_value::<Ui>(v).unwrap_or_default());
+            .insert(key, opaque::typed::<Ui>(v).unwrap_or_default());
     }
 
     pub(crate) fn update(&mut self, key: &Key, row: &ProposalRow, ev: Ev) -> Vec<Out> {
@@ -1294,6 +1296,28 @@ pub(crate) fn taken(a: &Answer) -> bool {
 mod tests {
     use super::*;
     use crate::runtime::Text;
+    use serde_json::json;
+
+    /// A card's state is kept on the device, so a copy that an older build kept must still read.
+    #[test]
+    fn a_kept_card_state_reads_as_it_was_kept() {
+        let kept = |v: serde_json::Value| opaque::typed::<Ui>(&v);
+        let saying = kept(
+            json!({"step": {"type": "Saying", "verb": "drop"}, "text": "no", "details": true}),
+        );
+        assert_eq!(
+            saying.expect("a state kept before"),
+            Ui {
+                step: Step::Saying {
+                    verb: "drop".to_owned()
+                },
+                text: "no".to_owned(),
+                details: true
+            }
+        );
+        assert!(kept(json!({"step": {"type": "Idle"}, "text": "", "details": false})).is_ok());
+        assert!(kept(json!({"step": "Idle"})).is_err());
+    }
 
     /// A row of the sign-in card at `state`, with `outcome`.
     fn row(state: &str, outcome: &str) -> ProposalRow {
