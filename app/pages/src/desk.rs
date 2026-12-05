@@ -581,10 +581,17 @@ impl Model {
     }
 
     /// The root's crumb row as the bar draws it. A tap on a destination goes to the tree focused on
-    /// its workspace, so what was opened there is still open.
+    /// its workspace, so what was opened there is still open; a tap on the one drawn goes to its
+    /// home.
     fn bar(&self, rows: &[tiles::Row<Route>]) -> Bar {
         let tab = |c: &tiles::Crumb<Route>| {
-            destination::tab(&c.page, self.focused_on(c.to), c.at == At::Drawn)
+            let drawn = c.at == At::Drawn;
+            let href = if drawn {
+                destination::of(&c.page).route.href()
+            } else {
+                self.focused_on(c.to)
+            };
+            destination::tab(&c.page, href, drawn)
         };
         rows.iter()
             .find(|r| r.node.is_empty())

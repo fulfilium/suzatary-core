@@ -106,6 +106,22 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
+/// The pages of each workspace, in order.
+fn workspaces(
+    t: &tiles::Tiles<suzatary_pages::route::Route>,
+) -> Vec<Vec<suzatary_pages::route::Route>> {
+    t.root()
+        .parts()
+        .map(|p| {
+            p.tree
+                .leaves()
+                .into_iter()
+                .map(|l| l.page().clone())
+                .collect()
+        })
+        .collect()
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
@@ -138,19 +154,28 @@ proptest! {
                     let to = if entry { Navigate::Push { url: href } } else { Navigate::Replace { url: href } };
                     let (was, drawn, tiles) = (desk.address(), desk.drawing(room), desk.tiles().clone());
                     let answer = Desk::update(&mut desk, Msg::Requested(Requested { from, to: to.clone() }));
-                    prop_assert_eq!(desk.address(), was);
+                    prop_assert_eq!(desk.address(), was.clone());
                     prop_assert_eq!(desk.drawing(room), drawn);
                     prop_assert_eq!(answer.len(), 1);
                     let pushed = matches!(answer[0], Navigate::Push { .. });
                     prop_assert!(entry || !pushed);
-                    asked = entry.then_some((tiles, pushed));
+                    asked = entry.then_some((tiles, pushed, was));
                     answer
                 }
             };
             performed(&mut desk, &mut at, answered);
             prop_assert_eq!(desk.address(), at.clone());
-            if let Some((before, pushed)) = asked {
+            if let Some((before, pushed, was)) = asked {
                 prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles()) == tiles::Entry::Push);
+                if pushed {
+                    // Back reads the entry before, and Forward the entry after: every workspace as it was.
+                    let now = desk.address();
+                    let _ = Desk::update(&mut desk, Msg::Changed(was.clone()));
+                    prop_assert_eq!(desk.address(), was);
+                    prop_assert_eq!(workspaces(desk.tiles()), workspaces(&before));
+                    let _ = Desk::update(&mut desk, Msg::Changed(now.clone()));
+                    prop_assert_eq!(desk.address(), now);
+                }
             }
         }
     }

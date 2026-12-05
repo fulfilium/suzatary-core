@@ -98,8 +98,7 @@ pub(crate) struct Bar {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Tab {
     pub(crate) label: String,
-    /// The address of the tree focused on this workspace, `#` first: a tap returns to the pages
-    /// opened there.
+    /// `#` first.
     pub(crate) href: String,
     pub(crate) route: Route,
     pub(crate) part: Part,
