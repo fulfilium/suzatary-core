@@ -101,23 +101,31 @@ const openMore = async (): Promise<void> => {
   await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
 };
 
-app.scene("at 62rem the same words sit across the top, and More holds the rest", async () => {
+const places = ["Todos", "Inbox", "Secretary", "Briefing", "Mail", "Calendar", "Settings", "About"];
+
+// The bar is the root's crumb row: it shows as many destinations as the room holds, and More holds the rest.
+app.scene("at 62rem all eight words sit across the top, and on a phone More holds the last four", async () => {
   await app.resize(DESKTOP);
   await app.open(BASE);
-  assert.deepEqual(await barLabels(), ["Todos", "Inbox", "Secretary", "Briefing", "More"]);
+  assert.deepEqual(await barLabels(), [...places, "More"]);
   const bar = await app.page.evaluate<{ top: number; position: string }>(
     `(() => { const bar = document.querySelector("header .tabbar"); return { top: bar.getBoundingClientRect().top, position: getComputedStyle(bar).position }; })()`,
   );
   assert.ok(bar.top < 80, `the bar is at the top of a wide screen, not its foot (top ${bar.top})`);
   assert.notEqual(bar.position, "fixed");
   await openMore();
-  const rest = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".moresheet .morelink .tablabel")].map((n) => n.textContent)`,
-  );
-  assert.deepEqual(rest, ["Mail", "Calendar", "Settings", "About"]);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".moresheet .morelink").length`), 0, "nothing is left for the sheet's places");
   await app.page.evaluate(`document.body.click()`);
   await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
   await app.resize(PHONE);
+  assert.deepEqual(await barLabels(), [...places.slice(0, 4), "More"]);
+  await openMore();
+  const rest = await app.page.evaluate<string[]>(
+    `[...document.querySelectorAll(".moresheet .morelink .tablabel")].map((n) => n.textContent)`,
+  );
+  assert.deepEqual(rest, places.slice(4));
+  await app.page.evaluate(`document.body.click()`);
+  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 });
 
 // The URL `MainActivity.targetOf` hands the WebView for a share. Its hash goes back to the list's, so sharing the same

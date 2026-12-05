@@ -566,7 +566,8 @@ app.scene("a question held and its conversation left by the bar keeps no place a
     }
     await app.page.waitFor(`${QUESTION_AT_TOP} && window.e2eOnBody.size === 1`, { timeout: 20000 });
     await app.page.click(`.tabbar .tab[href="#/"]`);
-    await app.page.waitFor(`location.hash === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
+    // The conversation left stays in the address, after the tilde, so a reload restores it.
+    await app.page.waitFor(`location.hash.split("~")[0] === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
     await app.page.scrollSettled();
     assert.equal(await app.page.evaluate<number>("window.e2eOnBody.size"), 0, "nothing observes the body once the page is left");
   } finally {

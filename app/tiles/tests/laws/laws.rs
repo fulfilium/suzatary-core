@@ -6,8 +6,8 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use proptest::test_runner::{FileFailurePersistence, TestRunner};
 use tiles::{
-    Act, Address, Beside, Fit, Home, Leaf, Node, Page, Pin, Share, Tiles, Tree, act, arrange,
-    follow, parse, print,
+    Act, Address, Beside, Entry, Fit, Home, Leaf, Node, Page, Pin, Share, Tiles, Tree, act,
+    arrange, entry, follow, parse, print,
 };
 
 use super::check::{
@@ -321,6 +321,30 @@ proptest! {
             prop_assert_eq!(print(&back), s);
             let old = ids(&t);
             prop_assert!(ids(&back).iter().all(|id| !old.contains(id)));
+        }
+    }
+
+    /// A history takes a focus as the entry read again only where the leaf it moves to was drawn
+    /// before, a resize and a tree against itself the same way, and a tile that comes as a new entry.
+    #[test]
+    fn a_history_takes_a_move_by_what_comes_into_view((home, m, first, steps) in run()) {
+        for (before, made, after, at) in states(home, first, &steps) {
+            prop_assert_eq!(entry(&after, &after, at, &m), Entry::Replace);
+            let took = entry(&before, &after, at, &m);
+            match made {
+                Some(Made::Act(Act::Focus(_))) => {
+                    let seen = arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id());
+                    prop_assert_eq!(took == Entry::Replace, seen);
+                }
+                Some(Made::Act(Act::Move(_) | Act::Put { .. })) if took == Entry::Replace => {
+                    prop_assert!(arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id()));
+                }
+                Some(Made::Act(Act::Resize { .. })) => prop_assert_eq!(took, Entry::Replace),
+                _ => {}
+            }
+            if ids(&after).len() > ids(&before).len() {
+                prop_assert_eq!(took, Entry::Push);
+            }
         }
     }
 

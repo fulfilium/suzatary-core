@@ -397,8 +397,11 @@ what it adds. Every figure is estimated from §3.
   `Banner` question), the unsent toast (`outbox.rs`, a step over the unsent set and the clock that
   answers its sentence and its next wake) and who `/api/me` says this tab is (`login.rs`). Gone from
   the tree: `shell/outbox.ts`, `app/login.ts`, and from `chrome.ts`, `stale.ts` and `nav.ts` every
-  rule; what stays in them is the painter, the Retry act and the DOM. Left in stage 3: the address
-  and the route grammar (`route.ts`, `address.ts`), the keymap (`keys.ts`), and the dock rule.
+  rule; what stays in them is the painter, the Retry act and the DOM. Also landed (the tiled layout's
+  stage d, `docs/TILEDLAYOUT-PLAN-2026-11-22.md` §18): the address and the route grammar (`route.ts` is gone,
+  `forwarded` is `Route::forwarded`, `address.ts` is the browser's history and the DOM), and the bar as the
+  root's crumb row over `Route::destinations`. The bar still opens today's briefing, so §4.2's choice of
+  `Route::Briefings` stays the owner's. Left in stage 3: the keymap (`keys.ts`) and the dock rule (`chat/aside.ts`).
 - **Moved to Rust:** the desk parses and prints its own URL (`Application::Url` already has the
   shape), so `address.ts` hands the hash's text to the module and reads back a `Route` as data;
   the bar and the More sheet are the desk's view over `Route::destinations` (§4.2); the keymap

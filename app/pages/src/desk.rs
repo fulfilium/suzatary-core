@@ -5,13 +5,13 @@
 
 use serde::{Deserialize, Serialize};
 use tiles::{
-    Act, Arranged, At, Axis, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy, Px,
-    Rect, RootRow, Share, Tiles, Tree, Unfit, Viewport,
+    Act, Arranged, At, Axis, Entry, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy,
+    Px, Rect, RootRow, Share, Tiles, Tree, Unfit, Viewport,
 };
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
-use crate::destination::{self, Tab};
+use crate::destination::{self, Bar};
 use crate::measure;
 use crate::route::{Fold, Kind, Route};
 use crate::runtime::{Never, Opens};
@@ -221,7 +221,7 @@ pub struct Drawing {
     pub rows: Vec<Crumbs>,
     pub dividers: Vec<Line>,
     pub pinned: Pinned,
-    pub bar: Vec<Tab>,
+    pub bar: Bar,
     pub here: Here,
 }
 
@@ -378,15 +378,13 @@ pub enum Along {
 /// The arrangement's lengths, from the tokens.
 #[must_use]
 pub fn measures() -> Measures {
-    // A crumb row below the root shows every crumb. The bar's band stands at the top on every
-    // viewport (`RootRow::Top`), a phone's too: the chrome places the bar, and the band is cut off
-    // before the host sees a rectangle. Every page's least height is zero, so a short window takes
-    // no tile away: every tile scrolls, and a tablet's keyboard must not unmount the list beside a
-    // todo. A node down (`Below`) brings a least height back.
+    // `crumb` bounds the destinations the bar shows; a row below the root is drawn whole. The bar's
+    // band stands at the top on every viewport and is cut off before the host sees a rectangle.
+    // A page's least height is zero, so a short window takes no tile away.
     Measures {
         divider: Px(measure::DIVIDER),
         row: Px(measure::TAP),
-        crumb: Px(0),
+        crumb: Px(measure::CRUMB),
         tall: Px(0),
         root_row: RootRow::Top,
     }
@@ -441,28 +439,58 @@ impl Model {
         settled(tiles, &self.dock)
     }
 
-    /// The address a request names, as the entry it asked for: a page opened from its drawn tile
-    /// by the layout's one rule. A workspace's home is that workspace, and so is a page opened
-    /// from a tile no longer drawn and the secretary, which stands beside its page and no other.
+    /// The address a request names: a page opened from its drawn tile by the layout's one rule. A
+    /// workspace's home is that workspace, and so is a page opened from a tile no longer drawn and
+    /// the secretary, which stands beside its page and no other. A request to push is a new entry
+    /// where something new comes into view (`tiles::entry`), and the reader's entry again where it
+    /// does not.
     fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
-        to.map(|href| {
-            let page = Route::parse(&href).forwarded();
-            let leaf = match from {
-                Origin::Tile { key } => self.leaf(key),
-                Origin::Outside => None,
-            };
-            match (from, leaf) {
-                (Origin::Tile { .. }, Some(id))
-                    if page.home() != page && page.kind() != Kind::Aside =>
-                {
-                    let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
-                    address(&settled(tiles::follow(focused, page), &self.dock))
-                }
-                (Origin::Tile { .. }, Some(_) | None) => address(&self.read(&page.href())),
-                (Origin::Outside, _) => address(&self.read(&href)),
+        let (push, href) = match to {
+            Navigate::Push { url } => (true, url),
+            Navigate::Replace { url } => (false, url),
+        };
+        let page = Route::parse(&href).forwarded();
+        let leaf = match from {
+            Origin::Tile { key } => self.leaf(key),
+            Origin::Outside => None,
+        };
+        let target = match (from, leaf, self.left(&page)) {
+            (_, _, Some(id)) => settled(tiles::act(self.tiles.clone(), Act::Focus(id)), &self.dock),
+            (Origin::Tile { .. }, Some(id), None)
+                if page.home() != page && page.kind() != Kind::Aside =>
+            {
+                let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
+                settled(tiles::follow(focused, page), &self.dock)
             }
-        })
+            (Origin::Tile { .. }, Some(_) | None, None) => self.read(&page.href()),
+            (Origin::Outside, _, None) => self.read(&href),
+        };
+        let url = address(&target);
+        let m = measures();
+        match (
+            push,
+            tiles::entry(&self.shown(), &target, band(self.room, &m), &m),
+        ) {
+            (true, Entry::Push) => Navigate::Push { url },
+            (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
+        }
+    }
+
+    /// The leaf that focuses the workspace `page` is the home of, where that workspace is not the
+    /// focused one: a switch to it leaves what was opened there open.
+    fn left(&self, page: &Route) -> Option<Id> {
+        let d = destination::of(page);
+        let here = destination::of(self.tiles.focused().page());
+        if d.route != *page || d.route == here.route {
+            return None;
+        }
+        self.tiles
+            .root()
+            .parts()
+            .map(|p| p.tree.focused())
+            .find(|l| destination::of(l.page()).route == d.route)
+            .map(Leaf::id)
     }
 
     fn settle(&mut self) {
@@ -549,14 +577,18 @@ impl Model {
         })
     }
 
+    /// The address of the tree focused on the leaf `id`.
+    fn focused_on(&self, id: Id) -> String {
+        address(&tiles::act(self.tiles.clone(), Act::Focus(id)))
+    }
+
     /// A crumb of a row: its leaf's route, and the address of the tree focused on that leaf.
     fn crumb(&self, c: &tiles::Crumb<Route>, last: bool) -> Crumb {
-        let focused = tiles::act(self.tiles.clone(), Act::Focus(c.to));
         let back = last && self.behind.as_ref().is_none_or(|b| *b == c.page);
         Crumb {
             href: c.page.href(),
             label: destination::word(&c.page).to_owned(),
-            to: address(&focused),
+            to: self.focused_on(c.to),
             at: match (c.at, back) {
                 (At::Before, true) => Stands::Back,
                 (At::Before, false) => Stands::Before,
@@ -602,10 +634,7 @@ impl Model {
     #[must_use]
     pub fn drawing(&self, room: Viewport) -> Drawing {
         let m = measures();
-        let at = Viewport {
-            w: room.w,
-            h: room.h + m.row,
-        };
+        let at = band(room, &m);
         let shown = self.shown();
         let Arranged {
             tiles,
@@ -641,7 +670,7 @@ impl Model {
             behind,
             keep: Route::destinations().len() - 1 + usize::from(shown.policy().most().get()),
             pinned: self.pinned(&drawn),
-            bar: destination::bar(&self.tiles.workspace()),
+            bar: bar(&rows),
             here: Here::of(self.tiles.focused().page()),
             tiles: tiles
                 .into_iter()
@@ -683,6 +712,26 @@ impl Model {
                 })
                 .collect(),
         }
+    }
+}
+
+/// The root's crumb row as the bar draws it.
+fn bar(rows: &[tiles::Row<Route>]) -> Bar {
+    let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == At::Drawn);
+    rows.iter()
+        .find(|r| r.node.is_empty())
+        .map(|r| Bar {
+            shown: r.shown.iter().map(tab).collect(),
+            more: r.more.iter().map(tab).collect(),
+        })
+        .unwrap_or_default()
+}
+
+/// The viewport `arrange` is given for a room: the bar's band stands above it.
+fn band(room: Viewport, m: &Measures) -> Viewport {
+    Viewport {
+        w: room.w,
+        h: room.h + m.row,
     }
 }
 

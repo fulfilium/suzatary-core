@@ -338,3 +338,26 @@ fn line(row: &ListRow) -> String {
         row.row.body
     )
 }
+
+/// What the list shows for todo `id` of `chain`: its own price, or the price raised by a todo
+/// that waits on it. A todo the list does not hold is closed and shows its own.
+pub(crate) fn reading_of(
+    set: &suzatary_signatures::chain_set::ChainSet<'_>,
+    stores: &[(ChainName, Kept)],
+    chain: &ChainName,
+    id: &str,
+) -> Urgency {
+    let stores: Vec<Store<'_>> = stores
+        .iter()
+        .map(|(name, kept)| Store {
+            chain: name,
+            kept: *kept,
+            units: Units::Unknown,
+        })
+        .collect();
+    listed(set, &stores)
+        .rows
+        .into_iter()
+        .find(|row| row.chain == *chain && row.row.id == id)
+        .map_or(Urgency::Own, |row| row.reading)
+}

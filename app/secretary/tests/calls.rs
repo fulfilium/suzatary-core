@@ -107,7 +107,10 @@ impl Fixed {
                 zone: suzatary_base::zone::Zone::UTC,
             },
             "owner",
-            &["home", "other"],
+            suzatary_todo::authoring::Door {
+                categories: &["home", "other"],
+                waits: &suzatary_todo::waits::Waits::empty("life"),
+            },
             &suzatary_base::capability::Parses,
         )
         .expect("a todo");

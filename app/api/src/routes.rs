@@ -53,7 +53,9 @@ use suzatary_record::record;
 use suzatary_signatures::signatures;
 use suzatary_store::receipt;
 use suzatary_store::wire::store::SinceRead;
+use suzatary_todo::authoring::Door;
 use suzatary_todo::render::Render;
+use suzatary_todo::waits::Waits;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
 use suzatary_todo::{authoring, reading, view};
 use suzatary_topics::secretary::readings;
@@ -1776,7 +1778,10 @@ pub fn author(
                     zone: deployment.zone,
                 },
                 actor.as_str(),
-                &known,
+                Door {
+                    categories: &known,
+                    waits: &Waits::of(chain.name.as_str(), &sides, at, &chain.untrusted)?,
+                },
                 note,
                 typeset,
             )?;
@@ -1861,6 +1866,7 @@ fn add(
             named
         }
     };
+    let waits = &Waits::of(chain.name.as_str(), sides, at, &chain.untrusted)?;
     let new_todo = authoring::NewTodo {
         todo: todo.clone(),
         fields,
@@ -1872,7 +1878,16 @@ fn add(
             at,
             zone: deployment.zone,
         };
-        let event = authoring::build_todo(&new_todo, now, actor.as_str(), &known, typeset)?;
+        let event = authoring::build_todo(
+            &new_todo,
+            now,
+            actor.as_str(),
+            Door {
+                categories: &known,
+                waits,
+            },
+            typeset,
+        )?;
         return Ok((todo, event, None));
     };
     let Some(record) = suzatary_todo::todos::current(&sides.0, at, todo_id(parent)?) else {
@@ -1892,7 +1907,10 @@ fn add(
             zone: deployment.zone,
         },
         actor.as_str(),
-        &known,
+        Door {
+            categories: &known,
+            waits,
+        },
         typeset,
     )?;
     Ok((todo, event, Some(revision)))
