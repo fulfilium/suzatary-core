@@ -80,5 +80,27 @@ macro_rules! skeleton_wire {
             /// By the same weight, so `size` less this is what is left.
             pub weight: usize,
         }
+
+        impl From<$payload> for $crate::replica::skeletal::Answer<$header> {
+            fn from(payload: $payload) -> Self {
+                Self {
+                    heads: payload.heads,
+                    geneses: payload.geneses,
+                    epoch: payload.epoch,
+                    nodes: payload
+                        .nodes
+                        .into_iter()
+                        .map(|node| $crate::wire::skeleton::Parts {
+                            hash: node.hash,
+                            parents: node.parents,
+                            size: node.size,
+                            header: node.header,
+                        })
+                        .collect(),
+                    since: payload.since,
+                    frontier: payload.frontier,
+                }
+            }
+        }
     };
 }

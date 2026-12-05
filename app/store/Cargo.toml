@@ -21,6 +21,7 @@ thiserror.workspace = true
 serde.workspace = true
 ts-rs.workspace = true
 postcard.workspace = true
+serde_json.workspace = true
 hex.workspace = true
 sha2.workspace = true
 # The laws an order and a join state (`laws`), under `nothing` alone.
