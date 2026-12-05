@@ -20,7 +20,7 @@ world with its grant, and lands the mail a `mailbox` returns.
   From 0.6 a request carries headers the manifest declares and may name a grant: the host signs in
   with the grant's flow (`AuthCode`, `JwtBearer`), once per call, and sends the token as
   `Authorization` to a URL the grant reaches.
-- `Run` and `Synced` describe a call's result; `RunError` says why a call stopped.
+- `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
   source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.
 - `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.

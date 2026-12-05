@@ -439,8 +439,14 @@ is not English must understand each sentence on the first read.
 
 1. Give each sentence a concrete subject, a plain verb and an explicit object. Say who does
    what to what.
-2. Let only people and programs act. Data, bytes, documents and notes do not "promise", "say",
-   "plan", "keep" or "name".
+2. Let only people and programs act: a person, "we", a model, or a running program. A project,
+   a document, a plan, a stage, a file, a task, a law, a design or an idea does not write,
+   decide, promise, keep, say, want, know or learn. A text may describe, list, name, show or
+   hold what is in it.
+   - Wrong: "A research project writes down its claims." Right: "In a research project, we
+     write down the claims."
+   - Wrong: "The README says how to install." Right: "The README describes how to install."
+   - Right, a running program acts: "The server refuses the write."
 3. Do not write riddles, wordplay or slogans. State the fact plainly.
 4. Use common words. Define a term of art in one plain sentence where it first appears, or
    link to its definition. Do not put two terms of art in one phrase.

@@ -59,7 +59,7 @@ take some effort: there is no shortcut for them today.
       **MagicDNS** and **HTTPS Certificates**. Say this to the person: a certificate is
       published in the public Certificate Transparency logs, so the box's MagicDNS name
       (not its address, and nothing it serves) becomes public. Choose a box name that
-      says nothing about them.
+      gives no hint of them.
    4. Install Tailscale on the phone and sign in to the same tailnet. If any mail account
       is Gmail, do the same on a laptop with a browser (§4.5 signs in through it).
 

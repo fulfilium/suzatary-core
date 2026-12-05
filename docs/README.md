@@ -1,8 +1,8 @@
 # The documentation
 
-Read in this order: the constitution says what must stay true, the
-architecture says how the pieces fit, the specs say what each piece promises,
-and the plans are how it got here.
+Read in this order: the constitution lists what must stay true, the
+architecture shows how the pieces fit, the specs describe what each piece
+must do, and the plans record how we got here.
 
 ## Start here
 
@@ -58,11 +58,11 @@ Reads of the whole tree at a moment, and what they found.
 
 ## The design plans, dated
 
-Each plan was written before its work and is kept as written, so it records
-why a thing is the way it is. They are dated, and they are addressed to the
+We wrote each plan before its work and keep it as written, so it records
+why a thing is the way it is. Each plan is dated and addressed to the
 project's owner; where a plan and the constitution disagree, the plan is the
-older word. A plan whose work is all built, or was replaced, is deleted, and
-the git history keeps it. Newest first.
+older text. We delete a plan whose work is all built, or was replaced; the git
+history holds it. Newest first.
 
 | Date | Plan | About |
 |---|---|---|

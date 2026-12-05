@@ -2,7 +2,7 @@
 
 This document is the map. It names each unit of the repository, shows how data flows between
 them, and lists the invariants that a change can break. `CLAUDE.md` holds the rules and wins
-where the two disagree. Each unit's `README.md` says how to use it, and `context.toml` lists the
+where the two disagree. Each unit's `README.md` describes how to use it, and `context.toml` lists the
 units and their dependencies. The database's contract is the Prodrome's `SPEC.md`
 (<https://github.com/fulfilium/prodrome>).
 
@@ -61,7 +61,7 @@ revision, the same sha in `app/Cargo.toml` and `flake.nix`. Read its `README.md`
 
 **The model crates** (`app/base` … `app/api`, each `suzatary-<name>`). The application's
 meaning, pure: no I/O, no async, no clock. Each depends on the Prodrome and the crates below it
-(`app/Cargo.toml`'s `members` lists them bottom up), and its `lib.rs` says what it holds. The top
+(`app/Cargo.toml`'s `members` lists them bottom up), and its `lib.rs` describes what it holds. The top
 two are `secretary`, a turn of the secretary or the triage agent, the records of effects each
 role holds and the `stores!` table of every store's row, and `api`, the routes, the gate's
 decisions and the wire the browser and the server share.
