@@ -1,0 +1,34 @@
+# Google's grant as a bundle declares it: the authorization-code flow with PKCE, the parts one
+# consent asks for and the scopes each part needs. The client's names are the ones a bundle's
+# grant will use once the Google bundle holds this table; the box's own client stays under
+# GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET until then.
+kind = "auth-code"
+authorize = "https://accounts.google.com/o/oauth2/v2/auth"
+token = "https://oauth2.googleapis.com/token"
+client-id = "PLUGIN_GOOGLE_CLIENT_ID"
+client-secret = "PLUGIN_GOOGLE_CLIENT_SECRET"
+
+# A refresh token on every consent, and a later consent that adds to what the account granted.
+[extra]
+access_type = "offline"
+include_granted_scopes = "true"
+prompt = "consent"
+
+[[parts]]
+name = "mail"
+sentence = "its mail (read and send)"
+# lieer's own three (`Remote.SCOPES`); gmail.modify also sends (`Sending::granting`).
+scopes = [
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.labels",
+  "https://www.googleapis.com/auth/gmail.modify",
+]
+
+[[parts]]
+name = "calendar"
+sentence = "its calendars (view and edit)"
+# Every calendar read; events written only into a calendar the account owns.
+scopes = [
+  "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/calendar.events.owned",
+]

@@ -9,10 +9,7 @@ use suzatary_mail::mail::imap::Key;
 use suzatary_services::plugin::Allowed;
 use wasmtime::Store;
 
-use crate::call::mailbox::MailboxPre;
-use crate::call::mailbox::exports::suzatary::plugin::pull as wit;
-use crate::call::mailbox::suzatary::plugin::imap as imap_wit;
-use crate::call::{Call, Landing, Mail};
+use crate::call::{Call, Landing, Mail, mailbox_v0_5, mailbox_v0_6};
 use crate::host::{Fresh, in_time, lent, stopped};
 use crate::imap::Opens;
 use crate::land::{Message, Seen};
@@ -31,12 +28,18 @@ pub enum Ask {
 
 pub struct MailSource {
     allowed: Arc<Allowed>,
-    pre: MailboxPre<Call>,
+    pre: Pre,
     budget: Budget,
 }
 
+/// The component prepared at the contract version it was built against.
+pub(crate) enum Pre {
+    V0_5(mailbox_v0_5::MailboxPre<Call>),
+    V0_6(mailbox_v0_6::MailboxPre<Call>),
+}
+
 impl MailSource {
-    pub(crate) fn new(allowed: Arc<Allowed>, pre: MailboxPre<Call>, budget: Budget) -> Self {
+    pub(crate) fn new(allowed: Arc<Allowed>, pre: Pre, budget: Budget) -> Self {
         Self {
             allowed,
             pre,
@@ -62,7 +65,11 @@ impl MailSource {
         cursor: Option<&[u8]>,
     ) -> Run<Pulled> {
         let mail = Mail::Open(Landing::new(opens));
-        let mut call = Fresh::new(self.pre.engine(), &self.allowed, effects, self.budget, mail);
+        let engine = match &self.pre {
+            Pre::V0_5(pre) => pre.engine(),
+            Pre::V0_6(pre) => pre.engine(),
+        };
+        let mut call = Fresh::new(engine, &self.allowed, effects, self.budget, mail);
         let answered = self.call(&mut call.store, ask, cursor);
         let (run, mail) = call.end(answered);
         Run {
@@ -78,18 +85,11 @@ impl MailSource {
         ask: &Ask,
         cursor: Option<&[u8]>,
     ) -> Result<Answer, RunError> {
-        let instance = self
-            .pre
-            .instantiate(&mut *store)
-            .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-        let answer = instance
-            .suzatary_plugin_pull()
-            .call_pull(&mut *store, &asked(ask), cursor, &lent(&self.allowed))
-            .map_err(|e| stopped(store, &e, RunError::Trapped))?;
-        in_time(store)?;
-        answer
-            .map(Answer::from)
-            .map_err(|said| RunError::Plugin(Said::clip(said)))
+        let lent = lent(&self.allowed);
+        match &self.pre {
+            Pre::V0_5(pre) => at_v0_5::pull(pre, store, ask, cursor, &lent),
+            Pre::V0_6(pre) => at_v0_6::pull(pre, store, ask, cursor, &lent),
+        }
     }
 }
 
@@ -106,50 +106,85 @@ impl Answer {
     }
 }
 
-impl From<wit::Pulled> for Answer {
-    fn from(pulled: wit::Pulled) -> Self {
-        Self {
-            messages: pulled
-                .messages
-                .into_iter()
-                .map(|message| Message {
-                    leaf: message.leaf,
-                    seen: match message.seen {
-                        wit::Seen::Unseen => Seen::Unseen,
-                        wit::Seen::Seen => Seen::Seen,
-                    },
-                    raw: message.raw,
+/// The glue of one contract version's `pull`, written once and expanded for each: the generated
+/// types differ by version.
+macro_rules! wire {
+    ($bindings:ident) => {
+        use $bindings::exports::suzatary::plugin::pull as wit;
+        use $bindings::suzatary::plugin::imap as imap_wit;
+
+        pub(super) fn pull(
+            pre: &$bindings::MailboxPre<Call>,
+            store: &mut Store<Call>,
+            ask: &Ask,
+            cursor: Option<&[u8]>,
+            lent: &[String],
+        ) -> Result<Answer, RunError> {
+            let instance = pre
+                .instantiate(&mut *store)
+                .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
+            let answer = instance
+                .suzatary_plugin_pull()
+                .call_pull(&mut *store, &asked(ask), cursor, lent)
+                .map_err(|e| stopped(store, &e, RunError::Trapped))?;
+            in_time(store)?;
+            answer
+                .map(|pulled| Answer {
+                    messages: pulled
+                        .messages
+                        .into_iter()
+                        .map(|message| Message {
+                            leaf: message.leaf,
+                            seen: match message.seen {
+                                wit::Seen::Unseen => Seen::Unseen,
+                                wit::Seen::Seen => Seen::Seen,
+                            },
+                            raw: message.raw,
+                        })
+                        .collect(),
+                    cursor: pulled.cursor,
+                    searched: pulled.searched,
                 })
-                .collect(),
-            cursor: pulled.cursor,
-            searched: pulled.searched,
+                .map_err(|said| RunError::Plugin(Said::clip(said)))
         }
-    }
+
+        fn asked(ask: &Ask) -> wit::Ask {
+            match ask {
+                Ask::Routine(since) => wit::Ask::Routine(date(*since)),
+                Ask::Older(keys) => wit::Ask::Older(keys.iter().map(key).collect()),
+                Ask::Junk => wit::Ask::Junk,
+            }
+        }
+
+        fn date(day: NaiveDate) -> imap_wit::Date {
+            imap_wit::Date {
+                year: day.year(),
+                month: day.month(),
+                day: day.day(),
+            }
+        }
+
+        fn key(key: &Key) -> imap_wit::Key {
+            match key {
+                Key::Since(day) => imap_wit::Key::Since(date(*day)),
+                Key::Before(day) => imap_wit::Key::Before(date(*day)),
+                Key::From(text) => imap_wit::Key::Sender(text.as_str().to_owned()),
+                Key::To(text) => imap_wit::Key::Recipient(text.as_str().to_owned()),
+                Key::Subject(text) => imap_wit::Key::Subject(text.as_str().to_owned()),
+                Key::Body(text) => imap_wit::Key::Body(text.as_str().to_owned()),
+            }
+        }
+    };
 }
 
-fn asked(ask: &Ask) -> wit::Ask {
-    match ask {
-        Ask::Routine(since) => wit::Ask::Routine(date(*since)),
-        Ask::Older(keys) => wit::Ask::Older(keys.iter().map(key).collect()),
-        Ask::Junk => wit::Ask::Junk,
-    }
+mod at_v0_5 {
+    use super::*;
+
+    wire!(mailbox_v0_5);
 }
 
-fn date(day: NaiveDate) -> imap_wit::Date {
-    imap_wit::Date {
-        year: day.year(),
-        month: day.month(),
-        day: day.day(),
-    }
-}
+mod at_v0_6 {
+    use super::*;
 
-fn key(key: &Key) -> imap_wit::Key {
-    match key {
-        Key::Since(day) => imap_wit::Key::Since(date(*day)),
-        Key::Before(day) => imap_wit::Key::Before(date(*day)),
-        Key::From(text) => imap_wit::Key::Sender(text.as_str().to_owned()),
-        Key::To(text) => imap_wit::Key::Recipient(text.as_str().to_owned()),
-        Key::Subject(text) => imap_wit::Key::Subject(text.as_str().to_owned()),
-        Key::Body(text) => imap_wit::Key::Body(text.as_str().to_owned()),
-    }
+    wire!(mailbox_v0_6);
 }

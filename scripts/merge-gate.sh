@@ -457,7 +457,7 @@ declare -A output_at=([SUZATARY_WIRE_TS]=web/src/wire/generated [SUZATARY_PRODRO
 cli_only=CHANGELOG.md,changelog.d,CLAUDE.md,app/release.toml
 rust_base=web/src,web/test,web/e2e,web/typst,android,docs,memory
 rust=all-but:$rust_base,$cli_only
-web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-fence/wit-old,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/v0.4/plugin.wit,app/wit/actor.wit
+web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-fence/wit-old,app/plugin-fence/wit-previous,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/v0.4/plugin.wit,app/wit/v0.5/plugin.wit,app/wit/actor.wit
 web=all-but:android,docs,memory,$cli_only,$web_app_skips
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
@@ -720,7 +720,7 @@ step tree changelog       unkept history  changelog_entry
 # (SUZATARY_GATE_DATA); merge_gate.rs holds the list to the paths their sources name.
 live_reads=(CLAUDE.md app/Cargo.toml app/Cargo.lock app/wit app/address app/base app/record app/release
   app/store app/signatures app/todo app/plan app/held app/memory app/mail app/health app/triage
-  app/services app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml app/plugin-ics/plugin.toml
+  app/services app/grant app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml app/plugin-ics/plugin.toml
   app/plugin-fence/Cargo.toml app/wasm/Cargo.toml app/cli/Cargo.toml app/cli/src
   app/cli/tests/common app/cli/tests/this_box.rs app/cli/tests/all.rs
   app/testkit app/script-guards/Cargo.toml app/viewtree/Cargo.toml app/tiles/Cargo.toml app/pages/Cargo.toml app/tooling tokens.typ

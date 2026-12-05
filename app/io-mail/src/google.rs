@@ -8,9 +8,9 @@ use chrono::NaiveDateTime;
 use suzatary_base::capability::Secret;
 use suzatary_base::effect_name::EffectName;
 use suzatary_google::calendar::{CalendarName, NewEvent, Occurrence, Provider};
-use suzatary_google::google::{
-    AccessToken, Client, ClientId, ClientSecret, Code, Endpoints, Exchanged, KeptGrant,
-    RedirectUri, RefreshToken, Verifier,
+use suzatary_google::google::{Endpoints, KeptGrant, RedirectUri};
+use suzatary_grant::{
+    AccessToken, Client, ClientId, ClientSecret, Code, Exchanged, RefreshToken, Refreshed, Verifier,
 };
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
@@ -63,9 +63,12 @@ impl Google {
     ) -> Result<Exchanged, OauthError> {
         let answered = crate::oauth::post(
             self.http.as_ref(),
-            &suzatary_google::google::exchange(&self.endpoints, client, code, verifier, redirect),
+            &self
+                .endpoints
+                .flow()
+                .exchange(client, code, verifier, redirect.as_str()),
         )?;
-        suzatary_google::google::read_exchange(&answered, asked)
+        self.endpoints.flow().read_exchange(&answered, asked)
     }
 
     /// A fresh access token for `account` from its kept grant.
@@ -77,9 +80,15 @@ impl Google {
     ) -> Result<Silent<AccessToken>, OauthError> {
         let answered = crate::oauth::post(
             self.http.as_ref(),
-            &suzatary_google::google::refresh(&self.endpoints, client, refresh),
+            &self.endpoints.flow().refresh(client, refresh),
         )?;
-        suzatary_google::google::read_refresh(&answered, account)
+        Ok(match Refreshed::read(&answered)? {
+            Refreshed::Token(token) => Silent::Token(token),
+            Refreshed::Lapsed { code, description } => Silent::NeedsLogin(NeedsLogin::Google {
+                email: account.as_str().to_owned(),
+                why: format!("{code}: {description}"),
+            }),
+        })
     }
 
     fn read(&self, token: &AccessToken, url: &str) -> Result<Vec<u8>, String> {

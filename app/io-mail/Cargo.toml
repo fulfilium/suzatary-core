@@ -25,6 +25,7 @@ suzatary-triage.workspace = true
 suzatary-google.workspace = true
 suzatary-plugin.workspace = true
 # The box's read grant on Microsoft's IMAP server, declared as a plugin's is.
+suzatary-grant.workspace = true
 suzatary-services.workspace = true
 prodrome_data.workspace = true
 prodrome_declared.workspace = true

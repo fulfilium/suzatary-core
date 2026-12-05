@@ -1,18 +1,22 @@
 //! What a plugin is named and may name, and why the host refused it.
 
 mod credential;
+mod header;
 mod name;
 mod origin;
 mod refusal;
 mod said;
 mod server;
+mod url;
 
 pub use credential::CredentialName;
+pub use header::{HeaderName, MAX_HEADER_VALUE, printable};
 pub use name::PluginName;
 pub use origin::{Origin, Scheme};
 pub use refusal::Refusal;
 pub use said::{MAX_SAID, Said};
 pub use server::Server;
+pub use url::PluginUrl;
 
 /// The most fetches one call may make; past it each is refused unsent.
 pub const MAX_FETCHES: usize = 64;
@@ -42,9 +46,16 @@ pub enum ManifestError {
     /// Not `http(s)://host[:port]`.
     #[error("{0:?} is not an origin (http(s)://host[:port], nothing after it)")]
     BadOrigin(String),
-    /// An origin named twice.
+    /// An origin named twice, whole or under prefixes.
     #[error("{0} is allowed twice")]
     DuplicateOrigin(String),
+    /// Not a header name a plugin may declare: a token of letters, digits and `-`, and none of the
+    /// headers that carry an identity or frame the message.
+    #[error("{0:?} is not a header a plugin may declare")]
+    BadHeader(String),
+    /// A header declared twice.
+    #[error("the header {0} is declared twice")]
+    DuplicateHeader(String),
     /// A credential outside `PLUGIN_<NAME>_`.
     #[error("{name:?} is not a credential this plugin may name: it must start with {prefix}")]
     CredentialOutsideNamespace {
@@ -63,8 +74,18 @@ pub enum ManifestError {
     #[error("{0} is declared twice as a server")]
     DuplicateServer(String),
     /// Not a flow the host signs in with.
-    #[error("{0:?} is not a flow the host signs in with (password, device-code)")]
+    #[error(
+        "{0:?} is not a flow the host signs in with (password, device-code, auth-code, jwt-bearer)"
+    )]
     BadFlow(String),
+    /// A flow's table that is missing a part or holds one the flow cannot use.
+    #[error("the flow of {grant} is refused: {why}")]
+    FlowData {
+        /// The grant's name.
+        grant: String,
+        /// What is wrong, naming no secret.
+        why: String,
+    },
     /// A grant for nothing.
     #[error("{0} declares no purpose: a grant reads, sends, or both")]
     EmptyPurpose(String),
@@ -77,6 +98,15 @@ pub enum ManifestError {
     /// Not a path prefix: `/`, plain segments, and `/` at the end.
     #[error("{0:?} is not a path prefix (starts and ends with /, plain segments between)")]
     BadPath(String),
+    /// A grant whose flow sends a bearer token, aimed at an origin that is neither https nor
+    /// loopback: the token would travel in the clear.
+    #[error("{grant} sends a bearer token to {origin}, which is neither https nor loopback")]
+    GrantInTheClear {
+        /// The grant's name.
+        grant: String,
+        /// The origin it named.
+        origin: String,
+    },
     /// A grant reaching a place its plugin does not declare among its servers or origins.
     #[error("{grant} reaches {place}, which the plugin does not declare")]
     UndeclaredPlace {

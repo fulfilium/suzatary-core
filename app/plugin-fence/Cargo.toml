@@ -21,6 +21,9 @@ path = "src/lib.rs"
 escapee = []
 # The same source built against the previous contract version, which the host still links.
 old = []
+# The same source, or with `mailbox` the same mailbox, built against contract 0.5, which the host
+# still links.
+previous = []
 # A mailbox instead of a source: every mode tries the provenance law or a session's fences.
 mailbox = []
 

@@ -14,6 +14,7 @@ path = "src/lib.rs"
 suzatary-os.workspace = true
 suzatary-base.workspace = true
 suzatary-held.workspace = true
+suzatary-health.workspace = true
 suzatary-services.workspace = true
 suzatary-google.workspace = true
 suzatary-connect.workspace = true

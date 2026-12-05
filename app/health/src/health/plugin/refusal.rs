@@ -1,6 +1,6 @@
 //! Why the host did not send a plugin's request, or did not hand back its answer.
 
-use super::{CredentialName, Origin, Said};
+use super::{CredentialName, HeaderName, MAX_HEADER_VALUE, Origin, Said};
 
 /// A refusal names an origin or a credential's NAME, never a credential's value or a secret
 /// URL's path; whatever it repeats of the plugin's own text is [`Said`], so bounded.
@@ -12,6 +12,40 @@ pub enum Refusal {
     /// An origin the manifest does not allow.
     #[error("{0} is not an origin this plugin may reach")]
     OriginNotAllowed(Origin),
+    /// An origin the plugin reaches only under path prefixes, and this path is under none.
+    #[error("{0} is reached only under declared paths, and this is under none of them")]
+    PathNotAllowed(Origin),
+    /// A header name the manifest does not declare: unknown, forbidden or not a name at all.
+    #[error("{0:?} is not a header this plugin declares")]
+    HeaderNotDeclared(Said),
+    /// A header sent twice.
+    #[error("the header {0} is sent twice")]
+    HeaderTwice(HeaderName),
+    /// A header value outside printable ASCII or past its length.
+    #[error(
+        "the value of the header {0} is not printable ASCII of at most {MAX_HEADER_VALUE} bytes"
+    )]
+    BadHeaderValue(HeaderName),
+    /// A grant name the manifest does not declare.
+    #[error("{0:?} is not a grant this plugin declares")]
+    GrantNotDeclared(Said),
+    /// A grant whose purpose leaves out reading.
+    #[error("{0} is not granted to read")]
+    GrantNotForReading(CredentialName),
+    /// A grant that does not reach the requested URL.
+    #[error("{0} does not reach this URL")]
+    GrantNotReaching(CredentialName),
+    /// A grant whose flow mints no bearer token: a password or a device code here.
+    #[error("{0} signs in with a flow that gives no bearer token for a fetch")]
+    GrantNoBearer(CredentialName),
+    /// The sign-in of a grant failed; the text is the provider's own `error`, never a secret.
+    #[error("{grant} could not sign in: {why}")]
+    SignInFailed {
+        /// The grant.
+        grant: CredentialName,
+        /// What the provider or the host said.
+        why: Said,
+    },
     /// A name the manifest does not declare.
     #[error("{0:?} is not a credential this plugin declares")]
     CredentialNotDeclared(Said),

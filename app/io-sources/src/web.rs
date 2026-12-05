@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use suzatary_google::url::percent_encode;
+use suzatary_base::form::percent_encode;
 use suzatary_services::web::{SEARCH_HOST, WebRequest};
 use suzatary_services::web::{WebAnswer, WebFailure};
 

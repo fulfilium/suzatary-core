@@ -1,5 +1,5 @@
-//! The two values that bind one consent to the request that began it: the state Google hands
-//! back unchanged (RFC 6749 §10.12) and the PKCE verifier only the box holds (RFC 7636).
+//! The two values that bind one consent to the request that began it: the state the provider
+//! hands back unchanged (RFC 6749 §10.12) and the PKCE verifier only the box holds (RFC 7636).
 
 use base64::Engine as _;
 use sha2::Digest as _;

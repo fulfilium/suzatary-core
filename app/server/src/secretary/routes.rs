@@ -1247,7 +1247,7 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
     else {
         return Link::Stored;
     };
-    match suzatary_services::plugin::PluginUrl::parse(value.expose().trim()) {
+    match suzatary_health::health::plugin::PluginUrl::parse(value.expose().trim()) {
         None => Link::Refused(format!(
             "nothing was stored: that is not an http(s) link the {} plugin can fetch",
             manifest.name()
@@ -1822,7 +1822,7 @@ fn google_client(
     redirect: &RedirectUri,
     pasted: &Secret,
 ) -> Result<Performed, Refusal> {
-    let client = match suzatary_google::google::Client::of_download(pasted, redirect) {
+    let client = match suzatary_google::google::client_of_download(pasted, redirect) {
         Ok(client) => client,
         Err(refused) => {
             return Ok(Performed::Tried(Tried::NotSent {

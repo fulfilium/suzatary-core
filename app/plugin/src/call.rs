@@ -1,15 +1,14 @@
 //! One call's store: what the plugin is allowed, the effects lent to it, WASI with nothing in
 //! it, and the fetches the host records.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use chrono::NaiveDate;
-use suzatary_health::health::plugin::{MAX_FETCHES, Refusal};
+use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::{CredentialName, MAX_FETCHES, Refusal};
 use suzatary_io_access::http::{HttpError, Req};
-use suzatary_mail::mail::idle::Wake;
-use suzatary_mail::mail::imap::{Criteria, Key, Quoted};
-use suzatary_services::plugin::{Allowed, MAX_RESPONSE, Target};
+use suzatary_services::plugin::{Admitted, Allowed, MAX_RESPONSE, Reads, Request, Target};
 use wasmtime::component::{HasData, HasSelf, Linker, Resource, ResourceTable};
 use wasmtime_wasi::p2::bindings::{cli, clocks, random, sync::io};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -18,7 +17,7 @@ use crate::budget::Limits;
 use crate::imap::{Opens, Reading};
 use crate::{Effects, Fetch, Received};
 
-/// The previous contract's `source` world, still linked.
+/// The oldest contract's `source` world, still linked.
 pub(crate) mod v0_4 {
     wasmtime::component::bindgen!({
         path: "../wit/v0.4",
@@ -26,18 +25,26 @@ pub(crate) mod v0_4 {
     });
 }
 
-/// The current contract's `source` world.
+/// The `source` world of contract 0.5, still linked.
 pub(crate) mod v0_5 {
+    wasmtime::component::bindgen!({
+        path: "../wit/v0.5",
+        world: "source",
+    });
+}
+
+/// The current contract's `source` world.
+pub(crate) mod v0_6 {
     wasmtime::component::bindgen!({
         path: "../wit",
         world: "source",
     });
 }
 
-/// The current contract's `mailbox` world, which shares `fetch` with its `source`.
-pub(crate) mod mailbox {
+/// The `mailbox` world of contract 0.5, which shares `fetch` with its `source`.
+pub(crate) mod mailbox_v0_5 {
     wasmtime::component::bindgen!({
-        path: "../wit",
+        path: "../wit/v0.5",
         world: "mailbox",
         with: {
             "suzatary:plugin/fetch@0.5.0": crate::call::v0_5::suzatary::plugin::fetch,
@@ -45,17 +52,24 @@ pub(crate) mod mailbox {
     });
 }
 
-use mailbox::suzatary::plugin::imap as wit;
+/// The current contract's `mailbox` world, which shares `fetch` with its `source`.
+pub(crate) mod mailbox_v0_6 {
+    wasmtime::component::bindgen!({
+        path: "../wit",
+        world: "mailbox",
+        with: {
+            "suzatary:plugin/fetch@0.6.0": crate::call::v0_6::suzatary::plugin::fetch,
+        },
+    });
+}
 
 /// A session a plugin holds a handle on. The call's resource table holds it, and the guest's
 /// handle names its place there.
-pub(crate) struct Reader(Box<dyn Reading>);
-
-type Handle = Resource<wit::Session>;
+pub(crate) struct Reader(pub(crate) Box<dyn Reading>);
 
 /// What a call that lands mail holds beyond what a source's does.
 pub(crate) struct Landing {
-    opens: Arc<dyn Opens>,
+    pub(crate) opens: Arc<dyn Opens>,
     /// Every byte string the host handed the plugin, for the provenance law.
     pub(crate) received: Received,
 }
@@ -98,6 +112,8 @@ pub(crate) struct Call {
     pub(crate) deadline: Instant,
     pub(crate) limits: Limits,
     pub(crate) fetches: Vec<Fetch>,
+    /// The tokens this call has signed in for, by grant.
+    pub(crate) bearers: BTreeMap<CredentialName, Secret>,
     pub(crate) mail: Mail,
 }
 
@@ -149,44 +165,66 @@ pub(crate) fn wasi(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
 }
 
 impl Call {
-    fn send(&mut self, target: Target) -> Result<(u16, Vec<u8>), Refusal> {
+    fn send(&mut self, request: Request) -> Result<(u16, Vec<u8>), Refusal> {
         if self.fetches.len() >= MAX_FETCHES {
             return Err(Refusal::TooManyFetches);
         }
         let reason = format!("plugin {}: a declared credential", self.allowed.name());
         let secrets = &self.effects.secrets;
-        let outgoing = target.admit(&self.allowed, |name| secrets.get(name.as_str(), &reason))?;
+        let outgoing = request.admit(&self.allowed, |name| secrets.get(name.as_str(), &reason))?;
+        let bearer = outgoing
+            .grant()
+            .map(|grant| self.bearer(grant))
+            .transpose()?;
         let left = self
             .deadline
             .checked_duration_since(Instant::now())
             .ok_or(Refusal::TimedOut)?;
-        let answered = self
-            .effects
-            .http
-            .send(
-                Req::get(outgoing.url().to_string())
-                    .timeout(left)
-                    .limit(MAX_RESPONSE),
-            )
-            .map_err(|failed| match failed {
-                HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,
-                HttpError::TimedOut(_) => Refusal::TimedOut,
-                HttpError::Lost(_) => Refusal::Lost,
-            })?;
-        Ok((answered.status, outgoing.answer(answered.body)?))
+        let mut req = Req::get(outgoing.url().to_string())
+            .timeout(left)
+            .limit(MAX_RESPONSE);
+        for (name, value) in outgoing.headers().iter() {
+            req = req.header(name, value);
+        }
+        if let Some(token) = &bearer {
+            req = req.header("authorization", format!("Bearer {}", token.expose()));
+        }
+        let answered = self.effects.http.send(req).map_err(|failed| match failed {
+            HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,
+            HttpError::TimedOut(_) => Refusal::TimedOut,
+            HttpError::Lost(_) => Refusal::Lost,
+        })?;
+        Ok((
+            answered.status,
+            outgoing.answer(answered.body, bearer.as_ref())?,
+        ))
+    }
+
+    /// The token `grant` signs in for, minted once in a call.
+    fn bearer(&mut self, grant: &Admitted<Reads>) -> Result<Secret, Refusal> {
+        if let Some(token) = self.bearers.get(grant.name()) {
+            return Ok(token.clone());
+        }
+        let left = self
+            .deadline
+            .checked_duration_since(Instant::now())
+            .ok_or(Refusal::TimedOut)?;
+        let token = crate::bearer::mint(grant, &self.effects, left)?;
+        self.bearers.insert(grant.name().clone(), token.clone());
+        Ok(token)
     }
 }
 
 impl Call {
     /// One fetch as the host saw it, recorded whatever its outcome. A mailbox's call keeps what
     /// an answer carried for the provenance law.
-    fn fetched(&mut self, target: Target) -> Result<fetch::Response, String> {
+    fn fetched(&mut self, request: Request) -> Result<fetch::Response, String> {
         // The ledger keys a link by this name, so only a name the plugin declares is kept.
-        let credential = match &target {
+        let credential = match &request.target {
             Target::Credential(name) => self.allowed.declared(name).cloned(),
-            Target::Url(_) => None,
+            Target::Url(_) | Target::Granted { .. } => None,
         };
-        let sent = self.send(target);
+        let sent = self.send(request);
         self.fetches.push(Fetch {
             credential,
             outcome: sent
@@ -201,173 +239,77 @@ impl Call {
         Ok(fetch::Response { status, body })
     }
 
-    fn reader(&mut self, session: &Handle) -> Result<&mut Reader, String> {
+    pub(crate) fn reader(&mut self, session: u32) -> Result<&mut Reader, String> {
         self.table
-            .get_mut(&Resource::<Reader>::new_borrow(session.rep()))
+            .get_mut(&Resource::<Reader>::new_borrow(session))
             .map_err(|error| error.to_string())
     }
 }
 
-use v0_5::suzatary::plugin::fetch;
+use v0_6::suzatary::plugin::fetch;
 
 impl fetch::Host for Call {
-    fn fetch(&mut self, target: fetch::Target) -> Result<fetch::Response, String> {
-        self.fetched(match target {
-            fetch::Target::Url(url) => Target::Url(url),
-            fetch::Target::Credential(name) => Target::Credential(name),
-        })
-    }
-}
-
-impl v0_4::suzatary::plugin::fetch::Host for Call {
-    fn fetch(
-        &mut self,
-        target: v0_4::suzatary::plugin::fetch::Target,
-    ) -> Result<v0_4::suzatary::plugin::fetch::Response, String> {
-        use v0_4::suzatary::plugin::fetch::{Response, Target as Wire};
-        let fetch::Response { status, body } = self.fetched(match target {
-            Wire::Url(url) => Target::Url(url),
-            Wire::Credential(name) => Target::Credential(name),
-        })?;
-        Ok(Response { status, body })
-    }
-}
-
-impl wit::Host for Call {
-    fn open(&mut self, grant: String) -> Result<Handle, String> {
-        let Mail::Open(landing) = &self.mail else {
-            return Err("this call holds no mailbox".to_owned());
-        };
-        let declared = self
-            .allowed
-            .grants()
-            .find(|declared| declared.name().as_str() == grant)
-            .ok_or_else(|| format!("no grant {grant} is declared"))?;
-        let session = landing
-            .opens
-            .open(declared)
-            .map_err(|error| error.to_string())?;
-        let placed = self
-            .table
-            .push(Reader(session))
-            .map_err(|error| error.to_string())?;
-        Ok(Handle::new_own(placed.rep()))
-    }
-}
-
-impl wit::HostSession for Call {
-    fn list_folders(&mut self, session: Handle) -> Result<Vec<wit::Folder>, String> {
-        let listed = self
-            .reader(&session)?
-            .0
-            .list()
-            .map_err(|error| error.to_string())?;
-        Ok(listed
-            .into_iter()
-            .map(|listed| wit::Folder {
-                name: listed.name,
-                junk: listed.junk,
-            })
-            .collect())
-    }
-
-    fn examine(&mut self, session: Handle, folder: String) -> Result<wit::Selected, String> {
-        let selected = self
-            .reader(&session)?
-            .0
-            .examine(&folder)
-            .map_err(|error| error.to_string())?;
-        Ok(wit::Selected {
-            uidvalidity: selected.uidvalidity,
-        })
-    }
-
-    fn search(&mut self, session: Handle, criteria: Vec<wit::Key>) -> Result<Vec<u32>, String> {
-        let criteria = Criteria::of(
-            criteria
+    fn fetch(&mut self, request: fetch::Request) -> Result<fetch::Response, String> {
+        self.fetched(Request {
+            target: match request.target {
+                fetch::Target::Url(url) => Target::Url(url),
+                fetch::Target::Credential(name) => Target::Credential(name),
+                fetch::Target::Granted(granted) => Target::Granted {
+                    url: granted.url,
+                    grant: granted.grant,
+                },
+            },
+            headers: request
+                .headers
                 .into_iter()
-                .map(key)
-                .collect::<Result<Vec<_>, _>>()?,
-        );
-        self.reader(&session)?
-            .0
-            .search(&criteria)
-            .map_err(|error| error.to_string())
+                .map(|header| (header.name, header.value))
+                .collect(),
+        })
     }
+}
 
-    fn fetch_peek(&mut self, session: Handle, uids: Vec<u32>) -> Result<Vec<wit::Fetched>, String> {
-        let reader = self
-            .table
-            .get_mut(&Resource::<Reader>::new_borrow(session.rep()))
-            .map_err(|error| error.to_string())?;
-        let peeked = reader
-            .0
-            .fetch_peek(&uids)
-            .map_err(|error| error.to_string())?;
-        if let Mail::Open(landing) = &mut self.mail {
-            landing.received.extend(reader.0.received());
+/// A version before 0.6 sends no header and names no grant, so its `fetch` is a target alone.
+macro_rules! fetch_of_a_target {
+    ($version:ident) => {
+        impl $version::suzatary::plugin::fetch::Host for Call {
+            fn fetch(
+                &mut self,
+                target: $version::suzatary::plugin::fetch::Target,
+            ) -> Result<$version::suzatary::plugin::fetch::Response, String> {
+                use $version::suzatary::plugin::fetch::{Response, Target as Wire};
+                let fetch::Response { status, body } = self.fetched(Request {
+                    target: match target {
+                        Wire::Url(url) => Target::Url(url),
+                        Wire::Credential(name) => Target::Credential(name),
+                    },
+                    headers: Vec::new(),
+                })?;
+                Ok(Response { status, body })
+            }
         }
-        Ok(peeked
-            .into_iter()
-            .map(|peeked| wit::Fetched {
-                uid: peeked.uid,
-                bytes: peeked.bytes,
-            })
-            .collect())
-    }
-
-    fn idle(&mut self, session: Handle, renew_after: u32) -> Result<wit::Wake, String> {
-        let left = self.deadline.saturating_duration_since(Instant::now());
-        let renew = Duration::from_secs(u64::from(renew_after)).min(left);
-        let woke = self
-            .reader(&session)?
-            .0
-            .idle(renew)
-            .map_err(|error| error.to_string())?;
-        Ok(match woke {
-            Wake::Changed => wit::Wake::Changed,
-            Wake::TimedOut => wit::Wake::TimedOut,
-        })
-    }
-
-    fn drop(&mut self, session: Handle) -> wasmtime::Result<()> {
-        self.table
-            .delete(Resource::<Reader>::new_own(session.rep()))?;
-        Ok(())
-    }
+    };
 }
 
-/// One search key, its text refused where an IMAP quoted string cannot carry it.
-fn key(key: wit::Key) -> Result<Key, String> {
-    let quoted = |text: String| {
-        Quoted::new(&text).ok_or_else(|| {
-            "a search text may hold only printable ASCII, no quote and no backslash".to_owned()
-        })
-    };
-    let day = |date: wit::Date| {
-        NaiveDate::from_ymd_opt(date.year, date.month, date.day)
-            .ok_or_else(|| format!("{}-{}-{} is no date", date.year, date.month, date.day))
-    };
-    Ok(match key {
-        wit::Key::Since(date) => Key::Since(day(date)?),
-        wit::Key::Before(date) => Key::Before(day(date)?),
-        wit::Key::Sender(text) => Key::From(quoted(text)?),
-        wit::Key::Recipient(text) => Key::To(quoted(text)?),
-        wit::Key::Subject(text) => Key::Subject(quoted(text)?),
-        wit::Key::Body(text) => Key::Body(quoted(text)?),
-    })
-}
+fetch_of_a_target!(v0_4);
+fetch_of_a_target!(v0_5);
 
-/// The imports a `source` of either contract version holds, and WASI.
+/// The imports a `source` of any contract version holds, and WASI.
 pub(crate) fn sources(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
     v0_4::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
+    v0_5::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     wasi(linker)
 }
 
-/// The imports a `mailbox` holds, and WASI.
+/// The imports a `mailbox` of either version holds, and WASI. Its `fetch` is a `source`'s.
 pub(crate) fn mailboxes(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
+    v0_5::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    wit::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
+    mailbox_v0_5::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
+        call
+    })?;
+    mailbox_v0_6::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
+        call
+    })?;
     wasi(linker)
 }

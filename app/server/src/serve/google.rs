@@ -12,7 +12,8 @@ use axum::response::Redirect;
 use suzatary_base::capability::Entropy;
 use suzatary_base::refusal::Refusal;
 use suzatary_cards::secretary::google_sign_in::{self, Begun, Open, Outcome, Taken, Then, Via};
-use suzatary_google::google::{Callback, RedirectUri, Scopes, State as Drawn, Verifier};
+use suzatary_google::google::{RedirectUri, Scope, Scopes};
+use suzatary_grant::{Callback, Code, State as Drawn, Verifier};
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
@@ -128,14 +129,16 @@ impl google_sign_in::Consents for Consenting {
                 return not_sent(format!("no state could be drawn: {failed}"));
             }
         };
-        let link = google::authorize(
-            self.google.endpoints(),
+        let link = match self.google.endpoints().flow().authorize(
             &client.id,
-            &redirect,
+            redirect.as_str(),
             (&state, &verifier.challenge()),
-            scopes,
+            scopes.iter().map(Scope::as_str),
             account,
-        );
+        ) {
+            Ok(link) => link,
+            Err(failed) => return not_sent(failed.to_string()),
+        };
         let began = instant_of(now);
         let until = began + google_sign_in::lasts();
         let mut table = self.table();
@@ -339,7 +342,7 @@ fn exchanged(
     edits: &dyn Edits,
     google: &Google,
     begun: &Begun,
-    code: &google::Code,
+    code: &Code,
 ) -> Performed {
     let read = timed("code exchanged", || {
         google.exchange(

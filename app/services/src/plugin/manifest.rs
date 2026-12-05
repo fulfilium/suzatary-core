@@ -4,6 +4,7 @@
 use serde::Deserialize;
 
 use super::{Allowed, Digest, Places, Whence};
+use suzatary_grant::RawFlow;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
 
@@ -38,6 +39,10 @@ struct Raw {
     #[serde(default)]
     origins: Vec<String>,
     #[serde(default)]
+    reach: Vec<RawReach>,
+    #[serde(default)]
+    headers: Vec<String>,
+    #[serde(default)]
     servers: Vec<String>,
     #[serde(default)]
     credentials: Vec<String>,
@@ -45,12 +50,21 @@ struct Raw {
     grants: Vec<RawGrant>,
 }
 
+/// One `[[plugins.reach]]` table as the file spells it: an origin and the paths under which a
+/// plugin may reach it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawReach {
+    origin: String,
+    paths: Vec<String>,
+}
+
 /// One `[[plugins.grants]]` table as the file spells it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawGrant {
     name: String,
-    flow: String,
+    flow: RawFlow,
     purpose: Vec<String>,
     server: Option<String>,
     origin: Option<String>,
@@ -64,6 +78,13 @@ impl TryFrom<Raw> for Manifest {
     fn try_from(raw: Raw) -> Result<Self, Self::Error> {
         let origins: Vec<&str> = raw.origins.iter().map(String::as_str).collect();
         let allowed = Allowed::new(&raw.name, &origins)?;
+        let allowed = raw.reach.iter().try_fold(allowed, |allowed, reach| {
+            allowed.with_reach(&reach.origin, Some(&reach.paths))
+        })?;
+        let allowed = raw
+            .headers
+            .iter()
+            .try_fold(allowed, |allowed, header| allowed.with_header(header))?;
         let allowed = raw
             .servers
             .iter()
@@ -72,14 +93,15 @@ impl TryFrom<Raw> for Manifest {
             .credentials
             .iter()
             .try_fold(allowed, |allowed, credential| allowed.with_link(credential))?;
-        let allowed = raw.grants.iter().try_fold(allowed, |allowed, grant| {
+        let allowed = raw.grants.into_iter().try_fold(allowed, |allowed, grant| {
             let places = Places::parse(
                 &grant.name,
                 grant.server.as_deref(),
                 grant.origin.as_deref(),
                 &grant.paths,
             )?;
-            allowed.with_grant(&grant.name, &grant.flow, &grant.purpose, places)
+            let flow = grant.flow.declare(allowed.name(), &grant.name)?;
+            allowed.with_grant(&grant.name, flow, &grant.purpose, places)
         })?;
         let pin = Pin {
             from: Whence::parse(&raw.from)?,
@@ -209,6 +231,8 @@ impl Manifest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use suzatary_grant::Flow;
+    use suzatary_health::health::plugin::{HeaderName, PluginUrl, Refusal};
 
     #[derive(Debug, Deserialize)]
     struct Instance {
@@ -333,7 +357,7 @@ mod tests {
         for (from, to, said) in [
             ("[\"send\"]", "[]", "declares no purpose"),
             ("[\"send\"]", "[\"write\"]", "is not a purpose"),
-            ("\"password\"", "\"auth-code\"", "not a flow"),
+            ("\"password\"", "\"saml\"", "not a flow"),
             (
                 "server = \"smtp.example.test:587\"",
                 "server = \"smtp.example.test:25\"",
@@ -384,6 +408,190 @@ mod tests {
         ] {
             let toml = MAIL.replacen(from, to, 1);
             assert_ne!(toml, MAIL, "{from:?} is not in the fixture");
+            let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
+            assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
+        }
+    }
+
+    /// A reach and a header list are read as declared, and each way they could widen a plugin
+    /// past its own words is refused when the file is read.
+    #[test]
+    fn a_reach_and_its_headers_are_read_as_declared_and_never_widened() {
+        let widest = MAIL.replacen(
+            "credentials = [\"PLUGIN_MAIL_FEED\"]",
+            "credentials = [\"PLUGIN_MAIL_FEED\"]\nheaders = [\"Accept\", \"If-None-Match\"]",
+            1,
+        ) + r#"
+        [[plugins.reach]]
+        origin = "https://www.example.test"
+        paths = ["/calendar/v3/", "/gmail/v1/"]
+    "#;
+        let manifest = parse(&widest).expect("a manifest with a reach");
+        let url = |text: &str| PluginUrl::parse(text).expect("a url");
+        let allowed = manifest.allowed();
+        assert!(
+            allowed
+                .admit(&url("https://www.example.test/gmail/v1/users"))
+                .is_ok()
+        );
+        assert_eq!(
+            allowed.admit(&url("https://www.example.test/storage/v1/b")),
+            Err(Refusal::PathNotAllowed(
+                Origin::parse("https://www.example.test").expect("an origin")
+            ))
+        );
+        assert!(
+            allowed
+                .admit(&url("https://api.example.test/anything"))
+                .is_ok()
+        );
+        for name in ["accept", "if-none-match"] {
+            assert!(
+                allowed.sends(&HeaderName::parse(name).expect("a name")),
+                "{name}"
+            );
+        }
+        assert!(!allowed.sends(&HeaderName::parse("x-other").expect("a name")));
+        for (from, to, said) in [
+            (
+                "\"Accept\"",
+                "\"Authorization\"",
+                "not a header a plugin may declare",
+            ),
+            ("\"If-None-Match\"", "\"ACCEPT\"", "declared twice"),
+            (
+                "origin = \"https://www.example.test\"\n        paths",
+                "origin = \"https://api.example.test\"\n        paths",
+                "allowed twice",
+            ),
+            (
+                "[\"/calendar/v3/\", \"/gmail/v1/\"]",
+                "[]",
+                "not a path prefix",
+            ),
+            ("\"/gmail/v1/\"", "\"/gmail/v1\"", "not a path prefix"),
+        ] {
+            let toml = widest.replacen(from, to, 1);
+            assert_ne!(toml, widest, "{from:?} is not in the fixture");
+            let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
+            assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
+        }
+    }
+
+    const BANK: &str = r#"
+        [[plugins]]
+        name = "bank"
+        from = "data:plugins/bank"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://api.example.test"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_BANK_CODE"
+        purpose = ["read"]
+        origin = "https://api.example.test"
+        paths = ["/v1/"]
+        [plugins.grants.flow]
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "https://auth.example.test/token"
+        client-id = "PLUGIN_BANK_CLIENT_ID"
+        client-secret = "PLUGIN_BANK_CLIENT_SECRET"
+        [plugins.grants.flow.extra]
+        access_type = "offline"
+        [[plugins.grants.flow.parts]]
+        name = "statements"
+        sentence = "its statements"
+        scopes = ["https://api.example.test/statements"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_BANK_KEY"
+        purpose = ["read"]
+        origin = "https://api.example.test"
+        paths = ["/v1/"]
+        flow = { kind = "jwt-bearer", token = "https://auth.example.test/token", scope = "https://api.example.test/statements" }
+    "#;
+
+    /// A bundle selects a sign-in flow by data, and each way its table could send a secret
+    /// somewhere unconfirmed, or take the flow's own parameters, is refused when the file is read.
+    #[test]
+    fn a_flow_is_declared_by_data_and_never_aimed_at_an_unconfirmed_place() {
+        let manifest = parse(BANK).expect("the bank manifest");
+        let flows: Vec<String> = manifest
+            .allowed()
+            .grants()
+            .map(|grant| match grant.flow() {
+                Flow::AuthCode(code) => format!("auth-code {}", code.token()),
+                Flow::JwtBearer(jwt) => format!("jwt-bearer {}", jwt.token()),
+                Flow::Password | Flow::DeviceCode => "a word".to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            flows,
+            [
+                "auth-code https://auth.example.test/token",
+                "jwt-bearer https://auth.example.test/token"
+            ]
+        );
+        let clear = BANK.replace("https://api.example.test", "http://api.example.test");
+        let refused = parse(&clear).expect_err("a bearer flow aimed at plain http");
+        assert!(refused.contains("neither https nor loopback"), "{refused}");
+        let local = BANK.replace("https://api.example.test", "http://127.0.0.1:9000");
+        assert!(parse(&local).is_ok());
+        for (from, to, said) in [
+            (
+                "token = \"https://auth.example.test/token\"\n        client-id",
+                "token = \"http://auth.example.test/token\"\n        client-id",
+                "not an https or loopback URL",
+            ),
+            (
+                "authorize = \"https://auth.example.test/authorize\"",
+                "authorize = \"http://auth.example.test/authorize\"",
+                "not an https or loopback URL",
+            ),
+            (
+                "\"PLUGIN_BANK_CLIENT_ID\"",
+                "\"GOOGLE_CLIENT_ID\"",
+                "must start with PLUGIN_BANK_",
+            ),
+            (
+                "access_type = \"offline\"",
+                "state = \"fixed\"",
+                "not a parameter a flow may add",
+            ),
+            (
+                "access_type = \"offline\"",
+                "access_type = \"off line\"",
+                "not a parameter a flow may add",
+            ),
+            (
+                "kind = \"auth-code\"",
+                "kind = \"saml\"",
+                "did not match any variant",
+            ),
+            (
+                "kind = \"auth-code\"",
+                "kind = \"auth-code\"\n        sockets = true",
+                "did not match any variant",
+            ),
+            (
+                "scopes = [\"https://api.example.test/statements\"]",
+                "scopes = []",
+                "no scopes",
+            ),
+            (
+                "scopes = [\"https://api.example.test/statements\"]",
+                "scopes = [\"a b\"]",
+                "no scopes",
+            ),
+            (
+                "scope = \"https://api.example.test/statements\" }",
+                "scope = \"\" }",
+                "not printable text",
+            ),
+        ] {
+            let toml = BANK.replacen(from, to, 1);
+            assert_ne!(toml, BANK, "{from:?} is not in the fixture");
             let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
             assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
         }

@@ -19,6 +19,7 @@ suzatary-health.workspace = true
 suzatary-held.workspace = true
 # THE LANDER (`land`): a maildir's files, written durably.
 suzatary-os.workspace = true
+suzatary-grant.workspace = true
 suzatary-services.workspace = true
 suzatary-io-access.workspace = true
 thiserror.workspace = true
@@ -30,6 +31,9 @@ wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 # A plugin's clock subscriptions sleep on the runtime wasmtime-wasi already runs.
 tokio.workspace = true
+# A service account's assertion is an RS256 JWT, signed here.
+jsonwebtoken.workspace = true
+serde_json.workspace = true
 # The provenance law digests what a call received, and decodes a fetched body's base64url.
 sha2.workspace = true
 base64.workspace = true
@@ -56,6 +60,9 @@ path = "tests/fence.rs"
 test = false
 
 [dev-dependencies]
+# The JWT-bearer law signs with a key made in the test, so no key is checked in.
+rsa = { version = "0.9", features = ["pem"] }
+rand = "0.8"
 # A manifest is read as the instance file spells it.
 toml.workspace = true
 # The fence test writes and reads calendar occurrences, the reading schema's events.

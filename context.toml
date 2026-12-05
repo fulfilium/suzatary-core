@@ -255,14 +255,21 @@ scripts = []
 name = "services"
 path = "app/services"
 shape = "crate"
-depends = ["base", "health", "held", "prodrome-data", "prodrome-declared", "prodrome-json"]
+depends = ["base", "grant", "health", "held", "prodrome-data", "prodrome-declared", "prodrome-json"]
+scripts = []
+
+[[unit]]
+name = "grant"
+path = "app/grant"
+shape = "crate"
+depends = ["base", "health", "mail"]
 scripts = []
 
 [[unit]]
 name = "google"
 path = "app/google"
 shape = "crate"
-depends = ["address", "base", "mail", "prodrome-dag", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
+depends = ["address", "base", "grant", "health", "mail", "prodrome-dag", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
 scripts = []
 
 [[unit]]
@@ -318,7 +325,7 @@ scripts = []
 name = "cards"
 path = "app/cards"
 shape = "crate"
-depends = ["base", "connect", "conversations", "google", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
+depends = ["base", "connect", "conversations", "google", "grant", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
 scripts = []
 
 [[unit]]
@@ -339,7 +346,7 @@ scripts = ["scripts/wire.sh"]
 name = "server"
 path = "app/server"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "prodrome-data", "prodrome-memo", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "prodrome-data", "prodrome-memo", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = []
 
 [[unit]]
@@ -353,7 +360,7 @@ scripts = []
 name = "io-access"
 path = "app/io-access"
 shape = "crate"
-depends = ["base", "connect", "google", "held", "inbox", "lines", "os", "services"]
+depends = ["base", "connect", "google", "health", "held", "inbox", "lines", "os", "services"]
 scripts = []
 
 [[unit]]
@@ -388,7 +395,7 @@ scripts = []
 name = "io-mail"
 path = "app/io-mail"
 shape = "crate"
-depends = ["base", "google", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "services", "store", "triage"]
+depends = ["base", "google", "grant", "health", "held", "io-access", "io-chains", "io-local", "mail", "os", "plugin", "prodrome-data", "prodrome-declared", "prodrome-store", "services", "store", "triage"]
 scripts = []
 
 [[unit]]
@@ -402,14 +409,14 @@ scripts = []
 name = "plugin"
 path = "app/plugin"
 shape = "crate"
-depends = ["base", "health", "held", "io-access", "mail", "os", "prodrome-declared", "secretary", "services", "triage"]
+depends = ["base", "grant", "health", "held", "io-access", "mail", "os", "prodrome-declared", "secretary", "services", "triage"]
 scripts = ["scripts/plugin-sync.sh"]
 
 [[unit]]
 name = "cli"
 path = "app/cli"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
 scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"]
 
 [[unit]]
