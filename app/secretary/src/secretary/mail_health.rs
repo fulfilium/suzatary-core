@@ -36,7 +36,11 @@ pub fn todo_of(account: &str, since: Instant) -> String {
 
 /// An instant as the owner reads it, his zone named: `2026-10-01 05:00 America/New_York`.
 fn on_the_owners_clock(zone: Zone, at: Instant) -> String {
-    format!("{} {}", zone.wall(at).format("%Y-%m-%d %H:%M"), zone.name())
+    format!(
+        "{} {}",
+        suzatary_base::day::instant_text(zone.wall(at)),
+        zone.name()
+    )
 }
 
 /// The act an account's failure since `since` proposes: its text is the box's own, the account

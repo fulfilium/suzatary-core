@@ -182,7 +182,7 @@ const MOVE: &str = "; this card signs it in with Google instead, which reads the
 
 /// An instant as a card says it: `2026-10-07 09:00 UTC`.
 fn utc(at: Instant) -> String {
-    format!("{} UTC", at.format("%Y-%m-%d %H:%M"))
+    format!("{} UTC", suzatary_base::day::instant_text(at))
 }
 
 /// The line the box says above a card it files, never the card's own identity.

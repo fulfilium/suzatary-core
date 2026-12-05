@@ -27,7 +27,7 @@ pub fn sweep(inbox: &dyn Prodrome<InboxEvent>, zone: Zone, at: Datetime) -> Resu
             Seen::Closed(Withdrawal::NoLongerNeeded {
                 why: format!(
                     "the event ended at {} UTC, so there is nothing to add",
-                    ended.format("%Y-%m-%d %H:%M")
+                    suzatary_base::day::instant_text(ended)
                 ),
             })
         } else {

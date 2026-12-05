@@ -278,7 +278,7 @@ impl Pricing {
         match self {
             Pricing::Flat(f) => Ok(Price::Flat { percent: whole(*f) }),
             Pricing::Deadline { day, lead } => {
-                let end_date = NaiveDate::parse_from_str(day, "%Y-%m-%d")
+                let end_date = suzatary_base::day::parse_day(day)
                     .map_err(|_| "Pick a deadline date.".to_owned())?;
                 let lead = lead
                     .parse::<i64>()

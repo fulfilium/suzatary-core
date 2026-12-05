@@ -1906,7 +1906,7 @@ mod tests {
     }
 
     fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a real day")
+        suzatary_base::day::parse_day(text).expect("a real day")
     }
 
     /// A deferred term is in `mk_piecewise`'s normal form: it round-trips through the literal

@@ -121,9 +121,8 @@ fn wrong(name: &str, wanted: &str) -> Refusal {
 
 /// `YYYY-MM-DD`, refused naming `field`.
 pub fn day_of(text: &str, field: &str) -> Result<chrono::NaiveDate, Refusal> {
-    chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| {
-        Refusal::bad_request(format!("{field} must be YYYY-MM-DD, got {}", shown(text)))
-    })
+    suzatary_base::day::parse_day(text)
+        .map_err(|failed| Refusal::bad_request(format!("{field} {failed}")))
 }
 
 /// `'65%'` as a whole number of percent.

@@ -42,7 +42,7 @@ impl Briefings for BriefingFiles {
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            let Ok(day) = NaiveDate::parse_from_str(stem, "%Y-%m-%d") else {
+            let Ok(day) = suzatary_base::day::parse_day(stem) else {
                 continue;
             };
             // A file that vanishes between the listing and the read loses one entry, not all.
@@ -59,7 +59,7 @@ impl Briefings for BriefingFiles {
     }
 
     fn read(&self, day: NaiveDate) -> Result<String, BriefingError> {
-        let stamp = day.format("%Y-%m-%d").to_string();
+        let stamp = suzatary_base::day::day_text(day);
         debug_assert_eq!(stamp.len(), DATE_LEN);
         let path = self.dir.join(format!("{stamp}.typ"));
         std::fs::read_to_string(&path)

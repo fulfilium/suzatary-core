@@ -68,14 +68,14 @@ impl ConversationId {
     /// Day `day`'s conversation of the box's round `daily`: `<day>-review` or `<day>-sweep`.
     #[must_use]
     pub fn daily(daily: Daily, day: chrono::NaiveDate) -> Self {
-        Self(format!("{}-{}", day.format("%Y-%m-%d"), daily.word()))
+        Self(format!("{}-{}", crate::day::day_text(day), daily.word()))
     }
 
     /// The daily round this is the conversation of; `None` for any other id.
     #[must_use]
     pub fn daily_round(&self) -> Option<Daily> {
         let (day, word) = self.0.split_at_checked(10)?;
-        chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
+        crate::day::parse_day(day).ok()?;
         [Daily::Review, Daily::Sweep]
             .into_iter()
             .find(|daily| word.strip_prefix('-') == Some(daily.word()))

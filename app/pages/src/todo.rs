@@ -494,7 +494,7 @@ impl Model {
                 *day = d;
                 Vec::new()
             }
-            DeferMsg::Send => match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
+            DeferMsg::Send => match suzatary_base::day::parse_day(day) {
                 Err(_) => {
                     *said = Some("Pick a date to defer to.".to_owned());
                     Vec::new()
