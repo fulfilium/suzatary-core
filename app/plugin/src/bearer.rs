@@ -32,10 +32,13 @@ enum Stored {
 }
 
 /// What `grant` signs in to a mail server with, within `left` of time: a password as it is
-/// stored, and a bearer minted by [`mint`] for every flow with a token endpoint.
+/// stored, and for every flow with a token endpoint a bearer minted there. A rotated refresh token
+/// is written back under the grant's name; a failed sign-in writes nothing.
 ///
 /// # Errors
-/// As [`mint`], and a credential refusal for a password the store does not give.
+/// A credential refusal for a value or a client the store does not give,
+/// [`Refusal::SignInFailed`] for a value the flow cannot use or a provider that refuses it, and
+/// [`Refusal::CredentialUnavailable`] when the store does not take a rotated value.
 pub fn credential<U: Use>(
     grant: &Admitted<U>,
     effects: &Effects,
