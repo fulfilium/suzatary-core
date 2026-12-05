@@ -310,9 +310,6 @@ pub(crate) enum Sealing {
         #[serde(flatten)]
         question: Asking,
     },
-    /// A topic opened under `title` and its first question, sealed together and handed over in
-    /// one post.
-    Begin { title: String, say: Asking },
     /// The answer of `conversation` stopped.
     Stop { conversation: String },
     /// The question of `conversation` whose line is named `question` asked again, over the lines
@@ -532,9 +529,6 @@ pub(crate) enum Local {
     Fold,
     /// What the box has not taken of this tab's open chain (`Unsent`).
     Unsent,
-    /// Each own line refused for good, with words the person has not acted on, of a topic this
-    /// device began that the box refused (`[Waiting]`).
-    Refused,
     /// The box's `WaitingPayload`, `null` before the shell heard it.
     Waiting,
     /// A register of this device's by its key, `null` before one is kept.

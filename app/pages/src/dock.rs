@@ -138,7 +138,6 @@ fn about(route: &Route, chain: &str) -> Option<String> {
         | Route::Calendar { .. }
         | Route::Secretary { .. }
         | Route::Memory
-        | Route::NewTopic
         | Route::Conversations
         | Route::Conversation { .. }
         | Route::Aside { .. }

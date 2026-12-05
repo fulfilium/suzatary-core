@@ -74,8 +74,6 @@ export namespace local {
   )
 
   const listed = reading.againOn(asked.question(() => storesync.list(laneOf({ type: "Conversations" }))), storesync.watchList)
-  // Read again whenever the lines move, the own lines among them.
-  const refusedElsewhere = reading.againOn(asked.question(() => storesync.refused()), storesync.watch)
 
   type Search = Extract<Local, { type: "Search" }>
   // Read again as words land: a search over part of the lines says more as more come.
@@ -227,7 +225,6 @@ export namespace local {
     Route: () => printed(route),
     Fold: () => printed(folded),
     Unsent: () => printed(unsentRead),
-    Refused: () => reading.map(refusedElsewhere, (json: string) => text.said<Answer<"Refused">>(json)),
     Waiting: () => printed(waiting),
     Kept: l => printed(onDevice(l.key)),
   }

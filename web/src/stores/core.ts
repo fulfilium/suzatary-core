@@ -305,8 +305,6 @@ export interface Lines extends Written, Refusable, Pulls {
   releasable: (told: string) => string;
   /** The box's sentence where `id` is a topic this device began and the box refused. */
   refused_topic: (id: string) => string | undefined;
-  /** `[{line, ruling}]`: own lines refused for good, with words, of topics the box refused. */
-  refused_elsewhere: () => string;
   hold: (add: string, drop: string) => void;
   /** `hold` of literals already checked against their names, so none is hashed again: the conversations they moved. */
   hold_admitted: (add: string, drop: string) => string;

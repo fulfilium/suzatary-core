@@ -83,12 +83,6 @@ pub enum Sealing {
         conversation: ConversationId,
         question: Question,
     },
-    /// A topic opened under `title` (none leaves it to the title job) and its first question over
-    /// the opening, in one move.
-    Begin {
-        title: Option<Title>,
-        question: Question,
-    },
     /// The answer of a conversation the tab reads stopped.
     Stop { conversation: ConversationId },
     /// The question named `question` asked again over the lines `seen`, those the page drew.
@@ -461,18 +455,6 @@ impl HeldReplica {
             .collect()
     }
 
-    /// Each own line refused for good, with words the person has not acted on, of a topic this
-    /// device began that the box refused.
-    #[must_use]
-    pub fn refused_elsewhere(&self) -> Vec<(Hash, Ruling)> {
-        self.refused_topics()
-            .keys()
-            .flat_map(|id| self.rulings(id))
-            .filter(|(_, ruling)| matches!(ruling, Ruling::Refused { .. }))
-            .map(|(own, ruling)| (own.name().clone(), ruling))
-            .collect()
-    }
-
     /// The person acted on the refusals of the own lines `names`, or the device let them go as
     /// refused: what it moved. A record this tab still holds as unsent or refused for now is raised
     /// to a refusal for good: never posted again, and what rests on it is held back with it.
@@ -570,16 +552,6 @@ impl HeldReplica {
                 conversation,
                 question,
             } => vec![onto(conversation, question.said(at, actor))?],
-            Sealing::Begin { title, question } => {
-                let (id, opened) = writer.opening(&topic(title, at))?;
-                let said = writer.line(
-                    id,
-                    1,
-                    &question.said(at, actor),
-                    vec![opened.name().clone()],
-                )?;
-                vec![opened, said]
-            }
             Sealing::Stop { conversation } => vec![onto(
                 conversation,
                 Entry::Stopped {

@@ -65,8 +65,6 @@ export namespace storeset {
     readonly seal: (line: Line, at: string, actor: string) => Promise<Told>
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
-    // Each own line refused for good, with words, of a topic the box refused (`[Waiting]`).
-    readonly refused: () => string
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
     readonly owed: () => Promise<number>
     // The stores this device writes of which it keeps an earlier build's copy aside.
@@ -347,7 +345,6 @@ export namespace storeset {
       write,
       seal,
       acted,
-      refused: () => held.refused_elsewhere(),
       owed: async () => {
         await Promise.all(WRITTEN.map(name => topicStores[name].sync.sync.restored.get()))
         await lines.ownHeard()

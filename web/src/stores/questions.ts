@@ -159,7 +159,6 @@ export namespace questions {
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
-    Refused: { q: Readonly<Record<never, never>>; a: string }
     // The copies this device keeps from before the last change of form: the stores it writes and the chains, by name.
     Earlier: { q: Readonly<Record<never, never>>; a: readonly string[] }
   }
@@ -468,8 +467,6 @@ export namespace questions {
           return stores.seal(q.line, q.at, q.actor)
         case "Acted":
           return stores.acted(q.lines).then(() => null)
-        case "Refused":
-          return Promise.resolve(stores.refused())
         case "Earlier":
           return Promise.all([stores.earlier(), Promise.all(chains.held().map(c => c.sync.earlier().then(e => (e ? [`chain/${c.name}`] : []))))]).then(
             ([written, chained]) => [...written, ...chained.flat()],
