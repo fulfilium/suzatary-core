@@ -72,7 +72,8 @@ export namespace desk {
       () => {},
       (_n, _kind, _key, props) => (part(props), true),
     )
-    const step = (patches: Uint8Array): void => {
+    const step = (patches: Uint8Array | undefined): void => {
+      if (patches === undefined) return
       dom.apply(patches)
       const moves: readonly Navigate<string>[] = JSON.parse(made.effects())
       moves.forEach(move)

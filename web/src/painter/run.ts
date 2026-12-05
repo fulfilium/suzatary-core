@@ -1,7 +1,7 @@
 // A Rust program in the tab: its patches painted, each effect handed to the host, one input at a time.
 
-import type { SubPatch } from "../wire/generated/viewtree"
-import deliver from "./deliver"
+import type { Handle, SubPatch } from "../wire/generated/viewtree"
+import deliver, { named } from "./deliver"
 import mailbox from "./mailbox"
 import painter from "./painter"
 import scroll from "./scroll"
@@ -10,20 +10,19 @@ import { measure } from "../app/perf"
 export namespace run {
   export type Module = {
     readonly first: () => Uint8Array
-    readonly input: (json: string) => Uint8Array
-    readonly reply: (json: string, text: Uint8Array) => Uint8Array
+    readonly input: (json: string) => Uint8Array | undefined
+    readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
     readonly event: (id: number, on: number, words: string) => Uint8Array | undefined
     readonly effects: () => string
     readonly subs: () => string
+    readonly asked: (handle: number) => string | undefined
+    // The host will not answer the effect that carries the handle.
+    readonly let_go: (handle: number) => void
     readonly free: () => void
   }
   export type Handler<I, E> = (effect: E, send: (input: I) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
   export type T<I> = { readonly send: (input: I) => void; readonly destroy: () => void }
-
-  // An input as a measure names it: its case, and the question it answers where it answers one.
-  const named = (input: { readonly type: string; readonly ask?: unknown }): string =>
-    "ask" in input ? `${input.type} ${JSON.stringify(input.ask)}` : input.type
 
   // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
@@ -33,7 +32,7 @@ export namespace run {
   // A step with an effect that `keeps` holds the box `box` finds (a page's own once drawn) at its distance from the end
   // across its patches, before any of its effects is handled (a `Focus` of the same step moves the box after); only such
   // a step reads layout before its patches, so the others' patches are laid out by the frame.
-  export const start = <I extends { readonly type: string; readonly ask?: unknown }, E, K, V>(
+  export const start = <I extends { readonly type: string; readonly ask?: Handle }, E, K, V>(
     root: HTMLElement,
     page: Module,
     foreign: painter.Foreign,
@@ -52,7 +51,7 @@ export namespace run {
     painted: (input: I | null, patched: readonly Patched<K, V>[]) => void = () => {},
   ): T<I> => {
     let live = true
-    const inputs = mailbox.of<I>(input => void step(named(input), () => deliver(page, input), input))
+    const inputs = mailbox.of<I>(input => (live ? void step(named(page, input), () => deliver(page, input), input) : undefined))
     const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null): boolean =>
       inputs.turn(() => {
         if (!live) return false

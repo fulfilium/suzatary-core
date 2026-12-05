@@ -2,8 +2,8 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`host/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
-import type { Answer, SubPatch } from "../wire/generated/viewtree"
+import type { Act, ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import asked from "../app/asked"
@@ -178,8 +178,8 @@ export namespace program {
     readonly SheetPage: SheetFlags
   }
   export type Page = keyof Args
-  type In = Input<unknown, unknown, unknown>
-  type Out = Effect<unknown>
+  type In = Input<Handle, Handle, Handle>
+  type Out = Effect<Handle>
 
   // The scroll box is the document's, or one the page draws itself, found once drawn; `lane` is the shell's behind the page;
   // `layer` is where it draws what it marks as the window's (`painter.create`).
@@ -191,7 +191,7 @@ export namespace program {
   type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null } }
   type At = host.At<In, Held>
 
-  const answered = (at: At, ask: unknown) => (a: Answer): void => {
+  const answered = (at: At, ask: Handle) => (a: Answer): void => {
     at.send({ type: "Answered", ask, answer: a })
     at.answered()
   }
@@ -238,7 +238,7 @@ export namespace program {
     Toast: (e, at) => void toast(e.words, undefined, at.root),
     Offer: (e, at) => {
       at.lived("Offered")
-      setTimeout(() => at.lived("Expired"), UNDO_WINDOW_MS)
+      setTimeout(() => (at.unasked(e.ask), at.lived("Expired")), UNDO_WINDOW_MS)
       return void toast(e.words, { label: e.label, onClick: () => answered(at, e.ask)(done(null)) }, at.root)
     },
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
@@ -250,9 +250,8 @@ export namespace program {
     Mark: e => void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name))),
   }
 
-  // A source is turned into its listener here and nowhere else; the slot is the ask its inputs carry.
-  const listen = (slot: Slot<unknown, unknown, unknown>, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
-    const ask = slot.of
+  // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
+  const listen = (ask: Handle, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
     const { box, lane, keys } = at.around
     switch (source.type) {
       case "Hold": {
@@ -319,9 +318,9 @@ export namespace program {
       const box = around.box ?? page_
       const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null } }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
-      const painted = (input: In | null, patched: readonly SubPatch<Slot<unknown, unknown, unknown>, Sub>[]): void =>
+      const painted = (input: In | null, patched: readonly SubPatch<Handle, Sub>[]): void =>
         (input === null ? !patched.some(p => p.type === "Start") : input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
-      return host.mount<In, Out, Slot<unknown, unknown, unknown>, Sub, Held>(
+      return host.mount<In, Out, Handle, Sub, Held>(
         {
           page,
           flags: () => JSON.stringify({ ...args, context: context(placed), now: time.now() }),
