@@ -191,7 +191,7 @@ mod tests {
             .and_then(|allowed| {
                 allowed.with_grant(
                     "PLUGIN_FENCE_API",
-                    Flow::DeviceCode,
+                    Flow::DeviceCode(suzatary_grant::DeviceCode::known()),
                     &paths(&["read"]),
                     api(&["/calendar/v3/"]),
                 )

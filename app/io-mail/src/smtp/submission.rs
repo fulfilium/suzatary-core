@@ -234,7 +234,7 @@ impl<S: Read + Write> Conversation<S> {
     fn sign_in(&mut self, flow: &Flow, user: &str, secret: &Secret) -> Result<(), SendError> {
         let (mechanism, initial) = match flow {
             Flow::Password => ("PLAIN", format!("\0{user}\0{}", secret.expose())),
-            Flow::DeviceCode => (
+            Flow::DeviceCode(_) => (
                 "XOAUTH2",
                 format!("user={user}\x01auth=Bearer {}\x01\x01", secret.expose()),
             ),
@@ -251,14 +251,14 @@ impl<S: Read + Write> Conversation<S> {
         match flow {
             // A mailbox that signs in elsewhere with this token and is refused here has usually
             // had SMTP AUTH switched off, as Microsoft does per tenant.
-            Flow::DeviceCode if reply.code == 535 => Err(SendError::Transport {
+            Flow::DeviceCode(_) if reply.code == 535 => Err(SendError::Transport {
                 step: Step::Auth,
                 why: format!(
                     "SMTP auth rejected (is SMTP AUTH enabled for this mailbox?): \
                      the server answered {reply}"
                 ),
             }),
-            Flow::DeviceCode | Flow::Password | Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+            Flow::DeviceCode(_) | Flow::Password | Flow::AuthCode(_) | Flow::JwtBearer(_) => {
                 judge(Step::Auth, reply, Expect::Completion).map(|_| ())
             }
         }
@@ -340,7 +340,13 @@ mod tests {
 
     const SECRET: &str = "hunter2-fake-secret";
     const TIMEOUT: Duration = Duration::from_secs(10);
-    const FLOWS: [Flow; 2] = [Flow::Password, Flow::DeviceCode];
+    fn device() -> Flow {
+        Flow::DeviceCode(suzatary_grant::DeviceCode::known())
+    }
+
+    fn flows() -> [Flow; 2] {
+        [Flow::Password, device()]
+    }
 
     fn cert(pem: &[u8]) -> rustls_pki_types::CertificateDer<'static> {
         rustls_pki_types::CertificateDer::from_pem_slice(pem).expect("the fixture parses")
@@ -368,7 +374,7 @@ mod tests {
                 "AUTH PLAIN {}",
                 base64(format!("\0her@example.test\0{SECRET}"))
             ),
-            Flow::DeviceCode => format!(
+            Flow::DeviceCode(_) => format!(
                 "AUTH XOAUTH2 {}",
                 base64(format!(
                     "user=her@example.test\x01auth=Bearer {SECRET}\x01\x01"
@@ -646,7 +652,7 @@ mod tests {
 
     #[test]
     fn the_pinned_ca_certificate_is_accepted_and_the_message_arrives_intact() {
-        for flow in FLOWS {
+        for flow in flows() {
             let (sent, seen) = sent_to(Script::new(Stop::Nowhere), flow.clone(), BRIDGE_CERT, MIME);
             assert_eq!(sent, Ok(()), "{flow:?}");
             let seen = seen.expect("it conversed");
@@ -701,7 +707,7 @@ mod tests {
 
     #[test]
     fn an_auth_failure_names_the_step_and_never_the_secret() {
-        for flow in FLOWS {
+        for flow in flows() {
             let (sent, seen) = sent_to(
                 Script::new(Stop::Refuse(Step::Auth)),
                 flow.clone(),
@@ -714,7 +720,11 @@ mod tests {
             assert_eq!(step, Step::Auth);
             assert!(why.contains("535 5.7.8 Authentication failed"), "{why}");
             let hinted = why.contains("is SMTP AUTH enabled");
-            assert_eq!(hinted, flow == Flow::DeviceCode, "{flow:?}: {why}");
+            assert_eq!(
+                hinted,
+                matches!(flow, Flow::DeviceCode(_)),
+                "{flow:?}: {why}"
+            );
             for leak in [SECRET.to_owned(), auth_line(&flow)] {
                 assert!(!why.contains(&leak), "{why}");
             }
@@ -738,7 +748,7 @@ mod tests {
             (Stop::Refuse(Step::Message), Some(Step::Message)),
             (Stop::Drop(Step::Message), None),
         ];
-        for flow in FLOWS {
+        for flow in flows() {
             for (ending, refused_at) in cases {
                 let (sent, seen) = sent_to(Script::new(ending), flow.clone(), BRIDGE_CERT, MIME);
                 let failed = sent.expect_err("the server stopped it");
@@ -782,7 +792,7 @@ mod tests {
                 offers,
                 ..Script::new(Stop::Nowhere)
             };
-            let (sent, seen) = sent_to(script, Flow::DeviceCode, BRIDGE_CERT, mime);
+            let (sent, seen) = sent_to(script, device(), BRIDGE_CERT, mime);
             assert_eq!(sent, Ok(()));
             seen.expect("it conversed")
                 .commands
@@ -835,7 +845,7 @@ mod tests {
         use suzatary_mail::mail::send::{Composed, Outgoing};
         use suzatary_mail::mail::transport::Delivered;
 
-        for flow in FLOWS {
+        for flow in flows() {
             let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
             let port = listener.local_addr().expect("its address").port();
             let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));

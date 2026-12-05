@@ -321,7 +321,7 @@ mod tests {
 
         [[plugins.grants]]
         name = "PLUGIN_MAIL_READ"
-        flow = "device-code"
+        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "s" }
         purpose = ["read"]
         server = "imap.example.test:993"
 
@@ -333,7 +333,7 @@ mod tests {
 
         [[plugins.grants]]
         name = "PLUGIN_MAIL_API"
-        flow = "device-code"
+        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "s" }
         purpose = ["read", "send"]
         origin = "https://api.example.test"
         paths = ["/mail/v1/"]
@@ -510,6 +510,13 @@ mod tests {
         origin = "https://api.example.test"
         paths = ["/v1/"]
         flow = { kind = "jwt-bearer", token = "https://auth.example.test/token", scope = "https://api.example.test/statements" }
+
+        [[plugins.grants]]
+        name = "PLUGIN_BANK_DEVICE"
+        purpose = ["read"]
+        origin = "https://api.example.test"
+        paths = ["/v1/"]
+        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "https://api.example.test/statements offline_access" }
     "#;
 
     /// A bundle selects a sign-in flow by data, and each way its table could send a secret
@@ -523,13 +530,15 @@ mod tests {
             .map(|grant| match grant.flow() {
                 Flow::AuthCode(code) => format!("auth-code {}", code.token()),
                 Flow::JwtBearer(jwt) => format!("jwt-bearer {}", jwt.token()),
-                Flow::Password | Flow::DeviceCode => "a word".to_owned(),
+                Flow::DeviceCode(device) => format!("device-code {}", device.token()),
+                Flow::Password => "a word".to_owned(),
             })
             .collect();
         assert_eq!(
             flows,
             [
                 "auth-code https://auth.example.test/token",
+                "device-code https://login.example.test/token",
                 "jwt-bearer https://auth.example.test/token"
             ]
         );
@@ -542,6 +551,11 @@ mod tests {
             (
                 "token = \"https://auth.example.test/token\"\n        client-id",
                 "token = \"http://auth.example.test/token\"\n        client-id",
+                "not an https or loopback URL",
+            ),
+            (
+                "token = \"https://login.example.test/token\"",
+                "token = \"http://login.example.test/token\"",
                 "not an https or loopback URL",
             ),
             (

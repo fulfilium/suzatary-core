@@ -28,6 +28,9 @@ use suzatary_services::plugin::{Grant, Places};
 use suzatary_io_access::http::{Http, HttpError, Req, Ureq};
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_access::tokens::{Bearer, unix_now};
+use suzatary_mail::mail::oauth::Smtp;
+
+use crate::oauth::device_code;
 
 const MICROSOFT_HOST: &str = "smtp.office365.com";
 /// The submission port, which takes STARTTLS and not implicit TLS, as Microsoft requires.
@@ -111,10 +114,14 @@ fn same_sender(out: &Outgoing, email: &str) -> Result<(), SendError> {
 /// # Errors
 /// `Transport` at `Credentials` if the declaration does not hold.
 pub fn microsoft() -> Result<Submission, SendError> {
+    let flow = device_code::<Smtp>(MICROSOFT_GRANT).map_err(|error| SendError::Transport {
+        step: Step::Credentials,
+        why: format!("the microsoft submission: {error}"),
+    })?;
     declared(
         "microsoft",
         MICROSOFT_GRANT,
-        Flow::DeviceCode,
+        Flow::DeviceCode(flow),
         (MICROSOFT_HOST, MICROSOFT_PORT),
         Reach::Public,
         Trust::Roots,

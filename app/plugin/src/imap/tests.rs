@@ -37,6 +37,9 @@ fn message(id: &str) -> Vec<u8> {
 
 const SERVER: &str = "imap.example.test:993";
 
+/// A device-code flow, as a grant's `flow` spells it.
+const DEVICE: &str = r#"{ kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "s" }"#;
+
 /// A `[[plugins]]` table that declares `servers` and one grant per `(name, flow, purpose,
 /// server)`, parsed as the instance file is.
 fn manifest(servers: &[String], grants: &[(&str, &str, &str, &str)]) -> Manifest {
@@ -49,7 +52,7 @@ fn manifest(servers: &[String], grants: &[(&str, &str, &str, &str)]) -> Manifest
         .iter()
         .map(|(name, flow, purpose, server)| {
             format!(
-                "[[plugins.grants]]\nname = \"PLUGIN_MAIL_{name}\"\nflow = \"{flow}\"\n\
+                "[[plugins.grants]]\nname = \"PLUGIN_MAIL_{name}\"\nflow = {flow}\n\
                  purpose = {purpose}\nserver = \"{server}\"\n"
             )
         })
@@ -81,9 +84,9 @@ fn mail() -> Manifest {
     manifest(
         &[SERVER.to_owned()],
         &[
-            ("READ", "device-code", "[\"read\"]", SERVER),
-            ("BRIDGE", "password", "[\"read\", \"send\"]", SERVER),
-            ("SEND", "device-code", "[\"send\"]", SERVER),
+            ("READ", DEVICE, "[\"read\"]", SERVER),
+            ("BRIDGE", "\"password\"", "[\"read\", \"send\"]", SERVER),
+            ("SEND", DEVICE, "[\"send\"]", SERVER),
         ],
     )
 }
@@ -94,7 +97,7 @@ fn reading(servers: &[String]) -> Manifest {
     let grants: Vec<_> = names
         .iter()
         .zip(servers)
-        .map(|(name, server)| (name.as_str(), "device-code", "[\"read\"]", server.as_str()))
+        .map(|(name, server)| (name.as_str(), DEVICE, "[\"read\"]", server.as_str()))
         .collect();
     manifest(servers, &grants)
 }

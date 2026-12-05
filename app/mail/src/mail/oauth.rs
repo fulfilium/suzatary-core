@@ -108,7 +108,9 @@ impl Endpoints {
         format!("{}/{authority}/oauth2/v2.0/devicecode", self.login)
     }
 
-    fn token(&self, authority: Authority) -> String {
+    /// The token endpoint of `authority`.
+    #[must_use]
+    pub fn token(&self, authority: Authority) -> String {
         format!("{}/{authority}/oauth2/v2.0/token", self.login)
     }
 }

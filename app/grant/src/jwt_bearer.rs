@@ -8,6 +8,8 @@ use suzatary_mail::mail::oauth::FormPost;
 
 use suzatary_health::health::plugin::PluginUrl;
 
+use crate::declared;
+
 /// How long an assertion is good for, in seconds.
 const LIFETIME: i64 = 3600;
 
@@ -53,19 +55,9 @@ impl JwtBearer {
             grant: grant.to_owned(),
             why,
         };
-        let token = PluginUrl::parse(token)
-            .filter(|url| url.origin().is_confidential())
-            .ok_or_else(|| refused(format!("{token:?} is not an https or loopback URL")))?;
-        if scope.is_empty()
-            || !scope
-                .bytes()
-                .all(|byte| byte == b' ' || byte.is_ascii_graphic())
-        {
-            return Err(refused("the scope is not printable text".to_owned()));
-        }
         Ok(Self {
-            token,
-            scope: scope.to_owned(),
+            token: declared::endpoint(token).map_err(&refused)?,
+            scope: declared::scope(scope).map_err(&refused)?,
         })
     }
 

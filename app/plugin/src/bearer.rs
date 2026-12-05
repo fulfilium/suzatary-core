@@ -8,7 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use suzatary_base::capability::Secret;
 use suzatary_grant::{
-    AuthCode, Client, ClientId, ClientSecret, Flow, JwtBearer, KeptGrant, Refreshed, ServiceKey,
+    AuthCode, Client, ClientId, ClientSecret, Flow, JwtBearer, KeptGrant, RefreshToken, Refreshed,
+    ServiceKey,
 };
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 use suzatary_io_access::http::{HttpError, Req};
@@ -46,7 +47,13 @@ pub(crate) fn mint(
         why: Said::clip(why),
     };
     let post = match grant.flow() {
-        Flow::Password | Flow::DeviceCode => return Err(Refusal::GrantNoBearer(name.clone())),
+        Flow::Password => return Err(Refusal::GrantNoBearer(name.clone())),
+        Flow::DeviceCode(flow) => {
+            let value = fetched(name)?;
+            let refresh = RefreshToken::parse(value.expose())
+                .ok_or_else(|| failed("its value is not a refresh token".to_owned()))?;
+            flow.refresh(&refresh)
+        }
         Flow::AuthCode(flow) => {
             let value = fetched(name)?;
             let kept = KeptGrant::parse(value.expose(), flow.parts())
@@ -160,6 +167,13 @@ mod tests {
         kind = "jwt-bearer"
         token = "https://auth.example.test/token"
         scope = "https://api.example.test/statements"
+    "#;
+
+    const DEVICE_CODE: &str = r#"
+        kind = "device-code"
+        token = "https://login.example.test/token"
+        client-id = "client-1"
+        scope = "api offline_access"
     "#;
 
     struct Store(BTreeMap<&'static str, String>);
@@ -310,6 +324,68 @@ mod tests {
         assert!(silent.sent().is_empty());
     }
 
+    /// The device-code flow against a scripted token endpoint: the grant's value goes as a
+    /// refresh token, with the declared client and scope, to the declared endpoint alone.
+    #[test]
+    fn a_device_code_grant_trades_its_refresh_token_for_a_bearer() {
+        let http = answering(
+            200,
+            &serde_json::json!({"access_token": "EwB.minted", "expires_in": 3600}),
+        );
+        let held = [("PLUGIN_BANK_GRANT", "0.AAA-refresh")];
+        let token = mint(
+            &grant(DEVICE_CODE),
+            &effects(&http, &held),
+            Duration::from_secs(5),
+        )
+        .expect("a bearer");
+        assert_eq!(token.expose(), "EwB.minted");
+        let sent = http.sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].url, "https://login.example.test/token");
+        for (name, value) in [
+            ("grant_type", "refresh_token"),
+            ("client_id", "client-1"),
+            ("refresh_token", "0.AAA-refresh"),
+            ("scope", "api%20offline_access"),
+        ] {
+            assert_eq!(field(&sent[0], name), value, "{name}");
+        }
+    }
+
+    /// A device-code grant the provider ended says so in the provider's words, an outage says its
+    /// status, and a value that is no refresh token or no value at all asks no one.
+    #[test]
+    fn a_device_code_grant_that_cannot_sign_in_says_why_and_asks_no_one_it_must_not() {
+        let said = |http: &Arc<Scripted>, value: &str| {
+            let held = [("PLUGIN_BANK_GRANT", value)];
+            mint(
+                &grant(DEVICE_CODE),
+                &effects(http, &held),
+                Duration::from_secs(5),
+            )
+            .expect_err("refused")
+        };
+        let lapsed = answering(
+            400,
+            &serde_json::json!({"error": "invalid_grant", "error_description": "expired"}),
+        );
+        assert!(
+            matches!(said(&lapsed, "0.AAA"), Refusal::SignInFailed { why, .. } if why.to_string() == "invalid_grant: expired")
+        );
+        let outage = answering(503, &serde_json::json!({}));
+        assert!(
+            matches!(said(&outage, "0.AAA"), Refusal::SignInFailed { why, .. } if why.to_string() == "HTTP 503: ")
+        );
+        let silent = answering(200, &serde_json::json!({}));
+        assert!(matches!(
+            said(&silent, "not a token"),
+            Refusal::SignInFailed { .. }
+        ));
+        assert!(matches!(said(&silent, ""), Refusal::CredentialUnset(_)));
+        assert!(silent.sent().is_empty());
+    }
+
     /// The JWT-bearer flow against a scripted token endpoint: the assertion is signed with the
     /// service account's key, carries the five claims for the declared endpoint and scope, and is
     /// the only thing the endpoint is sent.
@@ -377,22 +453,20 @@ mod tests {
         )
         .expect("places");
         let url = PluginUrl::parse("https://api.example.test/v1/x").expect("a url");
-        for flow in [Flow::Password, Flow::DeviceCode] {
-            let password = Grant::declare(
-                &plugin,
-                "PLUGIN_BANK_PASSWORD",
-                flow,
-                &["read".to_owned()],
-                places.clone(),
-            )
-            .expect("a grant")
-            .admit::<Reads>(Place::Url(&url))
-            .expect("admitted");
-            assert_eq!(
-                mint(&password, &effects(&http, &[]), Duration::from_secs(5)).map(|_| ()),
-                Err(Refusal::GrantNoBearer(password.name().clone()))
-            );
-        }
+        let password = Grant::declare(
+            &plugin,
+            "PLUGIN_BANK_PASSWORD",
+            Flow::Password,
+            &["read".to_owned()],
+            places,
+        )
+        .expect("a grant")
+        .admit::<Reads>(Place::Url(&url))
+        .expect("admitted");
+        assert_eq!(
+            mint(&password, &effects(&http, &[]), Duration::from_secs(5)).map(|_| ()),
+            Err(Refusal::GrantNoBearer(password.name().clone()))
+        );
         let held = [("PLUGIN_BANK_GRANT", "a password, not a key")];
         assert!(matches!(
             mint(
