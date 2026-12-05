@@ -3,8 +3,9 @@
 
 import tab from "./tab";
 import registers from "./registers";
+import type { Theme } from "../wire/generated/pages";
 
-export type Theme = "auto" | "light" | "dark";
+export type { Theme };
 
 export const THEMES: readonly Theme[] = ["auto", "light", "dark"];
 

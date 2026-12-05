@@ -3,11 +3,11 @@ import assert from "node:assert/strict"
 
 import app from "../src/app/app"
 import shell from "../src/app/shell"
-import login from "../src/app/login"
+import type { Login } from "../src/wire/generated/pages"
 import { address, forAll, type Rng } from "./gen"
 
 const CHAINS = ["life", "suzatary", "other", "..", "Life"]
-const ADA = login.of({ login: "ada@example.invalid", actor: "ada" })
+const ADA: Login = { type: "Writes", login: "ada@example.invalid", actor: "ada" }
 
 // One generator per arm, keyed by the tag: an arm with no generator here is a type error.
 const arms: { [K in app.Event["type"]]: (r: Rng) => Extract<app.Event, { type: K }> } = {
@@ -16,7 +16,7 @@ const arms: { [K in app.Event["type"]]: (r: Rng) => Extract<app.Event, { type: K
   Moved: r => ({ type: "Moved", at: r.int(4), to: address(r) }),
   Kept: r => ({ type: "Kept", kept: { scroll: r.int(900), focus: r.pick(["", "row/a", "row/b"]) } }),
   Pinned: r => ({ type: "Pinned", chain: r.pick(CHAINS) }),
-  Met: r => ({ type: "Met", me: login.of({ login: r.pick(["", "ada@example.invalid", "grace@example.invalid"]), actor: r.pick([null, "ada", "grace"]) }), served: r.array(r.int(3), () => r.pick(["life", "suzatary"])), categories: r.array(r.int(3), () => r.pick(["work", "home"])), zone: { name: r.pick(["UTC", "America/New_York", "Europe/London", "Europe/Berlin", "Pacific/Chatham"]) } }),
+  Met: r => ({ type: "Met", me: r.pick<Login>([{ type: "Box" }, { type: "Reads", login: "ada@example.invalid" }, { type: "Writes", login: "grace@example.invalid", actor: "grace" }, ADA]), served: r.array(r.int(3), () => r.pick(["life", "suzatary"])), categories: r.array(r.int(3), () => r.pick(["work", "home"])), zone: { name: r.pick(["UTC", "America/New_York", "Europe/London", "Europe/Berlin", "Pacific/Chatham"]) } }),
   Unmet: () => ({ type: "Unmet" }),
   Keyed: r => ({ type: "Keyed", key: r.pick<app.Key>([{ type: "Unchecked" }, { type: "Trusted" }, { type: "Untrusted" }, { type: "Revoked" }, { type: "Unsupported", e: "no Ed25519" }]) }),
   Waiting: r => ({ type: "Waiting", waiting: { count: r.int(9) - 3 + r.pick([0, 0.5]), unplaced: {} } }),
@@ -165,16 +165,9 @@ test("a renewed or newly trusted key writes again without a reload", () => {
   })
 })
 
-test("/api/me is parsed once: no login is this box's own node, a login with no actor reads, one with an actor writes", () => {
-  assert.deepEqual(login.of({ login: "", actor: null }), { type: "Box" })
-  assert.deepEqual(login.of({ login: "", actor: "ada" }), { type: "Box" }, "the box's node never writes, whatever an answer claims")
-  assert.deepEqual(login.of({ login: "reader@example.invalid", actor: null }), { type: "Reads", login: "reader@example.invalid" })
-  assert.deepEqual(ADA, { type: "Writes", login: "ada@example.invalid", actor: "ada" })
-})
-
 test("a tab that may not write says so and where to write from; one still asking says nothing", () => {
   const a = app.initial("#/", "life")
-  const met = (me: login.Met) => app.step(a, { type: "Met", me, served: [], categories: [], zone: { name: "UTC" } })
+  const met = (me: Login) => app.step(a, { type: "Met", me, served: [], categories: [], zone: { name: "UTC" } })
   const said = (b: app.App): string => { const r = app.reach(b); return r.type === "Reads" ? r.said : "" }
   const toSettings = (b: app.App): boolean => { const r = app.reach(b); return r.type === "Reads" && r.settings }
   assert.deepEqual(app.reach(a), { type: "Waits" }, "nothing is claimed before the box answers")

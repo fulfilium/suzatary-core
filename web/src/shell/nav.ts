@@ -1,42 +1,11 @@
 import app from "../app/app";
-import { said } from "../app/chain";
 import { el } from "../view/dom";
 import { focusables } from "../view/focus";
 import marks from "../view/marks";
-import type { Tab } from "../wire/generated/pages";
+import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
-  export type Link = { label: string; href: string; active: boolean; count: number };
-  // `name` is the chain, `label` the owner's word for it.
-  export type Pick = { name: string; label: string; here: boolean };
-  export type More = { on: boolean; open: boolean; picks: Pick[]; places: Link[]; app: Link[]; theme: Theme };
-  export type View = { tabs: Link[]; more: More };
-
-  // `bar` is the desk's (`destination::bar`), none before the desk has read the address.
-  export const of = (a: app.App, theme: Theme, bar: readonly Tab[] | null): View => {
-    const link = (tab: Tab): Link => ({
-      label: tab.label,
-      href: tab.href,
-      active: tab.active,
-      count: tab.route.type === "inbox" ? (a.waiting?.count ?? 0) : 0,
-    });
-    const tabs = bar ?? [];
-    const sheet = tabs.filter((t) => t.part !== "Bar");
-    const picks = a.served.length < 2 ? [] : a.served.map((name) => ({ name, label: said(name), here: name === a.chain }));
-    return {
-      tabs: tabs.filter((t) => t.part === "Bar").map(link),
-      more: {
-        on: sheet.some((t) => t.active),
-        open: a.more,
-        picks,
-        places: tabs.filter((t) => t.part === "Places").map(link),
-        app: tabs.filter((t) => t.part === "App").map(link),
-        theme,
-      },
-    };
-  };
-
   /** Light, dark, or the machine's answer: three buttons, because a switch cannot say "keep following it". */
   function themeRow(here: Theme): HTMLElement {
     return el(
@@ -61,7 +30,7 @@ export namespace nav {
     );
   }
 
-  function tabLink(l: Link, kind: "tab" | "morelink"): HTMLElement {
+  function tabLink(l: NavItem, kind: "tab" | "morelink"): HTMLElement {
     return el(
       "a",
       {
@@ -76,7 +45,7 @@ export namespace nav {
     );
   }
 
-  const chainRow = (picks: Pick[], dispatch: (e: app.Event) => void): HTMLElement | null =>
+  const chainRow = (picks: readonly NavPick[], dispatch: (e: app.Event) => void): HTMLElement | null =>
     picks.length === 0
       ? null
       : el(
@@ -99,11 +68,11 @@ export namespace nav {
           ),
         );
 
-  const sameBut = (was: View, now: View) =>
+  const sameBut = (was: NavView, now: NavView) =>
     JSON.stringify({ ...was, more: { ...was.more, open: now.more.open } }) === JSON.stringify(now);
 
   /** Put `now` in the bar. A toggle of the sheet alone keeps the nodes and moves focus the way a disclosure does. */
-  export function paint(bar: HTMLElement, now: View, was: View | null, dispatch: (e: app.Event) => void): void {
+  export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void): void {
     const sheet = bar.querySelector<HTMLElement>(".moresheet");
     const button = bar.querySelector<HTMLElement>("button.tab");
     if (was !== null && sheet !== null && button !== null && sameBut(was, now)) {

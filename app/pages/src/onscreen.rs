@@ -6,8 +6,12 @@ use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 use viewtree::machine::Machine;
 
+use crate::link::Link;
 use crate::todos::{dated_next, whole};
 use crate::zone::{Offset, ms, next_day_ms};
+
+mod stale;
+use stale::Banner;
 
 /// The open chain's fold on screen, which the host steps with each reading as it lands
 /// (`web/src/app/store.ts`): nothing yet, or one reading's rows, each value as the screen
@@ -141,8 +145,8 @@ impl Wake {
 
 impl Machine for Fold {
     type Event = Event;
-    type Question = WakeAsk;
-    type Answer = Wake;
+    type Question = Question;
+    type Answer = Answer;
 
     fn step(&self, e: Event) -> Option<Fold> {
         match e {
@@ -226,8 +230,11 @@ impl Machine for Fold {
         }
     }
 
-    fn ask(&self, asked: &WakeAsk) -> Wake {
-        self.wake(asked.now, &asked.offsets)
+    fn ask(&self, asked: &Question) -> Answer {
+        match asked {
+            Question::Wake { now, offsets } => Answer::Wake(self.wake(*now, offsets)),
+            Question::Banner { link, offsets } => Answer::Banner(self.banner(link.live(), offsets)),
+        }
     }
 }
 
@@ -313,15 +320,31 @@ fn shown(entries: Vec<Entry>, at: String, by: By) -> Fold {
     Fold::Shown { entries, at, by }
 }
 
-/// What the host asks of [`Fold::wake`].
+/// What the host asks of the fold on screen: when it next moves, and whether the page says it
+/// is old.
 #[derive(Debug, Clone, Deserialize, TS)]
-#[ts(rename = "WakeAsk")]
-pub(crate) struct WakeAsk {
-    #[ts(type = "number")]
-    now: i64,
-    offsets: Vec<Offset>,
+#[serde(tag = "type")]
+#[ts(rename = "OnscreenQuestion")]
+pub(crate) enum Question {
+    Wake {
+        #[ts(type = "number")]
+        now: i64,
+        offsets: Vec<Offset>,
+    },
+    Banner {
+        link: Link,
+        offsets: Vec<Offset>,
+    },
 }
 
+/// Printed as its case's value alone.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(untagged)]
+#[ts(rename = "OnscreenAnswer")]
+pub(crate) enum Answer {
+    Wake(Wake),
+    Banner(Banner),
+}
 #[cfg(test)]
 mod tests {
     // The fold on screen over runs of the five events the host hands in, each reading about now
