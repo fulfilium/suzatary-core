@@ -4,7 +4,7 @@
 
 mod admit;
 pub mod bundled;
-mod check;
+pub mod check;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

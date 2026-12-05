@@ -54,3 +54,31 @@ impl Pulled {
         })
     }
 }
+
+/// Two pulls are equal when they answer the same messages, cursor and folders; what the host
+/// received to check them is the call's own record, and not part of the answer.
+impl PartialEq for Pulled {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.messages, &self.cursor, &self.searched)
+            == (&other.messages, &other.cursor, &other.searched)
+    }
+}
+
+impl Eq for Pulled {}
+
+impl crate::trial::Answer for Pulled {
+    fn count(&self) -> usize {
+        self.messages.len()
+    }
+
+    fn cursor(&self) -> &[u8] {
+        &self.cursor
+    }
+
+    fn novel(&self, first: &Self) -> Option<usize> {
+        self.messages
+            .iter()
+            .position(|message| !first.messages.contains(message))
+            .map(|place| place + 1)
+    }
+}
