@@ -177,7 +177,7 @@ export function route(r: Rng): Route {
     case 9:
       return { type: "settings" };
     case 10:
-      return r.bool() ? { type: "memory" } : { type: "newtopic" };
+      return { type: "memory" };
     case 11:
       return { type: "unknown", hash: `/nosuchpage${r.string(SLUG, r.int(8))}` };
     case 12:

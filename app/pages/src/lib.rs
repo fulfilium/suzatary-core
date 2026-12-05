@@ -21,7 +21,6 @@ pub mod desk;
 mod destination;
 pub mod digest;
 mod dock;
-pub mod draft;
 mod editor;
 pub mod form;
 mod header;
@@ -93,7 +92,6 @@ hosted!(
     settings::Settings = "settings.json",
     inbox::Inbox = "inbox.json",
     secretary::Secretary = "secretary.json",
-    draft::Draft,
     conversations::Conversations,
     needsyou::NeedsYou = "needsyou.json",
     todo::Todo,
@@ -193,7 +191,6 @@ viewtree::export_element!(SecretaryPage = secretary::Secretary);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationPage = conversation::Conversation);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(DraftPage = draft::Draft);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationsPage = conversations::Conversations);
 #[cfg(target_arch = "wasm32")]

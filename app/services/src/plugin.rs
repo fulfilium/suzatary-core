@@ -15,6 +15,7 @@ mod places;
 mod plugins;
 mod purpose;
 mod release;
+mod repin;
 mod run;
 mod setup;
 mod url;
@@ -34,6 +35,7 @@ pub use purpose::{Purpose, Reads, Sends, Use};
 #[cfg(any(test, feature = "nothing"))]
 pub use release::ICS_BUNDLE;
 pub use release::{Release, Shipped};
+pub use repin::{Found, Refusal, Repin, repin};
 pub use run::{Answer, Came, LastRun};
 pub use setup::{Asked, Setup};
 pub use url::PluginUrl;

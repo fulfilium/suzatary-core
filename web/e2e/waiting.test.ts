@@ -108,8 +108,7 @@ app.scene("the conversations have one field above them, and no placeholder is cu
     await app.open(WRITE_BASE);
     await app.page.evaluate(`location.hash = "#/secretary"`);
     await app.page.waitFor(`document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`, { timeout: 15000 });
-    assert.equal(await app.page.evaluate<number>(`${visible(".chats .chathead input")}.length`), 1, `${size[0]} px: the search, and no name field`);
-    assert.equal(await app.page.evaluate<number>(`${visible(".chats .chathead .act-newtopic")}.length`), 1, `${size[0]} px`);
+    assert.equal(await app.page.evaluate<number>(`${visible(".chats .chathead input")}.length`), 1, `${size[0]} px: the search`);
     assert.deepEqual(await app.page.evaluate<string[]>(cutPlaceholders), [], `${size[0]} px`);
     await app.page.evaluate(`location.hash = "#/secretary/default"`);
     await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });

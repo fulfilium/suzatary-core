@@ -194,8 +194,8 @@ pending="$(git -C "$user" status --porcelain -- flake.lock flake.nix)"
 [[ -r "$unit_instance" ]] \
   || die "suzatary-web names no readable instance file (${unit_instance:-none}). Nothing moved."
 # Must be tracked, so the deploy commit can hold it and a revert can put it back.
-instance_rel=""
-if [[ -n "$carried" ]]; then
+instance_rel="" instance_blob=""
+track_carried() {
   instance_rel="$(realpath --relative-to="$(realpath "$user")" "$(realpath "$unit_instance")")"
   [[ "$instance_rel" != ../* ]] && git -C "$user" ls-files --error-unmatch -- "$instance_rel" >/dev/null 2>&1 \
     || die "the instance suzatary-web serves, $unit_instance, is not a file $user tracks, so a deploy cannot carry it. Nothing moved."
@@ -204,7 +204,8 @@ if [[ -n "$carried" ]]; then
     || die "$user has uncommitted changes to $instance_rel, which the carried file would overwrite. Nothing moved:\n$pending"
   # The old web may save settings into it during the build; the move checks this blob again.
   instance_blob="$(git -C "$user" rev-parse "HEAD:$instance_rel")"
-fi
+}
+[[ -z "$carried" ]] || track_carried
 
 [[ -n "$carried_flake" ]] || cp "$user/flake.nix" "$scratch/flake.nix"
 cp "$user/flake.lock" "$scratch/flake.lock"
@@ -244,11 +245,12 @@ git -C "$mirror" cat-file -e "$core:nix/app-input.nix" 2>/dev/null \
 # The instance the new app reads: a carried file is put beside the live one, so its relative
 # paths resolve alike, until `verify` has read it.
 checked="$unit_instance"
-if [[ -n "$carried" ]]; then
+place_carried() {
   beside="$(dirname "$unit_instance")/.deploy-instance-$$.toml"
   cp "$carried" "$beside"
   checked="$beside"
-fi
+}
+[[ -z "$carried" ]] || place_carried
 
 # The worktree has one path, so cargo's fingerprints, which name it, hold from one deploy to the
 # next; the target lives beside it. Every variable a gate's steps read is the shell's, never the
@@ -340,15 +342,25 @@ live_half
 # Each plugin the instance declares runs the bundle its table pins: those of the public plugins
 # repository come from the binary cache, and every bundle is held to its digests and to the host's
 # laws over its tapes by the new binary. A bundle that is not the bytes the instance pins moves
-# nothing.
+# nothing, unless only its component was built again at the contract the running bundle has: the
+# binary then writes the instance with that digest, and the deploy carries it as an --instance file.
 admit_plugins() {
-  local said
+  local said repinned="$scratch/instance-repinned.toml"
   "$here/scripts/plugin-bundles.sh" "$roots/deploy-bin/bin/suzatary" "$roots/deploy-" "$checked" \
     || die "a plugin bundle the instance names could not be fetched from the binary cache (above). Nothing moved."
   said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" plugin admit \
-    --components "$roots/deploy-plugins" --fetched "$roots/deploy-" 2>&1)" \
+    --components "$roots/deploy-plugins" --fetched "$roots/deploy-" \
+    --live "$roots/lock-" --repin-to "$repinned" 2>&1)" \
     || die "${rev:0:12} refuses a plugin bundle the instance names, in its own words:\n$said\nNothing moved. Pin each table to the digests \`nix run .#plugin-check -- <its bundle>\` prints, and pass the instance with --instance <file>."
   say "the plugins' bundles are admitted: $said"
+  [[ -s "$repinned" ]] || return 0
+  if [[ -z "$carried" ]]; then
+    carried="$scratch/instance.toml"
+    track_carried
+  fi
+  cp "$repinned" "$carried"
+  place_carried
+  say "the instance is carried with the components re-pinned above"
 }
 
 # `verify` writes nothing. An instance or store the new app refuses would crash-loop every unit

@@ -10,7 +10,7 @@ you tap it on your phone.
   <img src="docs/images/todo-phone.png" alt="One todo on a phone: its number, its detail, and why the number is what it is" width="260">
 </p>
 
-Every todo carries a **fulfillment**: a number in `[0, 1]` that says, as a
+Every todo carries a **fulfillment**: a number in `[0, 1]` that gives, as a
 function of time, how well it is being met. A deadline that is close and that
 hurts to miss reads low; an errand that can wait reads high. The list is
 sorted by it, so the top of your list is what matters most *now*. Todos live
@@ -120,7 +120,7 @@ Setting up is a series of commands, each with a check of what it must print:
 [`AGENT.md`](AGENT.md) holds them, written for a coding agent working on your
 box and just as readable by you. The guide,
 [`docs/guide/guide.typ`](docs/guide/guide.typ) (rendered to HTML and PDF by
-`nix build .#docs`), tours a demo deployment and explains each part of it. It
+`nix build .#docs`), walks through a demo deployment and describes each part of it. It
 shows the same commands, but AGENT.md's checked steps are the ones to follow.
 
 `init` writes `instance.toml`, the one file that makes a deployment yours,
@@ -138,10 +138,10 @@ there is no login page and no public endpoint, by design.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
 - **Most of `docs/` is design plans, dated and written to the project's
-  owner.** Each records why a part is the way it is, in the words used when
-  it was decided. [The guide](docs/guide/guide.typ) and this page are the
-  parts written for you; [`docs/README.md`](docs/README.md) says which is
-  which.
+  owner.** We wrote each one to record why a part is the way it is, in the
+  words we used when we decided it. [The guide](docs/guide/guide.typ) and
+  this page are the parts we wrote for you; [`docs/README.md`](docs/README.md)
+  lists which is which.
 - **The Android portal** is built by Nix but signed by you, with your own
   keystore and, for push, your own Firebase project.
 

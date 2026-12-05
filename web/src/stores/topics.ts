@@ -23,17 +23,6 @@ export namespace topics {
   }
 
   // Each event's print, none where the reading already holds what `w` asks.
-  export const plan = (r: TopicReading, w: Write, at: string, actor: string): readonly string[] => {
-    switch (w.type) {
-      case "Add": {
-        const e = r.add(w.target, w.topic, at, actor)
-        return e === undefined ? [] : [e]
-      }
-      case "Remove":
-        return each(r.remove(w.target, w.topic, at, actor))
-      case "Rename":
-        return each(r.rename(w.from, w.to, at, actor))
-    }
-  }
+  export const plan = (r: TopicReading, w: Write, at: string, actor: string): readonly string[] => each(r.plan(JSON.stringify(w), at, actor))
 }
 export default topics

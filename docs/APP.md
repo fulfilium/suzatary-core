@@ -1,9 +1,9 @@
 # The app — what it is for, and what it should become
 
-`docs/ARCHITECTURE.md` says how the system is built and
-`docs/AUDIT-UX-2026-09-12.md` says what is rough about the screens as they are;
-this says what the app is FOR, grades every destination by how often a person
-actually needs it, states the flows between them in one place, and names what
+`docs/ARCHITECTURE.md` describes how the system is built and
+`docs/AUDIT-UX-2026-09-12.md` describes what is rough about the screens as they are.
+Here we say what the app is FOR, grade every destination by how often a person
+actually needs it, state the flows between them in one place, and name what
 should exist, what should go, and what must not move. The queue is the
 `suzatary` chain; this is the lens the queue is priced against.
 
@@ -193,7 +193,7 @@ below for exactly that reason.
    work was against) and NOT a fresh `Decay` from `D` (which would invent
    one): a deferral is refused, in the box's own words, for a date not after
    today or for one past a `Decay` the term already carries — postponing past
-   a deadline is a REPRICE, and this says so rather than quietly moving it.
+   a deadline is a REPRICE, and the box says so rather than quietly moving it.
    Deferring an already-deferred todo REPLACES the outer deferral instead of
    nesting one `Piecewise` inside another's single piece. The web page's "Defer
    to…" control (`app/pages/src/todo.rs`'s `edit_panel`, beside the edit form

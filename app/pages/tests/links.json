@@ -132,7 +132,7 @@
 {"link":"#/secretary/default?ref=a&focus=1&at=12","route":{"type":"conversation","id":"default","refs":["a"],"focus":true,"at":12}},
 {"link":"#/secretary/memory","route":{"type":"memory"}},
 {"link":"#/secretary/memory*","route":{"type":"conversation","id":"memory*","refs":[],"focus":false,"at":null}},
-{"link":"#/secretary/new","route":{"type":"newtopic"}},
+{"link":"#/secretary/new","route":{"type":"conversation","id":"new","refs":[],"focus":false,"at":null}},
 {"link":"#/secretary/new%+1%-1*","route":{"type":"unknown","hash":"/secretary/new%+1%-1*"}},
 {"link":"#/secretary/new%-1%memory","route":{"type":"unknown","hash":"/secretary/new%-1%memory"}},
 {"link":"#/secretary/new-","route":{"type":"conversation","id":"new-","refs":[],"focus":false,"at":null}},

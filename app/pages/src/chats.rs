@@ -166,8 +166,7 @@ pub(crate) fn head<M: Clone + 'static>(
     typed: fn(String) -> M,
 ) -> Node<M> {
     let writes = match reach {
-        Reach::Writes => Some(link("act act-newtopic", Place::NewTopic, "New topic")),
-        Reach::Waits => None,
+        Reach::Writes | Reach::Waits => None,
         Reach::Reads { .. } => Some(readonly(reach)),
     };
     view! { Div "chathead" [

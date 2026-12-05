@@ -67,7 +67,6 @@ export class InboxPage extends Page {}
 export class SecretaryPage extends Page {}
 export class ConversationPage extends Page {}
 export class ConversationsPage extends Page {}
-export class DraftPage extends Page {}
 export class NeedsYouPage extends Page {}
 /** The sheet over the pages: the palette or the shortcuts (`app/pages/src/sheet.rs`). */
 export class SheetPage extends Page {}

@@ -916,35 +916,6 @@ app.scene("a new request pops up in an open app and Open lands on its row", asyn
   );
 });
 
-app.scene("a blank new topic is named after its first answer, and renamed in place", async () => {
-  await app.resize(PHONE);
-  await app.page.navigate(`${WRITE_BASE}/#/secretary`);
-  await app.page.waitFor(`document.querySelector(".act-newtopic") !== null`, { timeout: 15000 });
-  await app.page.click(".act-newtopic");
-  await app.page.waitFor(`location.hash === "#/secretary/new"`, { timeout: 15000 });
-  await app.page.waitFor(`document.activeElement?.classList.contains("composebox") === true`, { timeout: 15000 });
-  await app.page.type(".composebox", "when is the zephyr filing due");
-  await app.page.click(".composesend");
-  await app.page.waitFor(`/^#\\/secretary\\/[0-9a-f-]+$/.test(location.hash)`, { timeout: 15000 });
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "A named topic"`, { timeout: 30000 });
-  const id = await app.page.evaluate<string>(`location.hash.replace(/^#\\/secretary\\//, "").replace(/\\?.*$/, "")`);
-
-  await app.page.click(".act-rename");
-  await app.page.waitFor(`document.activeElement?.classList.contains("renamefield") === true`);
-  await app.page.evaluate(`document.querySelector(".renamefield").value = "The zephyr filing"`);
-  await app.page.press("Enter");
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "The zephyr filing"`, { timeout: 15000 });
-
-  // The stream names each round's conversation, so the new name stands over its round there too.
-  await app.page.evaluate(`location.hash = "#/secretary"`);
-  const round = `[...document.querySelectorAll(".streamround")].find((r) => r.querySelector(".streammeta a")?.getAttribute("href")?.startsWith("#/secretary/${id}?"))`;
-  await app.page.waitFor(`${round}?.querySelector(".streammeta a").textContent === "The zephyr filing"`, { timeout: 15000 });
-  assert.ok(
-    (await app.page.evaluate<string>(`${round}.querySelector(".answerblock, .turntext:not(.streamasked)").textContent`)).includes("Nothing has changed since the last briefing."),
-    "the round's answer stands under its question",
-  );
-});
-
 /** The filter is the address, so Back moves it, and a topic added by tap is checked by the type before it is written. */
 app.scene("two topics chosen show the rounds holding both, and a topic added by tap lands on the round", async () => {
   await app.resize(PHONE);
@@ -1012,6 +983,13 @@ app.scene("a topic post the box will not take is said in words, stays, and lands
 app.scene("search finds what was said and a hit opens its conversation", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
+  await app.page.waitFor(`document.querySelector(".secretarystream .composebox") !== null`, { timeout: 15000 });
+  await app.page.type(".secretarystream .composebox", "when is the zephyr filing due");
+  await app.page.click(".secretarystream .composesend");
+  await app.page.waitFor(
+    `[...document.querySelectorAll(".streamround")].some((r) => r.querySelector(".streamasked")?.textContent.includes("when is the zephyr filing due") && (r.querySelector(".answerblock, .turntext:not(.streamasked)")?.textContent ?? "").includes("Nothing has changed since the last briefing."))`,
+    { timeout: 30000 },
+  );
   await app.page.waitFor(`document.querySelector(".chatsearch") !== null`, { timeout: 15000 });
   await app.page.type(".chatsearch", "zephyr");
   await app.page.waitFor(`document.querySelector(".chathit") !== null`, { timeout: 15000 });
@@ -1023,8 +1001,7 @@ app.scene("search finds what was said and a hit opens its conversation", async (
     "a search replaces the stream while it is on",
   );
   await app.page.click(".chathit");
-  await app.page.waitFor(`/^#\\/secretary\\/[0-9a-f-]+\\?at=0$/.test(location.hash)`, { timeout: 15000 });
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "The zephyr filing"`, { timeout: 15000 });
+  await app.page.waitFor(`/^#\\/secretary\\/default\\?at=\\d+$/.test(location.hash)`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".turntext")].some((t) => t.textContent.includes("when is the zephyr filing due"))`,
     { timeout: 15000 },

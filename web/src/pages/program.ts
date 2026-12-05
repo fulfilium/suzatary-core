@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`host/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Act, ActName, Slot, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, DraftFlags, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Act, ActName, Slot, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Answer, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
@@ -170,7 +170,6 @@ export namespace program {
     readonly SecretaryPage: Omit<SecretaryFlags, "context" | "now">
     readonly ConversationPage: Omit<ConversationFlags, "context">
     readonly ConversationsPage: Omit<ConversationsFlags, "context" | "now">
-    readonly DraftPage: Omit<DraftFlags, "context">
     readonly NeedsYouPage: Omit<NeedsYouFlags, "context">
     readonly TodoPage: Omit<TodoFlags, "context" | "now">
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
