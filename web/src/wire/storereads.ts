@@ -23,7 +23,7 @@ export namespace storereads {
   // carries the keys of the lines' words, so it is never kept beside the reads (`http.Keeping`).
   export const skeletonText = (since: string): Promise<string> => http.raw(sinceIn("/api/stores/lines/skeleton", since), BOUND, "Never")
 
-  // A piece of the inbox's skeleton a replica holding `since` lacks, as its text. It carries no key, so the browser may
+  // A piece of the inbox's skeleton a replica holding `since` lacks, in its text. It carries no key, so the browser may
   // keep it beside the reads.
   export const inboxSkeletonText = (since: string): Promise<string> => http.raw(sinceIn("/api/stores/inbox/skeleton", since), BOUND)
 

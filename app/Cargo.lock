@@ -4411,6 +4411,7 @@ dependencies = [
  "suzatary-release",
  "suzatary-services",
  "suzatary-signatures",
+ "suzatary-skeleton",
  "suzatary-store",
  "suzatary-stores",
  "suzatary-todo",
@@ -4677,6 +4678,7 @@ dependencies = [
  "suzatary-record",
  "suzatary-services",
  "suzatary-signatures",
+ "suzatary-skeleton",
  "suzatary-store",
  "suzatary-todo",
  "suzatary-triage",
@@ -4937,6 +4939,7 @@ dependencies = [
  "suzatary-record",
  "suzatary-services",
  "suzatary-signatures",
+ "suzatary-skeleton",
  "suzatary-store",
  "suzatary-todo",
  "suzatary-triage",
@@ -5326,6 +5329,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "suzatary-skeleton"
+version = "0.0.0"
+dependencies = [
+ "postcard",
+ "prodrome-data",
+ "serde",
+ "serde_json",
+ "suzatary-store",
+ "thiserror",
+ "ts-rs",
+]
+
+[[package]]
 name = "suzatary-store"
 version = "0.0.0"
 dependencies = [
@@ -5338,7 +5354,6 @@ dependencies = [
  "prodrome-store",
  "proptest",
  "serde",
- "serde_json",
  "sha2",
  "suzatary-base",
  "suzatary-store",
@@ -5515,6 +5530,7 @@ dependencies = [
  "suzatary-memory",
  "suzatary-record",
  "suzatary-signatures",
+ "suzatary-skeleton",
  "suzatary-store",
  "suzatary-stores",
  "suzatary-todo",

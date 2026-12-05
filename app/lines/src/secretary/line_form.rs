@@ -411,7 +411,7 @@ pub fn sized_node(
     envelope: &prodrome_data::event::Envelope<LineEvent>,
     size: usize,
 ) -> SkeletonNode {
-    suzatary_store::wire::skeleton::parts(name, envelope, size, line_header, |kind| {
+    suzatary_skeleton::node::parts(name, envelope, size, line_header, |kind| {
         NodeHeader::Structure {
             kind: kind.to_owned(),
         }

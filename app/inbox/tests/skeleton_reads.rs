@@ -16,9 +16,9 @@ use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal};
 use suzatary_inbox::secretary::responded::Responded;
 use suzatary_inbox::wire::skeleton::{InboxHeader, inbox_node};
-use suzatary_store::replica::skeletal::Answer;
-use suzatary_store::wire::skeleton::Parts;
-use suzatary_store::wire::store::{Frontier, Heads, SinceRead};
+use suzatary_skeleton::node::Parts;
+use suzatary_skeleton::replica::Answer;
+use suzatary_skeleton::wire::{Frontier, Heads, SinceRead};
 
 const PROPOSALS: u32 = 3;
 

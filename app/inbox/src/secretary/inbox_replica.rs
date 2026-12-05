@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
 use prodrome_data::fold::Order as _;
-use suzatary_store::replica::prints::Prints;
-use suzatary_store::replica::skeletal::{Header, Skeletal, Skeleton};
+use suzatary_skeleton::prints::Prints;
+use suzatary_skeleton::replica::{Header, Skeletal, Skeleton};
 
 use crate::secretary::phase::Phase;
 use crate::wire::skeleton::InboxHeader;

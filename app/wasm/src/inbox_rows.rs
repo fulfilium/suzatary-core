@@ -10,10 +10,10 @@ use prodrome_wasm_exports::Replica;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_inbox::secretary::inbox_replica::{InboxReplica, Standing};
 use suzatary_inbox::wire::skeleton::{InboxHeader, InboxSkeleton};
+use suzatary_skeleton::replica::{self, Answer, Skeleton, SkeletonDelta};
 use suzatary_store::replica::pull::{Settles, Shape};
 use suzatary_store::replica::pulled::{Piece, Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
-use suzatary_store::replica::skeletal::{self, Answer, Skeleton, SkeletonDelta};
 use suzatary_store::snapshot;
 use wasm_bindgen::prelude::*;
 
@@ -100,32 +100,10 @@ impl Proposals {
             .map_or_else(String::new, |d| d.as_str().to_owned())
     }
 
-    pub fn heads(&self) -> Result<String, JsError> {
-        let heads = self.skeleton().rows().holding().replica().read().heads();
-        json(&heads.iter().map(Hash::as_str).collect::<Vec<_>>())
-    }
-
     /// Whether the landed row has heard the box.
     #[must_use]
     pub fn heard(&self) -> bool {
         self.skeleton().rows().landed().replica().spoken().is_some()
-    }
-
-    pub fn behind(&self, heads: &str) -> Result<bool, JsError> {
-        let heads = hashes(heads, "heads")?;
-        Ok(self
-            .skeleton()
-            .rows()
-            .holding()
-            .replica()
-            .read()
-            .behind(&heads))
-    }
-
-    /// Whether the landed row holds all it says it holds.
-    #[must_use]
-    pub fn closed(&self) -> bool {
-        self.skeleton().rows().closed(Lands::Whole)
     }
 
     /// The box's skeleton (`InboxSkeleton` JSON) kept as a piece beside the landed row: its frame.
@@ -137,21 +115,16 @@ impl Proposals {
             .skeleton
             .piece(Answer::from(answer), whole(fetched_at, "fetched_at")?)
             .map_err(|e| refused(e.to_string()))?;
-        skeletal::frame(&delta).map_err(|e| refused(e.to_string()))
+        replica::frame(&delta).map_err(|e| refused(e.to_string()))
     }
 
     pub fn land(&mut self) -> Result<Step, JsError> {
         self.step(Skeleton::land)
     }
 
-    /// Every row reset: what a later epoch of the box starts again from.
-    pub fn start_over(&mut self) -> Result<Step, JsError> {
-        self.step(Skeleton::start_over)
-    }
-
     /// A frame another tab appended taken: whether a reading moved.
     pub fn apply(&mut self, frame: &[u8]) -> Result<String, JsError> {
-        let delta = skeletal::unframe(frame).map_err(|e| refused(e.to_string()))?;
+        let delta = replica::unframe(frame).map_err(|e| refused(e.to_string()))?;
         self.moved(|r| r.skeleton.apply(&delta));
         Ok(self.said().to_owned())
     }
@@ -169,7 +142,7 @@ impl Proposals {
             Some(bytes) => snapshot::from_snapshot(&bytes).map_err(|e| refused(e.to_string()))?,
         };
         for frame in snapshot::frames(frames).map_err(|e| refused(e.to_string()))? {
-            kept.apply(&skeletal::unframe(frame).map_err(|e| refused(e.to_string()))?);
+            kept.apply(&replica::unframe(frame).map_err(|e| refused(e.to_string()))?);
         }
         self.moved(|r| r.skeleton.join(&kept));
         Ok(self.said().to_owned())
@@ -232,7 +205,7 @@ impl Proposals {
     /// `{first, rest}`, each `[{hash, size}, …]`: the nodes a reading reads whose literals are
     /// not held, those of the proposals that wait on the owner first.
     pub fn lacking(&self) -> Result<String, JsError> {
-        let named = |nodes: Vec<&suzatary_store::replica::skeletal::Skeletal<InboxHeader>>| {
+        let named = |nodes: Vec<&suzatary_skeleton::replica::Skeletal<InboxHeader>>| {
             nodes
                 .into_iter()
                 .map(|node| {
@@ -330,7 +303,7 @@ impl Proposals {
     ) -> Result<Step, JsError> {
         let delta = self.moved(|r| f(&mut r.skeleton));
         Ok(Step::of(
-            skeletal::frame(&delta).map_err(|e| refused(e.to_string()))?,
+            replica::frame(&delta).map_err(|e| refused(e.to_string()))?,
             self.said().to_owned(),
         ))
     }
@@ -340,8 +313,8 @@ fn answer_of(text: &str) -> Result<Piece<InboxSkeleton>, String> {
     let a: InboxSkeleton = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let heads = match &a.heads {
         // The heads the asker names: no move of the box's to compare a refusal against.
-        suzatary_store::wire::store::Heads::Held => BTreeSet::new(),
-        suzatary_store::wire::store::Heads::These { heads } => heads
+        suzatary_skeleton::wire::Heads::Held => BTreeSet::new(),
+        suzatary_skeleton::wire::Heads::These { heads } => heads
             .iter()
             .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
             .collect::<Result<_, _>>()?,
@@ -409,7 +382,7 @@ impl Pulled for Proposals {
             .piece(Answer::from(answer), fetched_at)
             .map_err(|e| e.to_string())?;
         Ok(Stepped {
-            frame: skeletal::frame(&delta).map_err(|e| e.to_string()),
+            frame: replica::frame(&delta).map_err(|e| e.to_string()),
             moved: said_of(false).to_owned(),
         })
     }
@@ -430,7 +403,7 @@ impl Proposals {
     ) -> Stepped {
         let delta = self.moved(|r| f(&mut r.skeleton));
         Stepped {
-            frame: skeletal::frame(&delta).map_err(|e| e.to_string()),
+            frame: replica::frame(&delta).map_err(|e| e.to_string()),
             moved: self.said().to_owned(),
         }
     }

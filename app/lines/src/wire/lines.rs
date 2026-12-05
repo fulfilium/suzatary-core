@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use suzatary_signatures::wire::signatures::RefusalKind;
-use suzatary_store::skeleton_wire;
+use suzatary_skeleton::skeleton_wire;
+pub use suzatary_skeleton::wire::{Frontier, Heads};
 use suzatary_store::wire::store::SinceRead;
-pub use suzatary_store::wire::store::{Frontier, Heads};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct StoredObject {

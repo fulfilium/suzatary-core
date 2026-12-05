@@ -64,6 +64,19 @@ const encoded = (v: unknown): unknown =>
         ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encoded(x)]))
         : v
 
+// The inbox the box serves as an empty store: the recording has no answer for the skeleton, which it never asked.
+const EMPTY_INBOX = JSON.stringify({
+  heads: { are: "these", heads: [] },
+  geneses: [],
+  epoch: 1796081918,
+  nodes: [],
+  since: "Known",
+  frontier: { digest: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", count: 0 },
+  rest: 0,
+  size: 0,
+  weight: 0,
+})
+
 // The asks the worker made of the box, by path; the box answers those it was recorded answering.
 const asked: string[] = []
 Object.assign(globalThis, {
@@ -71,7 +84,7 @@ Object.assign(globalThis, {
     const url = new URL(String(input), "http://box")
     const path = `${url.pathname}${url.search}`
     if ((init?.method ?? "GET") !== "GET") return new Response("", { status: 503 })
-    if (url.pathname.startsWith("/api/stores/inbox/")) return new Response("", { status: 503 })
+    if (url.pathname === "/api/stores/inbox/skeleton") return new Response(EMPTY_INBOX, { status: 200, headers: { "content-type": "application/json" } })
     asked.push(path)
     const answer = box[path]
     return answer === undefined ? new Response("", { status: 503 }) : new Response(answer, { status: 200, headers: { "content-type": "application/json" } })
@@ -98,7 +111,7 @@ const heldNow = async (name: string): Promise<{ readonly heads: string[]; readon
   const snapshot = rows.find(([k]) => k === `${name}/snapshot`)?.[1] as { bytes: Uint8Array } | undefined
   const frames = rows.filter(([k]) => k.startsWith(`${name}/log/`)).map(([, v]) => v as Uint8Array)
   const held =
-    name === "lines" ? new core.Lines() : name.startsWith("chain/") ? new core.Chain() : name === "inbox" ? new core.Proposals() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
+    name === "lines" ? new core.Lines() : name.startsWith("chain/") ? new core.Chain() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
   held.load(snapshot?.bytes, replicalog.framed(frames))
   const reading = { heads: JSON.parse(held.heads()) as string[], since: held.since() }
   held.free()

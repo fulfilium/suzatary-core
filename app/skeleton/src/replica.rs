@@ -8,14 +8,15 @@ use prodrome_data::event::Hash;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
-use crate::replica::held::{Node, Said};
-use crate::replica::objects::NoKeys;
-use crate::replica::pulling::{Delta, Pulling};
-use crate::replica::row::Row;
-use crate::snapshot::{self, NotASnapshot, Unprinted};
-use crate::wire::skeleton::Parts;
-use crate::wire::store::{Heads, SinceRead};
+use suzatary_store::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
+use suzatary_store::replica::held::{Node, Said};
+use suzatary_store::replica::objects::NoKeys;
+use suzatary_store::replica::pulling::{Delta, Pulling};
+use suzatary_store::replica::row::Row;
+use suzatary_store::snapshot::{self, NotASnapshot, Unprinted};
+
+use crate::node::Parts;
+use crate::wire::{Frontier, Heads, SinceRead};
 
 /// What a store's fold reads of an object without its literal.
 pub trait Header: Clone + Serialize + DeserializeOwned {
@@ -93,7 +94,7 @@ pub struct Answer<H> {
     pub epoch: u64,
     pub nodes: Vec<Parts<H>>,
     pub since: SinceRead,
-    pub frontier: crate::wire::store::Frontier,
+    pub frontier: Frontier,
 }
 
 /// The rows of a skeleton pull.
@@ -177,6 +178,7 @@ impl<H: Header> Skeleton<H> {
     }
 
     /// Every node the landed row holds and the box still serves.
+    #[must_use]
     pub fn landed(&self) -> Vec<&Skeletal<H>> {
         self.rows.landed().replica().read().nodes().collect()
     }
@@ -255,7 +257,7 @@ fn row_form<H: Header>(row: &Row<Skeletal<H>, NoKeys>) -> RowFormOf {
 }
 
 fn row_of<H: Header>(form: RowFormOf) -> Result<Row<Skeletal<H>, NoKeys>, String> {
-    form::row_of(form, node_of, |()| Ok(NoKeys))
+    form::row_of(form, |node| node_of(&node), |()| Ok(NoKeys))
 }
 
 fn node_form<H: Header>(node: &Skeletal<H>) -> NodeForm {
@@ -269,7 +271,7 @@ fn node_form<H: Header>(node: &Skeletal<H>) -> NodeForm {
     }
 }
 
-fn node_of<H: Header>(form: NodeForm) -> Result<Skeletal<H>, String> {
+fn node_of<H: Header>(form: &NodeForm) -> Result<Skeletal<H>, String> {
     Ok(Skeletal {
         name: hash(&form.name)?,
         rests_on: form.rests_on.iter().map(hash).collect::<Result<_, _>>()?,

@@ -205,12 +205,8 @@ export interface ChainStore extends Replicated, Written {
 /** The inbox the core holds (`inbox_rows::Proposals`): the box's skeleton of it, and the literals fetched by name. A
  * reading is of every object a fold reads, or it throws for want of the content `lacking` names. */
 export interface Proposals extends Pulls {
-  heads: () => string;
-  behind: (heads: string) => boolean;
   piece: (answer: string, fetchedAt: number) => Uint8Array;
   land: () => Stepped;
-  start_over: () => Stepped;
-  closed: () => boolean;
   version: () => number;
   tips: () => string;
   readings: (at: string | null, untrusted: string) => string;

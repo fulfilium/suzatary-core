@@ -3,8 +3,8 @@
 
 use prodrome_data::event::{Envelope, Hash};
 use serde::{Deserialize, Serialize};
-use suzatary_store::skeleton_wire;
-use suzatary_store::wire::skeleton::parts;
+use suzatary_skeleton::node::parts;
+use suzatary_skeleton::skeleton_wire;
 use ts_rs::TS;
 
 use crate::secretary::inbox_event::{InboxEvent, Said};

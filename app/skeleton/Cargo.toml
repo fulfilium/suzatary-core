@@ -1,0 +1,23 @@
+[package]
+name = "suzatary-skeleton"
+description = "A store pulled as a skeleton: each object's name, parents, size and header, and its literals fetched by name"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "suzatary_skeleton"
+path = "src/lib.rs"
+
+[dependencies]
+prodrome_data.workspace = true
+suzatary-store.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+postcard.workspace = true
+
+[lints]
+workspace = true

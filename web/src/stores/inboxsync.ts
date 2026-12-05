@@ -1,4 +1,4 @@
-// The inbox as one store of the core's worker: its skeleton pulled by `GET /api/stores/inbox/skeleton` (the engine every
+// The inbox, one store of the core's worker: its skeleton pulled by `GET /api/stores/inbox/skeleton` (the engine every
 // store goes through, `replicasync`), and the literals of its objects fetched by name (`content`, the lines' fetch) into
 // the device's content rows and the core. A reading reads every object a fold reads, so it asks `whole` first: the
 // content the core lacks is fetched, the open proposals' first, until it lacks none.
@@ -62,7 +62,7 @@ export namespace inboxsync {
           return Promise.resolve()
         },
         // The inbox's content route answers a literal for every name.
-        husked: () => Promise.reject(new Error("the box answered an inbox object as a husk")),
+        husked: () => Promise.reject(new Error("the box answered an inbox object with a husk")),
       },
       () => null,
     )
@@ -76,7 +76,7 @@ export namespace inboxsync {
         // The tab writes no inbox object yet; a copy of an earlier build's is kept aside all the same, never dropped, so
         // that a write kept in it is not lost to the form's change (`LOCALWRITES` §5.5).
         holds: "OwnWrites",
-        // After the last landing the content no skeleton names is let go, as the lines' landing does.
+        // After the last landing the content no skeleton names is let go, like the lines' landing.
         own: {
           ...replicasync.NO_OWN,
           landed: async () => {

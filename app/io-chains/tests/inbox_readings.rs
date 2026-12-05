@@ -157,7 +157,6 @@ fn the_frozen_proposal_store_reads_as_pinned() {
 fn the_frozen_proposal_store_serves_as_nodes() {
     use prodrome_data::event::canonical_envelope;
     use suzatary_inbox::wire::skeleton::inbox_node;
-    use suzatary_store::store::Prodrome as _;
 
     let dir = store();
     let store = Objects::open(&dir);

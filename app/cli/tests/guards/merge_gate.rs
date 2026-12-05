@@ -1235,6 +1235,7 @@ const LIBRARY_CRATES: [&str; 26] = [
     "app/record",
     "app/release",
     "app/store",
+    "app/skeleton",
     "app/signatures",
     "app/todo",
     "app/plan",
