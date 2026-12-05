@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use chrono::Duration;
 use serde::Serialize;
 
-use prodrome_data::event::{Actor, Hash};
+use prodrome_data::event::{Actor, Hash, canonical_envelope, seal_hash};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl::{self, mk_decay, mk_flat};
 use prodrome_todo::event::{mk_completed, mk_created};
@@ -27,14 +27,16 @@ use suzatary_base::escape::Escaped;
 use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_connect::cast::{self, CAST};
 use suzatary_connect::deployment::Deployment;
+use suzatary_connect::settings::Settables;
 use suzatary_conversations::secretary::about;
 use suzatary_conversations::secretary::model::{Model, ModelError, Turn};
 use suzatary_conversations::secretary::store::{Entry as ConversationEntry, Stored};
 use suzatary_digest::secretary::memories::Memories;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
-use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
+use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::rescrub;
@@ -42,6 +44,7 @@ use suzatary_lines::secretary::transcript;
 use suzatary_lines::wire::lines;
 use suzatary_memory::secretary::memory::{Fact, Kind};
 use suzatary_memory::secretary::salted_text::{Text, TextName};
+use suzatary_memory::secretary::words::Words;
 use suzatary_record::record::{
     ChainEvent, Envelope, EventStore, SubTodo, mk_authored, mk_source, mk_subtodo,
 };
@@ -288,6 +291,70 @@ fn deployment() -> Deployment {
         coding: None,
         upkeep: None,
         zone: suzatary_base::zone::Zone::UTC,
+    }
+}
+
+/// What a conversation payload needs besides its transcript: only a changeset's categories.
+fn cards(deployment: &Deployment) -> Cards<'_> {
+    static SETTABLES: std::sync::LazyLock<Settables> = std::sync::LazyLock::new(Settables::default);
+    Cards {
+        deployment,
+        chains: &[],
+        plugins: None,
+        reach: &suzatary_connect::connect::PLAIN,
+        settables: &SETTABLES,
+        release: suzatary_services::plugin::Release::none(),
+    }
+}
+
+fn reasons() -> Reasons {
+    Reasons::new(
+        "the deed is due",
+        vec!["briefing:2026-09-27".parse().expect("a reference")],
+    )
+    .expect("a why and a source")
+}
+
+fn email(subject: &str) -> Proposal {
+    Proposal::Email(Draft {
+        account: CAST.owner.email.to_owned(),
+        to: vec![CAST.counsel.email.to_owned()],
+        cc: Vec::new(),
+        subject: subject.to_owned(),
+        body: "Following up on the deed.".to_owned(),
+        attachments: Vec::new(),
+    })
+}
+
+fn begun(at: Datetime, title: &str) -> ConversationEntry {
+    ConversationEntry::Opened {
+        at,
+        title: Words::kept(title.to_owned()),
+        model: "vectors-fixture".to_owned(),
+        kind: suzatary_conversations::secretary::store::Kind::Topic,
+    }
+}
+
+fn person(at: Datetime, text: &str, by: Option<&str>) -> ConversationEntry {
+    ConversationEntry::Said {
+        at,
+        turn: Turn::Person {
+            text: text.to_owned(),
+            references: Vec::new(),
+            attachments: Vec::new(),
+        },
+        by: by.map(Into::into),
+    }
+}
+
+fn model(at: Datetime, text: &str) -> ConversationEntry {
+    ConversationEntry::Said {
+        at,
+        turn: Turn::Model {
+            text: text.to_owned(),
+            calls: Vec::new(),
+        },
+        by: None,
     }
 }
 
@@ -553,33 +620,12 @@ impl<H: Health> Answers for Bundle<H> {
 /// and, once `resealed` runs, a turn sealed under older rules and sealed again.
 fn every_line() -> Vec<ConversationEntry> {
     use suzatary_conversations::secretary::store::{Namer, Title};
-    use suzatary_memory::secretary::words::Words;
     let opened = later(now(), 200);
     let owner = CAST.owner.actor.to_owned();
-    let person = |at: u32, text: &str| ConversationEntry::Said {
-        at: later(opened, at.into()),
-        turn: Turn::Person {
-            text: text.to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
-        by: Some(CAST.owner.actor.into()),
-    };
-    let model = |at: u32, text: &str| ConversationEntry::Said {
-        at: later(opened, at.into()),
-        turn: Turn::Model {
-            text: text.to_owned(),
-            calls: Vec::new(),
-        },
-        by: None,
-    };
+    let person = |at, text: &str| person(later(opened, at), text, Some(CAST.owner.actor));
+    let model = |at, text: &str| model(later(opened, at), text);
     vec![
-        ConversationEntry::Opened {
-            at: opened,
-            title: Words::kept("Every line".to_owned()),
-            model: "vectors-fixture".to_owned(),
-            kind: suzatary_conversations::secretary::store::Kind::Topic,
-        },
+        begun(opened, "Every line"),
         person(1, "what is planted first?"),
         model(2, "The beans, in the second week."),
         ConversationEntry::Titled {
@@ -621,15 +667,7 @@ fn resealed(bundle: &Bundle, id: &ConversationId) {
         id.clone(),
         Actor::new("assistant").expect("an actor"),
         u32::try_from(held).expect("a count"),
-        &ConversationEntry::Said {
-            at,
-            turn: Turn::Person {
-                text: "and the beans after that?".to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-            by: Some(CAST.owner.actor.into()),
-        },
+        &person(at, "and the beans after that?", Some(CAST.owner.actor)),
         &bundle.conversations.entropy,
     )
     .expect("a line");
@@ -666,12 +704,7 @@ fn scripted_conversation(bundle: &Bundle, id: &ConversationId) -> Vec<Conversati
             .expect("a mail reference");
 
     vec![
-        ConversationEntry::Opened {
-            at: opened,
-            title: suzatary_memory::secretary::words::Words::kept("About the deed".to_owned()),
-            model: "vectors-fixture".to_owned(),
-            kind: suzatary_conversations::secretary::store::Kind::Topic,
-        },
+        begun(opened, "About the deed"),
         ConversationEntry::Said {
             at: asked,
             turn: Turn::Person {
@@ -681,14 +714,7 @@ fn scripted_conversation(bundle: &Bundle, id: &ConversationId) -> Vec<Conversati
             },
             by: None,
         },
-        ConversationEntry::Said {
-            at: answered,
-            turn: Turn::Model {
-                text: "I will draft that now.".to_owned(),
-                calls: Vec::new(),
-            },
-            by: None,
-        },
+        model(answered, "I will draft that now."),
         bundle.file(
             id,
             0,
@@ -708,23 +734,8 @@ fn scripted_conversation(bundle: &Bundle, id: &ConversationId) -> Vec<Conversati
             Some(reference_todo.clone()),
             proposed,
         ),
-        ConversationEntry::Said {
-            at: followed_up,
-            turn: Turn::Person {
-                text: "thanks — anything else on it?".to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-            by: None,
-        },
-        ConversationEntry::Said {
-            at: closed,
-            turn: Turn::Model {
-                text: "Nothing else today.".to_owned(),
-                calls: Vec::new(),
-            },
-            by: None,
-        },
+        person(followed_up, "thanks — anything else on it?", None),
+        model(closed, "Nothing else today."),
     ]
 }
 
@@ -835,14 +846,7 @@ fn the_vectors_match_what_the_pure_ts_modules_compute() {
     write_or_check(&chain_answer(&chain_payload), "chain.answer.json");
 
     let deployment = deployment();
-    let cards: Cards<'_> = Cards {
-        deployment: &deployment,
-        chains: &[],
-        plugins: None,
-        reach: &suzatary_connect::connect::PLAIN,
-        settables: &suzatary_connect::settings::Settables::default(),
-        release: suzatary_services::plugin::Release::none(),
-    };
+    let cards = cards(&deployment);
     let conversation_payload =
         secretary_routes::newest(&server_of(&bundle), &cards, &conversation_id)
             .expect("the scripted conversation folds");
@@ -1029,34 +1033,19 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
         })),
         None,
     ];
-    let reasons = || {
-        Reasons::new(
-            "the deed is due",
-            vec!["briefing:2026-09-27".parse().expect("a reference")],
-        )
-        .expect("a why and a source")
-    };
-    let email = |index: usize| {
-        Proposal::Email(Draft {
-            account: CAST.owner.email.to_owned(),
-            to: vec![CAST.counsel.email.to_owned()],
-            cc: Vec::new(),
-            subject: format!("Your deed ({index})"),
-            body: "Following up on the deed.".to_owned(),
-            attachments: Vec::new(),
-        })
-    };
-    let mut entries = vec![ConversationEntry::Opened {
-        at: opened,
-        title: suzatary_memory::secretary::words::Words::kept("Every stage".to_owned()),
-        model: "vectors-fixture".to_owned(),
-        kind: suzatary_conversations::secretary::store::Kind::Topic,
-    }];
+    let mut entries = vec![begun(opened, "Every stage")];
     let ada = Actor::new("ada").expect("an actor");
     let checked = given.len() + 1;
     for index in 0..=checked {
         let at = later(opened, i64::try_from(index).expect("a few"));
-        let line = bundle.file(id, index, email(index), reasons(), None, at);
+        let line = bundle.file(
+            id,
+            index,
+            email(&format!("Your deed ({index})")),
+            reasons(),
+            None,
+            at,
+        );
         let ConversationEntry::Proposed { object, .. } = &line else {
             unreachable!("file answers a proposed line");
         };
@@ -1085,34 +1074,31 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
     entries
 }
 
+/// An answer taken into the inbox as a change of its own, past the door that would refuse it.
+fn answered_outside_the_door<H: Health>(bundle: &Bundle<H>, deps: Vec<Hash>, event: InboxEvent) {
+    let genesis = bundle
+        .inbox
+        .objects()
+        .expect("reads")
+        .into_iter()
+        .find(|(_, object)| matches!(object, prodrome_data::event::Envelope::Genesis(_)))
+        .map(|(name, _)| name)
+        .expect("a genesis");
+    let change = prodrome_data::event::Envelope::Change(
+        prodrome_data::change::mk_change(genesis, deps, event).expect("a change"),
+    );
+    bundle
+        .inbox
+        .accept(&[(seal_hash(&change), canonical_envelope(&change))])
+        .expect("taken in");
+}
+
 /// Two proposals, the first given a check over nothing past the door that would refuse it.
 fn with_an_unreadable_proposal(
     bundle: &Bundle<Faulty>,
     id: &ConversationId,
 ) -> (ProposalId, ProposalId) {
-    use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
-    use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-    use suzatary_inbox::secretary::responded::Responded;
-    use suzatary_store::store::Prodrome as _;
-
     let opened = now();
-    let reasons = || {
-        Reasons::new(
-            "the deed is due",
-            vec!["briefing:2026-09-27".parse().expect("a reference")],
-        )
-        .expect("a why and a source")
-    };
-    let email = |subject: &str| {
-        Proposal::Email(Draft {
-            account: CAST.owner.email.to_owned(),
-            to: vec![CAST.counsel.email.to_owned()],
-            cc: Vec::new(),
-            subject: subject.to_owned(),
-            body: "Following up on the deed.".to_owned(),
-            attachments: Vec::new(),
-        })
-    };
     let bad = bundle.file(id, 0, email("Your deed"), reasons(), None, opened);
     let good = bundle.file(id, 1, email("Your lease"), reasons(), None, opened);
     let object = |line: &ConversationEntry| match line {
@@ -1120,48 +1106,26 @@ fn with_an_unreadable_proposal(
         _ => unreachable!("file answers a proposed line"),
     };
     let (bad_id, good_id) = (object(&bad), object(&good));
-    bundle.seed(
-        id,
-        &[
-            ConversationEntry::Opened {
-                at: opened,
-                title: suzatary_memory::secretary::words::Words::kept("Two proposals".to_owned()),
-                model: "vectors-fixture".to_owned(),
-                kind: suzatary_conversations::secretary::store::Kind::Topic,
-            },
-            bad,
-            good,
-        ],
-    );
+    bundle.seed(id, &[begun(opened, "Two proposals"), bad, good]);
 
-    let objects = bundle.inbox.objects().expect("reads");
-    let genesis = objects
-        .iter()
-        .find(|(_, object)| matches!(object, Envelope::Genesis(_)))
-        .map(|(name, _)| name.clone())
-        .expect("a genesis");
-    let asked = objects
-        .iter()
-        .find(|(_, object)| object.event().is_some_and(|event| event.proposal == bad_id))
-        .map(|(name, _)| name.clone())
-        .expect("the first asking");
-    let check = Envelope::Change(
-        prodrome_data::change::mk_change(
-            genesis,
-            vec![asked],
-            InboxEvent {
-                proposal: bad_id.clone(),
-                at: later(opened, 1),
-                actor: Actor::new("ada").expect("an actor"),
-                said: Said::Responded(Responded::Checked(())),
-            },
-        )
-        .expect("a change"),
-    );
-    bundle
+    let asking = bundle
         .inbox
-        .accept(&[(seal_hash(&check), canonical_envelope(&check))])
-        .expect("taken in");
+        .objects()
+        .expect("reads")
+        .into_iter()
+        .find(|(_, object)| object.event().is_some_and(|event| event.proposal == bad_id))
+        .map(|(name, _)| name)
+        .expect("the first asking");
+    answered_outside_the_door(
+        bundle,
+        vec![asking],
+        InboxEvent {
+            proposal: bad_id.clone(),
+            at: later(opened, 1),
+            actor: actor("ada"),
+            said: Said::Responded(Responded::Checked(())),
+        },
+    );
 
     (bad_id, good_id)
 }
@@ -1169,32 +1133,10 @@ fn with_an_unreadable_proposal(
 /// Three proposal lines: one filed in another replica's inbox, so this box holds its line and not
 /// its record; one dismissed here with its asking never taken in; one filed here and placed.
 fn with_unplaced_lines(bundle: &Bundle, id: &ConversationId) {
-    use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
-    use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-    use suzatary_inbox::secretary::responded::Responded;
-    use suzatary_store::store::Prodrome as _;
-
     let elsewhere = Bundle::over(
         six_todo_chain(&scratch(&format!("{id}-elsewhere"))),
         bundle.at,
     );
-    let reasons = || {
-        Reasons::new(
-            "the deed is due",
-            vec!["briefing:2026-09-27".parse().expect("a reference")],
-        )
-        .expect("a why and a source")
-    };
-    let email = |subject: &str| {
-        Proposal::Email(Draft {
-            account: CAST.owner.email.to_owned(),
-            to: vec![CAST.counsel.email.to_owned()],
-            cc: Vec::new(),
-            subject: subject.to_owned(),
-            body: "Following up on the deed.".to_owned(),
-            attachments: Vec::new(),
-        })
-    };
     let at = now();
     let unheld = elsewhere.file(id, 0, email("Your deed"), reasons(), None, at);
     let unasked = elsewhere.file(id, 1, email("Your keys"), reasons(), None, at);
@@ -1202,47 +1144,19 @@ fn with_unplaced_lines(bundle: &Bundle, id: &ConversationId) {
     let ConversationEntry::Proposed { object, .. } = &unasked else {
         unreachable!("file answers a proposed line")
     };
-    let genesis = bundle
-        .inbox
-        .objects()
-        .expect("reads")
-        .into_iter()
-        .find(|(_, object)| matches!(object, Envelope::Genesis(_)))
-        .map(|(name, _)| name)
-        .expect("a genesis");
-    let dismissal = Envelope::Change(
-        prodrome_data::change::mk_change(
-            genesis,
-            Vec::new(),
-            InboxEvent {
-                proposal: object.clone(),
-                at: later(at, 1),
-                actor: Actor::new(CAST.owner.actor).expect("an actor"),
-                said: Said::Responded(Responded::Dismissed {
-                    reason: "not this one".to_owned(),
-                }),
-            },
-        )
-        .expect("a change"),
+    answered_outside_the_door(
+        bundle,
+        Vec::new(),
+        InboxEvent {
+            proposal: object.clone(),
+            at: later(at, 1),
+            actor: actor(CAST.owner.actor),
+            said: Said::Responded(Responded::Dismissed {
+                reason: "not this one".to_owned(),
+            }),
+        },
     );
-    bundle
-        .inbox
-        .accept(&[(seal_hash(&dismissal), canonical_envelope(&dismissal))])
-        .expect("taken in");
-    bundle.seed(
-        id,
-        &[
-            ConversationEntry::Opened {
-                at,
-                title: suzatary_memory::secretary::words::Words::kept("Three proposals".to_owned()),
-                model: "vectors-fixture".to_owned(),
-                kind: suzatary_conversations::secretary::store::Kind::Topic,
-            },
-            unheld,
-            unasked,
-            held,
-        ],
-    );
+    bundle.seed(id, &[begun(at, "Three proposals"), unheld, unasked, held]);
 }
 
 /// A proposal line the inbox's reading cannot place is drawn, saying why, and never skipped.
@@ -1288,14 +1202,7 @@ fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
     );
 
     let deployment = deployment();
-    let cards: Cards<'_> = Cards {
-        deployment: &deployment,
-        chains: &[],
-        plugins: None,
-        reach: &suzatary_connect::connect::PLAIN,
-        settables: &suzatary_connect::settings::Settables::default(),
-        release: suzatary_services::plugin::Release::none(),
-    };
+    let cards = cards(&deployment);
     let payload = secretary_routes::newest(&server_of(&bundle), &cards, &id)
         .expect("the conversation renders");
     assert_eq!(
@@ -1360,14 +1267,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
     let id = suzatary_base::conversation_id::DEFAULT.clone();
     let (bad_id, good_id) = with_an_unreadable_proposal(&bundle, &id);
     let deployment = deployment();
-    let cards: Cards<'_> = Cards {
-        deployment: &deployment,
-        chains: &[],
-        plugins: None,
-        reach: &suzatary_connect::connect::PLAIN,
-        settables: &suzatary_connect::settings::Settables::default(),
-        release: suzatary_services::plugin::Release::none(),
-    };
+    let cards = cards(&deployment);
     let server = server_of(&bundle);
     let payload = secretary_routes::newest(&server, &cards, &id).expect("the conversation renders");
     let states: Vec<wire::ProposalState> = payload.proposals.iter().map(|row| row.state).collect();
@@ -1437,14 +1337,7 @@ fn the_proposals_vector_is_every_stage_and_its_decision() {
     let script = every_stage(&bundle, &id);
     bundle.seed(&id, &script);
     let deployment = deployment();
-    let cards: Cards<'_> = Cards {
-        deployment: &deployment,
-        chains: &[],
-        plugins: None,
-        reach: &suzatary_connect::connect::PLAIN,
-        settables: &suzatary_connect::settings::Settables::default(),
-        release: suzatary_services::plugin::Release::none(),
-    };
+    let cards = cards(&deployment);
     let payload =
         secretary_routes::newest(&server_of(&bundle), &cards, &id).expect("every stage folds");
     write_or_check(&payload.proposals, "proposals.json");
@@ -1620,21 +1513,12 @@ struct Replicas {
 fn remembering(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
     let opened = later(now(), 200);
     vec![
-        ConversationEntry::Opened {
-            at: opened,
-            title: suzatary_memory::secretary::words::Words::kept("Trains".to_owned()),
-            model: "vectors-fixture".to_owned(),
-            kind: suzatary_conversations::secretary::store::Kind::Topic,
-        },
-        ConversationEntry::Said {
-            at: later(opened, 1),
-            turn: Turn::Person {
-                text: "remember that I take the early train".to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-            by: None,
-        },
+        begun(opened, "Trains"),
+        person(
+            later(opened, 1),
+            "remember that I take the early train",
+            None,
+        ),
         ConversationEntry::Said {
             at: later(opened, 2),
             turn: Turn::Tool {
@@ -1647,14 +1531,7 @@ fn remembering(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
             },
             by: None,
         },
-        ConversationEntry::Said {
-            at: later(opened, 3),
-            turn: Turn::Model {
-                text: "= Noted\n\nThe early train, from now on.".to_owned(),
-                calls: Vec::new(),
-            },
-            by: None,
-        },
+        model(later(opened, 3), "= Noted\n\nThe early train, from now on."),
         bundle.file(
             id,
             0,
@@ -2065,14 +1942,7 @@ fn the_answers_vector_holds_every_answer() {
     bundle.seed(&lines, &every_line());
     resealed(&bundle, &lines);
     let deployment = deployment();
-    let cards: Cards<'_> = Cards {
-        deployment: &deployment,
-        chains: &[],
-        plugins: None,
-        reach: &suzatary_connect::connect::PLAIN,
-        settables: &suzatary_connect::settings::Settables::default(),
-        release: suzatary_services::plugin::Release::none(),
-    };
+    let cards = cards(&deployment);
     let policy = chain_policy();
     let at = now();
     let mut samples = Samples::default();
@@ -2136,7 +2006,7 @@ fn the_answers_vector_holds_every_answer() {
         &ConversationId::new("pulled").expect("a slug"),
         &ConversationEntry::Opened {
             at,
-            title: suzatary_memory::secretary::words::Words::kept("Pulled".to_owned()),
+            title: Words::kept("Pulled".to_owned()),
             model: "vectors-fixture".to_owned(),
             kind: suzatary_conversations::secretary::store::Kind::Topic,
         },
@@ -3158,21 +3028,8 @@ fn three_turns(
     use suzatary_lines::secretary::line_event::LineEvent;
     use suzatary_store::store::Doc as _;
     let lines = suzatary_stores::stores::conversations::InMemory::default();
-    let opened = ConversationEntry::Opened {
-        at: now(),
-        title: suzatary_memory::secretary::words::Words::kept("Keys".to_owned()),
-        model: "a-cli/small".to_owned(),
-        kind: suzatary_conversations::secretary::store::Kind::Topic,
-    };
-    let said = |n: i64| ConversationEntry::Said {
-        at: later(now(), n),
-        turn: Turn::Person {
-            text: format!("Question {n}"),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
-        by: None,
-    };
+    let opened = begun(now(), "Keys");
+    let said = |n: i64| person(later(now(), n), &format!("Question {n}"), None);
     for (held, entry) in [opened, said(1), said(2), said(3)].iter().enumerate() {
         let held = u32::try_from(held).expect("a count");
         let (line, keys) = LineEvent::written_under(
