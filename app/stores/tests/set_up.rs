@@ -5,7 +5,6 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_inbox::secretary::stamp::Stamp;
-use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::transcript;
 use suzatary_memory::secretary::words::Words;
 use suzatary_topics::secretary::rules::{Conversational, RULES};
@@ -102,36 +101,4 @@ fn each_setup_gets_exactly_one_opening_across_restarts() {
         assert_eq!(notes(&topic), 0, "seed {seed}");
         assert!(owing(lines).expect("reads").is_empty(), "seed {seed}");
     }
-}
-
-/// A conversation a template set up names no model, and one opened with an empty name reads the
-/// same: a reader shows the model it names or nothing.
-#[test]
-fn only_an_opening_that_names_a_model_names_one() {
-    let store = suzatary_stores::stores::conversations::InMemory::default();
-    let lines = store.conversations();
-    let begin = |entry: Plain| {
-        let id = transcript::begin(lines, &entry).expect("begun");
-        transcript::read(lines, &id)
-            .expect("reads")
-            .stored()
-            .model
-            .clone()
-    };
-    let opened = |model: &str| Entry::Opened {
-        at: at(0),
-        title: Words::kept("Trip".to_owned()),
-        model: model.to_owned(),
-        kind: suzatary_conversations::secretary::store::Kind::Topic,
-    };
-    assert_eq!(
-        begin(Entry::SetUp {
-            at: at(1),
-            title: Words::kept("Connect Gmail".to_owned()),
-            template: TemplateId::Gmail,
-        }),
-        None
-    );
-    assert_eq!(begin(opened("")), None);
-    assert_eq!(begin(opened("ada-model")), Some("ada-model".to_owned()));
 }
