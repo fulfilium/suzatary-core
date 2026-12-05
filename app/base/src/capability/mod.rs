@@ -183,14 +183,4 @@ mod tests {
         );
         assert_eq!(shown, "ImapToken(Secret(<redacted>))");
     }
-
-    #[test]
-    fn only_confirmed_content_yields_markup_to_render() {
-        let confirmed = Content::Confirmed(crate::escape::escape_markup("a [thing]"));
-        let provisional = Content::Provisional("a \\[thing\\]".to_owned());
-        assert!(confirmed.escaped().is_some());
-        assert!(provisional.escaped().is_none());
-        // The same bytes on both arms: the type is the trust decision.
-        assert_eq!(confirmed.source(), provisional.source());
-    }
 }

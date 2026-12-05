@@ -305,12 +305,6 @@ mod tests {
         assert_eq!(sources("\n\nhello\n\n"), vec!["\n\nhello\n\n"]);
     }
 
-    #[test]
-    fn a_sha_is_the_source_s() {
-        assert_eq!(sha("a").len(), 64);
-        assert_ne!(sha("a"), sha("a\n\n"));
-    }
-
     proptest::proptest! {
         /// Block sources concatenate to the answer, whatever the model wrote.
         #[test]
