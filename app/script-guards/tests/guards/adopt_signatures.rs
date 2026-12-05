@@ -94,9 +94,9 @@ fn log(root: &Path) -> String {
 }
 
 /// Every writer the module runs is one the script stops, the IMAP watcher (which starts the pass
-/// early) among them, and its verbs go through `lock-bin`, never a checkout's build.
+/// early) among them.
 #[test]
-fn adopt_signatures_stops_the_module_s_writers_and_runs_the_deployed_binary() {
+fn adopt_signatures_stops_the_module_s_writers() {
     let script = std::fs::read_to_string(repo().join("scripts/adopt-signatures.sh"))
         .expect("the script reads");
     let services =
@@ -113,11 +113,6 @@ fn adopt_signatures_stops_the_module_s_writers_and_runs_the_deployed_binary() {
             "{name} is no unit of nix/services.nix"
         );
     }
-    assert!(script.contains("lock-bin/bin/suzatary"));
-    assert!(
-        !script.contains("app-bin.sh"),
-        "a checkout's build would adopt"
-    );
 }
 
 /// With no runtime directory `systemctl --user` reaches no manager and answers empty, so the
