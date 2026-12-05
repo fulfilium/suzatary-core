@@ -40,6 +40,11 @@
 # `files:<dir>` (each test file, reading what its imports reach), named in SUZATARY_GATE_UNITS.
 # Where the graph cannot be read, the step runs whole.
 #
+# The web units are kept by the content of what they load, not by the Rust that builds it:
+# web-inputs' outputs (`output_at`) join the tree as entries named by their content, a unit reads
+# the entries its imports and files name, and web-inputs keeps them beside its pass. A step so
+# kept (`keyed_by_outputs`) is planned as it starts; an output it cannot name runs it whole.
+#
 # SUZATARY_GATE_RUN names a stub run in each step's place; its passes are keyed by its bytes.
 #
 # Exit 0 green, 1 red, 64 usage, 75 when the gate did not start (too little disk, a key it could
@@ -123,6 +128,8 @@ live_modules=(accounts context_headroom live_blocks perf_fold_chain)
 . "$root/scripts/groups.sh"
 group_grace=5
 logs="$(mktemp -d)"
+# The tree a key is read from: HEAD's, and for a step keyed by outputs, with their entries added.
+tree_file="$logs/tree"
 trap 'group_stop "${groups[@]}"; rm -rf "$logs"' EXIT
 selected() { [[ " ${halves[*]} " == *" $1 "* ]]; }
 chosen() { selected "${s_half[$1]}" && { [[ -z "$only" ]] || [[ ",$only," == *",${s_name[$1]},"* ]]; }; }
@@ -214,7 +221,7 @@ kept_at() {
   local name="$1" unit="$2" spec key
   spec="$(with_runs "$name" "$3")"
   key="$({
-    read_by "$spec" "$logs/tree" && cat "$logs/env" &&
+    read_by "$spec" "$tree_file" && cat "$logs/env" &&
       { [[ "${s_half_of[$name]:-}" != live ]] || echo "data ${SUZATARY_GATE_DATA:-}"; }
   } | sha256sum | cut -c1-40)" && printf '%s/%s/%s%s\n' "$kept_dir" "$name" "${unit:+${unit//\//%}/}" "$key"
 }
@@ -295,6 +302,18 @@ heavy() {
   done
 }
 
+# keyed_by_outputs <step>...: steps kept by the content of web-inputs' outputs, planned as they start.
+late=()
+keyed_by_outputs() {
+  local name i
+  ((list)) && { echo "keyed_by_outputs $*"; return; }
+  for name; do
+    for i in "${!s_name[@]}"; do
+      if [[ "${s_name[i]}" == "$name" ]]; then late[i]=1; fi
+    done
+  done
+}
+
 # The passes step <i> made: a kept path, or an observed unit's key and its reads file (none for a
 # unit another part ran).
 passes() {
@@ -316,7 +335,13 @@ passes() {
 # descriptor, so nothing a step leaves running holds it.
 run_step() {
   local i="$1" name="${s_name[$1]}" start=$SECONDS code took of=""
+  tree_file="$logs/tree"
+  [[ -z "${late[i]:-}" || -z "${head:-}" ]] || plan_late "$i"
   if [[ -n "${hit[i]:-}" ]]; then
+    if [[ "$name" == "$outputs_maker" && -s "$(head -1 <<<"${kept[i]}").outputs" ]]; then
+      cp "$(head -1 <<<"${kept[i]}").outputs" "$logs/$name.outputs"
+    fi
+    : >"$logs/$name.kept"
     echo "==> $name: kept, its inputs passed on $(head -1 <<<"${kept[i]}" | xargs tail -1 | cut -d' ' -f2-)" >&2
     printf '%-16s ok  kept\n' "$name" >"$logs/$name.row"
     return
@@ -359,6 +384,7 @@ run_step() {
   [[ -z "${s_turn[i]:-}" ]] || flock -u "${s_turn[i]}"
   if [ "$code" -eq 0 ]; then
     [[ -z "${todo_kept[i]:-}" ]] || passes "$i" >"$logs/$name.pass"
+    [[ "$name" != "$outputs_maker" ]] || outputs_now >"$logs/$name.outputs" || rm -f "$logs/$name.outputs"
   elif [[ ! -e "$logs/$name.missed" ]]; then
     : >"$logs/$name.failed"
   fi
@@ -421,6 +447,11 @@ if ((!planning)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
   fi
 fi
 
+outputs_maker=web-inputs
+# The tree entry (a path no checkout holds) of each output of web-inputs, by the variable that
+# names its store path.
+declare -A output_at=([SUZATARY_WIRE_TS]=web/src/wire/generated [SUZATARY_PRODROME_WASM]=web/modules/prodrome
+  [SUZATARY_VIEWS_WASM]=web/modules/views [SUZATARY_TYPST_WASM]=web/modules/typst [SUZATARY_PRODROME_CONFORMANCE]=web/modules/vectors)
 # What the steps never read; app/cli/tests/guards/merge_gate.rs holds the sources to it.
 # `cli_only`: files every Rust and web unit skips unless crate_reads declares one for it.
 cli_only=CHANGELOG.md,changelog.d,CLAUDE.md,app/release.toml
@@ -436,8 +467,8 @@ crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-services=app/plugin-ics/pl
 rust_skips="${rust#all-but:}" web_skips="${web#all-but:}"
 declare -A unit_base=(
   [crates]="${rust_skips//,/ }"
-  [files:web/test]="${web_skips//,/ }"
-  [files:web/e2e]="android docs memory ${cli_only//,/ } app/tooling/tests"
+  [files:web/test]="android docs memory ${cli_only//,/ } app"
+  [files:web/e2e]="android docs memory ${cli_only//,/ } app"
 )
 declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]="${web//,/ }" [files:web/e2e]=all)
 ((!list)) || echo "cli_only $cli_only"
@@ -445,11 +476,16 @@ declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]=
 # naming it; `<test>=<path>` is read by that unit alone (the bundle law builds the page's and the
 # worker's bundles from web/src and reads their modules).
 declare -A unit_scopes=([web/test]="web/src web/test web/e2e" [web/e2e]="web/src web/test web/e2e")
-declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src web/test/framework.test.ts=web/src web/test/stored14.test.ts=web/test/v14" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts web/e2e/toy.test.ts=web/e2e/toyapp.ts")
+declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src web/test/framework.test.ts=web/src web/test/stored14.test.ts=web/test/v14 app/api/tests/web app/io-chains/tests/fixtures" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts web/e2e/toy.test.ts=web/e2e/toyapp.ts")
 # A scene file's pass is keyed by its imports and what its tabs fetched (web/e2e/harness.ts,
 # SUZATARY_E2E_READS): a page fetches a chunk, or the pages' module (`scene_later`), when it runs it.
 observed=files:web/e2e
-scene_later=(app/pages app/viewtree app/tiles)
+# A unit reads an output's entry when its files name the variable (gate-units.mjs --loads).
+loads_of() { local var; for var; do printf '%s=%s ' "${output_at[$var]}" "$var"; done; }
+declare -A unit_loads=([files:web/test]="$(loads_of SUZATARY_PRODROME_WASM SUZATARY_VIEWS_WASM SUZATARY_TYPST_WASM SUZATARY_PRODROME_CONFORMANCE)"
+  [files:web/e2e]="$(loads_of SUZATARY_PRODROME_CONFORMANCE)")
+# Every page loads the prodrome and typst modules as it starts; the views module, when it runs a page.
+scene_later=("${output_at[SUZATARY_VIEWS_WASM]}")
 
 # The manifest goes right after the subcommand, never after a `--`, which would hand it to
 # clippy-driver instead of cargo.
@@ -569,6 +605,21 @@ web_outputs=(SUZATARY_WIRE_TS=suzatary-web-ts SUZATARY_PRODROME_CONFORMANCE=suza
   SUZATARY_PRODROME_WASM=suzatary-wasm SUZATARY_VIEWS_WASM=suzatary-views-wasm SUZATARY_TYPST_WASM=suzatary-typst-wasm)
 # in_build <build> <output>: the output in that wasm build (flake.nix's wasmBuilds).
 in_build() { case "$1 $2" in "development suzatary-wasm" | "development suzatary-views-wasm") echo "$2-dev" ;; *) echo "$2" ;; esac; }
+# content_digest <dir>: a hash of the names and bytes of the files under <dir>, through links, so
+# a rebuild with the same files has the same one though its store path is another.
+content_digest() {
+  (cd -P "$1" && find -L . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1)
+}
+# outputs_now: one tree entry per output as it stands. A stub run's are the lines of the file beside it.
+outputs_now() {
+  local var dir
+  if [[ -n "${SUZATARY_GATE_RUN:-}" ]]; then [[ ! -e "$SUZATARY_GATE_RUN.outputs" ]] || cat "$SUZATARY_GATE_RUN.outputs"; return; fi
+  web_outputs >/dev/null || return
+  for var in "${!output_at[@]}"; do
+    dir="${!var}" && [[ -d "$dir" ]] || return
+    printf '100644 blob %s\t%s\n' "$(content_digest "$dir")" "${output_at[$var]}" || return
+  done
+}
 # What gate.yml's `build-<name>` jobs build once per tree (`--list`: `build <name> <output>...`).
 declare -A builds=([app]="suzatary suzatary-plugins")
 for o in "${web_outputs[@]#*=}"; do builds[web]+=" $o" builds[web-dev]+=" $(in_build development "$o")"; done
@@ -585,12 +636,15 @@ lane=quiet
 e2e_scenes() {
   local scenes=() unit
   for unit in ${SUZATARY_GATE_UNITS:-}; do scenes+=("$(basename "$unit" .test.ts)"); done
+  # A kept build-web left no bundle in this checkout.
+  [[ ! -e "$logs/build-web.kept" ]] || scripts/build-web.sh >/dev/null || return
   SUZATARY_E2E_DURATIONS="$kept_dir/durations/e2e" scripts/web-e2e.sh "${scenes[@]}"
 }
 step tree e2e             files:web/e2e runners e2e_scenes
-# web-inputs writes web/src/wire/generated, which web-test and build-web read, and e2e serves the
-# bundle build-web writes to web/dist: none of it is in the tree.
-together web-inputs web-test build-web e2e
+# web-inputs writes web/src/wire/generated, which build-web reads, and e2e serves the bundle
+# build-web writes to web/dist: none of it is in the tree.
+together web-inputs build-web
+keyed_by_outputs web-test e2e
 # fence-plugin exports the components the plugin tests load.
 together fence-plugin plugin-fence plugin-sync
 lane=nix
@@ -766,7 +820,12 @@ as_one() {
       done
       echo "all-but:${kept[*]}"
       ;;
-    files:*) echo "all-but:${unit_base[$1]}" ;;
+    files:*)
+      for p in ${unit_shared[${1#files:}]:-}; do
+        [[ "$p" == *=* ]] || for d in ${unit_base[$1]}; do [[ "$p" == "$d" || "$p" == "$d/"* ]] && kept+=("!$p"); done
+      done
+      echo "all-but:${unit_base[$1]} ${kept[*]}"
+      ;;
     *) echo "$1" ;;
   esac
 }
@@ -781,6 +840,13 @@ if [[ -n "$affected" ]]; then
       echo "${s_name[i]} reads beside the tree"
     elif [[ -n "$changed" ]]; then
       read_paths="$(read_by "$(with_runs "${s_name[i]}" "$(as_one "${s_reads[i]}")")" <<<"$changed")" || exit 75
+      # A change cannot tell whether the outputs moved, so a step keyed by them reads what builds them.
+      if [[ -z "$read_paths" && -n "${late[i]:-}" ]]; then
+        for j in "${!s_name[@]}"; do
+          [[ "${s_name[j]}" != "$outputs_maker" ]] ||
+            read_paths="$(read_by "$(with_runs "$outputs_maker" "${s_reads[j]}")" <<<"$changed")" || exit 75
+        done
+      fi
       [[ -z "$read_paths" ]] || echo "${s_name[i]} reads ${read_paths%%$'\n'*}"
     fi
   done
@@ -814,7 +880,8 @@ units_for() {
           --metafile="$logs/static.meta" --outdir="$logs/static.bundle" >/dev/null &&
         node scripts/gate-units.mjs scenes "$logs/web/e2e.meta" "$logs/tree" web/e2e \
           --app "$logs/app.meta" --static "$logs/static.meta" --later "${scene_later[@]}" \
-          --scope ${unit_scopes[web/e2e]} --shared ${unit_shared[web/e2e]} --base ${unit_base[files:web/e2e]}
+          --scope ${unit_scopes[web/e2e]} --shared ${unit_shared[web/e2e]} --base ${unit_base[files:web/e2e]} \
+          --loads ${unit_loads[files:web/e2e]}
       ;;
     files:*)
       dir="${s_reads[i]#files:}"
@@ -822,7 +889,8 @@ units_for() {
         --external:./prodrome.js --external:./typst.js --metafile="$logs/$dir.meta" \
         --outdir="$logs/$dir.bundle" >/dev/null &&
         node scripts/gate-units.mjs files "$logs/$dir.meta" "$logs/tree" "$dir" \
-          --scope ${unit_scopes[$dir]} --shared ${unit_shared[$dir]:-} --base ${unit_base[${s_reads[i]}]}
+          --scope ${unit_scopes[$dir]} --shared ${unit_shared[$dir]:-} --base ${unit_base[${s_reads[i]}]} \
+          --loads ${unit_loads[${s_reads[i]}]}
       ;;
   esac
 }
@@ -884,6 +952,24 @@ plan_step() {
   ((todo < n)) || todo_units[i]=""
 }
 
+# Plans a step keyed by outputs on the tree with their entries added, which `tree_file` stays until
+# the step ends, for its pass. An output it cannot name makes it run whole and keep no pass.
+plan_late() {
+  local i="$1" name="${s_name[$1]}" memo="$logs/$outputs_maker.outputs" outputs planned=""
+  if { [[ -s "$memo" ]] && outputs="$(<"$memo")"; } || outputs="$(outputs_now)"; then
+    { cat "$logs/tree"; [[ -z "$outputs" ]] || printf '%s\n' "$outputs"; } >"$logs/tree+$name"
+    tree_file="$logs/tree+$name"
+    plan_step "$i" && planned=1
+  else
+    echo "==> $name: the outputs it loads could not be named, so it runs whole" >&2
+  fi
+  if [[ -z "$planned" ]]; then
+    kept[i]="" todo_kept[i]="" todo_units[i]=""
+  elif [[ -z "${todo_kept[i]}" ]]; then
+    hit[i]=1
+  fi
+}
+
 # Decided once: a `together` partner runs whole when another runs; a unit step, its moved units.
 kept=() hit=() units=() todo_kept=() todo_units=() unread=()
 eligible() { [[ "${s_reads[$1]}" != unkept ]] && chosen "$1"; }
@@ -892,7 +978,7 @@ if why="$(keeping)"; then
   snapshot || { echo "==> could not read HEAD's tree to name the steps' inputs: not starting" >&2; exit 75; }
   declare -A active=()
   for i in "${!s_name[@]}"; do
-    eligible "$i" || continue
+    eligible "$i" && [[ -z "${late[i]:-}" ]] || continue
     plan_step "$i" || { echo "==> could not name ${s_name[i]}'s inputs: not starting" >&2; exit 75; }
     [[ -z "${todo_kept[i]}" ]] || active["${s_group[i]}"]=1
   done
@@ -918,8 +1004,10 @@ if [[ -n "$head" ]]; then
   if [[ "$(git rev-parse HEAD)" == "$head" ]] && keeping >/dev/null; then
     for pass in "$logs"/*.pass; do
       [[ -e "$pass" ]] || continue
+      made="${pass##*/}"
       while read -r file reads; do
         mkdir -p "${file%/*}" && printf 'ok %s %s\n' "$head" "$(date -u +%FT%TZ)" >>"$file"
+        [[ ! -s "$logs/${made%.pass}.outputs" ]] || cp "$logs/${made%.pass}.outputs" "$file.outputs"
         [[ -z "$reads" ]] || { mkdir -p "${file%/*}/reads" && cp "$reads" "${file%/*}/reads/${file##*/}"; }
       done <"$pass"
     done

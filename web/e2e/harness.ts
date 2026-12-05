@@ -675,9 +675,9 @@ function recordReads(fetched: ReadonlySet<string>): void {
   for (const path of fetched) {
     // A build's files are served under `/b/<build>/` as well as at the root.
     const file = path.replace(/^\/+/, "").replace(/^b\/[^/]+\//, "");
+    // The module's content is an output of web-inputs, which the gate keys by (merge-gate.sh's output_at).
     if (/^views(_bg\.wasm|\.js)$/.test(file)) {
-      reads.add("app/pages");
-      reads.add("app/viewtree");
+      reads.add("web/modules/views");
     } else if (file.endsWith(".js") && !existsSync(join(dist, file))) {
       reads.add("web/src");
     } else if (file.endsWith(".js") && existsSync(join(dist, `${file}.map`))) {
