@@ -185,18 +185,12 @@ mod tests {
             .message()
             .to_owned()
     }
-
     #[test]
-    fn a_wait_names_only_todos_the_chain_holds() {
+    fn a_wait_names_only_todos_the_chain_holds_and_never_its_own() {
         let waits = waits(&[todo("a", ""), todo("b", "")]);
         assert!(waits.admit("a", "todo:life/b, then the bank").is_ok());
         assert!(refused(&waits, "a", "todo:life/ghost").contains("does not hold"));
         assert!(waits.admit("a", "todo:other/ghost and mail:abc").is_ok());
-    }
-
-    #[test]
-    fn a_todo_cannot_wait_on_itself() {
-        let waits = waits(&[todo("a", "")]);
         assert!(refused(&waits, "a", "todo:life/a").contains("itself"));
         assert!(refused(&waits, "new", "todo:life/new").contains("itself"));
     }
@@ -215,7 +209,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_and_a_diamond_are_not_loops() {
+    fn a_diamond_and_a_closed_todo_are_not_loops() {
         let diamond = waits(&[
             todo("a", "todo:life/b todo:life/c"),
             todo("b", "todo:life/d"),
@@ -224,15 +218,11 @@ mod tests {
         ]);
         assert!(diamond.admit("c", "todo:life/d").is_ok());
         assert!(diamond.admit("e", "todo:life/a todo:life/d").is_ok());
-    }
-
-    #[test]
-    fn a_closed_todo_closes_no_loop() {
-        let waits = waits(&[
+        let closed = waits(&[
             todo("a", "todo:life/b"),
             todo("b", ""),
             mk_completed("a", at(), "ada", "").expect("a completion"),
         ]);
-        assert!(waits.admit("b", "todo:life/a").is_ok());
+        assert!(closed.admit("b", "todo:life/a").is_ok());
     }
 }
