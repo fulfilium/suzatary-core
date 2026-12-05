@@ -16,6 +16,7 @@ use lettre::address::Envelope;
 use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject as _;
 use suzatary_base::capability::Secret;
+use suzatary_grant::Flow;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::send::{Outgoing, SendError, Sent, Step, angle, build_mime};
 use suzatary_mail::mail::transport::Transport;
@@ -113,7 +114,7 @@ pub fn microsoft() -> Result<Submission, SendError> {
     declared(
         "microsoft",
         MICROSOFT_GRANT,
-        "device-code",
+        Flow::DeviceCode,
         (MICROSOFT_HOST, MICROSOFT_PORT),
         Reach::Public,
         Trust::Roots,
@@ -130,7 +131,7 @@ pub fn bridge(cert: &Path) -> Result<Submission, SendError> {
     declared(
         "proton",
         BRIDGE_GRANT,
-        "password",
+        Flow::Password,
         (BRIDGE_HOST, BRIDGE_PORT),
         Reach::Loopback,
         Trust::Pinned(Pin::new(read_bridge_certificate(cert)?)),
@@ -141,7 +142,7 @@ pub fn bridge(cert: &Path) -> Result<Submission, SendError> {
 fn declared(
     plugin: &'static str,
     grant: &str,
-    flow: &str,
+    flow: Flow,
     (host, port): (&str, u16),
     reach: Reach,
     trust: Trust,

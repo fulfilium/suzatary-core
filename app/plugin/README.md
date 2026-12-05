@@ -7,7 +7,7 @@ world with its grant, and lands the mail a `mailbox` returns.
 
 - `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
   and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
-  the host does not link (`LoadError::Contract`; 0.4 and 0.5 are linked) or one that imports a WASI
+  the host does not link (`LoadError::Contract`; 0.4, 0.5 and 0.6 are linked) or one that imports a WASI
   filesystem or sockets.
 - `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
   one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`
@@ -16,7 +16,10 @@ world with its grant, and lands the mail a `mailbox` returns.
 - `land::land` writes batches and indexes once. `land::Folder` lists and creates a maildir leaf,
   and its one writer, `Leaf`, writes only bytes the call's `Received` holds.
 - Each call runs in a fresh store under a `Budget` of time and memory. `fetch` crosses
-  `suzatary_services::plugin::Target::admit`, and a credential is resolved by name inside the host.
+  `suzatary_services::plugin::Request::admit`, and a credential is resolved by name inside the host.
+  From 0.6 a request carries headers the manifest declares and may name a grant: the host signs in
+  with the grant's flow (`AuthCode`, `JwtBearer`), once per call, and sends the token as
+  `Authorization` to a URL the grant reaches.
 - `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
   source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.

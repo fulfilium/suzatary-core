@@ -35,8 +35,8 @@ pub fn events_url(
     format!(
         "{}/calendars/{}/events?{}",
         endpoints.calendar(),
-        crate::url::percent_encode(calendar),
-        crate::url::encode_form(&[
+        suzatary_base::form::percent_encode(calendar),
+        suzatary_base::form::encode_form(&[
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
             ("maxResults", &EVENTS.to_string()),

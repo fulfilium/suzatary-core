@@ -4,9 +4,11 @@
 //       One unit per workspace member, reading its own and its transitive dependencies'
 //       directories and declared paths. Every member's Cargo.toml is every unit's input:
 //       features unify across the workspace.
-//   node scripts/gate-units.mjs files <metafile.json> <tree> <entries> --scope <dir>... [--shared [<entry>=]<path>...] [--base <path>...]
+//   node scripts/gate-units.mjs files <metafile.json> <tree> <entries> --scope <dir>... [--shared [<entry>=]<path>...] [--base <path>...] [--loads <path>=<text>...]
 //       One unit per entry point, reading what its imports reach and each --shared path
-//       (`<entry>=<path>` for that entry alone).
+//       (`<entry>=<path>` for that entry alone); one under a --base path is named `!<path>` in the skips.
+//       The generated wire is read by an entry that imports it or has a --shared path above it. A --loads
+//       path is an output the gate adds to the tree: an entry reads it when a file its imports reach holds <text>.
 //   node scripts/gate-units.mjs scenes <metafile.json> <tree> <entries> --app <app-metafile> --static <metafile> [--later <path>...] (and files' flags)
 //       As `files`, each scene also skipping its app's dynamically loaded chunks and the --later paths.
 //   node scripts/gate-units.mjs narrow <skips-file> <reads-file>
@@ -58,11 +60,15 @@ const crates = (metadataFile, root, treeFile, rest) => {
 };
 
 const units = (metafile, treeFile, entries, rest) => {
-  const { scope = [], shared = [], base = [] } = flags(rest);
+  const { scope = [], shared = [], base = [], loads = [] } = flags(rest);
+  const loaded = loads.map(entry => {
+    const at = entry.indexOf("=");
+    if (at < 1) fail(`--loads takes <path>=<text>, not ${entry}`);
+    return { path: entry.slice(0, at), text: entry.slice(at + 1) };
+  });
   const inputs = JSON.parse(readFileSync(metafile, "utf8")).inputs;
   const tree = treeOf(treeFile);
-  // The generated wire is outside the tree and external to the graph, so a unit that imports it
-  // reads all of web/src/wire.
+  // The generated wire is external to the graph, so a unit that imports it reads all of web/src/wire.
   const generated = "web/src/wire/generated";
   const importsWire = p => (inputs[p]?.imports ?? []).some(({ path, external }) =>
     external === true && under(join(dirname(p), path), generated));
@@ -82,9 +88,16 @@ const units = (metafile, treeFile, entries, rest) => {
       const at = s.indexOf("=");
       return at < 0 ? [s] : s.slice(0, at) === root ? [s.slice(at + 1)] : [];
     });
-    const reads = [...closure, ...own, ...([...closure].some(importsWire) ? ["web/src/wire"] : [])];
+    const wire = [...closure].some(importsWire);
+    const reads = [...closure, ...own, ...(wire ? ["web/src/wire"] : [])];
     const skips = tree.filter(p => scope.some(s => under(p, s)) && !reads.some(r => under(p, r)));
-    return { root, closure, skips: [...base, ...skips] };
+    const text = [...closure].map(p => { try { return readFileSync(p, "utf8"); } catch { return ""; } });
+    const outputs = [
+      ...(reads.some(r => under(generated, r)) ? [] : [generated]),
+      ...loaded.filter(({ path, text: needle }) => !reads.some(r => under(path, r)) && !text.some(t => t.includes(needle))).map(({ path }) => path),
+    ];
+    const carved = own.filter(p => base.some(b => under(p, b))).map(p => `!${p}`);
+    return { root, closure, skips: [...base, ...carved, ...outputs, ...skips] };
   });
 };
 
@@ -112,8 +125,9 @@ const scenes = (metafile, treeFile, entries, rest) => {
     .flatMap(([, out]) => Object.keys(out.inputs)).filter(path => !always.has(path));
   const tree = treeOf(treeFile);
   const fetched = tree.filter(p => [...dynamic, ...later].some(d => under(p, d)));
+  const virtual = later.filter(l => !tree.some(p => under(p, l)));
   for (const { root, closure, skips } of units(metafile, treeFile, entries, rest)) {
-    console.log(`${root}\t${[...new Set([...skips, ...fetched.filter(p => !closure.has(p))])].join(" ")}`);
+    console.log(`${root}\t${[...new Set([...skips, ...virtual, ...fetched.filter(p => !closure.has(p))])].join(" ")}`);
   }
 };
 

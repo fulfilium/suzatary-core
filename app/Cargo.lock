@@ -4328,6 +4328,7 @@ dependencies = [
  "suzatary-conversations",
  "suzatary-digest",
  "suzatary-google",
+ "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-inbox",
@@ -4466,6 +4467,7 @@ dependencies = [
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-google",
+ "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-inbox",
@@ -4566,7 +4568,6 @@ dependencies = [
 name = "suzatary-google"
 version = "0.0.0"
 dependencies = [
- "base64 0.22.1",
  "chrono",
  "hex",
  "prodrome-dag",
@@ -4579,11 +4580,29 @@ dependencies = [
  "suzatary-address",
  "suzatary-base",
  "suzatary-google",
+ "suzatary-grant",
+ "suzatary-health",
  "suzatary-mail",
  "suzatary-services",
  "suzatary-store",
  "suzatary-todo",
  "thiserror",
+]
+
+[[package]]
+name = "suzatary-grant"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "suzatary-base",
+ "suzatary-grant",
+ "suzatary-health",
+ "suzatary-mail",
+ "thiserror",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -4681,6 +4700,7 @@ dependencies = [
  "suzatary-base",
  "suzatary-connect",
  "suzatary-google",
+ "suzatary-health",
  "suzatary-held",
  "suzatary-inbox",
  "suzatary-lines",
@@ -4794,6 +4814,7 @@ dependencies = [
  "suzatary-base",
  "suzatary-connect",
  "suzatary-google",
+ "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-io-access",
@@ -5039,15 +5060,20 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "imap",
+ "jsonwebtoken",
  "prodrome-data",
  "prodrome-declared",
  "proptest",
+ "rand 0.8.8",
+ "rsa",
  "rustls",
  "rustls-pki-types",
  "serde",
+ "serde_json",
  "sha2",
  "suzatary-base",
  "suzatary-google",
+ "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-io-access",
@@ -5218,6 +5244,7 @@ dependencies = [
  "suzatary-conversations",
  "suzatary-digest",
  "suzatary-google",
+ "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-inbox",
@@ -5263,6 +5290,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "suzatary-base",
+ "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-services",

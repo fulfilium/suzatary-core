@@ -130,7 +130,7 @@
         # The model crates, the application's library (`merge_gate.rs`'s `LIBRARY_CRATES`): each
         # fileset below names the part of each it reads, so a new crate is one word here.
         library = part: map (crate: ./app + "/${crate}${part}") [ "address" "base" "record" "release" "store"
-          "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "google"
+          "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "grant" "google"
           "connect" "inbox" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
         # The test supports their libraries include, of the crates that have one.
         supports = lib.filter builtins.pathExists (library "/tests/support");
@@ -390,8 +390,8 @@
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
-        # network, which the host must refuse, `old.wasm` is the source at the previous contract
-        # version and `mailbox.wasm` a mailbox. Built for wasm32-unknown-unknown and wrapped by
+        # network, which the host must refuse, `old.wasm` and `previous.wasm` are the source at the
+        # contract versions 0.4 and 0.5, `mailbox.wasm` a mailbox and `previous-mailbox.wasm` one at 0.5. Built for wasm32-unknown-unknown and wrapped by
         # `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
         suzatary-plugin-fence = craneLib.mkCargoDerivation (commonArgs // {
           pname = "suzatary-plugin-fence";
@@ -418,6 +418,10 @@
               -p suzatary-plugin-fence --crate-type cdylib --features old --target-dir target/old
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features mailbox --target-dir target/mailbox
+            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
+              -p suzatary-plugin-fence --crate-type cdylib --features previous --target-dir target/previous
+            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
+              -p suzatary-plugin-fence --crate-type cdylib --features "previous mailbox" --target-dir target/previous-mailbox
           '';
           installPhaseCommand = ''
             mkdir -p "$out"
@@ -425,6 +429,8 @@
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
             wasm-tools component new target/old/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/old.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
+            wasm-tools component new target/previous/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/previous.wasm"
+            wasm-tools component new target/previous-mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/previous-mailbox.wasm"
             # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
             # which an instance's table pins by digest.
             cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
@@ -433,7 +439,7 @@
             cp "$out/calendar.schema" "$out/calendar/calendar.schema"
             printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
-          meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
+          meta.description = "The plugin host's fence tests' adversary: six components, never loaded by the app";
         });
 
         # THE APP'S REFERENCE PLUGINS: `ics.wasm`, the calendar's source, built for wasm32-wasip2;

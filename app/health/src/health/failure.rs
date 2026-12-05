@@ -125,6 +125,15 @@ impl Failure {
             | Refusal::CredentialNotDeclared(_)
             | Refusal::CredentialUnavailable(_)
             | Refusal::Echoed(_)
+            | Refusal::PathNotAllowed(_)
+            | Refusal::HeaderNotDeclared(_)
+            | Refusal::HeaderTwice(_)
+            | Refusal::BadHeaderValue(_)
+            | Refusal::GrantNotDeclared(_)
+            | Refusal::GrantNotForReading(_)
+            | Refusal::GrantNotReaching(_)
+            | Refusal::GrantNoBearer(_)
+            | Refusal::SignInFailed { .. }
             | Refusal::TooManyFetches => Failure::Unclassified,
             Refusal::Unreachable | Refusal::TimedOut | Refusal::Lost => Failure::Unreachable,
         }

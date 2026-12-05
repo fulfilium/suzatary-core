@@ -90,6 +90,7 @@ impl Smtp {
 mod tests {
     use std::net::TcpListener;
 
+    use suzatary_grant::Flow;
     use suzatary_health::health::plugin::PluginName;
     use suzatary_services::plugin::Places;
 
@@ -102,7 +103,7 @@ mod tests {
         Grant::declare(
             &PluginName::known("mail"),
             "PLUGIN_MAIL_G",
-            "password",
+            Flow::Password,
             &purpose,
             places,
         )

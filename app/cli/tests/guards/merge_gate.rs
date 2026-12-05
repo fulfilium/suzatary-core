@@ -2,7 +2,7 @@
 //! owner's data tree is in the live half, since the tree half runs where the data never is, and
 //! each step's declared reads cover what it reads, since a step whose inputs did not move is kept.
 
-use super::gate_list::{Step, heavies, heavy_order, steps, togethers};
+use super::gate_list::{Step, heavies, heavy_order, keyed_by_outputs, steps, togethers};
 use super::scratch::on_path;
 use super::{Scratch, binary, repo};
 use std::collections::BTreeSet;
@@ -600,12 +600,18 @@ fn merge_gate_declares_the_builds_heavy() {
 
 /// A step that reads what another writes outside the tree is kept or run with it, so it never
 /// reads what a kept writer left from another tree; a reader kept by nothing runs every time.
+/// A reader keyed by the content of web-inputs' outputs is run when they moved, and loads them
+/// again by itself.
 #[test]
 fn merge_gate_keeps_a_writer_and_its_readers_together() {
     let groups = togethers();
     let all = steps();
+    let keyed = keyed_by_outputs();
     let kept = |name: &str| all.iter().any(|s| s.name == name && s.reads != "unkept");
-    for &(writer, reader) in MADE_AND_READ.iter().filter(|(_, reader)| kept(reader)) {
+    for &(writer, reader) in MADE_AND_READ
+        .iter()
+        .filter(|(_, reader)| kept(reader) && !keyed.contains(*reader))
+    {
         assert!(
             groups
                 .iter()
@@ -616,7 +622,8 @@ fn merge_gate_keeps_a_writer_and_its_readers_together() {
 }
 
 /// A kept scene reads nothing, so no path an e2e unit skips is one the bundle build-web writes is
-/// built from.
+/// built from, but the Rust that makes the wasm modules and the wire: a scene reads those by their
+/// content (`output_at`), and skips only the conformance vectors, which no page loads.
 #[test]
 fn merge_gate_a_scene_reads_every_input_of_the_bundle() {
     let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
@@ -632,8 +639,6 @@ fn merge_gate_a_scene_reads_every_input_of_the_bundle() {
             "web/typst",
             "tokens.typ",
             "scripts",
-            "app/secretary",
-            "app/wasm",
         ] {
             assert!(
                 !(input == skipped || input.starts_with(&format!("{skipped}/"))),
@@ -649,6 +654,25 @@ fn merge_gate_a_scene_reads_every_input_of_the_bundle() {
         shared.contains("[web/e2e]=\"web/src "),
         "every scene reads every module of the bundle: {shared}"
     );
+    let scenes = gate
+        .split_once("declare -A unit_loads=")
+        .and_then(|(_, rest)| rest.split_once("[files:web/e2e]="))
+        .and_then(|(_, rest)| rest.lines().next())
+        .expect("the scenes' outputs are declared");
+    for output in [
+        "SUZATARY_PRODROME_WASM",
+        "SUZATARY_TYPST_WASM",
+        "SUZATARY_WIRE_TS",
+    ] {
+        assert!(
+            gate.contains(&format!("[{output}]=web/")),
+            "{output} is an output the gate keys by"
+        );
+        assert!(
+            !scenes.contains(output),
+            "every scene's page loads {output}, so none skips it: {scenes}"
+        );
+    }
 }
 
 /// The 40-hex commit ids on the lines of `text` that name the Prodrome's repository.
@@ -1205,7 +1229,7 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
 
 /// The crates the core's library is cut into; a new one joins with its word in `flake.nix`'s
 /// `library`.
-const LIBRARY_CRATES: [&str; 25] = [
+const LIBRARY_CRATES: [&str; 26] = [
     "app/address",
     "app/base",
     "app/record",
@@ -1220,6 +1244,7 @@ const LIBRARY_CRATES: [&str; 25] = [
     "app/health",
     "app/triage",
     "app/services",
+    "app/grant",
     "app/google",
     "app/connect",
     "app/inbox",

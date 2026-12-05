@@ -7,6 +7,7 @@ use std::convert::Infallible;
 use std::io::{Read, Write};
 
 use suzatary_base::capability::{ImapToken, Secret};
+use suzatary_grant::Flow;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_mail::mail::account_email::AccountEmail;
@@ -65,7 +66,7 @@ pub fn outlook() -> Result<(Endpoint, Grant), ImapError> {
         .and_then(|places| {
             let read = ["read".to_owned()];
             let microsoft = PluginName::known("microsoft");
-            Grant::declare(&microsoft, OUTLOOK_GRANT, "device-code", &read, places)
+            Grant::declare(&microsoft, OUTLOOK_GRANT, Flow::DeviceCode, &read, places)
         })
         .map_err(|error| ImapError::Unopened(error.to_string()))?;
     let endpoint = Endpoint::new(OUTLOOK_HOST, OUTLOOK_PORT, Reach::Public, Trust::Roots)?;

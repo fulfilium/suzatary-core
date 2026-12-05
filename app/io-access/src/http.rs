@@ -105,7 +105,7 @@ impl Req {
 
     #[must_use]
     pub fn form(url: impl Into<String>, fields: &[(&str, &str)]) -> Self {
-        Self::post(url, suzatary_google::url::encode_form(fields))
+        Self::post(url, suzatary_base::form::encode_form(fields))
             .header("Content-Type", "application/x-www-form-urlencoded")
     }
 
@@ -140,7 +140,7 @@ pub fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str
 
 impl std::fmt::Debug for Req {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let origin = suzatary_services::plugin::PluginUrl::parse(&self.url).map_or_else(
+        let origin = suzatary_health::health::plugin::PluginUrl::parse(&self.url).map_or_else(
             || "an unreadable URL".to_owned(),
             |url| url.origin().to_string(),
         );

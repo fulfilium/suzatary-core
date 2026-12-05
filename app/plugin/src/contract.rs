@@ -14,17 +14,20 @@ pub enum Contract {
     V0_4,
     /// `source` and `mailbox`.
     V0_5,
+    /// `fetch` takes headers and may name a grant.
+    V0_6,
 }
 
 impl Contract {
     /// Every version the host links, oldest first.
-    pub const HOSTED: [Self; 2] = [Self::V0_4, Self::V0_5];
+    pub const HOSTED: [Self; 3] = [Self::V0_4, Self::V0_5, Self::V0_6];
 
     #[must_use]
     pub const fn version(self) -> &'static str {
         match self {
             Self::V0_4 => "0.4.0",
             Self::V0_5 => "0.5.0",
+            Self::V0_6 => "0.6.0",
         }
     }
 
@@ -42,7 +45,11 @@ impl fmt::Display for Contract {
 }
 
 /// The versions this host links, as the version text of each.
-pub const HOSTED: &[&str] = &[Contract::V0_4.version(), Contract::V0_5.version()];
+pub const HOSTED: &[&str] = &[
+    Contract::V0_4.version(),
+    Contract::V0_5.version(),
+    Contract::V0_6.version(),
+];
 
 /// The package of every name in the contract, up to its version.
 const PACKAGE: &str = "suzatary:plugin/";
@@ -93,11 +100,12 @@ mod tests {
     use super::*;
 
     /// Each hosted version's text is the package line of the WIT that the host's bindings are
-    /// generated from: the current one at the top, the previous in its own directory.
+    /// generated from: the current one at the top, the previous ones in their own directories.
     #[test]
     fn each_hosted_version_is_a_wit_package() {
         let wit = [
             include_str!("../../wit/v0.4/plugin.wit"),
+            include_str!("../../wit/v0.5/plugin.wit"),
             include_str!("../../wit/plugin.wit"),
         ];
         for (contract, text) in Contract::HOSTED.into_iter().zip(wit) {
@@ -124,6 +132,7 @@ mod tests {
             assert_eq!(read(&at(contract.version())), Built::At(contract));
         }
         assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
+        assert_eq!(read(&at("0.7.0")), Built::Refused("0.7.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
     }
 
