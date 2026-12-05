@@ -10,24 +10,7 @@
    },
    "type": "Done"
   },
-  "ask": {
-   "of": {
-    "key": {
-     "conversation": "setup",
-     "index": 3
-    },
-    "signed": "standing:0:",
-    "then": {
-     "after": {
-      "done": "allowed",
-      "type": "Toast"
-     },
-     "yes": true
-    },
-    "type": "Act"
-   },
-   "type": "Card"
-  },
+  "ask": "answered:3",
   "type": "Answered"
  },
  "before": [
@@ -40,26 +23,21 @@
     "other"
    ],
    "gate": "writes",
+   "keys": "Touch",
    "offsets": [
     {
      "from": 1478614251265,
      "minutes": 0
     }
    ],
+   "opens": "Over",
    "reach": {
     "type": "Writes"
    },
-   "type": "Context",
-   "keys": "Touch",
-   "opens": "Over"
+   "type": "Context"
   },
   {
-   "ask": {
-    "Card": {
-     "conversation": "setup",
-     "index": 2
-    }
-   },
+   "ask": "card:2",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -71,12 +49,7 @@
    "type": "Held"
   },
   {
-   "ask": {
-    "Card": {
-     "conversation": "setup",
-     "index": 1
-    }
-   },
+   "ask": "card:1",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -88,12 +61,7 @@
    "type": "Held"
   },
   {
-   "ask": {
-    "Card": {
-     "conversation": "setup",
-     "index": 0
-    }
-   },
+   "ask": "card:0",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -105,11 +73,7 @@
    "type": "Held"
   },
   {
-   "ask": {
-    "Rows": {
-     "type": "Proposals"
-    }
-   },
+   "ask": "rows:proposals",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -202,32 +166,11 @@
     },
     "type": "Done"
    },
-   "ask": {
-    "of": {
-     "key": {
-      "conversation": "setup",
-      "index": 0
-     },
-     "signed": "standing:0:",
-     "then": {
-      "after": {
-       "done": "stored your Work calendar's secret link",
-       "type": "Toast"
-      },
-      "yes": true
-     },
-     "type": "Act"
-    },
-    "type": "Card"
-   },
+   "ask": "answered:0",
    "type": "Answered"
   },
   {
-   "ask": {
-    "Rows": {
-     "type": "Waiting"
-    }
-   },
+   "ask": "rows:waiting",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -242,7 +185,7 @@
    "type": "Held"
   },
   {
-   "ask": "Overview",
+   "ask": "overview",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -428,12 +371,7 @@
    "type": "Held"
   },
   {
-   "ask": {
-    "Rows": {
-     "of": "setup",
-     "type": "Cards"
-    }
-   },
+   "ask": "rows:cards:setup",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -469,14 +407,14 @@
          "files": [],
          "link": null,
          "problem": "",
+         "reaches": {
+          "kind": "nobody"
+         },
          "readonly": "This device can read this but not store it. Use one of your own devices.",
          "rows": [],
          "sentence": "In your calendar's settings, copy its secret address in iCal format (a link ending in .ics). A Google account's calendars need no link: connect the account itself, which reads them through Google's own API.",
          "title": "Store your Work calendar's secret link",
-         "uncertain": "It may have gone through; it is never done again.",
-         "reaches": {
-          "kind": "nobody"
-         }
+         "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
         "index": 0,
@@ -524,14 +462,14 @@
          "files": [],
          "link": null,
          "problem": "",
+         "reaches": {
+          "kind": "nobody"
+         },
          "readonly": "This device can read this but not run it. Use one of your own devices.",
          "rows": [],
          "sentence": "Authorise ada-work@example.test to send mail (SMTP).",
          "title": "Sign in to send",
-         "uncertain": "It may have gone through; it is never done again.",
-         "reaches": {
-          "kind": "nobody"
-         }
+         "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
         "index": 1,
@@ -596,14 +534,14 @@
          "files": [],
          "link": null,
          "problem": "",
+         "reaches": {
+          "kind": "nobody"
+         },
          "readonly": "This device can read this but not remove it. Use one of your own devices.",
          "rows": [],
          "sentence": "Remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay.",
          "title": "Remove your Work calendar",
-         "uncertain": "It may have gone through; it is never done again.",
-         "reaches": {
-          "kind": "nobody"
-         }
+         "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
         "index": 2,
@@ -619,10 +557,10 @@
        },
        {
         "act": {
+         "called": "the calendar",
          "kind": "grant",
          "origin": "https://cal.example.test",
          "plugin": "ics",
-         "called": "the calendar",
          "sentence": "let the calendar reach https://cal.example.test"
         },
         "announced": null,
@@ -661,14 +599,14 @@
          "files": [],
          "link": null,
          "problem": "",
+         "reaches": {
+          "kind": "nobody"
+         },
          "readonly": "This device can read this but not allow it. Use one of your own devices.",
          "rows": [],
          "sentence": "Let the calendar reach https://cal.example.test.",
          "title": "Let the calendar reach a new address",
-         "uncertain": "It may have gone through; it is never done again.",
-         "reaches": {
-          "kind": "nobody"
-         }
+         "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
         "index": 3,
@@ -691,12 +629,7 @@
    "type": "Held"
   },
   {
-   "ask": {
-    "Card": {
-     "conversation": "setup",
-     "index": 3
-    }
-   },
+   "ask": "card:3",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -714,7 +647,7 @@
    "type": "Held"
   },
   {
-   "ask": "Intents",
+   "ask": "intents",
    "behind": null,
    "reading": {
     "type": "Val",
@@ -768,7 +701,7 @@
   }
  ],
  "overview_after": {
-  "ask": "Overview",
+  "ask": "overview",
   "behind": null,
   "reading": {
    "type": "Val",

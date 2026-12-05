@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_topics::wire::topics::ConversationsPayload;
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, AriaModal, Data, Role, Tabindex};
@@ -24,12 +24,13 @@ pub enum Flags {
     Keys,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SheetHold")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hold {
     Todos,
     Talks,
 }
+
+viewtree::kinded!(Hold: Todos, Talks);
 
 type Ask = palette::Ask;
 

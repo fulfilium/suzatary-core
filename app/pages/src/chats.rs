@@ -2,11 +2,9 @@
 //! the list (or the stream) while words are typed.
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use ts_rs::TS;
 use viewtree::Attr::{
     AriaCurrent, AriaLabel, AriaPressed, Class, Href, Placeholder, Role, Title, Type, Value,
 };
@@ -57,12 +55,13 @@ impl Found {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SearchAsk")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asking {
     /// The rest after the typing numbered here.
     Rested(u32),
 }
+
+viewtree::kinded!(Asking: Rested);
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Searching {

@@ -4,8 +4,14 @@ use viewtree::host::{Host, Hosted};
 
 fn deliver<P: Hosted>(host: &mut Host<P>, input: &Value) -> Vec<u8> {
     match delivered(input) {
-        Delivered::Whole(v) => host.input(&v.to_string()).expect("an input it takes"),
-        Delivered::Reply(r, text) => host.reply(&r.to_string(), text).expect("a reply it takes"),
+        Delivered::Whole(v) => host
+            .input(&v.to_string())
+            .expect("an input it takes")
+            .expect("an ask the page still holds"),
+        Delivered::Reply(r, text) => host
+            .reply(&r.to_string(), text)
+            .expect("a reply it takes")
+            .expect("an ask the page still holds"),
     }
 }
 

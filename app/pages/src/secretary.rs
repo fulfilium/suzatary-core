@@ -4,7 +4,7 @@ use crate::part::Mark;
 use crate::part::Tag;
 use chrono::NaiveDate;
 use prodrome_json::FromJson;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
@@ -48,8 +48,7 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "SecretaryHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Stream,
     Found,
@@ -61,9 +60,9 @@ pub enum Hold {
     Subject(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "SecretaryAsk")]
+viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Placed, Titles, Subject);
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     /// Renamed from a name the filter holds, or another write.
     Topic(Wrote),
@@ -75,9 +74,11 @@ pub enum Ask {
     Said(Box<Spoken>),
 }
 
+viewtree::kinded!(Ask: Topic, Search, Day, Slice, Composer, Said);
+
 /// A topic write's follow-up once the tab's replica holds it: a rename of a topic the filter
 /// holds moves the address to the new name.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Wrote {
     pub renamed: Option<(String, String)>,
 }

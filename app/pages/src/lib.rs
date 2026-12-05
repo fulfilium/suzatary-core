@@ -66,17 +66,32 @@ pub mod waiting;
 pub mod zone;
 
 /// Each page's `Hosted`, with the rehearsal file under `tests/rehearsal/` its first readings' code runs
-/// through, where it has one.
+/// through, where it has one. A rehearsal of flags alone constructs, paints and frees the page, so
+/// leaving it for the stream compiles nothing on the page's thread.
 macro_rules! hosted {
     ($($page:ident :: $program:ident $(= $rehearsal:literal)?),*) => {$(
         impl viewtree::host::Hosted for $page::$program {
-            type Input = runtime::Input<$page::Hold, $page::Ask, runtime::Never, runtime::Beside>;
-            fn input(input: Self::Input) -> $page::Msg {
-                $page::Msg::Host(Box::new(input.bare()))
+            type Told = runtime::Effect<viewtree::Handle>;
+            fn told(
+                effect: <Self as viewtree::Program>::Effect,
+                ask: impl FnMut(<Self as viewtree::Program>::Slot) -> viewtree::Handle,
+            ) -> Self::Told {
+                runtime::told(effect, ask)
             }
-            type Reply = runtime::Reply<$page::Hold, $page::Ask>;
-            fn reply(reply: Self::Reply, text: Vec<u8>) -> $page::Msg {
-                $page::Msg::Host(Box::new(reply.with(text)))
+            type Input = runtime::Wire;
+            fn input(
+                input: Self::Input,
+                ask: impl FnOnce(viewtree::Handle) -> Option<<Self as viewtree::Program>::Slot>,
+            ) -> Option<$page::Msg> {
+                input.resolve(ask).map(|i| $page::Msg::Host(Box::new(i.bare())))
+            }
+            type Reply = runtime::Replied;
+            fn reply(
+                reply: Self::Reply,
+                text: Vec<u8>,
+                ask: impl FnOnce(viewtree::Handle) -> Option<<Self as viewtree::Program>::Slot>,
+            ) -> Option<$page::Msg> {
+                reply.resolve(ask).map(|r| $page::Msg::Host(Box::new(r.with(text))))
             }
             $(fn rehearsal() -> Option<&'static str> {
                 Some(include_str!(concat!("../tests/rehearsal/", $rehearsal)))
@@ -97,66 +112,35 @@ hosted!(
     todo::Todo,
     typstlist::Typst,
     message::Message,
-    unknown::Unknown
+    unknown::Unknown,
+    todos::Todos = "todos.json",
+    sheet::Sheet = "sheet.json",
+    conversation::Conversation = "conversation.json"
 );
 
-impl viewtree::host::Hosted for todos::Todos {
-    type Input = runtime::Input<todos::Hold, todos::Ask, todos::Listen, runtime::Beside>;
-    fn input(input: Self::Input) -> todos::Msg {
-        todos::Msg::Host(Box::new(input.bare()))
-    }
-    type Reply = runtime::Reply<todos::Hold, todos::Ask>;
-    fn reply(reply: Self::Reply, text: Vec<u8>) -> todos::Msg {
-        todos::Msg::Host(Box::new(reply.with(text)))
-    }
-    /// Flags alone: the page a visit opens on is constructed, painted and freed, so leaving it
-    /// for the stream compiles nothing on the page's thread.
-    fn rehearsal() -> Option<&'static str> {
-        Some(include_str!("../tests/rehearsal/todos.json"))
-    }
-}
-
-impl viewtree::host::Hosted for sheet::Sheet {
-    type Input = runtime::Input<sheet::Hold, palette::Ask, todos::Listen, runtime::Beside>;
-    fn input(input: Self::Input) -> sheet::Msg {
-        sheet::Msg::Host(Box::new(input.bare()))
-    }
-    type Reply = runtime::Reply<sheet::Hold, palette::Ask>;
-    fn reply(reply: Self::Reply, text: Vec<u8>) -> sheet::Msg {
-        sheet::Msg::Host(Box::new(reply.with(text)))
-    }
-    fn rehearsal() -> Option<&'static str> {
-        Some(include_str!("../tests/rehearsal/sheet.json"))
-    }
-}
-
-impl viewtree::host::Hosted for conversation::Conversation {
-    type Input = runtime::Input<
-        conversation::Hold,
-        conversation::Ask,
-        conversation::Stream,
-        runtime::Beside,
-    >;
-    fn input(input: Self::Input) -> conversation::Msg {
-        conversation::Msg::Host(Box::new(input.bare()))
-    }
-    type Reply = runtime::Reply<conversation::Hold, conversation::Ask>;
-    fn reply(reply: Self::Reply, text: Vec<u8>) -> conversation::Msg {
-        conversation::Msg::Host(Box::new(reply.with(text)))
-    }
-    fn rehearsal() -> Option<&'static str> {
-        Some(include_str!("../tests/rehearsal/conversation.json"))
-    }
-}
-
 impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
-    type Input = runtime::Input<reading::Hold, runtime::Never, runtime::Never, runtime::Beside>;
-    fn input(input: Self::Input) -> reading::Msg {
-        reading::Msg::Host(Box::new(input.bare()))
+    type Told = runtime::Effect<viewtree::Handle>;
+    fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> viewtree::Handle) -> Self::Told {
+        runtime::told(effect, ask)
     }
-    type Reply = runtime::Reply<reading::Hold, runtime::Never>;
-    fn reply(reply: Self::Reply, text: Vec<u8>) -> reading::Msg {
-        reading::Msg::Host(Box::new(reply.with(text)))
+    type Input = runtime::Wire;
+    fn input(
+        input: Self::Input,
+        ask: impl FnOnce(viewtree::Handle) -> Option<Self::Slot>,
+    ) -> Option<reading::Msg> {
+        input
+            .resolve(ask)
+            .map(|i| reading::Msg::Host(Box::new(i.bare())))
+    }
+    type Reply = runtime::Replied;
+    fn reply(
+        reply: Self::Reply,
+        text: Vec<u8>,
+        ask: impl FnOnce(viewtree::Handle) -> Option<Self::Slot>,
+    ) -> Option<reading::Msg> {
+        reply
+            .resolve(ask)
+            .map(|r| reading::Msg::Host(Box::new(r.with(text))))
     }
 }
 
