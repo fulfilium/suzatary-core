@@ -33,5 +33,7 @@ mod scratch;
 mod test_units;
 #[path = "guards/vault.rs"]
 mod vault;
+#[path = "support/world.rs"]
+mod world;
 
 use scratch::{Scratch, repo};
