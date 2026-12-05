@@ -15,7 +15,7 @@ pub struct SignInUrl(String);
 impl SignInUrl {
     /// Refuses another scheme, no host, userinfo, a port, or whitespace.
     pub fn parse(text: &str) -> Result<Self, NotASignIn> {
-        let refused = || NotASignIn(text.chars().take(80).collect());
+        let refused = || NotASignIn(suzatary_base::spelling::shorten(text, 80).to_owned());
         let rest = text.strip_prefix("https://").ok_or_else(refused)?;
         let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
         // A host is a bare name, so userinfo (`ada@`) and a port (`:8443`) are refused with it.

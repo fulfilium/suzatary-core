@@ -59,6 +59,11 @@ fn refused(reason: impl AsRef<str>) -> JsError {
     JsError::new(reason.as_ref())
 }
 
+/// An export's JSON argument, read as `A`; `what` names it in the refusal.
+fn parsed<A: serde::de::DeserializeOwned>(what: &str, text: &str) -> Result<A, JsError> {
+    serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))
+}
+
 /// The box's wire type, printed as its route prints it.
 fn json(value: &impl serde::Serialize) -> Result<String, JsError> {
     serde_json::to_string(value).map_err(|e| refused(format!("could not print the answer: {e}")))

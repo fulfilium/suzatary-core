@@ -1212,7 +1212,7 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
 fn not_here(lines: u32, why: &str) -> String {
     format!(
         "Not on this device yet: {lines} {} of this conversation ({why}).",
-        if lines == 1 { "line" } else { "lines" }
+        suzatary_base::spelling::plural(lines, "line", "lines")
     )
 }
 
@@ -1679,12 +1679,7 @@ fn label(l: &Landing) -> String {
     match l {
         Landing::Thinking => "Thinking · ".to_owned(),
         Landing::Working(verb, n) => {
-            let p = phrase(verb);
-            let mut cs = p.chars();
-            let cap: String = cs
-                .next()
-                .map(|c| c.to_uppercase().chain(cs).collect())
-                .unwrap_or_default();
+            let cap = suzatary_base::spelling::capitalised(phrase(verb));
             format!("{cap} · {n} checked · ")
         }
         Landing::Streaming(..) | Landing::Done => String::new(),

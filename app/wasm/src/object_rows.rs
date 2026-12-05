@@ -21,7 +21,7 @@ use suzatary_store::replica::pulling::Lands;
 
 use crate::line_rows::{Step, hashes, whole};
 use crate::pulls::{Puller, Stepped};
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 /// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
 pub trait Opened: Schema {
@@ -97,8 +97,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     /// The box's answer kept as a piece beside the landed row: the frame. A store's answer and a
     /// chain's both hold its `ObjectsPayload`, which is all a piece reads.
     pub fn piece(&mut self, answer: &str, fetched_at: f64) -> Result<Vec<u8>, JsError> {
-        let answer: ObjectsPayload =
-            serde_json::from_str(answer).map_err(|e| refused(format!("answer: {e}")))?;
+        let answer: ObjectsPayload = parsed("answer", answer)?;
         let policy = Policy {
             untrusted: answer.untrusted.iter().cloned().collect(),
             root: answer.root.clone(),
@@ -157,8 +156,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     /// [`Store::let_go`]'s is: what an earlier build kept unsent, or what [`Store::append`] made
     /// beside its signatures. What this replica already wrote is written once: its answer stands.
     pub fn writing(&self, literals: &str) -> Result<Vec<u8>, JsError> {
-        let literals: Vec<String> =
-            serde_json::from_str(literals).map_err(|e| refused(format!("literals: {e}")))?;
+        let literals: Vec<String> = parsed("literals", literals)?;
         let schema = E::vocabulary();
         let own: std::collections::BTreeSet<&Hash> =
             self.replica.own().map(|o| o.node.name()).collect();
@@ -224,8 +222,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     /// frame, so a move the device could not keep is not held either. A failed append leaves no
     /// reading kept, so the next question makes one afresh.
     pub fn append(&mut self, events: &str) -> Result<String, JsError> {
-        let events: Vec<String> =
-            serde_json::from_str(events).map_err(|e| refused(format!("events: {e}")))?;
+        let events: Vec<String> = parsed("events", events)?;
         let mut read = match self.read.take() {
             Some(read) => read.map_err(refused)?,
             None => self.fresh().map_err(refused)?,
@@ -234,8 +231,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
         for event in &events {
             let appended =
                 prodrome_wasm_exports::append(&mut read, event, None).map_err(refused)?;
-            let appended: Appended =
-                serde_json::from_str(&appended).map_err(|e| refused(format!("append: {e}")))?;
+            let appended: Appended = parsed("append", &appended)?;
             changes.extend(appended.objects);
         }
         // The reading holds the changes, which the replica does not until their frame is kept:
@@ -272,8 +268,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     }
 
     pub fn answered(&mut self, receipt: &str) -> Result<Step, JsError> {
-        let receipt: ReceiptPayload =
-            serde_json::from_str(receipt).map_err(|e| refused(format!("receipt: {e}")))?;
+        let receipt: ReceiptPayload = parsed("receipt", receipt)?;
         self.step(|r| r.answered(object_stores::answers(&receipt)))
     }
 

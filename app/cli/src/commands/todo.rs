@@ -200,9 +200,8 @@ impl PriceFlags {
         let deadline = match self.deadline {
             None => None,
             Some(end) => Some(todo::Price::Deadline(todo::Deadline {
-                end_date: chrono::NaiveDate::parse_from_str(&end, "%Y-%m-%d").map_err(|e| {
-                    anyhow::anyhow!("--deadline must be YYYY-MM-DD, got {end:?} ({e})")
-                })?,
+                end_date: suzatary_base::day::parse_day(&end)
+                    .map_err(|failed| anyhow::anyhow!("--deadline {failed}"))?,
                 start_percent: self.deadline_start,
                 end_percent: self.deadline_end,
                 lead_up: self.lead_up_days.map(chrono::Duration::days),

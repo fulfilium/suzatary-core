@@ -2071,10 +2071,10 @@ impl Model {
                 viewtree::node::text(if n == 0 {
                     "Nothing needs attention".to_owned()
                 } else {
-                    format!("{n} {} attention", if n == 1 { "needs" } else { "need" })
+                    format!("{n} {} attention", suzatary_base::spelling::plural(n, "needs", "need"))
                 }),
                 mark(Mark::Diamond),
-                view! { A "inboxlink" {Href => To::Inbox("").href()} [if m == 0 { "nothing waits on you".to_owned() } else { format!("{m} {} on you", if m == 1 { "waits" } else { "wait" }) }] },
+                view! { A "inboxlink" {Href => To::Inbox("").href()} [if m == 0 { "nothing waits on you".to_owned() } else { format!("{m} {} on you", suzatary_base::spelling::plural(m, "waits", "wait")) }] },
             ]
         });
         vec![

@@ -13,7 +13,7 @@ use suzatary_api::wire::{
 use suzatary_signatures::signatures::{Enrolment, KeyStanding, Trust};
 use wasm_bindgen::prelude::*;
 
-use crate::{Event, Todos, json as printed_json, refused};
+use crate::{Event, Todos, json as printed_json, parsed, refused};
 
 /// `{hash, text}`: the `Signed` of `object` by `key` with `signature` (the bytes `WebCrypto`
 /// answered, as hex), printed canonically, refused unless it verifies, so a tab never seals a
@@ -117,10 +117,10 @@ impl Todos {
                     .collect()
             })
             .unwrap_or_default();
-        let answered: Answered = serde_json::from_str(
+        let answered: Answered = parsed(
+            "the Prodrome's verify",
             &prodrome_wasm_exports::verify(self.0.replica()).map_err(refused)?,
-        )
-        .map_err(|e| refused(format!("the Prodrome's verify: {e}")))?;
+        )?;
         printed_json(&answered.verified(&history).map_err(refused)?)
     }
 

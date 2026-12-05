@@ -705,13 +705,6 @@ fn and(xs: &[String]) -> String {
     }
 }
 
-fn capital(s: &str) -> String {
-    let mut cs = s.chars();
-    cs.next()
-        .map(|c| c.to_uppercase().chain(cs).collect())
-        .unwrap_or_default()
-}
-
 /// `None` for a standing in place with nothing to say.
 fn health<'a>(
     s: &'a Standing,
@@ -726,7 +719,9 @@ fn health<'a>(
             "The secret store is locked, so whether it is stored is not known.".to_owned()
         }
         Standing::StoreFailed => "The secret store could not answer.".to_owned(),
-        Standing::Unreadable { words } => format!("{}.", capital(words)),
+        Standing::Unreadable { words } => {
+            format!("{}.", suzatary_base::spelling::capitalised(words))
+        }
         Standing::ByHand { why, command, .. } => {
             return Some((
                 s.asks(),
@@ -846,11 +841,14 @@ fn offer(m: &Model, x: &Offer) -> Node<Msg> {
     match m.context.gate {
         Gate::Writes => button(
             &format!("act settingsoffer settingsoffer-{}", x.template),
-            &capital(&x.title),
+            &suzatary_base::spelling::capitalised(&x.title),
             Msg::Run(act),
             busy,
         ),
-        Gate::Reads | Gate::Views => para("settingsmeta settingsoffer", capital(&x.title)),
+        Gate::Reads | Gate::Views => para(
+            "settingsmeta settingsoffer",
+            suzatary_base::spelling::capitalised(&x.title),
+        ),
     }
 }
 
@@ -873,7 +871,7 @@ fn offered(m: &Model, o: &Overview) -> Option<Node<Msg>> {
 }
 
 fn said(s: &Signing) -> String {
-    let short = |k: &str| k.chars().take(12).collect::<String>();
+    let short = |k: &str| suzatary_base::spelling::shorten(k, 12).to_owned();
     match s {
         Signing::Unheard => {
             "This device has not read the box's root yet, so it signs nothing until it has."
@@ -924,11 +922,7 @@ fn pairing(m: &Model) -> Node<Msg> {
 
 fn device(m: &Model, d: &Device) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
-    let pieces = if d.usage.count == 1 {
-        "piece"
-    } else {
-        "pieces"
-    };
+    let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
     let persist = match d.persist {
         Persist::Granted => "Storage is persistent: the browser will not evict it under pressure.",
         Persist::Denied => "Storage is best-effort: the browser may evict it under pressure.",

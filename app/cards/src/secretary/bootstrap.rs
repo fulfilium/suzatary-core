@@ -68,7 +68,7 @@ pub fn owed(answering: &Answering<'_>, open: &[SignInUrl]) -> Owed {
     let since = answering.since().map(|at| {
         format!(
             "no model has answered since {} UTC",
-            at.format("%Y-%m-%d %H:%M")
+            suzatary_base::day::instant_text(at)
         )
     });
     let episode = since

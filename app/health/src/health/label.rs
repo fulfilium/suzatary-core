@@ -56,12 +56,7 @@ impl Label {
     /// As a person reads it, `Work`.
     #[must_use]
     pub fn shown(&self) -> String {
-        let lower = self.0.replace('_', " ").to_lowercase();
-        let mut chars = lower.chars();
-        chars
-            .next()
-            .map(|first| first.to_uppercase().chain(chars).collect())
-            .unwrap_or_default()
+        suzatary_base::spelling::capitalised(&self.0.replace('_', " ").to_lowercase())
     }
 }
 

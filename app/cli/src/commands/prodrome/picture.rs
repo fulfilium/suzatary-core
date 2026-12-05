@@ -351,9 +351,6 @@ fn packages(root: &Path) -> anyhow::Result<BTreeMap<String, String>> {
         #[serde(default)]
         exclude: Vec<String>,
     }
-    let read = |path: &Path| {
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
-    };
     let mut files = BTreeMap::new();
     for home in below(root, 3)? {
         let Some(spec) = home
@@ -364,8 +361,9 @@ fn packages(root: &Path) -> anyhow::Result<BTreeMap<String, String>> {
         else {
             bail!("{}: a package path that is not text", home.display());
         };
-        let Manifest { package } = toml::from_str(&read(&home.join("typst.toml"))?)
-            .with_context(|| format!("{}/typst.toml", home.display()))?;
+        let Manifest { package } =
+            toml::from_str(&crate::commands::read_text(home.join("typst.toml"))?)
+                .with_context(|| format!("{}/typst.toml", home.display()))?;
         for path in walked(&home)? {
             let rel = path.strip_prefix(&home)?.to_string_lossy().into_owned();
             let excluded = package
@@ -376,7 +374,7 @@ fn packages(root: &Path) -> anyhow::Result<BTreeMap<String, String>> {
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("typ"));
             if (rel == "typst.toml" || typst) && !excluded {
-                files.insert(format!("{spec}/{rel}"), read(&path)?);
+                files.insert(format!("{spec}/{rel}"), crate::commands::read_text(&path)?);
             }
         }
     }

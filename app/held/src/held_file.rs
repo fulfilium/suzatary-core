@@ -52,7 +52,7 @@ impl HeldFile {
     }
 
     pub fn parse(text: &str) -> Result<Self, NotHeld> {
-        let refused = || NotHeld(text.chars().take(64).collect());
+        let refused = || NotHeld(suzatary_base::spelling::shorten(text, 64).to_owned());
         let value = parse_literal(text, &Table(&[FROM_MAIL, FROM_DRIVE, FROM_UPLOAD]))
             .map_err(|_| refused())?;
         AttachmentSource::from_value(&value)

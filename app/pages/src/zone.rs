@@ -11,7 +11,7 @@ use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
 pub(crate) fn minute(offsets: &[Offset], at: &str) -> String {
     match parsed(at) {
         _ if at.is_empty() => String::new(),
-        Some(t) => wall(offsets, t).format("%Y-%m-%d %H:%M").to_string(),
+        Some(t) => suzatary_base::day::instant_text(wall(offsets, t)),
         None => at.to_owned(),
     }
 }
@@ -41,9 +41,9 @@ pub(crate) fn when_ms(offsets: &[Offset], ms: i64) -> String {
 /// A day is a date, so no change of offset moves it. A string that is no day is handed back.
 #[must_use]
 pub(crate) fn shift(day: &str, n: i64) -> String {
-    NaiveDate::parse_from_str(day, "%Y-%m-%d").map_or_else(
+    suzatary_base::day::parse_day(day).map_or_else(
         |_| day.to_owned(),
-        |d| (d + Duration::days(n)).format("%Y-%m-%d").to_string(),
+        |d| suzatary_base::day::day_text(d + Duration::days(n)),
     )
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn recent(offsets: &[Offset], at: &str, today: NaiveDate) -> String {
             match (today - wall.date()).num_days() {
                 0 => wall.format("%H:%M").to_string(),
                 1 => "yesterday".to_owned(),
-                _ => wall.format("%Y-%m-%d").to_string(),
+                _ => suzatary_base::day::day_text(wall.date()),
             }
         }
     }

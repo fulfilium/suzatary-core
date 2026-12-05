@@ -345,11 +345,11 @@ fn fact(m: &Model, f: &FactRow) -> Node<Msg> {
 
 fn summary(m: &Model, s: &RecordSummary) -> Node<Msg> {
     let wrong = act(m, "act retract", "Wrong", Act::Retract(s.node.clone()));
-    let lines = if s.lines == 1 {
-        "of 1 line".to_owned()
-    } else {
-        format!("of {} lines", s.lines)
-    };
+    let lines = format!(
+        "of {} {}",
+        s.lines,
+        suzatary_base::spelling::plural(s.lines, "line", "lines")
+    );
     row(
         "memoryfact recordsummary",
         ("node", s.node.clone()),

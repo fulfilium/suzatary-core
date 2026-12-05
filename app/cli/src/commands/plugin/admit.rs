@@ -133,8 +133,7 @@ fn live_roots(instance: &Instance, prefix: &Path) -> Roots {
 }
 
 fn write_repinned(from: &Path, to: &Path, repinned: &[(PluginName, Digest)]) -> anyhow::Result<()> {
-    let text =
-        std::fs::read_to_string(from).with_context(|| format!("reading {}", from.display()))?;
+    let text = crate::commands::read_text(from)?;
     let text = repinned.iter().try_fold(text, |text, (name, digest)| {
         crate::instance::repin::repinned(&text, name.as_str(), *digest)
     });

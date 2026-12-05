@@ -9,7 +9,7 @@ use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::replica::writes::Answer;
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed};
 
 /// One own line or signature as the row spells it: its print, its slots' keys in hex by name, and
 /// the box's answer.
@@ -89,7 +89,7 @@ impl Row {
     }
 
     pub(crate) fn read(text: &str) -> Result<Row, JsError> {
-        serde_json::from_str(text).map_err(|e| refused(format!("the device's own lines: {e}")))
+        parsed("the device's own lines", text)
     }
 }
 
@@ -107,8 +107,7 @@ pub fn own_lines_join(a: &str, b: &str) -> Result<String, JsError> {
 #[wasm_bindgen]
 pub fn own_lines_let_go(lines: &str, free: &str) -> Result<String, JsError> {
     let mut row = Row::read(lines)?;
-    let free: BTreeSet<String> =
-        serde_json::from_str(free).map_err(|e| refused(format!("the prints let go: {e}")))?;
+    let free: BTreeSet<String> = parsed("the prints let go", free)?;
     row.0.retain(|literal, _| !free.contains(literal));
     json(&row)
 }

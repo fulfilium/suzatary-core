@@ -9,7 +9,7 @@ use suzatary_store::receipt::Unreceipted;
 use wasm_bindgen::prelude::*;
 
 use crate::told::Told;
-use crate::{json, refused};
+use crate::{json, parsed};
 
 /// One `written.of` engine's telling across the stores it hands over: the in-tab half of what was
 /// said; the device's half is the told set the host keeps.
@@ -75,8 +75,7 @@ struct Spelled {
 }
 
 fn untaken(text: &str, what: &str) -> Result<Vec<Untaken>, JsError> {
-    let spelled: Vec<Spelled> =
-        serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))?;
+    let spelled: Vec<Spelled> = parsed(what, text)?;
     Ok(spelled
         .into_iter()
         .map(|s| Untaken {
@@ -93,7 +92,7 @@ fn untaken(text: &str, what: &str) -> Result<Vec<Untaken>, JsError> {
 }
 
 fn told_set(text: &str) -> Result<BTreeSet<Told>, JsError> {
-    serde_json::from_str(text).map_err(|e| refused(format!("told: {e}")))
+    parsed("told", text)
 }
 
 #[wasm_bindgen]

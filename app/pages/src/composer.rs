@@ -288,7 +288,10 @@ impl Composer {
     /// A quote, not a reference, since a turn is no place.
     pub(crate) fn quote(&mut self, said: &str) -> Vec<Out> {
         let cut: String = if said.chars().count() > 200 {
-            format!("{}…", said.chars().take(200).collect::<String>())
+            format!(
+                "{}…",
+                suzatary_base::spelling::shorten(said, 200).to_owned()
+            )
         } else {
             said.to_owned()
         };

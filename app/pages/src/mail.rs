@@ -372,11 +372,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
     } else {
         "matching"
     };
-    let noun = if shown.len() == 1 {
-        "message"
-    } else {
-        "messages"
-    };
+    let noun = suzatary_base::spelling::plural(shown.len(), "message", "messages");
     let count = view! { P "count" [
         view! { Strong [shown.len().to_string()] },
         format!(" {noun} {what}"),

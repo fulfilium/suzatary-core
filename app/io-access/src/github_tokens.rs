@@ -141,7 +141,7 @@ impl GithubTokens {
             .http
             .send(
                 Req::get("https://api.github.com/")
-                    .header("Authorization", format!("Bearer {}", token.expose()))
+                    .bearer(&token)
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "suzatary")
                     .timeout(Duration::from_secs(20)),

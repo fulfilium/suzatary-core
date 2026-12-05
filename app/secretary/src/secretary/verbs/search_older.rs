@@ -1,4 +1,3 @@
-use chrono::NaiveDate;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -49,7 +48,7 @@ impl Verb for SearchOlder {
                 .map_err(|failed: suzatary_triage::mail::older::QueryError| {
                     Refusal::bad_request(format!("query: {failed}"))
                 })?;
-        let since = NaiveDate::parse_from_str(args.since.trim(), "%Y-%m-%d").map_err(|_| {
+        let since = suzatary_base::day::parse_day(args.since.trim()).map_err(|_| {
             Refusal::bad_request(format!(
                 "since is the first day to search, as YYYY-MM-DD, got {}",
                 shown(&args.since)

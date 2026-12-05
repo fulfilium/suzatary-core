@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
-use crate::{Chains, Linker, Todos, grow, printed, refused};
+use crate::{Chains, Linker, Todos, grow, parsed, printed, refused};
 
 /// The page's reading, and those it replaced while a page still reads them.
 const KEPT: usize = 4;
@@ -131,8 +131,7 @@ impl Readings {
     /// `basis`: a kept reading, which a page that reads again finds no longer kept, or the box's
     /// rows.
     pub fn tree(&mut self, basis: &str, members: &str, by: &str) -> Result<String, JsError> {
-        let basis: Basis =
-            serde_json::from_str(basis).map_err(|e| refused(format!("basis: {e}")))?;
+        let basis: Basis = parsed("basis", basis)?;
         let line = match basis {
             Basis::Fold { reading } => {
                 let kept = self

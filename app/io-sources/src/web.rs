@@ -129,7 +129,7 @@ fn capped(text: &str) -> String {
     if text.chars().count() <= MAX_TEXT {
         return text.to_owned();
     }
-    let kept: String = text.chars().take(MAX_TEXT).collect();
+    let kept: String = suzatary_base::spelling::shorten(text, MAX_TEXT).to_owned();
     format!("{kept}\n\n[cut at {MAX_TEXT} characters]")
 }
 

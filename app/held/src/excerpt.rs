@@ -59,7 +59,7 @@ impl Excerpt {
     #[must_use]
     pub fn head(text: &str, most: usize) -> Self {
         let text = scrubbed(text);
-        let mut kept: String = text.chars().take(most).collect();
+        let mut kept = suzatary_base::spelling::shorten(&text, most).to_owned();
         if kept.len() < text.len() {
             kept.push('…');
         }
