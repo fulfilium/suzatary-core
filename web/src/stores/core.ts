@@ -46,6 +46,7 @@ export interface Core {
   Fetches: new () => Fetches;
   LeftOut: new () => LeftOut;
   Bars: new () => Bars;
+  Blocks: new () => Blocks;
   Session: new () => Session;
   Relist: new () => Relist;
   /** What a conversation asked for by name is where the device may not hold it (`app/wasm/src/seek.rs`). */
@@ -82,10 +83,6 @@ export interface Core {
   /** `prodrome::memo::name`: a node's content name. */
   memo_name: (own: string, children: string[]) => string;
   answer_key: (source: string) => string;
-  /** `[<key>]`: of the kept blocks `[{key, bytes, used}]`, those to let go so the rest fit `budget` bytes. */
-  blocks_evicted: (kept: string, budget: number) => string;
-  /** `[<name>, …]` (`rendering::kept`). */
-  kept_functions: () => string;
   /** `Erasure::for_good`'s sentence. */
   erase_warning: () => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
@@ -595,15 +592,6 @@ const shown = (n: number | undefined): string | undefined => (n === undefined ? 
 export type Recorded = { readonly key: string; readonly seals: readonly string[] };
 const Recorded: d.Decoder<Recorded> = obj<Recorded>({ key: str, seals: arr(str) });
 
-/** The functions this build keeps rendered blocks of; a block of any other was named by another build. */
-/** The keys of the kept blocks `ms` to let go so the rest fit `budget` bytes, by the core's order. */
-export const evictedBy = (core: Core, ms: readonly { key: string; bytes: number; used: number }[], budget: number): readonly string[] =>
-  checked("blocks_evicted", core.blocks_evicted(JSON.stringify(ms), budget), arr(str));
-
-export function functionsOf(core: Core): ReadonlySet<string> {
-  return new Set(checked("kept functions", core.kept_functions(), arr(str)));
-}
-
 export const excludedOf = (s: { tips: () => string }): excluded.T => checked("tips", s.tips(), Tipped).excluded;
 export const linesLeft = (lines: Lines): excluded.T => checked("excluded", lines.excluded(), Tipped).excluded;
 
@@ -616,6 +604,52 @@ export const toldIn = (l: LeftOut, reader: string, left: excluded.Told): exclude
   const all = l.told(reader, JSON.stringify(left));
   return all === undefined ? null : checked("left out", all, excluded.leftDecoder);
 };
+
+/** The worker's table of rendered blocks, and the rules over the device's rows (`app/wasm/src/memo.rs`). */
+export interface Blocks {
+  ask: (keys: string) => string;
+  loaded: (rows: string) => void;
+  held: (answers: string) => string;
+  answered: (asked: string) => string;
+  swept: (held: string, kept: string) => string;
+  free: () => void;
+}
+
+/** What the table answers a key: its words, none because the box answered it twice differently, or a key it does not hold,
+ * which the device's row may. */
+export type OnTable = { readonly type: "Held"; readonly html: string } | { readonly type: "Disputed" } | { readonly type: "Gap"; readonly key: string };
+const OnTableAll: d.Decoder<OnTable[]> = arr(d.sum<OnTable, "type">("type", { Held: { html: str }, Disputed: {}, Gap: { key: str } }));
+export const askedOf = (b: Blocks, keys: readonly string[]): readonly OnTable[] => checked("blocks asked", b.ask(JSON.stringify(keys)), OnTableAll);
+
+export type Words = { readonly key: string; readonly html: string };
+export const loadedInto = (b: Blocks, rows: readonly Words[]): void => b.loaded(JSON.stringify(rows));
+
+/** A row the device keeps beside its words: what the sweep and the budget read. */
+export type Meta = { readonly key: string; readonly bytes: number; readonly used: number; readonly seals: readonly string[] };
+
+/** What the host does to a device's row: write the answer's words under `key` with these fields, or delete it. */
+export type Do =
+  | { readonly type: "Put"; readonly key: string; readonly html: string; readonly bytes: number; readonly used: number; readonly seals: readonly string[] }
+  | { readonly type: "Delete"; readonly key: string };
+export type Plan = { readonly found: string[]; readonly does: readonly Do[] };
+const PlanOf: d.Decoder<Plan> = obj<Plan>({
+  found: arr(str),
+  does: arr(
+    d.sum<Do, "type">("type", { Put: { key: str, html: str, bytes: num, used: num, seals: arr(str) }, Delete: { key: str } }),
+  ),
+});
+export type Joined = {
+  readonly answers: readonly Words[];
+  readonly recorded: readonly Recorded[];
+  readonly rows: readonly Meta[];
+  readonly stored: readonly Words[];
+  readonly now: number;
+  readonly budget: number;
+};
+export const answeredBy = (b: Blocks, joined: Joined): Plan => checked("blocks answered", b.answered(JSON.stringify(joined)), PlanOf);
+export const heldBy = (b: Blocks, answers: readonly Words[]): string[] => checked("blocks held", b.held(JSON.stringify(answers)), arr(str));
+export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly string[]): string[] =>
+  checked("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
 
 /** One store's sync as the page draws it: its sentence and its bytes. */
 export type BarLine = { readonly said: string; readonly done: number; readonly needed: number };
