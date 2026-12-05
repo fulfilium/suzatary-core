@@ -336,6 +336,9 @@ proptest! {
                     let seen = arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id());
                     prop_assert_eq!(took == Entry::Replace, seen);
                 }
+                Some(Made::Act(Act::Move(_) | Act::Put { .. })) if took == Entry::Replace => {
+                    prop_assert!(arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id()));
+                }
                 Some(Made::Act(Act::Resize { .. })) => prop_assert_eq!(took, Entry::Replace),
                 _ => {}
             }

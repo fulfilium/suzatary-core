@@ -24,16 +24,39 @@ pub enum Entry {
 #[must_use]
 pub fn entry<P: Page>(from: &Tiles<P>, to: &Tiles<P>, at: Viewport, m: &Measures) -> Entry {
     let (before, after) = (leaves(&from.root), leaves(&to.root));
-    let focused = after.iter().position(|l| l.id() == to.focused().id());
     let drawn = arrange(from, at, m).tiles;
-    let seen = focused
-        .and_then(|i| before.get(i))
+    let seen = counterpart(&before, &after, to.focused())
         .is_some_and(|l| drawn.iter().any(|t| t.id == l.id()));
     if seen && alike(&from.root, &to.root) && same_pages(&before, &after) {
         Entry::Replace
     } else {
         Entry::Push
     }
+}
+
+/// The leaf of `before` that `focused` of `after` stands for: the one of its id, else the one that holds
+/// its page in the same order among the leaves of that page (a parsed tree has fresh ids).
+fn counterpart<'a, P: Page>(
+    before: &[&'a Leaf<P>],
+    after: &[&Leaf<P>],
+    focused: &Leaf<P>,
+) -> Option<&'a Leaf<P>> {
+    before
+        .iter()
+        .copied()
+        .find(|l| l.id() == focused.id())
+        .or_else(|| {
+            let nth = after
+                .iter()
+                .take_while(|l| l.id() != focused.id())
+                .filter(|l| l.page() == focused.page())
+                .count();
+            before
+                .iter()
+                .copied()
+                .filter(|l| l.page() == focused.page())
+                .nth(nth)
+        })
 }
 
 fn alike<P>(a: &Node<Leaf<P>>, b: &Node<Leaf<P>>) -> bool {

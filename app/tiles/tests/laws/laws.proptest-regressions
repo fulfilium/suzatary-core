@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4bd4ba64907fa456c040dd61ef36f3c7f5a1f5b41be90a044abb33ff2e0e578f # shrinks to (home, m, first, steps) = ((Node { axis: Across, fit: Never, before: [Part { share: Share(1), tree: Node(Node { axis: Across, fit: Fits, before: [], focus: Part { share: Share(1), tree: Leaf(Pg { kind: List, n: 0 }) }, after: [Part { share: Share(1), tree: Node(Node { axis: Across, fit: Fits, before: [], focus: Part { share: Share(1), tree: Leaf(Pg { kind: List, n: 0 }) }, after: [Part { share: Share(1), tree: Leaf(Pg { kind: List, n: 0 }) }] }) }] }) }], focus: Part { share: Share(1), tree: Node(Node { axis: Across, fit: Fits, before: [Part { share: Share(1), tree: Node(Node { axis: Across, fit: Fits, before: [], focus: Part { share: Share(1), tree: Leaf(Pg { kind: List, n: 0 }) }, after: [Part { share: Share(1), tree: Leaf(Pg { kind: List, n: 0 }) }] }) }], focus: Part { share: Share(1), tree: Leaf(Pg { kind: List, n: 0 }) }, after: [] }) }, after: [] }, Policy { most: 4, beside: Replace, steps: Share(3) }), Measures { divider: Px(24), row: Px(44), crumb: Px(72), tall: Px(320), root_row: FootUnder(Px(992)) }, Viewport { w: Px(0), h: Px(0) }, [(Move(Left), Viewport { w: Px(0), h: Px(0) })])
