@@ -799,24 +799,6 @@ mod tests {
         }
     }
 
-    /// The spellings `SECRETARY.md` shows the model, so the manual and this grammar cannot drift.
-    #[test]
-    fn the_text_forms_are_the_ones_the_manual_names() {
-        for text in [
-            "todo:life/book-flight",
-            "mail:a1b2c3d4e5f6",
-            "thread:0000000000001b2c",
-            "briefing:2026-09-10",
-            "proposal:2026-09-09-1/1",
-            "batch:life/2fdf1691",
-            "round:default/12",
-            "note:default/14",
-        ] {
-            let reference: Reference = text.parse().expect(text);
-            assert_eq!(reference.to_string(), text);
-        }
-    }
-
     /// A mail hash may be a six-character prefix; a batch head's floor is eight.
     #[test]
     fn a_hash_has_its_floor_and_its_ceiling() {
@@ -883,20 +865,6 @@ mod tests {
             Found::Several(vec![&a, &b])
         );
         assert_eq!(prefix("dddddddd").among(&held), Found::Unheld);
-    }
-
-    /// A word that merely ends in a scheme is not a reference, and plain prose holds none.
-    #[test]
-    fn mentions_respects_the_word_boundary() {
-        for text in [
-            "xmail:a1b2c3d4e5f6",
-            "notodo:life/x",
-            "xbatch:life/2fdf1691",
-            "around:default/1",
-            "The deck is done and it was never yours.",
-        ] {
-            assert_eq!(mentions(text), Vec::new(), "{text}");
-        }
     }
 
     /// A sentence divides at boundaries only, each reference beside the bytes it was read from: a

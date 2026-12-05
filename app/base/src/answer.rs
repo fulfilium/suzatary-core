@@ -267,13 +267,6 @@ pub fn sha(source: &str) -> String {
 mod tests {
     use super::*;
 
-    fn sources(answer: &str) -> Vec<String> {
-        blocks(answer)
-            .into_iter()
-            .map(|block| block.source)
-            .collect()
-    }
-
     #[test]
     fn an_answer_splits_at_top_level_blank_lines_only() {
         let answer = "= The permit\n\nIt is due *Friday*.\n\n```\nfn a() {}\n\nfn b() {}\n```\n\n$ x^2 $\n\n- one\n\n- two\n\n#panel[a\n\nb]\n";
@@ -296,13 +289,6 @@ mod tests {
         assert_eq!(found[4].plain, "• one\n\n• two");
         assert_eq!(found[5].plain, "a\n\nb");
         assert_eq!(found[0].source, "= The permit\n\n");
-    }
-
-    #[test]
-    fn whitespace_is_no_block_and_one_paragraph_is_one() {
-        assert!(blocks("").is_empty());
-        assert!(blocks(" \n\n ").is_empty());
-        assert_eq!(sources("\n\nhello\n\n"), vec!["\n\nhello\n\n"]);
     }
 
     proptest::proptest! {

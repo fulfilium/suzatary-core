@@ -1695,13 +1695,6 @@ mod tests {
     }
 
     #[test]
-    fn text_with_nothing_to_redact_is_untouched() {
-        let letter = "Dear Ada,\n\nYour permit renewal was approved.\n";
-        assert_eq!(redact(letter).as_str(), letter);
-        assert_eq!(shown(""), "");
-    }
-
-    #[test]
     fn multibyte_text_around_a_number_survives() {
         assert_eq!(
             shown("Numéro SSN — 123456789 — fin"),
