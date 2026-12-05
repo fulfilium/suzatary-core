@@ -182,7 +182,7 @@ impl GenesisPrefix {
 
     #[must_use]
     pub fn shortened(&self) -> Self {
-        Self(self.0.chars().take(Self::SHORT).collect())
+        Self(crate::spelling::shorten(&self.0, Self::SHORT).to_owned())
     }
 
     #[must_use]

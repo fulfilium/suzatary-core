@@ -6,10 +6,10 @@ use prodrome_data::literal::{Datetime, ProdromeError, Value};
 use prodrome_data::schema::Schema;
 use prodrome_declared::{Datum, Declaration, Declared};
 
-use super::bounds::cut;
 use super::{
     Attendees, CalendarName, Content, MAX_TEXT, NotAnOccurrence, OccurrenceId, Point, Status, When,
 };
+use suzatary_base::spelling::shorten;
 
 /// An occurrence a plugin reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,11 +63,11 @@ impl Occurrence {
     pub fn said(name: &CalendarName, said: Said<'_>) -> Option<Self> {
         let key = said.moved_from.unwrap_or_else(|| said.when.into()).key();
         Some(Self {
-            id: OccurrenceId::new(name.clone(), &cut(said.uid, 500), &key).ok()?,
+            id: OccurrenceId::new(name.clone(), shorten(said.uid, 500), &key).ok()?,
             content: Content::new(
-                cut(said.title, MAX_TEXT),
+                shorten(said.title, MAX_TEXT).to_owned(),
                 said.when,
-                cut(said.place, MAX_TEXT),
+                shorten(said.place, MAX_TEXT).to_owned(),
                 Attendees::of(said.attendees, 0),
                 said.status,
             )

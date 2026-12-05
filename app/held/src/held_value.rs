@@ -118,7 +118,7 @@ impl Handle {
     /// `held:file:<the file's source in base64url>.<ordinal>`, or `held:file:<…>.file` for the
     /// file itself.
     pub fn parse(text: &str) -> Result<Self, NotAHandle> {
-        let refused = || NotAHandle(text.chars().take(64).collect());
+        let refused = || NotAHandle(suzatary_base::spelling::shorten(text, 64).to_owned());
         if text.len() > MAX_HANDLE {
             return Err(refused());
         }

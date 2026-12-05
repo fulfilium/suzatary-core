@@ -993,14 +993,14 @@ impl Model {
                 let said = if others > 0 {
                     format!(
                         "The box refused {reasons} of this browser's objects, and {others} written since {} on {} — none of them can be sent.",
-                        if others == 1 { "rests" } else { "rest" },
-                        if reasons == 1 { "it" } else { "them" }
+                        suzatary_base::spelling::plural(others, "rests", "rest"),
+                        suzatary_base::spelling::plural(reasons, "it", "them")
                     )
                 } else {
                     format!(
                         "The box refused {reasons} of this browser's {} — {} cannot be sent.",
-                        if reasons == 1 { "object" } else { "objects" },
-                        if reasons == 1 { "it" } else { "they" }
+                        suzatary_base::spelling::plural(reasons, "object", "objects"),
+                        suzatary_base::spelling::plural(reasons, "it", "they")
                     )
                 };
                 vec![
@@ -1009,7 +1009,7 @@ impl Model {
                 ]
             });
             let away = (u.stranded > 0).then(|| {
-                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, if u.stranded == 1 { "acts was" } else { "acts were" })] }
+                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] }
             });
             view! { Div "sincebox refusedbox" {Role => "alert"} [
                 refused,
@@ -1022,9 +1022,9 @@ impl Model {
             view! { Div "sincebox waitingbox" {Role => "status"} [view! { P "sincewhat" [format!(
                 "{} of this browser's {} {} for this device to be trusted; nothing is lost, and {} once it is.",
                 u.waiting,
-                if u.waiting == 1 { "act" } else { "acts" },
-                if u.waiting == 1 { "waits" } else { "wait" },
-                if u.waiting == 1 { "it goes" } else { "they go" }
+                suzatary_base::spelling::plural(u.waiting, "act", "acts"),
+                suzatary_base::spelling::plural(u.waiting, "waits", "wait"),
+                suzatary_base::spelling::plural(u.waiting, "it goes", "they go")
             )] }] }
         });
         (refusal.is_some() || waiting.is_some()).then(|| view! { Div "news" [refusal, waiting] })
@@ -1034,7 +1034,7 @@ impl Model {
         let n = self.proposed;
         (n > 0).then(|| {
             view! { P "proposednote" {Role => "status"} [
-                format!("{n} proposed change{} to this todo {} waiting in the ", if n == 1 { "" } else { "s" }, if n == 1 { "is" } else { "are" }),
+                format!("{n} proposed change{} to this todo {} waiting in the ", suzatary_base::spelling::plural(n, "", "s"), suzatary_base::spelling::plural(n, "is", "are")),
                 link("", Place::Inbox(""), "Inbox"),
                 ". Nothing here reflects it until you tap it.",
             ] }
@@ -1069,7 +1069,7 @@ impl Model {
         view! { Div "historyparts" [
             links(p),
             view! { Details "history" {Open => self.history == Fold::Open} @toggle(Msg::History) [
-                view! { Summary [view! { H2 [format!("History ({n} {})", if n == 1 { "event" } else { "events" })] }, mark(Mark::Chevron)] },
+                view! { Summary [view! { H2 [format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events"))] }, mark(Mark::Chevron)] },
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
             ] },

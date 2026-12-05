@@ -118,9 +118,7 @@ fn least(held: &mut String, why: String) {
     }
 }
 
-fn plural(n: usize, one: &'static str, many: &'static str) -> &'static str {
-    if n == 1 { one } else { many }
-}
+use suzatary_base::spelling::plural;
 
 impl Left {
     fn join(&mut self, other: Left) {
@@ -205,11 +203,7 @@ impl Left {
             (!self.rows.is_empty()).then(|| self.rows_said()),
         ];
         let line = parts.into_iter().flatten().collect::<Vec<_>>().join("; ");
-        let mut chars = line.chars();
-        chars
-            .next()
-            .map(|first| first.to_uppercase().chain(chars).collect())
-            .unwrap_or_default()
+        suzatary_base::spelling::capitalised(&line)
     }
 }
 

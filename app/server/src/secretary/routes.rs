@@ -1877,7 +1877,7 @@ fn erased(
         what: format!(
             "erased {} passage{}",
             keys.len(),
-            if keys.len() == 1 { "" } else { "s" }
+            suzatary_base::spelling::plural(keys.len(), "", "s")
         ),
     }
     .into())

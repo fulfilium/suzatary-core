@@ -24,7 +24,9 @@ impl Area {
         if segments_fit && characters_fit && text.len() <= 120 {
             Ok(Self(text.to_owned()))
         } else {
-            Err(NotADecision::Area(text.chars().take(80).collect()))
+            Err(NotADecision::Area(
+                suzatary_base::spelling::shorten(text, 80).to_owned(),
+            ))
         }
     }
 

@@ -180,13 +180,6 @@ impl Failing {
 const MOVE: &str = "; this card signs it in with Google instead, which reads the same mail and \
                     its calendars too";
 
-fn capitalised(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
-}
-
 /// An instant as a card says it: `2026-10-07 09:00 UTC`.
 fn utc(at: Instant) -> String {
     format!("{} UTC", at.format("%Y-%m-%d %H:%M"))
@@ -338,7 +331,7 @@ fn quiet_calendar(
         }),
         format!(
             "{} synced last at {} and holds nothing within {QUIET} days of today.",
-            capitalised(&connection.called()),
+            suzatary_base::spelling::capitalised(&connection.called()),
             utc(synced)
         ),
     ))

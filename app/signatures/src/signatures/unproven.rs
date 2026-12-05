@@ -40,5 +40,5 @@ impl Unproven {
 }
 
 pub(super) fn short(key: &PublicKey) -> String {
-    key.as_str().chars().take(12).collect::<String>() + "…"
+    suzatary_base::spelling::shorten(key.as_str(), 12).to_owned() + "…"
 }

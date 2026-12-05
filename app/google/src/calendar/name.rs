@@ -28,7 +28,9 @@ impl CalendarName {
         if shaped {
             Ok(Self(text.to_owned()))
         } else {
-            Err(NotAnOccurrence::Calendar(text.chars().take(100).collect()))
+            Err(NotAnOccurrence::Calendar(
+                suzatary_base::spelling::shorten(text, 100).to_owned(),
+            ))
         }
     }
 
@@ -127,7 +129,9 @@ impl OccurrenceId {
         occurrence: &str,
     ) -> Result<Self, NotAnOccurrence> {
         if uid.is_empty() || uid.chars().count() > MAX || uid.chars().any(char::is_control) {
-            return Err(NotAnOccurrence::Uid(uid.chars().take(100).collect()));
+            return Err(NotAnOccurrence::Uid(
+                suzatary_base::spelling::shorten(uid, 100).to_owned(),
+            ));
         }
         let digits = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
         let key = match occurrence.len() {
@@ -141,7 +145,9 @@ impl OccurrenceId {
             _ => false,
         };
         if !key {
-            return Err(NotAnOccurrence::Key(occurrence.chars().take(100).collect()));
+            return Err(NotAnOccurrence::Key(
+                suzatary_base::spelling::shorten(occurrence, 100).to_owned(),
+            ));
         }
         Ok(Self {
             calendar,
@@ -159,7 +165,9 @@ impl OccurrenceId {
             (Some(calendar), Some(occurrence), Some(uid)) => {
                 Self::new(CalendarName::parse(calendar)?, uid, occurrence)
             }
-            _ => Err(NotAnOccurrence::Key(key.chars().take(100).collect())),
+            _ => Err(NotAnOccurrence::Key(
+                suzatary_base::spelling::shorten(key, 100).to_owned(),
+            )),
         }
     }
 

@@ -607,7 +607,7 @@ fn line_of(turn: &Turn) -> Option<String> {
             crate::secretary::title::typst_prose_line(text).or_else(|| first(text))
         }
     }?;
-    Some(line.chars().take(120).collect())
+    Some(suzatary_base::spelling::shorten(line, 120).to_owned())
 }
 
 /// `[max(0, before - limit), before)` of a sequence of length `total`.

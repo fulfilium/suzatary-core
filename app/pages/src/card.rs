@@ -713,7 +713,7 @@ fn coding(s: &CodingSession, shown: &Shown, ui: &Ui, key: &Key, writes: bool) ->
             });
             vec![
                 view! { Div "codingstat" [
-                    para("codingtotal", format!("{files} file{}, +{added} −{removed}", if files == 1 { "" } else { "s" })),
+                    para("codingtotal", format!("{files} file{}, +{added} −{removed}", suzatary_base::spelling::plural(files, "", "s"))),
                     view! { Ul "codingfiles" [stat.iter().map(|f| view! { Li [view! { Code [f.path.as_str()] }, " ", view! { Span "codinglines" [lines(f)] }] }).collect::<Vec<_>>()] },
                 ] },
                 view! { Pre "proposalbody codingreport" [report.as_str()] },

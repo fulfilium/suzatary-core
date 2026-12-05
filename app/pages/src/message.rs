@@ -250,17 +250,13 @@ fn legend(offsets: &[Offset], v: Option<&Read>) -> String {
     }
 }
 
-fn capital(s: &str) -> String {
-    let mut cs = s.chars();
-    cs.next()
-        .map(|c| c.to_uppercase().chain(cs).collect())
-        .unwrap_or_default()
-}
-
 fn gone(id: &str, said: &str) -> Vec<Node<Msg>> {
     vec![
         view! { Code "mailid" [id] },
-        para("legend mailgone", format!("{}.", capital(said))),
+        para(
+            "legend mailgone",
+            format!("{}.", suzatary_base::spelling::capitalised(said)),
+        ),
         para(
             "legend",
             "The sync window is INBOX + 7 days; anything older or elsewhere needs a backfill.",
@@ -364,7 +360,7 @@ fn headers(p: &MailPage) -> Node<Msg> {
     } else {
         &row.account
     };
-    let short: String = row.hash.chars().take(16).collect();
+    let short: String = suzatary_base::spelling::shorten(&row.hash, 16).to_owned();
     facts.extend(fact("account", viewtree::node::text(account)));
     facts.extend(fact("folder", viewtree::node::text(row.container.as_str())));
     facts.extend(fact(

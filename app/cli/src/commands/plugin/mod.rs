@@ -370,7 +370,7 @@ fn learned(
     let what = format!(
         "{} item{}, {} written, {} known{}",
         synced.items.len(),
-        if synced.items.len() == 1 { "" } else { "s" },
+        suzatary_base::spelling::plural(synced.items.len(), "", "s"),
         learnt.written,
         learnt.known,
         match unread {

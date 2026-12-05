@@ -272,16 +272,9 @@ fn retiring(link: Connection, pasted: ProposalRef) -> Owed {
     let why = format!(
         "{} is a Google account's calendar, which the box reads through that account's sign-in \
          with Google, so its link is not needed.",
-        capitalised(&link.called())
+        suzatary_base::spelling::capitalised(&link.called())
     );
     Owed::one(Proposal::Act(Act::Disconnect { connection: link }), why).about(&[pasted.into()])
-}
-
-fn capitalised(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
 }
 
 /// The box's card for a connection's unmet `step`.
