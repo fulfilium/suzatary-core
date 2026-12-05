@@ -23,7 +23,8 @@ const objects: Named[] = readdirSync(`${store}/objects`)
   .map(f => ({ hash: f.replace(/\.py$/, ""), literal: readFileSync(`${store}/objects/${f}`, "utf8") }))
 const nodes = JSON.parse(readFileSync(`${store}/skeleton.json`, "utf8")) as InboxNode[]
 // The objects held as the tab holds the inbox, its readings asked of it.
-const readingsOf = (held: readonly Named[], at: string | null, untrusted: readonly string[]) => proposalReadings(inboxStoreOf(new wasm.Proposals(), held, nodes), at, untrusted)
+const readingsOf = (held: readonly Named[], at: string | null, untrusted: readonly string[], more: readonly InboxNode[] = []) =>
+  proposalReadings(inboxStoreOf(new wasm.Proposals(), held, [...nodes, ...more]), at, untrusted)
 const registers = JSON.parse(readFileSync(`${store}/registers.json`, "utf8")) as Record<
   string,
   { content: string[]; state: string[] }
@@ -59,7 +60,9 @@ test("before anything was asked, nothing is", () => {
 test("a print that is no object at the schema is left out, named by its own bytes, and the rest reads as if it never arrived", () => {
   const literal = "Nonsense(at=1)"
   const stray: Named = { hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal }
-  const read = readingsOf([...objects, stray], null, [])
+  // The box serves a node for what a newer schema reads; this schema does not.
+  const strange: InboxNode = { hash: stray.hash, parents: [], size: literal.length, header: { node: "structure", kind: "Nonsense" } }
+  const read = readingsOf([...objects, stray], null, [], [strange])
   assert.deepEqual(read.excluded.map(x => x.name), [stray.hash])
   assert.deepEqual(read.readings, readingsOf(objects, null, []).readings)
   assert.deepEqual(readingsOf(objects, null, []).excluded, [])

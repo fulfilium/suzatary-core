@@ -105,7 +105,7 @@ Object.assign(globalThis, {
     }
     if (url.pathname === "/api/stores/inbox/content") {
       const hashes = (url.searchParams.get("hashes") ?? "").split(",")
-      return json({ objects: inbox.filter(o => hashes.includes(o.hash)).map(o => ({ held: "literal" as const, hash: o.hash, literal: o.literal })) } satisfies ContentPayload)
+      return json({ objects: hashes.flatMap(hash => inbox.filter(o => o.hash === hash).map(o => ({ held: "literal" as const, hash, literal: o.literal }))) } satisfies ContentPayload)
     }
     const store = /^\/api\/stores\/(topics|topic-aliases|asks)\/objects$/.exec(url.pathname)?.[1]
     if (store !== undefined) return json(objectsOf([], url.searchParams.get("since") ?? ""))
