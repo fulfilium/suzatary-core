@@ -420,6 +420,13 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 4: the palette as a program
 
+- **Status (2.1.343):** landed. `palette.rs` and `sheet.rs` hold the palette and the shortcuts sheet,
+  `rank.rs` holds the ranker with its laws, and `shell/sheet.ts` paints the sheet. `shell/palette.ts`,
+  `hits.ts`, `algebra/match.ts`, `view/overlay.ts`, `chat/conversations.ts` and `todo/todos.ts` are gone.
+  `typst/edit.ts` keeps the worker's answers and the diagnostics' words; its machine is `editor.rs`.
+  `keyboard.ts` keeps one case that opens the sheet. The laws: `rank.rs` holds `ranker.json`, the
+  frozen answers of `match.ts` (over 300 cases, scores to the bit), and six properties, run once at
+  20,000 cases; `sheet.rs` holds the sheet's step laws.
 - **Moved to Rust:** the palette is a program of `app/pages` with a fuzzy subsequence ranker
   (`algebra/match.ts`'s rule, with its laws as properties), its mail and conversation hits as
   `Ask`s; the Typst editor's machine (`typst/edit.ts`'s `State` and `step`) is the editor part's
