@@ -1095,44 +1095,6 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
     assert!(read.is_empty(), "{read:?}");
 }
 
-/// The crates the core's library is cut into; a new one joins with its word in `flake.nix`'s
-/// `library`.
-const LIBRARY_CRATES: [&str; 26] = [
-    "app/address",
-    "app/base",
-    "app/record",
-    "app/release",
-    "app/store",
-    "app/signatures",
-    "app/todo",
-    "app/plan",
-    "app/held",
-    "app/memory",
-    "app/mail",
-    "app/health",
-    "app/triage",
-    "app/services",
-    "app/grant",
-    "app/google",
-    "app/connect",
-    "app/inbox",
-    "app/conversations",
-    "app/lines",
-    "app/topics",
-    "app/digest",
-    "app/stores",
-    "app/cards",
-    "app/secretary",
-    "app/api",
-];
-
-/// Whether `rel` is a test file of one of the library's crates.
-fn a_library_test(rel: &str) -> bool {
-    LIBRARY_CRATES
-        .iter()
-        .any(|krate| rel.starts_with(&format!("{krate}/tests/")))
-}
-
 /// The string literals of `source` that name a path of the repository from its root.
 fn repo_paths(source: &str) -> Vec<String> {
     source
