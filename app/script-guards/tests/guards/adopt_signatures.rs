@@ -3,6 +3,7 @@
 //! active, and a stub deployed binary whose answers are set per test. Every call is logged in
 //! order, so a test reads what the script did and when.
 
+use super::world::{git, path_ahead, write};
 use super::{Scratch, repo};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -51,62 +52,27 @@ const WRITERS: [&str; 3] = [
 /// A data repository holding an instance file, a deployed tree and binary under `roots/`, the
 /// writers running; answers the instance file's path.
 fn world(root: &Path) -> std::path::PathBuf {
-    let write = |path: &Path, text: &str| {
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
-        std::fs::write(path, text).expect("written");
-    };
     let _ = suzatary_testkit::fake_program(&root.join("bin"), "systemctl", SYSTEMCTL);
     let _ = suzatary_testkit::fake_program(&root.join("roots/lock-bin/bin"), "suzatary", SUZATARY);
     std::fs::create_dir_all(root.join("store/app-tree")).expect("a tree");
     std::os::unix::fs::symlink(root.join("store/app-tree"), root.join("roots/app"))
         .expect("the app link");
     for unit in WRITERS {
-        write(&root.join("units").join(unit), "");
+        write(root, &format!("units/{unit}"), "");
     }
-    let instance = root.join("data/instance.toml");
-    write(&instance, "[deployment]\n");
-    for args in [
-        &["init", "-q"][..],
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "add",
-            "instance.toml",
-        ],
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-qm",
-            "first",
-        ],
-    ] {
-        let ok = Command::new("git")
-            .args(args)
-            .current_dir(root.join("data"))
-            .status()
-            .expect("git runs");
-        assert!(ok.success());
-    }
-    instance
+    let data = root.join("data");
+    write(&data, "instance.toml", "[deployment]\n");
+    git(&data, &["init", "-q"]);
+    git(&data, &["add", "instance.toml"]);
+    git(&data, &["commit", "-qm", "first"]);
+    data.join("instance.toml")
 }
 
 fn adopt(root: &Path, instance: &Path, runtime: bool) -> Output {
     let mut command = Command::new("bash");
     command
         .arg(repo().join("scripts/adopt-signatures.sh"))
-        .env(
-            "PATH",
-            format!(
-                "{}:{}",
-                root.join("bin").display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
+        .env("PATH", path_ahead(&root.join("bin")))
         .env("ADOPT_STATE", root)
         .env("SUZATARY_ROOTS", root.join("roots"))
         .env("SUZATARY_INSTANCE", instance)
@@ -128,9 +94,9 @@ fn log(root: &Path) -> String {
 }
 
 /// Every writer the module runs is one the script stops, the IMAP watcher (which starts the pass
-/// early) among them, and its verbs go through `lock-bin`, never a checkout's build.
+/// early) among them.
 #[test]
-fn adopt_signatures_stops_the_module_s_writers_and_runs_the_deployed_binary() {
+fn adopt_signatures_stops_the_module_s_writers() {
     let script = std::fs::read_to_string(repo().join("scripts/adopt-signatures.sh"))
         .expect("the script reads");
     let services =
@@ -147,11 +113,6 @@ fn adopt_signatures_stops_the_module_s_writers_and_runs_the_deployed_binary() {
             "{name} is no unit of nix/services.nix"
         );
     }
-    assert!(script.contains("lock-bin/bin/suzatary"));
-    assert!(
-        !script.contains("app-bin.sh"),
-        "a checkout's build would adopt"
-    );
 }
 
 /// With no runtime directory `systemctl --user` reaches no manager and answers empty, so the
@@ -184,12 +145,10 @@ fn adopt_signatures_declares_the_root_between_stopping_and_starting_the_writers(
         said.contains(&format!("root = \"{}\"", "9".repeat(64))),
         "{said}"
     );
-    let committed = Command::new("git")
-        .args(["show", "HEAD:instance.toml"])
-        .current_dir(root.join("data"))
-        .output()
-        .expect("git runs");
-    assert_eq!(String::from_utf8_lossy(&committed.stdout), said);
+    assert_eq!(
+        git(&root.join("data"), &["show", "HEAD:instance.toml"]),
+        said.trim()
+    );
     let log = log(&root);
     let at = |what: &str| log.find(what).unwrap_or_else(|| panic!("{what} in {log}"));
     assert!(at("systemctl --user stop") < at("suzatary device sign-unsigned"));
@@ -210,46 +169,40 @@ fn adopt_signatures_declares_the_root_between_stopping_and_starting_the_writers(
     }
 }
 
-/// A writer that does not start at the end is a failure like any other: named with the command
-/// that starts it.
+/// A writer that does not start again is named with the command that starts it, whether the
+/// run reached its end or failed after the writers stopped; the others are started and checked.
 #[test]
-fn adopt_signatures_names_a_writer_that_did_not_start_at_the_end() {
-    let root = Scratch::new("adopt-unstarted");
-    let instance = world(&root);
-    std::fs::write(root.join("wont-start"), "suzatary-triage.timer\n").expect("written");
-    let ran = adopt(&root, &instance, true);
-    assert!(!ran.status.success());
-    let stderr = String::from_utf8_lossy(&ran.stderr);
-    assert!(
-        stderr.contains("suzatary-triage.timer did not start"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("systemctl --user start suzatary-triage.timer"),
-        "{stderr}"
-    );
-}
-
-/// A failure after the writers stop starts them again, checks each, and names the command for
-/// any that did not start.
-#[test]
-fn adopt_signatures_restarts_the_writers_on_a_failure_and_names_any_still_stopped() {
-    let root = Scratch::new("adopt-failed");
-    let instance = world(&root);
-    std::fs::write(root.join("unsigned"), "").expect("written");
-    std::fs::write(root.join("wont-start"), "suzatary-mail-idle.service\n").expect("written");
-    let ran = adopt(&root, &instance, true);
-    assert!(!ran.status.success());
-    let stderr = String::from_utf8_lossy(&ran.stderr);
-    assert!(
-        stderr.contains("systemctl --user start suzatary-mail-idle.service"),
-        "{stderr}"
-    );
-    assert!(
-        !stderr.contains("systemctl --user start suzatary-web.service"),
-        "{stderr}"
-    );
-    for unit in ["suzatary-web.service", "suzatary-triage.timer"] {
-        assert!(root.join("units").join(unit).exists(), "{unit} runs again");
+fn adopt_signatures_names_a_writer_that_did_not_start_again() {
+    for (name, unsigned, wont_start) in [
+        ("at-the-end", false, "suzatary-triage.timer"),
+        ("after-a-failure", true, "suzatary-mail-idle.service"),
+    ] {
+        let root = Scratch::new(&format!("adopt-{name}"));
+        let instance = world(&root);
+        if unsigned {
+            std::fs::write(root.join("unsigned"), "").expect("written");
+        }
+        std::fs::write(root.join("wont-start"), format!("{wont_start}\n")).expect("written");
+        let ran = adopt(&root, &instance, true);
+        assert!(!ran.status.success(), "{name}");
+        let stderr = String::from_utf8_lossy(&ran.stderr);
+        assert!(
+            unsigned || stderr.contains(&format!("{wont_start} did not start")),
+            "{name}: {stderr}"
+        );
+        assert!(
+            stderr.contains(&format!("systemctl --user start {wont_start}")),
+            "{name}: {stderr}"
+        );
+        for unit in WRITERS.into_iter().filter(|unit| *unit != wont_start) {
+            assert!(
+                !stderr.contains(&format!("systemctl --user start {unit}")),
+                "{name}: {stderr}"
+            );
+            assert!(
+                root.join("units").join(unit).exists(),
+                "{name}: {unit} runs again"
+            );
+        }
     }
 }

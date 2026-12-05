@@ -18,3 +18,5 @@ mod store_laws;
 mod stores;
 #[path = "verify_law.rs"]
 mod verify_law;
+#[path = "world.rs"]
+mod world;

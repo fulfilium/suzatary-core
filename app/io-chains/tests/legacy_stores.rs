@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use prodrome_data::event::{Actor, Hash};
+use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_data::schema::Schema;
@@ -18,18 +18,16 @@ use suzatary_signatures::believed::ChainSides as _;
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
 
+use crate::world::{copy, triage};
+
 const CHAINS: [&str; 4] = ["events", "events-suzatary", "events-triage", "conflicted"];
 
 fn legacy() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy")
 }
 
-fn policy() -> Untrusted {
-    Untrusted::of([Actor::new("triage").expect("an actor")])
-}
-
 fn chain(root: &Path) -> Objects<ChainEvent> {
-    Objects::chain(suzatary_record::record::open(root.to_path_buf(), policy()))
+    Objects::chain(suzatary_record::record::open(root.to_path_buf(), triage()))
 }
 
 /// A day after the store's last event, so every reading is of the whole store.
@@ -102,17 +100,9 @@ fn readings(root: &Path) -> String {
     let mut out = String::new();
     for name in CHAINS {
         let store = chain(&root.join(name));
-        out += &reading(name, &store, &policy(), after(&store));
+        out += &reading(name, &store, &triage(), after(&store));
     }
     out
-}
-
-fn copy(from: &Path, to: &Path) {
-    for entry in walkdir(from) {
-        let target = to.join(entry.strip_prefix(from).expect("under the root"));
-        std::fs::create_dir_all(target.parent().expect("a parent")).expect("a directory");
-        std::fs::copy(&entry, &target).expect("a copy");
-    }
 }
 
 fn walkdir(root: &Path) -> Vec<PathBuf> {
@@ -205,7 +195,7 @@ fn writes_on_a_legacy_chain() {
     assert_eq!(shown, pinned, "the objects two writes add, in order");
     assert!(store.verify().is_empty(), "{:?}", store.verify());
 
-    let untouched = reading("events", &chain(&root), &policy(), at);
+    let untouched = reading("events", &chain(&root), &triage(), at);
     let pinned = std::fs::read_to_string(legacy().join("readings.txt")).expect("the pin");
     for line in untouched.lines().filter(|line| {
         line.starts_with("entry ")
@@ -238,7 +228,7 @@ fn a_chain_the_last_pin_wrote_reads_the_same_at_the_composed_schema() {
             prodrome_data::instant::parse_iso(instant).expect("an instant"),
         )
         .expect("an instant");
-        for entry in prodrome_reading::view::entries(nodes, bodies, at, &policy()).expect("folds") {
+        for entry in prodrome_reading::view::entries(nodes, bodies, at, &triage()).expect("folds") {
             let reading = match entry.value() {
                 Ok(Some(value)) => format!("{value:.12}"),
                 Ok(None) => "absent".to_owned(),

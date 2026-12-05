@@ -12,9 +12,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::world::{copy, owners, triage};
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
-use prodrome_data::policy::Untrusted;
 use prodrome_declared::Declared;
 use prodrome_store::store::Replica as _;
 use suzatary_digest::secretary::digest_event::DigestEvent;
@@ -38,19 +38,6 @@ fn pins(store: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/stores-changes")
         .join(store)
-}
-
-fn copy(from: &Path, to: &Path) {
-    for entry in std::fs::read_dir(from).expect("a directory") {
-        let path = entry.expect("an entry").path();
-        let into = to.join(path.file_name().expect("a name"));
-        if path.is_dir() {
-            std::fs::create_dir_all(&into).expect("a directory");
-            copy(&path, &into);
-        } else {
-            std::fs::copy(&path, &into).expect("a copy");
-        }
-    }
 }
 
 fn laws<E: Store>(pinned: &str, open: impl Fn(PathBuf) -> Objects<E>) -> Kind {
@@ -176,16 +163,11 @@ fn appends_each_as_one_by_one<E: Store>(
     );
 }
 
-fn untrusted() -> Untrusted {
-    Untrusted::of([Actor::new("triage").expect("an actor")])
-}
-
 #[test]
 fn every_prodrome_keeps_the_store_laws() {
-    let owners = || [Actor::new("ada").expect("an actor")].into();
     let covered: BTreeSet<Kind> = [
         laws::<ChainEvent>("events", |root| {
-            Objects::chain(suzatary_record::record::open(root, untrusted()))
+            Objects::chain(suzatary_record::record::open(root, triage()))
         }),
         laws::<InboxEvent>("inbox", Objects::open),
         laws::<LineEvent>("secretary-lines", Objects::open),

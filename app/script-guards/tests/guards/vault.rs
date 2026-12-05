@@ -3,6 +3,7 @@
 //! every call, with a stub `gpg` that copies the archive through, so the snapshot uploaded is the
 //! tar itself and its list can be read back.
 
+use super::world::{path_ahead, text};
 use super::{Scratch, repo};
 use std::process::{Command, Output};
 
@@ -92,11 +93,7 @@ impl Vault {
     }
 
     fn run(&self) -> Output {
-        let path = format!(
-            "{}:{}",
-            self.scratch.join("bin").display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
+        let path = path_ahead(&self.scratch.join("bin"));
         Command::new(repo().join("scripts").join("vault-backup.sh"))
             .env("PATH", path)
             .env("HOME", self.scratch.join("home"))
@@ -132,10 +129,6 @@ impl Vault {
     fn calls(&self) -> String {
         std::fs::read_to_string(self.scratch.join("drive/log")).unwrap_or_default()
     }
-}
-
-fn text(out: &[u8]) -> String {
-    String::from_utf8_lossy(out).into_owned()
 }
 
 /// Nine older snapshots, a legacy name among them: after a run the Drive holds the newest six
@@ -215,41 +208,46 @@ fn vault_snapshot_holds_the_words_and_the_keys_nothing_else_holds() {
     }
 }
 
-/// A Drive holding fewer than seven loses none.
+/// A Drive holding fewer than seven loses none, and an upload the listing does not show fails
+/// the run before anything is pruned: a failed snapshot never costs an old one.
 #[test]
-fn vault_with_fewer_than_seven_deletes_nothing() {
-    let vault = Vault::new(
-        "vault-fewer",
-        &[
-            "box-vault-20250101-041700.tar.gz.gpg",
-            "box-vault-20250102-041700.tar.gz.gpg",
-        ],
-    );
-    let out = vault.run();
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert_eq!(vault.snapshots().len(), 3);
-    assert!(!vault.calls().contains("trash"), "{}", vault.calls());
-}
-
-/// An upload the listing does not show fails the run before anything is pruned: a failed
-/// snapshot never costs an old one.
-#[test]
-fn vault_whose_upload_is_not_read_back_prunes_nothing() {
-    let old: Vec<String> = (1..=9)
-        .map(|day| format!("box-vault-202501{day:02}-041700.tar.gz.gpg"))
-        .collect();
-    let vault = Vault::new(
-        "vault-unread",
-        &old.iter().map(String::as_str).collect::<Vec<_>>(),
-    );
-    std::fs::write(vault.scratch.join("drive/skip-uploads"), "").expect("a skipping Drive");
-    let out = vault.run();
-    assert!(!out.status.success());
-    assert!(
-        text(&out.stderr).contains("NOT found"),
-        "{}",
-        text(&out.stderr)
-    );
-    assert_eq!(vault.snapshots(), old);
-    assert!(!vault.calls().contains("trash"), "{}", vault.calls());
+fn vault_prunes_nothing_below_seven_or_when_its_upload_is_not_read_back() {
+    for (name, held, uploads_vanish) in [("fewer", 2, false), ("unread", 9, true)] {
+        let old: Vec<String> = (1..=held)
+            .map(|day| format!("box-vault-202501{day:02}-041700.tar.gz.gpg"))
+            .collect();
+        let vault = Vault::new(
+            &format!("vault-{name}"),
+            &old.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        if uploads_vanish {
+            std::fs::write(vault.scratch.join("drive/skip-uploads"), "").expect("a skipping Drive");
+        }
+        let out = vault.run();
+        assert_eq!(
+            out.status.success(),
+            !uploads_vanish,
+            "{name}: {}",
+            text(&out.stderr)
+        );
+        assert!(
+            !uploads_vanish || text(&out.stderr).contains("NOT found"),
+            "{name}: {}",
+            text(&out.stderr)
+        );
+        assert!(
+            !uploads_vanish || vault.snapshots() == old,
+            "{name}: nothing is pruned"
+        );
+        assert_eq!(
+            vault.snapshots().len(),
+            old.len() + usize::from(!uploads_vanish),
+            "{name}"
+        );
+        assert!(
+            !vault.calls().contains("trash"),
+            "{name}: {}",
+            vault.calls()
+        );
+    }
 }
