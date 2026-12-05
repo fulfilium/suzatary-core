@@ -3,6 +3,7 @@
 
 use crate::waiting::Standing;
 use serde::{Deserialize, Serialize};
+use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::UnplacedProposal;
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Open};
@@ -147,8 +148,8 @@ impl Program for Inbox {
                         seen(m)
                     }
                     Hold::Card(key) => {
-                        if let Reading::Val { v } = read::<serde_json::Value>(reading) {
-                            m.cards.held(key, v);
+                        if let Reading::Val { v } = read::<Opaque>(reading) {
+                            m.cards.held(key, v.0);
                         }
                         Vec::new()
                     }

@@ -1,8 +1,10 @@
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
+use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::memory;
 use ts_rs::TS;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ProposedChange {
     pub field: String,
     /// `""` when absent.
@@ -10,7 +12,7 @@ pub struct ProposedChange {
     pub after: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ProposedObject {
     /// From 1.
     pub position: usize,
@@ -19,7 +21,7 @@ pub struct ProposedObject {
     pub act: ObjectAct,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "act", rename_all = "lowercase")]
 pub enum ObjectAct {
     Added {
@@ -138,7 +140,7 @@ impl ObjectAct {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ProposedTodo {
     pub todo: String,
     /// In prose, as of this object; `""` while nothing has authored one.
@@ -150,26 +152,15 @@ pub struct ProposedTodo {
 }
 
 /// What the box keeps as a connection's cache.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Cached {
     Nothing,
     Mail,
 }
 
-/// A device-code consent as a card shows it. Its `kind` is the slot's, so the wire names each
-/// consent as it always did.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct ConsentCard {
-    #[serde(rename = "kind")]
-    pub slot: suzatary_mail::mail::slot::Slot,
-    /// Verbatim.
-    pub account: String,
-    pub sentence: String,
-}
-
 /// A tagged union; each act's `sentence` is `Act::sentence`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ProposedAct {
     Email {
@@ -362,12 +353,38 @@ pub enum ProposedAct {
         supersedes: Vec<String>,
         sentence: String,
     },
-    #[serde(untagged)]
-    Consent(ConsentCard),
+    /// A device-code consent; its `kind` is its slot's, `Slot::kind`.
+    #[serde(rename = "auth")]
+    Auth {
+        account: String,
+        sentence: String,
+    },
+    #[serde(rename = "auth_send")]
+    AuthSend {
+        account: String,
+        sentence: String,
+    },
+    #[serde(rename = "auth_calendar")]
+    AuthCalendar {
+        account: String,
+        sentence: String,
+    },
+}
+
+impl ProposedAct {
+    /// The consent that signs `account` in for `slot`; `account` is verbatim.
+    #[must_use]
+    pub fn consent(slot: Slot, account: String, sentence: String) -> Self {
+        match slot {
+            Slot::Imap => ProposedAct::Auth { account, sentence },
+            Slot::Smtp => ProposedAct::AuthSend { account, sentence },
+            Slot::Calendar => ProposedAct::AuthCalendar { account, sentence },
+        }
+    }
 }
 
 /// The card names them and the memory's text store keeps them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum RememberWords {
     Kept {
@@ -379,7 +396,7 @@ pub enum RememberWords {
     Unread {},
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ReplacedFact {
     pub id: memory::FactId,
     /// `Gone` once the fact no longer stands.
@@ -387,7 +404,7 @@ pub struct ReplacedFact {
 }
 
 /// Who asked for a card; the page tags the card by it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Asker {
     Secretary {},
@@ -402,7 +419,7 @@ pub enum Asker {
 }
 
 /// A card, decided by the box, so the page knows no kinds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Card {
     pub title: String,
     pub by: Asker,
@@ -430,7 +447,7 @@ pub struct Card {
 }
 
 /// Who outside the owner and the box a card's act reaches.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Reaches {
     Nobody {},
@@ -444,7 +461,7 @@ pub enum Reaches {
 }
 
 /// Verbatim.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Subject {
     New {
@@ -459,7 +476,7 @@ pub enum Subject {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum CardLink {
     Page {
@@ -472,7 +489,7 @@ pub enum CardLink {
 }
 
 /// Where a fix goes on once the box took its tap.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum FixThen {
     /// A place of the app, as `#/settings`.
@@ -481,7 +498,7 @@ pub enum FixThen {
     Leave { href: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum HeldIn {
     /// In the order the body names them.
@@ -490,7 +507,7 @@ pub enum HeldIn {
     Unreadable { why: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct HeldFrom {
     /// `SSN ending 3456`.
     pub named: String,
@@ -498,7 +515,7 @@ pub struct HeldFrom {
     pub from: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct CardFile {
     pub name: String,
     /// `type/subtype`.
@@ -509,7 +526,7 @@ pub struct CardFile {
     pub from: FileFrom,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum FileFrom {
     Mail {
@@ -531,13 +548,13 @@ pub enum FileFrom {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct CardField {
     pub label: String,
     pub value: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct CardAnswer {
     /// `send`, `confirm`, `run`, …; the button's class is `act-<verb>`.
     pub verb: String,
@@ -548,7 +565,7 @@ pub struct CardAnswer {
     pub asks: Asks,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "asks", rename_all = "lowercase")]
 pub enum Asks {
     Now,
@@ -573,7 +590,7 @@ pub enum Asks {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum CodingSession {
     Fired {
@@ -600,7 +617,7 @@ pub enum CodingSession {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct CodingFile {
     pub path: String,
     /// `null` for a binary file.

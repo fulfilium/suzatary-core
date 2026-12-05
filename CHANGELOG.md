@@ -8,6 +8,32 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.343] - 2026-12-05
+
+### Added
+- **A `mailbox` world at plugin contract 0.5.** A plugin of that world pulls mail through a
+  read-only IMAP session the host opens under a grant the plugin's manifest declares (`list`,
+  `examine`, `search`, `fetch-peek` and `idle`, and no command that changes the server), and
+  returns messages with the folders and windows it searched. The host links contracts 0.4 and 0.5
+  together; the calendar plugin is rebuilt for 0.5. A later release drops 0.4.
+
+### Changed
+- The gate's cargo runner and the end-to-end runner keep their per-part times in one record per step (`scripts/durations.sh`), which drops a time kept for an executable that no longer exists. The end-to-end times now sit beside the gate's other kept times, also in a direct run of `scripts/web-e2e.sh`.
+- The browser modules build in three layers: the third-party crates (`suzatary-wasm-deps` and the `-dev` one, shared), each module's model crates (`suzatary-wasm-libs`, `suzatary-views-wasm-libs` and their `-dev` pair) and the module. An edit to a browser crate rebuilds only that module. `suzatary-views-wasm-deps` and `suzatary-views-wasm-dev-deps` are gone.
+- **The worker's reading session takes its rules from the core.** Three rules that
+  `questions.ts` decided now run in `app/wasm`: which chains moved since the reading set
+  was last named (`Session`), the conversations list's fetch-and-read-again loop (`Relist`),
+  and what a conversation asked for by name is when the device does not hold it yet (`seek`).
+  A window also asks the core which of the box's cards the page already holds. The worker
+  still holds the transport, and nothing stored on the device changes.
+- **One lander writes every message into a maildir, and the provenance law stands in front of it.**
+  The lander and the maildir leaf moved from `suzatary-io-mail` into the plugin host. A message
+  reaches a file only when its bytes are bytes the host received in the same call (an IMAP literal,
+  or a base64url token of a body `fetch` returned); a message made up, changed, cut short or kept
+  from an earlier call is refused by its place in the answer, and the pull's cursor is not
+  released. The Microsoft pull, the backfill and the search of older mail write through the same
+  door.
+
 ## [2.1.342] - 2026-12-04
 
 ### Fixed

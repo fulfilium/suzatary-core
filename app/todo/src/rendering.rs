@@ -18,7 +18,7 @@ use suzatary_base::answer::Renderable;
 /// revision `app/Cargo.lock` links; `the_typesetter_is_the_one_cargo_lock_links` fails when the lock
 /// moves without this.
 pub(crate) const LINKED: &str =
-    "prodrome-typst-wasm 7049bdd06977aa8656f2bafa9b91fd9685d2b54f, typst 0.15.1";
+    "prodrome-typst-wasm 955b7440d463f2551ab98245aa81264cfa75130e, typst 0.15.1";
 
 /// [`LINKED`]'s name, which every template's function and the closed world's answers carry.
 pub(crate) static TYPESETTER: LazyLock<Hash> = LazyLock::new(|| named(LINKED));

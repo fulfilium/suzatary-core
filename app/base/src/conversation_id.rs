@@ -1,11 +1,12 @@
 //! A conversation's name, and the box's daily rounds that name one a day.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 /// A conversation's name, a slug: one type for the URL segment and the file name, so `..` is
 /// refused where the file is opened, as [`crate::chains::ChainName`] does.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub struct ConversationId(String);
 

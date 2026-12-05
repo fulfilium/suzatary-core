@@ -1,6 +1,8 @@
 //! Settings: what is connected, by group, and this device.
 
+use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
+use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
 use serde::{Deserialize, Serialize};
@@ -44,7 +46,7 @@ pub enum Hold {
     Intents,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 pub struct Device {
     pub(crate) persist: Persist,
     pub(crate) usage: Usage,
@@ -56,7 +58,7 @@ pub struct Device {
     pub(crate) earlier: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Persist {
     Unsupported,
@@ -66,20 +68,20 @@ pub(crate) enum Persist {
 
 /// What this page runs in. The Android shell reports its setting by itself, so a browser, and a
 /// shell built before the setting, report none and the page shows no switch for it.
-#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Portal {
     Browser,
     Shell { screenshots: Screenshots },
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, FromJson, TS)]
 pub(crate) struct Usage {
     pub(crate) bytes: f64,
     pub(crate) count: u32,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Signing {
     Unheard,
@@ -89,7 +91,7 @@ pub(crate) enum Signing {
     Keyed { key: String, standing: KeyStanding },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum KeyStanding {
     Trusted,
@@ -273,8 +275,8 @@ impl Program for Settings {
                             effects
                         }
                         Hold::Card(key) => {
-                            if let Reading::Val { v } = read::<serde_json::Value>(reading) {
-                                m.cards.held(key, v);
+                            if let Reading::Val { v } = read::<Opaque>(reading) {
+                                m.cards.held(key, v.0);
                             }
                             Vec::new()
                         }
@@ -545,7 +547,9 @@ fn kind(row: &ProposalRow) -> Kind {
         ProposedAct::Email { .. }
         | ProposedAct::Forward { .. }
         | ProposedAct::Changes { .. }
-        | ProposedAct::Consent(_)
+        | ProposedAct::Auth { .. }
+        | ProposedAct::AuthSend { .. }
+        | ProposedAct::AuthCalendar { .. }
         | ProposedAct::Web { .. }
         | ProposedAct::Patch { .. }
         | ProposedAct::Drive { .. }

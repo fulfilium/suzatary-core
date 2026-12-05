@@ -1,10 +1,11 @@
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use suzatary_todo::wire::todo::Neighbour;
 
 /// `GET /api/about`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct AboutPayload {
     /// `dev` when unstamped.
     pub version: String,
@@ -14,14 +15,14 @@ pub struct AboutPayload {
     pub completes: Vec<Shipped>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct Shipped {
     pub todo: String,
     /// `null` where the chain is not served or does not hold the todo.
     pub held: Option<HeldTodo>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct HeldTodo {
     pub row: Neighbour,
     /// Plain text.
@@ -29,7 +30,7 @@ pub struct HeldTodo {
 }
 
 /// `GET /api/overview`: never a secret's name or value.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct Overview {
     /// In `Group::ALL`'s order; one nothing is connected to holds no line.
     pub groups: Vec<OverviewGroup>,
@@ -38,7 +39,7 @@ pub struct Overview {
     pub offers: Vec<Offer>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Offer {
     /// The template's name, which a `SetUp` line names.
     pub template: String,
@@ -47,13 +48,13 @@ pub struct Offer {
     pub title: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct OverviewGroup {
     pub group: suzatary_connect::connect::Group,
     pub lines: Vec<OverviewLine>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct OverviewLine {
     /// Its identity within its group, never a secret's name.
     pub key: String,
@@ -67,7 +68,7 @@ pub struct OverviewLine {
 }
 
 /// A stored secret a line offers to replace, by `POST /api/secretary/replace/<handle>`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Replace {
     pub label: String,
     /// How the route names it: never the secret's name.

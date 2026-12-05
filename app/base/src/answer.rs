@@ -8,11 +8,12 @@
 //! has no `html` module: the model writes this Typst, and `html.elem` could put any element on
 //! the page, so the world, not a scan of the source, keeps it out of reach.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use typst_syntax::{SyntaxKind, SyntaxNode};
 
 /// What a block is, read off its first node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "BlockKind")]
 pub enum Kind {

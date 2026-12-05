@@ -10,6 +10,7 @@
 //! Over-redaction is the safe failure: a false match costs the owner a look at the file, a miss
 //! costs the number.
 
+use prodrome_json::FromJson;
 use std::borrow::Cow;
 use std::cell::LazyCell;
 use std::sync::LazyLock;
@@ -269,7 +270,7 @@ fn scrubbed(tree: serde_json::Value) -> serde_json::Value {
 }
 
 /// Which held number a span of text is, by the label beside it or, with none, by its shape.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(rename = "HeldKind")]
 pub enum Kind {

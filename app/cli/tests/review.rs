@@ -440,7 +440,9 @@ fn a_limited_model_starts_no_box_round_and_writes_nothing() {
     let deployment = deployment();
     let limited = suzatary_health::health::Limited {
         limit: suzatary_health::health::Limit::Usage,
-        until: prodrome_data::instant::instant_of(caps.clock.now()) + chrono::Duration::hours(3),
+        until: suzatary_base::stamp::Stamp(
+            prodrome_data::instant::instant_of(caps.clock.now()) + chrono::Duration::hours(3),
+        ),
     };
     let caps = caps.model(FakeModel::saying([]).limited(limited));
     let chains = [Bound {

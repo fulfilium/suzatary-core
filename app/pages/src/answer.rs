@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
 use suzatary_base::reference::mentions;
 use suzatary_topics::wire::topics::{BlockRow, ProposalRow, Speaker, TurnRow};
 use ts_rs::TS;
@@ -88,11 +88,30 @@ pub(crate) fn more<M>(items: Vec<Node<M>>, open: bool) -> Option<Node<M>> {
 
 /// A reading as the host dressed it with what only the box says (`web/src/chat/dressed.ts`): each
 /// model block's HTML by its source and each proposal's row by its index; the rest stays as read.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, TS)]
 pub(crate) struct Dressed<T> {
     pub(crate) read: T,
     pub(crate) html: BTreeMap<String, String>,
     pub(crate) drawn: Vec<ProposalRow>,
+}
+
+impl<T: FromJson> FromJson for Dressed<T> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let object = at.object()?;
+        let mut slots = [None; 3];
+        object.slots(
+            &["read", "html", "drawn"],
+            &mut slots,
+            Unknown::Pass,
+            View::Whole(Claimed::Empty),
+        )?;
+        let [read, html, drawn] = slots;
+        Ok(Dressed {
+            read: object.get(read, "read")?,
+            html: object.get(html, "html")?,
+            drawn: object.get(drawn, "drawn")?,
+        })
+    }
 }
 
 pub(crate) trait Dressable {
@@ -138,8 +157,8 @@ impl<T: Dressable> Dressed<T> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Worn<T>(pub(crate) Box<T>);
 
-impl<'de, T: Dressable + Deserialize<'de>> Deserialize<'de> for Worn<T> {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Dressed::<T>::deserialize(d).map(|t| Worn(Box::new(t.worn())))
+impl<T: Dressable + FromJson> FromJson for Worn<T> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        Dressed::<T>::read(at).map(|dressed| Worn(Box::new(dressed.worn())))
     }
 }

@@ -3,6 +3,7 @@
 use crate::part::Mark;
 use crate::part::Tag;
 use chrono::NaiveDate;
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
@@ -85,7 +86,7 @@ pub(crate) type Effect = runtime::Effect<Ask>;
 pub(crate) type Input = runtime::Input<Hold, Ask>;
 
 /// `Local::Stream`, read from its dressed text (`answer::Dressed`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, FromJson)]
 #[serde(from = "Dressed<Streamed>")]
 pub struct StreamRead {
     pub(crate) stream: Stream,
@@ -93,7 +94,7 @@ pub struct StreamRead {
 }
 
 /// The stream a filter shows and the topics in use, as the core's worker reads them.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 pub struct Streamed {
     stream: StreamPayload,
     bar: TopicsPayload,

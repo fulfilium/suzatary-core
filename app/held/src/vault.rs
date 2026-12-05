@@ -1,13 +1,14 @@
 //! The owner's private files: an upload whose text names an identity number is kept in his
 //! Drive, never on the box, and only his confirm puts it there.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
 use suzatary_base::drive_path::DriveFailure;
 use suzatary_base::drive_path::DrivePath;
 
 /// Where a private file is kept, and what a model may read of it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct PrivateCopy {
     /// Its path in the owner's Drive, inside [`FOLDER`].
     pub path: DrivePath,

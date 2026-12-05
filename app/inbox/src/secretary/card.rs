@@ -5,8 +5,8 @@ use crate::secretary::inbox_reading::Reading;
 use crate::secretary::proposal::Style;
 use crate::secretary::responded::{Responded, Tried};
 use crate::wire::inbox::{
-    Asker, Asks, Cached, Card, CardAnswer, CardField, CardFile, CardLink, ConsentCard, HeldIn,
-    ProposedAct, Reaches, RememberWords, ReplacedFact, Subject,
+    Asker, Asks, Cached, Card, CardAnswer, CardField, CardFile, CardLink, HeldIn, ProposedAct,
+    Reaches, RememberWords, ReplacedFact, Subject,
 };
 use suzatary_connect::connect::RoutineId;
 use suzatary_connect::settings::Help;
@@ -82,11 +82,11 @@ pub fn of(act: &ProposedAct) -> Card {
         ProposedAct::Changes {
             changes, problem, ..
         } => changeset(changes, problem),
-        ProposedAct::Consent(ConsentCard {
-            slot,
-            account,
-            sentence,
-        }) => consent(*slot, account, sentence),
+        ProposedAct::Auth { account, sentence } => consent(Slot::Imap, account, sentence),
+        ProposedAct::AuthSend { account, sentence } => consent(Slot::Smtp, account, sentence),
+        ProposedAct::AuthCalendar { account, sentence } => {
+            consent(Slot::Calendar, account, sentence)
+        }
         ProposedAct::Secret { label, found, link } => {
             secret(label, found.as_deref(), link.as_deref())
         }

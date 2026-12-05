@@ -21,6 +21,7 @@ use crate::render::Render;
 use crate::wire::todo as wire;
 use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, Quoted, escape_markup};
+use suzatary_base::opaque::Opaque;
 use suzatary_base::tree::{self, Classifier, Member, Members, Place, Segment, Tree, Trie};
 use suzatary_signatures::believed::one_outcome;
 
@@ -276,7 +277,10 @@ pub fn authored<R: Render + ?Sized>(
             .map_or_else(String::new, |name| name.as_str().to_owned()),
         waiting_on: record.payload.waiting_on.as_str().to_owned(),
         rationale: record.payload.rationale.clone(),
-        spec: record.payload.spec().map(suzatary_base::term_json::to_json),
+        spec: record
+            .payload
+            .spec()
+            .map(|term| Opaque(suzatary_base::term_json::to_json(term))),
         actor: record.actor.as_str().to_owned(),
         at: fpl::iso(fpl::instant_of(record.at)),
         source: record

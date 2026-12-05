@@ -292,7 +292,7 @@ impl Fold {
                 };
                 let specs = entries
                     .iter()
-                    .filter_map(|e| e.authored.as_ref()?.spec.as_ref());
+                    .filter_map(|e| e.authored.as_ref()?.spec.as_deref());
                 let dated = ms(at)
                     .and_then(|at| dated_next(specs, at))
                     .map_or(Wake::Never, |ms| Wake::At { ms, exact: true });

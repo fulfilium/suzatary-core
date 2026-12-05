@@ -1,7 +1,9 @@
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use suzatary_held::attachment::Attachment;
 use ts_rs::TS;
 
+use suzatary_base::opaque::Opaque;
 use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store;
 use suzatary_inbox::wire::inbox::{Asker, Card, CodingSession, ProposedAct};
@@ -11,7 +13,7 @@ use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_todo::wire::todo::Fulfillment;
 
 /// The route's match over `Turn` has no wildcard.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "who", rename_all = "lowercase")]
 pub enum Speaker {
     Person {
@@ -39,14 +41,14 @@ pub enum Speaker {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Attempt {
     Current,
     Earlier,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 pub struct AttachmentRow {
     pub id: String,
     /// `application/pdf` or an image type.
@@ -58,7 +60,7 @@ pub struct AttachmentRow {
 }
 
 /// `text` is the least trusted string served and is drawn as text.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 pub struct TurnRow {
     /// Absolute; an `?about=` window has gaps.
     pub index: usize,
@@ -73,7 +75,7 @@ pub struct TurnRow {
     pub who: Speaker,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "why", rename_all = "lowercase")]
 pub enum TurnGone {
     Asked {
@@ -88,7 +90,7 @@ pub enum TurnGone {
     Withheld,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct BlockRow {
     /// Its typst with the blank line that ends it.
     pub source: String,
@@ -109,7 +111,7 @@ impl std::hash::Hash for BlockRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "is", rename_all = "lowercase")]
 pub enum VerbOutcome {
     Answered,
@@ -118,7 +120,7 @@ pub enum VerbOutcome {
 }
 
 /// Its words are read from the memory by number, so a forgotten fact's receipt has none.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Receipt {
     Standing {
@@ -141,7 +143,7 @@ pub enum Receipt {
 }
 
 /// `GET /api/secretary/memory`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct MemoryPayload {
     /// Oldest first.
     pub facts: Vec<FactRow>,
@@ -154,7 +156,7 @@ pub struct MemoryPayload {
     pub cards: Vec<CardWords>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct CardWords {
     /// 64 hex.
     pub text: String,
@@ -162,13 +164,13 @@ pub struct CardWords {
     pub fact: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct MergedFact {
     pub fact: memory::FactId,
     pub into: memory::FactId,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct FactRow {
     pub id: memory::FactId,
     pub at: String,
@@ -178,7 +180,7 @@ pub struct FactRow {
     pub said: FactSaid,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "how", rename_all = "lowercase")]
 pub enum FactSaid {
     Said {
@@ -192,7 +194,7 @@ pub enum FactSaid {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum SaidOn {
     Turn { conversation: String, turn: u32 },
@@ -200,7 +202,7 @@ pub enum SaidOn {
 }
 
 /// `outcome` beside it stays free text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ProposalState {
     Standing,
@@ -232,7 +234,7 @@ pub enum ProposalState {
 }
 
 /// Every field whole: the tap names an index, so what is shown is exactly what is sent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ProposalRow {
     /// What a tap names.
     pub index: usize,
@@ -256,14 +258,14 @@ pub struct ProposalRow {
     pub revises: Option<Revises>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Revises {
     pub card: usize,
     /// Changeset rows the replaced card already asked for; `0` unless both are changesets.
     pub carried: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct InboxProposal {
     pub id: String,
     #[ts(type = "string")]
@@ -278,7 +280,7 @@ pub struct InboxProposal {
     pub at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum InboxState {
     Open {},
@@ -295,7 +297,7 @@ pub enum InboxState {
 }
 
 /// `GET /api/inbox`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct InboxProposalsPayload {
     pub at: String,
     /// Oldest first.
@@ -304,7 +306,7 @@ pub struct InboxProposalsPayload {
 }
 
 /// `GET /api/secretary/conversations/<id>`, windowed and filtered; every index is absolute.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ConversationPayload {
     pub id: String,
     pub title: String,
@@ -331,7 +333,7 @@ pub struct ConversationPayload {
 }
 
 /// An own line the box does not hold, and the box's last ruling on it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Waiting {
     /// The own line's name, or for an `Again` the question it asks again; an `Again` gives no words
     /// back, so a refusal for good names its own line, which is what acting on it names.
@@ -340,7 +342,7 @@ pub struct Waiting {
 }
 
 /// The line stays a fact on the device whatever the ruling.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Ruling {
     /// Not answered yet: it goes with the next hand-over.
@@ -355,7 +357,7 @@ pub enum Ruling {
 }
 
 /// What a line refused for good gives the person back.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Given {
     /// A question whole, as the composer holds one, each file as the upload answered it, to seal
@@ -365,7 +367,7 @@ pub enum Given {
         references: Vec<String>,
         files: Vec<AttachmentRow>,
         #[ts(type = "unknown[]")]
-        attachments: Vec<serde_json::Value>,
+        attachments: Vec<Opaque>,
     },
     /// A title, taken back where a title is edited.
     Title { title: String },
@@ -377,7 +379,7 @@ pub enum Given {
         references: Vec<String>,
         files: Vec<AttachmentRow>,
         #[ts(type = "unknown[]")]
-        attachments: Vec<serde_json::Value>,
+        attachments: Vec<Opaque>,
     },
 }
 
@@ -403,7 +405,7 @@ impl Ruling {
                         files: attachments.iter().map(AttachmentRow::from).collect(),
                         attachments: attachments
                             .iter()
-                            .filter_map(|a| serde_json::to_value(a).ok())
+                            .filter_map(|a| serde_json::to_value(a).ok().map(Opaque))
                             .collect(),
                     },
                     Words::Title(title) => Given::Title { title },
@@ -419,7 +421,7 @@ impl Ruling {
                         files: attachments.iter().map(AttachmentRow::from).collect(),
                         attachments: attachments
                             .iter()
-                            .filter_map(|a| serde_json::to_value(a).ok())
+                            .filter_map(|a| serde_json::to_value(a).ok().map(Opaque))
                             .collect(),
                     },
                 },
@@ -429,7 +431,7 @@ impl Ruling {
 }
 
 /// Drawn with why, and nothing acts on it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct UnplacedProposal {
     pub index: usize,
     pub why: store::Unheld,
@@ -437,7 +439,7 @@ pub struct UnplacedProposal {
 
 /// One row of the conversations' list: what the skeleton says of a conversation, read before any
 /// of its words, and its words as the device holds them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct ConversationRow {
     pub id: String,
     /// As its opening's unsealed shape says, which the skeleton carries: never read from words.
@@ -449,7 +451,7 @@ pub struct ConversationRow {
 }
 
 /// A row's words: its title, its last line with words and its proposals.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "held", rename_all = "lowercase")]
 pub enum RowWords {
     Read {
@@ -464,7 +466,7 @@ pub enum RowWords {
     Unread {},
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct SearchPayload {
     pub query: String,
     /// Newest first.
@@ -478,7 +480,7 @@ pub struct SearchPayload {
 
 /// What a search's `of` counts: every conversation the box holds, or those the device has heard
 /// of while its pull of the skeleton goes on, so more may come.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "SearchCounted")]
 pub enum Counted {
@@ -486,14 +488,14 @@ pub enum Counted {
     SoFar,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct StreamPayload {
     /// The newest a page asked for, oldest first.
     pub rounds: Vec<StreamRound>,
     pub total: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, FromJson, TS)]
 pub struct StreamRound {
     /// `round:<conversation>/<turn>`, the target its topics are on.
     pub target: String,
@@ -509,13 +511,13 @@ pub struct StreamRound {
     pub room: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, FromJson, TS)]
 pub struct RoundTopic {
     pub topic: String,
     pub by: crate::secretary::topics::provenance::Provenance,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, FromJson, TS)]
 #[serde(tag = "by", rename_all = "lowercase")]
 pub enum RoundAsked {
     Person {},
@@ -526,12 +528,12 @@ pub enum RoundAsked {
 }
 
 /// The most rounds first (`topics::reading::in_use`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct TopicsPayload {
     pub topics: Vec<TopicInUse>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct TopicInUse {
     pub topic: String,
     pub rounds: usize,
@@ -539,7 +541,7 @@ pub struct TopicInUse {
     pub disputed: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct ConversationsPayload {
     /// Newest first.
     pub conversations: Vec<ConversationRow>,
@@ -613,7 +615,9 @@ impl ProposalRow {
             | ProposedAct::Remember { .. }
             | ProposedAct::Consolidate { .. }
             | ProposedAct::Decision { .. }
-            | ProposedAct::Consent(_) => false,
+            | ProposedAct::Auth { .. }
+            | ProposedAct::AuthSend { .. }
+            | ProposedAct::AuthCalendar { .. } => false,
         };
         by_act || matches!(self.coding, Some(Coding::Reported { .. }))
     }

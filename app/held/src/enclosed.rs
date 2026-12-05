@@ -1,10 +1,11 @@
 //! A file handed to the model with a verb's answer: a PDF as a document, an image as an image.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
 use crate::attachment::{AttachmentId, MediaType};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub enum Enclosure {
     Pdf,

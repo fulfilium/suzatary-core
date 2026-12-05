@@ -33,8 +33,8 @@ use suzatary_inbox::secretary::proposal::{Forward, Proposal, Style};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
-    Cached, Card, CardFile, CodingFile, CodingSession, ConsentCard, FileFrom, HeldFrom, HeldIn,
-    ProposedAct, ProposedObject, RememberWords, ReplacedFact,
+    Cached, Card, CardFile, CodingFile, CodingSession, FileFrom, HeldFrom, HeldIn, ProposedAct,
+    ProposedObject, RememberWords, ReplacedFact,
 };
 use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
@@ -922,11 +922,11 @@ fn remember_on_wire(
 fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> ProposedAct {
     let routine = draws.routine();
     match act {
-        Act::Consent { slot, account } => ProposedAct::Consent(ConsentCard {
-            slot: *slot,
-            account: account.as_str().to_owned(),
-            sentence: act.sentence(draws.release()),
-        }),
+        Act::Consent { slot, account } => ProposedAct::consent(
+            *slot,
+            account.as_str().to_owned(),
+            act.sentence(draws.release()),
+        ),
         Act::Secret { name, .. } => card::secret_act(name, routine, draws.model(), draws.release()),
         Act::Web { request, rule } => ProposedAct::Web {
             request: request.kind(),
@@ -1316,10 +1316,14 @@ mod tests {
                 account: account.clone(),
             };
             let shown = act_on_wire(&act, None, &Undrawn);
-            let ProposedAct::Consent(card) = &shown else {
-                panic!("{slot:?} is not drawn as a consent");
-            };
-            assert_eq!(card.slot, slot);
+            assert_eq!(
+                shown,
+                ProposedAct::consent(
+                    slot,
+                    account.as_str().to_owned(),
+                    act.sentence(Undrawn.release())
+                )
+            );
             assert_eq!(
                 serde_json::to_value(&shown).expect("serialises")["kind"],
                 slot.kind()

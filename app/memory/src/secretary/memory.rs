@@ -7,6 +7,7 @@
 //! and refuses a URL or a line break.
 //! `secretary::taint` decides who may write, and when.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
 use prodrome_data::literal::{ProdromeError, Value};
@@ -104,7 +105,18 @@ impl std::fmt::Display for Fact {
 
 /// What a fact is about, closed so a model cannot invent a fifth kind.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    FromJson,
+    ts_rs::TS,
 )]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "FactKind")]
@@ -149,6 +161,7 @@ impl Kind {
     Hash,
     Serialize,
     Deserialize,
+    FromJson,
     Default,
     ts_rs::TS,
     Literal,
