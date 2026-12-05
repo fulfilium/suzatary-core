@@ -3,6 +3,7 @@
 //! original as the message holds it, or nothing when its file changed.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -21,14 +22,6 @@ const ID: &str = "form-1@example.test";
 /// Two attachments of one name, told apart by their bytes ("first" and "second", base64).
 const FIRST: &[u8] = b"first";
 const SECOND: &[u8] = b"second";
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
 
 fn raw() -> Vec<u8> {
     format!(
@@ -160,7 +153,7 @@ fn scene(
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let running = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .reveal(Arc::new(Originals(originals)))
         .start();
     let payload = exchange(&running.base);

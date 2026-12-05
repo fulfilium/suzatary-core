@@ -45,13 +45,6 @@ fn created() -> Datetime {
     Datetime::new(2026, 8, 20, 12, 0, 0, 0).expect("a real instant")
 }
 
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment(
-        [common::login("ada@example.com")],
-        [(common::login("ada@example.com"), common::actor("ada"))],
-    )
-}
-
 fn store(root: &std::path::Path) -> EventStore {
     suzatary_record::record::open(
         root.join("events"),
@@ -156,7 +149,7 @@ fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
         }))
         .model(propose_completion_script("flightcheckin", "aaaaaaaaaaaa"));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -230,7 +223,7 @@ fn a_sweep_the_model_cannot_answer_fails_the_verb() {
         }))
         .model(FakeModel::saying([]));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -257,7 +250,7 @@ fn an_open_todo_with_no_later_mail_gets_no_proposal() {
     a_plain_todo(&events, "quiettodo", "Water the office plants");
     let caps = Fakes::with_store("sweep-quiet", events);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -320,7 +313,7 @@ fn completing_a_todo_the_round_never_offered_is_refused_and_proposes_nothing() {
             }))
             .model(propose_completion_script(todo, hash));
         let policy = common::chain();
-        let deployment = deployment();
+        let deployment = common::ada_deployment();
         let chains = [Bound {
             name: "life",
             caps: caps.secretary(),
@@ -388,7 +381,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
         }))
         .model(propose_completion_script("flightcheckin", "eeeeeeeeeeee"));
     let policy = common::chain();
-    let dep = deployment();
+    let dep = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -492,7 +485,7 @@ fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
             timestamp: "2026-08-25 09:00:00".to_owned(),
         }));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -551,7 +544,7 @@ fn the_sweeps_round_is_pinned() {
             r#"{"say": "Done."}"#.to_owned(),
         ]));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),

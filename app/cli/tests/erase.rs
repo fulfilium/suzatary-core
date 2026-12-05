@@ -2,14 +2,11 @@
 //! back as erased with every line's shape standing, and gone from every file the box keeps.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn one_round(tag: &str, words: &str) -> (Arc<Fakes>, String, String) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());

@@ -80,13 +80,6 @@ fn an_add(id: &str) -> Act {
     }
 }
 
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment(
-        [common::login("ada@example.com")],
-        [(common::login("ada@example.com"), common::actor("ada"))],
-    )
-}
-
 /// What the secretary said it was doing, quoted back by the held line.
 const SAID: &str = "I withdrew the duplicate and left the rest for your tap.";
 
@@ -116,7 +109,7 @@ fn a_review_withdraws_a_card_holds_the_rest_and_performs_none() {
     let before = caps.chain.objects().expect("the chain reads").len();
     let [ordinary, duplicate, completion] = three_cards(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let caps = caps.model(script(&duplicate));
     let chains = [Bound {
         name: "life",
@@ -175,7 +168,7 @@ fn the_brief_offers_the_day_s_withdrawals_back_once() {
     }];
     review(
         &caps.secretary(),
-        &deployment(),
+        &common::ada_deployment(),
         &suzatary_connect::settings::Settables::default(),
         &chains,
         "a brief",
@@ -252,7 +245,7 @@ fn a_review_round_holds_no_write_verb() {
     }];
     let done = review(
         &caps.secretary(),
-        &deployment(),
+        &common::ada_deployment(),
         &suzatary_connect::settings::Settables::default(),
         &chains,
         "a brief",
@@ -302,7 +295,7 @@ fn with_no_card_standing_the_review_reads_no_line_and_the_sweep_names_the_unread
     let bad = unreadable(&caps);
     let policy = common::chain();
     let (deployment, settables) = (
-        deployment(),
+        common::ada_deployment(),
         suzatary_connect::settings::Settables::default(),
     );
     let secretary = caps.secretary();
@@ -389,7 +382,7 @@ fn holding_the_same_card_again_is_not_a_second_line() {
     let caps = Fakes::new("review-twice");
     let [_, _, completion] = three_cards(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let caps = caps.model(FakeModel::saying([
         r#"{"say": "These all change something of yours; I am leaving them."}"#,
     ]));
@@ -433,7 +426,7 @@ fn a_limited_model_starts_no_box_round_and_writes_nothing() {
     let caps = Fakes::new("review-limited");
     let _ = three_cards(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let limited = suzatary_health::health::Limited {
         limit: suzatary_health::health::Limit::Usage,
         until: suzatary_base::stamp::Stamp(
@@ -486,7 +479,7 @@ fn a_review_that_cannot_reach_its_model_writes_the_outage_down() {
     let caps = Fakes::new("review-unreachable");
     let _ = three_cards(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     // An empty script answers `ModelError::Failed`, as an unreachable model does.
     let caps = caps.model(FakeModel::saying([]));
     let chains = [Bound {
@@ -559,7 +552,7 @@ fn a_hold_s_reason_is_the_answer_s_words_not_its_markup() {
     }];
     let done = review(
         &holding.secretary(),
-        &deployment(),
+        &common::ada_deployment(),
         &suzatary_connect::settings::Settables::default(),
         &chains,
         "a brief",
@@ -582,7 +575,7 @@ fn the_reviews_round_is_pinned() {
     let caps = Fakes::new("review-pinned");
     let [_, duplicate, _] = three_cards(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let caps = caps.model(script(&duplicate));
     let chains = [Bound {
         name: "life",

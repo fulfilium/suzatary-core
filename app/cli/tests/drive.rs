@@ -4,18 +4,11 @@
 //! becomes a card naming the file, and every SSN or EIN arrives as a placeholder naming the file.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeDrive, FakeModel, Fakes};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
 
 fn read_call(path: &str) -> String {
     format!(
@@ -85,7 +78,7 @@ fn a_folder_is_listed_with_no_tap() {
                 r#"{"say": "A letter and a folder."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "what is in my Docs folder");
@@ -121,7 +114,7 @@ fn the_private_folder_is_never_listed() {
                 r#"{"say": "That folder is his alone."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "what is in the private folder");
@@ -146,7 +139,7 @@ fn a_file_in_an_allowed_folder_is_read_at_once_and_asks_nothing() {
                 r#"{"say": "The lease renews on 1 October."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "when does the lease renew");
@@ -190,7 +183,7 @@ fn an_ssn_in_a_document_arrives_masked_and_is_never_stored() {
                 r#"{"say": "Wages were 95000; the SSN is in w2.txt."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "what were my wages");
@@ -235,7 +228,7 @@ fn a_file_elsewhere_becomes_a_document_request_card() {
                 r#"{"say": "I asked; tap Read if you want me to read it."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "what were my wages");
@@ -279,7 +272,7 @@ fn a_private_file_is_asked_for_without_a_listing_whatever_its_name() {
                 r#"{"say": "Both asked."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "read my private files again");
@@ -330,7 +323,7 @@ fn a_folder_a_missing_file_and_a_relative_path_are_refused_before_asking() {
                 r#"{"say": "None of those can be read."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "read these");
@@ -371,7 +364,7 @@ fn tapped(tag: &str, tap: &serde_json::Value) -> Tapped {
             ])),
     );
     let edits = Arc::new(common::EditsRecorder::new());
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .recording_acts(common::again(&fakes.conversations))
         .reading(&drive)
         .settings(common::SettingsFixture::with_edits(Arc::clone(&edits) as _))
@@ -502,7 +495,7 @@ fn a_tapped_document_s_number_reveals_and_sends_from_its_conversation() {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let running = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .recording_acts(common::again(&fakes.conversations))
         .reading(&drive)
         .start();
@@ -585,7 +578,7 @@ fn a_tapped_private_file_is_proposed_without_a_read_and_sent_on_the_tap() {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let running = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .recording_acts(common::again(&fakes.conversations))
         .reading(&drive)
         .start();

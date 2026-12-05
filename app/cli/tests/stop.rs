@@ -3,16 +3,13 @@
 //! process and writes nothing more.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes, Gate};
 use suzatary_conversations::secretary::store;
 use suzatary_lines::secretary::spoken::Spoken;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn open(base: &str) -> String {
     common::opened(base, "A morning")

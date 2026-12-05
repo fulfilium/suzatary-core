@@ -3,6 +3,7 @@
 //! reads. Both "devices" post from one login, which is why a login cannot be what trusts a key.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -16,10 +17,6 @@ use suzatary_inbox::secretary::inbox;
 use suzatary_record::record::ChainEvent;
 use suzatary_signatures::signatures::{BoxKeys, Enrolment, Trust};
 use suzatary_store::store::Reads as _;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn seed(byte: char) -> Secret {
     Secret::new(&byte.to_string().repeat(64)).expect("a seed")

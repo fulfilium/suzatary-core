@@ -2,14 +2,11 @@
 //! decorations only the box can give, by content; and the topic stores, which a tab also writes.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn writing(tag: &str) -> String {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());

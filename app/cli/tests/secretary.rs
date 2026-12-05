@@ -3,14 +3,11 @@
 //! `v4` resolves to the writer `ada@example.com` and `v6` to the viewer `guest@example.com`.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeMailbox, FakeModel, Fakes, Recorder};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn guest() -> suzatary_base::capability::Login {
     common::login("guest@example.com")

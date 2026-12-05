@@ -4,6 +4,7 @@
 //! missing, outside the allowed Drive folders, or over the cap.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -13,14 +14,6 @@ use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_mail::mail::{AttachmentFile, MailMessage, MailRow};
 
 const NOTICE: &[u8] = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
 
 fn message(id: &str) -> MailMessage {
     MailMessage {
@@ -110,7 +103,7 @@ fn scene(tag: &str, mailbox: FakeMailbox, attach: &str) -> (Arc<Fakes>, serde_js
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let base = common::start(Arc::clone(&fakes), deployment(), Vec::new());
+    let base = common::start(Arc::clone(&fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "reply to counsel with the approval notice");
     (fakes, payload)
 }
@@ -213,7 +206,8 @@ fn proposed(tag: &str) -> (Arc<Fakes>, common::Running, String) {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "reply to counsel with the approval notice");
     let id = payload["id"].as_str().expect("an id").to_owned();
     (fakes, running, id)
@@ -323,7 +317,8 @@ fn a_private_file_is_attached_unread_and_fetched_by_the_tap() {
         },
     );
     let fakes = Arc::new(fakes);
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "send the W-2 to counsel");
     let [(_, false)] = proposal_answers(&payload).as_slice() else {
         panic!("one proposal: {payload}");
@@ -396,7 +391,8 @@ fn a_file_read_here_attaches_from_its_kept_copy_and_nothing_else_does() {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "send counsel the notice");
     let answers = proposal_answers(&payload);
     let [(refusal, true), (_, false)] = answers.as_slice() else {

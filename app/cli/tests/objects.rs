@@ -1,6 +1,7 @@
 //! The phone as a replica: `POST /api/objects` driven as a phone drives it, over a real server.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -9,10 +10,6 @@ use prodrome_data::event::{Hash, canonical_envelope, mk_sealed, seal_hash};
 use prodrome_todo::event::{mk_completed, mk_created, mk_reopened};
 use suzatary_record::record::{Envelope, stored, todo_event};
 use suzatary_store::store::Reads as _;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn guest() -> suzatary_base::capability::Login {
     common::login("guest@example.com")

@@ -72,6 +72,16 @@ pub fn login(text: &str) -> Login {
 }
 
 #[must_use]
+pub fn ada() -> Login {
+    login("ada@example.com")
+}
+
+#[must_use]
+pub fn ada_deployment() -> Deployment {
+    deployment([ada()], [(ada(), actor("ada"))])
+}
+
+#[must_use]
 pub fn actor(name: &str) -> Actor {
     Actor::new(name).expect("a roster name")
 }

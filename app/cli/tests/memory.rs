@@ -2,6 +2,7 @@
 //! mail stores a card his tap writes, and a round the box opened remembers nothing.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -9,10 +10,6 @@ use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::model;
 use suzatary_conversations::secretary::store;
 use suzatary_lines::secretary::transcript;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn serving(tag: &str, model: FakeModel) -> String {
     served(tag, model).1

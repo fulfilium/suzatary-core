@@ -19,13 +19,6 @@ fn id() -> ConversationId {
     ConversationId::new("2026-09-02-1").expect("a slug")
 }
 
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment(
-        [common::login("ada@example.com")],
-        [(common::login("ada@example.com"), common::actor("ada"))],
-    )
-}
-
 fn opened(caps: &Fakes) {
     conversations::start(
         caps.conversations.conversations(),
@@ -40,7 +33,7 @@ fn opened(caps: &Fakes) {
 
 fn conversed(caps: &Fakes, said: &str) -> Result<Option<usize>, String> {
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -105,7 +98,7 @@ fn two_rounds_each_a_fresh_call() {
     ]));
     opened(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -1065,7 +1058,7 @@ fn a_question_said_during_another_holder_s_last_ask_is_answered_by_that_holder()
         during: &during,
     };
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),

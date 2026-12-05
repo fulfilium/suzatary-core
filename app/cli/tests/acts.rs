@@ -2,6 +2,7 @@
 //! secretary once the box adopts it through `POST /api/objects`; `/api/author` appends nothing.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -9,9 +10,6 @@ use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::model;
 use suzatary_lines::secretary::conversations;
 
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
     let fakes = Arc::new(
@@ -19,14 +17,10 @@ fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (Strin
             .whois(whois)
             .model(FakeModel::saying(replies)),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     (base, fakes)
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
 }
 
 fn heard_the_model(base: &str) -> serde_json::Value {
