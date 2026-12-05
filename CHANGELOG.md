@@ -8,6 +8,41 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.345] - 2026-12-05
+
+### Changed
+- **The rules for the device's rendered blocks are the core's.** The worker's table of Typst
+  HTML, the check that the box answered a key twice differently, the rows a join writes and
+  deletes, and the rows a compaction lets go are decided by `Blocks` in the browser module, and
+  the TypeScript only reads and writes the device's rows. The stored rows keep their bytes.
+- **The command palette is a program of the pages module.** The palette and the
+  shortcuts sheet are Rust (`palette.rs`, `sheet.rs`), the ranker is `rank.rs`,
+  and the TypeScript that ranked and drew them is gone. The rows and their
+  order are the same.
+- **A deploy re-pins a plugin component that was built again.** When only a
+  bundle's component digest differs from its pin, and its schema digest and
+  its contract match the pin and the running bundle, `plugin admit` admits it
+  and writes the instance with the new digest. `scripts/deploy.sh` carries that
+  file like an `--instance` file and prints the old and new digest. Any other
+  difference refuses as before.
+- **A wording pass over the reader-facing text.** In the README files, the
+  guides and `AGENTS.md`, a document, a plan or a number no longer acts. We
+  say what we did, or a program acts. `AGENTS.md` now states the rule with an
+  example. No code, behaviour or stored text changed.
+- **The secretary is one stream.** Every new round goes to the default
+  conversation. The New topic page and button are gone, and so are the
+  `secretary topics carry` and `secretary topics backfill` verbs, whose work is
+  done on this deployment. A page from before this change is refused with 426
+  (`CLIENT_MIN` is 18).
+- **A topic write made offline survives a new epoch of the topic stores.** A tab
+  keeps each topic write until the box holds its events. When a store starts
+  over, the tab lets those events go and plans each write again over the new
+  reading, in the order it was made.
+
+### Fixed
+- A block the box answered twice differently is no longer written back when the box answers it
+  again, and is never answered from the device's row after the worker's table lets the key go.
+
 ## [2.1.344] - 2026-12-05
 
 ### Changed
