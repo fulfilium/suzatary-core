@@ -982,6 +982,13 @@ app.scene("a topic post the box will not take is said in words, stays, and lands
 app.scene("search finds what was said and a hit opens its conversation", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
+  await app.page.waitFor(`document.querySelector(".secretarystream .composebox") !== null`, { timeout: 15000 });
+  await app.page.type(".secretarystream .composebox", "when is the zephyr filing due");
+  await app.page.click(".secretarystream .composesend");
+  await app.page.waitFor(
+    `[...document.querySelectorAll(".streamround")].some((r) => r.querySelector(".streamasked")?.textContent.includes("when is the zephyr filing due") && (r.querySelector(".answerblock, .turntext:not(.streamasked)")?.textContent ?? "").includes("Nothing has changed since the last briefing."))`,
+    { timeout: 30000 },
+  );
   await app.page.waitFor(`document.querySelector(".chatsearch") !== null`, { timeout: 15000 });
   await app.page.type(".chatsearch", "zephyr");
   await app.page.waitFor(`document.querySelector(".chathit") !== null`, { timeout: 15000 });
@@ -993,8 +1000,7 @@ app.scene("search finds what was said and a hit opens its conversation", async (
     "a search replaces the stream while it is on",
   );
   await app.page.click(".chathit");
-  await app.page.waitFor(`/^#\\/secretary\\/[0-9a-f-]+\\?at=0$/.test(location.hash)`, { timeout: 15000 });
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "The zephyr filing"`, { timeout: 15000 });
+  await app.page.waitFor(`/^#\\/secretary\\/default\\?at=\\d+$/.test(location.hash)`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".turntext")].some((t) => t.textContent.includes("when is the zephyr filing due"))`,
     { timeout: 15000 },

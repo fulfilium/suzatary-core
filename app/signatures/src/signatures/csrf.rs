@@ -139,34 +139,21 @@ mod tests {
             content_type: Some("application/json"),
             site: Some("same-origin"),
         };
-        for stale in [
-            None,
-            Some("1"),
-            Some("2"),
-            Some("3"),
-            Some("4"),
-            Some("5"),
-            Some("6"),
-            Some("7"),
-            Some("8"),
-            Some("9"),
-            Some("10"),
-            Some("11"),
-            Some("12"),
-            Some("13"),
-            Some("14"),
-            Some("15"),
-            Some("16"),
-            Some("not a number"),
-        ] {
+        let older: Vec<String> = (0..CLIENT_MIN).map(|n| n.to_string()).collect();
+        for stale in std::iter::once(None)
+            .chain(older.iter().map(|n| Some(n.as_str())))
+            .chain([Some("not a number")])
+        {
             let refused = check_csrf(&page(stale)).unwrap_err();
             assert_eq!(refused.status().code(), 426, "{stale:?}");
         }
         assert_eq!(
             check_csrf(&page(None)).unwrap_err().message(),
-            "this page writes by contract none, and the box takes 17 or later, so this act was not sent: the page says Suzatary <version> is ready with Reload, and it can be sent again after Reload"
+            format!(
+                "this page writes by contract none, and the box takes {CLIENT_MIN} or later, so this act was not sent: the page says Suzatary <version> is ready with Reload, and it can be sent again after Reload"
+            )
         );
-        assert_eq!(check_csrf(&page(Some("17"))), Ok(()));
+        assert_eq!(check_csrf(&page(Some(CLIENT))), Ok(()));
         assert_eq!(
             check_csrf(&ActHeaders {
                 site: None,
