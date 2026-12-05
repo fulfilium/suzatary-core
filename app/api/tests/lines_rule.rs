@@ -529,20 +529,6 @@ fn a_posted_claim_is_refused_for_good() {
     );
 }
 
-/// A second opening of one conversation is refused once the first is held: two tabs never join
-/// one conversation, and an id is never taken twice.
-#[test]
-fn a_conversation_is_opened_once() {
-    let mut door = Door::new();
-    let first = door.opening(&opened(12));
-    let received = door.post(&[&first]);
-    door.take(&received);
-    let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
-    let twin = door.change(line, keys);
-    assert_ne!(twin.name(), first.name(), "other keys, another object");
-    assert!(refused_finally(&door.post(&[&twin]), &twin).contains("already exists"));
-}
-
 /// The rule reads the words it opened as the box reads them: a rename's are a title (one line,
 /// at most 80 characters, held as it reads); an opening's are empty or a title; a setup's are its
 /// template's own name. Each other title, and an opening naming a model, is refused for good;
@@ -1372,21 +1358,31 @@ fn a_line_dated_ahead_of_the_box_is_posted_again_later() {
     }
 }
 
-/// A conversation is opened once however its openings arrive: two openings of one id in one post
-/// open it once, as two posts of one opening each do.
+/// A conversation is opened once however its openings arrive: a second opening of one id is
+/// refused once the first is held, so two tabs never join one conversation, and two openings of
+/// one id in one post open it once.
 #[test]
-fn a_conversation_is_opened_once_in_one_post_too() {
-    let door = Door::new();
+fn a_conversation_is_opened_once() {
+    let mut door = Door::new();
     let first = door.opening(&opened(12));
-    let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
-    let twin = door.change(line, keys);
-    assert_eq!(conversation_of(&first), conversation_of(&twin), "one id");
-    let received = door.post(&[&first, &twin]);
-    let taken = [&first, &twin]
+    let twin = |door: &Door| {
+        let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
+        door.change(line, keys)
+    };
+    let beside = twin(&door);
+    assert_eq!(conversation_of(&first), conversation_of(&beside), "one id");
+    let received = door.post(&[&first, &beside]);
+    let taken = [&first, &beside]
         .iter()
         .filter(|posted| said(&received, posted).is_ok())
         .count();
     assert_eq!(taken, 1, "{:?}", received.outcome);
+
+    let received = door.post(&[&first]);
+    door.take(&received);
+    let later = twin(&door);
+    assert_ne!(later.name(), first.name(), "other keys, another object");
+    assert!(refused_finally(&door.post(&[&later]), &later).contains("already exists"));
 }
 
 /// The queue's bound holds over a post of questions that rest on one head beside each other: of
