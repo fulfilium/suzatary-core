@@ -26,8 +26,6 @@ fn at(minute: u32) -> prodrome_data::literal::Datetime {
     prodrome_data::literal::Datetime::new(2026, 10, 25, 9, minute, 0, 0).expect("an instant")
 }
 
-/// A conversation holding [`ERASED`], then [`KEPT`], written through `instance`'s stores as the
-/// box's own writer does.
 #[cfg(feature = "fixture")]
 fn written(instance: &Instance) -> ConversationId {
     use suzatary_conversations::secretary::store::{Entry, Kind};
@@ -78,7 +76,6 @@ fn erase_first_person_line(instance: &Instance, id: &ConversationId) {
     .expect("erased");
 }
 
-/// Every answer the server gives that can hold a conversation's words, as one text.
 fn served(base: &str, id: &str) -> String {
     let mut text = String::new();
     for path in [
@@ -93,7 +90,6 @@ fn served(base: &str, id: &str) -> String {
     text
 }
 
-/// A fixture box's instance, and its server as a process of its own with the address it answers at.
 #[cfg(feature = "fixture")]
 fn running_server() -> (Instance, crate::binary::Serving, String) {
     let root = suzatary_testkit::this_test().join("box-root");
@@ -122,8 +118,6 @@ fn running_server() -> (Instance, crate::binary::Serving, String) {
     (instance, serving, base)
 }
 
-/// Law: the server, a process of its own that has served the conversation, serves none of an
-/// erased line's words at its next read of the store, and the line beside it stands.
 #[cfg(feature = "fixture")]
 #[test]
 fn a_line_erased_by_another_process_is_gone_from_a_running_server() {
@@ -142,7 +136,6 @@ fn a_line_erased_by_another_process_is_gone_from_a_running_server() {
     assert!(after.contains(KEPT), "{after}");
 }
 
-/// Law: a fact another process forgets is no longer listed by the server that listed it.
 #[cfg(feature = "fixture")]
 #[test]
 fn a_fact_forgotten_by_another_process_is_gone_from_a_running_server() {
@@ -168,8 +161,6 @@ fn a_fact_forgotten_by_another_process_is_gone_from_a_running_server() {
     assert!(!served(&base, id.as_str()).contains(FACT));
 }
 
-/// Law: what a model is told of the conversation, in the round after another process erased a
-/// line the warm server had read, holds none of the erased words.
 #[test]
 fn a_model_is_not_told_a_line_another_process_erased() {
     let instance = fresh_instance("warm-erase-told");

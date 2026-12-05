@@ -11,7 +11,6 @@ fn ada() -> suzatary_base::capability::Login {
     common::login("ada@example.com")
 }
 
-/// A conversation with one round in it, its words under `words`, and the server's base.
 fn one_round(tag: &str, words: &str) -> (Arc<Fakes>, String, String) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
     let fakes = Arc::new(

@@ -45,7 +45,6 @@ fn created() -> Datetime {
     Datetime::new(2026, 8, 20, 12, 0, 0, 0).expect("a real instant")
 }
 
-/// The fixture deployment; a sweep reaches no gate.
 fn deployment() -> suzatary_connect::deployment::Deployment {
     common::deployment(
         [common::login("ada@example.com")],
@@ -141,7 +140,6 @@ fn propose_completion_script(todo: &str, hash: &str) -> FakeModel {
     ])
 }
 
-/// The one `Complete` proposal carries the settling mail's `mail:<hash>`.
 #[test]
 fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
     let root = common::scratch("sweep-completes");
@@ -252,7 +250,6 @@ fn a_sweep_the_model_cannot_answer_fails_the_verb() {
     assert!(failed.to_string().contains("did not run"), "{failed}");
 }
 
-/// A todo with no later mail never reaches the model.
 #[test]
 fn an_open_todo_with_no_later_mail_gets_no_proposal() {
     let root = common::scratch("sweep-quiet");
@@ -372,7 +369,6 @@ fn completing_a_todo_the_round_never_offered_is_refused_and_proposes_nothing() {
     }
 }
 
-/// The one settled todo completes and the other is untouched.
 #[test]
 fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let root = common::scratch("sweep-tap");
@@ -481,8 +477,6 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     );
 }
 
-/// `--dry-run` gathers and bounds the open list without opening a conversation or needing a
-/// model.
 #[test]
 fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
     let root = common::scratch("sweep-dryrun");
@@ -531,8 +525,6 @@ fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
     );
 }
 
-/// The sweep's round, pinned: its lines and what the model is sent, for a script that
-/// proposes, calls a verb outside the sweep's set, then finishes.
 #[test]
 fn the_sweeps_round_is_pinned() {
     let root = common::scratch("sweep-pinned");

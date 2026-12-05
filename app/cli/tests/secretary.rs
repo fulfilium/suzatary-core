@@ -16,7 +16,6 @@ fn guest() -> suzatary_base::capability::Login {
     common::login("guest@example.com")
 }
 
-/// The script the model answers from: it proposes, says it proposed, then answers an act's round.
 fn script() -> FakeModel {
     FakeModel::saying([
         r#"{"say": "Here is the reply I would send.",
@@ -34,7 +33,6 @@ fn script() -> FakeModel {
     ])
 }
 
-/// A model that proposes signing `account` in through `propose_act`, then answers later rounds.
 fn auth_script(account: &str) -> FakeModel {
     FakeModel::saying_owned([
         format!(
@@ -48,12 +46,10 @@ fn auth_script(account: &str) -> FakeModel {
     ])
 }
 
-/// The mailbox `auth_script`'s account is on.
 fn holding(account: &str) -> common::FakeMailbox {
     common::FakeMailbox::new().with_accounts(vec![account.to_owned()])
 }
 
-/// A server where `v4` writes as `ada` and `guest` may only read, with a recorder for transport.
 fn writing(tag: &str) -> (String, Arc<Recorder>) {
     let whois = common::FakeWhois::new()
         .naming(common::v4(), ada())
@@ -65,7 +61,6 @@ fn writing(tag: &str) -> (String, Arc<Recorder>) {
     (base, sent)
 }
 
-/// Open a conversation, say something, and poll until the model's answer lands.
 fn exchange(base: &str, said: &str) -> serde_json::Value {
     let id = common::opened(base, "A morning");
 
@@ -160,7 +155,6 @@ fn a_second_question_keeps_its_words() {
     );
 }
 
-/// The model's `propose_email` stores a proposal whose payload carries every field a send needs.
 #[test]
 fn an_exchange_stores_a_proposal_with_the_exact_message() {
     let (base, _) = writing("secretary-exchange");
@@ -212,7 +206,6 @@ fn an_exchange_stores_a_proposal_with_the_exact_message() {
     );
 }
 
-/// A proposal with no why or source is refused as a turn the model can read.
 #[test]
 fn a_proposal_without_a_why_or_a_source_is_refused_to_the_model() {
     let whois = common::FakeWhois::new()
@@ -262,7 +255,6 @@ fn a_proposal_without_a_why_or_a_source_is_refused_to_the_model() {
     assert!(recorder.sent().is_empty());
 }
 
-/// A deployment that declares a channel's secret, `NTFY_TOPIC`.
 fn declared_secret() -> suzatary_connect::settings::Settables {
     suzatary_connect::settings::Settables::derive(
         suzatary_io_model::model::TOKEN,
@@ -484,7 +476,6 @@ fn the_standing_proposal_row_carries_no_value_field() {
     );
 }
 
-/// A dismissal closes the card, leaves the Inbox, and reaches the secretary as a turn.
 #[test]
 fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
     let (base, recorder) = writing("secretary-dismiss");
@@ -554,7 +545,6 @@ fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
     assert!(act_at < turns.len() - 1, "{turns:?}");
 }
 
-/// The tap sends exactly the stored message, as the recorder's bytes show.
 #[test]
 fn a_tap_performs_the_stored_message() {
     let (base, recorder) = writing("secretary-tap");
@@ -695,7 +685,6 @@ fn a_tap_with_a_note_appends_an_act_turn_and_wakes_the_secretary() {
     );
 }
 
-/// A changeset's `add` and `complete` land together on tap, as `assistant`.
 #[test]
 fn a_changeset_add_and_complete_land_together_on_tap() {
     let whois = common::FakeWhois::new()
@@ -762,7 +751,6 @@ fn a_changeset_add_and_complete_land_together_on_tap() {
     );
 }
 
-/// A changeset whose second act collides with its first is refused whole at propose time.
 #[test]
 fn a_changeset_with_one_bad_act_stores_and_appends_nothing() {
     let whois = common::FakeWhois::new()
@@ -874,7 +862,6 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
     }
 }
 
-/// What a person's turn points at is loaded through the model's own verbs before it is asked.
 #[test]
 fn a_turn_carries_what_it_points_at_and_the_box_loads_it() {
     let (base, _) = writing("secretary-references");
@@ -907,7 +894,6 @@ fn a_turn_carries_what_it_points_at_and_the_box_loads_it() {
     );
 }
 
-/// An empty turn is refused, and so is a turn of a conversation the box does not hold.
 #[test]
 fn the_two_refusals_a_question_can_earn() {
     let (base, _) = writing("secretary-refusals");
@@ -937,7 +923,6 @@ fn the_two_refusals_a_question_can_earn() {
     );
 }
 
-/// A turn whose typst does not compile is served as its source, block by block.
 #[test]
 fn a_broken_answer_is_its_source_block_by_block() {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
@@ -973,7 +958,6 @@ fn a_broken_answer_is_its_source_block_by_block() {
     );
 }
 
-/// `secretary brief` without `--new` says into [`DEFAULT`]; with it, into a conversation it begins.
 mod default_conversation {
     use suzatary_base::conversation_id::DEFAULT;
     use suzatary_lines::secretary::conversations::read_or_open_default;
@@ -981,7 +965,6 @@ mod default_conversation {
 
     use super::{ada, common};
 
-    /// A reply that calls no verb.
     fn simple_reply() -> common::FakeModel {
         common::FakeModel::saying(["{\"say\": \"Nothing urgent since yesterday.\"}"])
     }
@@ -1137,7 +1120,6 @@ fn a_tap_on_an_act_begins_it_once_and_records_what_the_performer_said() {
     assert!(recorder.sent().is_empty(), "an act sends no mail");
 }
 
-/// The real device flow over a scripted OAuth endpoint announces the code, then the grant.
 #[test]
 fn a_tap_on_a_real_act_announces_the_code_and_then_the_grant() {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
@@ -1227,7 +1209,6 @@ fn act_turns(turns: &[serde_json::Value]) -> usize {
     turns.iter().filter(|turn| turn["who"] == "box").count()
 }
 
-/// The text of the box's last line.
 fn last_act(turns: &[serde_json::Value]) -> &str {
     turns
         .iter()
@@ -1278,7 +1259,6 @@ fn a_real_act_for_an_account_not_on_the_roster_fails_and_asks_the_transport_noth
     );
 }
 
-/// `revises` leaves exactly one proposal waiting and marks the earlier one superseded.
 #[test]
 fn revises_leaves_exactly_one_waiting() {
     let whois = common::FakeWhois::new()
@@ -1387,12 +1367,10 @@ fn withdraw_leaves_none_waiting() {
     assert!(recorder.sent().is_empty(), "withdrawing sends nothing");
 }
 
-/// Every proposal the Inbox lists, read from the tab's replica of the inbox.
 fn inbox(base: &str) -> Vec<serde_json::Value> {
     common::inbox_listing(base, "2026-10-03T12:00:00")
 }
 
-/// The Inbox lists each proposal open until a tap completes it, and none of it is on `life`.
 #[test]
 fn the_inbox_lists_each_proposal_and_where_it_stands() {
     let proposing = r#"{"say": "Here is the reply.",
@@ -1469,7 +1447,6 @@ fn the_inbox_lists_each_proposal_and_where_it_stands() {
     );
 }
 
-/// A server whose transport fails the first sends as `failures` says.
 fn failing(
     tag: &str,
     failures: impl IntoIterator<Item = suzatary_inbox::secretary::responded::Performed>,
@@ -1484,7 +1461,6 @@ fn failing(
     (base, sent)
 }
 
-/// POST one answer to proposal 0 of `id`: `tap`, or `dismiss` with a reason.
 fn answer(
     base: &str,
     id: &str,
@@ -1497,7 +1473,6 @@ fn answer(
     )
 }
 
-/// A send that sent nothing offers Try again, which sends once, and a third tap sends nothing.
 #[test]
 fn a_send_that_sent_nothing_is_tried_again() {
     let (base, recorder) = failing(
@@ -1689,7 +1664,6 @@ fn a_send_that_sent_nothing_may_be_dismissed() {
     );
 }
 
-/// A photo is stored, served as the type its bytes say, and named by a turn.
 #[test]
 fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
     let (base, _) = writing("photo");
@@ -1811,7 +1785,6 @@ fn a_pdf_naming_an_ssn_is_held_then_kept_privately_in_the_drive() {
     assert_eq!(on_turn["private"], file["private"]);
 }
 
-/// Upload one file, answering its id: kept on the box, or in the owner's Drive when `private`.
 fn uploaded(base: &str, bytes: &[u8], name: &str, private: bool) -> serde_json::Value {
     use base64::Engine as _;
     let mut answered = common::act(
@@ -1834,12 +1807,10 @@ fn uploaded(base: &str, bytes: &[u8], name: &str, private: bool) -> serde_json::
 }
 
 thread_local! {
-    /// Each upload's answer, as a turn holds the file, by the file's id.
     static KEPT: std::cell::RefCell<std::collections::BTreeMap<String, serde_json::Value>> =
         std::cell::RefCell::default();
 }
 
-/// Say `say` in conversation `id` with these uploads, and wait for the round to settle.
 fn sending(base: &str, id: &str, say: &str, files: &[(&str, &str)]) -> serde_json::Value {
     let attachments = files
         .iter()
@@ -1857,12 +1828,10 @@ fn sending(base: &str, id: &str, say: &str, files: &[(&str, &str)]) -> serde_jso
     common::settled(base, id)
 }
 
-/// A new conversation's id.
 fn opened(base: &str, title: &str) -> String {
     common::opened(base, title)
 }
 
-/// Every answer `verb` gave in this conversation, as JSON, in the order given.
 fn verb_answers(payload: &serde_json::Value, verb: &str) -> Vec<serde_json::Value> {
     payload["turns"]
         .as_array()
