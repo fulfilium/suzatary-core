@@ -343,19 +343,8 @@ fn a_signing_store_writes_nothing_unsigned() {
 fn adopting_signatures_makes_history_earlier_and_a_later_unsigned_write_a_finding() {
     let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
     let earlier = store.append(stored(done("alpha", "ada"))).expect("appends");
-    let keys = BoxKeys::of(
-        &root().public(),
-        &suzatary_base::capability::Secret::new("9".repeat(64)),
-        &suzatary_base::capability::Secret::new("8".repeat(64)),
-    )
-    .expect("the deployment's keys");
-    let chain = suzatary_base::chains::ChainPolicy {
-        name: suzatary_base::chains::ChainName::new("life").expect("a slug"),
-        untrusted: prodrome_data::policy::Untrusted::of([actor("triage")]),
-        roster: [actor("ada"), actor("triage")].into_iter().collect(),
-        root: root().public(),
-        naming: suzatary_base::chains::Naming::AsActs,
-    };
+    let keys = box_keys();
+    let chain = chain_trusting(Untrusted::of([actor("triage")]));
     adopt(&store, &keys, &chain).expect("adopted");
     let findings = |store: &InMemory<ChainEvent>| findings_of(&dag(store), &chain.untrusted);
     assert!(findings(&store).is_empty(), "{:?}", findings(&store));
@@ -726,13 +715,6 @@ fn a_signed_line_held_as_its_husk_is_vouched_for_and_not_proven() {
     use prodrome_data::sign::KeyAdded;
     use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
 
-    struct Ones;
-    impl suzatary_base::capability::Entropy for Ones {
-        fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-            bytes.fill(1);
-            Ok(())
-        }
-    }
     let ada = actor("ada");
     let phone = key('1');
     let genesis: Envelope<LineEvent> = Envelope::Genesis(
@@ -751,7 +733,14 @@ fn a_signed_line_held_as_its_husk_is_vouched_for_and_not_proven() {
     };
     let id =
         suzatary_base::conversation_id::ConversationId::new("2026-10-05-vouched").expect("a slug");
-    let (line, _) = LineEvent::write(id, ada, 0, &opened, &Ones).expect("a line");
+    let (line, _) = LineEvent::write(
+        id,
+        ada,
+        0,
+        &opened,
+        &suzatary_testkit::world::Counting::default(),
+    )
+    .expect("a line");
     let change =
         prodrome_data::change::mk_change(seal_hash(&genesis), Vec::new(), line).expect("a change");
     let husk = HuskObject::of(&change).expect("a line with words has a husk");
