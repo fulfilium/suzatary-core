@@ -427,7 +427,22 @@ proptest::proptest! {
 /// One conversation's lines as a tab and the box wrote them, each over the last: an opening by
 /// the box, then each `(writer, entry)` in turn, read with the keys they were sealed under.
 fn written(lines: &[(&str, Plain)]) -> Transcript {
-    let (held, opens) = sealed_lines(lines);
+    read_over(&chained(lines))
+}
+
+/// `lines`, each over the one before it (the opening is 0).
+fn chained<'l>(lines: &[(&'l str, Plain)]) -> Vec<(&'l str, Plain, Vec<usize>)> {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(at, (writer, entry))| (*writer, entry.clone(), vec![at]))
+        .collect()
+}
+
+/// The lines `(writer, entry, parents)`, each over the lines at `parents` (the opening is 0, the
+/// first of `lines` 1), read with the keys they were sealed under.
+fn read_over(lines: &[(&str, Plain, Vec<usize>)]) -> Transcript {
+    let (held, opens) = sealed_over(lines);
     let writes: Vec<Write<'_>> = held
         .iter()
         .map(|(name, line, parents)| Write {
@@ -442,7 +457,7 @@ fn written(lines: &[(&str, Plain)]) -> Transcript {
 /// The digest's reading of the same lines: the taint of the leaf of the line `[writer, …]`
 /// places second, the first after the opening.
 fn digest_taint(lines: &[(&str, Plain)]) -> suzatary_conversations::secretary::taint::Taint {
-    let (held, opens) = sealed_lines(lines);
+    let (held, opens) = sealed_over(&chained(lines));
     let opened: std::collections::BTreeMap<prodrome_data::event::Hash, Entry> = held
         .iter()
         .map(|(name, line, _)| (name.clone(), line.entry(&opens)))
@@ -457,29 +472,6 @@ fn digest_taint(lines: &[(&str, Plain)]) -> suzatary_conversations::secretary::t
         .expect("the line's leaf")
         .measure()
         .taint
-}
-
-/// The lines [`written`] reads, each over the last, and what opens their words.
-#[expect(
-    clippy::type_complexity,
-    reason = "the lines and their opener, as a reader takes them"
-)]
-fn sealed_lines(
-    lines: &[(&str, Plain)],
-) -> (
-    Vec<(
-        prodrome_data::event::Hash,
-        suzatary_lines::secretary::line_event::LineEvent,
-        Vec<prodrome_data::event::Hash>,
-    )>,
-    impl Fn(&KeyName) -> Words<suzatary_memory::secretary::locked_text::TextKey>,
-) {
-    let over: Vec<(&str, Plain, Vec<usize>)> = lines
-        .iter()
-        .enumerate()
-        .map(|(at, (writer, entry))| (*writer, entry.clone(), vec![at]))
-        .collect();
-    sealed_over(&over)
 }
 
 /// The lines `(writer, entry, parents)`, each over the lines at `parents` (the opening is 0, the
@@ -500,14 +492,7 @@ fn sealed_over(
 ) {
     use prodrome_data::event::Hash;
     use suzatary_lines::secretary::line_event::LineEvent;
-    struct Fresh(std::sync::atomic::AtomicU8);
-    impl suzatary_base::capability::Entropy for Fresh {
-        fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-            bytes.fill(self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-            Ok(())
-        }
-    }
-    let entropy = Fresh(std::sync::atomic::AtomicU8::new(1));
+    let entropy = suzatary_testkit::world::Counting::default();
     let mut held: Vec<(Hash, LineEvent, Vec<Hash>)> = Vec::new();
     let mut keys = Vec::new();
     let first = [("assistant", opened(), Vec::new())];
@@ -650,16 +635,7 @@ fn a_stop_ends_the_rounds_before_it_and_none_begun_after_its_take() {
             ("device0", asked(4), vec![3]),
             ("assistant", began(5, 4, 2), vec![2, 4]),
         ];
-        let (held, opens) = sealed_over(&lines);
-        let writes: Vec<Write<'_>> = held
-            .iter()
-            .map(|(name, line, parents)| Write {
-                name,
-                line,
-                parents,
-            })
-            .collect();
-        let read = Transcript::of(&id("morning"), &writes, &opens).expect("a conversation");
+        let read = read_over(&lines);
         assert_eq!(
             read.ended_by(&name(3)),
             std::collections::BTreeSet::from([RunId::of([1; 16])]),
@@ -680,20 +656,11 @@ fn a_stop_ends_the_rounds_before_it_and_none_begun_after_its_take() {
 #[test]
 fn a_dep_beneath_another_dep_reads_as_if_it_were_not_there() {
     let read = |last: Vec<usize>| {
-        let (held, opens) = sealed_over(&[
+        read_over(&[
             ("ada", person(1, "Is the permit due?"), vec![0]),
             ("ada", person(2, "And the fee?"), vec![1]),
             ("ada", person(3, "Thanks."), last),
-        ]);
-        let writes: Vec<Write<'_>> = held
-            .iter()
-            .map(|(name, line, parents)| Write {
-                name,
-                line,
-                parents,
-            })
-            .collect();
-        Transcript::of(&id("morning"), &writes, &opens).expect("a conversation")
+        ])
     };
     // The opening is 0: the last question rests on the second, and on the opening beneath it.
     let (redundant, alone) = (read(vec![2, 0]), read(vec![2]));

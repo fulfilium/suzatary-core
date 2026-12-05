@@ -12,7 +12,6 @@ use prodrome_data::change::mk_change;
 use prodrome_data::event::{
     Actor, Hash, canonical_envelope, mk_sealed, mk_woven, parse_envelope, seal_hash,
 };
-use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_data::sign::KeyAdded;
 use prodrome_store::store::{MemoryStore, Replica as _};
@@ -21,13 +20,7 @@ use proptest::prelude::*;
 use suzatary_api::sync::{Objects, Reason, receive};
 use suzatary_record::record::{ChainEvent, Envelope, chain_vocabulary, stored};
 
-fn at(n: u32) -> Datetime {
-    Datetime::new(2026, 10, 1, 9, n % 60, 0, 0).expect("an instant")
-}
-
-fn ada() -> Actor {
-    Actor::new("ada").expect("an actor")
-}
+use suzatary_testkit::world::{ada, minutes as at};
 
 /// The chain's policy: the triage agent's writes are recorded and never bind.
 fn policy() -> Untrusted {

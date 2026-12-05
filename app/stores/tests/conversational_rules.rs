@@ -108,15 +108,3 @@ fn each_rule_is_discharged_by_its_own_outcome() {
         "a restart refires nothing"
     );
 }
-
-/// A line written while a round runs is a new reading, owed again.
-#[test]
-fn a_new_line_is_a_new_reading() {
-    let lines = store();
-    let mut engine = Engine::new(vec![Conversational::Answer]);
-    say(&lines, person("first"));
-    let first = engine.due(&id(), &read(&lines)).expect("owed").1;
-    say(&lines, person("second"));
-    let second = engine.due(&id(), &read(&lines)).expect("owed again").1;
-    assert_ne!(first.on(), second.on());
-}

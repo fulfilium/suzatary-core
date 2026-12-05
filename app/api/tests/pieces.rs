@@ -37,6 +37,54 @@ fn now() -> Datetime {
     Datetime::new(2026, 9, 30, 12, 0, 0, 0).expect("an instant")
 }
 
+/// The box's epochs and frontier records, as a pull reads them.
+struct Ledgers {
+    epochs: suzatary_signatures::epoch::Epochs,
+    frontiers: Frontiers,
+}
+
+impl Ledgers {
+    fn new() -> Self {
+        Self {
+            epochs: suzatary_signatures::epoch::Epochs::remembered(),
+            frontiers: Frontiers::remembered(prodrome_store::store::frontier::KEPT),
+        }
+    }
+
+    fn books(&self) -> Books<'_> {
+        Books {
+            epochs: &self.epochs,
+            frontiers: &self.frontiers,
+        }
+    }
+}
+
+/// `piece` taken by `replica` with the keys it sends.
+pub(crate) fn take_piece(
+    replica: &mut suzatary_lines::secretary::held_replica::HeldReplica,
+    piece: suzatary_lines::wire::lines::SkeletonPayload,
+    fetched: u64,
+) {
+    let given = piece
+        .keys
+        .iter()
+        .map(|(name, key)| {
+            (
+                suzatary_memory::secretary::locked_text::KeyName::new(name.clone())
+                    .expect("a key name"),
+                key.clone(),
+            )
+        })
+        .collect();
+    replica
+        .piece(
+            piece,
+            suzatary_memory::secretary::key_ring::KeyRing::of(&given),
+            fetched,
+        )
+        .expect("a piece");
+}
+
 fn id(n: usize) -> ConversationId {
     ConversationId::new(format!("2026-09-30-{n}")).expect("a slug")
 }
@@ -274,13 +322,13 @@ proptest! {
         for write in &script {
             store.apply(write);
         }
-        let (epochs, frontiers) = (suzatary_signatures::epoch::Epochs::remembered(), Frontiers::remembered(prodrome_store::store::frontier::KEPT));
-        let books = Books { epochs: &epochs, frontiers: &frontiers };
+        let ledgers = Ledgers::new();
+    let books = ledgers.books();
         let first = store.lines.lines.objects().expect("reads");
         // A replica holds a down-set: a prefix of the store's order.
         let mut held: BTreeSet<Hash> =
             first.iter().take(held_first).map(|(name, _)| name.clone()).collect();
-        let mut since = since_of(&frontiers, &first, &held);
+        let mut since = since_of(&ledgers.frontiers, &first, &held);
         let whole = routes::store_objects_since(&store.lines.lines, &since, books, now(), Cut::Whole).expect("the whole");
         prop_assert_eq!(whole.rest, 0);
         let mut sent = BTreeSet::new();
@@ -388,8 +436,8 @@ proptest! {
         for write in &script {
             store.apply(write);
         }
-        let (epochs, frontiers) = (suzatary_signatures::epoch::Epochs::remembered(), Frontiers::remembered(prodrome_store::store::frontier::KEPT));
-        let books = Books { epochs: &epochs, frontiers: &frontiers };
+        let ledgers = Ledgers::new();
+    let books = ledgers.books();
         let mut since = Since::Nothing;
         let mut nodes: Vec<suzatary_lines::wire::lines::SkeletonNode> = Vec::new();
         loop {
@@ -471,25 +519,8 @@ fn landed_by_pieces(
                 .collect(),
             suzatary_lines::wire::lines::Heads::Held => BTreeSet::new(),
         };
-        let given = piece
-            .keys
-            .iter()
-            .map(|(name, key)| {
-                (
-                    suzatary_memory::secretary::locked_text::KeyName::new(name.clone())
-                        .expect("a key name"),
-                    key.clone(),
-                )
-            })
-            .collect();
         let rest = piece.rest;
-        replica
-            .piece(
-                piece,
-                suzatary_memory::secretary::key_ring::KeyRing::of(&given),
-                1,
-            )
-            .expect("a piece");
+        take_piece(&mut replica, piece, 1);
         if rest == 0 || each {
             let _ = replica.land();
             let read = replica.rows().landed().replica().read();
@@ -534,8 +565,8 @@ proptest! {
         for write in &script {
             store.apply(write);
         }
-        let (epochs, frontiers) = (suzatary_signatures::epoch::Epochs::remembered(), Frontiers::remembered(prodrome_store::store::frontier::KEPT));
-        let books = Books { epochs: &epochs, frontiers: &frontiers };
+        let ledgers = Ledgers::new();
+    let books = ledgers.books();
         let mut landings: Vec<(bool, bool)> = Vec::new();
         let mut open_ever: Vec<ConversationId> = Vec::new();
         let each = landed_by_pieces(&store, books, budget, true, |names, parents, behind, open| {
@@ -603,12 +634,12 @@ proptest! {
         for write in &script {
             store.apply(write);
         }
-        let (epochs, frontiers) = (suzatary_signatures::epoch::Epochs::remembered(), Frontiers::remembered(prodrome_store::store::frontier::KEPT));
-        let books = Books { epochs: &epochs, frontiers: &frontiers };
+        let ledgers = Ledgers::new();
+    let books = ledgers.books();
         let first = store.lines.lines.objects().expect("reads");
         let mut held: BTreeSet<Hash> =
             first.iter().take(held_first).map(|(name, _)| name.clone()).collect();
-        let since = since_of(&frontiers, &first, &held);
+        let since = since_of(&ledgers.frontiers, &first, &held);
         let mut since_now = since.clone();
         let mut nodes: Vec<suzatary_lines::wire::lines::SkeletonNode> = Vec::new();
         let mut keys = BTreeMap::new();
@@ -899,14 +930,8 @@ fn a_node_is_sized_by_the_bytes_its_content_answer_sends() {
         lines: &padded,
         ..store.lines.conversations()
     };
-    let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        Frontiers::remembered(prodrome_store::store::frontier::KEPT),
-    );
-    let books = Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let ledgers = Ledgers::new();
+    let books = ledgers.books();
     let skeleton = routes::lines_skeleton(conversations, &Since::Nothing, books, now(), Cut::Whole)
         .expect("the skeleton");
     let names: Vec<Hash> = skeleton
@@ -961,14 +986,8 @@ fn replica_of(
     content: impl Fn(&BTreeMap<String, usize>) -> BTreeMap<String, Content>,
     purge: bool,
 ) -> suzatary_lines::secretary::held_replica::HeldReplica {
-    let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        Frontiers::remembered(prodrome_store::store::frontier::KEPT),
-    );
-    let books = Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let ledgers = Ledgers::new();
+    let books = ledgers.books();
     let skeleton = routes::lines_skeleton(
         store.lines.conversations(),
         &Since::Nothing,
@@ -982,25 +1001,8 @@ fn replica_of(
         .iter()
         .map(|n| (n.hash.clone(), n.size))
         .collect();
-    let given: BTreeMap<_, _> = skeleton
-        .keys
-        .iter()
-        .map(|(name, key)| {
-            (
-                suzatary_memory::secretary::locked_text::KeyName::new(name.clone())
-                    .expect("a key name"),
-                key.clone(),
-            )
-        })
-        .collect();
     let mut replica = suzatary_lines::secretary::held_replica::HeldReplica::default();
-    replica
-        .piece(
-            skeleton,
-            suzatary_memory::secretary::key_ring::KeyRing::of(&given),
-            1,
-        )
-        .expect("a piece");
+    take_piece(&mut replica, skeleton, 1);
     let _ = replica.land();
     let (mut prints, mut husks) = (Vec::new(), Vec::new());
     for (hash, object) in content(&sizes) {
@@ -1155,25 +1157,8 @@ fn pulled_again(
             Cut::Whole,
         )
         .expect("a piece");
-        let given = piece
-            .keys
-            .iter()
-            .map(|(name, key)| {
-                (
-                    suzatary_memory::secretary::locked_text::KeyName::new(name.clone())
-                        .expect("a key name"),
-                    key.clone(),
-                )
-            })
-            .collect();
         let rest = piece.rest;
-        replica
-            .piece(
-                piece,
-                suzatary_memory::secretary::key_ring::KeyRing::of(&given),
-                1,
-            )
-            .expect("a piece");
+        take_piece(&mut replica, piece, 1);
         if rest == 0 {
             let _ = replica.land();
             return replica;
@@ -1198,14 +1183,8 @@ fn a_purge_takes_the_husks_of_the_lines_whose_keys_it_owes() {
         conversation: 1,
         words: 300,
     });
-    let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        Frontiers::remembered(prodrome_store::store::frontier::KEPT),
-    );
-    let books = Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let ledgers = Ledgers::new();
+    let books = ledgers.books();
     let replica = HeldReplica::pulled(|_| -> Result<_, NotAnAnswer> {
         Ok(routes::lines_skeleton(
             store.lines.conversations(),
@@ -1276,14 +1255,8 @@ fn a_pull_s_size_is_the_weight_its_pieces_send() {
         });
     }
     store.apply(&Write::Erased { conversation: 1 });
-    let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        Frontiers::remembered(prodrome_store::store::frontier::KEPT),
-    );
-    let books = Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let ledgers = Ledgers::new();
+    let books = ledgers.books();
     let (mut since, mut sent, mut said) = (Since::Nothing, 0usize, None);
     loop {
         let piece = routes::lines_skeleton(
@@ -1332,8 +1305,8 @@ proptest! {
         for write in &script {
             store.apply(write);
         }
-        let (epochs, frontiers) = (suzatary_signatures::epoch::Epochs::remembered(), Frontiers::remembered(prodrome_store::store::frontier::KEPT));
-        let books = Books { epochs: &epochs, frontiers: &frontiers };
+        let ledgers = Ledgers::new();
+    let books = ledgers.books();
         let hashes = |since: &Since| -> Vec<String> {
             routes::lines_skeleton(store.lines.conversations(), since, books, now(), Cut::Whole)
                 .expect("the whole")
@@ -1346,7 +1319,7 @@ proptest! {
         let objects = store.lines.lines.objects().expect("reads");
         // A replica holds a down-set: a prefix of the store's order.
         let held: BTreeSet<Hash> = objects.iter().take(held_first).map(|(name, _)| name.clone()).collect();
-        let since = since_of(&frontiers, &objects, &held);
+        let since = since_of(&ledgers.frontiers, &objects, &held);
         let less: Vec<String> = whole.into_iter().filter(|hash| !held.iter().any(|name| name.as_str() == hash)).collect();
         prop_assert_eq!(hashes(&since), less);
     }
@@ -1402,14 +1375,8 @@ proptest! {
 #[test]
 fn every_conversation_of_the_known_store_pulled_has_a_closed_frontier() {
     let lines = crate::known_pull::store();
-    let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        Frontiers::remembered(prodrome_store::store::frontier::KEPT),
-    );
-    let books = Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let ledgers = Ledgers::new();
+    let books = ledgers.books();
     let replica = suzatary_lines::secretary::held_replica::HeldReplica::pulled(|since| {
         let since = if since.is_empty() {
             Since::Nothing

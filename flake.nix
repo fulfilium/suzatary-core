@@ -202,6 +202,8 @@
           ./app/wit/schemas
           ./app/todo/examples
           ./app/plugin-ics/plugin.toml
+          # `suzatary-api`'s tests build on the kit, which reads `base` and `prodrome-data` alone.
+          ./app/testkit/src
         ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ supports);
         modelSrc = lib.fileset.toSource { root = ./.; fileset = modelFiles; };
         # In cargo's own profiles and the generators' own feature sets, since against the release,
