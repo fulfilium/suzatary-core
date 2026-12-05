@@ -103,7 +103,7 @@ impl Push {
                 click: match open {
                     Some(id) => format!(
                         "{app}/#/inbox?open={}",
-                        suzatary_google::url::percent_encode(id.as_str())
+                        suzatary_base::form::percent_encode(id.as_str())
                     ),
                     None => format!("{app}/#/inbox"),
                 },

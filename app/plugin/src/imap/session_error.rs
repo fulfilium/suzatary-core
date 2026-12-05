@@ -31,6 +31,9 @@ pub enum SessionError {
     CredentialUnavailable(CredentialName),
     #[error("{0} holds no value")]
     CredentialUnset(CredentialName),
+    /// The grant's flow signs in over HTTPS, and no flow of that kind signs in to a mail server.
+    #[error("the flow of {0} signs in over HTTPS, not to a mail server")]
+    NotASocketFlow(CredentialName),
     #[error("signing {user} in: {why}")]
     Unauthorised { user: String, why: String },
     #[error("the mail server refused {what}: {why}")]
@@ -49,9 +52,8 @@ impl From<SessionError> for ImapError {
             SessionError::Generation(folder) => ImapError::Generation(folder),
             unauthorised @ (SessionError::Unauthorised { .. }
             | SessionError::CredentialUnavailable(_)
-            | SessionError::CredentialUnset(_)) => {
-                ImapError::Unauthorised(unauthorised.to_string())
-            }
+            | SessionError::CredentialUnset(_)
+            | SessionError::NotASocketFlow(_)) => ImapError::Unauthorised(unauthorised.to_string()),
             unopened @ (SessionError::Ungranted { .. }
             | SessionError::Name { .. }
             | SessionError::Unresolved { .. }

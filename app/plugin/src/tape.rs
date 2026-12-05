@@ -10,9 +10,9 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::PluginUrl;
 use suzatary_io_access::http::{Http, HttpError, Req, Resp};
 use suzatary_io_access::secrets::{Resolves, SecretError};
-use suzatary_services::plugin::PluginUrl;
 
 use crate::{Effects, Wall};
 

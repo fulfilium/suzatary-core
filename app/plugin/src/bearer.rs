@@ -1,0 +1,407 @@
+//! The token a grant signs in for, which a `fetch` that names the grant carries as `Authorization`.
+//!
+//! The grant's own value is read here, by name, and never leaves this module but as a token the
+//! host sends only to a URL the grant reaches. Each flow is one request to the token endpoint the
+//! bundle declares.
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use suzatary_base::capability::Secret;
+use suzatary_grant::{
+    AuthCode, Client, ClientId, ClientSecret, Flow, JwtBearer, KeptGrant, Refreshed, ServiceKey,
+};
+use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
+use suzatary_io_access::http::{HttpError, Req};
+use suzatary_mail::mail::oauth::{Answered, FormPost};
+use suzatary_services::plugin::{Admitted, Reads};
+
+use crate::{Effects, Wall};
+
+/// The most bytes a token endpoint's answer is read to.
+const MAX_ANSWER: u64 = 64 * 1024;
+
+/// Sign in with `grant` and answer the access token, within `left` of time.
+///
+/// # Errors
+/// [`Refusal::GrantNoBearer`] for a flow with no token for a fetch, a credential refusal for a
+/// value or a client the store does not give, and [`Refusal::SignInFailed`] for a value the flow
+/// cannot use or a provider that refuses it.
+pub(crate) fn mint(
+    grant: &Admitted<Reads>,
+    effects: &Effects,
+    left: Duration,
+) -> Result<Secret, Refusal> {
+    let name = grant.name();
+    let reason = format!("{name}: the sign-in of a grant");
+    let fetched = |what: &CredentialName| {
+        effects
+            .secrets
+            .get(what.as_str(), &reason)
+            .map_err(|_| Refusal::CredentialUnavailable(what.clone()))?
+            .filter(|value| !value.expose().is_empty())
+            .ok_or_else(|| Refusal::CredentialUnset(what.clone()))
+    };
+    let failed = |why: String| Refusal::SignInFailed {
+        grant: name.clone(),
+        why: Said::clip(why),
+    };
+    let post = match grant.flow() {
+        Flow::Password | Flow::DeviceCode => return Err(Refusal::GrantNoBearer(name.clone())),
+        Flow::AuthCode(flow) => {
+            let value = fetched(name)?;
+            let kept = KeptGrant::parse(value.expose(), flow.parts())
+                .ok_or_else(|| failed("its value is not a grant this box kept".to_owned()))?;
+            flow.refresh(&client(flow, &fetched)?, &kept.refresh)
+        }
+        Flow::JwtBearer(flow) => {
+            let value = fetched(name)?;
+            flow.request(&assertion(flow, &value, effects.wall).map_err(&failed)?)
+        }
+    };
+    let answered = answer(effects, &post, left)?;
+    match Refreshed::read(&answered).map_err(|refused| failed(refused.to_string()))? {
+        Refreshed::Token(access) => Ok(access.token),
+        Refreshed::Lapsed { code, description } => Err(failed(format!("{code}: {description}"))),
+    }
+}
+
+/// The client `flow` signs in as, from the two names it declares.
+fn client(
+    flow: &AuthCode,
+    fetched: &impl Fn(&CredentialName) -> Result<Secret, Refusal>,
+) -> Result<Client, Refusal> {
+    let (id, secret) = flow.client();
+    let unusable = |name: &CredentialName| Refusal::SignInFailed {
+        grant: name.clone(),
+        why: Said::clip("a client of this shape is not one the box signs in as"),
+    };
+    Ok(Client {
+        id: ClientId::parse(fetched(id)?.expose()).ok_or_else(|| unusable(id))?,
+        secret: ClientSecret::parse(fetched(secret)?.expose()).ok_or_else(|| unusable(secret))?,
+    })
+}
+
+/// The RS256 assertion of the service account `value` holds.
+fn assertion(flow: &JwtBearer, value: &Secret, wall: Wall) -> Result<String, String> {
+    let key = ServiceKey::parse(value.expose())
+        .ok_or("its value is not a service account's key".to_owned())?;
+    let signer = jsonwebtoken::EncodingKey::from_rsa_pem(key.private_key.expose().as_bytes())
+        .map_err(|error| format!("its key does not sign: {error}"))?;
+    jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::RS256),
+        &flow.claims(&key, seconds(wall)),
+        &signer,
+    )
+    .map_err(|error| format!("its key does not sign: {error}"))
+}
+
+/// Seconds since the Unix epoch on the clock `wall` names.
+fn seconds(wall: Wall) -> i64 {
+    let since_epoch = match wall {
+        Wall::System => SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default(),
+        Wall::At(since_epoch) => since_epoch,
+    };
+    i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX)
+}
+
+/// One token request, answered as the provider's JSON.
+fn answer(effects: &Effects, post: &FormPost, left: Duration) -> Result<Answered, Refusal> {
+    let fields: Vec<(&str, &str)> = post
+        .form
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let sent = effects
+        .http
+        .send(
+            Req::form(&post.url, &fields)
+                .timeout(left)
+                .limit(MAX_ANSWER),
+        )
+        .map_err(|failed| match failed {
+            HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,
+            HttpError::TimedOut(_) => Refusal::TimedOut,
+            HttpError::Lost(_) => Refusal::Lost,
+        })?;
+    Ok(Answered {
+        status: sent.status,
+        body: serde_json::from_slice(&sent.body).unwrap_or(serde_json::Value::Null),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use suzatary_health::health::plugin::PluginName;
+    use suzatary_health::health::plugin::PluginUrl;
+    use suzatary_io_access::http::{Resp, Scripted};
+    use suzatary_io_access::secrets::{Resolves, SecretError};
+    use suzatary_services::plugin::{Grant, Place, Places};
+
+    use super::*;
+
+    const AUTH_CODE: &str = r#"
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "https://auth.example.test/token"
+        client-id = "PLUGIN_BANK_CLIENT_ID"
+        client-secret = "PLUGIN_BANK_CLIENT_SECRET"
+        [[parts]]
+        name = "statements"
+        sentence = "its statements"
+        scopes = ["https://api.example.test/statements"]
+    "#;
+
+    const JWT_BEARER: &str = r#"
+        kind = "jwt-bearer"
+        token = "https://auth.example.test/token"
+        scope = "https://api.example.test/statements"
+    "#;
+
+    struct Store(BTreeMap<&'static str, String>);
+
+    impl Resolves for Store {
+        fn get(&self, name: &str, _: &str) -> Result<Option<Secret>, SecretError> {
+            Ok(self.0.get(name).map(Secret::new))
+        }
+    }
+
+    fn grant(table: &str) -> Admitted<Reads> {
+        let plugin = PluginName::known("bank");
+        let flow = Flow::from_toml(&plugin, "PLUGIN_BANK_GRANT", table).expect("a flow");
+        let places = Places::parse(
+            "PLUGIN_BANK_GRANT",
+            None,
+            Some("https://api.example.test"),
+            &["/v1/".to_owned()],
+        )
+        .expect("places");
+        let url = PluginUrl::parse("https://api.example.test/v1/statements").expect("a url");
+        Grant::declare(
+            &plugin,
+            "PLUGIN_BANK_GRANT",
+            flow,
+            &["read".to_owned()],
+            places,
+        )
+        .expect("a grant")
+        .admit::<Reads>(Place::Url(&url))
+        .expect("admitted")
+    }
+
+    fn effects(http: &Arc<Scripted>, held: &[(&'static str, &str)]) -> Effects {
+        Effects {
+            http: Arc::clone(http) as _,
+            secrets: Arc::new(Store(
+                held.iter()
+                    .map(|(name, value)| (*name, (*value).to_owned()))
+                    .collect(),
+            )),
+            wall: Wall::At(Duration::from_hours(500_000)),
+        }
+    }
+
+    fn answering(status: u16, body: &serde_json::Value) -> Arc<Scripted> {
+        Arc::new(Scripted::always(Ok(Resp::new(status, body.to_string()))))
+    }
+
+    fn field(req: &Req, name: &str) -> String {
+        let body = String::from_utf8_lossy(&req.body).into_owned();
+        body.split('&')
+            .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// A throwaway RSA key, as PEM private and public.
+    fn keypair() -> (String, String) {
+        use rsa::pkcs1::EncodeRsaPublicKey as _;
+        use rsa::pkcs8::EncodePrivateKey as _;
+        let private = rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 1024).expect("a key");
+        let pem = private
+            .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+            .expect("a PEM");
+        let public = private
+            .to_public_key()
+            .to_pkcs1_pem(rsa::pkcs8::LineEnding::LF)
+            .expect("a PEM");
+        (pem.to_string(), public)
+    }
+
+    const CODE_HELD: [(&str, &str); 3] = [
+        ("PLUGIN_BANK_GRANT", "statements 1//refresh"),
+        ("PLUGIN_BANK_CLIENT_ID", "client-1"),
+        ("PLUGIN_BANK_CLIENT_SECRET", "client-secret-1"),
+    ];
+
+    /// The authorization-code flow against a scripted token endpoint: the grant's refresh token
+    /// and the declared client go to the declared endpoint and nowhere else, and the access token
+    /// that comes back is the bearer.
+    #[test]
+    fn an_authorization_code_grant_trades_its_refresh_token_for_a_bearer() {
+        let http = answering(
+            200,
+            &serde_json::json!({"access_token": "ya29.minted", "expires_in": 3600}),
+        );
+        let token = mint(
+            &grant(AUTH_CODE),
+            &effects(&http, &CODE_HELD),
+            Duration::from_secs(5),
+        )
+        .expect("a bearer");
+        assert_eq!(token.expose(), "ya29.minted");
+        let sent = http.sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].url, "https://auth.example.test/token");
+        for (name, value) in [
+            ("grant_type", "refresh_token"),
+            ("refresh_token", "1%2F%2Frefresh"),
+            ("client_id", "client-1"),
+            ("client_secret", "client-secret-1"),
+        ] {
+            assert_eq!(field(&sent[0], name), value, "{name}");
+        }
+    }
+
+    /// A grant the provider ended is named by the provider's own words, an outage is not a
+    /// sign-in, and a value the flow cannot read or a client the store lacks asks nothing.
+    #[test]
+    fn a_grant_that_cannot_sign_in_says_why_and_asks_no_one_it_must_not() {
+        let said = |http: &Arc<Scripted>, held: &[(&'static str, &str)]| {
+            mint(
+                &grant(AUTH_CODE),
+                &effects(http, held),
+                Duration::from_secs(5),
+            )
+            .expect_err("refused")
+        };
+        let lapsed = answering(
+            400,
+            &serde_json::json!({"error": "invalid_grant", "error_description": "revoked"}),
+        );
+        assert!(
+            matches!(said(&lapsed, &CODE_HELD), Refusal::SignInFailed { why, .. } if why.to_string().contains("invalid_grant: revoked"))
+        );
+        let outage = answering(503, &serde_json::json!({}));
+        assert!(matches!(
+            said(&outage, &CODE_HELD),
+            Refusal::SignInFailed { .. }
+        ));
+        let silent = answering(200, &serde_json::json!({}));
+        let unreadable = [
+            ("PLUGIN_BANK_GRANT", "not a grant line"),
+            ("PLUGIN_BANK_CLIENT_ID", "client-1"),
+            ("PLUGIN_BANK_CLIENT_SECRET", "s"),
+        ];
+        assert!(matches!(
+            said(&silent, &unreadable),
+            Refusal::SignInFailed { .. }
+        ));
+        assert!(
+            matches!(said(&silent, &CODE_HELD[1..]), Refusal::CredentialUnset(name) if name.as_str() == "PLUGIN_BANK_GRANT")
+        );
+        assert!(
+            matches!(said(&silent, &CODE_HELD[..2]), Refusal::CredentialUnset(name) if name.as_str() == "PLUGIN_BANK_CLIENT_SECRET")
+        );
+        assert!(silent.sent().is_empty());
+    }
+
+    /// The JWT-bearer flow against a scripted token endpoint: the assertion is signed with the
+    /// service account's key, carries the five claims for the declared endpoint and scope, and is
+    /// the only thing the endpoint is sent.
+    #[test]
+    fn a_service_account_signs_an_assertion_and_trades_it_for_a_bearer() {
+        let (private, public) = keypair();
+        let key = serde_json::json!({
+            "client_email": "bot@project.example.test",
+            "private_key": private,
+        })
+        .to_string();
+        let http = answering(
+            200,
+            &serde_json::json!({"access_token": "ya29.service", "expires_in": 3600}),
+        );
+        let held = [("PLUGIN_BANK_GRANT", key.as_str())];
+        let token = mint(
+            &grant(JWT_BEARER),
+            &effects(&http, &held),
+            Duration::from_secs(5),
+        )
+        .expect("a bearer");
+        assert_eq!(token.expose(), "ya29.service");
+        let sent = http.sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].url, "https://auth.example.test/token");
+        assert_eq!(
+            field(&sent[0], "grant_type"),
+            "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+        );
+        let public =
+            jsonwebtoken::DecodingKey::from_rsa_pem(public.as_bytes()).expect("a public key");
+        let mut check = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
+        check.validate_exp = false;
+        check.validate_aud = false;
+        check.required_spec_claims.clear();
+        let decoded = jsonwebtoken::decode::<suzatary_grant::Claims>(
+            &field(&sent[0], "assertion"),
+            &public,
+            &check,
+        )
+        .expect("the signature verifies");
+        assert_eq!(
+            decoded.claims,
+            suzatary_grant::Claims {
+                iss: "bot@project.example.test".to_owned(),
+                scope: "https://api.example.test/statements".to_owned(),
+                aud: "https://auth.example.test/token".to_owned(),
+                iat: 1_800_000_000,
+                exp: 1_800_003_600,
+            }
+        );
+    }
+
+    /// A flow that gives no bearer, and a service account that is no key, send nothing.
+    #[test]
+    fn a_grant_with_no_bearer_or_no_key_sends_nothing() {
+        let http = answering(200, &serde_json::json!({}));
+        let plugin = PluginName::known("bank");
+        let places = Places::parse(
+            "PLUGIN_BANK_PASSWORD",
+            None,
+            Some("https://api.example.test"),
+            &["/v1/".to_owned()],
+        )
+        .expect("places");
+        let url = PluginUrl::parse("https://api.example.test/v1/x").expect("a url");
+        for flow in [Flow::Password, Flow::DeviceCode] {
+            let password = Grant::declare(
+                &plugin,
+                "PLUGIN_BANK_PASSWORD",
+                flow,
+                &["read".to_owned()],
+                places.clone(),
+            )
+            .expect("a grant")
+            .admit::<Reads>(Place::Url(&url))
+            .expect("admitted");
+            assert_eq!(
+                mint(&password, &effects(&http, &[]), Duration::from_secs(5)).map(|_| ()),
+                Err(Refusal::GrantNoBearer(password.name().clone()))
+            );
+        }
+        let held = [("PLUGIN_BANK_GRANT", "a password, not a key")];
+        assert!(matches!(
+            mint(
+                &grant(JWT_BEARER),
+                &effects(&http, &held),
+                Duration::from_secs(5)
+            ),
+            Err(Refusal::SignInFailed { .. })
+        ));
+        assert!(http.sent().is_empty());
+    }
+}

@@ -6,16 +6,34 @@
 /// error, and no filesystem and no sockets, so a component that imports either is refused at load.
 ///
 /// The version is the contract's. A change to any type below is a new version of the package,
-/// and the host loads only the versions it was built against. `v0.4/plugin.wit` is the previous
-/// version, still linked.
-package suzatary:plugin@0.5.0;
+/// and the host loads only the versions it was built against. `v0.5/plugin.wit` and
+/// `v0.4/plugin.wit` are the previous versions, still linked.
+package suzatary:plugin@0.6.0;
 
 /// The one door to the network, held by the host.
 ///
-/// The host sends a request only to an origin the manifest allows. A credential is named, never
-/// held: its value is a URL, which the host reads and requests, so the plugin never learns it.
-/// The host withholds an answer that contains a credential's value, and follows no redirect.
+/// The host sends a request only to a place the manifest allows: an origin, whole or under path
+/// prefixes. A credential is named, never held: its value is a URL, which the host reads and
+/// requests, so the plugin never learns it. A grant is named too: the host signs in with it and
+/// sends the token as `Authorization`, only to a place the grant reaches. The host withholds an
+/// answer that contains a credential's value or a token, and follows no redirect.
 interface fetch {
+    /// One header of a request. Its name is one the manifest declares and its value is printable
+    /// ASCII; `Authorization`, `Cookie`, `Host`, `Proxy-*` and the hop-by-hop headers are never
+    /// declared.
+    record header {
+        name: string,
+        value: string,
+    }
+
+    /// A URL the plugin writes, sent with the bearer of one of its grants.
+    record granted {
+        /// `http` or `https`, a path and a query, no fragment, no userinfo.
+        url: string,
+        /// A grant the manifest declares, by name.
+        grant: string,
+    }
+
     /// Where a request goes.
     variant target {
         /// A URL the plugin writes: `http` or `https`, a path and a query, no fragment, no
@@ -23,6 +41,13 @@ interface fetch {
         url(string),
         /// A credential the manifest declares, by name: its value is the URL.
         credential(string),
+        /// A URL, and the grant whose token goes with it.
+        granted(granted),
+    }
+
+    record request {
+        target: target,
+        headers: list<header>,
     }
 
     /// One answer, whatever its status.
@@ -32,8 +57,8 @@ interface fetch {
     }
 
     /// Send one GET through the host. A refusal says why in the host's words: it names an
-    /// origin or a credential, never a credential's value.
-    fetch: func(target: target) -> result<response, string>;
+    /// origin, a header, a credential or a grant, never a secret's value.
+    fetch: func(request: request) -> result<response, string>;
 }
 
 /// A mail account's server, read and never changed.

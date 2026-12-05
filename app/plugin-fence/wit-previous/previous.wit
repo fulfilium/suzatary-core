@@ -1,0 +1,30 @@
+/// The fence at contract 0.5, which the host still links: its source and its mailbox, with no
+/// header and no grant to name.
+///
+/// A resolve that held two versions of the contract names its bindings by version, so this world
+/// has its own directory.
+package suzatary:previous;
+
+world previous {
+    include suzatary:plugin/source@0.5.0;
+    import wasi:clocks/monotonic-clock@0.2.0;
+}
+
+world mail {
+    include suzatary:plugin/mailbox@0.5.0;
+}
+
+package wasi:io@0.2.0 {
+    interface poll {
+        resource pollable {
+            block: func();
+        }
+    }
+}
+
+package wasi:clocks@0.2.0 {
+    interface monotonic-clock {
+        use wasi:io/poll@0.2.0.{pollable};
+        subscribe-duration: func(when: u64) -> pollable;
+    }
+}

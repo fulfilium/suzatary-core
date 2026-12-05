@@ -1,37 +1,50 @@
 //! "Sign in with Google": one consent that connects a Google account's mail and calendars,
-//! as a sans-I/O state machine over the authorization-code grant with PKCE (RFC 6749 §4.1,
-//! RFC 7636, the practices of RFC 9700).
+//! over the host's authorization-code flow with PKCE (`suzatary_grant::AuthCode`).
 //!
-//! Google grants Gmail and Calendar scopes through no device-code flow, so the consent page
-//! sends the owner's browser back to [`RedirectUri`], the app's own origin, which the tailnet
-//! serves and nothing else. The rules, each a type:
-//!
-//! 1. A request is bound to its [`State`] and its PKCE [`Verifier`], both drawn per consent, and
-//!    the verifier is sent only to the token endpoint, as its S256 [`Challenge`] beforehand; a
-//!    callback's state is compared with the one the box drew, and a code is exchanged at most
-//!    once, since the box drops the state as it reads it.
-//! 2. The redirect URI is derived from the app's URL, never typed, and the client the owner
-//!    pastes is refused unless Google lists exactly that URI for it ([`Client::of_download`]).
-//! 3. A grant is read into a [`RefreshToken`], the [`Scopes`] Google says it granted and the
-//!    account its ID token names, which must be the account asked for.
+//! What is Google's is data: `grant.toml` declares the endpoints, the parts of an account one
+//! consent asks for and the scopes each part needs, as a bundle's manifest will. Google sends the
+//! owner's browser back to [`RedirectUri`], the app's own origin, which the tailnet serves and
+//! nothing else, and the client the owner pastes is refused unless Google lists exactly that URI
+//! for it ([`client_of_download`]).
 
 mod calendar;
 mod client;
-mod flow;
+mod endpoints;
+mod held;
 pub mod ical;
+mod kept;
 mod mailbox;
-mod pkce;
 mod scope;
 
+use std::sync::LazyLock;
+
+use suzatary_grant::AuthCode;
+use suzatary_health::health::plugin::PluginName;
+
 pub use calendar::{events_url, insert_body, insert_url, list_url, read_calendars, read_events};
-pub use client::{CLIENT_ID, CLIENT_SECRET, Client, ClientId, ClientSecret};
-pub use flow::{
-    AccessToken, Callback, Code, Endpoints, Exchanged, Held, KeptGrant, RefreshToken, authorize,
-    exchange, grant_name, read_exchange, read_refresh, refresh,
-};
+pub use client::{CLIENT_ID, CLIENT_SECRET, ClientRefused, client_of_download};
+pub use endpoints::Endpoints;
+pub use held::{Held, grant_name};
+pub use kept::KeptGrant;
 pub use mailbox::{Unprofiled, profile_url, read_profile};
-pub use pkce::{Challenge, State, Verifier};
 pub use scope::{RedirectUri, Scope, Scopes};
+
+/// Google's flow: `grant.toml`, parsed once. Its parts are the parts of [`Scope`], which a test
+/// holds to it.
+static FLOW: LazyLock<AuthCode> = LazyLock::new(|| {
+    AuthCode::from_toml(
+        &PluginName::known("google"),
+        "PLUGIN_GOOGLE_GRANT",
+        include_str!("google/grant.toml"),
+    )
+    .expect("grant.toml declares an authorization-code flow")
+});
+
+/// Google's authorization-code flow.
+#[must_use]
+pub fn auth_code() -> &'static AuthCode {
+    &FLOW
+}
 
 /// The path on the app's origin Google sends the owner back to.
 pub const CALLBACK: &str = "/api/oauth/google/callback";

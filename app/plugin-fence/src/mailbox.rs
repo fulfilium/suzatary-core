@@ -5,9 +5,17 @@
 
 #[allow(clippy::same_length_and_capacity)]
 mod bindings {
+    #[cfg(not(feature = "previous"))]
     wit_bindgen::generate!({
         path: ["../wit", "wit"],
         world: "suzatary:fence/mail",
+        generate_all,
+    });
+
+    #[cfg(feature = "previous")]
+    wit_bindgen::generate!({
+        path: ["../wit/v0.5", "wit-previous"],
+        world: "suzatary:previous/mail",
         generate_all,
     });
 }
@@ -60,7 +68,7 @@ impl Guest for Fence {
             // A Gmail-shaped answer: the message as a base64url token of a fetched body.
             b"gmail" => {
                 let name = credentials.first().ok_or("no credential is lent")?;
-                let body = fetch::fetch(&Target::Credential(name.clone()))?.body;
+                let body = get(Target::Credential(name.clone()))?.body;
                 let text = String::from_utf8(body).map_err(|_| "the body is not text")?;
                 let token = text
                     .split('"')
@@ -74,6 +82,19 @@ impl Guest for Fence {
 }
 
 bindings::export!(Fence with_types_in bindings);
+
+#[cfg(feature = "previous")]
+fn get(target: Target) -> Result<fetch::Response, String> {
+    fetch::fetch(&target)
+}
+
+#[cfg(not(feature = "previous"))]
+fn get(target: Target) -> Result<fetch::Response, String> {
+    fetch::fetch(&fetch::Request {
+        target,
+        headers: Vec::new(),
+    })
+}
 
 fn is_base64url(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b'='

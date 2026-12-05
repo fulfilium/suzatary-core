@@ -18,6 +18,7 @@ prodrome_declared.workspace = true
 suzatary-base.workspace = true
 suzatary-held.workspace = true
 suzatary-health.workspace = true
+suzatary-grant.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,7 +29,7 @@ sha2.workspace = true
 toml.workspace = true
 
 [features]
-nothing = ["suzatary-base/nothing", "suzatary-held/nothing", "suzatary-health/nothing"]
+nothing = ["suzatary-base/nothing", "suzatary-held/nothing", "suzatary-health/nothing", "suzatary-grant/nothing"]
 
 [dev-dependencies]
 suzatary-services = { path = ".", features = ["nothing"] }

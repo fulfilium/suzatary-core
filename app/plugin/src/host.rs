@@ -1,5 +1,6 @@
 //! The host: one engine and one linker, and the check a component passes to be loaded.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,8 +14,9 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
-use crate::call::{Call, Mail, mailbox::MailboxPre, v0_4, v0_5};
+use crate::call::{Call, Mail, mailbox_v0_5, mailbox_v0_6, v0_4, v0_5, v0_6};
 use crate::contract::{self, Built, Contract};
+use crate::mail_source::Pre as MailPre;
 use crate::{Budget, Effects, MailSource, Run, RunError, Synced, Wall};
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
@@ -30,10 +32,10 @@ const MAX_LINES: usize = 100;
 /// thread ends with the last value holding the engine.
 pub struct Host {
     engine: Engine,
-    /// What a `source` imports, of either contract version.
+    /// What a `source` imports, of every contract version.
     sources: Linker<Call>,
-    /// What a `mailbox` imports: a session of the host's own beside `fetch`, so no `source` can
-    /// import one.
+    /// What a `mailbox` imports, of either version: a session of the host's own beside `fetch`, so
+    /// no `source` can import one.
     mailboxes: Linker<Call>,
     budget: Budget,
 }
@@ -87,6 +89,7 @@ pub struct Source {
 enum Pre {
     V0_4(v0_4::SourcePre<Call>),
     V0_5(v0_5::SourcePre<Call>),
+    V0_6(v0_6::SourcePre<Call>),
 }
 
 impl Host {
@@ -143,6 +146,7 @@ impl Host {
         let pre = match contract {
             Contract::V0_4 => v0_4::SourcePre::new(prepared).map(Pre::V0_4),
             Contract::V0_5 => v0_5::SourcePre::new(prepared).map(Pre::V0_5),
+            Contract::V0_6 => v0_6::SourcePre::new(prepared).map(Pre::V0_6),
         }
         .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let schema = Declaration::admit(schema)?;
@@ -154,26 +158,28 @@ impl Host {
         })
     }
 
-    /// Compile `component`, prepare it as a `mailbox`, which only the current contract has.
+    /// Compile `component`, prepare it as a `mailbox`, which every contract from 0.5 has.
     pub fn load_mailbox(
         &self,
         allowed: Allowed,
         component: &[u8],
     ) -> Result<MailSource, LoadError> {
         let (compiled, contract) = self.compile(component)?;
-        match contract {
-            Contract::V0_5 => {}
+        let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
+        let prepared = self
+            .mailboxes
+            .instantiate_pre(&compiled)
+            .map_err(unprepared)?;
+        let pre = match contract {
             Contract::V0_4 => {
                 return Err(LoadError::NotASource(format!(
                     "contract {contract} has no mailbox world"
                 )));
             }
+            Contract::V0_5 => mailbox_v0_5::MailboxPre::new(prepared).map(MailPre::V0_5),
+            Contract::V0_6 => mailbox_v0_6::MailboxPre::new(prepared).map(MailPre::V0_6),
         }
-        let pre = self
-            .mailboxes
-            .instantiate_pre(&compiled)
-            .and_then(MailboxPre::new)
-            .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
+        .map_err(unprepared)?;
         Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
     }
 
@@ -207,6 +213,23 @@ impl HostWallClock for Stopped {
     }
 }
 
+/// Instantiate `pre` in `store`, call its `sync` and read what it answers. Each version's
+/// bindings are their own types, so the one call is written once and expanded for each.
+macro_rules! synced {
+    ($pre:expr, $store:expr, $cursor:expr, $lent:expr) => {{
+        let instance = $pre
+            .instantiate(&mut *$store)
+            .map_err(|e| stopped($store, &e, RunError::Instantiate))?;
+        instance
+            .suzatary_plugin_sync()
+            .call_sync(&mut *$store, $cursor, &$lent)
+            .map_err(|e| stopped($store, &e, RunError::Trapped))?
+            .map(|synced| Synced {
+                items: synced.items,
+                cursor: synced.cursor,
+            })
+    }};
+}
 impl Source {
     /// What the plugin is allowed.
     #[must_use]
@@ -226,6 +249,7 @@ impl Source {
         match self.pre {
             Pre::V0_4(_) => Contract::V0_4,
             Pre::V0_5(_) => Contract::V0_5,
+            Pre::V0_6(_) => Contract::V0_6,
         }
         .version()
     }
@@ -249,38 +273,16 @@ impl Source {
         match &self.pre {
             Pre::V0_4(pre) => pre.engine(),
             Pre::V0_5(pre) => pre.engine(),
+            Pre::V0_6(pre) => pre.engine(),
         }
     }
 
     fn call(&self, store: &mut Store<Call>, cursor: Option<&[u8]>) -> Result<Synced, RunError> {
         let lent = lent(&self.allowed);
         let answer = match &self.pre {
-            Pre::V0_4(pre) => {
-                let instance = pre
-                    .instantiate(&mut *store)
-                    .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-                instance
-                    .suzatary_plugin_sync()
-                    .call_sync(&mut *store, cursor, &lent)
-                    .map_err(|e| stopped(store, &e, RunError::Trapped))?
-                    .map(|synced| Synced {
-                        items: synced.items,
-                        cursor: synced.cursor,
-                    })
-            }
-            Pre::V0_5(pre) => {
-                let instance = pre
-                    .instantiate(&mut *store)
-                    .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-                instance
-                    .suzatary_plugin_sync()
-                    .call_sync(&mut *store, cursor, &lent)
-                    .map_err(|e| stopped(store, &e, RunError::Trapped))?
-                    .map(|synced| Synced {
-                        items: synced.items,
-                        cursor: synced.cursor,
-                    })
-            }
+            Pre::V0_4(pre) => synced!(pre, store, cursor, lent),
+            Pre::V0_5(pre) => synced!(pre, store, cursor, lent),
+            Pre::V0_6(pre) => synced!(pre, store, cursor, lent),
         };
         in_time(store)?;
         answer.map_err(|said| RunError::Plugin(Said::clip(said)))
@@ -347,6 +349,7 @@ impl Fresh {
             deadline: Instant::now() + budget.time,
             limits: Limits::new(budget),
             fetches: Vec::new(),
+            bearers: BTreeMap::new(),
             mail,
         };
         let mut store = Store::new(engine, call);
