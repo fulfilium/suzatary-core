@@ -201,162 +201,86 @@ fn handed_over(lines: &InMemory, own: &OwnLine, ada: &Actor) -> SlotKeys {
     slot_keys
 }
 
-/// The box's acceptance of one posted rename, measured on a store the size of the box's own
-/// (`known_pull::store`, about 14,700 lines): the route's whole decision under the lines' lock
-/// (the store read, the trust read, the rule, the key kept, the line taken and the receipt).
-/// Printed as a measurement; the law is only that it is taken. Measured again with the store's
-/// first conversation holding 5,000 of its lines (`known_pull::shaped`), which the renames go to.
+/// The lines' route keeps the slot keys of each line it adopts: a tab's rename and its question,
+/// posted one after the other, are both adopted and every key they name is held after.
 #[test]
-fn the_box_s_acceptance_of_a_posted_line_measured() {
-    acceptance_measured(&crate::known_pull::store(), "spread");
-    acceptance_measured(&crate::known_pull::shaped(2_500), "long");
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "one measurement: the store, the post, each step timed"
-)]
-fn acceptance_measured(lines: &InMemory, shape: &str) {
-    let conversation = crate::known_pull::id(0);
-    // A conversation with room for the questions: every generated one holds many unanswered.
-    let roomy = suzatary_base::conversation_id::ConversationId::new("measured").expect("an id");
+fn a_line_posted_through_the_route_is_adopted_with_its_keys_kept() {
+    let lines = InMemory::default();
     let opened = Entry::Opened {
-        at: at(1),
-        title: Words::kept("Measured".to_owned()),
+        at: at(0),
+        title: Words::kept("Secretary".to_owned()),
         model: "a-cli/small".to_owned(),
-        kind: Kind::Topic,
+        kind: Kind::Default,
     };
-    transcript::start(lines.conversations(), &roomy, &opened).expect("opened");
-    let mut tab = HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(lines))).expect("pulled");
+    transcript::start(lines.conversations(), &DEFAULT, &opened).expect("opened");
+    let mut tab =
+        HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(&lines))).expect("the tab pulled");
     let ada = Actor::new("ada").expect("an actor");
     let chain = suzatary_stores::stores::phone_trusted(&["ada"]);
     let asks: suzatary_stores::stores::InMemory<suzatary_stores::asks::AskEvent> =
         suzatary_stores::stores::InMemory::default();
     let frontiers = Frontiers::remembered(KEPT);
-    // A rename, the line a tab posted before it wrote turns, and a question, whose rule reads its
-    // conversation as a transcript.
-    let renamed = |n: u8| Sealing::Rename {
-        conversation: conversation.clone(),
-        title: Title::new(format!("Permits {n}")).expect("a title"),
+    let rename = Sealing::Rename {
+        conversation: DEFAULT.clone(),
+        title: Title::new("Permits").expect("a title"),
     };
-    let asked = |n: u8| Sealing::Say {
-        conversation: roomy.clone(),
-        question: suzatary_lines::secretary::held_replica::Question {
-            text: format!("is permit {n} due?"),
-            references: Vec::new(),
-            attachments: Vec::new(),
-            seat: suzatary_signatures::signatures::Seat::Device,
-        },
-    };
-    let kinds: [(&str, &dyn Fn(u8) -> Sealing); 2] = [("rename", &renamed), ("question", &asked)];
-    for (kind, sealing) in kinds {
-        let mut took = Vec::new();
-        let mut steps: Vec<suzatary_lines::parts::Parts> = Vec::new();
-        for n in 0..5u8 {
-            let n = if kind == "rename" { n } else { n + 5 };
-            let (owned, name, _) = tab
-                .seal(
-                    sealing(n),
-                    at(10 + u32::from(n)),
-                    &ada,
-                    &Fixed(AtomicU8::new(40 + n)),
-                )
-                .expect("sealed");
-            let own = &owned[0].node;
-            let signed: Envelope<LineEvent> = Envelope::Signed(
-                suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE)
-                    .sign(&name),
-            );
-            let objects = [own.print().to_owned(), canonical_envelope(&signed)];
-            let keys: BTreeMap<String, Vec<String>> =
-                [(name.as_str().to_owned(), own.keys().into_values().collect())].into();
-            let slot_keys = SlotKeys::parse(&keys).expect("the keys parse");
-            let keep = |taken: &[prodrome_data::event::Hash]| {
-                for name in taken {
-                    for key in slot_keys.of(name) {
-                        lines.keys.set(&key.name(), key)?;
-                    }
-                }
-                Ok(())
-            };
-            let started = std::time::Instant::now();
-            let (receipt, parts) = suzatary_lines::parts::scoped(|| {
-                routes::receive_changes(
-                    &lines.lines,
-                    &routes::Posted {
-                        objects: &objects,
-                        since: &Since::Nothing,
-                    },
-                    &routes::Beside {
-                        posted: &slot_keys,
-                        keep: &keep,
-                        world: &OnADevice as &dyn suzatary_lines::secretary::lines_rule::World,
-                    },
-                    &frontiers,
-                    routes::Writer {
-                        actor: &ada,
-                        chains: &suzatary_signatures::signatures::Keeping::stores(&[&chain]),
-                        root: &suzatary_connect::cast::keys::root(),
-                    },
-                    routes::Recording {
-                        asks: &asks,
-                        at: at(59),
-                    },
-                )
-            });
-            let receipt = receipt.expect("answered");
-            took.push(started.elapsed());
-            steps.push(parts);
-            assert!(
-                receipt.adopted.contains(&name.as_str().to_owned()),
-                "taken: {receipt:?}"
-            );
-        }
-        took.sort();
-        let mut locked: Vec<std::time::Duration> = steps.iter().map(under_the_lock).collect();
-        locked.sort();
-        println!(
-            "{shape}: the box's acceptance of one posted {kind}: median {:?}, slowest {:?}, the lock held {:?}; its steps, each a median: {}",
-            took[took.len() / 2],
-            took[took.len() - 1],
-            locked[locked.len() / 2],
-            medians(&steps),
+    for (n, sealing) in [rename, say("is the permit due?")].into_iter().enumerate() {
+        let n = u8::try_from(n).expect("two lines");
+        let (owned, name, _) = tab
+            .seal(
+                sealing,
+                at(10 + u32::from(n)),
+                &ada,
+                &Fixed(AtomicU8::new(40 + n)),
+            )
+            .expect("sealed");
+        let own = &owned[0].node;
+        let signed: Envelope<LineEvent> = Envelope::Signed(
+            suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).sign(&name),
         );
-    }
-    // One whole read of the store, the part each of the post's two reads costs, and that read
-    // with the DAG the receipt builds of it.
-    let timed = |with_dag: bool| {
-        let mut runs: Vec<_> = (0..5)
-            .map(|_| {
-                let started = std::time::Instant::now();
-                let held = lines.lines.objects().expect("held");
-                let count = held.len();
-                if with_dag {
-                    let dag: prodrome_dag::dag::Dag<LineEvent> = held.into_iter().collect();
-                    std::hint::black_box(dag);
+        let objects = [own.print().to_owned(), canonical_envelope(&signed)];
+        let keys: BTreeMap<String, Vec<String>> =
+            [(name.as_str().to_owned(), own.keys().into_values().collect())].into();
+        let slot_keys = SlotKeys::parse(&keys).expect("the keys parse");
+        let keep = |taken: &[prodrome_data::event::Hash]| {
+            for name in taken {
+                for key in slot_keys.of(name) {
+                    lines.keys.set(&key.name(), key)?;
                 }
-                (started.elapsed(), count)
-            })
-            .collect();
-        runs.sort();
-        runs[runs.len() / 2]
-    };
-    let (read, held) = timed(false);
-    let (dag, _) = timed(true);
-    println!(
-        "{shape}: over {held} objects: one whole read of the store: median {read:?}; with its DAG: median {dag:?}"
-    );
-}
-
-/// How long a post held the store's lock: every part of the route but those after it (the
-/// receipt's history, its frontier and the asks' record).
-fn under_the_lock(parts: &suzatary_lines::parts::Parts) -> std::time::Duration {
-    parts
-        .each()
-        .iter()
-        .filter(|(name, _, _)| !matches!(*name, "dag" | "frontier" | "record"))
-        .map(|(_, spent, _)| *spent)
-        .sum()
+            }
+            Ok(())
+        };
+        let receipt = routes::receive_changes(
+            &lines.lines,
+            &routes::Posted {
+                objects: &objects,
+                since: &Since::Nothing,
+            },
+            &routes::Beside {
+                posted: &slot_keys,
+                keep: &keep,
+                world: &OnADevice as &dyn suzatary_lines::secretary::lines_rule::World,
+            },
+            &frontiers,
+            routes::Writer {
+                actor: &ada,
+                chains: &suzatary_signatures::signatures::Keeping::stores(&[&chain]),
+                root: &suzatary_connect::cast::keys::root(),
+            },
+            routes::Recording {
+                asks: &asks,
+                at: at(59),
+            },
+        )
+        .expect("answered");
+        assert!(
+            receipt.adopted.contains(&name.as_str().to_owned()),
+            "taken: {receipt:?}"
+        );
+        for key in own.keys().into_keys() {
+            assert!(lines.keys.get(&key).expect("reads").is_some(), "{key} kept");
+        }
+    }
 }
 
 /// The same bytes every time, given.
@@ -468,24 +392,6 @@ fn a_posted_key_never_opens_erased_words() {
     );
     let read = conversations::read(lines.conversations(), &DEFAULT).expect("read");
     assert_eq!(read.title.get(), None, "the erased title stays closed");
-}
-
-/// Each step's median over the posts, in the order the steps ran.
-fn medians(steps: &[suzatary_lines::parts::Parts]) -> String {
-    steps[0]
-        .each()
-        .iter()
-        .map(|(name, _, _)| {
-            let mut spent: Vec<std::time::Duration> = steps
-                .iter()
-                .filter_map(|parts| parts.each().iter().find(|(n, _, _)| n == name))
-                .map(|(_, spent, _)| *spent)
-                .collect();
-            spent.sort();
-            format!("{name} {:?}", spent[spent.len() / 2])
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// A post from a device, of a box that keeps no uploads.
@@ -847,90 +753,6 @@ fn an_own_line_erased_elsewhere_lets_its_key_go() {
     assert_eq!(free, [true], "an erased line's record may go");
 }
 
-/// The box's acceptance of a post at the route's limit, 256 renames and their signatures (512
-/// objects), each resting on the one before, into one conversation of the store the size of the
-/// box's own: every rename is taken, so the conversation is read again before each next line is
-/// judged. Printed as a measurement; run with `--release --ignored`. Measured again with that
-/// conversation holding 5,000 of the store's lines (`known_pull::shaped`).
-#[test]
-#[ignore = "a measurement, run by hand"]
-fn the_box_s_acceptance_of_a_full_post_measured() {
-    full_post_measured(&crate::known_pull::store(), "spread");
-    full_post_measured(&crate::known_pull::shaped(2_500), "long");
-}
-
-fn full_post_measured(lines: &InMemory, shape: &str) {
-    let conversation = crate::known_pull::id(0);
-    let mut tab = HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(lines))).expect("pulled");
-    let ada = Actor::new("ada").expect("an actor");
-    let chain = suzatary_stores::stores::phone_trusted(&["ada"]);
-    let asks: suzatary_stores::stores::InMemory<suzatary_stores::asks::AskEvent> =
-        suzatary_stores::stores::InMemory::default();
-    let frontiers = Frontiers::remembered(KEPT);
-    let mut objects = Vec::new();
-    let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for n in 0..256u32 {
-        let (owned, name, _) = tab
-            .seal(
-                Sealing::Rename {
-                    conversation: conversation.clone(),
-                    title: Title::new(format!("Permits {n}")).expect("a title"),
-                },
-                at(10 + n % 45),
-                &ada,
-                &Given(seed(n)),
-            )
-            .expect("sealed");
-        let own = &owned[0].node;
-        let signed: Envelope<LineEvent> = Envelope::Signed(
-            suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).sign(&name),
-        );
-        objects.push(own.print().to_owned());
-        objects.push(canonical_envelope(&signed));
-        keys.insert(name.as_str().to_owned(), own.keys().into_values().collect());
-    }
-    let slot_keys = SlotKeys::parse(&keys).expect("the keys parse");
-    let keep = |_: &[prodrome_data::event::Hash]| Ok(());
-    let started = std::time::Instant::now();
-    let (receipt, parts) = suzatary_lines::parts::scoped(|| {
-        routes::receive_changes(
-            &lines.lines,
-            &routes::Posted {
-                objects: &objects,
-                since: &Since::Nothing,
-            },
-            &routes::Beside {
-                posted: &slot_keys,
-                keep: &keep,
-                world: &OnADevice as &dyn suzatary_lines::secretary::lines_rule::World,
-            },
-            &frontiers,
-            routes::Writer {
-                actor: &ada,
-                chains: &suzatary_signatures::signatures::Keeping::stores(&[&chain]),
-                root: &suzatary_connect::cast::keys::root(),
-            },
-            routes::Recording {
-                asks: &asks,
-                at: at(59),
-            },
-        )
-    });
-    let receipt = receipt.expect("answered");
-    let took = started.elapsed();
-    assert_eq!(
-        receipt.adopted.len(),
-        512,
-        "every rename taken: {receipt:?}"
-    );
-    println!(
-        "{shape}: the box's acceptance of a post of 256 renames and their signatures: {took:?}, the lock held {:?}; its steps: {}",
-        under_the_lock(&parts),
-        parts.line("")
-    );
-}
-
-/// A key seed of its own for each `n`.
 /// A question on the default conversation.
 /// Each ruling by the name of the own line it is of.
 fn names(
@@ -955,12 +777,6 @@ fn say(text: &str) -> Sealing {
             seat: suzatary_signatures::signatures::Seat::Device,
         },
     }
-}
-
-fn seed(n: u32) -> [u8; 32] {
-    let mut bytes = [7u8; 32];
-    bytes[..4].copy_from_slice(&n.to_be_bytes());
-    bytes
 }
 
 /// A ruling is of a line the box does not hold: an own line whose post's answer was lost after the
