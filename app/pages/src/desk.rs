@@ -469,7 +469,11 @@ impl Model {
             (Origin::Outside, _) => self.read(&href),
         };
         let url = address(&target);
-        match (push, tiles::entry(&self.tiles, &target)) {
+        let m = measures();
+        match (
+            push,
+            tiles::entry(&self.shown(), &target, band(self.room, &m), &m),
+        ) {
             (true, Entry::Push) => Navigate::Push { url },
             (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
         }
@@ -638,10 +642,7 @@ impl Model {
     #[must_use]
     pub fn drawing(&self, room: Viewport) -> Drawing {
         let m = measures();
-        let at = Viewport {
-            w: room.w,
-            h: room.h + m.row,
-        };
+        let at = band(room, &m);
         let shown = self.shown();
         let Arranged {
             tiles,
@@ -719,6 +720,14 @@ impl Model {
                 })
                 .collect(),
         }
+    }
+}
+
+/// The viewport `arrange` is given for a room: the bar's band stands above it.
+fn band(room: Viewport, m: &Measures) -> Viewport {
+    Viewport {
+        w: room.w,
+        h: room.h + m.row,
     }
 }
 

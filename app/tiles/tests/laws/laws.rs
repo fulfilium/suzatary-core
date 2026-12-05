@@ -324,18 +324,18 @@ proptest! {
         }
     }
 
-    /// A history takes a focus as a new entry only where it changes a `Never` node's child, a
-    /// resize and a tree against itself as the entry read again, and a tile that comes as a new entry.
+    /// A history takes a focus as the entry read again only where the leaf it moves to was drawn
+    /// before, a resize and a tree against itself the same way, and a tile that comes as a new entry.
     #[test]
-    fn a_history_takes_a_move_by_what_it_changes((home, _m, first, steps) in run()) {
-        let never = |t: &Tiles<Pg>| {
-            all_nodes(t).into_iter().filter(|(n, _)| n.fit == Fit::Never).map(|(n, at)| (at, n.index())).collect::<Vec<_>>()
-        };
-        for (before, made, after, _) in states(home, first, &steps) {
-            prop_assert_eq!(entry(&after, &after), Entry::Replace);
-            let took = entry(&before, &after);
+    fn a_history_takes_a_move_by_what_comes_into_view((home, m, first, steps) in run()) {
+        for (before, made, after, at) in states(home, first, &steps) {
+            prop_assert_eq!(entry(&after, &after, at, &m), Entry::Replace);
+            let took = entry(&before, &after, at, &m);
             match made {
-                Some(Made::Act(Act::Focus(_))) => prop_assert_eq!(took == Entry::Push, never(&before) != never(&after)),
+                Some(Made::Act(Act::Focus(_))) => {
+                    let seen = arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id());
+                    prop_assert_eq!(took == Entry::Replace, seen);
+                }
                 Some(Made::Act(Act::Resize { .. })) => prop_assert_eq!(took, Entry::Replace),
                 _ => {}
             }

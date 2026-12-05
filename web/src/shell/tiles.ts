@@ -147,7 +147,7 @@ export namespace tiles {
       desk.start(await module(), { url, ...roomOf(), dock: { type: "Absent" } }, view, address.navigate),
     )
     let shown: Shown = { type: "Waiting" }
-    // The bar, read from the desk's tree as an address moves it, before any page of it has loaded.
+    // The bar, read from the desk's tree as an address or the room moves it, before any page of it has loaded.
     let bar: Bar | null = null
     let latest = 0
     let drawings = 0
@@ -447,6 +447,7 @@ export namespace tiles {
       const was = drawing?.scroll ?? "Document"
       room = a.room
       drawing = a.drawing
+      bar = a.drawing.bar
       return [was, a.drawing]
     }
 
@@ -514,6 +515,7 @@ export namespace tiles {
       const here = d.drawing().here
       shown = { type: "Tiles", address: url, here, desk: d }
       d.said({ type: "Dock", dock: d.dock(here.route, say()).dock })
+      d.said({ type: "Room", ...roomOf() })
       bar = d.drawing().bar
       arrived(here, d)
       moved()

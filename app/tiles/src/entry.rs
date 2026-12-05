@@ -1,9 +1,12 @@
 //! How a move of the tree enters a history of trees.
 
 use super::Tiles;
+use super::arrange::arrange;
 use super::leaf::Leaf;
-use super::node::{Fit, Node};
+use super::measures::Measures;
+use super::node::Node;
 use super::page::Page;
+use super::px::Viewport;
 use super::tree::Tree;
 
 /// A history takes a move as a new entry or reads its current entry again.
@@ -13,13 +16,20 @@ pub enum Entry {
     Replace,
 }
 
-/// `Replace` where `to` holds the pages of `from` in the same shapes, and differs only in which
-/// child a `Fits` node has focused, in shares, or in which leaf holds which page. `Push` where
-/// a page comes or goes, and where the focused child of a `Never` node changes, as a switch of
-/// workspace does.
+/// `Replace` where nothing new comes into view: `to` holds the pages of `from` in the same shapes,
+/// and its focused leaf is one that `from` draws on `at`. A change of a share, of the place of a
+/// page, or of the focus among tiles that are all drawn is such a move. `Push` where a page comes
+/// or goes, and where the focus moves to a leaf that was behind: a switch of workspace, or a
+/// crumb on a narrow viewport.
 #[must_use]
-pub fn entry<P: Page>(from: &Tiles<P>, to: &Tiles<P>) -> Entry {
-    if alike(&from.root, &to.root) && same_pages(leaves(&from.root), leaves(&to.root)) {
+pub fn entry<P: Page>(from: &Tiles<P>, to: &Tiles<P>, at: Viewport, m: &Measures) -> Entry {
+    let (before, after) = (leaves(&from.root), leaves(&to.root));
+    let focused = after.iter().position(|l| l.id() == to.focused().id());
+    let drawn = arrange(from, at, m).tiles;
+    let seen = focused
+        .and_then(|i| before.get(i))
+        .is_some_and(|l| drawn.iter().any(|t| t.id == l.id()));
+    if seen && alike(&from.root, &to.root) && same_pages(&before, &after) {
         Entry::Replace
     } else {
         Entry::Push
@@ -30,7 +40,6 @@ fn alike<P>(a: &Node<Leaf<P>>, b: &Node<Leaf<P>>) -> bool {
     a.axis == b.axis
         && a.fit == b.fit
         && a.len() == b.len()
-        && (a.fit == Fit::Fits || a.index() == b.index())
         && a.parts()
             .zip(b.parts())
             .all(|(x, y)| match (&x.tree, &y.tree) {
@@ -40,10 +49,10 @@ fn alike<P>(a: &Node<Leaf<P>>, b: &Node<Leaf<P>>) -> bool {
             })
 }
 
-fn same_pages<P: Page>(a: Vec<&Leaf<P>>, b: Vec<&Leaf<P>>) -> bool {
-    let mut rest: Vec<&P> = b.into_iter().map(Leaf::page).collect();
+fn same_pages<P: Page>(a: &[&Leaf<P>], b: &[&Leaf<P>]) -> bool {
+    let mut rest: Vec<&P> = b.iter().map(|l| l.page()).collect();
     a.len() == rest.len()
-        && a.into_iter().all(|l| {
+        && a.iter().all(|l| {
             rest.iter()
                 .position(|p| *p == l.page())
                 .map(|i| rest.swap_remove(i))

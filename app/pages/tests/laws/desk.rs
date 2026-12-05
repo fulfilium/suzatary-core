@@ -141,6 +141,8 @@ proptest! {
         prop_assert_eq!(desk.address(), at.clone());
         for s in steps {
             let mut asked = None;
+            let m = suzatary_pages::desk::measures();
+            let band = Viewport { w: room.w, h: room.h + m.row };
             let answered = match s {
                 Step::Moved(to) => {
                     at.clone_from(&to);
@@ -166,7 +168,7 @@ proptest! {
             performed(&mut desk, &mut at, answered);
             prop_assert_eq!(desk.address(), at.clone());
             if let Some((before, pushed, was)) = asked {
-                prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles()) == tiles::Entry::Push);
+                prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles(), band, &m) == tiles::Entry::Push);
                 if pushed {
                     // Back reads the entry before, and Forward the entry after: every workspace as it was.
                     let now = desk.address();

@@ -1063,9 +1063,12 @@ Stage d has landed. Most of its address was already there: stage c made the addr
   drawn, which goes to its home as before. A workspace switched away from and back to keeps its tiles, and the address prints the whole root where any workspace differs
   from its home, so a reload or a link restores them (`#/inbox~|!(...)`). Copying a leaf's link is still its bare hash.
 - **Back is a log of whole trees, and the desk decides the entry** (`tiles::entry`). A request to push is a new entry
-  where the tree it leads to has a page more or fewer, or another child focused in a `Never` node (a switch of
-  workspace). It replaces the reader's entry where only the focus inside a `Fits` node, a share or the place of a
-  page changed. A close goes back where the entry before is the tree without that tile (`address.close`), as before.
+  where the tree it leads to has a page more or fewer, or its focused leaf was behind (a switch of workspace, or a
+  crumb on a phone, where the page the person sees changes). It replaces the reader's entry where nothing new comes
+  into view: a share, the place of a page, or the focus among tiles that are all drawn. §5 says every focus inside a
+  `Fits` node replaces. The phone's scenes need Back to leave the secretary for the todo it stood beside, so the rule
+  reads what is drawn, and that is why `entry` takes the viewport. A close goes back where the entry before is the
+  tree without that tile (`address.close`), as before.
 - **`routelog` holds addresses, nothing else.** `Kept` (the window's scroll and the keyed focus of an entry) and
   `view/kept.ts` are gone. A page Back returns to is a tile the host keeps (§15), and the host puts back its scroll
   and focus. A page let go of is mounted again at the top.
