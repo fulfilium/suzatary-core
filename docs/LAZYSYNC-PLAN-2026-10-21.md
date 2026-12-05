@@ -1,7 +1,7 @@
 # LAZYSYNC — a store's skeleton eagerly, its content by hash on demand
 
-*Status: OPEN for roadmap `lazysync`, stages 4 to 6 (§12). Stages 1 to 3 (the
-lines) have landed; what a new device's first load measures of them, and what
+*Status: OPEN for roadmap `lazysync`, stages 5 and 6 (§12). Stages 1 to 4 (the
+lines and the inbox) have landed; what a new device's first load measures of them, and what
 is left of the lines by need, is `docs/COLDSYNC-PLAN-2026-11-24.md`. `coreskeleton` (§16) is designed and built by
 `docs/ONEOWNER-PLAN-2026-11-02.md` stage 3. Section numbers are kept because
 other plans cite them.*
@@ -65,8 +65,11 @@ another are together the whole.
 ## 3. The routes
 
 - **Skeleton**: `GET /api/stores/lines/skeleton?since=<heads>`
-  (`routes::lines_skeleton`, `wire::SkeletonPayload`), `no-store`. Stages 4
-  and 5 add one per store they move, the same way.
+  (`routes::lines_skeleton`, `wire::SkeletonPayload`), `no-store`. The inbox's is
+  `GET /api/stores/inbox/skeleton` (`routes::inbox_skeleton`,
+  `InboxSkeleton`), answered under the key of the store's objects route. Stage 5
+  adds one per chain, the same way: `skeleton_wire!` declares a store's node and
+  payload from its header.
 - **Content**: `GET /api/stores/<store>/content?hashes=<names>` and each
   chain's `…/content?hashes=` (`routes::content`, `wire::ContentPayload`).
   One to 64 names (`query::MOST_HASHES`), 64 hex digits each, ascending, none
@@ -100,7 +103,7 @@ the inbox's and the topics' replicas still hold whole objects.
 
 | today | after |
 |---|---|
-| `GET /api/stores/inbox/objects` (`storereads.objects`) | stage 4: the inbox's skeleton pulled into its core replica, its cards' content fetched by name into the `content` store |
+| `GET /api/stores/inbox/objects` (`storereads.objects`) | stage 4 (landed, §17): the inbox's skeleton pulled into its core replica, its cards' content fetched by name into the `content` store |
 | `GET /api/<chain>/objects` (whole, `Cut::Whole`) | stage 5: the same; the tab's own sealed objects stay whole (it wrote them, and they must be posted) |
 | `stores.overtaken`, a reset on a later epoch | unchanged: the skeleton answer carries the epoch. Content rows are not reset: they are right for their names whatever the epoch, and go as garbage (§7) |
 
@@ -195,7 +198,7 @@ Each stage is one PR, a series of commits, each buildable and tested.
 2. Stage 2 (the lines in the tab): landed in 2.1.11, with the sync bar in
    bytes; the memoised fold landed in 2.1.17.
 3. Stage 3 (prefetch, eviction, offline): landed in 2.1.23.
-4. **The inbox.** Its skeleton (§2's inbox header), its content by name, and
+4. Stage 4 (the inbox): landed (§17). Its skeleton (§2's inbox header), its content by name, and
    the stage-2 port onto its core replica, with §5's law over the inbox and
    §11's upgrade.
 5. **The chains.** Their skeleton, the content of every register's frontier
@@ -230,3 +233,26 @@ lines' skeleton, so a warm load reads no node row), is designed in
 2.1.63 and 3c (the wake and the compaction lock) in 2.1.76. What remains of `coreskeleton` is its measured target
 (capped `bigstore` warm first draw under 2.5 s, the stream answered under 1 s
 from asked), which that plan's stage 3 records.
+
+## 17. Stage 4 as built
+
+The inbox's header (`InboxHeader`) is `Structure { kind }`, `Asked { proposal }` or
+`Responded { proposal, phase }`. The core holds the skeleton (`store::replica::skeletal`,
+whose node and replica any store's header instantiates) and the literals by name
+(`store::replica::prints`). A reading of the inbox (`InboxReplica::standing`) is every
+object a fold reads, or `Fetching` the nodes whose literals are not held; a signature
+asserts nothing a fold reads, so its node needs no literal. `InboxReplica::open` reads
+which proposals wait on the owner from headers alone, and fixes the order of the fetch:
+their objects first. Every reading of the inbox lists every proposal, so it waits for
+every literal; a reading of the open proposals alone is the next narrowing.
+
+The device's content rows belong to every store that keeps content (`content.Owner`).
+One sweep drops the rows no owner keeps, and runs only once every owner has heard the
+box, so a store not yet restored never has its rows dropped.
+
+The inbox's snapshot is form 3. A device's earlier copy (form 2, whole objects) reads as
+another build's, and is kept aside, never dropped (`OwnWrites`): the tab writes no inbox
+object yet, but the taps of `LOCALTAPS-PLAN` will, and a write kept in the earlier form
+must not be lost to the change. The inbox is then pulled as a skeleton from nothing.
+`GET /api/stores/inbox/objects` stays until stage 6: the box's own tests read the inbox
+through it, and no tab does.
