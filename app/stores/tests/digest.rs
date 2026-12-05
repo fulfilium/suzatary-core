@@ -6,12 +6,12 @@
 //! of its own, and the secretary cannot erase.
 
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use prodrome_data::event::{Actor, Hash, canonical_envelope};
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
-use suzatary_base::capability::{Entropy, Nothing};
+use suzatary_base::capability::Nothing;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Entry;
@@ -30,18 +30,7 @@ use suzatary_memory::secretary::salted_text::{Text, TextName};
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Doc, Gets as _, InMemoryDoc, Prodrome};
 use suzatary_stores::stores::InMemory;
-
-/// Each salt the next number.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
+use suzatary_testkit::world::{At, Counting, ada, minutes};
 
 /// The deployment's writers: ada, who taps.
 struct Owners(BTreeSet<Actor>);
@@ -94,11 +83,7 @@ impl Box {
     fn say(&self, conversation: &str, n: usize) {
         self.write(
             conversation,
-            (0..n).map(|k| Turn::Person {
-                text: format!("{conversation} line {k}"),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            }),
+            (0..n).map(|k| person(format!("{conversation} line {k}"))),
         );
     }
 
@@ -189,29 +174,9 @@ impl Box {
                         // An owner's turn, an unstamped one whose round reads tainted, and an
                         // answer, which reads as the round before it.
                         let (turn, by) = match k % 3 {
-                            0 => (
-                                Turn::Person {
-                                    text,
-                                    references: Vec::new(),
-                                    attachments: Vec::new(),
-                                },
-                                Some("ada".into()),
-                            ),
-                            1 => (
-                                Turn::Person {
-                                    text,
-                                    references: Vec::new(),
-                                    attachments: Vec::new(),
-                                },
-                                None,
-                            ),
-                            _ => (
-                                Turn::Model {
-                                    text,
-                                    calls: Vec::new(),
-                                },
-                                None,
-                            ),
+                            0 => (person(text), Some("ada".into())),
+                            1 => (person(text), None),
+                            _ => (answer(text), None),
                         };
                         let entry = Entry::Said {
                             at: at(k / 2),
@@ -294,22 +259,23 @@ impl Box {
     }
 }
 
-/// A clock stopped at one instant.
-struct At(Datetime);
+pub(crate) fn at(minute: usize) -> Datetime {
+    minutes(u32::try_from(minute).expect("few minutes"))
+}
 
-impl suzatary_base::capability::Clock for At {
-    fn now(&self) -> Datetime {
-        self.0
+fn person(text: String) -> Turn {
+    Turn::Person {
+        text,
+        references: Vec::new(),
+        attachments: Vec::new(),
     }
 }
 
-pub(crate) fn at(minute: usize) -> Datetime {
-    let minute = u32::try_from(minute).expect("few minutes");
-    Datetime::new(2026, 10, 6, 9 + minute / 60, minute % 60, 0, 0).expect("an instant")
-}
-
-fn ada() -> Actor {
-    Actor::new("ada").expect("an actor")
+fn answer(text: String) -> Turn {
+    Turn::Model {
+        text,
+        calls: Vec::new(),
+    }
 }
 
 pub(crate) fn model() -> ModelName {
@@ -816,16 +782,9 @@ proptest! {
             "a",
             (0..lines).map(|k| {
                 if answers[k] {
-                    Turn::Model {
-                        text: format!("answer {k}"),
-                        calls: Vec::new(),
-                    }
+                    answer(format!("answer {k}"))
                 } else {
-                    Turn::Person {
-                        text: format!("a line {k}"),
-                        references: Vec::new(),
-                        attachments: Vec::new(),
-                    }
+                    person(format!("a line {k}"))
                 }
             }),
         );
@@ -924,21 +883,14 @@ fn an_answer_after_a_mail_read_is_tainted() {
 
     for (verb, taint) in [("mail_search", Taint::Tainted), ("weather", Taint::Clean)] {
         let the = Box::default();
-        let opener = Turn::Person {
-            text: "what did the bank say".to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        };
+        let opener = person("what did the bank say".to_owned());
         let read = Turn::Tool {
             verb: verb.into(),
             answer: "{}".to_owned(),
             outcome: outcome::Outcome::Answered,
             files: Vec::new(),
         };
-        let answers = (0..48).map(|k| Turn::Model {
-            text: format!("answer {k}"),
-            calls: Vec::new(),
-        });
+        let answers = (0..48).map(|k| answer(format!("answer {k}")));
         the.write("a", [opener, read].into_iter().chain(answers));
         let digest = the.read();
         let tree = digest.tree().expect("lines");
@@ -1103,11 +1055,7 @@ fn conversation(kinds: &[u8]) -> Vec<Entry> {
     };
     for (k, kind) in kinds.iter().enumerate() {
         let turn = match kind % 4 {
-            0 => Turn::Person {
-                text: format!("the owner says {k}"),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
+            0 => person(format!("the owner says {k}")),
             1 => {
                 let holds = window(&turns);
                 Turn::Model {
@@ -1221,11 +1169,7 @@ proptest! {
         the.write_lines("a", conversation(&kinds));
         the.write(
             "b",
-            (0..long).map(|k| Turn::Person {
-                text: format!("b {k} {}", "word ".repeat(800)),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            }),
+            (0..long).map(|k| person(format!("b {k} {}", "word ".repeat(800)))),
         );
         the.summarise_rounds(rounds);
         let read = the.read();
@@ -1822,13 +1766,11 @@ fn consecutive_questions_share_their_prefix() {
     for conversation in ["a", "b", "c"] {
         the.write(
             conversation,
-            (0..200).map(|k| Turn::Person {
-                text: format!(
+            (0..200).map(|k| {
+                person(format!(
                     "{conversation} {k} {}",
                     "words of a line ".repeat(10 + k % 20)
-                ),
-                references: Vec::new(),
-                attachments: Vec::new(),
+                ))
             }),
         );
     }
@@ -2257,14 +2199,7 @@ fn zoomed_round(answer: &str) -> suzatary_conversations::secretary::store::Store
             model: "m".to_owned(),
             kind: suzatary_conversations::secretary::store::Kind::Topic,
         },
-        line(
-            Turn::Person {
-                text: "what did I say".to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-            Some("ada"),
-        ),
+        line(person("what did I say".to_owned()), Some("ada")),
         line(call("zoom"), None),
         line(
             Turn::Tool {
@@ -2389,6 +2324,17 @@ proptest! {
     }
 }
 
+/// The owner's lines, one answer of the secretary's, the owner's again up to line `last`.
+fn owners_then_answer(the: &Box, last: usize) {
+    let mine = |k: usize| person(format!("a line of mine, {k}"));
+    let mut turns: Vec<Turn> = (0..12).map(mine).collect();
+    turns.push(answer(
+        "SECRETARYWORDS: an answer of the secretary's".to_owned(),
+    ));
+    turns.extend((13..last).map(mine));
+    the.write("a", turns);
+}
+
 /// A node of nothing but the owner's words is summarised from nothing but them: its question's
 /// log shows every other part by its kinds alone, so the secretary's answer, clean as it is, never
 /// reaches a summary labelled the owner's. A node over that answer is asked beside it.
@@ -2396,18 +2342,7 @@ proptest! {
 fn an_owners_node_is_asked_beside_the_owners_words_alone() {
     use suzatary_digest::secretary::compaction::Reading;
     let the = Box::default();
-    let person = |k: usize| Turn::Person {
-        text: format!("a line of mine, {k}"),
-        references: Vec::new(),
-        attachments: Vec::new(),
-    };
-    let mut turns: Vec<Turn> = (0..12).map(person).collect();
-    turns.push(Turn::Model {
-        text: "SECRETARYWORDS: an answer of the secretary's".to_owned(),
-        calls: Vec::new(),
-    });
-    turns.extend((13..25).map(person));
-    the.write("a", turns);
+    owners_then_answer(&the, 25);
     let reading = Reading::of(&the.digests().reads()).expect("reads whole");
     let digest = reading.digest();
     let tree = digest.tree().expect("lines");
@@ -2947,22 +2882,6 @@ mod recompacting {
         }
     }
 
-    /// The fixture of #236: the owner's lines, one answer of the secretary's, the owner's again.
-    fn owners_then_answer(the: &Box) {
-        let person = |k: usize| Turn::Person {
-            text: format!("a line of mine, {k}"),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        };
-        let mut turns: Vec<Turn> = (0..12).map(person).collect();
-        turns.push(Turn::Model {
-            text: "SECRETARYWORDS: an answer of the secretary's".to_owned(),
-            calls: Vec::new(),
-        });
-        turns.extend((13..40).map(person));
-        the.write("a", turns);
-    }
-
     proptest! {
         #![proptest_config(ProptestConfig { cases: 12, ..ProptestConfig::default() })]
 
@@ -3048,7 +2967,7 @@ mod recompacting {
     #[test]
     fn an_owners_node_is_redone_first_beside_the_owners_words_alone() {
         let the = Box::default();
-        owners_then_answer(&the);
+        owners_then_answer(&the, 40);
         the.summarise_unversioned();
         let read = the.read();
         let tree = read.tree().expect("lines");
@@ -3133,7 +3052,7 @@ mod recompacting {
     #[test]
     fn an_older_owners_asking_redoes_the_owners_nodes_and_what_rests_on_them_alone() {
         let the = Box::default();
-        owners_then_answer(&the);
+        owners_then_answer(&the, 40);
         the.write_lines(
             "b",
             conversation(&[0, 1, 2, 0, 1, 2, 0, 0, 1, 2, 2, 1, 0, 1]),
