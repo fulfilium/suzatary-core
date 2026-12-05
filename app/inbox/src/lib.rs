@@ -40,6 +40,7 @@ pub mod verb {
 }
 pub mod wire {
     pub mod inbox;
+    pub mod skeleton;
 }
 
 // A proposal and every response to one, drawn for the schema's laws: test support.
