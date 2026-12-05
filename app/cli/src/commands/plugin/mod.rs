@@ -55,7 +55,7 @@ enum Command {
     Fetches,
     /// Hold every declared plugin's bundle to its pin and to the host's laws over its tapes:
     /// what a deploy runs before it moves any unit.
-    Admit(Bundles),
+    Admit(AdmitArgs),
 }
 
 /// Where the declared plugins' bundles are read.
@@ -68,6 +68,20 @@ pub struct Bundles {
     /// `$SUZATARY_ROOTS/`, else the development roots.
     #[arg(long)]
     fetched: Option<PathBuf>,
+}
+
+#[derive(Debug, ClapArgs)]
+pub struct AdmitArgs {
+    #[command(flatten)]
+    bundles: Bundles,
+    /// The running release's prefix (`$SUZATARY_ROOTS/lock-`). With it, a bundle whose only
+    /// difference from its pin is the component's digest, at the contract the running bundle has,
+    /// is admitted and re-pinned in the copy `--repin-to` names.
+    #[arg(long, requires = "repin_to")]
+    live: Option<PathBuf>,
+    /// Where to write the instance with each re-pinned component, when any is.
+    #[arg(long, requires = "live")]
+    repin_to: Option<PathBuf>,
 }
 
 #[derive(Debug, ClapArgs)]
@@ -90,7 +104,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
         Command::Fetches => admit::fetches(path),
-        Command::Admit(bundles) => admit::admit(path, bundles),
+        Command::Admit(args) => admit::admit(path, args),
     }
 }
 

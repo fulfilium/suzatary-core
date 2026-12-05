@@ -18,6 +18,7 @@ mod prefixes;
 mod purpose;
 mod reach;
 mod release;
+mod repin;
 mod run;
 mod setup;
 mod whence;
@@ -39,6 +40,7 @@ use reach::Reach;
 #[cfg(any(test, feature = "nothing"))]
 pub use release::ICS_BUNDLE;
 pub use release::{Release, Shipped};
+pub use repin::{Found, Refusal, Repin, repin};
 pub use run::{Answer, Came, LastRun};
 pub use setup::{Asked, Setup};
 pub use whence::{Commit, PLUGINS_FLAKE, Roots, Whence};
