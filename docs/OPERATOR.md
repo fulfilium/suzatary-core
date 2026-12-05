@@ -2,67 +2,27 @@
 
 The root [`OPERATOR.md`](../OPERATOR.md) is the triage agent's manual. This
 file is for the person who runs `scripts/train.sh`: what the public repository
-`suzatary-core` (this checkout's remote `core`) must allow before
-`scripts/train.sh gate --remote github` can run a train's tree half on
-GitHub's runners there.
+`suzatary-core` must allow before its pull requests run the gate on GitHub's
+runners.
 
 ## What runs where
 
-`gate --remote github` splits the merge gate's tree half
-(`scripts/merge-gate.sh --no-live`) between the box and core:
+A pull request to master runs the merge gate's tree half
+(`scripts/merge-gate.sh --no-live`) on GitHub's runners: the matrix of
+`.github/workflows/gate.yml` holds the jobs, and its `pr-` lanes hold the steps
+that need no cache of their own. `app/cli/tests/guards/gate_lanes.rs` fails when
+the jobs and the lanes do not hold every step of the tree half between them.
+Every job runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs
+x86_64.
 
-| Step | Where | Why |
-|---|---|---|
-| the leak guard (`public-tree.sh --check --strict`) | the box, first | it reads the data repository's lists, and a tree that fails it sends nothing |
-| `fmt` | the box, before the push | its workspace names test targets the public tree leaves out |
-| `changelog` | the box, before the push | it compares with this repository's `origin/master` |
-| the deploy's builds (`.#suzatary`, `.#suzatary-web`, `.#suzatary-plugins`) | core, master's `publication.yml`, dispatched with the gate commit | pushed to the `bmabsout` Cachix for the box |
-| `public-tree` | the box, after `publication.yml` | it builds the public tree from this private repository (`public-tree.sh --store HEAD`), substituting from the Cachix |
-| `deployed-shape` | the box, after `publication.yml` | it runs the binary `public-tree` built |
-| `clippy`, `clippy-fixture`, `doc` | core, job `checks` | |
-| `build`, `fence-plugin`, `test`, `test-fixture`, `plugin-fence`, `plugin-sync`, `plugin-check` | core, job `tests` | |
-| `guards` | core, job `guards` | |
-| `web-inputs`, `web-test`, `build-web` | core, job `web` | |
-| `e2e` (with `web-inputs` and `build-web` again) | core, jobs `e2e-1` to `e2e-4` | each runs a quarter of the scenes (`scripts/e2e-part.sh`) |
-| `nix-web`, `nix-module`, `release-free` | core, job `nix` | |
+The box runs what only it can: the live half, which reads the owner's stores.
+`scripts/train.sh nightly` runs both halves on origin's master every night, and
+a red one files a todo on the upkeep chain. `scripts/train.sh live` polls core's
+merge queue and posts the status `live` on a queue head (`app/tooling/README.md`).
 
-The box's lists are `box_before` and `box_after` in `scripts/train.sh`, the jobs' are the matrix
-of `.github/workflows/gate.yml`, and `app/cli/tests/guards/gate_yml.rs` fails
-when the two do not hold every step of the tree half between them. Every job
-runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs x86_64.
-
-The train pushes one commit, the public tree of the train commit on core's
-`master`, to the branch `gate/<train sha>`, never to `master`, waits for the
-run, and deletes the branch. The push starts `gate.yml`, the lanes. Then the
-train dispatches master's `publication.yml` with the gate commit as its
-input (`gh workflow run publication.yml --ref master -f commit=<sha>`). That
-run builds what a deploy builds from the gate commit and pushes it to the
-Cachix. The box waits for that run before it runs `box_after`, so
-`public-tree` downloads the builds instead of compiling them. It waits at
-most 600 seconds for the run to appear and 12000 seconds
-(`SUZATARY_TRAIN_CACHE_TIMEOUT`) for it to end, past the run's own
-180-minute limit. Each question to GitHub has 60 seconds, and ten failed
-questions in a row end the wait. A dispatch whose answer did not come in its
-60 seconds may still have started the run, so the train looks for it as for
-any other. When the run failed, never appeared, ran past the wait, or could
-not be started or asked about, the train says which in one line, with the
-run's address where there is one, and the box builds the public tree itself,
-about 45 minutes of release build. Two publication runs whose trees share a
-path may push it in the same minutes; the push job skips a path the cache
-serves by the time it pushes (`scripts/cache-unserved.sh`), so neither fails
-the other. Then the live half
-runs on the box, and its `deploy-build` finds the same builds in the store.
-The `gate.yml` run is waited on beside it. The first job whose gate is red
-makes the tree half red at once. The train then stops the live half (its
-process group, named by the pid the train started) and cancels the run's
-other jobs, and its report prints that job's failing lines. A red live half
-ends the wait on the run in the same way, and a red `box_before` or
-`box_after` keeps the live half from starting. When the half ends, and when a
-train is killed, the train cancels the gate commit's runs that have not
-ended, then deletes the branch.
-
-The train's `gh` must be allowed to dispatch a workflow on core (a
-fine-grained token's Actions permission, read and write).
+The deploy's builds (`.#suzatary`, `.#suzatary-web`, `.#suzatary-plugins`) are
+made by master's `publication.yml` and pushed to the `bmabsout` Cachix for the
+box.
 
 ## The settings, once
 
@@ -86,7 +46,7 @@ cache). It sets:
 - **The ruleset `master-updates-admin-only`**: only a repository
   administrator may move `master` (an `update` rule whose one bypass is the
   administrator role). A run's token is never an administrator, even when its
-  workflow asks for `contents: write`. The train's publish pushes as the
+  workflow asks for `contents: write`. The box pushes as the
   owner's login, which is one.
 - **The environment `cachix`**, which only a run on `master` may enter, and
   in it **the secret `CACHIX_AUTH_TOKEN`**, which `publication.yml` alone
@@ -210,19 +170,10 @@ its leak guard, and the cache evicts it in time.
   most there is while a new one is saved, stay inside the 10 GB. The purge
   needs `actions: write`, which `gate-store.yml` alone holds.
 
-## What the verdict means
-
-A run's verdict is the tree half's, recorded under the train commit's tree as
-any gate's: success is green; red only where a job's `red` step failed, which
-it does only when its `scripts/merge-gate.sh` exited 1; anything else (a
-cancel, a runner lost, a timeout, a job that never reached its gate, a gate
-that exited 75 because it did not start) is no verdict, so the train gates
-again, never lands, and never calls the tree red.
-
 ## A deploy downloads its builds
 
 Every commit of suzatary-core's `master` is a publication
-(`scripts/train.sh publish`), and each one runs
+(a push to it), and each one runs
 `.github/workflows/publication.yml` on GitHub's runners: it builds, for the
 box's system (aarch64-linux), the app, the web bundle and the plugins, and
 pushes them to the `bmabsout` Cachix, which the box substitutes from (its
