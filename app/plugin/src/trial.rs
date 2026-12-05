@@ -104,7 +104,7 @@ impl<T: Answer> Trial<T> {
     pub fn of(run: impl Fn(Option<&[u8]>) -> Run<T>) -> Self {
         let first = run(None);
         let again = run(None);
-        let cursor = first.result.as_ref().ok().map(|answer| answer.cursor());
+        let cursor = first.result.as_ref().ok().map(Answer::cursor);
         let onward = run(cursor);
         Self {
             first,
