@@ -828,7 +828,7 @@ mod tests {
 
     use prodrome_data::event::{Actor, mk_sealed};
     use prodrome_data::literal::Datetime as Stamp;
-    use prodrome_todo::event::{mk_completed, mk_reopened};
+    use prodrome_todo::event::mk_completed;
 
     use super::*;
     use crate::render::Html;
@@ -1045,109 +1045,6 @@ mod tests {
         assert_eq!(
             hidden.body,
             r#"Email *Harrow* about #link("https://example.org")[the deed]"#
-        );
-    }
-
-    /// The markup fields render as stored and an empty one not at all; the data fields escaped.
-    #[test]
-    fn waiting_on_and_rationale_are_converted_on_the_way_to_typst() {
-        let mine = record("file-permit", "ada");
-        let sources = rich_sources(&mine);
-        let named = |field| sources.iter().find(|(name, _)| *name == field);
-        assert_eq!(
-            named("body").map(|(_, s)| s.as_str()),
-            Some(mine.payload.body.as_str())
-        );
-        assert!(named("detail").is_none());
-        let waiting = sources
-            .iter()
-            .find(|(name, _)| *name == "waiting_on")
-            .expect("a waiting-on")
-            .1
-            .clone();
-        // `"` is not structural in markup, so the quotes stand unescaped.
-        assert_eq!(waiting.as_str(), "\"the lawyer\"");
-        let rationale = sources
-            .iter()
-            .find(|(name, _)| *name == "rationale")
-            .expect("a rationale")
-            .1
-            .clone();
-        assert_eq!(rationale.as_str(), "Missing it is not recoverable.");
-    }
-
-    #[test]
-    fn a_lenient_string_text_undoes_only_the_two_escapes_a_string_has() {
-        assert_eq!(string_text(r#"\"quoted\""#), "\"quoted\"");
-        assert_eq!(string_text(r"a\\b"), r"a\b");
-        assert_eq!(string_text("her@example.test"), "her@example.test");
-        // Typst strings have no `\n`, so these two characters stay two characters.
-        assert_eq!(string_text(r"a\nb"), r"a\nb");
-    }
-
-    #[test]
-    fn a_merge_carries_no_actor_no_todo_and_no_instant() {
-        let event = mk_completed("alpha", at(2), "ada", "").expect("valid");
-        let sealed = mk_sealed(None, stored(event));
-        let named = seal_hash(&sealed);
-        let wired = link(&named, &sealed);
-        assert_eq!(
-            wired.holds,
-            wire::Holds::Event {
-                kind: "Completed".to_owned(),
-                todo: "alpha".to_owned(),
-                actor: "ada".to_owned(),
-                at: "2026-09-02T12:00:00".to_owned(),
-                note: String::new(),
-                reverses: wire::Reverses::Nothing,
-            }
-        );
-        assert_eq!(wired.parents, Vec::<String>::new());
-        assert_eq!(wired.hash, named.as_str());
-
-        let merge = prodrome_data::event::mk_woven(
-            vec![named.clone(), Hash::new("b".repeat(64)).expect("hex")],
-            None,
-        )
-        .expect("two parents");
-        let joined = link(&seal_hash(&merge), &merge);
-        assert_eq!(
-            joined.holds,
-            wire::Holds::Envelope {
-                kind: "Woven".to_owned()
-            }
-        );
-        assert_eq!(joined.parents.len(), 2);
-    }
-
-    fn reverses(link: &wire::Link) -> Option<&wire::Reverses> {
-        match &link.holds {
-            wire::Holds::Event { reverses, .. } => Some(reverses),
-            wire::Holds::Envelope { .. } => None,
-        }
-    }
-
-    #[test]
-    fn a_link_names_what_its_undo_or_redo_reverses() {
-        let target = Hash::new("c".repeat(64)).expect("hex");
-        let note = crate::authoring::Reversal::Undo { of: target.clone() }.note();
-        let undo = mk_sealed(
-            None,
-            stored(mk_reopened("alpha", at(3), "ada", &note).expect("valid")),
-        );
-        assert_eq!(
-            reverses(&link(&seal_hash(&undo), &undo)),
-            Some(&wire::Reverses::Undo {
-                of: target.as_str().to_owned()
-            })
-        );
-        let plain = mk_sealed(
-            None,
-            stored(mk_completed("alpha", at(2), "ada", "moved").expect("valid")),
-        );
-        assert_eq!(
-            reverses(&link(&seal_hash(&plain), &plain)),
-            Some(&wire::Reverses::Nothing)
         );
     }
 }

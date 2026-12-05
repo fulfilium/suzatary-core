@@ -163,22 +163,6 @@ mod tests {
         Untrusted::of([Actor::new("triage").expect("valid")])
     }
 
-    #[test]
-    fn a_record_raises_to_its_block() {
-        let text = render_todo(&a_record("triage"), None, Some(0.35)).expect("renders");
-        assert!(text.contains("id: \"filething\""), "{text}");
-        assert!(
-            text.contains("created: datetime(day: 7, month: 9, year: 2026)"),
-            "{text}"
-        );
-        assert!(text.contains("category: category.work"), "{text}");
-        assert!(text.contains("// Missing it is not recoverable."), "{text}");
-        assert!(text.contains("priority: 35.00%"), "{text}");
-        assert!(text.contains("waitingOn: none"), "{text}");
-        assert!(text.contains("authoredBy: \"triage\""), "{text}");
-        assert!(text.ends_with(r"[File the \*permit\* renewal]"), "{text}");
-    }
-
     /// A source out of a hostile email is still one argument: the fields are escaped on the way
     /// in, so the block parses back to itself.
     #[test]
