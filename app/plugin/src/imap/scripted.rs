@@ -76,6 +76,13 @@ pub struct Scripted {
     waiting: Waiting,
     written: Vec<u8>,
     answer: VecDeque<u8>,
+    bearers: Bearers,
+}
+
+/// Which bearer tokens `AUTHENTICATE XOAUTH2` takes.
+enum Bearers {
+    Any,
+    Only(String),
 }
 
 /// What the next line from the client is.
@@ -97,6 +104,16 @@ impl Scripted {
             waiting: Waiting::Command,
             written: Vec::new(),
             answer: b"* OK scripted IMAP ready\r\n".iter().copied().collect(),
+            bearers: Bearers::Any,
+        }
+    }
+
+    /// The server, answering `NO` to an `XOAUTH2` sign-in with any bearer but `token`.
+    #[must_use]
+    pub fn accepting(self, token: &str) -> Self {
+        Self {
+            bearers: Bearers::Only(token.to_owned()),
+            ..self
         }
     }
 
@@ -147,7 +164,13 @@ impl Scripted {
             .and_then(|bytes| String::from_utf8(bytes).ok());
         let user = decoded.as_deref().and_then(|text| {
             let (user, rest) = text.strip_prefix("user=")?.split_once('\x01')?;
-            rest.starts_with("auth=Bearer ").then_some(user)
+            let token = rest
+                .strip_prefix("auth=Bearer ")?
+                .strip_suffix("\x01\x01")?;
+            match &self.bearers {
+                Bearers::Any => Some(user),
+                Bearers::Only(only) => (token == only).then_some(user),
+            }
         });
         match user {
             Some(user) => {

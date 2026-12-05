@@ -19,7 +19,6 @@ use suzatary_io_local::texts::Texts;
 use suzatary_secretary::secretary::live_shape::{self, Shape, Summaries};
 use suzatary_store::store::{Doc as _, Gets as _, Prodrome, Reads};
 
-/// Every object of `from` handed to `to`, as a replica hands its objects over.
 fn handed<E: suzatary_stores::stores::Store>(from: &dyn Reads<E>, to: &dyn Prodrome<E>) {
     let prints: Vec<(Hash, String)> = from
         .objects()
@@ -30,7 +29,6 @@ fn handed<E: suzatary_stores::stores::Store>(from: &dyn Reads<E>, to: &dyn Prodr
     to.accept(&prints).expect("the store takes them");
 }
 
-/// The disk stores under `root`, opened as a fresh process opens them: nothing read yet.
 struct Disk {
     lines: ConversationStores,
     digests: Objects<suzatary_digest::secretary::digest_event::DigestEvent>,
@@ -76,7 +74,6 @@ impl Disk {
     }
 }
 
-/// The size of every file under `dir`, in bytes, and how many there are.
 fn footprint(dir: &Path) -> (u64, usize) {
     let mut total = (0, 0);
     let mut stack = vec![dir.to_path_buf()];

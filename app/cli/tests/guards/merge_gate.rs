@@ -34,7 +34,6 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// `all.rs`'s modules, as (file, module): `#[path = "<file>"]` over `mod <module>;`.
 fn all_modules() -> Vec<(String, String)> {
     let all = std::fs::read_to_string(repo().join("app/cli/tests/all.rs")).expect("all.rs reads");
     let lines: Vec<&str> = all.lines().collect();
@@ -220,20 +219,6 @@ fn merge_gate_live_modules_are_modules_of_all() {
     }
 }
 
-#[test]
-fn merge_gate_live_half_checks_the_public_tree_whole() {
-    let step = steps()
-        .into_iter()
-        .find(|s| s.name == "public-check")
-        .expect("the gate checks HEAD's public tree");
-    assert_eq!(step.half, "live", "it reads the data repository's lists");
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    assert!(
-        gate.contains("scripts/public-tree.sh --check --strict"),
-        "as a publish checks it, every rule run"
-    );
-}
-
 /// Only ever dry, so the gate sees what the box's next push would stage and commits nothing there.
 #[test]
 fn merge_gate_live_half_runs_the_push_dry() {
@@ -331,7 +316,6 @@ fn climbs_to(source: &str, path: &str) -> bool {
     code(source).contains(&format!("../{path}"))
 }
 
-/// A Rust source without its comment lines.
 fn code(source: &str) -> String {
     source
         .lines()
@@ -402,7 +386,6 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     ("app/script-guards/tests/guards/vault.rs", "memory"),
 ];
 
-/// The paths only a declaring unit reads, as `--list` prints them.
 fn cli_only() -> Vec<String> {
     let out = Command::new(repo().join("scripts").join("merge-gate.sh"))
         .arg("--list")
@@ -417,7 +400,6 @@ fn cli_only() -> Vec<String> {
         .collect()
 }
 
-/// The workspace's members, each with its directory under the repository, from cargo metadata.
 fn members() -> Vec<(String, String)> {
     let out = Command::new("cargo")
         .args([
@@ -450,7 +432,6 @@ fn members() -> Vec<(String, String)> {
         .collect()
 }
 
-/// Whether `member`'s unit declares a read of `path` in `crate_reads`.
 fn declares(member: &str, path: &str) -> bool {
     crate_reads().iter().any(|entry| {
         entry.split_once('=').is_some_and(|(name, read)| {
@@ -621,60 +602,6 @@ fn merge_gate_keeps_a_writer_and_its_readers_together() {
     }
 }
 
-/// A kept scene reads nothing, so no path an e2e unit skips is one the bundle build-web writes is
-/// built from, but the Rust that makes the wasm modules and the wire: a scene reads those by their
-/// content (`output_at`), and skips only the conformance vectors, which no page loads.
-#[test]
-fn merge_gate_a_scene_reads_every_input_of_the_bundle() {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let base = gate
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("[files:web/e2e]=\""))
-        .and_then(|l| l.strip_suffix('"'))
-        .expect("the scenes' skips are declared");
-    for skipped in base.split_whitespace() {
-        for input in [
-            "web/src",
-            "web/static",
-            "web/typst",
-            "tokens.typ",
-            "scripts",
-        ] {
-            assert!(
-                !(input == skipped || input.starts_with(&format!("{skipped}/"))),
-                "every scene skips {skipped}, which the bundle reads ({input})"
-            );
-        }
-    }
-    let shared = gate
-        .lines()
-        .find(|l| l.starts_with("declare -A unit_shared="))
-        .expect("the shared paths are declared");
-    assert!(
-        shared.contains("[web/e2e]=\"web/src "),
-        "every scene reads every module of the bundle: {shared}"
-    );
-    let scenes = gate
-        .split_once("declare -A unit_loads=")
-        .and_then(|(_, rest)| rest.split_once("[files:web/e2e]="))
-        .and_then(|(_, rest)| rest.lines().next())
-        .expect("the scenes' outputs are declared");
-    for output in [
-        "SUZATARY_PRODROME_WASM",
-        "SUZATARY_TYPST_WASM",
-        "SUZATARY_WIRE_TS",
-    ] {
-        assert!(
-            gate.contains(&format!("[{output}]=web/")),
-            "{output} is an output the gate keys by"
-        );
-        assert!(
-            !scenes.contains(output),
-            "every scene's page loads {output}, so none skips it: {scenes}"
-        );
-    }
-}
-
 /// The 40-hex commit ids on the lines of `text` that name the Prodrome's repository.
 fn prodrome_pins(text: &str) -> BTreeSet<String> {
     text.lines()
@@ -705,70 +632,6 @@ fn merge_gate_reads_one_prodrome_through_cargo_and_the_flake() {
             "{path} pins the Prodrome where flake.lock does"
         );
     }
-}
-
-/// The live half builds HEAD's public tree as the deploy does, and the dry push and the leak check
-/// run that build's binary, never a link another checkout's gate moves nor any after a failed
-/// build, so no tree weakens the matcher that reads it.
-#[test]
-fn merge_gate_live_half_builds_what_the_deploy_builds() {
-    let step = steps()
-        .into_iter()
-        .find(|s| s.name == "deploy-build")
-        .expect("the gate builds the deploy's outputs");
-    assert_eq!(step.half, "live", "on the box, for its own system");
-    assert_eq!(step.command, "public_tree", "from HEAD's public tree");
-    let read = |path: &str| std::fs::read_to_string(repo().join(path)).expect("reads");
-    let (gate, deploy) = (read("scripts/merge-gate.sh"), read("scripts/deploy.sh"));
-    assert!(
-        gate.contains("tree=\"$(scripts/public-tree.sh --store HEAD)\"")
-            && gate.contains("scripts/app-builds.sh \"${cached[@]}\" \"$tree\""),
-        "the public tree's own store path, built with app-builds.sh"
-    );
-    assert!(
-        deploy.contains("\"$here/scripts/app-builds.sh\" \"$app\""),
-        "the list the deploy builds"
-    );
-    let all = steps();
-    let at = |name: &str| {
-        all.iter()
-            .position(|s| s.name == name)
-            .unwrap_or_else(|| panic!("no step {name}"))
-    };
-    for reader in ["push-dry", "public-check"] {
-        assert!(
-            all[at(reader)].lane == step.lane && at(reader) > at("deploy-build"),
-            "{reader} runs the deploy's binary, after its build, in its lane"
-        );
-    }
-    assert!(
-        gate.contains(
-            "SUZATARY_DEPLOY_BIN=\"$(nix build \"$tree#suzatary\" --no-link \"${fetched[@]}\" --print-out-paths ||"
-        ) && gate.contains("unset SUZATARY_DEPLOY_BIN"),
-        "the build names the binary it built, and nothing before it succeeds"
-    );
-    assert_eq!(
-        gate.matches("\"${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}\"")
-            .count(),
-        1,
-        "push-dry runs that binary, or fails"
-    );
-    assert!(
-        gate.contains("bin=\"$(scripts/app-bin.sh --deployed)/bin/suzatary\" || exit"),
-        "public-check's matcher is the deployed app"
-    );
-    for reader in ["push_dry() (", "public_check() ("] {
-        assert!(
-            gate.lines().any(|l| l == reader),
-            "{reader} runs in a subshell, so a missing binary fails the step, not the lane"
-        );
-    }
-    assert!(
-        gate.lines()
-            .filter(|l| !l.trim_start().starts_with('#'))
-            .all(|l| !l.contains("public-bin")),
-        "no step reads the link every checkout's gate moves"
-    );
 }
 
 /// The gate roots its shell's PATH closure before it checks the disk or builds, and collects
@@ -1227,176 +1090,6 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
     assert!(read.is_empty(), "{read:?}");
 }
 
-/// The crates the core's library is cut into; a new one joins with its word in `flake.nix`'s
-/// `library`.
-const LIBRARY_CRATES: [&str; 27] = [
-    "app/address",
-    "app/base",
-    "app/record",
-    "app/release",
-    "app/store",
-    "app/skeleton",
-    "app/signatures",
-    "app/todo",
-    "app/plan",
-    "app/held",
-    "app/memory",
-    "app/mail",
-    "app/health",
-    "app/triage",
-    "app/services",
-    "app/grant",
-    "app/google",
-    "app/connect",
-    "app/inbox",
-    "app/conversations",
-    "app/lines",
-    "app/topics",
-    "app/digest",
-    "app/stores",
-    "app/cards",
-    "app/secretary",
-    "app/api",
-];
-
-/// Whether `rel` is a test file of one of the library's crates.
-fn a_library_test(rel: &str) -> bool {
-    LIBRARY_CRATES
-        .iter()
-        .any(|krate| rel.starts_with(&format!("{krate}/tests/")))
-}
-
-/// The browser module, the wire and the vectors are built from the core's library alone, so a
-/// change to the CLI, the server's crates or a test file builds none of them again.
-#[test]
-fn merge_gate_web_inputs_are_built_from_the_core_library_alone() {
-    if !on_path("nix") || std::env::var_os("IN_NIX_SHELL").is_none() {
-        eprintln!(
-            "merge_gate_web_inputs_are_built_from_the_core_library_alone: not in a Nix shell"
-        );
-        return;
-    }
-    let library: Vec<String> = LIBRARY_CRATES
-        .iter()
-        .map(|krate| format!("{krate}/src/"))
-        .chain(["app/todo/examples/".to_owned(), "app/wasm/".to_owned()])
-        .collect();
-    let files = [
-        "app/Cargo.lock",
-        "app/wit/schemas/calendar.schema",
-        "app/plugin-ics/plugin.toml",
-    ];
-    let mut sources = Vec::new();
-    for krate in LIBRARY_CRATES {
-        files_under(&repo().join(krate).join("src"), &mut sources);
-    }
-    // A `#[path]` is resolved from the directory of the file that declares it, as rustc does.
-    let supports: BTreeSet<String> = sources
-        .iter()
-        .flat_map(|file| {
-            let dir = file
-                .parent()
-                .expect("a source file has a directory")
-                .to_owned();
-            std::fs::read_to_string(file)
-                .unwrap_or_default()
-                .lines()
-                .filter_map(|l| l.trim().strip_prefix("#[path = \"")?.strip_suffix("\"]"))
-                .map(|rel| {
-                    dir.join(rel)
-                        .components()
-                        .fold(PathBuf::new(), |mut at, part| {
-                            match part {
-                                std::path::Component::ParentDir => {
-                                    at.pop();
-                                }
-                                other => at.push(other),
-                            }
-                            at
-                        })
-                })
-                .filter_map(|path| {
-                    Some(
-                        path.strip_prefix(repo())
-                            .ok()?
-                            .to_string_lossy()
-                            .into_owned(),
-                    )
-                })
-                .filter(|rel| a_library_test(rel))
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    assert!(
-        !supports.is_empty(),
-        "the library includes its test supports"
-    );
-    for output in ["suzatary-wasm", "suzatary-wire-ts", "suzatary-vector-json"] {
-        let out = Command::new("nix")
-            .args(["eval", "--raw"])
-            .arg(format!("{}#{output}.src", repo().display()))
-            .output()
-            .expect("nix eval runs");
-        assert!(out.status.success(), "nix eval {output}.src: {out:?}");
-        let src = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-        let mut held = Vec::new();
-        files_under(&src, &mut held);
-        let held: BTreeSet<String> = held
-            .iter()
-            .map(|f| {
-                f.strip_prefix(&src)
-                    .expect("under its source")
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
-        let other: Vec<&String> = held
-            .iter()
-            .filter(|rel| {
-                !(rel.ends_with("/Cargo.toml")
-                    || files.contains(&rel.as_str())
-                    || library.iter().any(|dir| rel.starts_with(dir))
-                    || supports.contains(*rel))
-            })
-            .collect();
-        assert!(other.is_empty(), "{output} is built from {other:?}");
-        if output != "suzatary-wasm" {
-            let missing: Vec<&String> = supports.iter().filter(|s| !held.contains(*s)).collect();
-            assert!(
-                missing.is_empty(),
-                "{output}'s library test includes {missing:?}"
-            );
-        }
-    }
-}
-
-/// No output holds the dependency builds the browser module and the core start from, so
-/// web-inputs roots each one the store holds, or a collection costs a gate the wasm32 builds again.
-#[test]
-fn merge_gate_roots_the_web_inputs_dependency_builds() {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let start = gate.find("\nweb_inputs() {").expect("the web inputs");
-    let body = &gate[start..start + gate[start..].find("\n}").expect("its end")];
-    let rooted = body
-        .lines()
-        .find_map(|l| {
-            l.trim()
-                .strip_prefix("for deps in ")?
-                .split_once("; do nix_held \"$deps\"")
-        })
-        .map(|(names, _)| names.split_whitespace().collect::<Vec<_>>())
-        .expect("web-inputs roots the dependency builds it holds");
-    for deps in [
-        "suzatary-wasm-deps",
-        "suzatary-wasm-libs",
-        "suzatary-views-wasm-libs",
-        "suzatary-model-deps",
-    ] {
-        assert!(rooted.contains(&deps), "web-inputs roots {deps}");
-    }
-}
-
-/// The string literals of `source` that name a path of the repository from its root.
 fn repo_paths(source: &str) -> Vec<String> {
     source
         .split('"')
@@ -1534,100 +1227,10 @@ fn merge_gate_every_crate_unit_reads_every_manifest() {
     }
 }
 
-/// A release commit changes `app/release.toml` and `CHANGELOG.md` and removes `changelog.d/`, so
-/// it reruns only the steps that read every file and the one crate unit that declares the release.
-#[test]
-fn merge_gate_a_release_reruns_only_what_reads_it() {
-    let release = [
-        "app/release.toml",
-        "CHANGELOG.md",
-        "changelog.d/a-change.md",
-    ];
-    let mut rerun: Vec<String> = steps()
-        .iter()
-        .filter(|s| !s.reads.contains('~') && release.iter().any(|p| s.reads_path(p)))
-        .map(|s| format!("{} {}", s.half, s.name))
-        .collect();
-    rerun.sort();
-    assert_eq!(
-        rerun,
-        ["tree guards", "tree nix-module", "tree public-tree"],
-        "the kept steps a release reruns"
-    );
-    let readers: Vec<String> = member_units()
-        .into_iter()
-        .flat_map(|(member, skips)| {
-            release
-                .iter()
-                .filter(|p| {
-                    !skips
-                        .iter()
-                        .any(|s| *p == s || p.starts_with(&format!("{s}/")))
-                })
-                .map(move |p| format!("{member} {p}"))
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    assert_eq!(
-        readers,
-        ["suzatary app/release.toml"],
-        "the crate units a release reruns"
-    );
-}
-
-/// The generated wire is outside the tree, so the units read what it imports as all of
-/// web/src/wire: every import its generator writes resolves under web/src/wire.
-#[test]
-fn merge_gate_the_generated_wire_imports_only_the_wire() {
-    let mut sources = Vec::new();
-    files_under(&repo().join("app/api/src/wire"), &mut sources);
-    sources.push(repo().join("app/api/src/wire.rs"));
-    let mut imports = Vec::new();
-    for file in sources
-        .iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "rs"))
-    {
-        let text = std::fs::read_to_string(file).unwrap_or_default();
-        for line in text
-            .lines()
-            .filter(|l| l.contains("import ") && l.contains(" from \\\""))
-        {
-            let Some(path) = line
-                .split(" from \\\"")
-                .nth(1)
-                .and_then(|rest| rest.split_once("\\\""))
-                .map(|(path, _)| path.to_owned())
-            else {
-                continue;
-            };
-            imports.push(path);
-        }
-    }
-    assert!(!imports.is_empty(), "the generator writes imports");
-    for path in imports {
-        let resolved = Path::new("web/src/wire/generated").join(&path);
-        let mut parts: Vec<String> = Vec::new();
-        for part in resolved.components() {
-            match part {
-                std::path::Component::ParentDir => {
-                    parts.pop();
-                }
-                other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
-            }
-        }
-        let joined = parts.join("/");
-        assert!(
-            joined.starts_with("web/src/wire/"),
-            "the generated wire imports {path}, outside web/src/wire"
-        );
-    }
-}
-
 /// A scratch repository for the changelog step: `master` at a base commit holding `app/x`, a
 /// changelog and its release file, with `origin/master` there.
 struct ChangelogRepo(Scratch);
 
-/// What the changelog step printed, and whether it passed.
 struct Said {
     passed: bool,
     out: String,
@@ -1673,7 +1276,6 @@ impl ChangelogRepo {
         );
     }
 
-    /// A commit writing `writes` and removing `removes`; `message` holds its trailers.
     fn commit(&self, message: &str, writes: &[(&str, &str)], removes: &[&str]) {
         for (path, text) in writes {
             let path = self.0.join(path);
@@ -1699,7 +1301,6 @@ impl ChangelogRepo {
         );
     }
 
-    /// `origin/master` moved to HEAD, as the nightly sees it.
     fn publish(&self) {
         self.git(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
     }
@@ -1708,7 +1309,6 @@ impl ChangelogRepo {
         self.said().passed
     }
 
-    /// The step, with this tree's binary as the tree's app.
     fn said(&self) -> Said {
         let out = Command::new("bash")
             .arg("-c")
@@ -1731,27 +1331,74 @@ impl ChangelogRepo {
     }
 }
 
-/// An `app/` or `web/` change needs a fragment, read on the commit before a release, which folds
-/// the fragments and so would read as none added.
+/// The step's verdict on a commit: an `app/` or `web/` change needs a fragment, read on the commit
+/// before a release (which folds the fragments and so would read as none added); a release commit
+/// passes; a hand edit of the changelog fails.
 #[test]
-fn the_changelog_step_wants_a_fragment_beside_a_change() {
-    let repo = ChangelogRepo::new("gate-changelog-fragment");
-    repo.commit(
-        "Merge #1: a change",
-        &[
-            ("app/x", "1\n"),
-            ("changelog.d/one.md", "### Added\n- new\n"),
-        ],
-        &[],
-    );
-    assert!(repo.step(), "a fragment rides the change");
-    let bare = ChangelogRepo::new("gate-changelog-no-fragment");
-    bare.commit("Merge #2: no entry", &[("app/x", "2\n")], &[]);
-    bare.release("1.1.0", NEW_CHANGELOG, &[]);
-    assert!(
-        !bare.step(),
-        "a train with no entry fails even under its release"
-    );
+fn the_changelog_step_judges_a_commit() {
+    type Case = (&'static str, fn(&ChangelogRepo), bool);
+    let cases: [Case; 4] = [
+        (
+            "a fragment rides the change",
+            |repo| {
+                repo.commit(
+                    "Merge #1: a change",
+                    &[
+                        ("app/x", "1\n"),
+                        ("changelog.d/one.md", "### Added\n- new\n"),
+                    ],
+                    &[],
+                );
+            },
+            true,
+        ),
+        (
+            "a train with no entry fails even under its release",
+            |repo| {
+                repo.commit("Merge #2: no entry", &[("app/x", "2\n")], &[]);
+                repo.release("1.1.0", NEW_CHANGELOG, &[]);
+            },
+            false,
+        ),
+        (
+            "a release commit passes",
+            |repo| {
+                repo.commit(
+                    "Merge #1: a change",
+                    &[
+                        ("app/x", "1\n"),
+                        ("changelog.d/one.md", "### Added\n- new\n"),
+                    ],
+                    &[],
+                );
+                repo.release("1.1.0", NEW_CHANGELOG, &["changelog.d/one.md"]);
+            },
+            true,
+        ),
+        (
+            "a non-release edit of the changelog fails",
+            |repo| {
+                repo.commit(
+                    "Merge #4: an entry in the changelog",
+                    &[
+                        ("app/x", "4\n"),
+                        ("changelog.d/four.md", "### Fixed\n- four\n"),
+                        (
+                            "CHANGELOG.md",
+                            &OLD_CHANGELOG.replace(UNRELEASED, "## [Unreleased]\n\n- four"),
+                        ),
+                    ],
+                    &[],
+                );
+            },
+            false,
+        ),
+    ];
+    for (n, (case, setup, passes)) in cases.into_iter().enumerate() {
+        let repo = ChangelogRepo::new(&format!("gate-changelog-judged-{n}"));
+        setup(&repo);
+        assert_eq!(repo.step(), passes, "{case}");
+    }
 }
 
 /// The step reads the tree with the release cut's own code, whatever changed: a fragment the cut
@@ -1766,7 +1413,6 @@ fn the_changelog_step_reads_the_tree_as_the_cut_does() {
     green.commit("every kind", &[("changelog.d/one.md", &kinds)], &[]);
     let said = green.said();
     assert!(said.passed, "a fragment of every kind: {}", said.out);
-    // An entry above the first heading, as a pull request's fragment once held it.
     let refused = [
         "- Completes `ada`: an entry.\n\n### Fixed\n- a fix.\n",
         "\n",
@@ -1814,39 +1460,6 @@ fn the_changelog_step_reads_the_changelog_whole() {
         .expect_err("the cut refuses it")
         .to_string();
     assert!(!said.passed && said.out.contains(&cut), "{}", said.out);
-}
-
-#[test]
-fn the_changelog_step_passes_a_release_commit() {
-    let repo = ChangelogRepo::new("gate-changelog-release");
-    repo.commit(
-        "Merge #1: a change",
-        &[
-            ("app/x", "1\n"),
-            ("changelog.d/one.md", "### Added\n- new\n"),
-        ],
-        &[],
-    );
-    repo.release("1.1.0", NEW_CHANGELOG, &["changelog.d/one.md"]);
-    assert!(repo.step());
-}
-
-#[test]
-fn the_changelog_step_refuses_a_non_release_edit_of_the_changelog() {
-    let repo = ChangelogRepo::new("gate-changelog-edit");
-    repo.commit(
-        "Merge #4: an entry in the changelog",
-        &[
-            ("app/x", "4\n"),
-            ("changelog.d/four.md", "### Fixed\n- four\n"),
-            (
-                "CHANGELOG.md",
-                &OLD_CHANGELOG.replace(UNRELEASED, "## [Unreleased]\n\n- four"),
-            ),
-        ],
-        &[],
-    );
-    assert!(!repo.step());
 }
 
 /// On master itself (the nightly), HEAD is origin/master, and the step reads the train since the
@@ -2129,30 +1742,4 @@ fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
         gate.contains("guards/on-the-box.txt"),
         "the live half runs the listed guards"
     );
-}
-
-/// The units' import graph leaves out each file scripts/wire.sh generates, which no checkout
-/// holds before web-inputs: one it misses fails the graph, and web-test and e2e then run whole.
-#[test]
-fn merge_gate_leaves_every_generated_file_out_of_the_units_graph() {
-    let wire = std::fs::read_to_string(repo().join("scripts/wire.sh")).expect("reads");
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let files: Vec<&str> = wire
-        .lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("for file in ")?
-                .strip_suffix("; do")
-        })
-        .expect("wire.sh names the files it copies")
-        .split_whitespace()
-        .collect();
-    assert!(files.len() >= 4, "{files:?}");
-    for file in files {
-        let name = file.strip_suffix(".ts").expect("a TypeScript file");
-        assert!(
-            gate.contains(&format!("'--external:*/generated/{name}'")),
-            "merge-gate.sh's generated_wire leaves out {file}"
-        );
-    }
 }

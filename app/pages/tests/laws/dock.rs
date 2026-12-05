@@ -606,6 +606,70 @@ fn both(
     shares
 }
 
+/// One run of the erasure law from the address `first` over `steps`: the steps taken with a held
+/// secretary, and all steps.
+fn erased(first: &str, steps: &[Step]) -> Result<(u32, u32), TestCaseError> {
+    let mut said = Model::new().expect("the destinations are a home");
+    let mut bare = Model::new().expect("the destinations are a home");
+    let mut say = Say::Absent;
+    // The rows of shares a resize beside the secretary set, by their free kinds.
+    let mut reached: Vec<Vec<Kind>> = Vec::new();
+    said.go(first);
+    bare.go(first);
+    let mut history = vec![(said.address(), bare.address())];
+    let (mut held_steps, mut all_steps) = (0, 0);
+    for s in steps {
+        let was = said.tiles().focused().clone();
+        if let Shares::Reached(kinds) = both(&mut said, &mut bare, &mut history, s) {
+            reached.push(kinds);
+        }
+        if let Step::Say(now) = s {
+            say = now.clone();
+            if was.page().pin() == Pin::Pinned {
+                prop_assert_eq!(
+                    said.tiles().focused(),
+                    &was,
+                    "a say moved a focused secretary"
+                );
+            }
+        }
+        all_steps += 1;
+        if let (Say::Held(about), Pin::Free) = (&say, said.tiles().focused().page().pin()) {
+            held_steps += 1;
+            prop_assert_eq!(
+                pinned(said.tiles()).map(Leaf::page),
+                Some(&Route::Aside {
+                    about: about.clone()
+                }),
+                "the say's secretary stands at the end"
+            );
+        }
+        let (mut a, mut b) = (seen(&said), seen(&bare));
+        for (seen, desk) in [(&mut a, &said), (&mut b, &bare)] {
+            let nodes = rows(desk.tiles(), &reached);
+            let set = |d: &(String, String, [u32; 2])| {
+                nodes.iter().any(|n| {
+                    n.windows(2)
+                        .any(|w| w[0].contains(&d.0) && w[1].contains(&d.1))
+                })
+            };
+            seen.4.retain(|d| !set(d));
+        }
+        prop_assert_eq!(a, b, "after {:?}", s);
+        prop_assert!(said.tiles().check().is_ok());
+        let mut cold = Model::new().expect("the destinations are a home");
+        tell(&mut cold, &say);
+        cold.go(&said.address());
+        prop_assert_eq!(
+            tiles::print(cold.tiles()),
+            tiles::print(said.tiles()),
+            "a cold read of {}",
+            said.address()
+        );
+    }
+    Ok((held_steps, all_steps))
+}
+
 /// Erasure: over any acts of a person interleaved with any says, what the person sees of their own
 /// pages is what they see with the secretary never said; under `Held`, with the focus on a page of
 /// theirs, the secretary said is the focused workspace's end; a say leaves a focused secretary,
@@ -615,9 +679,7 @@ fn both(
 #[test]
 fn the_secretary_is_erased_by_its_absence() {
     let config = ProptestConfig {
-        failure_persistence: Some(Box::new(
-            proptest::test_runner::FileFailurePersistence::WithSource("proptest-regressions"),
-        )),
+        source_file: Some(file!()),
         ..ProptestConfig::default()
     };
     let total = config.cases;
@@ -626,63 +688,9 @@ fn the_secretary_is_erased_by_its_absence() {
     let result = runner.run(
         &(typed(), prop::collection::vec(step(), 1..14)),
         |(first, steps)| {
-            let mut said = Model::new().expect("the destinations are a home");
-            let mut bare = Model::new().expect("the destinations are a home");
-            let mut say = Say::Absent;
-            // The rows of shares a resize beside the secretary set, by their free kinds.
-            let mut reached: Vec<Vec<Kind>> = Vec::new();
-            said.go(&first);
-            bare.go(&first);
-            let mut history = vec![(said.address(), bare.address())];
-            for s in &steps {
-                let was = said.tiles().focused().clone();
-                if let Shares::Reached(kinds) = both(&mut said, &mut bare, &mut history, s) {
-                    reached.push(kinds);
-                }
-                if let Step::Say(now) = s {
-                    say = now.clone();
-                    if was.page().pin() == Pin::Pinned {
-                        prop_assert_eq!(
-                            said.tiles().focused(),
-                            &was,
-                            "a say moved a focused secretary"
-                        );
-                    }
-                }
-                all_steps.set(all_steps.get() + 1);
-                if let (Say::Held(about), Pin::Free) = (&say, said.tiles().focused().page().pin()) {
-                    held_steps.set(held_steps.get() + 1);
-                    prop_assert_eq!(
-                        pinned(said.tiles()).map(Leaf::page),
-                        Some(&Route::Aside {
-                            about: about.clone()
-                        }),
-                        "the say's secretary stands at the end"
-                    );
-                }
-                let (mut a, mut b) = (seen(&said), seen(&bare));
-                for (seen, desk) in [(&mut a, &said), (&mut b, &bare)] {
-                    let nodes = rows(desk.tiles(), &reached);
-                    let set = |d: &(String, String, [u32; 2])| {
-                        nodes.iter().any(|n| {
-                            n.windows(2)
-                                .any(|w| w[0].contains(&d.0) && w[1].contains(&d.1))
-                        })
-                    };
-                    seen.4.retain(|d| !set(d));
-                }
-                prop_assert_eq!(a, b, "after {:?}", s);
-                prop_assert!(said.tiles().check().is_ok());
-                let mut cold = Model::new().expect("the destinations are a home");
-                tell(&mut cold, &say);
-                cold.go(&said.address());
-                prop_assert_eq!(
-                    tiles::print(cold.tiles()),
-                    tiles::print(said.tiles()),
-                    "a cold read of {}",
-                    said.address()
-                );
-            }
+            let (held, all) = erased(&first, &steps)?;
+            held_steps.set(held_steps.get() + held);
+            all_steps.set(all_steps.get() + all);
             Ok(())
         },
     );

@@ -11,10 +11,8 @@ pub const CLIENT_ID: &str = "1234-fake.apps.googleusercontent.com";
 
 pub const CLIENT_SECRET: &str = "GOCSPX-fake-client-secret";
 
-/// The access token every refresh mints.
 pub const ACCESS: &str = "ya29.fake-access";
 
-/// The client file Google's Download JSON would give for the fake's client, listing `redirect`.
 #[must_use]
 pub fn client_file(redirect: &str) -> String {
     serde_json::json!({"web": {
@@ -28,7 +26,6 @@ pub fn client_file(redirect: &str) -> String {
     .to_string()
 }
 
-/// One code the consent issued.
 #[derive(Debug, Clone)]
 struct Issued {
     challenge: String,
@@ -38,7 +35,6 @@ struct Issued {
 
 #[derive(Debug, Default)]
 struct Held {
-    /// Who signs in on the consent page.
     account: String,
     /// Whether the consent page signs in the account its `login_hint` names instead.
     hinted: bool,
@@ -47,7 +43,6 @@ struct Held {
     codes: BTreeMap<String, Issued>,
     used: BTreeSet<String>,
     refresh: BTreeSet<String>,
-    /// The scopes the person unticks on the consent page.
     unticked: BTreeSet<String>,
     /// Every scope each account has granted the client, which a consent of that account with
     /// `include_granted_scopes=true` adds to.
@@ -60,13 +55,11 @@ struct Held {
 
 #[derive(Clone)]
 pub struct FakeGoogle {
-    /// Its base URL, `http://127.0.0.1:<port>`.
     pub base: String,
     held: Arc<Mutex<Held>>,
 }
 
 impl FakeGoogle {
-    /// Serve on `port` (0 for any) in the background, signing `account` in.
     #[must_use]
     pub fn start(port: u16, account: &str) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", port)).expect("binds a loopback port");
@@ -94,8 +87,6 @@ impl FakeGoogle {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Sign in, from now on, the account each consent's `login_hint` names, as a person signed in
-    /// to that account would.
     #[allow(
         dead_code,
         reason = "the fixture binary's fake Google calls it; no cargo test does"
@@ -104,23 +95,18 @@ impl FakeGoogle {
         self.held().hinted = true;
     }
 
-    /// Refuse every read of a mailbox from now on, as an account with Gmail turned off does, or
-    /// answer them again.
     pub fn refusing_mail(&self, refusing: bool) {
         self.held().mailless = refusing;
     }
 
-    /// Untick `scopes` on the consent page from now on, or tick every one again with none.
     pub fn unticking(&self, scopes: &[&str]) {
         self.held().unticked = scopes.iter().map(|&scope| scope.to_owned()).collect();
     }
 
-    /// Answer each calendar's events with `count`, whatever the request asks for.
     pub fn answering_events(&self, count: usize) {
         self.held().events = count;
     }
 
-    /// How many code exchanges reached the token endpoint.
     #[must_use]
     pub fn exchanges(&self) -> usize {
         self.held().exchanges
@@ -220,7 +206,6 @@ pub fn respond(mut stream: TcpStream, status: u16, headers: &[(&str, String)], b
     let _ = stream.write_all(body.as_bytes());
 }
 
-/// base64url without padding, for the ID token's parts.
 fn b64url(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
@@ -259,7 +244,6 @@ fn answer(stream: TcpStream, held: &Mutex<Held>) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The consent page: a code for the challenge, and the browser sent back to the redirect.
 fn consent(stream: TcpStream, request: &Request, held: &mut Held) {
     let asked = |key: &str| request.query.get(key).cloned().unwrap_or_default();
     if asked("response_type") != "code"
@@ -356,7 +340,6 @@ fn token(stream: TcpStream, request: &Request, held: &mut Held) {
     }
 }
 
-/// A grant for the scopes `issued` asked, naming the account that signs in.
 fn granted(stream: TcpStream, issued: &Issued, held: &mut Held) {
     let refresh = format!("1//fake-refresh-{}", held.refresh.len() + 1);
     held.refresh.insert(refresh.clone());

@@ -8,12 +8,10 @@ use std::process::Command;
 /// What a run keeps of this process's environment: where its tools are, and where scratch goes.
 const KEPT: [&str; 2] = ["PATH", "TMPDIR"];
 
-/// `suzatary` with the [`KEPT`] variables and an empty `HOME` and runtime directory of its own.
 pub(crate) fn suzatary() -> Command {
     run(std::path::Path::new(path()))
 }
 
-/// The executable at `exe` (a copy of the binary), run as [`suzatary`] runs the binary.
 pub(crate) fn run(exe: &std::path::Path) -> Command {
     let home = home();
     let mut command = Command::new(exe);
@@ -100,7 +98,6 @@ pub(crate) fn typeset() -> suzatary_io_typeset::typeset::Closed {
     )
 }
 
-/// The `HOME` every run in the running test shares, made at its first run.
 fn home() -> PathBuf {
     let home = suzatary_testkit::this_test().join("home");
     std::fs::create_dir_all(home.join("run")).expect("a home for the binary's runs");
@@ -125,12 +122,10 @@ pub(crate) fn keyed_fixture(root: &std::path::Path) -> Command {
     command
 }
 
-/// `suzatary-dev serve` over a fixture instance, ended when the test is.
 #[cfg(feature = "fixture")]
 pub(crate) struct Serving {
     child: std::process::Child,
     log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-    /// The address the server announced, at the port the system picked.
     pub(crate) base: String,
 }
 

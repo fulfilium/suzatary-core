@@ -8,6 +8,52 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.349] - 2026-12-05
+
+### Changed
+- **A plugin's mail grant signs in with a token it mints, and keeps a rotated refresh token.** The
+  IMAP and SMTP doors take a password or a bearer, and the host reads a grant's stored value into
+  one in one place: a `device-code` grant now signs in to its mail server with an access token
+  minted from its refresh token, not with the stored value itself. When a token endpoint returns
+  a new refresh token, the host writes it back under that grant's own name, for `device-code` and
+  `auth-code` grants alike; a sign-in that fails writes nothing.
+- **The CLI's tests are lighter.** Tests that only read a script's text, repeat another test, or
+  copy one law per case are gone or looped, and the shared test world holds the one login and
+  deployment many files wrote again. No product code changed.
+
+### Fixed
+- **A link to a workspace's home no longer reads the secretary as that workspace's page.** The
+  desk takes the workspace a person is in by the page they stand on, and a secretary about nothing
+  stood for the todo list, so a held secretary could focus a workspace the person's own page was
+  not in. The secretary's erasure law now keeps its failing seeds.
+
+## [2.1.348] - 2026-12-05
+
+### Changed
+- **A `device-code` grant gives a bearer token for a `fetch`.** A bundle declares the flow as a
+  table (`kind = "device-code"`, `token`, `client-id`, `scope`), and the host trades the grant's
+  stored refresh token for an access token at that endpoint. A token endpoint that is not https or
+  loopback is refused when the manifest is read. The bare word `device-code` is no longer a flow.
+- **The merge gate keeps `build-web` and `nix-web` by the content of the modules the bundle loads.**
+  Like the web tests and scenes, the two steps read `web/` and the wasm modules and the wire that
+  `web-inputs` makes, by content, and no source under `app/`. A Rust change that leaves those
+  outputs equal runs neither step; a moved output, a change to a script that builds the bundle, or
+  an output the gate cannot name runs both.
+- **A write refuses a wait that cannot be followed.** A `waitingOn` that names a
+  todo of its own chain as `todo:<chain>/<id>` is refused if the chain holds no
+  such todo, if the todo names itself, or if the todo it names already waits on
+  it through open todos. The check is one function, `suzatary_todo::waits`,
+  called by `build_todo` and `update_todo`, so the CLI, the web routes and the
+  secretary's cards refuse alike. Other text in `waitingOn`, and references into
+  another chain, are not judged. Waits already on a chain are read as before.
+- **`todo show` prints the price the list orders by.** Its answer gains
+  `reading`: `Own`, or `Raised` with the percent and the todo that waits on it,
+  read from the same list `todos open` prints.
+- **The live smoke no longer waits 60 s on a store with no open todo.** The pages
+  scene opens a todo page if there is one, and otherwise says so and goes on. The
+  tree half runs it over fixtures of each state a store can be in
+  (`suzatary-dev fixture-chain --stock`).
+
 ## [2.1.347] - 2026-12-05
 
 ### Changed

@@ -31,10 +31,10 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Effects, Host, Law, LoadError, MailSource, Pulled, Run, RunError, Source, Tape,
-    Trial, Wall,
+    Ask, Budget, Credential, Effects, Host, Keeps, Law, LoadError, MailSource, Pulled, Rotated,
+    Run, RunError, Source, Tape, Trial, Wall,
 };
-use suzatary_services::plugin::{Allowed, Grant, Places, admit};
+use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reads, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path and the header lines of every request it
 /// answers.
@@ -150,6 +150,12 @@ impl Resolves for Secrets {
     }
 }
 
+impl Keeps for Secrets {
+    fn keep(&self, _: Rotated) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        panic!("no grant of the fence rotates")
+    }
+}
+
 fn read(variable: &str, name: &str) -> Vec<u8> {
     let directory = std::env::var_os(variable).unwrap_or_else(|| {
         panic!("{variable} is not set: scripts/merge-gate.sh passes the flake's components in")
@@ -182,7 +188,7 @@ fn host() -> Host {
 fn effects(secrets: &Arc<Secrets>) -> Effects {
     Effects {
         http: Arc::new(Ureq::new()),
-        secrets: Arc::clone(secrets) as Arc<dyn Resolves + Send + Sync>,
+        secrets: Arc::clone(secrets) as Arc<dyn Keeps + Send + Sync>,
         wall: Wall::System,
     }
 }
@@ -605,12 +611,16 @@ struct Accounts {
 }
 
 impl Opens for Accounts {
-    fn open(&self, grant: &Grant) -> Result<Box<dyn Reading>, SessionError> {
+    fn open(
+        &self,
+        grant: &Grant,
+        _: &dyn Fn(&Admitted<Reads>) -> Result<Credential, Refusal>,
+    ) -> Result<Box<dyn Reading>, SessionError> {
         let endpoint = Endpoint::new("imap.example.test", 993, Reach::Public, Trust::Roots)?;
         let server = Scripted::new(Log::default(), self.folders.clone());
         let connected = server.connected(&endpoint, grant)?;
         let session = Session::sign_in(connected, "ada@example.test", |_| {
-            Ok::<_, std::convert::Infallible>(Some(Secret::new("not-a-password")))
+            Ok(Credential::Password(Secret::new("not-a-password")))
         })?;
         Ok(Box::new(session))
     }

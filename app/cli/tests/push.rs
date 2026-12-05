@@ -3,14 +3,11 @@
 //! `GET …/stream` pushes exactly once, and with a subscriber connected it pushes nothing.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn writer(
     tag: &str,

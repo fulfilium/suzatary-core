@@ -45,14 +45,6 @@ fn created() -> Datetime {
     Datetime::new(2026, 8, 20, 12, 0, 0, 0).expect("a real instant")
 }
 
-/// The fixture deployment; a sweep reaches no gate.
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment(
-        [common::login("ada@example.com")],
-        [(common::login("ada@example.com"), common::actor("ada"))],
-    )
-}
-
 fn store(root: &std::path::Path) -> EventStore {
     suzatary_record::record::open(
         root.join("events"),
@@ -141,7 +133,6 @@ fn propose_completion_script(todo: &str, hash: &str) -> FakeModel {
     ])
 }
 
-/// The one `Complete` proposal carries the settling mail's `mail:<hash>`.
 #[test]
 fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
     let root = common::scratch("sweep-completes");
@@ -158,7 +149,7 @@ fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
         }))
         .model(propose_completion_script("flightcheckin", "aaaaaaaaaaaa"));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -232,7 +223,7 @@ fn a_sweep_the_model_cannot_answer_fails_the_verb() {
         }))
         .model(FakeModel::saying([]));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -252,7 +243,6 @@ fn a_sweep_the_model_cannot_answer_fails_the_verb() {
     assert!(failed.to_string().contains("did not run"), "{failed}");
 }
 
-/// A todo with no later mail never reaches the model.
 #[test]
 fn an_open_todo_with_no_later_mail_gets_no_proposal() {
     let root = common::scratch("sweep-quiet");
@@ -260,7 +250,7 @@ fn an_open_todo_with_no_later_mail_gets_no_proposal() {
     a_plain_todo(&events, "quiettodo", "Water the office plants");
     let caps = Fakes::with_store("sweep-quiet", events);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -286,196 +276,92 @@ fn an_open_todo_with_no_later_mail_gets_no_proposal() {
     );
 }
 
+/// Law: a `complete` for a todo the round was not offered, because it is already resolved or
+/// because no later mail names it though the chain calls it open, is refused and proposes nothing.
 #[test]
-fn completing_an_already_resolved_todo_is_refused_and_proposes_nothing() {
-    let root = common::scratch("sweep-resolved");
-    let events = store(&root);
-    // The one that keeps the round alive: open, with later mail.
-    a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
-    // The one the script will wrongly try to complete.
-    a_plain_todo(&events, "alreadydone", "Renew the parking permit");
-    suzatary_store::store::append_to(
-        &events,
-        suzatary_record::record::GENESIS,
-        stored(mk_completed("alreadydone", common::now(), "ada", "done already").expect("valid")),
-    )
-    .expect("appends");
-    let caps = Fakes::with_store("sweep-resolved", events)
-        .corpus(FakeCorpus::new().with(FakeMessage {
-            hash: "bbbbbbbbbbbb".to_owned(),
-            thread: "th1".to_owned(),
-            sender: "noreply@airline.example".to_owned(),
-            subject: "You're checked in".to_owned(),
-            body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
-        }))
-        .model(propose_completion_script("alreadydone", "bbbbbbbbbbbb"));
-    let policy = common::chain();
-    let deployment = deployment();
-    let chains = [Bound {
-        name: "life",
-        caps: caps.secretary(),
-        policy: &policy,
-    }];
+fn completing_a_todo_the_round_never_offered_is_refused_and_proposes_nothing() {
+    for (tag, resolved) in [("sweep-resolved", true), ("sweep-unswept", false)] {
+        let (todo, hash) = if resolved {
+            ("alreadydone", "bbbbbbbbbbbb")
+        } else {
+            ("quiettodo", "dddddddddddd")
+        };
+        let root = common::scratch(tag);
+        let events = store(&root);
+        // The one that keeps the round alive: open, with later mail.
+        a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
+        // The one the script will wrongly try to complete.
+        if resolved {
+            a_plain_todo(&events, todo, "Renew the parking permit");
+            suzatary_store::store::append_to(
+                &events,
+                suzatary_record::record::GENESIS,
+                stored(mk_completed(todo, common::now(), "ada", "done already").expect("valid")),
+            )
+            .expect("appends");
+        } else {
+            a_plain_todo(&events, todo, "Water the office plants");
+        }
+        let caps = Fakes::with_store(tag, events)
+            .corpus(FakeCorpus::new().with(FakeMessage {
+                hash: hash.to_owned(),
+                thread: "th1".to_owned(),
+                sender: "noreply@airline.example".to_owned(),
+                subject: "You're checked in".to_owned(),
+                body: "You are checked in for flight UA523.".to_owned(),
+                timestamp: "2026-08-25 09:00:00".to_owned(),
+            }))
+            .model(propose_completion_script(todo, hash));
+        let policy = common::chain();
+        let deployment = common::ada_deployment();
+        let chains = [Bound {
+            name: "life",
+            caps: caps.secretary(),
+            policy: &policy,
+        }];
 
-    let swept = sweep(
-        &caps.secretary(),
-        &deployment,
-        &suzatary_connect::settings::Settables::default(),
-        &chains,
-        "a brief",
-    )
-    .expect("the sweep runs");
-
-    assert!(
-        swept.proposed.is_empty(),
-        "a complete on a resolved todo must not become a standing proposal: {:?}",
-        swept.stored.proposals
-    );
-    // The refusal is on the transcript as a refused tool turn, not a silent drop.
-    let refused = swept.stored.turns.iter().any(|said| {
-        matches!(
-            &said.turn,
-            model::Turn::Tool { verb, outcome, .. }
-                if verb.as_str() == "propose_changes" && outcome.refused()
+        let swept = sweep(
+            &caps.secretary(),
+            &deployment,
+            &suzatary_connect::settings::Settables::default(),
+            &chains,
+            "a brief",
         )
-    });
-    assert!(refused, "{:?}", swept.stored.turns);
-}
+        .expect("the sweep runs");
 
-#[test]
-fn a_todo_add_call_is_refused_by_the_verb_set() {
-    let root = common::scratch("sweep-verbset");
-    let events = store(&root);
-    a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
-    let caps = Fakes::with_store("sweep-verbset", events)
-        .corpus(FakeCorpus::new().with(FakeMessage {
-            hash: "cccccccccccc".to_owned(),
-            thread: "th1".to_owned(),
-            sender: "noreply@airline.example".to_owned(),
-            subject: "You're checked in".to_owned(),
-            body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
-        }))
-        .model(FakeModel::saying_owned([
-            r#"{"say": "Adding one instead.", "calls": [
-                 {"verb": "todo_add", "args": {
-                    "todo_id": "sneakedin", "body": "Should not exist",
-                    "rationale": "an attempt"}}
-               ]}"#
-            .to_owned(),
-            r#"{"say": "Done."}"#.to_owned(),
-        ]));
-    let policy = common::chain();
-    let deployment = deployment();
-    let chains = [Bound {
-        name: "life",
-        caps: caps.secretary(),
-        policy: &policy,
-    }];
-
-    let swept = sweep(
-        &caps.secretary(),
-        &deployment,
-        &suzatary_connect::settings::Settables::default(),
-        &chains,
-        "a brief",
-    )
-    .expect("the sweep runs");
-
-    assert!(swept.proposed.is_empty());
-    let refusal = swept.stored.turns.iter().find_map(|said| match &said.turn {
-        model::Turn::Tool {
-            verb,
-            answer,
-            outcome,
-            files: _,
-        } if verb.as_str() == "todo_add" => Some((answer.clone(), outcome.refused())),
-        _ => None,
-    });
-    let (answer, refused) = refusal.expect("the todo_add call is on the transcript");
-    assert!(refused, "{answer}");
-    assert!(answer.contains("the sweep may not call"), "{answer}");
-
-    let chain_events = caps.chain.objects().expect("the chain reads");
-    let authored_ids: std::collections::BTreeSet<String> = chain_events
-        .iter()
-        .filter_map(|(_, envelope)| match todo_event(envelope) {
-            Some(suzatary_record::record::TodoEvent::Authored(record)) => {
-                Some(record.todo.as_str().to_owned())
-            }
+        assert!(
+            swept.proposed.is_empty(),
+            "{todo}: a complete the round never offered must not become a standing proposal: \
+             {:?}",
+            swept.stored.proposals
+        );
+        // The refusal is on the transcript as a refused tool turn, not a silent drop.
+        let refusal = swept.stored.turns.iter().find_map(|said| match &said.turn {
+            model::Turn::Tool {
+                verb,
+                answer,
+                outcome,
+                files: _,
+            } if verb.as_str() == "propose_changes" => Some((answer.clone(), outcome.refused())),
             _ => None,
-        })
-        .collect();
-    assert!(!authored_ids.contains("sneakedin"), "{authored_ids:?}");
-    assert!(authored_ids.contains("flightcheckin"), "{authored_ids:?}");
+        });
+        let (answer, refused) = refusal.expect("the propose_changes call is on the transcript");
+        assert!(refused, "{answer}");
+        if !resolved {
+            assert!(answer.contains(todo), "{answer}");
+
+            let chain_events = caps.chain.objects().expect("the chain reads");
+            assert!(
+                !chain_events.iter().any(|(_, envelope)| matches!(
+                    todo_event(envelope),
+                    Some(suzatary_record::record::TodoEvent::Completed(_))
+                )),
+                "the sweep proposes; it never appends"
+            );
+        }
+    }
 }
 
-/// A `complete` on an open todo the round never showed the model is refused, though the chain
-/// calls it open.
-#[test]
-fn completing_an_open_todo_with_no_candidates_is_refused_and_proposes_nothing() {
-    let root = common::scratch("sweep-unswept");
-    let events = store(&root);
-    a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
-    a_plain_todo(&events, "quiettodo", "Water the office plants");
-    let caps = Fakes::with_store("sweep-unswept", events)
-        .corpus(FakeCorpus::new().with(FakeMessage {
-            hash: "dddddddddddd".to_owned(),
-            thread: "th1".to_owned(),
-            sender: "noreply@airline.example".to_owned(),
-            subject: "You're checked in".to_owned(),
-            body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
-        }))
-        .model(propose_completion_script("quiettodo", "dddddddddddd"));
-    let policy = common::chain();
-    let deployment = deployment();
-    let chains = [Bound {
-        name: "life",
-        caps: caps.secretary(),
-        policy: &policy,
-    }];
-
-    let swept = sweep(
-        &caps.secretary(),
-        &deployment,
-        &suzatary_connect::settings::Settables::default(),
-        &chains,
-        "a brief",
-    )
-    .expect("the sweep runs");
-
-    assert!(
-        swept.proposed.is_empty(),
-        "a complete on a todo this round never listed must not become a standing proposal: \
-         {:?}",
-        swept.stored.proposals
-    );
-    let refusal = swept.stored.turns.iter().find_map(|said| match &said.turn {
-        model::Turn::Tool {
-            verb,
-            answer,
-            outcome,
-            files: _,
-        } if verb.as_str() == "propose_changes" => Some((answer.clone(), outcome.refused())),
-        _ => None,
-    });
-    let (answer, refused) = refusal.expect("the propose_changes call is on the transcript");
-    assert!(refused, "{answer}");
-    assert!(answer.contains("quiettodo"), "{answer}");
-
-    let chain_events = caps.chain.objects().expect("the chain reads");
-    assert!(
-        !chain_events.iter().any(|(_, envelope)| matches!(
-            todo_event(envelope),
-            Some(suzatary_record::record::TodoEvent::Completed(_))
-        )),
-        "the sweep proposes; it never appends"
-    );
-}
-
-/// The one settled todo completes and the other is untouched.
 #[test]
 fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let root = common::scratch("sweep-tap");
@@ -495,7 +381,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
         }))
         .model(propose_completion_script("flightcheckin", "eeeeeeeeeeee"));
     let policy = common::chain();
-    let dep = deployment();
+    let dep = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -584,8 +470,6 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     );
 }
 
-/// `--dry-run` gathers and bounds the open list without opening a conversation or needing a
-/// model.
 #[test]
 fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
     let root = common::scratch("sweep-dryrun");
@@ -601,7 +485,7 @@ fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
             timestamp: "2026-08-25 09:00:00".to_owned(),
         }));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -634,8 +518,6 @@ fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
     );
 }
 
-/// The sweep's round, pinned: its lines and what the model is sent, for a script that
-/// proposes, calls a verb outside the sweep's set, then finishes.
 #[test]
 fn the_sweeps_round_is_pinned() {
     let root = common::scratch("sweep-pinned");
@@ -662,7 +544,7 @@ fn the_sweeps_round_is_pinned() {
             r#"{"say": "Done."}"#.to_owned(),
         ]));
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
