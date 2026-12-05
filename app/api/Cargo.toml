@@ -59,7 +59,6 @@ suzatary-google.workspace = true
 suzatary-stores = { workspace = true, features = ["nothing"] }
 suzatary-cards = { workspace = true, features = ["nothing"] }
 suzatary-testkit = { path = "../testkit" }
-tempfile = "3"
 proptest.workspace = true
 # A device key is printed as hex (`tests/lines_rule.rs`).
 hex.workspace = true

@@ -4417,7 +4417,6 @@ dependencies = [
  "suzatary-todo",
  "suzatary-topics",
  "suzatary-triage",
- "tempfile",
  "thiserror",
  "tracing",
  "ts-rs",
