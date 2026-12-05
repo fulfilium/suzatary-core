@@ -12,7 +12,6 @@ const CODE: &str = "fake-code#fake-state";
 const TOKEN: &str = "sk-ant-oat01-FAKEtoken_for-the-route-test";
 const URL: &str = "https://claude.com/cai/oauth/authorize?code=true&client_id=fake&state=s1";
 
-/// A `claude` that draws the link `setup-token` draws and prints a token for one code.
 fn fake_claude(tag: &str) -> String {
     let dir = common::scratch(&format!("claude-{tag}"));
     std::fs::create_dir_all(&dir).expect("a directory");

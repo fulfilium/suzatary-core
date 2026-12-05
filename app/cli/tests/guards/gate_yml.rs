@@ -40,7 +40,6 @@ fn jobs() -> BTreeMap<String, (Vec<String>, String)> {
         .collect()
 }
 
-/// `BOX_BEFORE`, before the push, and `BOX_AFTER`, after it.
 fn box_runs() -> Vec<(&'static str, Vec<String>)> {
     train_lists(&["BOX_BEFORE", "BOX_AFTER"])
 }
@@ -65,7 +64,6 @@ fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
         .collect()
 }
 
-/// The lanes that run on a pull request alone, in the box's place.
 const PR: &str = "pr-";
 
 /// Each step runs on the box or in a job, never both, beside what it reads from another; a step in
@@ -195,7 +193,6 @@ const GATE_ON: [&str; 5] = [
     "",
 ];
 
-/// The lines under `on:`, trimmed.
 fn trigger(body: &str) -> Vec<&str> {
     body.lines()
         .skip_while(|line| *line != "on:")

@@ -18,7 +18,6 @@ fn open(base: &str) -> String {
     common::opened(base, "A morning")
 }
 
-/// Why the box refused a tab's stop of conversation `id`.
 fn refused_stop(base: &str, id: &str) -> String {
     let stop = common::sealed(
         base,

@@ -43,7 +43,6 @@ fn message(id: &str) -> MailMessage {
     }
 }
 
-/// A mailbox holding one message with `notice.pdf`, found by its hash or its notmuch id.
 fn mailbox() -> FakeMailbox {
     FakeMailbox::new()
         .with_message("a1b2c3d4e5f6a1b2", message("notice@example.test"))
@@ -204,7 +203,6 @@ fn a_source_that_is_missing_forbidden_or_over_the_cap_is_refused() {
     }
 }
 
-/// Propose with `notice.pdf` over a server whose sends are recorded, and answer the payload.
 fn proposed(tag: &str) -> (Arc<Fakes>, common::Running, String) {
     let fakes = Arc::new(
         Fakes::new(tag)

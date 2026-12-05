@@ -25,7 +25,6 @@ fn rich(base: &str, todo: &str) -> serde_json::Value {
     common::body_json(&mut response)["entry"]["authored"]["rich"].clone()
 }
 
-/// `rich` never replaces `body`.
 #[test]
 fn the_source_is_kept_beside_the_rendering() {
     let base = base();

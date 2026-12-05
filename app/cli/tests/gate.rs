@@ -87,7 +87,6 @@ fn this_box_on_its_tailnet_address_reads_and_never_writes() {
     );
 }
 
-/// The owner's phone, the same login on another node, still writes.
 #[test]
 fn the_owner_s_phone_writes_while_the_box_is_known() {
     let the_box: std::net::IpAddr = "100.64.0.9".parse().expect("an address");

@@ -34,7 +34,6 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// `all.rs`'s modules, as (file, module): `#[path = "<file>"]` over `mod <module>;`.
 fn all_modules() -> Vec<(String, String)> {
     let all = std::fs::read_to_string(repo().join("app/cli/tests/all.rs")).expect("all.rs reads");
     let lines: Vec<&str> = all.lines().collect();
@@ -317,7 +316,6 @@ fn climbs_to(source: &str, path: &str) -> bool {
     code(source).contains(&format!("../{path}"))
 }
 
-/// A Rust source without its comment lines.
 fn code(source: &str) -> String {
     source
         .lines()
@@ -388,7 +386,6 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     ("app/script-guards/tests/guards/vault.rs", "memory"),
 ];
 
-/// The paths only a declaring unit reads, as `--list` prints them.
 fn cli_only() -> Vec<String> {
     let out = Command::new(repo().join("scripts").join("merge-gate.sh"))
         .arg("--list")
@@ -403,7 +400,6 @@ fn cli_only() -> Vec<String> {
         .collect()
 }
 
-/// The workspace's members, each with its directory under the repository, from cargo metadata.
 fn members() -> Vec<(String, String)> {
     let out = Command::new("cargo")
         .args([
@@ -436,7 +432,6 @@ fn members() -> Vec<(String, String)> {
         .collect()
 }
 
-/// Whether `member`'s unit declares a read of `path` in `crate_reads`.
 fn declares(member: &str, path: &str) -> bool {
     crate_reads().iter().any(|entry| {
         entry.split_once('=').is_some_and(|(name, read)| {
@@ -1095,7 +1090,6 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
     assert!(read.is_empty(), "{read:?}");
 }
 
-/// The string literals of `source` that name a path of the repository from its root.
 fn repo_paths(source: &str) -> Vec<String> {
     source
         .split('"')
@@ -1237,7 +1231,6 @@ fn merge_gate_every_crate_unit_reads_every_manifest() {
 /// changelog and its release file, with `origin/master` there.
 struct ChangelogRepo(Scratch);
 
-/// What the changelog step printed, and whether it passed.
 struct Said {
     passed: bool,
     out: String,
@@ -1283,7 +1276,6 @@ impl ChangelogRepo {
         );
     }
 
-    /// A commit writing `writes` and removing `removes`; `message` holds its trailers.
     fn commit(&self, message: &str, writes: &[(&str, &str)], removes: &[&str]) {
         for (path, text) in writes {
             let path = self.0.join(path);
@@ -1309,7 +1301,6 @@ impl ChangelogRepo {
         );
     }
 
-    /// `origin/master` moved to HEAD, as the nightly sees it.
     fn publish(&self) {
         self.git(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
     }
@@ -1318,7 +1309,6 @@ impl ChangelogRepo {
         self.said().passed
     }
 
-    /// The step, with this tree's binary as the tree's app.
     fn said(&self) -> Said {
         let out = Command::new("bash")
             .arg("-c")
@@ -1422,7 +1412,6 @@ fn the_changelog_step_reads_the_tree_as_the_cut_does() {
     green.commit("every kind", &[("changelog.d/one.md", &kinds)], &[]);
     let said = green.said();
     assert!(said.passed, "a fragment of every kind: {}", said.out);
-    // An entry above the first heading, as a pull request's fragment once held it.
     let refused = [
         "- Completes `ada`: an entry.\n\n### Fixed\n- a fix.\n",
         "\n",

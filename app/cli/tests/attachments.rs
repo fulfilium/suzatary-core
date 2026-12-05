@@ -12,7 +12,6 @@ use suzatary_mail::mail::AttachmentMeta;
 
 const PDF: &[u8] = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
 
-/// A mailbox holding message `id` under its own notmuch id, which `attachments` names a file by.
 fn holding(id: &str) -> FakeMailbox {
     FakeMailbox::new().with_message(
         id,
@@ -37,7 +36,6 @@ fn holding(id: &str) -> FakeMailbox {
     )
 }
 
-/// The source of attachment `name` on message `id`, as `attachments` names it.
 fn mail(id: &str, name: &str) -> suzatary_held::held_value::HeldFile {
     suzatary_held::held_value::HeldFile::Mail {
         message: id.to_owned(),

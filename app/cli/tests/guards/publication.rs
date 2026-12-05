@@ -198,7 +198,6 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
     );
 }
 
-/// The flake outputs publication.yml's build job lists (`outputs=(<link>=<output> ...)`).
 pub(super) fn published_outputs(text: &str) -> Vec<String> {
     let start = text.find("outputs=(").expect("the build lists its outputs") + "outputs=(".len();
     let end = start + text[start..].find(')').expect("the list ends");
@@ -337,7 +336,6 @@ impl StubCaches {
         self.scratch.join(format!("{cache}/{hash}.{ending}"))
     }
 
-    /// `cache` (`upstream` or `cache`) answers the narinfo of `path` from now on.
     fn serve(&self, cache: &str, path: &str) {
         std::fs::write(self.file(cache, path, "narinfo"), "").expect("a narinfo");
     }
@@ -468,7 +466,6 @@ fn cache_unserved_skips_what_another_run_pushed_and_refuses_the_rest() {
     );
     assert!(said.contains("the push adds 3 paths"), "{said}");
 
-    // The other run pushes the shared path between this run's two measures.
     caches.serve("cache", b);
     let (code, said, pushed) = caches.run("list", &[a, b, c], "push", gigabyte);
     assert_eq!(code, Some(0), "{said}");
