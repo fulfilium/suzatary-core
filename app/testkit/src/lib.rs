@@ -16,6 +16,7 @@
 
 pub mod pdf;
 mod scratch;
+pub mod world;
 
 pub use scratch::{scratch, this_test};
 pub use tempfile::TempDir;

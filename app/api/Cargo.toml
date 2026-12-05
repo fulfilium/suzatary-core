@@ -58,7 +58,7 @@ suzatary-services.workspace = true
 suzatary-google.workspace = true
 suzatary-stores = { workspace = true, features = ["nothing"] }
 suzatary-cards = { workspace = true, features = ["nothing"] }
-# Not `suzatary-testkit`: the wire and the vectors build these from the core library alone.
+suzatary-testkit = { path = "../testkit" }
 tempfile = "3"
 proptest.workspace = true
 # A device key is printed as hex (`tests/lines_rule.rs`).
