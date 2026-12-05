@@ -20,10 +20,11 @@ use suzatary_health::health::plugin::{CredentialName, ManifestError, PluginName}
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{Answered, FormPost, OauthError};
 
-use super::UnknownPart;
-use super::tokens::refusal;
-use super::{
-    Challenge, Client, ClientId, Code, Flow, Parts, PluginUrl, RefreshToken, State, Verifier,
+use suzatary_health::health::plugin::PluginUrl;
+
+use crate::tokens::refusal;
+use crate::{
+    Challenge, Client, ClientId, Code, Flow, Parts, RefreshToken, State, UnknownPart, Verifier,
 };
 
 /// Parameters of the consent URL that the flow itself sets, so a declaration cannot.
@@ -51,13 +52,13 @@ pub struct AuthCode {
 
 /// What a grant's table says of its flow, before the host checks it.
 #[derive(Debug)]
-pub(super) struct RawAuthCode<'a> {
-    pub(super) authorize: &'a str,
-    pub(super) token: &'a str,
-    pub(super) client_id: &'a str,
-    pub(super) client_secret: &'a str,
-    pub(super) parts: Parts,
-    pub(super) extra: Vec<(String, String)>,
+pub(crate) struct RawAuthCode<'a> {
+    pub(crate) authorize: &'a str,
+    pub(crate) token: &'a str,
+    pub(crate) client_id: &'a str,
+    pub(crate) client_secret: &'a str,
+    pub(crate) parts: Parts,
+    pub(crate) extra: Vec<(String, String)>,
 }
 
 /// A grant, read: what to keep, which parts the provider says it granted, and the account it was
@@ -78,7 +79,7 @@ impl AuthCode {
     /// [`ManifestError::FlowData`] for an endpoint that is not https or loopback, an extra
     /// parameter the flow sets itself or that is not a name and a value of printable text; the
     /// error of a client name outside the plugin's namespace.
-    pub(super) fn declare(
+    pub(crate) fn declare(
         plugin: &PluginName,
         grant: &str,
         raw: RawAuthCode<'_>,
@@ -320,7 +321,7 @@ mod tests {
     use suzatary_base::capability::Entropy;
 
     use super::*;
-    use crate::plugin::{Callback, ClientSecret};
+    use crate::{Callback, ClientSecret};
 
     const TABLE: &str = r#"
         kind = "auth-code"

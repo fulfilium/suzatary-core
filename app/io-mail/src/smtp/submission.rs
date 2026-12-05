@@ -14,10 +14,10 @@ use std::net::TcpStream;
 use base64::Engine as _;
 use lettre::address::Envelope;
 use suzatary_base::capability::Secret;
+use suzatary_grant::Flow;
 use suzatary_mail::mail::send::{SendError, Step};
 use suzatary_plugin::imap::SessionError;
 use suzatary_plugin::submission::{Security, Smtp};
-use suzatary_services::plugin::Flow;
 
 const HELLO: &str = "EHLO localhost";
 

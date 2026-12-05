@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use suzatary_health::health::plugin::ManifestError;
 
-use super::PluginUrl;
+use suzatary_health::health::plugin::PluginUrl;
 
 /// URLs whose path starts with one of the prefixes. Never empty.
 #[derive(Debug, Clone, PartialEq, Eq)]

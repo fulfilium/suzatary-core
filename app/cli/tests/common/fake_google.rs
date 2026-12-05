@@ -331,7 +331,7 @@ fn token(stream: TcpStream, request: &Request, held: &mut Held) {
                 refused(stream, "invalid_grant", "Bad Request");
             } else if field("redirect_uri") != issued.redirect {
                 refused(stream, "redirect_uri_mismatch", "Bad Request");
-            } else if suzatary_services::plugin::Challenge::s256(&field("code_verifier")).as_str()
+            } else if suzatary_grant::Challenge::s256(&field("code_verifier")).as_str()
                 != issued.challenge
             {
                 refused(stream, "invalid_grant", "Invalid code verifier.");

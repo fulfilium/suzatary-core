@@ -1,11 +1,11 @@
 //! A grant as the secret store keeps it, with the parts as [`Scopes`].
 
-use suzatary_services::plugin::{self, RefreshToken};
+use suzatary_grant::{self as grant, RefreshToken};
 
 use super::Scopes;
 
 /// The store's line of a grant: its parts and its refresh token, read back only whole. The line is
-/// the host's (`suzatary_services::plugin::KeptGrant`); this is the same grant with the parts of
+/// the host's (`suzatary_grant::KeptGrant`); this is the same grant with the parts of
 /// [`super::Scope`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeptGrant {
@@ -17,7 +17,7 @@ pub struct KeptGrant {
 impl KeptGrant {
     #[must_use]
     pub fn print(&self) -> suzatary_base::capability::Secret {
-        plugin::KeptGrant {
+        grant::KeptGrant {
             parts: self
                 .parts
                 .iter()
@@ -31,7 +31,7 @@ impl KeptGrant {
     /// `None` for text the box did not print.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        let kept = plugin::KeptGrant::parse(text, super::auth_code().parts())?;
+        let kept = grant::KeptGrant::parse(text, super::auth_code().parts())?;
         Some(Self {
             parts: Scopes::named(kept.parts.iter().map(String::as_str))?,
             refresh: kept.refresh,

@@ -589,7 +589,7 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 - Done: contract 0.6 beside 0.5 and 0.4 (`app/wit/v0.5/plugin.wit` is 0.5 unchanged). A request is
   a target and headers, and a target may name a grant. A manifest declares `headers`, `reach`
   (path prefixes of an origin) and grants whose `flow` is a word or a table (`auth-code`,
-  `jwt-bearer`). `flow.rs` and `pkce.rs` are `suzatary_services::plugin::{AuthCode, Verifier, ...}`
+  `jwt-bearer`). `flow.rs` and `pkce.rs` are `suzatary_grant::{AuthCode, Verifier, ...}`
   and the Google parts, scopes and endpoints are `app/google/src/google/grant.toml`. The host signs
   in for a fetch in `suzatary_plugin::bearer`, once per call.
 - Left for the stages that use it: `Scope` stays a closed enum in `app/google` beside its data,

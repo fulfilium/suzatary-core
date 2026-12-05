@@ -5,7 +5,9 @@ use std::marker::PhantomData;
 
 use suzatary_health::health::plugin::{CredentialName, ManifestError, PluginName};
 
-use super::{Flow, Place, Places, Purpose, Use};
+use suzatary_grant::Flow;
+
+use super::{Place, Places, Purpose, Use};
 
 /// A grant, as a `[[plugins.grants]]` table declares it. Its name is a credential in its
 /// plugin's namespace, under which the host keeps its value; a plugin never sees the value.

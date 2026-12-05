@@ -24,6 +24,7 @@ suzatary-held.workspace = true
 suzatary-memory.workspace = true
 suzatary-mail.workspace = true
 suzatary-health.workspace = true
+suzatary-grant.workspace = true
 suzatary-services.workspace = true
 suzatary-google.workspace = true
 suzatary-connect.workspace = true

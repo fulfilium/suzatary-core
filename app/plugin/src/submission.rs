@@ -90,8 +90,9 @@ impl Smtp {
 mod tests {
     use std::net::TcpListener;
 
+    use suzatary_grant::Flow;
     use suzatary_health::health::plugin::PluginName;
-    use suzatary_services::plugin::{Flow, Places};
+    use suzatary_services::plugin::Places;
 
     use super::*;
     use crate::imap::{Reach, Trust};

@@ -7,13 +7,13 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use suzatary_base::capability::Secret;
+use suzatary_grant::{
+    AuthCode, Client, ClientId, ClientSecret, Flow, JwtBearer, KeptGrant, Refreshed, ServiceKey,
+};
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 use suzatary_io_access::http::{HttpError, Req};
 use suzatary_mail::mail::oauth::{Answered, FormPost};
-use suzatary_services::plugin::{
-    Admitted, AuthCode, Client, ClientId, ClientSecret, Flow, JwtBearer, KeptGrant, Reads,
-    Refreshed, ServiceKey,
-};
+use suzatary_services::plugin::{Admitted, Reads};
 
 use crate::{Effects, Wall};
 
@@ -137,9 +137,10 @@ mod tests {
     use std::sync::Arc;
 
     use suzatary_health::health::plugin::PluginName;
+    use suzatary_health::health::plugin::PluginUrl;
     use suzatary_io_access::http::{Resp, Scripted};
     use suzatary_io_access::secrets::{Resolves, SecretError};
-    use suzatary_services::plugin::{Grant, Place, Places, PluginUrl};
+    use suzatary_services::plugin::{Grant, Place, Places};
 
     use super::*;
 
@@ -345,7 +346,7 @@ mod tests {
         check.validate_exp = false;
         check.validate_aud = false;
         check.required_spec_claims.clear();
-        let decoded = jsonwebtoken::decode::<suzatary_services::plugin::Claims>(
+        let decoded = jsonwebtoken::decode::<suzatary_grant::Claims>(
             &field(&sent[0], "assertion"),
             &public,
             &check,
@@ -353,7 +354,7 @@ mod tests {
         .expect("the signature verifies");
         assert_eq!(
             decoded.claims,
-            suzatary_services::plugin::Claims {
+            suzatary_grant::Claims {
                 iss: "bot@project.example.test".to_owned(),
                 scope: "https://api.example.test/statements".to_owned(),
                 aud: "https://auth.example.test/token".to_owned(),

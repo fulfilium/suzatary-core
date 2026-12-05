@@ -10,11 +10,11 @@ use prodrome_data::event::Actor;
 
 use suzatary_google::google::KeptGrant;
 use suzatary_google::google::{RedirectUri, Scope, Scopes};
+use suzatary_grant::{Client, Exchanged, State, Verifier};
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::OauthError;
-use suzatary_services::plugin::{Client, Exchanged, State, Verifier};
 
 /// How long a consent stays open from the tap that began it, the moment the card's "open until"
 /// names, so a slow answer and Google's warning pages do not cut it short; the state is held in
@@ -372,7 +372,7 @@ pub fn end(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_services::plugin::{ClientId, ClientSecret};
+    use suzatary_grant::{ClientId, ClientSecret};
 
     fn at(minute: u32) -> NaiveDateTime {
         chrono::NaiveDate::from_ymd_opt(2026, 10, 17)
@@ -527,7 +527,7 @@ mod tests {
     fn a_grant_is_kept_only_with_its_mail_and_says_what_was_left_out() {
         let (_, begun) = begun(1, "ada");
         let grant = |parts: &[Scope]| Exchanged {
-            refresh: suzatary_services::plugin::RefreshToken::parse("1//r").expect("a token"),
+            refresh: suzatary_grant::RefreshToken::parse("1//r").expect("a token"),
             granted: parts.iter().map(|part| part.as_str().to_owned()).collect(),
             account: begun.account.clone(),
         };

@@ -3,8 +3,8 @@
 
 use serde::Deserialize;
 
-use super::flow::RawFlow;
 use super::{Allowed, Digest, Places, Whence};
+use suzatary_grant::RawFlow;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
 
@@ -231,8 +231,8 @@ impl Manifest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugin::{Flow, PluginUrl};
-    use suzatary_health::health::plugin::{HeaderName, Refusal};
+    use suzatary_grant::Flow;
+    use suzatary_health::health::plugin::{HeaderName, PluginUrl, Refusal};
 
     #[derive(Debug, Deserialize)]
     struct Instance {
@@ -533,6 +533,11 @@ mod tests {
                 "jwt-bearer https://auth.example.test/token"
             ]
         );
+        let clear = BANK.replace("https://api.example.test", "http://api.example.test");
+        let refused = parse(&clear).expect_err("a bearer flow aimed at plain http");
+        assert!(refused.contains("neither https nor loopback"), "{refused}");
+        let local = BANK.replace("https://api.example.test", "http://127.0.0.1:9000");
+        assert!(parse(&local).is_ok());
         for (from, to, said) in [
             (
                 "token = \"https://auth.example.test/token\"\n        client-id",

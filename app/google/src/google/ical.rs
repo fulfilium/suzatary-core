@@ -3,8 +3,8 @@
 //! names its calendar (`/calendar/ical/<id>/private-<key>/basic.ics`), and an account's own
 //! calendar has the account's address for its id.
 
+use suzatary_health::health::plugin::PluginUrl;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_services::plugin::PluginUrl;
 
 /// The host that serves Google calendars' iCal links.
 const HOST: &str = "calendar.google.com";

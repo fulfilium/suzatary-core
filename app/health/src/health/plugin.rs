@@ -7,6 +7,7 @@ mod origin;
 mod refusal;
 mod said;
 mod server;
+mod url;
 
 pub use credential::CredentialName;
 pub use header::{HeaderName, MAX_HEADER_VALUE, printable};
@@ -15,6 +16,7 @@ pub use origin::{Origin, Scheme};
 pub use refusal::Refusal;
 pub use said::{MAX_SAID, Said};
 pub use server::Server;
+pub use url::PluginUrl;
 
 /// The most fetches one call may make; past it each is refused unsent.
 pub const MAX_FETCHES: usize = 64;
@@ -96,6 +98,15 @@ pub enum ManifestError {
     /// Not a path prefix: `/`, plain segments, and `/` at the end.
     #[error("{0:?} is not a path prefix (starts and ends with /, plain segments between)")]
     BadPath(String),
+    /// A grant whose flow sends a bearer token, aimed at an origin that is neither https nor
+    /// loopback: the token would travel in the clear.
+    #[error("{grant} sends a bearer token to {origin}, which is neither https nor loopback")]
+    GrantInTheClear {
+        /// The grant's name.
+        grant: String,
+        /// The origin it named.
+        origin: String,
+    },
     /// A grant reaching a place its plugin does not declare among its servers or origins.
     #[error("{grant} reaches {place}, which the plugin does not declare")]
     UndeclaredPlace {

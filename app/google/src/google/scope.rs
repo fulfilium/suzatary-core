@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::literal::{ProdromeError, Value};
-use suzatary_services::plugin::PartDef;
+use suzatary_grant::PartDef;
 
 use prodrome_data::literal::codec::Literal;
 

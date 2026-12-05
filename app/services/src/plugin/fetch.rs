@@ -3,8 +3,8 @@
 
 use suzatary_base::capability::Secret;
 
-use super::{Admitted, Allowed, Headers, Place, PluginUrl, Reads, Unadmitted};
-use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
+use super::{Admitted, Allowed, Headers, Place, Reads, Unadmitted};
+use suzatary_health::health::plugin::{CredentialName, PluginUrl, Refusal, Said};
 
 /// The most bytes of an answer's body the host reads.
 pub const MAX_RESPONSE: u64 = 8 * 1024 * 1024;
@@ -160,7 +160,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::plugin::{Flow, Places};
+    use crate::plugin::Places;
+    use suzatary_grant::Flow;
     use suzatary_health::health::plugin::{HeaderName, Origin};
 
     fn manifest() -> Allowed {

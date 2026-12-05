@@ -7,6 +7,7 @@ use std::convert::Infallible;
 use std::io::{Read, Write};
 
 use suzatary_base::capability::{ImapToken, Secret};
+use suzatary_grant::Flow;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_mail::mail::account_email::AccountEmail;
@@ -15,7 +16,7 @@ use suzatary_mail::mail::oauth::Imap;
 use suzatary_plugin::imap::{
     Connected, Endpoint, Marking, Reach, Session, SessionError, TlsStream, Trust,
 };
-use suzatary_services::plugin::{Flow, Grant, Places};
+use suzatary_services::plugin::{Grant, Places};
 
 use crate::oauth::TokenStore;
 

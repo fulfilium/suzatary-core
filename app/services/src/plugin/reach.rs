@@ -1,6 +1,8 @@
 //! How far into one origin a plugin may send a request: all of it, or under path prefixes.
 
-use super::{PluginUrl, Prefixes};
+use suzatary_health::health::plugin::PluginUrl;
+
+use super::Prefixes;
 
 /// What a manifest declares of one origin. An origin declared both ways is refused when the
 /// manifest is read, so a value of this type is the whole of what an origin allows.

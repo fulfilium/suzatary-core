@@ -9,7 +9,7 @@ use suzatary_triage::mail::junk::Listed;
 
 use super::{Connected, SessionError};
 use crate::Received;
-use suzatary_services::plugin::Flow;
+use suzatary_grant::Flow;
 
 /// One signed-in account that cannot change its server. The `imap` crate's session is private
 /// and no method selects a folder writable or stores, copies, moves, appends or expunges, so

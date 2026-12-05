@@ -2,7 +2,7 @@
 
 use suzatary_base::capability::Secret;
 
-use super::State;
+use crate::State;
 
 /// An authorization code, as a callback carries it: sent once, to the token endpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]

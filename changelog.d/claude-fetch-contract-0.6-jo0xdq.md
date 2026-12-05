@@ -15,8 +15,10 @@
   that echoes the token. A `password` or `device-code` grant gives no bearer for a fetch.
 
 ### Changed
-- The authorization-code flow and PKCE move from `suzatary-google` to
-  `suzatary_services::plugin`. Google's endpoints, parts and scopes are the data in
+- The authorization-code flow and PKCE move from `suzatary-google` to the new unit
+  `suzatary-grant`, which also holds the JWT-bearer flow and the parts of a consent. A grant
+  that sends a bearer token is refused when the manifest is read if its origin is neither https
+  nor loopback. Google's endpoints, parts and scopes are the data in
   `app/google/src/google/grant.toml`. The stored grant line, the secret names and the
   consent URL are the same as before.
-- Percent-encoding moves from `suzatary_google::url` to `suzatary_base::form`.
+- `PluginUrl` moves to `suzatary-health`. Percent-encoding moves from `suzatary_google::url` to `suzatary_base::form`.

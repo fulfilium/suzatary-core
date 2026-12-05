@@ -9,11 +9,11 @@ use suzatary_base::capability::Secret;
 use suzatary_base::effect_name::EffectName;
 use suzatary_google::calendar::{CalendarName, NewEvent, Occurrence, Provider};
 use suzatary_google::google::{Endpoints, KeptGrant, RedirectUri};
-use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
-use suzatary_services::plugin::{
+use suzatary_grant::{
     AccessToken, Client, ClientId, ClientSecret, Code, Exchanged, RefreshToken, Refreshed, Verifier,
 };
+use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
 
 use suzatary_io_access::http::{Http, Req, Ureq};
 use suzatary_io_access::secrets::{Resolves, SecretError};

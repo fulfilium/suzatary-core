@@ -5,10 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{
-    CredentialName, HeaderName, ManifestError, Origin, PluginName, Refusal, Server,
+    CredentialName, HeaderName, ManifestError, Origin, PluginName, PluginUrl, Refusal, Server,
 };
 
-use super::{Flow, Grant, Places, PluginUrl, Prefixes, Reach};
+use suzatary_grant::Flow;
+
+use super::{Grant, Places, Prefixes, Reach};
 
 /// The one thing the host checks a plugin's requests against. A [`super::Manifest`] holds one
 /// beside its pin, and `plugin check` makes one from a tape.
@@ -116,6 +118,15 @@ impl Allowed {
             Places::Server(server) => (self.servers.contains(server), server.to_string()),
             Places::Paths { origin, .. } => (self.origins.contains_key(origin), origin.to_string()),
         };
+        if let (Flow::AuthCode(_) | Flow::JwtBearer(_), Places::Paths { origin, .. }) =
+            (grant.flow(), grant.places())
+            && !origin.is_confidential()
+        {
+            return Err(ManifestError::GrantInTheClear {
+                grant: name.to_owned(),
+                origin: origin.to_string(),
+            });
+        }
         if let (false, place) = declared {
             return Err(ManifestError::UndeclaredPlace {
                 grant: name.to_owned(),

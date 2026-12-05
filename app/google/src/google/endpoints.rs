@@ -1,6 +1,6 @@
 //! Where Google's sign-in and its Calendar and Gmail APIs are.
 
-use suzatary_services::plugin::AuthCode;
+use suzatary_grant::AuthCode;
 
 /// Google's endpoints: the authorization-code flow, which carries the authorize and token
 /// endpoints, and the bases of the two APIs.

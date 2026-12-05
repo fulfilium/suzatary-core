@@ -1,5 +1,5 @@
 //! "Sign in with Google": one consent that connects a Google account's mail and calendars,
-//! over the host's authorization-code flow with PKCE (`suzatary_services::plugin::AuthCode`).
+//! over the host's authorization-code flow with PKCE (`suzatary_grant::AuthCode`).
 //!
 //! What is Google's is data: `grant.toml` declares the endpoints, the parts of an account one
 //! consent asks for and the scopes each part needs, as a bundle's manifest will. Google sends the
@@ -18,8 +18,8 @@ mod scope;
 
 use std::sync::LazyLock;
 
+use suzatary_grant::AuthCode;
 use suzatary_health::health::plugin::PluginName;
-use suzatary_services::plugin::AuthCode;
 
 pub use calendar::{events_url, insert_body, insert_url, list_url, read_calendars, read_events};
 pub use client::{CLIENT_ID, CLIENT_SECRET, ClientRefused, client_of_download};

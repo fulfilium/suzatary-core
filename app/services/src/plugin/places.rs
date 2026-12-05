@@ -4,7 +4,9 @@ use std::fmt;
 
 use suzatary_health::health::plugin::{ManifestError, Origin, Server};
 
-use super::{PluginUrl, Prefixes};
+use suzatary_health::health::plugin::PluginUrl;
+
+use super::Prefixes;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Places {

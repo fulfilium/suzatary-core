@@ -6,7 +6,7 @@ use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::ManifestError;
 use suzatary_mail::mail::oauth::FormPost;
 
-use super::PluginUrl;
+use suzatary_health::health::plugin::PluginUrl;
 
 /// How long an assertion is good for, in seconds.
 const LIFETIME: i64 = 3600;

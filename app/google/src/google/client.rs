@@ -1,7 +1,7 @@
 //! The one Google Cloud OAuth client this box signs in with, as the owner made it.
 
 use suzatary_base::capability::Secret;
-use suzatary_services::plugin::{Client, ClientId, ClientSecret};
+use suzatary_grant::{Client, ClientId, ClientSecret};
 
 use super::RedirectUri;
 

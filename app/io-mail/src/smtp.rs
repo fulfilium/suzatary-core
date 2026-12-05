@@ -16,13 +16,14 @@ use lettre::address::Envelope;
 use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject as _;
 use suzatary_base::capability::Secret;
+use suzatary_grant::Flow;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::send::{Outgoing, SendError, Sent, Step, angle, build_mime};
 use suzatary_mail::mail::transport::Transport;
 use suzatary_plugin::Pin;
 use suzatary_plugin::imap::{Endpoint, Reach, Trust};
 use suzatary_plugin::submission::{Security, Submission};
-use suzatary_services::plugin::{Flow, Grant, Places};
+use suzatary_services::plugin::{Grant, Places};
 
 use suzatary_io_access::http::{Http, HttpError, Req, Ureq};
 use suzatary_io_access::secrets::Resolves;

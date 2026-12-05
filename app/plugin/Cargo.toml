@@ -19,6 +19,7 @@ suzatary-health.workspace = true
 suzatary-held.workspace = true
 # THE LANDER (`land`): a maildir's files, written durably.
 suzatary-os.workspace = true
+suzatary-grant.workspace = true
 suzatary-services.workspace = true
 suzatary-io-access.workspace = true
 thiserror.workspace = true

@@ -4,7 +4,7 @@
 use suzatary_base::capability::Secret;
 use suzatary_mail::mail::oauth::{Answered, Lapse, OauthError};
 
-use super::Parts;
+use crate::Parts;
 
 /// A refresh token: what the box keeps of a grant, in the secret store alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +83,7 @@ impl Refreshed {
 
 /// The refusal an answer is, or `None`: the provider's `error` and `error_description`, or a
 /// status outside 2xx named by itself.
-pub(super) fn refusal(answered: &Answered) -> Option<OauthError> {
+pub(crate) fn refusal(answered: &Answered) -> Option<OauthError> {
     let field = |name: &str| answered.body.get(name).and_then(serde_json::Value::as_str);
     match field("error") {
         Some(code) => Some(OauthError::Refused {

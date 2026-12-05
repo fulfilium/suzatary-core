@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
-use super::{AuthCode, JwtBearer, Parts, RawAuthCode};
+use crate::auth_code::RawAuthCode;
+use crate::{AuthCode, JwtBearer, Parts};
 
 /// How the host signs in with a grant's value. Each variant that has a provider to talk to holds
 /// the endpoints, scopes and client names its bundle declares.
@@ -56,14 +57,14 @@ impl Flow {
 /// it declares.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
-pub(super) enum RawFlow {
+pub enum RawFlow {
     Word(String),
     Table(RawFlowTable),
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) enum RawFlowTable {
+pub enum RawFlowTable {
     AuthCode {
         authorize: String,
         token: String,
@@ -84,14 +85,14 @@ pub(super) enum RawFlowTable {
 /// One part of an authorization-code flow, as the file spells it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct RawPart {
+pub struct RawPart {
     name: String,
     sentence: String,
     scopes: Vec<String>,
 }
 
 impl RawFlow {
-    pub(super) fn declare(self, plugin: &PluginName, grant: &str) -> Result<Flow, ManifestError> {
+    pub fn declare(self, plugin: &PluginName, grant: &str) -> Result<Flow, ManifestError> {
         match self {
             RawFlow::Word(word) => Flow::parse(&word),
             RawFlow::Table(RawFlowTable::JwtBearer { token, scope }) => {

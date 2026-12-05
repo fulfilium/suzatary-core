@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use prodrome_declared::Declaration;
 use suzatary_base::capability::Secret;
+use suzatary_grant::Flow;
 use suzatary_health::health::plugin::{
     CredentialName, MAX_FETCHES, MAX_SAID, Origin, Refusal, Said,
 };
@@ -33,7 +34,7 @@ use suzatary_plugin::{
     Ask, Budget, Effects, Host, Law, LoadError, MailSource, Pulled, Run, RunError, Source, Tape,
     Trial, Wall,
 };
-use suzatary_services::plugin::{Allowed, Flow, Grant, Places, admit};
+use suzatary_services::plugin::{Allowed, Grant, Places, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path and the header lines of every request it
 /// answers.

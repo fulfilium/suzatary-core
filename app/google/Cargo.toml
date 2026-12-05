@@ -19,6 +19,7 @@ suzatary-store.workspace = true
 suzatary-todo.workspace = true
 suzatary-mail.workspace = true
 suzatary-address.workspace = true
+suzatary-grant.workspace = true
 suzatary-services.workspace = true
 suzatary-health.workspace = true
 thiserror.workspace = true
