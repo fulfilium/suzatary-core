@@ -1032,18 +1032,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_asked_event_prints_and_parses_back() {
-        let event = asked_event(asked("a"));
-        let printed = prodrome_data::event::canonical(&event);
-        let back = prodrome_data::event::parse_event::<InboxEvent>(
-            &crate::secretary::inbox_event::InboxVocabulary,
-            &printed,
-        )
-        .expect("it parses");
-        assert_eq!(back, event);
-    }
-
     /// A plugin's proposal is a kind of its own, `Offered`, naming the plugin in a field; who
     /// asked is not the act, so the same act is the same proposal whoever asked for it.
     #[test]

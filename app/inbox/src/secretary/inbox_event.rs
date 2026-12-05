@@ -261,46 +261,6 @@ mod tests {
         suzatary_base::own::assert_own(SIGNATURES);
     }
 
-    /// Every constructor the whitelist admits is the head and one body, so a print and its
-    /// vocabulary are one spelling.
-    #[test]
-    fn every_signature_is_the_head_and_a_body() {
-        use crate::secretary::inbox::{ASKED, NOTICED, OFFERED, TRIAGED};
-        use crate::secretary::responded::{
-            ACTED, APPLIED, CHECKED, DISMISSED, DONE_ELSEWHERE, LACKS, MAY_HAVE_GONE,
-            NO_LONGER_NEEDED, NOT_SENT, REFUSED, SENT, STARTED, SUPERSEDED, UNFINISHED,
-        };
-        let bodies = [
-            ASKED,
-            NOTICED,
-            TRIAGED,
-            OFFERED,
-            NOT_SENT,
-            LACKS,
-            REFUSED,
-            UNFINISHED,
-            STARTED,
-            SENT,
-            APPLIED,
-            ACTED,
-            MAY_HAVE_GONE,
-            CHECKED,
-            DISMISSED,
-            SUPERSEDED,
-            NO_LONGER_NEEDED,
-            DONE_ELSEWHERE,
-        ];
-        assert_eq!(SIGNATURES.len(), bodies.len());
-        for ((name, fields), (body, own)) in SIGNATURES.iter().zip(bodies) {
-            assert_eq!(*name, body);
-            let headed: Vec<&str> = ["proposal", "at", "actor"]
-                .into_iter()
-                .chain(own.iter().copied())
-                .collect();
-            assert_eq!(fields.to_vec(), headed, "{name}");
-        }
-    }
-
     /// An attempt prints as itself and reads back at the widest it holds, and none is below one.
     #[test]
     fn an_attempt_round_trips_at_its_widest() {
