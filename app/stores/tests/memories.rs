@@ -1,52 +1,20 @@
 //! The memory's laws, over the stores held in core's memory.
 
+use crate::memory::Held;
 use prodrome_data::event::Actor;
 use prodrome_data::literal::Datetime;
-use std::sync::atomic::{AtomicU8, Ordering};
-use suzatary_base::capability::Entropy;
+use std::sync::atomic::Ordering;
 use suzatary_digest::secretary::digests::Digests;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_memory::secretary::memory::{Fact, FactId, Kind, Origin};
 use suzatary_memory::secretary::memory_event::{self, MemoryEvent};
-use suzatary_memory::secretary::salted_text::{Text, TextName};
 use suzatary_store::store::{Prodrome, Reads, WriteLock};
+use suzatary_testkit::world::Counting;
 
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_digest::secretary::memories::*;
 use suzatary_store::store::{Doc as _, InMemoryDoc};
 use suzatary_stores::stores::InMemory;
-
-/// Each salt one more than the last.
-#[derive(Default)]
-struct Counting(AtomicU8);
-
-/// A digest over no lines, in memory.
-#[derive(Default)]
-struct Digested {
-    lines: suzatary_stores::stores::conversations::InMemory,
-    history: InMemory<suzatary_digest::secretary::digest_event::DigestEvent>,
-    texts: InMemoryDoc<TextName, Text<suzatary_digest::secretary::digest_line::Line>>,
-    owners: std::collections::BTreeSet<Actor>,
-}
-
-impl Digested {
-    fn digests(&self) -> Digests<'_> {
-        Digests {
-            history: &self.history,
-            texts: &self.texts,
-            lines: self.lines.conversations(),
-            owners: &self.owners,
-            compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
-        }
-    }
-}
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(self.0.fetch_add(1, Ordering::Relaxed));
-        Ok(())
-    }
-}
 
 fn at(minute: u32) -> Datetime {
     Datetime::new(2026, 10, 2, 9, minute, 0, 0).expect("an instant")
@@ -65,20 +33,8 @@ fn fact(text: &str) -> Fact {
 
 #[test]
 fn forgetting_deletes_the_words_and_keeps_the_history() {
-    let (history, texts, entropy) = (
-        InMemory::default(),
-        InMemoryDoc::default(),
-        Counting::default(),
-    );
-    let cards = InMemory::<InboxEvent>::default();
-    let digests = Digested::default();
-    let memories = Memories {
-        history: &history,
-        texts: &texts,
-        cards: &cards,
-        entropy: &entropy,
-        digests: digests.digests(),
-    };
+    let held = Held::default();
+    let (memories, history, texts) = (held.memories(), &held.history, &held.texts);
     let kept = memories
         .remember(
             &fact("He takes the 7:40 train"),
@@ -127,20 +83,8 @@ fn forgetting_deletes_the_words_and_keeps_the_history() {
 
 #[test]
 fn a_lost_text_reads_as_absent_and_still_counts() {
-    let (history, texts, entropy) = (
-        InMemory::default(),
-        InMemoryDoc::default(),
-        Counting::default(),
-    );
-    let cards = InMemory::<InboxEvent>::default();
-    let digests = Digested::default();
-    let memories = Memories {
-        history: &history,
-        texts: &texts,
-        cards: &cards,
-        entropy: &entropy,
-        digests: digests.digests(),
-    };
+    let held = Held::default();
+    let (memories, texts) = (held.memories(), &held.texts);
     let lost = memories
         .remember(
             &fact("A fact whose file is lost"),
