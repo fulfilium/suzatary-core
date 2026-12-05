@@ -1,7 +1,8 @@
 //! A task's reading under the waits: the least fulfillment among its own and every open task
 //! upstream of it by waits, so a blocker never reads less urgent than its waiter. The least is
-//! idempotent, so a cycle reads at its most urgent price and is never refused. It names no
-//! schema, so it can join the Prodrome.
+//! idempotent, so a cycle reads at its most urgent price: the reading tolerates one in old
+//! data, and a write that would close one is refused (`suzatary_todo::waits`). It names no schema,
+//! so it can join the Prodrome.
 
 /// A task's reading under the waits.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -270,7 +270,15 @@ fn a_followed_store_is_read_and_never_written() {
     assert_eq!(library["reading"]["type"], "Raised", "{library}");
     assert_eq!(library["reading"]["by"], "todo:life/ship");
     assert_eq!(printed["open"][0]["id"], "ship", "the most urgent first");
-    ok(&run(&["todo", "--chain", "library", "show", "libtask"]));
+    let shown = run(&["todo", "--chain", "library", "show", "libtask"]);
+    ok(&shown);
+    let reading = &json(&shown)["reading"];
+    assert_eq!(reading["type"], "Raised", "{reading}");
+    assert_eq!(reading["percent"], "20.00%");
+    assert_eq!(reading["by"], "todo:life/ship");
+    let own = run(&["todo", "show", "ship"]);
+    ok(&own);
+    assert_eq!(json(&own)["reading"]["type"], "Own");
     let issue = printed["open"]
         .as_array()
         .expect("rows")
@@ -459,5 +467,36 @@ fn a_link_in_a_followed_store_reads_nothing_through_it() {
             .is_some_and(|why| why.contains("is not a regular file inside the copy")),
         "{}",
         json(&open)
+    );
+}
+
+#[test]
+fn a_write_may_name_only_held_todos_and_close_no_loop_of_waits() {
+    let (_, instance, _) = a_box("waits");
+    let run = |args: &[&str]| signing(&instance, args, &seeds());
+    let refused = |args: &[&str], why: &str| {
+        let output = run(args);
+        assert!(!output.status.success(), "{args:?} was written");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(why), "{stderr}");
+    };
+    refused(
+        &["todo", "update", "later", "--waiting-on", "todo:life/ghost"],
+        "does not hold",
+    );
+    ok(&run(&[
+        "todo",
+        "update",
+        "later",
+        "--waiting-on",
+        "todo:life/ship",
+    ]));
+    refused(
+        &["todo", "update", "ship", "--waiting-on", "todo:life/later"],
+        "already waits on it",
+    );
+    refused(
+        &["todo", "update", "ship", "--waiting-on", "todo:life/ship"],
+        "itself",
     );
 }

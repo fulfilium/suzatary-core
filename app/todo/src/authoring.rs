@@ -33,6 +33,8 @@ use suzatary_record::todo::price::ratio;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
+use crate::waits::Waits;
+
 /// A todo id, as authoring spells one: narrower than the chain's `[a-z0-9_-]+`, because ids
 /// are referenced by hand forever.
 static ID: LazyLock<Regex> =
@@ -216,12 +218,19 @@ fn sorted(names: &[&str]) -> Vec<String> {
     out
 }
 
+/// What a write is judged against: the deployment's categories and the chain's waits.
+#[derive(Clone, Copy)]
+pub struct Door<'a> {
+    pub categories: &'a [&'a str],
+    pub waits: &'a Waits,
+}
+
 /// A new todo's `Authored` record, created on the day of `at`.
 pub fn build_todo(
     new: &NewTodo,
     now: Moment,
     actor: &str,
-    categories: &[&str],
+    door: Door<'_>,
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
     let fields = &new.fields;
@@ -230,9 +239,10 @@ pub fn build_todo(
             "body is the action line and cannot be empty",
         ));
     }
-    let category = category(&fields.kind, &new.todo, &fields.category, categories)?;
+    let category = category(&fields.kind, &new.todo, &fields.category, door.categories)?;
     let created = created_on(now)?;
     let body = admitted("body", &fields.body, typeset)?;
+    door.waits.admit(&new.todo, &fields.waiting_on)?;
     let waiting_on = if fields.waiting_on.is_empty() {
         String::new()
     } else {
@@ -475,7 +485,7 @@ pub fn update_todo(
     edit: &TodoPatch,
     now: Moment,
     actor: &str,
-    categories: &[&str],
+    door: Door<'_>,
     note: &str,
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
@@ -530,7 +540,10 @@ pub fn update_todo(
     } else {
         match &edit.waiting_on {
             Patch::Keep => before.payload.waiting_on.as_str().to_owned(),
-            Patch::Set(text) => escape_string(text).as_str().to_owned(),
+            Patch::Set(text) => {
+                door.waits.admit(before.todo.as_str(), text)?;
+                escape_string(text).as_str().to_owned()
+            }
         }
     };
     let category = match &edit.category {
@@ -539,7 +552,7 @@ pub fn update_todo(
             .category
             .as_ref()
             .map_or_else(String::new, |name| name.as_str().to_owned()),
-        Patch::Set(named) => category_named(before.payload.kind.as_str(), named, categories)?,
+        Patch::Set(named) => category_named(before.payload.kind.as_str(), named, door.categories)?,
     };
     let subtodos = edit
         .subtodos
@@ -643,7 +656,7 @@ pub fn build_subtodo(
     stores: &fpl::Stores,
     now: Moment,
     actor: &str,
-    categories: &[&str],
+    door: Door<'_>,
     typeset: &dyn Typeset,
 ) -> Result<(TodoEvent, TodoEvent), Refusal> {
     let mut inherited = new.clone();
@@ -653,7 +666,7 @@ pub fn build_subtodo(
     {
         category.as_str().clone_into(&mut inherited.fields.category);
     }
-    let child = build_todo(&inherited, now, actor, categories, typeset)?;
+    let child = build_todo(&inherited, now, actor, door, typeset)?;
     let stores = with_function(
         stores,
         &new.todo,
@@ -1182,7 +1195,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &["work", "home"],
+                Door {
+                    categories: &["work", "home"],
+                    waits: &Waits::empty("life"),
+                },
                 &Parses,
             )
             .expect("a record"),
@@ -1212,7 +1228,10 @@ mod tests {
                 zone: suzatary_base::zone::Zone::UTC,
             },
             actor,
-            &["work"],
+            Door {
+                categories: &["work"],
+                waits: &Waits::empty("life"),
+            },
             typeset,
         )
     }
@@ -1274,7 +1293,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &[],
+                Door {
+                    categories: &[],
+                    waits: &Waits::empty("life"),
+                },
                 "",
                 &Parses,
             )
@@ -1289,7 +1311,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &[],
+                Door {
+                    categories: &[],
+                    waits: &Waits::empty("life"),
+                },
                 "",
                 &Parses,
             )
@@ -1305,7 +1330,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC
                 },
                 "ada",
-                &[],
+                Door {
+                    categories: &[],
+                    waits: &Waits::empty("life"),
+                },
                 "",
                 &Parses
             )
@@ -1324,7 +1352,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "triage",
-                &["work"],
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
                 &Parses,
             )
             .expect("a record"),
@@ -1353,7 +1384,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &["work"],
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
                 &Parses,
             )
             .expect("a record"),
@@ -1372,7 +1406,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "triage",
-                &["work"],
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
                 &Parses,
             )
             .expect("a record"),
@@ -1427,8 +1464,19 @@ mod tests {
             "and in New York the 6th is today"
         );
 
-        let record =
-            authored_of(build_todo(&a_todo(), now, "ada", &["work"], &Parses).expect("a record"));
+        let record = authored_of(
+            build_todo(
+                &a_todo(),
+                now,
+                "ada",
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
+                &Parses,
+            )
+            .expect("a record"),
+        );
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
 
         let mut due = a_todo();
@@ -1439,8 +1487,19 @@ mod tests {
             lead_up: Some(Duration::days(7)),
             start_date: None,
         });
-        let record =
-            authored_of(build_todo(&due, now, "ada", &["work"], &Parses).expect("a record"));
+        let record = authored_of(
+            build_todo(
+                &due,
+                now,
+                "ada",
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
+                &Parses,
+            )
+            .expect("a record"),
+        );
         let TermF::Kernel(KernelF::Decay { end_date, .. }) =
             record.payload.spec().expect("a spec").out()
         else {
@@ -1582,7 +1641,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &["work"],
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
                 "",
                 &Parses,
             )
@@ -1951,7 +2013,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &["work"],
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
                 &Parses,
             )
             .expect("a parent"),
@@ -1966,7 +2031,10 @@ mod tests {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "ada",
-                &["work"],
+                Door {
+                    categories: &["work"],
+                    waits: &Waits::empty("life"),
+                },
                 &Parses,
             )
             .expect("a subtodo");

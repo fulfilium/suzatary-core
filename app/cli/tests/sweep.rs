@@ -81,7 +81,10 @@ fn a_sourced_todo(events: &EventStore, id: &str, thread: &str, sender: &str) {
             zone: suzatary_base::zone::Zone::UTC,
         },
         "ada",
-        &["work", "home", "other", "study"],
+        suzatary_todo::authoring::Door {
+            categories: &["work", "home", "other", "study"],
+            waits: &suzatary_todo::waits::Waits::empty("life"),
+        },
         &suzatary_io_typeset::typeset::InProcess,
     )
     .expect("a valid todo");
@@ -110,7 +113,10 @@ fn a_plain_todo(events: &EventStore, id: &str, body: &str) {
             zone: suzatary_base::zone::Zone::UTC,
         },
         "ada",
-        &["work", "home", "other", "study"],
+        suzatary_todo::authoring::Door {
+            categories: &["work", "home", "other", "study"],
+            waits: &suzatary_todo::waits::Waits::empty("life"),
+        },
         &suzatary_io_typeset::typeset::InProcess,
     )
     .expect("a valid todo");
