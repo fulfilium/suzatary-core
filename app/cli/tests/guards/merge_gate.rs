@@ -1379,27 +1379,73 @@ impl ChangelogRepo {
     }
 }
 
-/// An `app/` or `web/` change needs a fragment, read on the commit before a release, which folds
-/// the fragments and so would read as none added.
+/// The step's verdict on a commit: an `app/` or `web/` change needs a fragment, read on the commit
+/// before a release (which folds the fragments and so would read as none added); a release commit
+/// passes; a hand edit of the changelog fails.
 #[test]
-fn the_changelog_step_wants_a_fragment_beside_a_change() {
-    let repo = ChangelogRepo::new("gate-changelog-fragment");
-    repo.commit(
-        "Merge #1: a change",
-        &[
-            ("app/x", "1\n"),
-            ("changelog.d/one.md", "### Added\n- new\n"),
-        ],
-        &[],
-    );
-    assert!(repo.step(), "a fragment rides the change");
-    let bare = ChangelogRepo::new("gate-changelog-no-fragment");
-    bare.commit("Merge #2: no entry", &[("app/x", "2\n")], &[]);
-    bare.release("1.1.0", NEW_CHANGELOG, &[]);
-    assert!(
-        !bare.step(),
-        "a train with no entry fails even under its release"
-    );
+fn the_changelog_step_judges_a_commit() {
+    let cases: [(&str, fn(&ChangelogRepo), bool); 4] = [
+        (
+            "a fragment rides the change",
+            |repo| {
+                repo.commit(
+                    "Merge #1: a change",
+                    &[
+                        ("app/x", "1\n"),
+                        ("changelog.d/one.md", "### Added\n- new\n"),
+                    ],
+                    &[],
+                );
+            },
+            true,
+        ),
+        (
+            "a train with no entry fails even under its release",
+            |repo| {
+                repo.commit("Merge #2: no entry", &[("app/x", "2\n")], &[]);
+                repo.release("1.1.0", NEW_CHANGELOG, &[]);
+            },
+            false,
+        ),
+        (
+            "a release commit passes",
+            |repo| {
+                repo.commit(
+                    "Merge #1: a change",
+                    &[
+                        ("app/x", "1\n"),
+                        ("changelog.d/one.md", "### Added\n- new\n"),
+                    ],
+                    &[],
+                );
+                repo.release("1.1.0", NEW_CHANGELOG, &["changelog.d/one.md"]);
+            },
+            true,
+        ),
+        (
+            "a non-release edit of the changelog fails",
+            |repo| {
+                repo.commit(
+                    "Merge #4: an entry in the changelog",
+                    &[
+                        ("app/x", "4\n"),
+                        ("changelog.d/four.md", "### Fixed\n- four\n"),
+                        (
+                            "CHANGELOG.md",
+                            &OLD_CHANGELOG.replace(UNRELEASED, "## [Unreleased]\n\n- four"),
+                        ),
+                    ],
+                    &[],
+                );
+            },
+            false,
+        ),
+    ];
+    for (n, (case, setup, passes)) in cases.into_iter().enumerate() {
+        let repo = ChangelogRepo::new(&format!("gate-changelog-judged-{n}"));
+        setup(&repo);
+        assert_eq!(repo.step(), passes, "{case}");
+    }
 }
 
 /// The step reads the tree with the release cut's own code, whatever changed: a fragment the cut
@@ -1462,39 +1508,6 @@ fn the_changelog_step_reads_the_changelog_whole() {
         .expect_err("the cut refuses it")
         .to_string();
     assert!(!said.passed && said.out.contains(&cut), "{}", said.out);
-}
-
-#[test]
-fn the_changelog_step_passes_a_release_commit() {
-    let repo = ChangelogRepo::new("gate-changelog-release");
-    repo.commit(
-        "Merge #1: a change",
-        &[
-            ("app/x", "1\n"),
-            ("changelog.d/one.md", "### Added\n- new\n"),
-        ],
-        &[],
-    );
-    repo.release("1.1.0", NEW_CHANGELOG, &["changelog.d/one.md"]);
-    assert!(repo.step());
-}
-
-#[test]
-fn the_changelog_step_refuses_a_non_release_edit_of_the_changelog() {
-    let repo = ChangelogRepo::new("gate-changelog-edit");
-    repo.commit(
-        "Merge #4: an entry in the changelog",
-        &[
-            ("app/x", "4\n"),
-            ("changelog.d/four.md", "### Fixed\n- four\n"),
-            (
-                "CHANGELOG.md",
-                &OLD_CHANGELOG.replace(UNRELEASED, "## [Unreleased]\n\n- four"),
-            ),
-        ],
-        &[],
-    );
-    assert!(!repo.step());
 }
 
 /// On master itself (the nightly), HEAD is origin/master, and the step reads the train since the
