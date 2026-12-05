@@ -31,21 +31,22 @@ const hidePlace = async (): Promise<{ at: Box; header: string }> => {
   };
 };
 
-app.scene("More opens a sheet whose links are visible and take a press", async () => {
+app.scene("More opens a sheet whose controls are visible and take a press", async () => {
   await app.open(BASE);
   await app.page.clickNode(more);
   await app.page.waitFor(`document.querySelector(".moresheet") !== null && !document.querySelector(".moresheet").hidden`);
   assert.equal(await app.page.evaluate<string>(`${more}.getAttribute("aria-expanded")`), "true", "More says it is open");
-  const links = await app.page.evaluate<{ text: string; shown: boolean }[]>(`[...document.querySelectorAll(".moresheet a")].map((a) => {
+  const links = await app.page.evaluate<{ text: string; shown: boolean }[]>(`[...document.querySelectorAll(".moresheet button")].map((a) => {
     const r = a.getBoundingClientRect();
     const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return { text: a.textContent.trim(), shown: r.height > 0 && r.bottom <= innerHeight && at !== null && a.contains(at) };
   })`);
-  assert.ok(links.length > 0, "the sheet holds links");
-  assert.deepEqual(links.filter((l) => !l.shown).map((l) => l.text), [], "every link is drawn where a press reaches it");
-  await app.page.clickText(".moresheet a", "Mail");
-  await app.page.waitFor(`location.hash.startsWith("#/mail")`);
-  assert.equal(await app.page.evaluate<string | null>(`${more}?.getAttribute("aria-expanded") ?? null`), "false", "the sheet closes on the place it opened");
+  assert.ok(links.length > 0, "the sheet holds the theme's buttons");
+  assert.deepEqual(links.filter((l) => !l.shown).map((l) => l.text), [], "every button is drawn where a press reaches it");
+  await app.page.click(".moresheet .themepick.active");
+  assert.equal(await app.page.evaluate<string | null>(`document.querySelector(".moresheet .themepick.active")?.getAttribute("aria-pressed") ?? null`), "true", "a press on a theme keeps it");
+  await app.page.evaluate(`document.body.click()`);
+  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 });
 
 // First in the file that touches the secretary, so the person has said nothing yet.
@@ -72,6 +73,24 @@ app.scene("at 1440 px the header holds still across pages, the todo read is the 
   const pane = await box(".tile:has(.todoview)");
   assert.ok(pane.width > list.width, `the todo (${pane.width} px) is wider than the list (${list.width} px)`);
   assert.equal(list.x, brands[0]?.x, "the list starts under the brand");
+  await app.resize(DESKTOP);
+});
+
+// The address is the whole root's print: the workspace left holds its two tiles in it.
+app.scene("at 1440 px a reload restores the tiles of the workspace left, and Back returns to it", async () => {
+  await app.resize(WIDE);
+  await app.page.navigate(`${BASE}/#/todo/${todos.flat.id}`);
+  const two = `document.querySelector(".tile .todospane") !== null && document.querySelector(".tile .todoview .todobody") !== null`;
+  const lit = `document.querySelector(".tabbar .tab.active .tablabel")?.textContent`;
+  await app.page.waitFor(two);
+  await app.page.clickText(".tabbar .tab", "Inbox");
+  await app.page.waitFor(`${lit} === "Inbox" && location.hash.startsWith("#/inbox~")`);
+  await app.page.reload();
+  await app.page.waitFor(`${lit} === "Inbox"`);
+  await app.page.clickText(".tabbar .tab", "Todos");
+  await app.page.waitFor(two);
+  await app.page.evaluate(`history.back()`);
+  await app.page.waitFor(`${lit} === "Inbox"`);
   await app.resize(DESKTOP);
 });
 
