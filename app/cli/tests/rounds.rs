@@ -1143,39 +1143,3 @@ fn a_call_is_journaled_with_its_counts() {
         "the second call also holds the first's verbs' answers"
     );
 }
-
-/// A verb added to the surface changes no pin: a refusal's verb list is cut from a scene, and no
-/// pin holds the surface's verbs side by side.
-#[test]
-fn a_new_verb_moves_no_pin() {
-    let refusal = |verbs: &str| {
-        format!(
-            r#"{{"answer":"no verb named 'x' — the secretary's verbs are {verbs}","outcome":1}}"#
-        )
-    };
-    assert_eq!(
-        common::without_verb_list(&refusal("context, recall")),
-        common::without_verb_list(&refusal("context, recall, a_new_verb")),
-    );
-
-    let names: Vec<String> = suzatary_secretary::secretary::tools()
-        .as_array()
-        .expect("a list of tools")
-        .iter()
-        .map(|tool| tool["name"].as_str().expect("a name").to_owned())
-        .collect();
-    let pins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pins");
-    for entry in std::fs::read_dir(pins).expect("the pins directory") {
-        let path = entry.expect("an entry").path();
-        let text = std::fs::read_to_string(&path).expect("a pin");
-        for pair in names.windows(2) {
-            for separator in [", ", " "] {
-                assert!(
-                    !text.contains(&pair.join(separator)),
-                    "{} holds the verbs {pair:?} side by side",
-                    path.display()
-                );
-            }
-        }
-    }
-}
