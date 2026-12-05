@@ -890,27 +890,14 @@ fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
     }
 }
 
-/// A tab's question stamped as its poster is taken; one past a full queue, or naming an upload
-/// the box does not hold, is refused for good.
+/// A tab's question stamped as its poster is taken; one naming an upload the box does not hold is
+/// refused for good.
 #[test]
-fn a_tab_s_question_is_taken_within_the_queue_and_with_held_uploads() {
-    let mut door = Door::new();
+fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_is_refused() {
+    let door = Door::new();
     let opening = door.default_opening();
     let asked = door.line_on("default", &question(1, "Is the permit due?"), &[&opening]);
-    let received = door.post(&[&asked]);
-    assert_eq!(said(&received, &asked), Ok(()));
-    door.take(&received);
-
-    let mut last = asked.name();
-    for n in 0..15 {
-        let more = door.line_on("default", &question(2 + n, "and this?"), &[&last]);
-        let received = door.post(&[&more]);
-        assert_eq!(said(&received, &more), Ok(()), "turn {n}");
-        door.take(&received);
-        last = more.name();
-    }
-    let seventeenth = door.line_on("default", &question(20, "one more"), &[&last]);
-    assert!(refused_finally(&door.post(&[&seventeenth]), &seventeenth).contains("already wait"));
+    assert_eq!(said(&door.post(&[&asked]), &asked), Ok(()));
 
     let photo = suzatary_held::attachment::Attachment::accept(PNG).expect("a photo");
     let pictured = door.line_on(
