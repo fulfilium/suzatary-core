@@ -48,8 +48,12 @@ impl Verb for SearchOlder {
                 .map_err(|failed: suzatary_triage::mail::older::QueryError| {
                     Refusal::bad_request(format!("query: {failed}"))
                 })?;
-        let since = suzatary_base::day::parse_day(args.since.trim())
-            .map_err(|failed| Refusal::bad_request(format!("since {failed}")))?;
+        let since = suzatary_base::day::parse_day(args.since.trim()).map_err(|_| {
+            Refusal::bad_request(format!(
+                "since is the first day to search, as YYYY-MM-DD, got {}",
+                shown(&args.since)
+            ))
+        })?;
         let today = call
             .deployment
             .zone
