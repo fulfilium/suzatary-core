@@ -10,7 +10,6 @@ use std::process::{Command, Output};
 
 pub(super) const CHANGELOG: &str =
     "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n- the first release\n";
-/// A lockfile cargo reads for a one-package workspace with no dependency.
 
 /// A command that reads no global or system git configuration and commits as one
 /// fixed identity, so the operator's own hooks and settings cannot reach the fixture.
