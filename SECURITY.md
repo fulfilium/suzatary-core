@@ -21,12 +21,12 @@ Only the latest commit on `master` is supported.
 ## The threat model
 
 The adversary writes email. The triage agent reads every new message with a
-model, so an injected instruction is assumed to reach that model. The design
-promises that **at worst such a message mis-triages or writes bad todo
-text**, and that it never reaches a shell, the network, a credential, or
+model, so an injected instruction is assumed to reach that model. We designed
+the system so that **at worst such a message mis-triages or writes bad todo
+text**, and so that it never reaches a shell, the network, a credential, or
 anything that leaves the box.
 
-[`CLAUDE.md`](CLAUDE.md) states the whole model, and every claim in it names
+[`CLAUDE.md`](CLAUDE.md) describes the whole model, and every claim in it names
 the mechanism that holds it. *Irreversibles* covers what is human-only.
 *Containment* covers what the agent can and cannot reach. In short:
 

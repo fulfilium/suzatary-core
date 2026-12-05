@@ -17,7 +17,7 @@ world with its grant, and lands the mail a `mailbox` returns.
   and its one writer, `Leaf`, writes only bytes the call's `Received` holds.
 - Each call runs in a fresh store under a `Budget` of time and memory. `fetch` crosses
   `suzatary_services::plugin::Target::admit`, and a credential is resolved by name inside the host.
-- `Run` and `Synced` describe a call's result; `RunError` says why a call stopped.
+- `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
   source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.
 - `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.
