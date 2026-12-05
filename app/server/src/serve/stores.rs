@@ -329,9 +329,9 @@ fn woken(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
     }
 }
 
-pub(crate) struct LinesSince(prodrome_store::store::frontier::Since);
+pub(crate) struct SkeletonSince(prodrome_store::store::frontier::Since);
 
-impl Params for LinesSince {
+impl Params for SkeletonSince {
     fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
         query::since(asked.query("since")).map(Self)
     }
@@ -339,11 +339,26 @@ impl Params for LinesSince {
 
 /// `GET /api/stores/lines/skeleton?since=<frontier>`: what the replica lacks, without literals.
 pub(crate) fn skeleton(
-    call: &Call<Reader, LinesSince, ()>,
+    call: &Call<Reader, SkeletonSince, ()>,
 ) -> Result<Json<suzatary_lines::wire::lines::SkeletonPayload>, Refusal> {
     let caps = call.state.first.caps;
     routes::lines_skeleton(
         caps.secretary.conversations,
+        &call.params.0,
+        call.state.books(),
+        caps.secretary.clock.now(),
+        routes::Cut::PIECE,
+    )
+    .map(Json)
+}
+
+/// `GET /api/stores/inbox/skeleton?since=<frontier>`: what the replica lacks, without literals.
+pub(crate) fn inbox_skeleton(
+    call: &Call<Reader, SkeletonSince, ()>,
+) -> Result<Json<suzatary_inbox::wire::skeleton::InboxSkeleton>, Refusal> {
+    let caps = call.state.first.caps;
+    routes::inbox_skeleton(
+        caps.secretary.inbox,
         &call.params.0,
         call.state.books(),
         caps.secretary.clock.now(),
