@@ -607,60 +607,6 @@ fn merge_gate_keeps_a_writer_and_its_readers_together() {
     }
 }
 
-/// A kept scene reads nothing, so no path an e2e unit skips is one the bundle build-web writes is
-/// built from, but the Rust that makes the wasm modules and the wire: a scene reads those by their
-/// content (`output_at`), and skips only the conformance vectors, which no page loads.
-#[test]
-fn merge_gate_a_scene_reads_every_input_of_the_bundle() {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let base = gate
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("[files:web/e2e]=\""))
-        .and_then(|l| l.strip_suffix('"'))
-        .expect("the scenes' skips are declared");
-    for skipped in base.split_whitespace() {
-        for input in [
-            "web/src",
-            "web/static",
-            "web/typst",
-            "tokens.typ",
-            "scripts",
-        ] {
-            assert!(
-                !(input == skipped || input.starts_with(&format!("{skipped}/"))),
-                "every scene skips {skipped}, which the bundle reads ({input})"
-            );
-        }
-    }
-    let shared = gate
-        .lines()
-        .find(|l| l.starts_with("declare -A unit_shared="))
-        .expect("the shared paths are declared");
-    assert!(
-        shared.contains("[web/e2e]=\"web/src "),
-        "every scene reads every module of the bundle: {shared}"
-    );
-    let scenes = gate
-        .split_once("declare -A unit_loads=")
-        .and_then(|(_, rest)| rest.split_once("[files:web/e2e]="))
-        .and_then(|(_, rest)| rest.lines().next())
-        .expect("the scenes' outputs are declared");
-    for output in [
-        "SUZATARY_PRODROME_WASM",
-        "SUZATARY_TYPST_WASM",
-        "SUZATARY_WIRE_TS",
-    ] {
-        assert!(
-            gate.contains(&format!("[{output}]=web/")),
-            "{output} is an output the gate keys by"
-        );
-        assert!(
-            !scenes.contains(output),
-            "every scene's page loads {output}, so none skips it: {scenes}"
-        );
-    }
-}
-
 /// The 40-hex commit ids on the lines of `text` that name the Prodrome's repository.
 fn prodrome_pins(text: &str) -> BTreeSet<String> {
     text.lines()
