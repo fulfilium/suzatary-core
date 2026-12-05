@@ -62,8 +62,6 @@ rustls.workspace = true
 suzatary-connect.workspace = true
 # Programs a test makes and runs, never executing a file its process wrote.
 suzatary-testkit = { path = "../testkit" }
-# The scripted IMAP server the pullers, the junk sweep and the older search are read against.
-suzatary-plugin = { workspace = true, features = ["scripted"] }
 # A test's private scratch directory.
 tempfile = "3"
 

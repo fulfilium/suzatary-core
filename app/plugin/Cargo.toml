@@ -46,10 +46,6 @@ webpki-roots.workspace = true
 suzatary-mail.workspace = true
 suzatary-triage.workspace = true
 
-[features]
-# `imap::scripted`, the scripted IMAP server every IMAP reader's tests run over.
-scripted = []
-
 # THE FENCES, RUN BY NAME. Each mode of the fence plugin (`app/plugin-fence`) tries one rule and
 # the test asserts its typed refusal. It needs the components the flake builds, which a bare
 # `cargo test` does not have, so it runs from the callers that pass them in
@@ -69,8 +65,6 @@ toml.workspace = true
 suzatary-google.workspace = true
 prodrome_data.workspace = true
 proptest.workspace = true
-# `imap::scripted`, for the fence tests of a mailbox.
-suzatary-plugin = { path = ".", features = ["scripted"] }
 suzatary-testkit = { path = "../testkit" }
 
 [lints]

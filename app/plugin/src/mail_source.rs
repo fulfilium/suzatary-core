@@ -10,6 +10,7 @@ use suzatary_services::plugin::Allowed;
 use wasmtime::Store;
 
 use crate::call::{Call, Landing, Mail, mailbox_v0_5, mailbox_v0_6};
+use crate::contract::Contract;
 use crate::host::{Fresh, in_time, lent, stopped};
 use crate::imap::Opens;
 use crate::land::{Message, Seen};
@@ -51,6 +52,16 @@ impl MailSource {
     #[must_use]
     pub fn allowed(&self) -> &Allowed {
         &self.allowed
+    }
+
+    /// The version of the contract it is linked at.
+    #[must_use]
+    pub fn contract(&self) -> &'static str {
+        match self.pre {
+            Pre::V0_5(_) => Contract::V0_5,
+            Pre::V0_6(_) => Contract::V0_6,
+        }
+        .version()
     }
 
     /// Pull from `cursor`, with `opens` the one way a session is made. Each call is a fresh store
