@@ -625,6 +625,11 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 
 **Stage 6. Google.**
 
+- Done (core half): a tape declares what a bundle's tests need, so a provider bundle's tests are its
+  contract test and its tapes, read by the core. `plugin check` runs each tape in the world the
+  component exports (`source` or `mailbox`), and a tape declares its grant as a manifest does,
+  a `[mailbox]` of folders for a scripted IMAP server, and `[[steps]]` of runs from a cursor with
+  an expected outcome or failure. The token endpoint is answered like any other URL.
 - The `google` bundle holds:
   - a `gmail` mailbox over `fetch` (history, `format=raw`, search);
   - a `google-calendar` source;
