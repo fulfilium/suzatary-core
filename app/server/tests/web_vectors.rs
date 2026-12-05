@@ -395,19 +395,19 @@ impl Entropy for Counting {
 }
 
 impl Bundle {
-    fn over(events: EventStore, at: Datetime) -> Self {
-        Self::holding(events, at, InMemory::default())
+    fn over(test: &str, at: Datetime) -> Self {
+        Self::holding(test, at, InMemory::default())
     }
 }
 
 impl<H: Health> Bundle<H> {
     fn holding(
-        events: EventStore,
+        test: &str,
         at: Datetime,
         inbox: InMemory<suzatary_inbox::secretary::inbox_event::InboxEvent, H>,
     ) -> Self {
         Self {
-            events,
+            events: six_todo_chain(&scratch(test)),
             conversations: Conversations::default(),
             inbox,
             memory: InMemory::default(),
@@ -820,8 +820,7 @@ fn the_client_vector_holds_the_box_s_minimum() {
 fn the_vectors_match_what_the_pure_ts_modules_compute() {
     write_or_check(&CAST, "cast.json");
 
-    let root = scratch("payloads");
-    let bundle = Bundle::over(six_todo_chain(&root), now());
+    let bundle = Bundle::over("payloads", now());
 
     let conversation_id = slug("about-the-deed");
     let script = scripted_conversation(&bundle, &conversation_id);
@@ -1133,10 +1132,7 @@ fn with_an_unreadable_proposal(
 /// Three proposal lines: one filed in another replica's inbox, so this box holds its line and not
 /// its record; one dismissed here with its asking never taken in; one filed here and placed.
 fn with_unplaced_lines(bundle: &Bundle, id: &ConversationId) {
-    let elsewhere = Bundle::over(
-        six_todo_chain(&scratch(&format!("{id}-elsewhere"))),
-        bundle.at,
-    );
+    let elsewhere = Bundle::over(&format!("{id}-elsewhere"), bundle.at);
     let at = now();
     let unheld = elsewhere.file(id, 0, email("Your deed"), reasons(), None, at);
     let unasked = elsewhere.file(id, 1, email("Your keys"), reasons(), None, at);
@@ -1162,7 +1158,7 @@ fn with_unplaced_lines(bundle: &Bundle, id: &ConversationId) {
 /// A proposal line the inbox's reading cannot place is drawn, saying why, and never skipped.
 #[test]
 fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
-    let bundle = Bundle::over(six_todo_chain(&scratch("unplaced")), now());
+    let bundle = Bundle::over("unplaced", now());
     let id = suzatary_base::conversation_id::DEFAULT.clone();
     with_unplaced_lines(&bundle, &id);
 
@@ -1260,8 +1256,7 @@ fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
 /// One unreadable proposal costs only itself, on every page that reads a conversation.
 #[test]
 fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable() {
-    let root = scratch("unreadable");
-    let bundle = Bundle::holding(six_todo_chain(&root), now(), InMemory::faulty());
+    let bundle = Bundle::holding("unreadable", now(), InMemory::faulty());
     let id = suzatary_base::conversation_id::DEFAULT.clone();
     let (bad_id, good_id) = with_an_unreadable_proposal(&bundle, &id);
     let deployment = deployment();
@@ -1329,8 +1324,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
 
 #[test]
 fn the_proposals_vector_is_every_stage_and_its_decision() {
-    let root = scratch("stages");
-    let bundle = Bundle::over(six_todo_chain(&root), now());
+    let bundle = Bundle::over("stages", now());
     let id = slug("every-stage");
     let script = every_stage(&bundle, &id);
     bundle.seed(&id, &script);
@@ -1450,6 +1444,19 @@ struct Asked {
     about: Option<String>,
     memory: bool,
     answer: String,
+}
+
+impl Asked {
+    fn whole(id: &ConversationId, memory: bool, answer: String) -> Self {
+        Self {
+            id: id.to_string(),
+            before: None,
+            limit: None,
+            about: None,
+            memory,
+            answer,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -1590,8 +1597,7 @@ impl suzatary_store::store::Prodrome<DigestEvent> for LeftOut {
 /// A sweep after a write never fails the write.
 #[test]
 fn a_dismissal_stands_with_its_line_whatever_its_sweep() {
-    let root = scratch("dismiss-left-out");
-    let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
+    let bundle = Bundle::over("dismiss-left-out", later(now(), 400));
     let trains = slug("trains");
     bundle.seed(&trains, &remembering(&bundle, &trains));
     let memories = Memories {
@@ -1625,8 +1631,7 @@ fn a_dismissal_stands_with_its_line_whatever_its_sweep() {
 /// answers with these, byte for byte.
 #[test]
 fn the_replicas_vector_is_what_the_box_answers() {
-    let root = scratch("replicas");
-    let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
+    let bundle = Bundle::over("replicas", later(now(), 400));
     let deed = slug("about-the-deed");
     bundle.seed(&deed, &scripted_conversation(&bundle, &deed));
     let trains = slug("trains");
@@ -1663,14 +1668,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
             ..readings::Dress::BARE
         },
     );
-    windows.push(Asked {
-        id: trains.to_string(),
-        before: None,
-        limit: None,
-        about: None,
-        memory: true,
-        answer: printed(&remembered),
-    });
+    windows.push(Asked::whole(&trains, true, printed(&remembered)));
     let lags = readings::conversation(
         &transcript::read(bundle.conversations.conversations(), &lagging).expect("reads"),
         &bundle.folded(),
@@ -1682,14 +1680,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
         2,
         "the vector holds lines the module cannot place"
     );
-    windows.push(Asked {
-        id: lagging.to_string(),
-        before: None,
-        limit: None,
-        about: None,
-        memory: false,
-        answer: printed(&lags),
-    });
+    windows.push(Asked::whole(&lagging, false, printed(&lags)));
     let searches = searched(&bundle);
     let (set, chain) = life(&bundle);
     let replicas = Replicas {
@@ -1888,8 +1879,7 @@ fn mail_row() -> mail::MailRow {
     reason = "one sample per answer type, each arm of each sum written out"
 )]
 fn the_answers_vector_holds_every_answer() {
-    let root = scratch("answers");
-    let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
+    let bundle = Bundle::over("answers", later(now(), 400));
     let deed = slug("about-the-deed");
     bundle.seed(&deed, &scripted_conversation(&bundle, &deed));
     let stages = slug("every-stage");
@@ -2362,55 +2352,45 @@ fn the_answers_vector_holds_every_answer() {
         proposal.card.files = files;
     }
     samples.add(conversations.into_iter().chain([attaching]));
+    let turn = |turn| wire::SaidOn::Turn {
+        conversation: deed.to_string(),
+        turn,
+    };
+    let tapped = |proposal| wire::SaidOn::Tapped {
+        conversation: deed.to_string(),
+        proposal,
+    };
+    let fact = |id, text: String, kind, said| wire::FactRow {
+        id: FactId(id),
+        at: stamp(at),
+        fact: text,
+        kind,
+        said,
+    };
     samples.add([wire::MemoryPayload {
         facts: vec![
-            wire::FactRow {
-                id: FactId(1),
-                at: stamp(at),
-                fact: "Takes the early train".to_owned(),
-                kind: Kind::Person,
-                said: wire::FactSaid::Said {
-                    on: wire::SaidOn::Turn {
-                        conversation: deed.to_string(),
-                        turn: 0,
-                    },
-                },
-            },
-            wire::FactRow {
-                id: FactId(2),
-                at: stamp(at),
-                fact: format!("{} keeps the books", CAST.counsel.name),
-                kind: Kind::Person,
-                said: wire::FactSaid::Said {
-                    on: wire::SaidOn::Tapped {
-                        conversation: deed.to_string(),
-                        proposal: 1,
-                    },
-                },
-            },
-            wire::FactRow {
-                id: FactId(6),
-                at: stamp(at),
-                fact: "Takes the early train on weekdays".to_owned(),
-                kind: Kind::Owner,
-                said: wire::FactSaid::Merged {
+            fact(
+                1,
+                "Takes the early train".to_owned(),
+                Kind::Person,
+                wire::FactSaid::Said { on: turn(0) },
+            ),
+            fact(
+                2,
+                format!("{} keeps the books", CAST.counsel.name),
+                Kind::Person,
+                wire::FactSaid::Said { on: tapped(1) },
+            ),
+            fact(
+                6,
+                "Takes the early train on weekdays".to_owned(),
+                Kind::Owner,
+                wire::FactSaid::Merged {
                     from: vec![FactId(4), FactId(5)],
-                    origins: vec![
-                        wire::SaidOn::Turn {
-                            conversation: deed.to_string(),
-                            turn: 2,
-                        },
-                        wire::SaidOn::Tapped {
-                            conversation: deed.to_string(),
-                            proposal: 3,
-                        },
-                    ],
-                    round: wire::SaidOn::Turn {
-                        conversation: deed.to_string(),
-                        turn: 4,
-                    },
+                    origins: vec![turn(2), tapped(3)],
+                    round: turn(4),
                 },
-            },
+            ),
         ],
         cap: 200,
         forgotten: vec![FactId(3)],
