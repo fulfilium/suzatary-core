@@ -215,6 +215,20 @@ impl Proposals {
         )
     }
 
+    /// `[<name>, …]`: every object the skeleton names, landed or not.
+    pub fn named(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .skeleton()
+                .rows()
+                .holding()
+                .replica()
+                .nodes()
+                .map(|node| suzatary_store::replica::held::Node::name(node).as_str())
+                .collect::<Vec<_>>(),
+        )
+    }
+
     /// `{first, rest}`, each `[{hash, size}, …]`: the nodes a reading reads whose literals are
     /// not held, those of the proposals that wait on the owner first.
     pub fn lacking(&self) -> Result<String, JsError> {
@@ -231,6 +245,15 @@ impl Proposals {
         };
         let (first, rest) = self.replica.lacking_first();
         json(&serde_json::json!({ "first": named(first), "rest": named(rest) }))
+    }
+
+    /// Every entity's registers at `at` (ISO, or `null`) under `untrusted`.
+    pub fn readings(&self, at: Option<String>, untrusted: &str) -> Result<String, JsError> {
+        prodrome_wasm_exports::thrown(prodrome_wasm_exports::readings(
+            self.reading()?,
+            at,
+            untrusted,
+        ))
     }
 
     /// `{excluded}`: what the reading leaves out. Refused while the reading waits for content.

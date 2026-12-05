@@ -18,8 +18,8 @@ import type { Core, Named } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import rendered from "../src/app/rendered"
 import http from "../src/wire/http"
-import type { ContentPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
-import { headsOf as objectHeads, held as prodromes } from "./held"
+import type { ContentPayload, InboxSkeleton, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import { BOX_INBOX_NODES, headsOf as objectHeads, held as prodromes } from "./held"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
@@ -96,8 +96,19 @@ Object.assign(globalThis, {
       const next = queued.shift() ?? (erased ? box.skeleton : before)
       return next === "Down" ? new Response("", { status: 503 }) : json(next)
     }
-    const store = /^\/api\/stores\/(inbox|topics|topic-aliases|asks)\/objects$/.exec(url.pathname)?.[1]
-    if (store !== undefined) return json(objectsOf(store === "inbox" ? inbox : [], url.searchParams.get("since") ?? ""))
+    if (url.pathname === "/api/stores/inbox/skeleton") {
+      const since = url.searchParams.get("since") ?? ""
+      const frontier = { digest: "9".repeat(64), count: BOX_INBOX_NODES.length }
+      const parents = new Set(BOX_INBOX_NODES.flatMap(n => n.parents))
+      const nodes = since === frontier.digest ? [] : [...BOX_INBOX_NODES]
+      return json({ heads: { are: "these", heads: BOX_INBOX_NODES.map(n => n.hash).filter(h => !parents.has(h)) }, geneses: prodromes(inbox), epoch: 1, nodes, since: "Known", frontier, rest: 0, size: 0, weight: 0 } satisfies InboxSkeleton)
+    }
+    if (url.pathname === "/api/stores/inbox/content") {
+      const hashes = (url.searchParams.get("hashes") ?? "").split(",")
+      return json({ objects: inbox.filter(o => hashes.includes(o.hash)).map(o => ({ held: "literal" as const, hash: o.hash, literal: o.literal })) } satisfies ContentPayload)
+    }
+    const store = /^\/api\/stores\/(topics|topic-aliases|asks)\/objects$/.exec(url.pathname)?.[1]
+    if (store !== undefined) return json(objectsOf([], url.searchParams.get("since") ?? ""))
     if (url.pathname === "/api/stores/lines/content") {
       const hashes = (url.searchParams.get("hashes") ?? "").split(",")
       return json({ objects: hashes.flatMap(hash => (literals.has(hash) ? [{ held: "literal" as const, hash, literal: literals.get(hash)! }] : [])) } satisfies ContentPayload)

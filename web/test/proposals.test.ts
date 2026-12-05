@@ -6,9 +6,10 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { readdirSync, readFileSync } from "node:fs"
 
+import type { InboxNode } from "../src/wire/generated/wire"
 import type { Core, Named } from "../src/stores/core"
 import { proposalReadings, readingOf } from "../src/stores/core"
-import { storeOf } from "./held"
+import { inboxStoreOf } from "./held"
 
 const core = (): Core => {
   const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -20,8 +21,9 @@ const store = "app/io-chains/tests/fixtures/inbox-proposals"
 const objects: Named[] = readdirSync(`${store}/objects`)
   .sort()
   .map(f => ({ hash: f.replace(/\.py$/, ""), literal: readFileSync(`${store}/objects/${f}`, "utf8") }))
+const nodes = JSON.parse(readFileSync(`${store}/skeleton.json`, "utf8")) as InboxNode[]
 // The objects held as the tab holds the inbox, its readings asked of it.
-const readingsOf = (held: readonly Named[], at: string | null, untrusted: readonly string[]) => proposalReadings(storeOf(new wasm.Proposals(), held), at, untrusted)
+const readingsOf = (held: readonly Named[], at: string | null, untrusted: readonly string[]) => proposalReadings(inboxStoreOf(new wasm.Proposals(), held, nodes), at, untrusted)
 const registers = JSON.parse(readFileSync(`${store}/registers.json`, "utf8")) as Record<
   string,
   { content: string[]; state: string[] }

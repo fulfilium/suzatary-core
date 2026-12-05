@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named } from "../src/stores/core"
-import { storeOf } from "./held"
+import { inboxStoreOf } from "./held"
 import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/stores/core"
 import linesync from "../src/stores/linesync"
 import content from "../src/prodrome/content"
@@ -19,6 +19,9 @@ import { forAll, forAllAsync, type Rng } from "./gen"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { CONTENT } from "../src/stores/objects"
+
+// An owner that keeps no row: every row of the device's content is let go.
+const NO_OWNER: content.Owner = { heard: () => true, names: () => Promise.resolve(new Set()), held: () => [], letGo: () => Promise.resolve() }
 
 const core = ((): Core => {
   const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -96,7 +99,7 @@ const landed = (held: Lines, nodes: readonly SkeletonNode[], keys: Readonly<Reco
 // Every answer the worker's lines holding `objects` give about `scope`, or the refusal they give instead.
 const read = (objects: readonly Named[], scope: Extract<SkeletonScope, { readonly type: "Whole" | "Conversations" }>): string => {
   const held = new core.Lines()
-  const proposals = storeOf(new core.Proposals(), inbox)
+  const proposals = inboxStoreOf(new core.Proposals(), inbox)
   try {
     held.hold(objectsOf(objects), "[]")
     landed(held, [], box.keys)
@@ -363,7 +366,7 @@ test("a prefetch sends nothing while the page is hidden, and once it is shown ex
 // the box goes away, and this tab's reading asks for them.
 test("a reading reads the device again for names a held prefetch queued, so content another tab kept meanwhile asks the box nothing", async () => {
   fakeIndexedDB()
-  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, [NO_OWNER])
   const nodes = box.skeleton.nodes.filter(n => literals.has(n.hash)).slice(0, 5)
   const asked: string[] = []
   const reader = readerOf()
@@ -389,7 +392,7 @@ test("a reading reads the device again for names a held prefetch queued, so cont
 
 test("concurrent whole readings read each object the device keeps once, in one transaction, and ask the box nothing", async () => {
   const device = fakeIndexedDB()
-  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, [NO_OWNER])
   const nodes = box.skeleton.nodes
   await idb.within(CONTENT, "readwrite", s => Promise.all(nodes.map(n => idb.done(s.put(literals.get(n.hash)!, n.hash)))))
   const handed: string[] = []
@@ -419,7 +422,7 @@ test("concurrent whole readings read each object the device keeps once, in one t
 
 test("a prefetch's husks go to the device's store and not to the reader, which takes them from there when a reading asks", async () => {
   fakeIndexedDB()
-  await content.keepOnly(CONTENT, new Set(), [], () => Promise.resolve())
+  await content.keepOnly(CONTENT, [NO_OWNER])
   const template = box.skeleton.nodes[0]!
   const nodes = ["a", "b", "c"].map(c => ({ ...template, hash: c.repeat(64), parents: [], size: 300 }))
   let asks = 0

@@ -9,7 +9,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/stores/core"
-import { heldChain, storeOf } from "./held"
+import { heldChain, inboxStoreOf } from "./held"
 import { barsToldIn, conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
 import type { MemoryPayload } from "../src/wire/generated/wire"
@@ -67,7 +67,7 @@ const leftOf = ({ p, lines }: Reading): excluded.Left => {
 }
 const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
   const lines = new core.Lines()
-  const p = storeOf(new core.Proposals(), i)
+  const p = inboxStoreOf(new core.Proposals(), i)
   try {
     lines.hold(objectsOf(conversations), "[]")
     keyed(lines, box.keys)

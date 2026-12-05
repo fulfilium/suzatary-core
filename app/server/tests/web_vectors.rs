@@ -1605,6 +1605,8 @@ struct Replicas {
     inbox: Vec<Shipped>,
     conversations: Vec<Shipped>,
     skeleton: lines::SkeletonPayload,
+    /// The inbox as the box serves it by skeleton: the nodes of `inbox`, each with its header.
+    inbox_skeleton: suzatary_inbox::wire::skeleton::InboxSkeleton,
     keys: BTreeMap<String, String>,
     /// The keys a tab held before one of the deed's turns was erased.
     stale: BTreeMap<String, String>,
@@ -1856,6 +1858,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
         inbox: shipped(&bundle.inbox),
         conversations: shipped(&bundle.conversations.lines),
         skeleton: skeleton_of(&bundle),
+        inbox_skeleton: inbox_skeleton_of(&bundle),
         keys: keys_of(&bundle.conversations),
         erased: forgotten(&bundle.conversations, &stale),
         stale,
@@ -1889,6 +1892,22 @@ fn skeleton_of(bundle: &Bundle) -> lines::SkeletonPayload {
         suzatary_api::routes::Cut::Whole,
     )
     .expect("the skeleton reads")
+}
+
+fn inbox_skeleton_of(bundle: &Bundle) -> suzatary_inbox::wire::skeleton::InboxSkeleton {
+    suzatary_api::routes::inbox_skeleton(
+        &bundle.inbox,
+        &prodrome_store::store::frontier::Since::Nothing,
+        suzatary_api::routes::Books {
+            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
+            frontiers: &prodrome_store::store::frontier::Frontiers::remembered(
+                prodrome_store::store::frontier::KEPT,
+            ),
+        },
+        bundle.at,
+        suzatary_api::routes::Cut::Whole,
+    )
+    .expect("the inbox skeleton reads")
 }
 
 fn memory_of(bundle: &Bundle, trains: &ConversationId) -> wire::MemoryPayload {
