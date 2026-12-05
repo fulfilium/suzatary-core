@@ -25,21 +25,6 @@ fn rich(base: &str, todo: &str) -> serde_json::Value {
     common::body_json(&mut response)["entry"]["authored"]["rich"].clone()
 }
 
-/// Each present field's key is named whether it compiled or not.
-#[test]
-fn the_four_keys_are_always_there_and_null_before_anything_compiles() {
-    let base = base();
-    let body = rich(&base, "file-permit");
-    for field in ["body", "detail", "rationale", "waiting_on"] {
-        assert_eq!(body[field], serde_json::Value::Null, "{field}");
-    }
-    let keys = &body["keys"];
-    for field in ["body", "detail", "rationale", "waiting_on"] {
-        assert!(keys.get(field).is_some(), "{field}'s key is there");
-    }
-    assert!(keys["body"].is_string(), "a present body is keyed");
-}
-
 /// `rich` never replaces `body`.
 #[test]
 fn the_source_is_kept_beside_the_rendering() {

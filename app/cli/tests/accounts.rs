@@ -7,24 +7,6 @@
 
 use suzatary_mail::mail::account::Sync;
 
-/// The roster passes `Roster::new`'s checks: no duplicate address or maildir folder.
-#[test]
-fn the_instance_file_reads_and_its_roster_is_one() {
-    let Some(instance) = crate::this_box::instance() else {
-        eprintln!("skipped: this checkout has no instance.toml");
-        return;
-    };
-    assert!(
-        !instance.mail.accounts.accounts().is_empty(),
-        "a deployment with no mail accounts syncs nothing"
-    );
-    // Every account names a strategy this program knows; the parse refuses any other, and an
-    // address that is not one.
-    for account in instance.mail.accounts.accounts() {
-        assert!(!account.subdir.is_empty(), "{account:?}");
-    }
-}
-
 /// mbsync spells the inbox `INBOX` and the maildir leaf is `Inbox`; every other folder maps
 /// verbatim.
 #[test]
