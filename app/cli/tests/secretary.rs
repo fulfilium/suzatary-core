@@ -825,45 +825,52 @@ fn a_changeset_with_one_bad_act_stores_and_appends_nothing() {
     );
 }
 
+/// A viewer, and the box's own shell, which resolves to no peer, may read the conversations and
+/// answer no proposal.
 #[test]
-fn a_viewer_may_read_the_conversations_and_tap_nothing() {
+fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
     let whois = common::FakeWhois::new()
         .naming(common::v4(), ada())
         .naming(common::v6(), guest());
     let fakes = Fakes::new("secretary-viewer").whois(whois).model(script());
     let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let base = common::Server::new(Arc::new(fakes), deployment, Vec::new())
+    let viewer = common::Server::new(Arc::new(fakes), deployment, Vec::new())
         .v6()
         .start()
         .base;
 
-    let listing = common::get(&format!("{base}/api/stores/lines/skeleton"));
+    let listing = common::get(&format!("{viewer}/api/stores/lines/skeleton"));
     assert_eq!(
         common::status(&listing),
         200,
         "a viewer may see what has been asked"
     );
 
-    for (path, body) in [
-        (
-            "/api/secretary/conversations/anything/proposals/0/tap",
-            serde_json::json!({}),
-        ),
-        (
-            "/api/secretary/conversations/anything/proposals/0/dismiss",
-            serde_json::json!({"reason": "no"}),
-        ),
-        (
-            "/api/secretary/conversations/anything/proposals/0/acknowledge",
-            serde_json::json!({}),
-        ),
-    ] {
-        let response = common::act(&format!("{base}{path}"), &body);
-        assert_eq!(
-            common::status(&response),
-            403,
-            "{path} let a viewer through"
-        );
+    let fakes = Fakes::new("secretary-loopback")
+        .whois(common::FakeWhois::new().naming(common::v4(), ada()))
+        .model(script());
+    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
+    // Exempt, so the request arrives as the box's own shell rather than as a named peer.
+    let shell = common::start(Arc::new(fakes), deployment, common::loopback_is_this_box());
+
+    for (who, base) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
+        for (path, body) in [
+            (
+                "/api/secretary/conversations/anything/proposals/0/tap",
+                serde_json::json!({}),
+            ),
+            (
+                "/api/secretary/conversations/anything/proposals/0/dismiss",
+                serde_json::json!({"reason": "no"}),
+            ),
+            (
+                "/api/secretary/conversations/anything/proposals/0/acknowledge",
+                serde_json::json!({}),
+            ),
+        ] {
+            let response = common::act(&format!("{base}{path}"), &body);
+            assert_eq!(common::status(&response), 403, "{path} let {who} through");
+        }
     }
 }
 
@@ -898,39 +905,6 @@ fn a_turn_carries_what_it_points_at_and_the_box_loads_it() {
                 .starts_with("todo:life/permitfiling")),
         "the box looked it up and filed the answer as a turn: {turns:?}"
     );
-}
-
-/// Loopback may neither tap nor dismiss, since it resolves to no peer.
-#[test]
-fn loopback_may_neither_tap_nor_dismiss() {
-    let fakes = Fakes::new("secretary-loopback")
-        .whois(common::FakeWhois::new().naming(common::v4(), ada()))
-        .model(script());
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    // Exempt, so the request arrives as the box's own shell rather than as a named peer.
-    let base = common::start(Arc::new(fakes), deployment, common::loopback_is_this_box());
-
-    for (path, body) in [
-        (
-            "/api/secretary/conversations/anything/proposals/0/tap",
-            serde_json::json!({}),
-        ),
-        (
-            "/api/secretary/conversations/anything/proposals/0/dismiss",
-            serde_json::json!({"reason": "no"}),
-        ),
-        (
-            "/api/secretary/conversations/anything/proposals/0/acknowledge",
-            serde_json::json!({}),
-        ),
-    ] {
-        let response = common::act(&format!("{base}{path}"), &body);
-        assert_eq!(
-            common::status(&response),
-            403,
-            "{path} let this box's own shell through"
-        );
-    }
 }
 
 /// An empty turn is refused, and so is a turn of a conversation the box does not hold.
