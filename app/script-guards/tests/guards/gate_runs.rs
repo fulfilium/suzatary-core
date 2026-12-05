@@ -1351,6 +1351,63 @@ fn merge_gate_keys_the_web_units_by_the_content_of_what_they_load() {
     assert!(gate.run(&[]).1.contains("web-test"), "and keeps no pass");
 }
 
+/// THE BUNDLE IS KEPT BY THE CONTENT OF THE MODULES IT LOADS, like the web units: a Rust change that
+/// leaves web-inputs' outputs equal runs neither build-web nor nix-web, a moved output runs both,
+/// a change to a script that builds the bundle runs both, and an output the gate cannot name runs
+/// both whole.
+#[test]
+fn merge_gate_keys_the_bundle_by_the_content_of_the_modules_it_loads() {
+    let gate = Gate::new();
+    gate.write("stub.outputs", &outputs("w1", "p1", "v1"));
+    assert!(gate.run(&[]).0);
+    let mut rust = 0;
+    let mut moved = |outputs: &str| {
+        rust += 1;
+        gate.write("app/secretary/src/lib.rs", &format!("a line {rust}\n"));
+        gate.write("stub.outputs", outputs);
+        gate.commit();
+        let (green, ran) = gate.run(&[]);
+        assert!(
+            green && ran.contains("web-inputs"),
+            "web-inputs builds: {ran:?}"
+        );
+        ran
+    };
+    let bundle = |ran: &BTreeSet<String>| ["build-web", "nix-web"].map(|s| ran.contains(s));
+
+    assert_eq!(
+        bundle(&moved(&outputs("w1", "p1", "v1"))),
+        [false, false],
+        "a Rust change that leaves the outputs equal"
+    );
+    assert_eq!(
+        bundle(&moved(&outputs("w2", "p1", "v1"))),
+        [true, true],
+        "a moved wire"
+    );
+    assert_eq!(
+        bundle(&moved(&outputs("w2", "p1", "v2"))),
+        [true, true],
+        "a moved module"
+    );
+
+    gate.write("scripts/build-web.sh", "a line the bundle's build runs\n");
+    gate.commit();
+    assert_eq!(
+        bundle(&gate.run(&[]).1),
+        [true, true],
+        "a change to the script that builds it"
+    );
+
+    gate.write("app/secretary/src/lib.rs", "a last line\n");
+    std::fs::remove_file(gate.scratch.join("stub.outputs")).expect("removes");
+    std::fs::create_dir(gate.scratch.join("stub.outputs")).expect("an output nothing can read");
+    gate.commit();
+    let ran = gate.run(&[]).1;
+    assert_eq!(bundle(&ran), [true, true], "an output it cannot name");
+    assert_eq!(bundle(&gate.run(&[]).1), [true, true], "and keeps no pass");
+}
+
 /// THE STORES' DIGEST KEYS THE KEPT LIVE STEPS ALONE: `SUZATARY_GATE_DATA`, which the train hands
 /// the live half, is in the key of every kept live step and of no other, so a live half at the
 /// same stores keeps its passes, one at other stores runs its kept steps again, and the tree half
