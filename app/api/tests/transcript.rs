@@ -6,9 +6,10 @@
 //! read the same once each holds the other's objects.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use proptest::prelude::*;
+use suzatary_testkit::world::{rand_order, shuffle};
+use suzatary_testkit::{TempDir, scratch};
 
 use prodrome_data::event::{Actor, Envelope, Hash, canonical, canonical_envelope, parse_event};
 use prodrome_data::literal::Datetime;
@@ -72,23 +73,6 @@ fn at(n: u32) -> Datetime {
     Datetime::new(2026, 9, 30, 9, n / 60, n % 60, 0).expect("an instant")
 }
 
-/// A path nothing is at yet, gone with its directory when dropped.
-struct Scratch(
-    PathBuf,
-    #[expect(dead_code, reason = "held for its drop, which removes the directory")]
-    tempfile::TempDir,
-);
-
-impl Scratch {
-    fn new(name: &str) -> Self {
-        let dir = tempfile::Builder::new()
-            .prefix("suzatary-transcript-")
-            .tempdir()
-            .expect("a scratch directory");
-        Self(dir.path().join(name), dir)
-    }
-}
-
 /// Line `entry` of conversation `id` as the store keeps it: each slot of its words through the
 /// redaction door, as `LineEvent::write` sends them.
 fn scrubbed(id: &ConversationId, entry: &Entry<impl std::borrow::Borrow<Turn>>) -> Entry {
@@ -139,11 +123,28 @@ fn line_of(id: &ConversationId, held: usize, entry: &Entry) -> LineEvent {
     line
 }
 
+/// A store on disk in `dir`, not yet begun: a replica that adopts its first objects.
+fn replica(dir: &TempDir) -> Disk {
+    Disk::new(dir.path().join("store"), Everything)
+}
+
 /// A store on disk, begun as the box begins one.
-fn disk(scratch: &Scratch) -> Disk {
-    let store = Disk::new(&scratch.0, Everything);
+fn disk(dir: &TempDir) -> Disk {
+    let store = replica(dir);
     store.init("lines").expect("begun");
     store
+}
+
+/// A person's question at `second`.
+fn asked(second: u32, text: &str) -> Entry {
+    said(
+        second,
+        Turn::Person {
+            text: text.to_owned(),
+            references: Vec::new(),
+            attachments: Vec::new(),
+        },
+    )
 }
 
 /// One thing the box writes into a conversation; the builder turns each into a line, or skips it
@@ -999,13 +1000,7 @@ proptest! {
         let lines = conversation(&script);
         let (memory, read) = written(&lines);
         let mut objects = memory.lines.objects().expect("objects");
-        let mut state = seed | 1;
-        for at in (1..objects.len()).rev() {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            objects.swap(at, usize::try_from(state % (at as u64 + 1)).expect("an index"));
-        }
+        shuffle(&mut objects, &mut rand_order(seed));
         let all = transcript::of_objects(objects, &|name: &suzatary_memory::secretary::locked_text::KeyName| memory.conversations().reads().key(name)).expect("reads");
         prop_assert_eq!(all.get(&id()), Some(&*read));
     }
@@ -1046,8 +1041,8 @@ proptest! {
     fn the_prodrome_store_reads_as_memory(script in steps()) {
         let lines = conversation(&script);
         let (_, read) = written(&lines);
-        let scratch = Scratch::new("fidelity");
-        let store = disk(&scratch);
+        let dir = scratch("fidelity");
+        let store = disk(&dir);
         on_disk(&store, &lines, 0);
         let all = transcript::of_objects(objects_of(&store), &key).expect("reads");
         prop_assert_eq!(all[&id()].stored(), read.stored());
@@ -1067,18 +1062,13 @@ proptest! {
     ) {
         let lines = conversation(&script);
         let shared = 1 + split % lines.len();
-        let (one, two) = (Scratch::new("one"), Scratch::new("two"));
-        let (a, b) = (disk(&one), Disk::new(&two.0, Everything));
+        let (one, two) = (scratch("one"), scratch("two"));
+        let (a, b) = (disk(&one), replica(&two));
         on_disk(&a, &lines[..shared], 0);
         adopt(&b, &a);
-        let ask = |n: usize, who: &str| said(
-            u32::try_from(n).expect("a second"),
-            Turn::Person {
-                text: format!("{who} {n}"),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-        );
+        let ask = |n: usize, who: &str| {
+            asked(u32::try_from(n).expect("a second"), &format!("{who} {n}"))
+        };
         let a_lines: Vec<Entry> = (0..mine).map(|n| ask(n, "phone")).collect();
         let b_lines: Vec<Entry> = (0..theirs).map(|n| ask(n, "laptop")).collect();
         on_disk(&a, &a_lines, shared);
@@ -1105,22 +1095,12 @@ proptest! {
 /// still owed, though the order puts it before the answer, where the queue would call it read.
 #[test]
 fn a_question_the_answer_did_not_see_stays_owed() {
-    let (one, two) = (Scratch::new("seen"), Scratch::new("unseen"));
-    let (a, b) = (disk(&one), Disk::new(&two.0, Everything));
+    let (one, two) = (scratch("seen"), scratch("unseen"));
+    let (a, b) = (disk(&one), replica(&two));
     on_disk(&a, &[opened()], 0);
     adopt(&b, &a);
-    let ask = |second: u32, text: &str| {
-        said(
-            second,
-            Turn::Person {
-                text: text.to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-        )
-    };
-    on_disk(&a, &[ask(2, "seen")], 1);
-    on_disk(&b, &[ask(1, "unseen")], 1);
+    on_disk(&a, &[asked(2, "seen")], 1);
+    on_disk(&b, &[asked(1, "unseen")], 1);
     on_disk(
         &a,
         &[said(
@@ -1137,7 +1117,7 @@ fn a_question_the_answer_did_not_see_stays_owed() {
     let read = &all[&id()];
     assert_eq!(
         read.entries()[1],
-        ask(1, "unseen"),
+        asked(1, "unseen"),
         "of two lines nothing orders, the earlier stamp first"
     );
     assert!(queue::delta(read.stored()).is_empty());
@@ -1150,19 +1130,9 @@ fn a_question_the_answer_did_not_see_stays_owed() {
 /// the stop stays owed on both, whichever replica adopts the other.
 #[test]
 fn a_stop_closes_what_it_saw_on_every_replica() {
-    let (one, two) = (Scratch::new("stopper"), Scratch::new("asker"));
-    let (a, b) = (disk(&one), Disk::new(&two.0, Everything));
-    let ask = |second: u32, text: &str| {
-        said(
-            second,
-            Turn::Person {
-                text: text.to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-        )
-    };
-    on_disk(&a, &[opened(), ask(1, "read every thread")], 0);
+    let (one, two) = (scratch("stopper"), scratch("asker"));
+    let (a, b) = (disk(&one), replica(&two));
+    on_disk(&a, &[opened(), asked(1, "read every thread")], 0);
     adopt(&b, &a);
     on_disk(
         &a,
@@ -1172,7 +1142,7 @@ fn a_stop_closes_what_it_saw_on_every_replica() {
         }],
         2,
     );
-    on_disk(&b, &[ask(2, "and the flight?")], 2);
+    on_disk(&b, &[asked(2, "and the flight?")], 2);
     let owed_on = |store: &Disk| -> Vec<String> {
         let all = transcript::of_objects(objects_of(store), &key).expect("reads");
         all[&id()]

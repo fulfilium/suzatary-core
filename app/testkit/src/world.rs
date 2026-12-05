@@ -47,3 +47,21 @@ impl Counting {
         Self(AtomicU64::new(n))
     }
 }
+
+/// A seeded source of picks below a bound, so that a failing order replays.
+pub fn rand_order(seed: u64) -> impl FnMut(usize) -> usize {
+    let mut state = seed | 1;
+    move |bound| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % u64::try_from(bound).expect("a bound")).expect("below the bound")
+    }
+}
+
+/// `items` in the order `pick` draws.
+pub fn shuffle<T>(items: &mut [T], pick: &mut impl FnMut(usize) -> usize) {
+    for at in (1..items.len()).rev() {
+        items.swap(at, pick(at + 1));
+    }
+}
