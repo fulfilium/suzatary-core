@@ -458,15 +458,16 @@ impl Model {
             Origin::Tile { key } => self.leaf(key),
             Origin::Outside => None,
         };
-        let target = match (from, leaf) {
-            (Origin::Tile { .. }, Some(id))
+        let target = match (from, leaf, self.left(&page)) {
+            (_, _, Some(id)) => settled(tiles::act(self.tiles.clone(), Act::Focus(id)), &self.dock),
+            (Origin::Tile { .. }, Some(id), None)
                 if page.home() != page && page.kind() != Kind::Aside =>
             {
                 let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
                 settled(tiles::follow(focused, page), &self.dock)
             }
-            (Origin::Tile { .. }, Some(_) | None) => self.read(&page.href()),
-            (Origin::Outside, _) => self.read(&href),
+            (Origin::Tile { .. }, Some(_) | None, None) => self.read(&page.href()),
+            (Origin::Outside, _, None) => self.read(&href),
         };
         let url = address(&target);
         let m = measures();
@@ -477,6 +478,22 @@ impl Model {
             (true, Entry::Push) => Navigate::Push { url },
             (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
         }
+    }
+
+    /// The leaf that focuses the workspace `page` is the home of, where that workspace is not the
+    /// focused one: a switch to it leaves what was opened there open.
+    fn left(&self, page: &Route) -> Option<Id> {
+        let d = destination::of(page);
+        let here = destination::of(self.tiles.focused().page());
+        if d.route != *page || d.route == here.route {
+            return None;
+        }
+        self.tiles
+            .root()
+            .parts()
+            .map(|p| p.tree.focused())
+            .find(|l| destination::of(l.page()).route == d.route)
+            .map(Leaf::id)
     }
 
     fn settle(&mut self) {
@@ -584,19 +601,9 @@ impl Model {
         }
     }
 
-    /// The root's crumb row as the bar draws it. A tap on a destination goes to the tree focused on
-    /// its workspace, so what was opened there is still open; a tap on the one drawn goes to its
-    /// home.
+    /// The root's crumb row as the bar draws it.
     fn bar(&self, rows: &[tiles::Row<Route>]) -> Bar {
-        let tab = |c: &tiles::Crumb<Route>| {
-            let drawn = c.at == At::Drawn;
-            let href = if drawn {
-                destination::of(&c.page).route.href()
-            } else {
-                self.focused_on(c.to)
-            };
-            destination::tab(&c.page, href, drawn)
-        };
+        let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == At::Drawn);
         rows.iter()
             .find(|r| r.node.is_empty())
             .map(|r| Bar {

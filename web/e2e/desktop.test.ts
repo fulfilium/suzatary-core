@@ -83,11 +83,11 @@ app.scene("at 1440 px a reload restores the tiles of the workspace left, and Bac
   const two = `document.querySelector(".tile .todospane") !== null && document.querySelector(".tile .todoview .todobody") !== null`;
   const lit = `document.querySelector(".tabbar .tab.active .tablabel")?.textContent`;
   await app.page.waitFor(two);
-  await app.page.clickText(".tabbar .tab", "Inbox");
+  await app.page.clickText(".tabbar .tab .tablabel", "Inbox");
   await app.page.waitFor(`${lit} === "Inbox" && location.hash.startsWith("#/inbox~")`);
   await app.page.reload();
   await app.page.waitFor(`${lit} === "Inbox"`);
-  await app.page.clickText(".tabbar .tab", "Todos");
+  await app.page.clickText(".tabbar .tab .tablabel", "Todos");
   await app.page.waitFor(two);
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`${lit} === "Inbox"`);

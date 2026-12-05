@@ -105,14 +105,14 @@ pub(crate) struct Tab {
     pub(crate) active: bool,
 }
 
-/// The destination whose workspace `page` stands in, as the bar draws it: at `href`, and lit where
-/// the workspace is drawn.
+/// The destination whose workspace `page` stands in, as the bar draws it: lit where the workspace
+/// is drawn.
 #[must_use]
-pub(crate) fn tab(page: &Route, href: String, active: bool) -> Tab {
+pub(crate) fn tab(page: &Route, active: bool) -> Tab {
     let d = of(page);
     Tab {
         label: d.label.to_owned(),
-        href,
+        href: d.route.href(),
         route: d.route,
         part: d.part,
         active,

@@ -3,7 +3,7 @@
 
 use proptest::prelude::*;
 use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
-use tiles::{Share, Viewport};
+use tiles::{Px, Share, Viewport};
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -181,4 +181,24 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn a_switch_of_workspace_leaves_what_was_opened_there_open() {
+    let mut desk = Model::new().expect("the destinations are a home");
+    desk.room(Viewport {
+        w: Px(1440),
+        h: Px(900),
+    });
+    desk.go("#/todo/a");
+    let opened = workspaces(desk.tiles());
+    assert_eq!(opened[0].len(), 2, "the list and the todo");
+    let mut at = desk.address();
+    for to in ["#/inbox", "#/"] {
+        let moved = Desk::update(&mut desk, push(Origin::Outside, to));
+        assert!(matches!(moved[..], [Navigate::Push { .. }]), "{to}");
+        performed(&mut desk, &mut at, moved);
+        assert_eq!(workspaces(desk.tiles()), opened, "{to}");
+    }
+    assert_eq!(desk.address(), "#/todo/a");
 }

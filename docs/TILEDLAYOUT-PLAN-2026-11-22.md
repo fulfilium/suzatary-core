@@ -1059,9 +1059,10 @@ Stage d has landed. Most of its address was already there: stage c made the addr
   destinations and More, and 1,280 px shows all eight. `destination::Part` no longer has a `Bar` place: the sheet
   holds what the row did not show, in the order of the root's children. The sheet still holds the theme and the chain
   picks, so More stands at every width.
-- **A tap on a destination goes to the tree focused on that workspace** (`Crumb.to`), not to its home, except on the one
-  drawn, which goes to its home as before. A workspace switched away from and back to keeps its tiles, and the address prints the whole root where any workspace differs
-  from its home, so a reload or a link restores them (`#/inbox~|!(...)`). Copying a leaf's link is still its bare hash.
+- **A request for a workspace's home focuses that workspace** (`Desk::left`) where it is not the one drawn, so what was
+  opened there stays open; a request for the one drawn goes to its home, as before. The bar's links stay the bare
+  destinations, so a link a person copies is the leaf's bare hash. The address prints the whole root where any
+  workspace differs from its home, so a reload or a link restores them (`#/inbox~|!(...)`).
 - **Back is a log of whole trees, and the desk decides the entry** (`tiles::entry`). A request to push is a new entry
   where the tree it leads to has a page more or fewer, or its focused leaf was behind (a switch of workspace, or a
   crumb on a phone, where the page the person sees changes). It replaces the reader's entry where nothing new comes
