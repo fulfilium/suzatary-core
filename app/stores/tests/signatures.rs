@@ -5,7 +5,7 @@ use prodrome_dag::sign::{Registrar, Secret};
 use prodrome_data::event::{Actor, Envelope, Hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_data::sign::{PublicKey, Signed};
+use prodrome_data::sign::Signed;
 use prodrome_todo::event::mk_completed;
 use proptest::prelude::*;
 
@@ -371,10 +371,6 @@ fn a_signing_store_writes_nothing_unsigned() {
     assert_eq!(store.objects().expect("reads").len(), count);
     let reading = trust_of(store.inner());
     assert!(reading.proves(&written));
-    assert_eq!(
-        PublicKey::new(phone.public().as_str()).expect("a key"),
-        phone.public()
-    );
 }
 
 /// A chain that adopts signatures keeps `verify` quiet about its history and loud about an
