@@ -442,8 +442,8 @@ impl Model {
     /// The address a request names: a page opened from its drawn tile by the layout's one rule. A
     /// workspace's home is that workspace, and so is a page opened from a tile no longer drawn and
     /// the secretary, which stands beside its page and no other. A request to push is a new entry
-    /// where the tree differs by more than a focus inside a `Fits` node (`tiles::entry`), and
-    /// the reader's entry again where it does not.
+    /// where something new comes into view (`tiles::entry`), and the reader's entry again where it
+    /// does not.
     fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
         let (push, href) = match to {
