@@ -113,7 +113,7 @@ fn objects(acts: &[(u32, Act, usize)]) -> Vec<(Hash, Envelope<InboxEvent>)> {
 fn device(objects: &[(Hash, Envelope<InboxEvent>)], held: &[bool]) -> InboxReplica {
     let named: BTreeSet<Hash> = objects
         .iter()
-        .flat_map(|(_, o)| prodrome_data::event::parents_of(o).to_vec())
+        .flat_map(|(_, o)| prodrome_data::event::parents_of(o).clone())
         .collect();
     let heads = objects
         .iter()
