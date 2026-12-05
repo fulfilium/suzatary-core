@@ -126,10 +126,11 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// A request changes nothing: the desk answers one move and draws and prints what it did before.
-    /// A request to replace is answered in place; one to push, as a new entry exactly where the tree
-    /// it leads to differs by more than a focus inside a `Fits` node (`tiles::entry`). Only that move, told back as a move of the address, changes
-    /// the tree; and after every step the desk's address is the host's, so every address the host
-    /// holds reached the desk, the desk's own pushes included.
+    /// A request to replace is answered in place. One to push is answered as a new entry exactly
+    /// where something new comes into view (`tiles::entry`), and Back and Forward then read each
+    /// workspace as it was. Only that move, told back as a move of the address, changes the tree;
+    /// and after every step the desk's address is the host's, so every address the host holds
+    /// reached the desk, the desk's own pushes included.
     #[test]
     fn a_request_moves_the_address_only_by_its_answer(first in hash(), steps in prop::collection::vec(step(), 1..8), room in viewport()) {
         let mut desk = Model::new().expect("the destinations are a home");

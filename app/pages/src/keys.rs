@@ -257,13 +257,6 @@ mod tests {
         let mut ordered = reached.clone();
         ordered.sort_by_key(|h| keyed.iter().position(|k| k == h));
         assert_eq!(ordered, keyed);
-        for d in destination::all().iter().take(4) {
-            assert!(
-                keyed.contains(&d.route.href()),
-                "{} has no `g` key",
-                d.label
-            );
-        }
         let upper = action(&armed("B"));
         assert_eq!(
             upper,

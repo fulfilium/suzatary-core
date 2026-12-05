@@ -13,8 +13,8 @@ export namespace routelog {
   export const go = (l: Log, a: string): Log =>
     a === address(l) ? l : { entries: [...l.entries.slice(0, l.at + 1), a], at: l.at + 1 }
 
-  // Where the reader is stays where it is, read as another place: a share consumed, a page that forwards, a focus
-  // inside a node that fits.
+  // Where the reader is stays where it is, read as another place: a share consumed, a page that forwards, a move
+  // that brings nothing new into view (`tiles::entry`).
   export const replace = (l: Log, a: string): Log =>
     a === address(l) ? l : { entries: l.entries.map((x, i) => (i === l.at ? a : x)), at: l.at }
 
