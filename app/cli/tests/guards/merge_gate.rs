@@ -1229,7 +1229,7 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
 
 /// The crates the core's library is cut into; a new one joins with its word in `flake.nix`'s
 /// `library`.
-const LIBRARY_CRATES: [&str; 26] = [
+const LIBRARY_CRATES: [&str; 27] = [
     "app/address",
     "app/base",
     "app/record",
