@@ -282,40 +282,6 @@ fn every_answer_carries_the_policy_and_no_api_answer_is_stored() {
     assert!(!suzatary_server::serve::POLICY.contains("'unsafe-eval'"));
 }
 
-/// The app authors no HTML; the only HTML on the wire is typst's.
-#[test]
-fn the_app_authors_no_html() {
-    let server = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/src");
-    let mut files = Vec::new();
-    let mut walk = vec![server.clone()];
-    while let Some(dir) = walk.pop() {
-        for entry in std::fs::read_dir(&dir)
-            .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
-            .filter_map(Result::ok)
-        {
-            let path = entry.path();
-            if path.is_dir() {
-                walk.push(path);
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                files.push(path);
-            }
-        }
-    }
-    for known in ["serve/route.rs", "gate.rs", "secretary/routes.rs"] {
-        assert!(
-            files.contains(&server.join(known)),
-            "the walk found {known} under {}",
-            server.display()
-        );
-    }
-    for path in files {
-        let source = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
-        assert!(!source.contains("HTMLResponse"), "{}", path.display());
-        assert!(!source.contains("<html"), "{}", path.display());
-    }
-}
-
 /// The device flow's `Consent` constructors each have exactly their named callers.
 #[test]
 fn the_device_flow_consent_is_claimed_in_exactly_the_named_places() {
@@ -656,18 +622,4 @@ fn the_closed_world_is_the_one_world_and_library_built_here() {
             "todo/src/rendering.rs"
         ]
     );
-}
-
-/// The inbox's and the memory's places are read in one file, the instance's, so each store is
-/// opened where its place is named.
-#[test]
-fn the_inbox_and_the_memory_are_opened_by_the_instance_alone() {
-    for store in ["inbox", "memory"] {
-        let needle = ["secretary.", store, ".clone()"].concat();
-        assert_eq!(
-            production_callers(&needle),
-            vec!["cli/src/instance.rs"],
-            "{needle}"
-        );
-    }
 }

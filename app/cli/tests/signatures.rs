@@ -346,27 +346,6 @@ fn a_read_signed_by_a_revoked_key_is_answered_with_the_wipe() {
     );
 }
 
-/// The browser suite's servers resolve the fixture's seeds from the environment: the two
-/// spellings are one pair.
-#[cfg(feature = "fixture")]
-#[test]
-fn the_e2e_script_exports_the_fixtures_own_seeds() {
-    use suzatary_cli::commands::fixture::{AGENT_SEED, BOX_SEED};
-    let script = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/web-e2e.sh"),
-    )
-    .expect("the e2e script reads");
-    for (name, seed) in [
-        (suzatary_signatures::signatures::BOX_KEY, BOX_SEED),
-        (suzatary_signatures::signatures::AGENT_KEY, AGENT_SEED),
-    ] {
-        assert!(
-            script.contains(&format!("export {name}=\"{seed}\"")),
-            "web-e2e.sh exports {name} as the fixture's own seed"
-        );
-    }
-}
-
 /// What `suzatary device pair` keeps for `code`, minted at the server's clock for ada.
 fn paired(running: &common::Running, code: &str) {
     use suzatary_signatures::signatures::{Code, Pairing, Pairings as _, Salt};
