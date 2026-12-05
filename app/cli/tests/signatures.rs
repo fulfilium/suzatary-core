@@ -8,15 +8,13 @@ use std::sync::Arc;
 
 use common::Fakes;
 use prodrome_dag::dag::Dag;
-use prodrome_dag::sign::Checks;
 use prodrome_dag::sign::{Registrar, Secret};
 use prodrome_data::event::{Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_todo::event::mk_completed;
 use suzatary_cli::commands::device::{NodeFate, revoke_key};
 use suzatary_inbox::secretary::inbox;
 use suzatary_record::record::ChainEvent;
-use suzatary_signatures::signatures::{BoxKeys, Enrolment, KEPT_CHECKS, Trust};
-use suzatary_store::store::Prodrome as _;
+use suzatary_signatures::signatures::{BoxKeys, Enrolment, Trust};
 use suzatary_store::store::Reads as _;
 
 fn ada() -> suzatary_base::capability::Login {
@@ -1166,65 +1164,6 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
         400,
         "not a nonce"
     );
-}
-
-/// How long the door's reading takes as a chain grows: cold, after one new write, and unmoved.
-#[test]
-#[ignore = "a measurement, not a law"]
-fn the_door_s_reading_by_chain_size() {
-    let phone = seed('1');
-    let (_running, fakes) = signing_server("signatures-cost", &phone);
-    let roots = || Registrar::Roots([keys().root().public()].into_iter().collect());
-    let write = |n: u32| {
-        let todo = common::CAST.todos.all()[n as usize % 6].id;
-        let at = prodrome_data::literal::Datetime::new(2026, 9, 2, 11, n / 60 % 60, n % 60, 0)
-            .expect("an instant");
-        let change = common::written(
-            &fakes.chain,
-            mk_completed(todo, at, "ada", "").expect("an event"),
-        );
-        let name = seal_hash(&change);
-        fakes
-            .chain
-            .accept(&[(name.clone(), canonical_envelope(&change))])
-            .expect("kept");
-        suzatary_store::store::sign(&fakes.chain, phone.sign(&name)).expect("signed");
-    };
-    let mut written: u32 = 0;
-    for size in [100, 400, 1600] {
-        while written < size {
-            write(written);
-            written += 1;
-        }
-        let timed = std::time::Instant::now();
-        let objects = fakes.chain.objects().expect("reads");
-        let read = timed.elapsed();
-        let count = objects.len();
-        let timed = std::time::Instant::now();
-        let history: Dag<ChainEvent> = objects.into_iter().collect();
-        let built = timed.elapsed();
-        let timed = std::time::Instant::now();
-        let _cold = Trust::through(&history, &roots(), &Checks::new(KEPT_CHECKS));
-        let cold = timed.elapsed();
-        Trust::held(&fakes.chain, &roots()).expect("reads");
-        write(written);
-        written += 1;
-        // The store keeps its read by its heads, so whichever reader asks first after a write
-        // pays it and the route the door admits reads the same: timed apart from the door.
-        let timed = std::time::Instant::now();
-        fakes.chain.objects().expect("reads");
-        let reread = timed.elapsed();
-        let timed = std::time::Instant::now();
-        Trust::held(&fakes.chain, &roots()).expect("reads");
-        let moved = timed.elapsed();
-        let timed = std::time::Instant::now();
-        Trust::held(&fakes.chain, &roots()).expect("reads");
-        let unmoved = timed.elapsed();
-        eprintln!(
-            "{count} objects: cold read {read:?}, history {built:?}, trust {cold:?}; after one \
-             new write the store's read {reread:?}, then the door {moved:?}; unmoved {unmoved:?}"
-        );
-    }
 }
 
 /// `suzatary device revoke` as the verb runs it ([`revoke_key`]), for ada on the chain.
