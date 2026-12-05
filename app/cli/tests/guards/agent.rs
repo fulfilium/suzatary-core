@@ -4,43 +4,28 @@
 use super::repo;
 
 use suzatary_cli::commands::init::options;
+use suzatary_cli::commands::outbound;
 
-fn guide() -> String {
-    std::fs::read_to_string(repo().join("AGENT.md")).expect("AGENT.md reads")
-}
-
+/// Each section the program prints (the options of `suzatary init --options`, the codes of
+/// `suzatary doctor --outbound`) is its output between the section's markers.
 #[test]
-fn the_guides_options_are_inits_own() {
-    let text = guide();
-    let begin = text
-        .find(options::BEGIN)
-        .expect("AGENT.md holds the options' first marker");
-    let end = text[begin..]
-        .find(options::END)
-        .map(|at| begin + at + options::END.len() + 1)
-        .expect("AGENT.md holds the options' last marker");
-    assert_eq!(
-        &text[begin..end],
-        options::markdown(),
-        "AGENT.md's options are not `suzatary init --options`; paste its output between the markers"
-    );
-}
-
-#[test]
-fn the_guides_outbound_section_is_the_codes() {
-    use suzatary_cli::commands::outbound;
-    let text = guide();
-    let begin = text
-        .find(outbound::BEGIN)
-        .expect("AGENT.md holds the outbound section's first marker");
-    let end = text[begin..]
-        .find(outbound::END)
-        .map(|at| begin + at + outbound::END.len() + 1)
-        .expect("AGENT.md holds the outbound section's last marker");
-    assert_eq!(
-        &text[begin..end],
-        outbound::markdown(),
-        "AGENT.md's outbound section is not `suzatary doctor --outbound`; paste its output \
-         between the markers"
-    );
+fn the_guides_generated_sections_are_the_programs_own() {
+    let text = std::fs::read_to_string(repo().join("AGENT.md")).expect("AGENT.md reads");
+    for (begin, end, printed) in [
+        (options::BEGIN, options::END, options::markdown()),
+        (outbound::BEGIN, outbound::END, outbound::markdown()),
+    ] {
+        let from = text
+            .find(begin)
+            .expect("AGENT.md holds a section's first marker");
+        let to = text[from..]
+            .find(end)
+            .map(|at| from + at + end.len() + 1)
+            .expect("AGENT.md holds a section's last marker");
+        assert_eq!(
+            &text[from..to],
+            printed,
+            "AGENT.md's section {begin} is not the program's output; paste it between the markers"
+        );
+    }
 }
