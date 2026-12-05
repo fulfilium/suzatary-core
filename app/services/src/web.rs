@@ -5,6 +5,7 @@
 mod effect;
 pub use effect::{Web, WebAnswer, WebFailure};
 
+use prodrome_json::FromJson;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
@@ -301,7 +302,7 @@ impl From<SearchQuery> for String {
 }
 
 /// Names a [`WebRequest`] on a card.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum WebKind {
     Search,

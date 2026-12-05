@@ -41,7 +41,7 @@ fn sent(words: &Given) -> Option<composer::Sent> {
             text: text.clone(),
             references: references.clone(),
             files: files.clone(),
-            attachments: attachments.clone(),
+            attachments: attachments.iter().map(|a| a.0.clone()).collect(),
             mode: composer::Mode::Asking,
         }),
         Given::Edit {
@@ -54,7 +54,7 @@ fn sent(words: &Given) -> Option<composer::Sent> {
             text: text.clone(),
             references: references.clone(),
             files: files.clone(),
-            attachments: attachments.clone(),
+            attachments: attachments.iter().map(|a| a.0.clone()).collect(),
             mode: composer::Mode::Editing {
                 question: question.clone(),
             },

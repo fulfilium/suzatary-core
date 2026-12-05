@@ -1,7 +1,8 @@
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct FailedChain {
     pub chain: String,
     pub why: String,

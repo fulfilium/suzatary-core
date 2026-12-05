@@ -2,6 +2,7 @@
 //! empties when the draft leaves.
 
 use crate::part::Mark;
+use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -56,7 +57,7 @@ pub enum Mode {
 }
 
 /// `Local::Draft`: the box's words, and other words a conflict sets beside them.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "DraftRead")]
 pub struct Read {
     pub(crate) text: String,

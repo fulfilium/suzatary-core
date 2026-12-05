@@ -1,10 +1,11 @@
 //! Which part of the deployment a line of the overview, and so a connection, belongs to.
 
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use ts_rs::TS;
 
 /// What a connection is for; a connection is in exactly one group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Group {
     Storage,

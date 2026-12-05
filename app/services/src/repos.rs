@@ -1,5 +1,6 @@
 //! The repositories a deployment declares, and a patch to one of them.
 
+use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -89,7 +90,7 @@ impl From<Patch> for String {
 pub const TOKEN: &str = "SUZATARY_REPOS_TOKEN";
 
 /// Who can read a repository once something is pushed to it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Visibility {
     /// Anyone.

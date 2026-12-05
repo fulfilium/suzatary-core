@@ -1,10 +1,11 @@
 //! A conversation's answering state; the transcript reads it off the claims.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
 /// A conversation's answering state, as a polling page reads it: a queued question, a running
 /// round and a streaming reply are three facts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ConversationState {
     /// No round is open and nothing that wakes a model is owed; the box's act lines ride along

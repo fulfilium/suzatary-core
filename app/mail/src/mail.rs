@@ -28,6 +28,7 @@ pub mod sync_now;
 pub mod sync_report;
 pub mod transport;
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use suzatary_held::message_part::MailHeader;
 use ts_rs::TS;
@@ -35,7 +36,7 @@ use ts_rs::TS;
 use suzatary_base::capability::Datetime;
 
 /// A link as it appeared in the mail; the label is what tells lookalike links apart.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct MailLink {
     /// Where it goes, filtered to http/https/mailto before it reaches a page.
     pub url: String,
@@ -66,8 +67,43 @@ pub struct MailRow {
     pub held: suzatary_held::held_value::Kinds,
 }
 
+/// A [`MailRow`] as the wire prints it, its date still the string it is.
+#[derive(FromJson)]
+struct Printed {
+    hash: String,
+    id: String,
+    sender: String,
+    subject: String,
+    date: String,
+    container: String,
+    account: String,
+    disposition: Disposed,
+    held: suzatary_held::held_value::Kinds,
+}
+
+impl FromJson for MailRow {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        let printed = Printed::read(at)?;
+        let date = date::parsed(&printed.date).map_err(|why| {
+            prodrome_json::Refused::new(prodrome_json::Problem::Message(why))
+                .within(prodrome_json::Step::Field("date"))
+        })?;
+        Ok(MailRow {
+            hash: printed.hash,
+            id: printed.id,
+            sender: printed.sender,
+            subject: printed.subject,
+            date,
+            container: printed.container,
+            account: printed.account,
+            disposition: printed.disposition,
+            held: printed.held,
+        })
+    }
+}
+
 /// What triage decided about a message, as a row shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Disposed {
     Undecided,
@@ -85,7 +121,7 @@ pub enum Disposed {
 }
 
 /// One message as a page; which todos it produced is the chain's fact, joined by the route.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct MailMessage {
     pub row: MailRow,
     /// notmuch's conversation id, "" when the corpus names none.
@@ -274,15 +310,17 @@ mod date {
 
     /// `""` is no date; anything else is an instant `serialize` printed.
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Datetime>, D::Error> {
-        let s = String::deserialize(d)?;
+        parsed(&String::deserialize(d)?).map_err(serde::de::Error::custom)
+    }
+
+    pub fn parsed(s: &str) -> Result<Option<Datetime>, String> {
         if s.is_empty() {
             return Ok(None);
         }
-        parse_iso(&s)
+        parse_iso(s)
             .map_err(|e| e.to_string())
             .and_then(|t| datetime_of(t).map_err(|e| e.to_string()))
             .map(Some)
-            .map_err(serde::de::Error::custom)
     }
 }
 

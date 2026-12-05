@@ -1,10 +1,20 @@
 //! One proposal line against the inbox's reading: placed, or held with why not.
 
 use super::{Asking, Standing};
+use prodrome_json::FromJson;
 use serde::Serialize;
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, Serialize, serde::Deserialize, ts_rs::TS,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    thiserror::Error,
+    Serialize,
+    serde::Deserialize,
+    FromJson,
+    ts_rs::TS,
 )]
 #[serde(rename_all = "camelCase")]
 pub enum Unheld {

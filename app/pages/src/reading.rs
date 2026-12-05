@@ -206,7 +206,7 @@ impl<V: View> Program for One<V> {
 }
 
 /// The default reading of a `View`; fails when the box refused or answered in another shape.
-pub(crate) fn json<T: serde::de::DeserializeOwned>(a: Answer) -> Result<T, String> {
+pub(crate) fn json<T: prodrome_json::FromJson>(a: Answer) -> Result<T, String> {
     answered(a)
 }
 

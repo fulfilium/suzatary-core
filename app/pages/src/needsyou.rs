@@ -1,6 +1,7 @@
 //! The popup of what newly waits: anything that starts waiting after the app opened pops up
 //! until it stops waiting, its page is on screen, or the owner closes it.
 
+use prodrome_json::FromJson;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,7 @@ pub struct Flags {
     pub context: Context,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, FromJson, TS)]
 #[ts(rename = "Where")]
 pub struct Route {
     pub(crate) page: Named,
@@ -31,7 +32,7 @@ pub struct Route {
 }
 
 /// The kind of page the address names: `Route`'s `type`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "Named")]
 pub enum Named {

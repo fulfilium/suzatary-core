@@ -634,7 +634,7 @@ mod tests {
             ModelError::Limited(Limited {
                 limit: Limit::Usage,
                 until,
-            }) => format!("usage until {until}"),
+            }) => format!("usage until {}", until.0),
             ModelError::Limited(Limited {
                 limit: Limit::UsageUntold,
                 ..
