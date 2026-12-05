@@ -49,13 +49,11 @@ use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 use suzatary_triage::mail::state::Decision;
 use suzatary_triage::mail::verbs::{Marked, Message, Show, Summary};
 
-/// The one IPv4 identity every real connection from this process presents as.
 #[must_use]
 pub fn v4() -> IpAddr {
     IpAddr::V4(Ipv4Addr::LOCALHOST)
 }
 
-/// The one IPv6 identity every real connection from this process presents as.
 #[must_use]
 pub fn v6() -> IpAddr {
     IpAddr::V6(Ipv6Addr::LOCALHOST)
@@ -68,7 +66,6 @@ pub fn loopback_is_this_box() -> Vec<IpAddr> {
     vec![v4(), v6()]
 }
 
-/// A `Login`, minted the way a `Whois` fake may.
 #[must_use]
 pub fn login(text: &str) -> Login {
     Login::from_whois(text)
@@ -79,7 +76,6 @@ pub fn actor(name: &str) -> Actor {
     Actor::new(name).expect("a roster name")
 }
 
-/// The fixture's one chain, with its roster and trust policy: the fakes hold one store.
 #[must_use]
 pub fn chain() -> suzatary_base::chains::ChainPolicy {
     suzatary_base::chains::ChainPolicy {
@@ -93,8 +89,6 @@ pub fn chain() -> suzatary_base::chains::ChainPolicy {
     }
 }
 
-/// A deployment with the fixture's roster and category vocabulary, differing
-/// from test to test only in who may view and who may act.
 #[must_use]
 pub fn deployment(
     viewers: impl IntoIterator<Item = Login>,
@@ -167,7 +161,6 @@ pub fn tab(
     tab
 }
 
-/// What a tab does: `event` appended to `tab` as the `Change` its append answers.
 pub fn acted(
     tab: &prodrome_store::store::MemoryStore<suzatary_record::record::TodoEvent>,
     event: suzatary_record::record::TodoEvent,
@@ -178,7 +171,6 @@ pub fn acted(
     prodrome_data::event::parse_envelope(&chain_vocabulary(), &print).expect("the tab printed it")
 }
 
-/// One act a fresh tab of `store` writes.
 pub fn written(
     store: &dyn suzatary_store::store::Prodrome<suzatary_record::record::ChainEvent>,
     event: suzatary_record::record::TodoEvent,
@@ -226,7 +218,6 @@ pub fn scene(caps: &Fakes, id: &suzatary_base::conversation_id::ConversationId) 
     ))
 }
 
-/// The words a refusal puts before the verbs it lists, up to the list's closing quote.
 const VERB_LISTS: [&str; 2] = [" — the secretary's verbs are ", " — its verbs are "];
 
 /// `text` with each verb list a refusal quotes replaced by `<verbs>`, so a new verb moves no pin.
@@ -291,7 +282,6 @@ pub fn now() -> Datetime {
     Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("a real instant")
 }
 
-/// `at` shifted by whole days, through the Prodrome's own conversion.
 #[must_use]
 pub fn shift(at: Datetime, days: i64) -> Datetime {
     fpl::datetime_of(fpl::instant_of(at) + Duration::days(days)).expect("in range")
@@ -431,12 +421,9 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
     events
 }
 
-/// The source hash the agent's todo was authored from.
 pub const AGENTS_TODO_MESSAGE_HASH: &str =
     "e2e0000message0000hash0000000000000000000000000000000000000000";
 
-/// A settable address-to-login table, plus addresses that answer
-/// `Err(Unreachable)`.
 #[derive(Default)]
 pub struct FakeWhois {
     named: BTreeMap<IpAddr, Login>,
@@ -456,14 +443,12 @@ impl FakeWhois {
         self
     }
 
-    /// This address is this box's own on the tailnet.
     #[must_use]
     pub fn this_box_at(mut self, address: IpAddr) -> Self {
         self.this_box.insert(address);
         self
     }
 
-    /// This address answers `Err(Unreachable)`, as a dead daemon does.
     #[must_use]
     pub fn unreachable_at(mut self, address: IpAddr) -> Self {
         self.unreachable.insert(address);
@@ -471,7 +456,6 @@ impl FakeWhois {
     }
 }
 
-/// A daemon that names `at` as this box's own node and asks `inner` of every other address.
 struct ThisBoxAt {
     inner: &'static dyn Whois,
     at: Vec<IpAddr>,
@@ -503,7 +487,6 @@ fn bound(ip: IpAddr) -> (std::net::TcpListener, SocketAddr) {
     (listener, address)
 }
 
-/// The one chain these fakes serve, as the box dialled at `address` serves it.
 fn dialled(
     record: &Effects,
     deploying: Deployment,
@@ -557,7 +540,6 @@ impl Whois for FakeWhois {
     }
 }
 
-/// The node the fake daemon names at `address`: one node per address.
 #[must_use]
 pub fn node_at(address: IpAddr) -> suzatary_base::capability::NodeId {
     let digits: String = address
@@ -590,7 +572,6 @@ impl FakeClock {
         }
     }
 
-    /// Re-anchor the clock so the next read is exactly `at`.
     pub fn set(&self, at: Datetime) {
         *self
             .base
@@ -611,8 +592,6 @@ impl Clock for FakeClock {
     }
 }
 
-/// Echoes the markup wrapped as one paragraph, so a test sees which fragment
-/// reached it.
 #[derive(Default)]
 pub struct FakeRender {
     compiled: Mutex<HashMap<String, String>>,
@@ -666,7 +645,6 @@ impl Render for FakeRender {
 /// A block containing this string is `FakeAnswers`' one refusal to compile.
 pub const BREAKS_THE_COMPILE: &str = "BREAKS_THE_COMPILE";
 
-/// Echoes each block in a `<p>`, so a test can see which block reached it.
 #[derive(Default)]
 pub struct FakeAnswers;
 
@@ -701,16 +679,12 @@ impl Answers for FakeAnswers {
 #[derive(Default)]
 pub struct FakeMailbox {
     pub accounts: Vec<String>,
-    /// The rows every `inbox` and `search` answers.
     pub rows: Vec<MailRow>,
     pub messages: HashMap<String, MailMessage>,
     pub threads: HashMap<String, Vec<MailMessage>>,
     pub attachment_lists: HashMap<String, Vec<AttachmentMeta>>,
-    /// Attachment reads by message id and attachment name.
     pub attachment_reads: HashMap<(String, String), FileRead>,
-    /// Attachment bytes by message id and attachment name.
     pub attachment_files: Mutex<HashMap<(String, String), suzatary_mail::mail::AttachmentFile>>,
-    /// Each message's file, by notmuch id.
     pub message_files: HashMap<String, Vec<u8>>,
     asked_messages: Mutex<Vec<String>>,
 }
@@ -778,7 +752,6 @@ impl FakeMailbox {
             .insert((id.into(), file.name.clone()), file);
     }
 
-    /// Every message id read, in order.
     #[must_use]
     pub fn asked_messages(&self) -> Vec<String> {
         self.asked_messages
@@ -910,7 +883,6 @@ impl Notify for FakeNotify {
 }
 
 impl FakeNotify {
-    /// Every push sent so far, oldest first.
     #[must_use]
     pub fn pushed(&self) -> Vec<Push> {
         self.pushed
@@ -939,7 +911,6 @@ impl Gate {
         Self::default()
     }
 
-    /// Called from the model: block until `release` runs.
     fn enter(&self) {
         let mut guard = self.0.state.lock().expect("not poisoned");
         guard.0 = true;
@@ -949,14 +920,12 @@ impl Gate {
         }
     }
 
-    /// Called from the model: say it has arrived, without waiting for a release.
     fn arrive(&self) {
         let mut guard = self.0.state.lock().expect("not poisoned");
         guard.0 = true;
         self.0.entered.notify_all();
     }
 
-    /// Called from the test: block until the model call has entered.
     pub fn wait_until_entered(&self) {
         let guard = self.0.state.lock().expect("not poisoned");
         let _guard = self
@@ -966,7 +935,6 @@ impl Gate {
             .expect("not poisoned");
     }
 
-    /// Release whatever is waiting in `enter`.
     pub fn release(&self) {
         let mut guard = self.0.state.lock().expect("not poisoned");
         guard.1 = true;
@@ -977,10 +945,8 @@ impl Gate {
 /// A model that answers from a list, one reply per turn; its verbs run the real handlers.
 #[derive(Default)]
 pub struct FakeModel {
-    /// Each ask's reply in order, or the failure it meets instead.
     replies: Mutex<std::collections::VecDeque<Result<String, ModelError>>>,
     asked: Mutex<Vec<Conversation>>,
-    /// Blocks the first call.
     gate: Mutex<Option<Gate>>,
     /// Fragments per `streamed` call; when exhausted, the whole reply is one delta.
     deltas: Mutex<std::collections::VecDeque<Vec<String>>>,
@@ -989,18 +955,14 @@ pub struct FakeModel {
     mid: Mutex<Option<Gate>>,
     /// Held by the next `streamed` call until its `Halt` is pulled.
     holding: Mutex<Option<Gate>>,
-    /// The verb names each ask was shown, in order.
     shown: Mutex<Vec<Vec<String>>>,
-    /// The limit its account is under, as a door reads it.
     limited: Option<suzatary_health::health::Limited>,
     /// How many next calls panic, as a round's task that ends with no close.
     panics: Mutex<usize>,
-    /// What every reply reports it cost.
     usage: Option<suzatary_base::call_log::TokenUsage>,
 }
 
 impl FakeModel {
-    /// A model that will answer these, in order, each parsed by `Reply::parse`.
     #[must_use]
     pub fn saying(replies: impl IntoIterator<Item = &'static str>) -> Self {
         Self {
@@ -1039,7 +1001,6 @@ impl FakeModel {
         }
     }
 
-    /// After the scripted replies, the next ask answers `reply`.
     #[must_use]
     pub fn then_saying(self, reply: &str) -> Self {
         self.replies
@@ -1049,7 +1010,6 @@ impl FakeModel {
         self
     }
 
-    /// After the scripted replies, the next ask fails with `failed`.
     #[must_use]
     pub fn then_failing(self, failed: ModelError) -> Self {
         self.replies
@@ -1059,7 +1019,6 @@ impl FakeModel {
         self
     }
 
-    /// Each next `resume` sends one entry's fragments to `on_delta` before answering.
     #[must_use]
     pub fn streaming(self, deltas: impl IntoIterator<Item = Vec<&'static str>>) -> Self {
         *self.deltas.lock().expect("not poisoned") = deltas
@@ -1069,14 +1028,12 @@ impl FakeModel {
         self
     }
 
-    /// The first call blocks in `gate` until the test releases it.
     #[must_use]
     pub fn gated(self, gate: Gate) -> Self {
         *self.gate.lock().expect("not poisoned") = Some(gate);
         self
     }
 
-    /// `resume` blocks in `gate` after sending its first streamed fragment.
     #[must_use]
     pub fn mid_stream(self, gate: Gate) -> Self {
         *self.mid.lock().expect("not poisoned") = Some(gate);
@@ -1089,7 +1046,6 @@ impl FakeModel {
         *self.holding.lock().expect("not poisoned") = Some(gate);
     }
 
-    /// Hold until stopped, if `hold_next` set a gate.
     fn hold(&self, halt: &Halt) -> Result<(), ModelError> {
         let Some(gate) = self.holding.lock().expect("not poisoned").take() else {
             return Ok(());
@@ -1101,7 +1057,6 @@ impl FakeModel {
         Err(ModelError::Halted)
     }
 
-    /// The next `n` calls panic, whichever of `open`, `resume` or `turn` they are.
     #[must_use]
     pub fn panicking(self, n: usize) -> Self {
         *self.panics.lock().expect("not poisoned") = n;
@@ -1124,13 +1079,11 @@ impl FakeModel {
         }
     }
 
-    /// Every conversation it was handed, in order.
     #[must_use]
     pub fn asked(&self) -> Vec<Conversation> {
         self.asked.lock().expect("not poisoned").clone()
     }
 
-    /// The verb names each ask was shown, in order.
     #[must_use]
     pub fn shown(&self) -> Vec<Vec<String>> {
         self.shown.lock().expect("not poisoned").clone()
@@ -1146,7 +1099,6 @@ impl FakeModel {
         self.shown.lock().expect("not poisoned").push(names);
     }
 
-    /// The same model, every reply reporting that it cost `usage`.
     #[must_use]
     pub fn costing(self, usage: suzatary_base::call_log::TokenUsage) -> Self {
         Self {
@@ -1155,7 +1107,6 @@ impl FakeModel {
         }
     }
 
-    /// The same model, its account under `limited`.
     #[must_use]
     pub fn limited(self, limited: suzatary_health::health::Limited) -> Self {
         Self {
@@ -1170,8 +1121,6 @@ impl Model for FakeModel {
         "a scripted model".to_owned()
     }
 
-    /// Pops the scripted queue, holding until its halt when asked to, and streams the scripted
-    /// fragments.
     fn streamed(
         &self,
         conversation: &Conversation,
@@ -1256,7 +1205,6 @@ impl FakeCorpus {
     }
 }
 
-/// One `search` row, in the shape a real corpus answers with.
 fn row(message: &FakeMessage) -> Summary {
     Summary {
         hash: message.hash.clone(),
@@ -1355,7 +1303,6 @@ impl Corpus for FakeCorpus {
     }
 }
 
-/// The data tree's diff, with no tree behind it.
 #[derive(Default)]
 pub struct FakeRepository;
 
@@ -1365,7 +1312,6 @@ impl Repository for FakeRepository {
     }
 }
 
-/// The manuals, as small strings.
 #[derive(Default)]
 pub struct FakeManuals;
 
@@ -1392,20 +1338,17 @@ impl Recorder {
         Self::default()
     }
 
-    /// Everything a tap handed it, in order.
     #[must_use]
     pub fn sent(&self) -> Vec<suzatary_inbox::secretary::proposal::Draft> {
         self.sent.lock().expect("not poisoned").clone()
     }
 
-    /// The attachments each send carried, checked, in the same order.
     #[must_use]
     pub fn parts(&self) -> Vec<Vec<suzatary_held::message_part::Attachment>> {
         self.parts.lock().expect("not poisoned").clone()
     }
 }
 
-/// Records every act a tap began, performing nothing and answering `Started`.
 #[derive(Default)]
 pub struct ActRecorder {
     begun: Mutex<Vec<(String, usize, acts::Act)>>,
@@ -1417,7 +1360,6 @@ impl ActRecorder {
         Self::default()
     }
 
-    /// Every `(conversation, index, act)` begun, in order.
     #[must_use]
     pub fn begun(&self) -> Vec<(String, usize, acts::Act)> {
         self.begun.lock().expect("not poisoned").clone()
@@ -1446,8 +1388,6 @@ impl suzatary_server::secretary::routes::Perform for ActRecorder {
     }
 }
 
-/// A performer that begins a Connect card's sign-in through the server's table and records
-/// every other act.
 #[cfg(feature = "fixture")]
 pub struct SignsIn {
     recorded: Arc<ActRecorder>,
@@ -1474,12 +1414,10 @@ impl suzatary_server::secretary::routes::Perform for SignsIn {
     }
 }
 
-/// Every plugin a tap synced, in order, syncing none.
 #[derive(Default)]
 pub struct CheckRecorder(Mutex<Vec<String>>);
 
 impl CheckRecorder {
-    /// Every plugin it was asked to sync.
     #[must_use]
     pub fn checked(&self) -> Vec<String> {
         self.0.lock().expect("not poisoned").clone()
@@ -1503,7 +1441,6 @@ impl suzatary_connect::settings::Checks for CheckRecorder {
 pub struct SecretRecorder {
     calls: Mutex<Vec<(String, String)>>,
     cleared: Mutex<Vec<String>>,
-    /// Where a Microsoft account's grants are kept, as the box reads them.
     tokens: Option<suzatary_io_mail::oauth::TokenStore>,
 }
 
@@ -1513,7 +1450,6 @@ impl SecretRecorder {
         Self::default()
     }
 
-    /// Reading a Microsoft account's grants from `tokens`, as the box's own secrets do.
     #[must_use]
     pub fn with_tokens(self, tokens: suzatary_io_mail::oauth::TokenStore) -> Self {
         Self {
@@ -1522,13 +1458,11 @@ impl SecretRecorder {
         }
     }
 
-    /// Every name this recorder was asked to clear, in order.
     #[must_use]
     pub fn cleared(&self) -> Vec<String> {
         self.cleared.lock().expect("not poisoned").clone()
     }
 
-    /// Every `(name, value)` this recorder was handed, in order.
     #[must_use]
     pub fn calls(&self) -> Vec<(String, String)> {
         self.calls.lock().expect("not poisoned").clone()
@@ -1631,7 +1565,6 @@ impl suzatary_connect::settings::Writes for SecretRecorder {
     }
 }
 
-/// A store that keeps no declarations of its own, so every name it is told of is declared.
 pub struct Undeclared;
 
 impl suzatary_connect::settings::Declares for Undeclared {
@@ -1643,13 +1576,11 @@ impl suzatary_connect::settings::Declares for Undeclared {
 /// A store over the real secret declarations that refuses a name its file does not declare, and
 /// otherwise records as [`SecretRecorder`] does.
 pub struct DeclaredStore {
-    /// What declares its names, which the server's `declares` is.
     pub declarations: suzatary_io_access::secrets::Declarations,
     pub recorded: SecretRecorder,
 }
 
 impl DeclaredStore {
-    /// A store declaring the built-in keys alone, as a deployment's server starts.
     #[must_use]
     pub fn new() -> Self {
         let dir = scratch("declared-store");
@@ -1676,7 +1607,6 @@ impl DeclaredStore {
         }
     }
 
-    /// Whether the file the store reads now declares `name`.
     #[must_use]
     pub fn declares(&self, name: &str) -> bool {
         let declared = self.declarations.opened().expect("declared");
@@ -1730,7 +1660,6 @@ impl EditsRecorder {
         Self::default()
     }
 
-    /// A recorder whose instance declares `declared`.
     #[must_use]
     pub fn declaring(declared: suzatary_connect::connect::Declared) -> Self {
         Self {
@@ -1739,14 +1668,12 @@ impl EditsRecorder {
         }
     }
 
-    /// Every web allow rule written, oldest first.
     #[must_use]
     #[cfg_attr(not(feature = "fixture"), expect(dead_code))]
     pub fn allowed(&self) -> Vec<suzatary_services::web::AllowRule> {
         self.allowed.lock().expect("not poisoned").clone()
     }
 
-    /// Every Drive folder "Always allow this folder" wrote, oldest first.
     #[must_use]
     #[cfg_attr(not(feature = "fixture"), expect(dead_code))]
     pub fn folders(&self) -> Vec<suzatary_base::drive_path::DrivePath> {
@@ -1825,7 +1752,6 @@ pub fn release() -> suzatary_services::plugin::Release {
     suzatary_services::plugin::Release::default().shipping(suzatary_connect::connect::ICS_BUNDLE)
 }
 
-/// `declared`'s tables, read under [`release`].
 fn under_release(
     declared: &suzatary_connect::connect::Declared,
 ) -> suzatary_connect::connect::Declared {
@@ -1835,21 +1761,16 @@ fn under_release(
     }
 }
 
-/// Everything `State` needs for `/api/overview` and the settings writes beside the effect record.
 pub struct SettingsFixture {
-    /// The settable names, the channels, the accounts and the plugins the server starts with.
     pub live: serve::Live,
     pub models: Arc<serve::models::Models>,
     pub secrets: Arc<dyn suzatary_connect::settings::Writes + Send + Sync>,
-    /// What declares the settable names to the store a secret write goes to.
     pub declares: Arc<dyn suzatary_connect::settings::Declares + Send + Sync>,
     pub edits: Arc<dyn suzatary_connect::settings::Edits + Send + Sync>,
-    /// Where a removed account's sign-ins are kept, `None` for none.
     pub grants: Option<suzatary_io_mail::oauth::TokenStore>,
 }
 
 impl SettingsFixture {
-    /// The settings a server holds, over the data repository at `data`.
     fn over(self, data: Arc<PathBuf>) -> serve::Settings {
         serve::Settings {
             live: self.live.shared(),
@@ -1865,7 +1786,6 @@ impl SettingsFixture {
         }
     }
 
-    /// Only the built-in keys settable, an empty roster, and fresh recorders.
     #[must_use]
     pub fn empty() -> Self {
         Self {
@@ -1894,7 +1814,6 @@ impl SettingsFixture {
         }
     }
 
-    /// Like `empty`, with `secrets` overridden.
     #[must_use]
     pub fn with_writer(secrets: Arc<dyn suzatary_connect::settings::Writes + Send + Sync>) -> Self {
         Self {
@@ -1903,7 +1822,6 @@ impl SettingsFixture {
         }
     }
 
-    /// Like `empty`, with `edits` overridden.
     #[must_use]
     #[cfg_attr(not(feature = "fixture"), expect(dead_code))]
     pub fn with_edits(edits: Arc<dyn suzatary_connect::settings::Edits + Send + Sync>) -> Self {
@@ -1942,8 +1860,6 @@ impl suzatary_server::secretary::routes::Post for Recorder {
     }
 }
 
-/// A transport that fails with each of `failures` in turn, then records like
-/// `Recorder`.
 pub struct FailsFirst {
     failures: Mutex<std::collections::VecDeque<responded::Performed>>,
     sent: Arc<Recorder>,
@@ -1986,7 +1902,6 @@ impl ScriptedOauth {
         }))
     }
 
-    /// A device-code answer whose `message` carries the user code and URI.
     #[must_use]
     pub fn device_code(user_code: &str, interval: u64, expires_in: u64) -> serde_json::Value {
         serde_json::json!({
@@ -2002,7 +1917,6 @@ impl ScriptedOauth {
         })
     }
 
-    /// A granted poll answer, with a refresh token to store.
     #[must_use]
     pub fn granted(refresh_token: &str) -> serde_json::Value {
         serde_json::json!({
@@ -2026,7 +1940,6 @@ impl suzatary_io_access::http::Http for ScriptedOauth {
 /// exchange, for every wait on a round.
 pub const ROUND_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Poll conversation `id` until `until` holds of it, for at most [`ROUND_WAIT`].
 pub fn poll_conversation(
     base: &str,
     id: &str,
@@ -2059,14 +1972,10 @@ pub fn poll_conversation(
     );
 }
 
-/// Conversation `id` once its round has ended and it reads `idle`.
 pub fn settled(base: &str, id: &str) -> serde_json::Value {
     poll_conversation(base, id, |read| read["state"] == "idle")
 }
 
-/// A conversation reading as a failure message can show it: its state, then one line per turn
-/// with its index, who said it, a verb's name and outcome, whether a person's turn is queued, and
-/// its text.
 #[must_use]
 pub fn told(read: &serde_json::Value) -> String {
     let turns = read["turns"].as_array().map_or(&[][..], Vec::as_slice);
@@ -2086,8 +1995,6 @@ pub fn told(read: &serde_json::Value) -> String {
         .join("\n")
 }
 
-/// A new conversation opened as a tab opens one: its opening line sealed as the poster's,
-/// signed by the owner's [`phone`] and handed to the lines with its key beside it; its id.
 #[must_use]
 pub fn opened(base: &str, title: &str) -> String {
     opening(
@@ -2101,7 +2008,6 @@ pub fn opened(base: &str, title: &str) -> String {
     )
 }
 
-/// A topic begun on the box's own store, as `secretary ask new` begins one; its id.
 #[must_use]
 pub fn topic(
     conversations: suzatary_lines::secretary::conversations::Conversations<'_>,
@@ -2118,7 +2024,6 @@ pub fn topic(
     .expect("begun")
 }
 
-/// A conversation begun by `first`, an opening or a setup, as a tab begins one; its id.
 #[must_use]
 pub fn opening(base: &str, first: &suzatary_lines::secretary::spoken::Plain) -> String {
     use suzatary_lines::secretary::line_event::LineEvent;
@@ -2128,8 +2033,6 @@ pub fn opening(base: &str, first: &suzatary_lines::secretary::spoken::Plain) -> 
     id
 }
 
-/// Conversation `id` renamed `title` as a tab renames it: a `Titled` line by the poster over the
-/// conversation's heads, handed to the lines with its key beside it.
 pub fn renamed(base: &str, id: &str, title: &str) {
     use suzatary_conversations::secretary::store::{Entry, Namer, Title};
     let by = poster(base);
@@ -2148,13 +2051,10 @@ pub fn renamed(base: &str, id: &str, title: &str) {
     );
 }
 
-/// `text` said in conversation `id` as a tab says it: a person's turn stamped as the poster on a
-/// device, over the conversation's heads, handed to the lines: its line's name.
 pub fn say(base: &str, id: &str, text: &str) -> prodrome_data::event::Hash {
     say_with(base, id, text, Vec::new(), Vec::new())
 }
 
-/// [`say`] with what the turn points at and the files it names, each as the upload answered it.
 pub fn say_with(
     base: &str,
     id: &str,
@@ -2174,7 +2074,6 @@ pub fn say_with(
     name
 }
 
-/// A person's turn as the poster on a device says it.
 #[must_use]
 pub fn question(
     base: &str,
@@ -2196,7 +2095,6 @@ pub fn question(
     }
 }
 
-/// A line sealed by the poster: its name, and the body of its post to the lines.
 pub struct Sealed {
     pub name: prodrome_data::event::Hash,
     pub body: serde_json::Value,
@@ -2247,13 +2145,11 @@ pub fn sealed(base: &str, id: &str, entry: &suzatary_lines::secretary::spoken::P
     Sealed { name, body }
 }
 
-/// `body` posted to the lines: the box's receipt.
 pub fn post_lines(base: &str, body: &serde_json::Value) -> serde_json::Value {
     let mut taken = act(&format!("{base}/api/stores/lines/objects"), body);
     body_json(&mut taken)
 }
 
-/// Why the box refused the line `sealed` names, once posted.
 pub fn refused_line(base: &str, sealed: &Sealed) -> String {
     let receipt = post_lines(base, &sealed.body);
     receipt["refused"]
@@ -2264,8 +2160,6 @@ pub fn refused_line(base: &str, sealed: &Sealed) -> String {
         .to_owned()
 }
 
-/// Conversation `id`'s answer stopped as a tab stops it: a `Stopped` line by the poster over the
-/// conversation's heads, handed to the lines.
 pub fn stop(base: &str, id: &str) -> prodrome_data::event::Hash {
     use suzatary_conversations::secretary::store::Entry;
     let by = poster(base);
@@ -2279,7 +2173,6 @@ pub fn stop(base: &str, id: &str) -> prodrome_data::event::Hash {
     )
 }
 
-/// The poster's `Again` of the question whose line is `question`, asked again `how`.
 #[must_use]
 pub fn again_line(
     base: &str,
@@ -2294,8 +2187,6 @@ pub fn again_line(
     }
 }
 
-/// The question whose line is `question` asked again `how` as a tab asks it: an [`again_line`]
-/// over the conversation's heads the box serves, handed to the lines.
 pub fn asked_again(
     base: &str,
     id: &str,
@@ -2305,8 +2196,6 @@ pub fn asked_again(
     line_written(base, id, &again_line(base, question, how))
 }
 
-/// `entry` written to conversation `id` by the poster, over the heads of the conversation the
-/// box serves, and handed to the lines: its line's name.
 fn line_written(
     base: &str,
     id: &str,
@@ -2320,7 +2209,6 @@ fn line_written(
     handed(base, line, &keys, heads)
 }
 
-/// The heads of conversation `id` the box serves, and how many lines it serves of it.
 fn served_heads(base: &str, id: &str) -> (Vec<prodrome_data::event::Hash>, u32) {
     let mut answer = get(&format!("{base}/api/stores/lines/skeleton"));
     let skeleton = body_json(&mut answer);
@@ -2345,9 +2233,6 @@ fn served_heads(base: &str, id: &str) -> (Vec<prodrome_data::event::Hash>, u32) 
     (heads, u32::try_from(nodes.len()).expect("a count"))
 }
 
-/// The question whose line is `question` edited to `text` as a tab edits it: an edit's `Again`
-/// over the heads the box serves, and the new question, an `Edited` line resting on it alone,
-/// both handed to the lines: the new question's name.
 pub fn edited(
     base: &str,
     id: &str,
@@ -2374,7 +2259,6 @@ pub fn edited(
     handed(base, line, &keys, vec![again])
 }
 
-/// The actor `base` maps this test's peer to.
 fn poster(base: &str) -> prodrome_data::event::Actor {
     let mut me = get(&format!("{base}/api/me"));
     actor(
@@ -2384,8 +2268,6 @@ fn poster(base: &str) -> prodrome_data::event::Actor {
     )
 }
 
-/// `line` resting on `deps`, signed by the owner's [`phone`] and handed to the lines with `keys`
-/// beside it.
 fn handed(
     base: &str,
     line: suzatary_lines::secretary::line_event::LineEvent,
@@ -2418,7 +2300,6 @@ fn handed(
     name
 }
 
-/// The lines' genesis, once the box has begun the lines.
 fn lines_genesis(base: &str) -> prodrome_data::event::Hash {
     let began = std::time::Instant::now();
     loop {
@@ -2446,7 +2327,6 @@ pub fn next_instant() -> prodrome_data::literal::Datetime {
         .expect("an instant")
 }
 
-/// Fresh bytes at every call, for a tab's keys.
 struct Drawing;
 
 impl suzatary_base::capability::Entropy for Drawing {
