@@ -2,6 +2,7 @@
 //! the remote URL's when git hands one over, else GitHub's generic token user, never a name of
 //! one deployment. Run as the real script against a `secretspec` stand-in on `PATH`.
 
+use super::world::path_ahead;
 use super::{Scratch, repo};
 use std::io::Write as _;
 use std::process::{Command, Stdio};
@@ -12,14 +13,7 @@ fn answer(scratch: &Scratch, stdin: &str) -> String {
         .arg("get")
         // In front of the inherited PATH, never instead of it: on NixOS `env` finds bash
         // only there.
-        .env(
-            "PATH",
-            format!(
-                "{}:{}",
-                scratch.display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
+        .env("PATH", path_ahead(scratch))
         .env("SUZATARY_REPO", repo())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
