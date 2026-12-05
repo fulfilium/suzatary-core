@@ -127,6 +127,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         model,
         connected,
         connections,
+        stock,
         tls,
         bulk,
     } = args;
@@ -138,7 +139,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     std::fs::create_dir_all(root.join("briefings"))?;
     let scheme = served(root, tls.as_deref())?;
     fake_drive(root);
-    let tip = build_chain(root)?;
+    let tip = build_chain(root, *stock)?;
     seed_chain(&root.join("events-suzatary"))?;
     seed_chain(&root.join(PUBLIC_EVENTS))?;
     crate::instance::charter::Charter::Public.write(&root.join(PUBLIC_EVENTS))?;
@@ -199,7 +200,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         a_secret_ask(root)?;
         a_coding_session(root)?;
     }
-    let todos = &CAST.todos;
+    let (open, done) = stock.stands();
     println!(
         "{}",
         serde_json::json!({
@@ -209,9 +210,9 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             "login": login,
             "writes": login == WRITER_LOGIN,
             "tip": tip.as_ref().map_or("", Hash::as_str),
-            "open": [todos.urgent.id, todos.flat.id, todos.agents.id, todos.checklist.id, todos.high.id, CAST.unpriced.id],
-            "done": [todos.resolved.id],
-            "unconfirmed": todos.agents.id,
+            "open": open,
+            "done": done,
+            "unconfirmed": CAST.todos.agents.id,
             "proposed": if propose { vec![CAST.proposed.id] } else { vec![] },
             "reviewed": reviewed,
             "held": if reviewed { HELD_WHY } else { "" },
@@ -944,7 +945,7 @@ fn seed_chain(events: &Path) -> anyhow::Result<()> {
 /// Six todos from `CAST`, each carrying one thing the browser must get right, and the tip.
 ///
 /// Dates are relative to now so a Decay prices the same each morning.
-fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
+fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
     // Whole seconds, so the chain does not differ from itself between runs.
     let now = fpl::instant_of(SystemClock.now())
         .with_nanosecond(0)
@@ -991,7 +992,7 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
         Ok(())
     };
 
-    for todo in todos.all() {
+    for todo in stock.kept(todos) {
         write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
         match todo.id {
             // Two days from its deadline, so it prices low and sorts first.
@@ -1028,22 +1029,14 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
             }
             // High, so "Done" removes a middle card without disturbing the keyboard tests'.
             id if id == todos.high.id => authored(todo, mk_flat(0.88)?, todo.detail)?,
+            // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
+            // "nothing prices it", so the fixture's list holds a todo with no value.
+            id if id == CAST.unpriced.id => authored(todo, fpl::mk_absent(), todo.detail)?,
             _ => {
                 write(agents_todo(made_at, made)?)?;
             }
         }
     }
-    // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
-    // "nothing prices it", so the fixture's list holds a todo with no value.
-    let unpriced = &CAST.unpriced;
-    write(mk_created(
-        unpriced.id,
-        born_at,
-        owner,
-        unpriced.created,
-        "",
-    )?)?;
-    authored(unpriced, fpl::mk_absent(), unpriced.detail)?;
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
 }
 
@@ -1260,6 +1253,9 @@ pub struct Args {
     /// account that reads its mail and holds no grant to send.
     #[arg(long, value_enum, default_value_t = Connections::Fresh, requires = "settings")]
     connections: Connections,
+    /// Which of the cast's todos the life chain holds.
+    #[arg(long, value_enum, default_value_t = Stock::Cast)]
+    stock: Stock,
     /// The generated stores, for measuring a tab that holds large ones.
     /// A directory holding `cert.pem` and `key.pem` for the fixture's address: copied into the
     /// instance's `tls_dir`, where `serve` finds them, so the fixture speaks https (and `h2`, as
@@ -1856,6 +1852,43 @@ pub enum Connected {
     /// Nothing standing, on the server whose scene connects Google accounts from Settings
     /// through the fake Google (`suzatary-dev fake-google`), with a store of its own.
     Google,
+}
+
+/// Which of the cast's todos the life chain holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Stock {
+    /// Every todo of the cast.
+    Cast,
+    /// Open todos priced at 0.5 or more, so nothing needs attention.
+    Calm,
+    /// One resolved todo and no open one.
+    Settled,
+    /// One open todo, so the page draws one group.
+    Lone,
+}
+
+impl Stock {
+    /// The todos this stock writes, in the order the chain appends them.
+    fn kept(self, todos: &cast::Todos) -> Vec<&cast::Todo> {
+        match self {
+            Stock::Cast => todos.all().into_iter().chain([&CAST.unpriced]).collect(),
+            Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
+            Stock::Settled => vec![&todos.resolved],
+            Stock::Lone => vec![&todos.flat],
+        }
+    }
+}
+
+impl Stock {
+    /// The ids of the todos this stock leaves open, and of those it leaves done.
+    fn stands(self) -> (Vec<&'static str>, Vec<&'static str>) {
+        let (done, open) = self
+            .kept(&CAST.todos)
+            .iter()
+            .map(|todo| todo.id)
+            .partition(|id| *id == CAST.todos.resolved.id);
+        (open, done)
+    }
 }
 
 /// What the fixture's model health says of its scripted model.

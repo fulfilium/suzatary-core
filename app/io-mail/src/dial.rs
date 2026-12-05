@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 
 use suzatary_base::capability::{ImapToken, Secret};
 use suzatary_grant::Flow;
+
 use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_mail::mail::account_email::AccountEmail;
@@ -18,7 +19,7 @@ use suzatary_plugin::imap::{
 };
 use suzatary_services::plugin::{Grant, Places};
 
-use crate::oauth::TokenStore;
+use crate::oauth::{TokenStore, device_code};
 
 pub const OUTLOOK_HOST: &str = "outlook.office365.com";
 /// Implicit TLS.
@@ -66,7 +67,8 @@ pub fn outlook() -> Result<(Endpoint, Grant), ImapError> {
         .and_then(|places| {
             let read = ["read".to_owned()];
             let microsoft = PluginName::known("microsoft");
-            Grant::declare(&microsoft, OUTLOOK_GRANT, Flow::DeviceCode, &read, places)
+            let flow = Flow::DeviceCode(device_code::<Imap>(OUTLOOK_GRANT)?);
+            Grant::declare(&microsoft, OUTLOOK_GRANT, flow, &read, places)
         })
         .map_err(|error| ImapError::Unopened(error.to_string()))?;
     let endpoint = Endpoint::new(OUTLOOK_HOST, OUTLOOK_PORT, Reach::Public, Trust::Roots)?;

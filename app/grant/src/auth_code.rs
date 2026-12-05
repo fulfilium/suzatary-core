@@ -22,6 +22,7 @@ use suzatary_mail::mail::oauth::{Answered, FormPost, OauthError};
 
 use suzatary_health::health::plugin::PluginUrl;
 
+use crate::declared::endpoint;
 use crate::tokens::refusal;
 use crate::{
     Challenge, Client, ClientId, Code, Flow, Parts, RefreshToken, State, UnknownPart, Verifier,
@@ -122,7 +123,7 @@ impl AuthCode {
     pub fn from_toml(plugin: &PluginName, grant: &str, text: &str) -> Result<Self, ManifestError> {
         match Flow::from_toml(plugin, grant, text)? {
             Flow::AuthCode(code) => Ok(*code),
-            Flow::Password | Flow::DeviceCode | Flow::JwtBearer(_) => {
+            Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => {
                 Err(ManifestError::FlowData {
                     grant: grant.to_owned(),
                     why: "it is not an authorization-code flow".to_owned(),
@@ -283,12 +284,6 @@ impl AuthCode {
             account,
         })
     }
-}
-
-fn endpoint(text: &str) -> Result<PluginUrl, String> {
-    PluginUrl::parse(text)
-        .filter(|url| url.origin().is_confidential())
-        .ok_or_else(|| format!("{text:?} is not an https or loopback URL"))
 }
 
 fn owned(fields: &[(&str, &str)]) -> Vec<(String, String)> {

@@ -86,7 +86,7 @@ impl<S: Read + Write> Session<S> {
         };
         let inner = match grant.flow() {
             Flow::Password => client.login(user, value.expose()).map_err(unauthorised)?,
-            Flow::DeviceCode => {
+            Flow::DeviceCode(_) => {
                 let bearer = Bearer {
                     user,
                     token: &value,

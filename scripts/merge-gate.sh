@@ -40,10 +40,11 @@
 # `files:<dir>` (each test file, reading what its imports reach), named in SUZATARY_GATE_UNITS.
 # Where the graph cannot be read, the step runs whole.
 #
-# The web units are kept by the content of what they load, not by the Rust that builds it:
-# web-inputs' outputs (`output_at`) join the tree as entries named by their content, a unit reads
-# the entries its imports and files name, and web-inputs keeps them beside its pass. A step so
-# kept (`keyed_by_outputs`) is planned as it starts; an output it cannot name runs it whole.
+# The web units and the bundle are kept by the content of what they load, not by the Rust that
+# builds it: web-inputs' outputs (`output_at`) join the tree as entries named by their content, a
+# unit reads the entries its imports and files name (build-web and nix-web, all of them), and
+# web-inputs keeps them beside its pass. A step so kept (`keyed_by_outputs`) is planned as it
+# starts; an output it cannot name runs it whole.
 #
 # SUZATARY_GATE_RUN names a stub run in each step's place; its passes are keyed by its bytes.
 #
@@ -459,6 +460,9 @@ rust_base=web/src,web/test,web/e2e,web/typst,android,docs,memory
 rust=all-but:$rust_base,$cli_only
 web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-fence/wit-old,app/plugin-fence/wit-previous,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/v0.4/plugin.wit,app/wit/v0.5/plugin.wit,app/wit/actor.wit
 web=all-but:android,docs,memory,$cli_only,$web_app_skips
+# The bundle reads the Rust of `app` only as web-inputs' outputs (the wasm modules and the wire), by
+# their content (`keyed_by_outputs`), so a source of `app` is in no key of build-web or nix-web.
+web_bundle=all-but:android,docs,memory,$cli_only,app
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
 crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-services=app/plugin-ics/plugin.toml suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11 suzatary-plugin=app/io-mail/tests/fixtures)
@@ -629,7 +633,7 @@ step tree web-inputs      $web runners    web_inputs
 # shellcheck disable=SC2329
 web_units() { if ((nightly)); then scripts/web-test.sh; else SUZATARY_WEB_ZONES=Pacific/Kiritimati scripts/web-test.sh; fi; }
 step tree web-test        files:web/test runners web_units
-step tree build-web       $web runners    scripts/build-web.sh
+step tree build-web       $web_bundle runners scripts/build-web.sh
 lane=quiet
 # The fixture is app-build.sh --fixture's, which web-e2e.sh builds and `build` built once.
 # shellcheck disable=SC2329
@@ -641,10 +645,6 @@ e2e_scenes() {
   SUZATARY_E2E_DURATIONS="$kept_dir/durations/e2e" scripts/web-e2e.sh "${scenes[@]}"
 }
 step tree e2e             files:web/e2e runners e2e_scenes
-# web-inputs writes web/src/wire/generated, which build-web reads, and e2e serves the bundle
-# build-web writes to web/dist: none of it is in the tree.
-together web-inputs build-web
-keyed_by_outputs web-test e2e
 # fence-plugin exports the components the plugin tests load.
 together fence-plugin plugin-fence plugin-sync
 lane=nix
@@ -669,7 +669,10 @@ public_tree() {
 step tree public-tree     "$public_reads" runners public_tree
 # shellcheck disable=SC2329
 nix_web() { nix_out suzatary-web >/dev/null; }
-step tree nix-web         $web runners    nix_web
+step tree nix-web         $web_bundle runners nix_web
+# web-inputs writes web/src/wire/generated and the modules, which these read, and e2e serves the
+# bundle build-web writes to web/dist: none of it is in the tree.
+keyed_by_outputs web-test build-web e2e nix-web
 # shellcheck disable=SC2329
 nix_module() {
   nix build --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).suzatary-module"
