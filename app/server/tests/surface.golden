@@ -48,6 +48,7 @@ GET /api/secretary/record read -
 POST /api/secretary/record/{node}/retract tap signed
 POST /api/secretary/replace/{handle} write signed
 GET /api/stores/events read -
+GET /api/stores/inbox/skeleton read -
 GET /api/stores/lines/skeleton read -
 GET /api/stores/{store}/content read -
 GET /api/stores/{store}/objects read -

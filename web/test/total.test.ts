@@ -9,10 +9,10 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/stores/core"
-import { heldChain, storeOf } from "./held"
+import { BOX_INBOX_NODES, heldChain, inboxStoreOf, restsOn } from "./held"
 import { barsToldIn, conversationOf, entriesOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
-import type { MemoryPayload } from "../src/wire/generated/wire"
+import type { InboxNode, MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
 
 const core = ((): Core => {
@@ -42,6 +42,14 @@ const proposal = (text: string): string => text.replace(/proposal='p[0-9a-f]{32}
 const unread = print(proposal(asked.text).replace(/act=Remember\(text='[0-9a-f]+', /, "act=Remember("))
 const resting = print(proposal(dismissed.text).replace(/deps=\('[0-9a-f]{64}',\)/, `deps=('${unread.hash}',)`))
 
+// What the box says of them, as a newer schema than this one's reads them: a card, and a dismissal of it.
+const node = (o: Named, header: InboxNode["header"]): InboxNode => ({ hash: o.hash, parents: restsOn({ hash: o.hash, literal: o.literal }), size: o.literal.length, header })
+const nodes: readonly InboxNode[] = [
+  ...BOX_INBOX_NODES,
+  node(unread, { node: "asked", proposal: LOST }),
+  node(resting, { node: "responded", proposal: LOST, phase: { phase: "dismissed" } }),
+]
+
 // No chain held: every proposal's price reads as it would with nothing to refer into.
 const none = new core.Chains()
 const inbox = named(box.inbox)
@@ -67,7 +75,7 @@ const leftOf = ({ p, lines }: Reading): excluded.Left => {
 }
 const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
   const lines = new core.Lines()
-  const p = storeOf(new core.Proposals(), i)
+  const p = inboxStoreOf(new core.Proposals(), i, nodes)
   try {
     lines.hold(objectsOf(conversations), "[]")
     keyed(lines, box.keys)

@@ -149,3 +149,34 @@ fn the_frozen_proposal_store_reads_as_pinned() {
         "the proposal store's registers moved: a finding, never a file to refresh"
     );
 }
+
+/// The frozen objects as the box serves them by skeleton, each node a tab holds in place of the
+/// literal (`web/test/proposals.test.ts` holds the literals beside them): the headers a stored
+/// object has always read as.
+#[test]
+fn the_frozen_proposal_store_serves_as_nodes() {
+    use prodrome_data::event::canonical_envelope;
+    use suzatary_inbox::wire::skeleton::inbox_node;
+
+    let dir = store();
+    let store = Objects::open(&dir);
+    let graph = store.graph().expect("the proposal store reads");
+    let mut nodes: Vec<_> = graph
+        .objects()
+        .map(|(name, envelope)| inbox_node(name, envelope, canonical_envelope(envelope).len()))
+        .collect();
+    nodes.sort_by(|a, b| a.hash.cmp(&b.hash));
+    let printed = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&nodes).expect("a vector serialises")
+    );
+    let path = dir.join("skeleton.json");
+    if std::env::var_os("SUZATARY_WRITE_VECTORS").is_some() {
+        std::fs::write(&path, &printed).expect("the fixture is writable");
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("skeleton.json is committed"),
+        printed,
+        "the frozen objects serve as other nodes: a finding, never a file to refresh"
+    );
+}

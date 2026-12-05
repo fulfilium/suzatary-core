@@ -748,7 +748,7 @@ fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {
 
 impl Proposals {
     fn fold(&self) -> Result<Fold, JsError> {
-        let read = self.0.reading()?.read().map_err(refused)?;
+        let read = self.reading()?.read().map_err(refused)?;
         Ok(Fold::of(read.nodes))
     }
 }

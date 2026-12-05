@@ -71,6 +71,11 @@ pub fn table() -> Vec<Route> {
         Route::post("/api/stores/{store}/objects", Scope::Box, stores::take),
         Route::get("/api/stores/{store}/content", Scope::Box, stores::content),
         Route::get("/api/stores/lines/skeleton", Scope::Box, stores::skeleton),
+        Route::get(
+            "/api/stores/inbox/skeleton",
+            Scope::Box,
+            stores::inbox_skeleton,
+        ),
         Route::special("/api/stores/events", Scope::Box, get(stream::store_events)),
         Route::get("/api/waiting", Scope::Box, stores::waiting),
         Route::post(

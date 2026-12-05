@@ -37,10 +37,14 @@ export namespace linesync {
     // Of them, those whose every line and every node they rest on is now held: what a search over part reads more of.
     readonly came: (conversations: readonly string[], whole: readonly string[]) => void
     readonly replaced: () => void
+    // The device's content rows no store keeps dropped, once every store has heard the box (`content.keepOnly`).
+    readonly sweep: () => Promise<lo.Settled<null>>
   }
 
   export type T = {
     readonly engine: replicasync.Store
+    // What the lines keep of the device's content: the plan's names, and the prints the core holds.
+    readonly owner: content.Owner
     // Whether the device keeps an earlier build's copy of the lines aside.
     readonly earlier: () => Promise<boolean>
     // `read` once every line `scope` reads is held; the scope is asked again after each fetch.
@@ -286,7 +290,7 @@ export namespace linesync {
 
     // After the last landing: the content outside the plan let go, and the plan prefetched once a page reads the lines.
     const landedNow = async (): Promise<void> => {
-      const gone = await content.keepOnly(CONTENT, new Set((await planned()).keep), heldOf(held), drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
+      const gone = await fx.sweep()
       if (gone.type === "Error") fx.told(`row/${KEPT}`, copies.unread(NAME, gone.e))
       if (held.wanted()) prefetched(held.heads())
     }
@@ -358,8 +362,16 @@ export namespace linesync {
       }
     }
 
+    const owner: content.Owner = {
+      heard: () => held.heard(),
+      names: async () => new Set((await planned()).keep),
+      held: () => heldOf(held),
+      letGo: drop => Promise.resolve(void held.hold("[]", JSON.stringify(drop))),
+    }
+
     return {
       engine,
+      owner,
       earlier: engine.earlier,
       over,
       asked: scope => {

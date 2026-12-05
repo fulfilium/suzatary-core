@@ -9,12 +9,12 @@
 //! [`Phase::floor`], which the order cannot say and the append asks.
 
 use prodrome_data::fold::{Inflationary, Order};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// One point of the machine; on the wire, the state register's value as the browser's module
 /// answers it, tagged on `phase`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(tag = "phase", rename_all = "camelCase")]
 pub enum Phase {
     /// Tried and not settled: the `attempt`-th try, a flow `running` or nothing sent.

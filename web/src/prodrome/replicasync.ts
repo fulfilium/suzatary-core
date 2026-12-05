@@ -228,7 +228,8 @@ export namespace replicasync {
   // The event as the core reads it: a kind and its one argument.
   const named = (e: Event): Failing => ({ kind: e.type, arg: "arg" in e ? e.arg : "" })
 
-  const NO_OWN: Own = {
+  // A store with no work of its own around a landing.
+  export const NO_OWN: Own = {
     settle: () => Promise.resolve(),
     landed: () => Promise.resolve(),
     restored: () => Promise.resolve(),

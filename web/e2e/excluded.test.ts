@@ -25,13 +25,15 @@ function hold(template: string): Promise<string> {
   return app.page.evaluate<string>(`(async () => {
     const core = await import("/b/dev/prodrome.js");
     await core.default({ module_or_path: "/b/dev/prodrome_bg.wasm" });
-    const held = await (await fetch("/api/stores/inbox/objects")).json();
-    const genesis = held.objects.find((o) => o.literal.startsWith("Genesis(")).hash;
+    const held = await (await fetch("/api/stores/inbox/skeleton")).json();
+    const genesis = held.nodes.find((n) => n.header.node === "structure" && n.header.kind === "Genesis").hash;
     const literal = ${JSON.stringify(template)}.replace("GENESIS", genesis);
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(literal));
     const hash = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    // The box's skeleton, and one more card whose literal this schema cannot read.
+    const node = { hash, parents: [genesis], size: literal.length, header: { node: "asked", proposal: "p00000000000000000000000000000001" } };
     const store = new core.Proposals();
-    const piece = store.piece(JSON.stringify({ ...held, objects: [...held.objects, { hash, literal }] }), Date.now());
+    const piece = store.piece(JSON.stringify({ ...held, heads: { are: "these", heads: [...held.heads.heads, hash] }, nodes: [...held.nodes, node] }), Date.now());
     const landing = store.land();
     const frames = [piece, landing.delta];
     landing.free();
@@ -41,7 +43,8 @@ function hold(template: string): Promise<string> {
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
-        const tx = db.transaction("replica", "readwrite");
+        const tx = db.transaction(["replica", "content"], "readwrite");
+        tx.objectStore("content").put(literal, hash);
         const replica = tx.objectStore("replica");
         const keys = replica.getAllKeys(${INBOX});
         const snapshot = replica.get("inbox/snapshot");

@@ -411,33 +411,10 @@ pub fn sized_node(
     envelope: &prodrome_data::event::Envelope<LineEvent>,
     size: usize,
 ) -> SkeletonNode {
-    let header = match envelope.event() {
-        Some(line) => line_header(line),
-        None => NodeHeader::Structure {
-            kind: constructor(envelope).to_owned(),
-        },
-    };
-    SkeletonNode {
-        hash: name.as_str().to_owned(),
-        parents: prodrome_data::event::parents_of(envelope)
-            .iter()
-            .map(|parent| parent.as_str().to_owned())
-            .collect(),
-        size,
-        header,
-    }
-}
-
-fn constructor<E>(envelope: &prodrome_data::event::Envelope<E>) -> &'static str {
-    use prodrome_data::event::Envelope;
-    match envelope {
-        Envelope::Sealed { .. } => "Sealed",
-        Envelope::Woven { .. } => "Woven",
-        Envelope::Genesis(_) => "Genesis",
-        Envelope::Change(_) => "Change",
-        Envelope::Snapshot(_) => "Snapshot",
-        Envelope::Signed(_) => "Signed",
-        Envelope::KeyAdded(_) => "KeyAdded",
-        Envelope::KeyRevoked(_) => "KeyRevoked",
-    }
+    suzatary_skeleton::node::parts(name, envelope, size, line_header, |kind| {
+        NodeHeader::Structure {
+            kind: kind.to_owned(),
+        }
+    })
+    .into()
 }
