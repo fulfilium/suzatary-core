@@ -81,6 +81,21 @@ impl InboxReplica {
         }
     }
 
+    /// [`InboxReplica::lacking`] in two parts: the objects of the proposals that wait on the
+    /// owner, and the objects no proposal names, which every reading needs, then all the others.
+    #[must_use]
+    pub fn lacking_first(&self) -> (Vec<&Node>, Vec<&Node>) {
+        let open = self.open();
+        self.lacking()
+            .into_iter()
+            .partition(|node| match node.header() {
+                InboxHeader::Structure { .. } => true,
+                InboxHeader::Asked { proposal } | InboxHeader::Responded { proposal, .. } => {
+                    open.contains(proposal)
+                }
+            })
+    }
+
     /// The proposals that wait on the owner or on their own flow, as a fold shows them: asked,
     /// and either answered by nothing, or by the least named of the responses no other response
     /// of the proposal rests on, a try or a send that may have gone. Read from headers alone.
