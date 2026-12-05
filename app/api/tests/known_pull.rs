@@ -6,7 +6,6 @@
 //! sent alone, with its own key, from one read of the store.
 
 use std::collections::BTreeMap;
-use std::time::Instant;
 
 use prodrome_data::event::{Actor, Hash, canonical_envelope};
 use prodrome_data::literal::Datetime;
@@ -168,10 +167,8 @@ fn a_pull_that_lacks_nothing_sends_nothing_and_reads_no_object() {
     let since = Since::Frontier(Token::parse(&whole.frontier.digest).expect("a token"));
     counted.reads();
 
-    let started = Instant::now();
     let known =
         routes::lines_skeleton(conversations, &since, books, now, Cut::PIECE).expect("the pull");
-    let took = started.elapsed();
     let bytes = serde_json::to_vec(&known).expect("prints").len();
     assert_eq!(known.since, suzatary_store::wire::store::SinceRead::Known);
     assert!(known.nodes.is_empty() && known.keys.is_empty() && known.rest == 0);
@@ -181,7 +178,6 @@ fn a_pull_that_lacks_nothing_sends_nothing_and_reads_no_object() {
     );
     assert!(bytes < 1024, "{bytes} bytes");
     assert_eq!(counted.reads(), 0, "no object of the store was read");
-    println!("a pull that lacks nothing: {bytes} bytes in {took:?}");
 
     let said = Entry::Said {
         at: now,
