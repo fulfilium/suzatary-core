@@ -4,7 +4,6 @@
 
 import app from "../app/app"
 import routelog from "./routelog"
-import kept from "../view/kept"
 import source from "../algebra/source"
 import desk from "./desk"
 import type { Navigate, Route } from "../wire/generated/pages"
@@ -19,8 +18,6 @@ export namespace address {
     return typeof at === "number" && Number.isInteger(at) && at >= 0 ? at : null
   }
 
-  const keep = (): void => app.dispatch({ type: "Kept", kept: kept.read() })
-
   const mark = (push: boolean): void => {
     const l = app.now().log
     const href = routelog.address(l)
@@ -31,7 +28,6 @@ export namespace address {
   // To `to`, as a new entry of the history.
   const pushed = (to: string): void => {
     const was = app.now().log
-    keep()
     app.dispatch({ type: "Push", to })
     if (app.now().log.at !== was.at) mark(true)
   }
@@ -54,7 +50,6 @@ export namespace address {
   // Back within the log; a place opened cold has nothing behind it, so back is the fallback, in its stead.
   export const back = (fallback: string): void => {
     if (!routelog.canBack(app.now().log)) return replaced(fallback)
-    keep()
     window.history.back()
   }
 
@@ -62,17 +57,15 @@ export namespace address {
   // Resolves once the address has moved, Back's when the browser says it moved.
   export const close = (to: string): Promise<void> => {
     const log = app.now().log
-    const previous = log.entries[log.at - 1]?.address
+    const previous = log.entries[log.at - 1]
     if (previous !== to) return Promise.resolve(replaced(to))
     const moved = new Promise<void>(done => window.addEventListener("popstate", () => done(), { once: true }))
-    keep()
     window.history.back()
     return moved
   }
 
-  // A document load, so the box answers the path (a consent it sends on); what the page keeps is kept first, for the way back.
+  // A document load, so the box answers the path (a consent it sends on).
   export const leave = (href: string): void => {
-    keep()
     window.location.assign(href)
   }
 
@@ -83,12 +76,10 @@ export namespace address {
     if (at === null) {
       // An entry with no mark naming where the reader is (the hash set to the place it already shows) is marked.
       if (to === app.address(app.now())) return mark(false)
-      keep()
       app.dispatch({ type: "Push", to })
       return mark(false)
     }
     if (at === app.now().log.at && to === app.address(app.now())) return
-    keep()
     app.dispatch({ type: "Moved", at, to })
     if (app.now().log.at !== at) mark(false)
   }

@@ -11,7 +11,7 @@
 // drawn again. The host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden,
 // the one drawn longest ago first (`desk.kept`); opened again, it is mounted again from its address.
 
-import type { Area, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route, Tab } from "../wire/generated/pages"
+import type { Area, Bar, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route } from "../wire/generated/pages"
 import desk from "./desk"
 import type { Mounted } from "../view/page"
 import { backButton } from "../view/page"
@@ -77,7 +77,7 @@ export namespace tiles {
     // Lets go the hidden pages of the routes `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (r: Route) => boolean) => void
     // The bar as the desk's tree lights it; none before the first address.
-    readonly bar: () => readonly Tab[] | null
+    readonly bar: () => Bar | null
     // The focused leaf of the address the desk read last; none before the first.
     readonly here: () => Here | null
     // A link followed or an open asked outside every tile.
@@ -148,7 +148,7 @@ export namespace tiles {
     )
     let shown: Shown = { type: "Waiting" }
     // The bar, read from the desk's tree as an address moves it, before any page of it has loaded.
-    let bar: readonly Tab[] | null = null
+    let bar: Bar | null = null
     let latest = 0
     let drawings = 0
     const lines = el("div", { class: "tilelines" })
@@ -506,7 +506,7 @@ export namespace tiles {
       if (turn !== latest) return []
       if (shown.type === "Failed") view.replaceChildren()
       const log = app.now().log
-      d.said({ type: "Behind", address: log.entries[log.at - 1]?.address ?? null })
+      d.said({ type: "Behind", address: log.entries[log.at - 1] ?? null })
       // An address the desk reads otherwise than it was written (a tree it cannot read) it puts its print in place of,
       // which is the next go. The say is told of the page it read, which settles where the secretary stands.
       d.changed(url)

@@ -32,8 +32,6 @@ import tiles from "./shell/tiles";
 import pages from "./pages/table";
 import tokens from "./view/tokens";
 import address from "./shell/address";
-import routelog from "./shell/routelog";
-import kept from "./view/kept";
 import tab from "./app/tab";
 import site from "./app/site";
 import registers from "./app/registers";
@@ -206,7 +204,6 @@ async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean,
   // In its own task, since focusing the heading lays the page out; a page that took the focus keeps it, and so does the
   // header's door a hide gave it.
   if (heard) setTimeout(() => (view.contains(document.activeElement) || document.activeElement === byId("beside") ? undefined : announce(made[made.length - 1] ?? view)), 0);
-  if (again) kept.restore(routelog.here(a.log).kept, () => drawn !== null && drawn.log === a.log);
 }
 
 // A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser
@@ -350,7 +347,7 @@ const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
   const link = streamOf(a.stream.link);
   const header = desk.ask<ShellHeader>(g, {
     type: "Header",
-    bar: [...(host.bar() ?? [])],
+    bar: host.bar() ?? { shown: [], more: [] },
     standing: {
       waiting: a.waiting?.count ?? 0,
       picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, label: said(name), here: name === a.chain })),
@@ -398,7 +395,7 @@ function arrive(here: Here, desk: desk.T): void {
 function draw(a: app.App): void {
   const was = drawn;
   drawn = a;
-  entering = was === null || was.log.entries[a.log.at]?.address !== a.log.entries[a.log.at]?.address;
+  entering = was === null || was.log.entries[a.log.at] !== a.log.entries[a.log.at];
   const moved = was !== null && was.chain !== a.chain;
   if (was === null || moved) remember(a.chain);
   if (moved) switched();

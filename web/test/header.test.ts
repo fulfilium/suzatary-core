@@ -9,7 +9,7 @@ import { createRequire } from "node:module"
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
 import { when } from "../src/view/format"
-import type { NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, Unsent, UnsentOutbox } from "../src/wire/generated/pages"
+import type { Bar, NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, Unsent, UnsentOutbox } from "../src/wire/generated/pages"
 import { forAll, type Rng } from "./gen"
 
 type Views = { readonly ask: (json: string) => string; readonly Onscreen: new () => { step: (e: string) => string | undefined; ask: (q: string) => string } }
@@ -51,10 +51,9 @@ const wasLine = (l: StreamLink): { className: string; meaning: string } =>
         ? { className: "live on", meaning: `live — heads ${l.heads.length === 0 ? "nothing" : [...l.heads.slice(0, 3).map(n => `${[...n].slice(0, 12).join("")}…`), ...(l.heads.length > 3 ? [`${l.heads.length - 3} more`] : [])].join(", ")}` }
         : { className: "live off", meaning: "no live updates" }
 
-const wasNav = (bar: readonly Tab[], waiting: number, open: boolean, picks: readonly { name: string; label: string; here: boolean }[]): NavView => {
+const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name: string; label: string; here: boolean }[]): NavView => {
   const link = (t: Tab) => ({ label: t.label, href: t.href, active: t.active, count: t.route.type === "inbox" ? waiting : 0 })
-  const sheet = bar.filter(t => t.part !== "Bar")
-  return { tabs: bar.filter(t => t.part === "Bar").map(link), more: { on: sheet.some(t => t.active), open, picks: [...picks], places: bar.filter(t => t.part === "Places").map(link), app: bar.filter(t => t.part === "App").map(link), theme: "auto" } }
+  return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.active), open, picks: [...picks], places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
 }
 
 const LATE_MS = 5000
@@ -183,17 +182,18 @@ test("an act on its way is said only once it is late, and an act taken before th
 test("law: the live line says what it said, and the heads it names are the sentence's", () => {
   forAll(CASES, r => {
     const l = link(r)
-    const header = ask<{ live: unknown }>({ type: "Header", bar: [], standing: { waiting: 0, picks: [], open: false, theme: "auto" }, link: l })
+    const header = ask<{ live: unknown }>({ type: "Header", bar: { shown: [], more: [] }, standing: { waiting: 0, picks: [], open: false, theme: "auto" }, link: l })
     assert.deepEqual(header.live, wasLine(l))
   })
 })
 
 test("law: the bar and the More sheet are drawn from the desk's tabs as they were", () => {
   forAll(CASES, r => {
-    const bar = r.array(1 + r.int(8), (): Tab => {
+    const tab = (): Tab => {
       const route = r.pick<Tab["route"]>([{ type: "inbox", open: null }, { type: "settings" }, { type: "about" }])
-      return { label: r.string("abcdefg", 1 + r.int(8)), href: `#/${route.type}`, route, part: r.pick(["Bar", "Places", "App"] as const), active: r.bool(0.2) }
-    })
+      return { label: r.string("abcdefg", 1 + r.int(8)), href: `#/${route.type}`, route, part: r.pick(["Places", "App"] as const), active: r.bool(0.2) }
+    }
+    const bar: Bar = { shown: r.array(1 + r.int(5), tab), more: r.array(r.int(5), tab) }
     const [waiting, open] = [r.int(5), r.bool()]
     const picks = r.array(r.int(3), () => ({ name: r.pick(["life", "suzatary"]), label: r.pick(["My todos", "suzatary"]), here: r.bool() }))
     const header = ask<{ nav: NavView }>({ type: "Header", bar, standing: { waiting, picks, open, theme: "auto" }, link: { type: "Quiet" } })
