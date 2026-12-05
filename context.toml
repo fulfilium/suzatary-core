@@ -472,7 +472,7 @@ scripts = []
 name = "testkit"
 path = "app/testkit"
 shape = "crate"
-depends = []
+depends = ["base", "prodrome-data"]
 scripts = []
 
 [[unit]]

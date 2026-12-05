@@ -4414,10 +4414,10 @@ dependencies = [
  "suzatary-skeleton",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-testkit",
  "suzatary-todo",
  "suzatary-topics",
  "suzatary-triage",
- "tempfile",
  "thiserror",
  "tracing",
  "ts-rs",
@@ -5404,6 +5404,8 @@ dependencies = [
 name = "suzatary-testkit"
 version = "0.0.0"
 dependencies = [
+ "prodrome-data",
+ "suzatary-base",
  "tempfile",
 ]
 

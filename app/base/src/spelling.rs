@@ -25,6 +25,12 @@ pub fn capitalised(words: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `one` when `n` is 1, `many` for any other count: `plural(n, "file", "files")`.
+#[must_use]
+pub fn plural<'a, N: Copy + PartialEq + From<u8>>(n: N, one: &'a str, many: &'a str) -> &'a str {
+    if n == N::from(1) { one } else { many }
+}
+
 /// `text` cut to at most `chars` characters, on a char boundary, never panicking.
 #[must_use]
 pub fn shorten(text: &str, chars: usize) -> &str {

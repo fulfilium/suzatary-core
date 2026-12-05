@@ -102,7 +102,7 @@ impl<H: Http> Endpoint<H> {
             .http
             .send(
                 Req::json(url, &json!({ "text": link.payload(task.task()) }))
-                    .header("Authorization", format!("Bearer {}", self.token.expose()))
+                    .bearer(&self.token)
                     .header("anthropic-beta", BETA)
                     .header("anthropic-version", VERSION)
                     .timeout(TIMEOUT),
@@ -145,7 +145,7 @@ fn message_of(text: &str) -> String {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         })
-        .unwrap_or_else(|| text.trim().chars().take(300).collect())
+        .unwrap_or_else(|| suzatary_base::spelling::shorten(text.trim(), 300).to_owned())
 }
 
 #[cfg(test)]

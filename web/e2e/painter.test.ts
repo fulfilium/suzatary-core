@@ -11,7 +11,8 @@ import { execFileSync } from "node:child_process";
 import { BASE, PHONE, suite } from "./harness";
 import { GROUPS, overviewLine, reshuffled, rng } from "../test/gen";
 import type { Rng } from "../test/gen";
-import type { Context, Device, SettingsFlags, SettingsHold } from "../src/wire/generated/pages";
+import type { Context, Device, SettingsFlags } from "../src/wire/generated/pages";
+import type { Handle } from "../src/wire/generated/viewtree";
 import type { Written } from "../src/pages/written";
 import type { Offer, Overview, OverviewLine } from "../src/wire/generated/wire";
 import type painterlaws from "./painterlaws";
@@ -82,8 +83,13 @@ const context = (r: Rng): Context => {
   };
 };
 
+// The handles Settings' page gives its first sources, in the order its subscriptions name them (`Hosted::input`).
+const OVERVIEW: Handle = 0;
+const DEVICE: Handle = 1;
+const PROPOSALS: Handle = 2;
+
 // What the tab's register of a question may hold, as the host hands it over.
-const held = (r: Rng, ask: SettingsHold, body: unknown): Written => ({
+const held = (r: Rng, ask: Handle, body: unknown): Written => ({
   type: "Held",
   ask,
   reading: r.pick([{ type: "Loading" }, { type: "Error", e: "no answer" }, { type: "Val", v: { type: "Done", body } }, { type: "Val", v: { type: "Done", body } }]),
@@ -93,9 +99,9 @@ const held = (r: Rng, ask: SettingsHold, body: unknown): Written => ({
 const input = (r: Rng, lines: ReadonlyMap<string, readonly OverviewLine[]>): Written => {
   const o = overview(r, lines);
   return r.pick([
-    () => held(r, "Overview", o),
-    () => held(r, "Device", r.bool(0.8) ? device(r) : null),
-    () => held(r, { Rows: { type: "Proposals" } }, { payload: { at: "2026-10-05T04:00:00", proposals: [], failed: [] }, held: [] }),
+    () => held(r, OVERVIEW, o),
+    () => held(r, DEVICE, r.bool(0.8) ? device(r) : null),
+    () => held(r, PROPOSALS, { payload: { at: "2026-10-05T04:00:00", proposals: [], failed: [] }, held: [] }),
     (): Written => ({ type: "Context", ...context(r) }),
   ])();
 };
@@ -119,7 +125,7 @@ app.scene("a patch applied equals a fresh draw, the same steps paint the same DO
     const lines = pool(r);
     const flags: SettingsFlags = { context: context(r) };
     // The overview first, so most runs draw the page's body.
-    const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: "Overview", reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null } };
+    const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: OVERVIEW, reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null } };
     const report = await app.page.evaluate<painterlaws.Report>(
       `window.painterlaws.check(() => new window.__views.SettingsPage(${JSON.stringify(JSON.stringify(flags))}), ${JSON.stringify([first, ...steps(r, lines)])})`,
     );

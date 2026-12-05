@@ -6,7 +6,7 @@ use suzatary_api::wire::StoreName;
 use wasm_bindgen::prelude::*;
 
 use crate::progress::{Bar, Event, Progress};
-use crate::{json, refused};
+use crate::{json, parsed};
 
 /// What a store's name says in a sentence.
 const fn label(store: StoreName) -> &'static str {
@@ -65,8 +65,7 @@ impl Bars {
     /// moves the store's sync; answers the lines to draw, one per store with bytes lacking, in the
     /// stores' order (`[{said, done, needed}]`), or `undefined` when they did not move.
     pub fn told(&mut self, told: &str) -> Result<Option<String>, JsError> {
-        let Told { name, event } =
-            serde_json::from_str(told).map_err(|e| refused(format!("a sync's event: {e}")))?;
+        let Told { name, event } = parsed("a sync's event", told)?;
         let was = self.lines();
         self.0.step(name, event);
         let now = self.lines();

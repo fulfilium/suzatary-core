@@ -35,6 +35,11 @@ path = "tests/contract.rs"
 required-features = ["host"]
 
 [[test]]
+name = "asks"
+path = "tests/asks.rs"
+required-features = ["host"]
+
+[[test]]
 name = "subs"
 path = "tests/subs.rs"
 

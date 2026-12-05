@@ -48,7 +48,7 @@ pub fn question(stored: &Stored) -> Option<Conversation> {
         }
         _ => None,
     })?;
-    let clip = |text: &str| text.chars().take(EXCERPT).collect::<String>();
+    let clip = |text: &str| suzatary_base::spelling::shorten(text, EXCERPT).to_owned();
     Some(Conversation::bare(
         SYSTEM,
         vec![Turn::Person {
@@ -75,7 +75,7 @@ pub(crate) fn from_answer(
     let cut = if bare.chars().count() <= JOB_MAX {
         bare.to_owned()
     } else {
-        let head: String = bare.chars().take(JOB_MAX).collect();
+        let head: String = suzatary_base::spelling::shorten(bare, JOB_MAX).to_owned();
         head.rsplit_once(' ')
             .map_or(head.as_str(), |(words, _)| words)
             .to_owned()

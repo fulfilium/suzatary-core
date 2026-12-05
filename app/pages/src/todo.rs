@@ -4,7 +4,7 @@ use crate::part::Mark;
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire::{Authoring, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
@@ -29,8 +29,8 @@ use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Unsents};
 use crate::places::{Place, Question};
 use crate::runtime::{
-    self, Answer, Body, Context, Core, Effect, Gate, Held, Input, Listening, Local, Never, Slot,
-    answered, hold, read, watch,
+    self, Answer, Body, Context, Core, Effect, Gate, Held, Input, Listening, Local, Slot, answered,
+    hold, read, watch,
 };
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
@@ -50,8 +50,7 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "TodoHold")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hold {
     Page,
     /// The tab's fold, the row the page falls back on.
@@ -62,10 +61,10 @@ pub enum Hold {
     Proposals,
 }
 
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals);
+
 /// A write the page asks for, one at a time of each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TodoWrite")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Write {
     Act { acting: Acting },
     Save,
@@ -84,9 +83,7 @@ impl Ask {
 }
 
 /// What the page asks once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TodoAsk")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Printed { write: Write },
     Sealed { write: Write, seal: Seal },
@@ -94,6 +91,8 @@ pub enum Ask {
     Built,
     Thirty,
 }
+
+viewtree::kinded!(Ask: Printed, Sealed, Undo, Built, Thirty);
 
 /// Whether the box's page is owed a fetch: a write to this todo, this tab's answered or one the
 /// replica shows unsent, that the page drawn may not hold. Settled by a fetch once the replica
@@ -253,7 +252,7 @@ impl Model {
         }
     }
 
-    fn listening(&self) -> Listening<Hold, Never> {
+    fn listening(&self) -> Listening<Hold, Ask> {
         [
             hold(Hold::Page, self.path()),
             watch(Hold::Fold, Local::Fold),
@@ -494,7 +493,7 @@ impl Model {
                 *day = d;
                 Vec::new()
             }
-            DeferMsg::Send => match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
+            DeferMsg::Send => match suzatary_base::day::parse_day(day) {
                 Err(_) => {
                     *said = Some("Pick a date to defer to.".to_owned());
                     Vec::new()
@@ -993,14 +992,14 @@ impl Model {
                 let said = if others > 0 {
                     format!(
                         "The box refused {reasons} of this browser's objects, and {others} written since {} on {} — none of them can be sent.",
-                        if others == 1 { "rests" } else { "rest" },
-                        if reasons == 1 { "it" } else { "them" }
+                        suzatary_base::spelling::plural(others, "rests", "rest"),
+                        suzatary_base::spelling::plural(reasons, "it", "them")
                     )
                 } else {
                     format!(
                         "The box refused {reasons} of this browser's {} — {} cannot be sent.",
-                        if reasons == 1 { "object" } else { "objects" },
-                        if reasons == 1 { "it" } else { "they" }
+                        suzatary_base::spelling::plural(reasons, "object", "objects"),
+                        suzatary_base::spelling::plural(reasons, "it", "they")
                     )
                 };
                 vec![
@@ -1009,7 +1008,7 @@ impl Model {
                 ]
             });
             let away = (u.stranded > 0).then(|| {
-                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, if u.stranded == 1 { "acts was" } else { "acts were" })] }
+                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] }
             });
             view! { Div "sincebox refusedbox" {Role => "alert"} [
                 refused,
@@ -1022,9 +1021,9 @@ impl Model {
             view! { Div "sincebox waitingbox" {Role => "status"} [view! { P "sincewhat" [format!(
                 "{} of this browser's {} {} for this device to be trusted; nothing is lost, and {} once it is.",
                 u.waiting,
-                if u.waiting == 1 { "act" } else { "acts" },
-                if u.waiting == 1 { "waits" } else { "wait" },
-                if u.waiting == 1 { "it goes" } else { "they go" }
+                suzatary_base::spelling::plural(u.waiting, "act", "acts"),
+                suzatary_base::spelling::plural(u.waiting, "waits", "wait"),
+                suzatary_base::spelling::plural(u.waiting, "it goes", "they go")
             )] }] }
         });
         (refusal.is_some() || waiting.is_some()).then(|| view! { Div "news" [refusal, waiting] })
@@ -1034,7 +1033,7 @@ impl Model {
         let n = self.proposed;
         (n > 0).then(|| {
             view! { P "proposednote" {Role => "status"} [
-                format!("{n} proposed change{} to this todo {} waiting in the ", if n == 1 { "" } else { "s" }, if n == 1 { "is" } else { "are" }),
+                format!("{n} proposed change{} to this todo {} waiting in the ", suzatary_base::spelling::plural(n, "", "s"), suzatary_base::spelling::plural(n, "is", "are")),
                 link("", Place::Inbox(""), "Inbox"),
                 ". Nothing here reflects it until you tap it.",
             ] }
@@ -1069,7 +1068,7 @@ impl Model {
         view! { Div "historyparts" [
             links(p),
             view! { Details "history" {Open => self.history == Fold::Open} @toggle(Msg::History) [
-                view! { Summary [view! { H2 [format!("History ({n} {})", if n == 1 { "event" } else { "events" })] }, mark(Mark::Chevron)] },
+                view! { Summary [view! { H2 [format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events"))] }, mark(Mark::Chevron)] },
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
             ] },
@@ -1485,14 +1484,14 @@ impl Program for Todo {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         (Model::open(f), Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         m.listening()
     }
 

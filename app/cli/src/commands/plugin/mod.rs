@@ -206,19 +206,8 @@ pub fn components(instance: &Instance, named: Option<PathBuf>) -> PathBuf {
 #[must_use]
 pub fn roots(instance: &Instance, bundles: &Bundles) -> Roots {
     let fetched = bundles.fetched.clone().unwrap_or_else(|| {
-        let roots = std::env::var_os(ROOTS).map_or_else(
-            || {
-                std::env::var_os("XDG_STATE_HOME")
-                    .map(PathBuf::from)
-                    .or_else(|| {
-                        std::env::var_os("HOME")
-                            .map(|home| PathBuf::from(home).join(".local/state"))
-                    })
-                    .unwrap_or_default()
-                    .join("suzatary/roots-dev")
-            },
-            PathBuf::from,
-        );
+        let roots =
+            std::env::var_os(ROOTS).map_or_else(|| instance.paths.roots_dev.clone(), PathBuf::from);
         let mut prefix = roots.into_os_string();
         prefix.push("/");
         PathBuf::from(prefix)
@@ -370,7 +359,7 @@ fn learned(
     let what = format!(
         "{} item{}, {} written, {} known{}",
         synced.items.len(),
-        if synced.items.len() == 1 { "" } else { "s" },
+        suzatary_base::spelling::plural(synced.items.len(), "", "s"),
         learnt.written,
         learnt.known,
         match unread {

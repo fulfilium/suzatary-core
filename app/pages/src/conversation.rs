@@ -5,7 +5,7 @@ use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use suzatary_base::opaque::Opaque;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire::Frame;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
@@ -64,9 +64,7 @@ pub struct Flags {
     pub at: At,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "ConversationHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Window,
     /// A streaming block's render, by its sha.
@@ -79,9 +77,9 @@ pub enum Hold {
     Scroll,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "ConversationAsk")]
+viewtree::kinded!(Hold: Window, Block, Card, Intents, Titles, Subject, Draft, Scroll);
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Said(Box<Spoken>),
     /// A regenerate sealed in the tab.
@@ -100,8 +98,10 @@ pub enum Ask {
     Slice,
 }
 
+viewtree::kinded!(Ask: Said, Regenerate, Stop, Rename, Forget, Erase, Acted, Card, Composer, Slice);
+
 /// A question as said, handed back to the composer, as an edit where it was one, if the seal fails.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Spoken {
     pub text: String,
     pub references: Vec<String>,
@@ -133,11 +133,12 @@ impl From<Spoken> for composer::Sent {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "ConversationStream")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Stream {
     Conversation,
 }
+
+viewtree::kinded!(Stream: Conversation);
 
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub type Input = runtime::Input<Hold, Ask, Stream>;
@@ -1211,7 +1212,7 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
 fn not_here(lines: u32, why: &str) -> String {
     format!(
         "Not on this device yet: {lines} {} of this conversation ({why}).",
-        if lines == 1 { "line" } else { "lines" }
+        suzatary_base::spelling::plural(lines, "line", "lines")
     )
 }
 
@@ -1678,12 +1679,7 @@ fn label(l: &Landing) -> String {
     match l {
         Landing::Thinking => "Thinking · ".to_owned(),
         Landing::Working(verb, n) => {
-            let p = phrase(verb);
-            let mut cs = p.chars();
-            let cap: String = cs
-                .next()
-                .map(|c| c.to_uppercase().chain(cs).collect())
-                .unwrap_or_default();
+            let cap = suzatary_base::spelling::capitalised(phrase(verb));
             format!("{cap} · {n} checked · ")
         }
         Landing::Streaming(..) | Landing::Done => String::new(),

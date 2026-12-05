@@ -178,7 +178,7 @@ fn get(http: &dyn Http, token: &Secret, url: &str, limit: u64) -> Result<Option<
     let resp = http
         .send(
             Req::get(url)
-                .header("Authorization", format!("Bearer {}", token.expose()))
+                .bearer(token)
                 .timeout(READ_TIMEOUT)
                 .limit(limit),
         )

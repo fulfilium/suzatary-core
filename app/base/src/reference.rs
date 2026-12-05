@@ -136,9 +136,6 @@ impl BatchHead {
     }
 }
 
-/// The one spelling of a briefing's day, in a URL and a file name alike.
-const DAY: &str = "%Y-%m-%d";
-
 /// A todo on its chain: an id is unique only within one store.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
@@ -182,7 +179,7 @@ impl GenesisPrefix {
 
     #[must_use]
     pub fn shortened(&self) -> Self {
-        Self(self.0.chars().take(Self::SHORT).collect())
+        Self(crate::spelling::shorten(&self.0, Self::SHORT).to_owned())
     }
 
     #[must_use]
@@ -369,7 +366,7 @@ impl fmt::Display for Reference {
             Reference::Global(global) => write!(f, "{global}"),
             Reference::Mail { hash } => write!(f, "mail:{}", hash.as_str()),
             Reference::Thread { id } => write!(f, "thread:{}", id.as_str()),
-            Reference::Briefing { date } => write!(f, "briefing:{}", date.format(DAY)),
+            Reference::Briefing { date } => write!(f, "briefing:{}", crate::day::day_text(*date)),
             Reference::Proposal(proposal) => write!(f, "{proposal}"),
             Reference::Batch { chain, head } => write!(f, "batch:{chain}/{}", head.as_str()),
             Reference::Target(target) => write!(f, "{target}"),
@@ -422,9 +419,9 @@ impl FromStr for Reference {
                 let wrong = || {
                     NotAReference::shape("briefing", format!("a day is YYYY-MM-DD, got {rest:?}"))
                 };
-                let date = chrono::NaiveDate::parse_from_str(rest, DAY).map_err(|_| wrong())?;
+                let date = crate::day::parse_day(rest).map_err(|_| wrong())?;
                 // One spelling per day: chrono also reads `2026-9-10`, which prints back otherwise.
-                if date.format(DAY).to_string() != rest {
+                if crate::day::day_text(date) != rest {
                     return Err(wrong());
                 }
                 Ok(Reference::Briefing { date })

@@ -8,14 +8,12 @@
 //! - once both tabs hold every line, each reads the transcript the box reads.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU8, Ordering};
 
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope};
 use prodrome_data::literal::Datetime;
 use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
 use suzatary_api::routes::{self, Books, Cut};
 use suzatary_api::sync::Holding;
-use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Entry, Kind, RunId};
@@ -36,16 +34,7 @@ use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Fit, Refusal};
 use suzatary_store::store::{Prodrome as _, Reads as _};
 use suzatary_stores::stores::conversations::InMemory;
-
-/// Each key one more than the last: no two slots of any line share a key.
-struct Counting(AtomicU8);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(self.0.fetch_add(1, Ordering::Relaxed));
-        Ok(())
-    }
-}
+use suzatary_testkit::world::Counting;
 
 fn at(second: u32) -> Datetime {
     Datetime::new(2026, 11, 17, 9, 0, second, 0).expect("an instant")
@@ -163,52 +152,6 @@ proptest::proptest! {
     }
 }
 
-/// A regenerate taken reads on the tab, before the box holds it, as the box reads it after: its
-/// answer set aside and its question owed, the ruling drawn on that question; and an edit taken
-/// whole sets its question aside and owes the new one.
-#[test]
-fn a_tab_s_again_reads_as_the_box_reads_it_once_taken() {
-    use Step::{Again, Answer, Claim, Land, Post, Say};
-    asked(&[
-        Say(0),
-        Post(0),
-        Claim,
-        Answer(0),
-        Land(0),
-        Again(0, How::Regenerate, 0),
-        Post(0),
-        Claim,
-        Answer(0),
-        Land(0),
-        Again(0, How::Edit, 0),
-        Post(0),
-    ])
-    .expect("the laws hold");
-}
-
-/// An edit while a round covers its question is refused, and the tab's reading returns to the
-/// box's: the answer under way is not set aside, and the new question rests on a refusal.
-#[test]
-fn an_again_over_a_working_claim_is_refused() {
-    use Step::{Again, Answer, Claim, Join, Land, Post, Say};
-    asked(&[
-        Say(0),
-        Post(0),
-        Claim,
-        Answer(0),
-        Land(0),
-        Say(1),
-        Post(1),
-        Claim,
-        Land(0),
-        Again(0, How::Edit, 0),
-        Post(0),
-        Join(0),
-        Answer(0),
-    ])
-    .expect("the laws hold");
-}
-
 /// The box: its store, its live runs, and every run it ever began.
 struct Boxed {
     lines: InMemory,
@@ -311,23 +254,7 @@ fn skeleton(lines: &InMemory) -> suzatary_lines::wire::lines::SkeletonPayload {
 
 /// What the box holds landed in `tab`, every print held beside it.
 fn land(lines: &InMemory, tab: &mut HeldReplica, fetched: u64) {
-    let served = skeleton(lines);
-    let keys: BTreeMap<_, _> = served
-        .keys
-        .iter()
-        .map(|(n, k)| {
-            (
-                suzatary_memory::secretary::locked_text::KeyName::new(n.clone()).expect("a name"),
-                k.clone(),
-            )
-        })
-        .collect();
-    tab.piece(
-        served,
-        suzatary_memory::secretary::key_ring::KeyRing::of(&keys),
-        fetched,
-    )
-    .expect("a piece");
+    crate::pieces::take_piece(tab, skeleton(lines), fetched);
     let _ = tab.land();
     let names: Vec<Hash> = lines
         .lines
@@ -587,9 +514,7 @@ fn reusing(the_box: &Boxed, craft: Craft, n: u32) -> Option<(OwnLine, Actor)> {
         Actor::new(poster).expect("an actor"),
         u32::try_from(lines.len()).expect("few lines"),
     );
-    let entropy = Counting(AtomicU8::new(
-        200u8.wrapping_add(u8::try_from(n % 50).expect("small")),
-    ));
+    let entropy = Counting::starting_at(200 + u64::from(n % 50));
     let write = match craft {
         Craft::Edited | Craft::EditedByOther => LineEvent::edited,
         Craft::Question | Craft::Stop | Craft::Act => LineEvent::write,
@@ -662,7 +587,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
     let mut edits: BTreeSet<Hash> = BTreeSet::new();
     let mut regenerates: BTreeSet<Hash> = BTreeSet::new();
     let ada = Actor::new("ada").expect("an actor");
-    let entropy = Counting(AtomicU8::new(1));
+    let entropy = Counting::starting_at(1);
     let fit = Fit {
         most: 1000,
         bytes: usize::MAX,
@@ -1063,65 +988,78 @@ fn most_cases_take_an_again() {
     assert!(took * 2 > cases, "{took} of {cases} cases take an Again");
 }
 
-/// An edit whose new question the box refuses leaves the old question and its answer standing:
-/// the box takes the `Again` alone, which reads as nothing.
-#[test]
-fn an_edit_whose_question_is_refused_leaves_the_old_one_standing() {
-    use Step::{Again, Answer, Claim, Land, Post, Say};
-    asked(&[
-        Say(0),
-        Post(0),
-        Claim,
-        Answer(0),
-        Land(0),
-        Again(0, How::EditRefused, 0),
-        Post(0),
-    ])
-    .expect("the laws hold");
+/// Orders the law found or a review named, each run through the laws above: a regenerate and then
+/// an edit, both taken; an edit while a round covers its question, refused; an edit whose new
+/// question the box refuses, leaving its `Again` dangling under the next plain question, of the
+/// same tab or of another device; and an `Again` that would set a stop aside and so reopen
+/// another question, refused.
+fn found_orders() -> Vec<Vec<Step>> {
+    use How::{Edit, EditRefused, Regenerate};
+    use Step::{Again, Answer, Claim, Die, Join, Land, Post, Say, Stop};
+    let sent = [Say(0), Post(0), Claim, Answer(0), Land(0)];
+    let dangling = [Again(0, EditRefused, 0), Post(0)];
+    vec![
+        [
+            &sent[..],
+            &[Again(0, Regenerate, 0), Post(0), Claim, Answer(0), Land(0)],
+            &[Again(0, Edit, 0), Post(0)],
+        ]
+        .concat(),
+        [
+            &sent[..],
+            &[
+                Say(1),
+                Post(1),
+                Claim,
+                Land(0),
+                Again(0, Edit, 0),
+                Post(0),
+                Join(0),
+                Answer(0),
+            ],
+        ]
+        .concat(),
+        [&sent[..], &dangling].concat(),
+        [
+            &sent[..],
+            &[Land(2)],
+            &dangling,
+            &[Land(2), Say(2), Post(2), Land(0), Say(0), Post(0)],
+        ]
+        .concat(),
+        [&sent[..], &dangling, &[Say(0), Post(0)]].concat(),
+        vec![
+            Say(0),
+            Say(0),
+            Stop(0),
+            Post(0),
+            Land(0),
+            Again(0, Regenerate, 0),
+            Post(0),
+        ],
+        vec![
+            Say(1),
+            Post(1),
+            Land(1),
+            Claim,
+            Again(0, Regenerate, 0),
+            Say(0),
+            Die(0),
+            Claim,
+            Say(1),
+            Stop(1),
+            Again(1, Regenerate, 0),
+            Post(1),
+            Claim,
+        ],
+    ]
 }
 
-/// The review's order: an edit whose question the box refuses leaves its `Again` dangling; the next
-/// question, of the same tab or of another device that pulled the `Again`, rests on it and is a
-/// plain question: the old question and its answer stand.
 #[test]
-fn a_question_over_a_dangling_edit_completes_nothing() {
-    use Step::{Again, Answer, Claim, Land, Post, Say};
-    asked(&[
-        Say(0),
-        Post(0),
-        Claim,
-        Answer(0),
-        Land(0),
-        Land(2),
-        Again(0, How::EditRefused, 0),
-        Post(0),
-        Land(2),
-        Say(2),
-        Post(2),
-        Land(0),
-        Say(0),
-        Post(0),
-    ])
-    .expect("the laws hold");
-}
-
-/// The same tab's next question after its edit was refused, with nothing landed between: it rests
-/// on the dangling `Again` alone, at a later instant, and is a plain question.
-#[test]
-fn the_same_tab_s_next_question_over_its_refused_edit_is_plain() {
-    use Step::{Again, Answer, Claim, Land, Post, Say};
-    asked(&[
-        Say(0),
-        Post(0),
-        Claim,
-        Answer(0),
-        Land(0),
-        Again(0, How::EditRefused, 0),
-        Post(0),
-        Say(0),
-        Post(0),
-    ])
-    .expect("the laws hold");
+fn the_orders_the_law_found_hold_the_laws() {
+    for order in found_orders() {
+        asked(&order).expect("the laws hold");
+    }
 }
 
 /// The review's order: a question queued, an edit of it whose question the box refused, then lines
@@ -1236,71 +1174,74 @@ fn an_edit_s_question_after_a_stop_ended_its_round_is_taken() {
     assert!(owed.contains(edited), "the edit's question is owed");
 }
 
-/// Two questions stopped before any round took them, then a regenerate of the second: setting the
-/// stop aside would leave the first owed again, which nobody asked, so the rule refuses it.
-#[test]
-fn a_regenerate_that_would_reopen_a_stopped_question_is_refused() {
-    use Step::{Again, Land, Post, Say, Stop};
-    asked(&[
-        Say(0),
-        Say(0),
-        Stop(0),
-        Post(0),
-        Land(0),
-        Again(0, How::Regenerate, 0),
-        Post(0),
-    ])
-    .expect("the laws hold");
-}
-
-/// The case the law found: a question sent by two runs (the first died, the second retried it),
-/// then a second question and a stop that ends that round, then a regenerate of the second
-/// question, which sets the stop aside. Withdrawing the stop's round would send the first question
-/// a third time, so the rule refuses the regenerate.
-#[test]
-fn an_again_that_would_reopen_another_question_is_refused() {
-    use How::Regenerate;
-    use Step::{Again, Claim, Die, Land, Post, Say, Stop};
-    asked(&[
-        Say(1),
-        Post(1),
-        Land(1),
-        Claim,
-        Again(0, Regenerate, 0),
-        Say(0),
-        Die(0),
-        Claim,
-        Say(1),
-        Stop(1),
-        Again(1, Regenerate, 0),
-        Post(1),
-        Claim,
-    ])
-    .expect("the laws hold");
-}
-
 /// What `tab` holds unsent, handed over in one post and answered.
 fn hand_over(lines: &InMemory, tab: &mut HeldReplica, ada: &Actor) -> Vec<(Hash, Answer)> {
+    let answers = handed(lines, &unsent_lines(tab), ada);
+    let _ = tab.answered(answers.clone());
+    answers
+}
+
+fn unsent_lines(tab: &HeldReplica) -> Vec<OwnLine> {
     let fit = Fit {
         most: 1000,
         bytes: usize::MAX,
     };
-    let posted: Vec<OwnLine> = tab
-        .unsent(fit, |_| 1)
+    tab.unsent(fit, |_| 1)
         .into_iter()
         .flatten()
         .filter(|own| matches!(own, OwnLine::Line { .. }))
         .cloned()
-        .collect();
-    let answers = handed(lines, &posted, ada);
-    let _ = tab.answered(answers.clone());
-    answers
+        .collect()
+}
+
+/// A store holding the conversation opened, with `n` tabs that pulled it.
+fn opened<const N: usize>() -> (InMemory, [HeldReplica; N]) {
+    let lines = InMemory::default();
+    let opened = Entry::Opened {
+        at: at(0),
+        title: Words::kept("Secretary".to_owned()),
+        model: "a-cli/small".to_owned(),
+        kind: Kind::Default,
+    };
+    transcript::start(lines.conversations(), &DEFAULT, &opened).expect("opened");
+    let tabs = std::array::from_fn(|_| {
+        HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(&lines))).expect("the tab pulled")
+    });
+    (lines, tabs)
+}
+
+/// `tab` says the first question at second 1; its name.
+fn first_question(tab: &mut HeldReplica, ada: &Actor) -> Hash {
+    let (_, asked, _) = tab
+        .seal(
+            Sealing::Say {
+                conversation: DEFAULT.clone(),
+                question: question("Is the zephyr permit due?"),
+            },
+            at(1),
+            ada,
+            &Counting::starting_at(11),
+        )
+        .expect("sealed");
+    asked
 }
 
 /// `tab` edits the last live question as it reads it, at `second`, its entropy from `byte`: the
 /// name of the edit's own question.
 fn edit(tab: &mut HeldReplica, ada: &Actor, second: u32, byte: u8) -> Hash {
     let (asked, seen) = a_question(tab, 0).expect("a live question");
+    edit_of(tab, ada, asked, seen, second, byte)
+}
+
+/// `tab` edits `asked`, which it saw as `seen`.
+fn edit_of(
+    tab: &mut HeldReplica,
+    ada: &Actor,
+    asked: Hash,
+    seen: Vec<Hash>,
+    second: u32,
+    byte: u8,
+) -> Hash {
     let (owned, again, _) = tab
         .seal(
             Sealing::Again {
@@ -1311,7 +1252,7 @@ fn edit(tab: &mut HeldReplica, ada: &Actor, second: u32, byte: u8) -> Hash {
             },
             at(second),
             ada,
-            &Counting(AtomicU8::new(byte)),
+            &Counting::starting_at(u64::from(byte)),
         )
         .expect("sealed");
     owned
@@ -1333,47 +1274,30 @@ fn given_back(tab: &HeldReplica, name: &Hash) -> suzatary_lines::secretary::own_
         .expect("a refused line with words")
 }
 
+fn every_edit_refused(answers: &[(Hash, Answer)]) {
+    assert!(
+        answers.iter().all(|(_, answer)| matches!(
+            answer,
+            Answer::Refused {
+                kind: Refusal::Final,
+                ..
+            }
+        )),
+        "{answers:?}"
+    );
+}
+
 /// A question the box took whose row has not landed is not gone: an edit of it the box refuses,
 /// since its answer is still coming, gives its words back as the same edit, so Send asks it again
 /// in its place and does not add a second question beside it.
 #[test]
 fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit() {
     use suzatary_lines::secretary::own_line::Words as Given;
-    let lines = InMemory::default();
-    let opened = Entry::Opened {
-        at: at(0),
-        title: Words::kept("Secretary".to_owned()),
-        model: "a-cli/small".to_owned(),
-        kind: Kind::Default,
-    };
-    transcript::start(lines.conversations(), &DEFAULT, &opened).expect("opened");
-    let mut tab =
-        HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(&lines))).expect("the tab pulled");
+    let (lines, [mut tab]) = opened();
     let ada = Actor::new("ada").expect("an actor");
-    let (_, asked, _) = tab
-        .seal(
-            Sealing::Say {
-                conversation: DEFAULT.clone(),
-                question: question("Is the zephyr permit due?"),
-            },
-            at(1),
-            &ada,
-            &Counting(AtomicU8::new(11)),
-        )
-        .expect("sealed");
+    let asked = first_question(&mut tab, &ada);
     // The box takes the question; its answer has not reached the tab, which has landed nothing.
-    let fit = Fit {
-        most: 1000,
-        bytes: usize::MAX,
-    };
-    let in_flight: Vec<OwnLine> = tab
-        .unsent(fit, |_| 1)
-        .into_iter()
-        .flatten()
-        .filter(|own| matches!(own, OwnLine::Line { .. }))
-        .cloned()
-        .collect();
-    let first = handed(&lines, &in_flight, &ada);
+    let first = handed(&lines, &unsent_lines(&tab), &ada);
     assert!(first.iter().all(|(_, answer)| *answer == Answer::Taken));
     // A round covers the question.
     let held = lines.runs.begin().expect("a run");
@@ -1389,37 +1313,11 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
     .expect("claims");
     assert_eq!(claimed, transcript::Claimed::Began);
     // The page drew the question as the tab sealed it, and the person edits it.
-    let (owned, again, _) = tab
-        .seal(
-            Sealing::Again {
-                conversation: DEFAULT.clone(),
-                question: asked.clone(),
-                how: AskedAgain::Edit(question("Is the zephyr permit due this week?")),
-                seen: vec![asked.clone()],
-            },
-            at(3),
-            &ada,
-            &Counting(AtomicU8::new(41)),
-        )
-        .expect("sealed");
-    let edited = owned
-        .iter()
-        .find(|own| own.node.rests_on().contains(&again))
-        .map(|own| own.node.name().clone())
-        .expect("the edit's own question");
+    let edited = edit_of(&mut tab, &ada, asked.clone(), vec![asked.clone()], 3, 41);
     let _ = tab.answered(first);
     let answers = hand_over(&lines, &mut tab, &ada);
     assert!(!tab.holds(&asked), "the question's row has not landed");
-    assert!(
-        answers.iter().all(|(_, answer)| matches!(
-            answer,
-            Answer::Refused {
-                kind: Refusal::Final,
-                ..
-            }
-        )),
-        "{answers:?}"
-    );
+    every_edit_refused(&answers);
     assert!(
         matches!(given_back(&tab, &edited), Given::Edit { question, .. } if question == asked),
         "{:?}",
@@ -1434,29 +1332,9 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
 #[test]
 fn a_refused_edit_of_a_question_set_aside_since_comes_back_plain() {
     use suzatary_lines::secretary::own_line::Words as Given;
-    let lines = InMemory::default();
-    let opened = Entry::Opened {
-        at: at(0),
-        title: Words::kept("Secretary".to_owned()),
-        model: "a-cli/small".to_owned(),
-        kind: Kind::Default,
-    };
-    transcript::start(lines.conversations(), &DEFAULT, &opened).expect("opened");
-    let pulled =
-        || HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(&lines))).expect("the tab pulled");
-    let (mut tab, mut other) = (pulled(), pulled());
+    let (lines, [mut tab, mut other]) = opened();
     let ada = Actor::new("ada").expect("an actor");
-    let (_, asked, _) = tab
-        .seal(
-            Sealing::Say {
-                conversation: DEFAULT.clone(),
-                question: question("Is the zephyr permit due?"),
-            },
-            at(1),
-            &ada,
-            &Counting(AtomicU8::new(11)),
-        )
-        .expect("sealed");
+    let asked = first_question(&mut tab, &ada);
     hand_over(&lines, &mut tab, &ada);
     land(&lines, &mut tab, 1);
     land(&lines, &mut other, 1);
@@ -1467,17 +1345,7 @@ fn a_refused_edit_of_a_question_set_aside_since_comes_back_plain() {
             .any(|(name, answer)| *name == theirs && *answer == Answer::Taken)
     );
     let mine = edit(&mut tab, &ada, 3, 41);
-    let answers = hand_over(&lines, &mut tab, &ada);
-    assert!(
-        answers.iter().all(|(_, answer)| matches!(
-            answer,
-            Answer::Refused {
-                kind: Refusal::Final,
-                ..
-            }
-        )),
-        "{answers:?}"
-    );
+    every_edit_refused(&hand_over(&lines, &mut tab, &ada));
     assert!(
         matches!(given_back(&tab, &mine), Given::Edit { question, .. } if question == asked),
         "before the rows that set it aside land: {:?}",

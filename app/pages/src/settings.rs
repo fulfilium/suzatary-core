@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire;
 use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
 use suzatary_connect::connect::{Group, Standing};
@@ -24,8 +24,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::intents::Intents;
 use crate::places::{Place, Question};
 use crate::runtime::{
-    self, Answer, Body, Context, Gate, Held, Listening, Local, Never, Screenshots, Slot, hold,
-    read, watch,
+    self, Answer, Body, Context, Gate, Held, Listening, Local, Screenshots, Slot, hold, read, watch,
 };
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
@@ -36,8 +35,7 @@ pub struct Flags {
     pub context: Context,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "SettingsHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Overview,
     Device,
@@ -45,6 +43,8 @@ pub enum Hold {
     Card(card::Key),
     Intents,
 }
+
+viewtree::kinded!(Hold: Overview, Device, Rows, Card, Intents);
 
 #[derive(Debug, Clone, FromJson, TS)]
 pub struct Device {
@@ -99,9 +99,7 @@ pub(crate) enum KeyStanding {
     Revoked,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SettingsAct")]
-#[serde(tag = "type")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
     Begin {
         template: String,
@@ -153,13 +151,13 @@ impl Act {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SettingsAsk")]
-#[serde(tag = "type", content = "of")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Run(Act),
     Card(card::Asking),
 }
+
+viewtree::kinded!(Ask: Run, Card);
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub(crate) type Input = runtime::Input<Hold, Ask>;
 
@@ -202,7 +200,7 @@ impl Program for Settings {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
@@ -221,7 +219,7 @@ impl Program for Settings {
         (model, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         let rows = m.rows.rows();
         let cards = card::listening(
             rows.iter().filter_map(|r| match r {
@@ -707,13 +705,6 @@ fn and(xs: &[String]) -> String {
     }
 }
 
-fn capital(s: &str) -> String {
-    let mut cs = s.chars();
-    cs.next()
-        .map(|c| c.to_uppercase().chain(cs).collect())
-        .unwrap_or_default()
-}
-
 /// `None` for a standing in place with nothing to say.
 fn health<'a>(
     s: &'a Standing,
@@ -728,7 +719,9 @@ fn health<'a>(
             "The secret store is locked, so whether it is stored is not known.".to_owned()
         }
         Standing::StoreFailed => "The secret store could not answer.".to_owned(),
-        Standing::Unreadable { words } => format!("{}.", capital(words)),
+        Standing::Unreadable { words } => {
+            format!("{}.", suzatary_base::spelling::capitalised(words))
+        }
         Standing::ByHand { why, command, .. } => {
             return Some((
                 s.asks(),
@@ -848,11 +841,14 @@ fn offer(m: &Model, x: &Offer) -> Node<Msg> {
     match m.context.gate {
         Gate::Writes => button(
             &format!("act settingsoffer settingsoffer-{}", x.template),
-            &capital(&x.title),
+            &suzatary_base::spelling::capitalised(&x.title),
             Msg::Run(act),
             busy,
         ),
-        Gate::Reads | Gate::Views => para("settingsmeta settingsoffer", capital(&x.title)),
+        Gate::Reads | Gate::Views => para(
+            "settingsmeta settingsoffer",
+            suzatary_base::spelling::capitalised(&x.title),
+        ),
     }
 }
 
@@ -875,7 +871,7 @@ fn offered(m: &Model, o: &Overview) -> Option<Node<Msg>> {
 }
 
 fn said(s: &Signing) -> String {
-    let short = |k: &str| k.chars().take(12).collect::<String>();
+    let short = |k: &str| suzatary_base::spelling::shorten(k, 12).to_owned();
     match s {
         Signing::Unheard => {
             "This device has not read the box's root yet, so it signs nothing until it has."
@@ -926,11 +922,7 @@ fn pairing(m: &Model) -> Node<Msg> {
 
 fn device(m: &Model, d: &Device) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
-    let pieces = if d.usage.count == 1 {
-        "piece"
-    } else {
-        "pieces"
-    };
+    let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
     let persist = match d.persist {
         Persist::Granted => "Storage is persistent: the browser will not evict it under pressure.",
         Persist::Denied => "Storage is best-effort: the browser may evict it under pressure.",

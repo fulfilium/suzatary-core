@@ -14,7 +14,7 @@ use suzatary_base::tree::{
 use wasm_bindgen::prelude::*;
 
 use crate::readings::Priced;
-use crate::refused;
+use crate::{parsed, refused};
 
 /// A todo the page places, as it reads its row.
 #[derive(Deserialize)]
@@ -62,8 +62,7 @@ pub(crate) fn grow(
     by: &str,
     price: &mut impl FnMut(&Term) -> Priced,
 ) -> Result<Line, JsError> {
-    let placed: Vec<Placed> =
-        serde_json::from_str(members).map_err(|e| refused(format!("members: {e}")))?;
+    let placed: Vec<Placed> = parsed("members", members)?;
     let ids: BTreeSet<&str> = placed.iter().map(|p| p.todo.as_str()).collect();
     let mut parents: BTreeMap<String, BTreeSet<TodoId>> = BTreeMap::new();
     for p in &placed {

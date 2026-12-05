@@ -9,6 +9,7 @@ use std::time::Duration;
 use chrono::{DateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use suzatary_base::capability::Secret;
 use suzatary_services::usage::{Allowance as AllowanceSum, Reported, Window};
 
 use suzatary_io_access::http::{Http, Req, Ureq};
@@ -52,11 +53,11 @@ fn words_of(body: &[u8]) -> String {
 }
 
 /// A throttle is an answer the caller schedules by, not an error.
-fn fetch_allowance(http: &dyn Http, token: &str) -> Result<Answered, String> {
+fn fetch_allowance(http: &dyn Http, token: &Secret) -> Result<Answered, String> {
     let resp = http
         .send(
             Req::get(USAGE_URL)
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer(token)
                 .header("anthropic-beta", "oauth-2025-04-20")
                 .header("Accept", "application/json")
                 .timeout(Duration::from_secs(8)),
@@ -279,7 +280,7 @@ impl Allowance {
             return None;
         };
         let was_throttled = cache.throttled_since.is_some();
-        match fetch_allowance(self.http.as_ref(), token.expose()) {
+        match fetch_allowance(self.http.as_ref(), &token) {
             Ok(Answered::Body(answer)) => {
                 let read = reported_of(&answer, now);
                 if read.is_empty() {

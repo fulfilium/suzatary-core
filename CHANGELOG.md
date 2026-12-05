@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.350] - 2026-12-05
+
+### Changed
+- **The api and stores test suites are lighter.** Tests that only printed a timing, tests another
+  test already covers, and copies of one test's set-up are gone. The test kit now holds the
+  counting entropy, the stopped clock, the owner and the seeded shuffle that the suites shared.
+- **The standing tests of the script guards, the server's web vectors and the
+  chain stores are lighter.** Per-case copies are one looped test, the four
+  ignored scale measurements and two tests that only read a script's text are
+  gone, and each suite writes its shared world once.
+
 ## [2.1.349] - 2026-12-05
 
 ### Changed

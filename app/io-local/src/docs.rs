@@ -93,7 +93,7 @@ impl<K: 'static, T: 'static> std::fmt::Debug for Docs<K, T> {
 /// The directory a digest's document is in: its first two characters.
 #[must_use]
 pub fn shard(digest: &str) -> String {
-    digest.chars().take(2).collect()
+    suzatary_base::spelling::shorten(digest, 2).to_owned()
 }
 
 impl<T: 'static> Docs<String, T> {

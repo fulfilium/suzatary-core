@@ -153,7 +153,7 @@ impl Google {
             Ok(token) => token,
             Err(failed) => return Inserted::NotSent(failed.to_string()),
         };
-        match self.http.send(crate::calendar::bearer(
+        match self.http.send(crate::calendar::bounded(
             Req::json(
                 suzatary_google::google::insert_url(&self.endpoints),
                 &suzatary_google::google::insert_body(event, effect),

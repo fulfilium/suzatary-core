@@ -5,6 +5,7 @@
 import painter from "../src/painter/painter";
 import run from "../src/painter/run";
 import deliver from "../src/painter/deliver";
+import type { Handle } from "../src/wire/generated/viewtree";
 import { type Written, written } from "../src/pages/written";
 
 
@@ -63,7 +64,7 @@ export namespace painterlaws {
   };
 
   // An effect answered once: a GET, a POST or a new key.
-  type Ask = { readonly type: string; readonly ask: unknown };
+  type Ask = { readonly type: string; readonly ask: Handle };
   const isAsk = (e: unknown): e is Ask =>
     typeof e === "object" && e !== null && "type" in e && (e.type === "Get" || e.type === "Post" || e.type === "NewKey") && "ask" in e;
 
@@ -128,7 +129,7 @@ export namespace painterlaws {
       }
     };
     // The bytes an input handed a second time patches: none, if painting a view again patches nothing.
-    const again = (input: Written): number => deliver(program, written(input)).length;
+    const again = (input: Written): number => deliver(program, written(input))?.length ?? 0;
     return { root, box, effects, program, step, again, destroy: page.destroy };
   };
 

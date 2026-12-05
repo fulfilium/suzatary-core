@@ -10,9 +10,9 @@ use std::collections::BTreeSet;
 use prodrome_core::laws::Broken;
 use prodrome_core::laws::script::{self, Script, Who, a_script, an_honest_script};
 use prodrome_dag::policy::Policy;
-use prodrome_data::event::{Actor, Hash};
+use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
-use prodrome_data::policy::{Everything, Untrusted};
+use prodrome_data::policy::Everything;
 use prodrome_data::schema::Schema;
 use prodrome_tags::{alias, membership};
 use prodrome_term::fpl;
@@ -49,6 +49,8 @@ use suzatary_topics::secretary::topics::reading::{
 use suzatary_topics::secretary::topics::topic::Topic;
 
 use suzatary_inbox::drawn::{a_response, asked};
+
+use crate::world::{owners, triage};
 
 pub(crate) const STEPS: usize = 24;
 
@@ -322,16 +324,6 @@ fn runs<E: Schema, P: Policy<E> + Clone>(
     script: &Script<E>,
 ) -> Result<script::Ran, Broken> {
     script::run_with(vocabulary, script, policy, |_, _| Ok(()))
-}
-
-/// The chain's own policy: the triage agent's writes claim and do not bind.
-fn triage() -> Untrusted {
-    Untrusted::of([Actor::new("triage").expect("an actor")])
-}
-
-/// The digests' owners, whose retractions alone bind.
-fn owners() -> BTreeSet<Actor> {
-    [Who::Ada.actor()].into()
 }
 
 /// Each store's two laws under its own policy: every invariant after every step of a script with

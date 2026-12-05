@@ -10,11 +10,11 @@ import type drain from "../src/host/drain";
 import painter from "../src/painter/painter";
 import type run from "../src/painter/run";
 import shell from "../src/app/shell";
-import { OP, TAGS } from "../src/wire/generated/viewtree";
+import { OP, TAGS, type Handle } from "../src/wire/generated/viewtree";
 
 // The toy's own effects, and what each does while its page is not on screen.
-type Say = { readonly type: "After"; readonly ms: number; readonly ask: string } | { readonly type: "Go"; readonly href: string };
-type Heard = { readonly type: "Context" } | { readonly type: "Answered"; readonly ask: string; readonly answer: { readonly type: "Done"; readonly body: Uint8Array } };
+type Say = { readonly type: "After"; readonly ms: number; readonly ask: Handle } | { readonly type: "Go"; readonly href: string };
+type Heard = { readonly type: "Context" } | { readonly type: "Answered"; readonly ask: Handle; readonly answer: { readonly type: "Done"; readonly body: Uint8Array } };
 
 const VERDICTS: drain.Table<Say["type"]> = {
   After: { hidden: "Performs", leaving: "Drops", owing: "Nothing" },
@@ -32,9 +32,11 @@ const text = (id: number, parent: number, words: string): number[] => {
 // "hello <n>" in a paragraph, kept by the program as its model.
 class Hello implements run.Module {
   private n = 0;
-  private pending: readonly Say[] = [{ type: "After", ms: 5, ask: "tick" }, { type: "Go", href: "#/elsewhere" }];
+  private pending: readonly Say[] = [{ type: "After", ms: 5, ask: 0 }, { type: "Go", href: "#/elsewhere" }];
   first = (): Uint8Array => new Uint8Array([OP.Element, 1, 0, 0, TAGS.indexOf("p"), ...text(2, 1, "hello 0")]);
   input = (): Uint8Array => new Uint8Array();
+  asked = (): string => "Tick";
+  let_go = (): void => {};
   reply = (): Uint8Array => {
     this.n += 1;
     const bytes = utf8.encode(`hello ${this.n}`);

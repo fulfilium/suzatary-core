@@ -36,8 +36,6 @@ mod inbox_store;
 mod memories;
 #[path = "memory.rs"]
 mod memory;
-#[path = "oauth_tap.rs"]
-mod oauth_tap;
 #[path = "object_replica.rs"]
 mod object_replica;
 #[path = "opened.rs"]

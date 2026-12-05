@@ -5,7 +5,6 @@ use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
-use serde::Deserialize;
 use suzatary_api::wire::{DrawnPayload, FoldPayload, WaitingPayload};
 use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Unheld;
@@ -285,8 +284,7 @@ pub(crate) struct Readings {
     refused: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Watched {
     Proposals,
     Decisions(String),

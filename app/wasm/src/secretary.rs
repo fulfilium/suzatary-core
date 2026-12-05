@@ -34,7 +34,7 @@ use suzatary_topics::wire::topics::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::{Chains, Proposals, Read, json, read, refused};
+use crate::{Chains, Proposals, Read, json, parsed, read, refused};
 
 /// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -163,8 +163,7 @@ impl Lines {
     /// on, is held: what a search over the words held reads, asked of the conversations a
     /// landing touched.
     pub fn whole_of(&mut self, ids: &str) -> Result<String, JsError> {
-        let ids: Vec<String> =
-            serde_json::from_str(ids).map_err(|e| refused(format!("ids: {e}")))?;
+        let ids: Vec<String> = parsed("ids", ids)?;
         let mut whole = Vec::new();
         for id in ids {
             let conversation = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
@@ -218,8 +217,7 @@ impl Lines {
     /// `[<name>, …]`: every key held that is dead (the prints name it erased, the box's rule
     /// retires it, or `told` names it): what a purge forgets.
     pub fn owed(&mut self, told: &str) -> Result<String, JsError> {
-        let told: BTreeSet<KeyName> =
-            serde_json::from_str(told).map_err(|e| refused(format!("told: {e}")))?;
+        let told: BTreeSet<KeyName> = parsed("told", told)?;
         json(&self.0.owed(&told))
     }
 
@@ -249,8 +247,7 @@ impl Lines {
     /// no longer reads its words lacks, which the page fetches before it draws the list again;
     /// `words` names the rows this list draws with their words.
     pub fn listing(&mut self, inbox: &Proposals, drawn: &str) -> Result<String, JsError> {
-        let drawn: BTreeSet<String> =
-            serde_json::from_str(drawn).map_err(|e| refused(format!("drawn: {e}")))?;
+        let drawn: BTreeSet<String> = parsed("drawn", drawn)?;
         let list = self.listed(inbox)?;
         let (words, fell): (Vec<&ConversationRow>, Vec<&ConversationRow>) =
             list.conversations.iter().partition(|c| match c.words {
@@ -332,10 +329,8 @@ impl Lines {
         whole: bool,
     ) -> Result<Read, JsError> {
         let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
-        let asked: Asked =
-            serde_json::from_str(asked).map_err(|e| refused(format!("window: {e}")))?;
-        let Page { offsets, given } =
-            serde_json::from_str(page).map_err(|e| refused(format!("page: {e}")))?;
+        let asked: Asked = parsed("window", asked)?;
+        let Page { offsets, given } = parsed("page", page)?;
         let given: HashMap<String, serde_json::Value> =
             given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
@@ -493,8 +488,7 @@ impl Lines {
             key: String,
             copied: suzatary_api::wire::BlockCopied,
         }
-        let asked: Vec<Asked> =
-            serde_json::from_str(asked).map_err(|e| refused(format!("copies: {e}")))?;
+        let asked: Vec<Asked> = parsed("copies", asked)?;
         let answer = answer_prefix();
         let kept = asked
             .into_iter()
@@ -525,8 +519,7 @@ impl Lines {
     /// keeps: every key of another template, and an answer key while one key its record names is
     /// held (`HeldLines::keeps`). A row with no record, as a build before records kept, goes.
     pub fn kept(&self, rows: &str) -> Result<String, JsError> {
-        let rows: Vec<Recorded> =
-            serde_json::from_str(rows).map_err(|e| refused(format!("kept: {e}")))?;
+        let rows: Vec<Recorded> = parsed("kept", rows)?;
         let answer = answer_prefix();
         let kept = rows
             .into_iter()
@@ -559,8 +552,7 @@ impl Lines {
 }
 
 fn scope_of(text: &str) -> Result<Scope, JsError> {
-    let spelled: SkeletonScope =
-        serde_json::from_str(text).map_err(|e| refused(format!("scope: {e}")))?;
+    let spelled: SkeletonScope = parsed("scope", text)?;
     let fail = |e: String| refused(format!("scope: {e}"));
     Ok(match spelled {
         SkeletonScope::Titles => Scope::Titles,
@@ -700,7 +692,7 @@ struct Object {
 }
 
 fn objects(text: &str) -> Result<Vec<(Hash, Vec<u8>)>, JsError> {
-    let add: Vec<Object> = serde_json::from_str(text).map_err(|e| refused(format!("add: {e}")))?;
+    let add: Vec<Object> = parsed("add", text)?;
     add.into_iter()
         .map(|object| {
             Hash::new(object.hash)
@@ -711,8 +703,7 @@ fn objects(text: &str) -> Result<Vec<(Hash, Vec<u8>)>, JsError> {
 }
 
 fn names(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    let names: Vec<String> =
-        serde_json::from_str(text).map_err(|e| refused(format!("{what}: {e}")))?;
+    let names: Vec<String> = parsed(what, text)?;
     names
         .into_iter()
         .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
@@ -740,10 +731,7 @@ pub fn erase_warning() -> String {
 }
 
 fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {
-    memory
-        .map(|text| serde_json::from_str(&text))
-        .transpose()
-        .map_err(|e| refused(format!("memory: {e}")))
+    memory.map(|text| parsed("memory", &text)).transpose()
 }
 
 impl Proposals {

@@ -2,9 +2,9 @@
 // into the text a real answer crosses as.
 
 import type { Input } from "../wire/generated/pages"
-import type { Answer, Reading } from "../wire/generated/viewtree"
+import type { Answer, Handle, Reading } from "../wire/generated/viewtree"
 
-type In = Input<unknown, unknown, unknown>
+type In = Input<Handle, Handle, Handle>
 type WrittenAnswer = Exclude<Answer, { readonly type: "Done" }> | { readonly type: "Done"; readonly body: unknown }
 export type Written =
   | Exclude<In, { readonly type: "Held" | "Answered" }>

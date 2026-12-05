@@ -2,10 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
 use suzatary_api::wire::MailSearchPayload;
 use suzatary_topics::wire::topics::{ConversationsPayload, RowWords};
-use ts_rs::TS;
 use viewtree::Attr::{
     AriaLabel, AriaSelected, Autocomplete, Class, Data, Placeholder, Role, Spellcheck, Type, Value,
 };
@@ -28,14 +26,14 @@ pub(crate) const FIELD: &str = "palette";
 /// How many local rows are shown.
 const MOST: usize = 12;
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "PaletteAsk")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Opened,
     Rested(String),
     Mail(String),
 }
+
+viewtree::kinded!(Ask: Opened, Rested, Mail);
 
 /// What choosing a row does.
 #[derive(Debug, Clone, PartialEq)]
@@ -244,11 +242,11 @@ impl Find {
                     .filter_map(|c| match &c.words {
                         RowWords::Read { title, .. } => Some(Row::new(
                             title,
-                            &if c.turns == 1 {
-                                "1 turn".to_owned()
-                            } else {
-                                format!("{} turns", c.turns)
-                            },
+                            &format!(
+                                "{} {}",
+                                c.turns,
+                                suzatary_base::spelling::plural(c.turns, "turn", "turns")
+                            ),
                             title,
                             Then::Go(Route::Conversation {
                                 id: c.id.clone(),

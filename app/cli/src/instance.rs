@@ -166,7 +166,9 @@ impl Instance {
         self.secretary.conversation_stores(
             self.data(),
             std::sync::Arc::new(self.answers()),
-            std::sync::Arc::new(crate::interpreters::spawner(self, "").sessions()),
+            std::sync::Arc::new(
+                crate::interpreters::spawner(self, "").sessions(&self.paths.claude_config),
+            ),
         )
     }
 

@@ -2,6 +2,7 @@
 //! as the real file against stub `systemd-run` and `grep` programs, and the entry scripts that
 //! must call it before their first heavy command.
 
+use super::world::path_ahead;
 use super::{Scratch, repo};
 use std::path::Path;
 use std::process::Command;
@@ -30,14 +31,7 @@ fn run(scratch: &Path, bin: &Path, in_class: bool) -> String {
     let out = scratch.join("out");
     let status = Command::new(&script)
         .args(["one", "two"])
-        .env(
-            "PATH",
-            format!(
-                "{}:{}",
-                bin.display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
+        .env("PATH", path_ahead(bin))
         .env("REPO", repo())
         .env("OUT", &out)
         .env("LOG", scratch.join("log"))
@@ -55,49 +49,49 @@ fn logged(scratch: &Path) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_script_with_a_user_scope_runs_in_the_background_slice_niced_with_idle_io() {
-    let scratch = Scratch::new("background-scope");
-    let bin = scratch.join("bin");
-    // The probe call succeeds; the real one only records what it was asked to run.
-    let _ =
-        suzatary_testkit::fake_program(&bin, "systemd-run", "#!/bin/sh\necho \"$*\" >>\"$LOG\"\n");
-    let ran = run(&scratch, &bin, false);
-    assert_eq!(
-        ran, "",
-        "the script's own body runs inside the scope, not before it"
-    );
-    let script = scratch.join("probe.sh");
-    assert_eq!(
-        logged(&scratch),
-        [
-            "--user --scope --quiet --slice=suzatary-background.slice -- true".to_owned(),
-            format!(
-                "--user --scope --quiet --slice=suzatary-background.slice -- nice -n 19 ionice -c 3 {} one two",
-                script.display()
-            ),
-        ]
-    );
-}
+/// A `systemd-run` whose probe call succeeds and whose real one only records what it was asked
+/// to run.
+const RECORDING: &str = "#!/bin/sh\necho \"$*\" >>\"$LOG\"\n";
 
+/// A script that enters the class runs niced with idle I/O: in the background slice when the
+/// user has a scope (its own body only inside the scope), as it is without one, and where it is
+/// when it already sits in the slice.
 #[test]
-fn a_script_without_a_user_scope_runs_niced_with_idle_io() {
-    let scratch = Scratch::new("background-nice");
-    let bin = scratch.join("bin");
-    let _ = suzatary_testkit::fake_program(&bin, "systemd-run", "#!/bin/sh\nexit 1\n");
-    let ran = run(&scratch, &bin, false);
-    assert_eq!(ran.trim(), "ran nice=19 io=idle args=one two");
-}
-
-#[test]
-fn a_script_already_in_the_slice_runs_where_it_is() {
-    let scratch = Scratch::new("background-in");
-    let bin = scratch.join("bin");
-    let _ =
-        suzatary_testkit::fake_program(&bin, "systemd-run", "#!/bin/sh\necho \"$*\" >>\"$LOG\"\n");
-    let ran = run(&scratch, &bin, true);
-    assert!(ran.ends_with("args=one two\n"), "{ran}");
-    assert_eq!(logged(&scratch), Vec::<String>::new());
+fn a_script_runs_in_the_background_slice_niced_with_idle_io() {
+    for (name, systemd_run, in_class, ran_ends, scoped) in [
+        ("scope", RECORDING, false, "", true),
+        (
+            "no-scope",
+            "#!/bin/sh\nexit 1\n",
+            false,
+            "nice=19 io=idle args=one two",
+            false,
+        ),
+        ("in-slice", RECORDING, true, "args=one two", false),
+    ] {
+        let scratch = Scratch::new(&format!("background-{name}"));
+        let bin = scratch.join("bin");
+        let _ = suzatary_testkit::fake_program(&bin, "systemd-run", systemd_run);
+        let ran = run(&scratch, &bin, in_class);
+        assert!(
+            ran.trim_end().ends_with(ran_ends) && (!ran_ends.is_empty() || ran.is_empty()),
+            "{name}: {ran}"
+        );
+        let slice = "--user --scope --quiet --slice=suzatary-background.slice";
+        let script = scratch.join("probe.sh");
+        let scope: Vec<String> = if scoped {
+            vec![
+                format!("{slice} -- true"),
+                format!(
+                    "{slice} -- nice -n 19 ionice -c 3 {} one two",
+                    script.display()
+                ),
+            ]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(logged(&scratch), scope, "{name}");
+    }
 }
 
 /// The scripts a person runs at a terminal that build or test. A new one that does is added here,

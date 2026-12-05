@@ -159,7 +159,7 @@ impl Refused {
         match self {
             Refused::Wrong { left } => format!(
                 "That is not the code the box printed. {left} {} left.",
-                if left == 1 { "try" } else { "tries" }
+                suzatary_base::spelling::plural(left, "try", "tries")
             ),
             Refused::Died => format!(
                 "That is not the code the box printed, and it was the last try, so the code no \

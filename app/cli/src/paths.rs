@@ -12,6 +12,8 @@ pub struct Env {
     state: PathBuf,
     cache: PathBuf,
     runtime: PathBuf,
+    /// Where the model CLI keeps its sign-in and its sessions.
+    claude: PathBuf,
     code: Option<PathBuf>,
     run: Option<String>,
 }
@@ -34,6 +36,8 @@ impl Env {
         Ok(Self {
             state: var("XDG_STATE_HOME").map_or(under.state, PathBuf::from),
             cache: var("XDG_CACHE_HOME").map_or(under.cache, PathBuf::from),
+            claude: var(suzatary_io_model::model::CONFIG_DIR_VAR)
+                .map_or(under.claude, PathBuf::from),
             code: var(crate::instance::CODE_ENV).map(PathBuf::from),
             run: var(RUN_ENV).and_then(|script| script.into_string().ok()),
             ..under
@@ -48,6 +52,7 @@ impl Env {
             state: home.join(".local").join("state"),
             cache: home.join(".cache"),
             runtime: runtime.into(),
+            claude: home.join(".claude"),
             code: None,
             run: None,
             home,
@@ -98,6 +103,10 @@ pub struct Paths {
     /// The derived secret-name declarations (`suzatary_io_access::secrets::Declarations`): box state,
     /// per instance, since the code root may be read-only and the data root holds no derived file.
     pub secretspec: PathBuf,
+    /// The model CLI's own configuration directory, where it keeps a session's files.
+    pub claude_config: PathBuf,
+    /// The development build's roots, beside the units' roots.
+    pub roots_dev: PathBuf,
     /// The Microsoft grants, one file per account.
     pub oauth: PathBuf,
     /// The IMAP sync state, one file per account and folder.
@@ -148,6 +157,8 @@ impl Paths {
         let cache = env.cache.join("suzatary");
         Self {
             secretspec: state.join("secretspec").join(instance_key(data)),
+            claude_config: env.claude.clone(),
+            roots_dev: state.join("roots-dev"),
             oauth: state.join("oauth"),
             imap_state: state.join("imap"),
             mail_hashes: state.join("mail-hashes").join(instance_key(data)),

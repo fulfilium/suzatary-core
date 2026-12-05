@@ -499,16 +499,6 @@ pub(crate) fn delivered(input: &Value) -> Delivered {
     }
 }
 
-/// A recorded input as the message its page's host makes of it.
-pub(crate) fn hosted<P: viewtree::host::Hosted>(input: &Value) -> P::Msg {
-    match delivered(input) {
-        Delivered::Whole(v) => P::input(serde_json::from_value(v).expect("an input it takes")),
-        Delivered::Reply(r, text) => {
-            P::reply(serde_json::from_value(r).expect("a reply it takes"), text)
-        }
-    }
-}
-
 /// A page's laws over one run of `msgs` (`viewtree::dom::page_laws`), and two more: the frames it
 /// waits for, answered, end; and once nothing is owed, the context the host pushes, heard twice,
 /// moves no source, patch or effect the second time. A source that held a counter or the clock
@@ -523,16 +513,20 @@ where
         rt.send(msg.clone());
     }
     // Every frame a page waits for is answered, as the host does, until it waits for none.
+    let mut asks = viewtree::Asks::default();
     for _ in 0..100_000 {
-        let Some(of) = rt.active().iter().find_map(|(slot, source)| {
-            let slot = printed(slot);
-            (printed(source)["type"] == "Frames").then(|| slot["of"].clone())
-        }) else {
+        let Some(slot) = rt
+            .active()
+            .iter()
+            .find_map(|(slot, source)| (printed(source)["type"] == "Frames").then(|| slot.clone()))
+        else {
             break;
         };
         let reply =
-            serde_json::from_value(json!({"type": "Answered", "ask": of})).expect("a reply reads");
-        rt.send(P::reply(reply, b"null".to_vec()));
+            serde_json::from_value(json!({"type": "Answered", "ask": asks.subscribe(slot)}))
+                .expect("a reply reads");
+        let msg = P::reply(reply, b"null".to_vec(), |handle| asks.resolve(handle));
+        rt.send(msg.expect("a frame it asked for"));
     }
     assert!(
         rt.active()
@@ -543,7 +537,11 @@ where
     let heard = || {
         let context = json!({"type": "Context", "gate": "writes", "reach": {"type": "Writes"},
             "offsets": [], "keys": "Touch", "opens": "Over", "categories": [], "clock": null});
-        P::input(serde_json::from_value(context).expect("a context reads"))
+        P::input(
+            serde_json::from_value(context).expect("a context reads"),
+            |_| None,
+        )
+        .expect("a context asks nothing")
     };
     rt.send(heard());
     let again = rt.send(heard());

@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Context as _;
 use suzatary_io_model::model::summary::{Outcome, summary_of};
 
 #[derive(Debug, clap::Args)]
@@ -38,8 +37,7 @@ enum Failed {
 
 /// Print the run's summary line; a file that holds no result object says only how long it is.
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
-    let text = std::fs::read_to_string(&args.output)
-        .with_context(|| format!("reading {}", args.output.display()))?;
+    let text = crate::commands::read_text(&args.output)?;
     let summary = summary_of(&text);
     let limited = match (&args.model, &summary) {
         (Some(model), Err(_) | Ok(None)) => limit_of(path, model, &text)?,

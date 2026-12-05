@@ -15,7 +15,6 @@ use suzatary_base::drive_path::DriveFailure;
 use suzatary_base::drive_path::DrivePath;
 use suzatary_connect::cast::CAST;
 use suzatary_conversations::secretary::store::Entry;
-use suzatary_conversations::secretary::taint::Taint;
 use suzatary_digest::secretary::digests::Digests;
 use suzatary_digest::secretary::memories::Memories;
 use suzatary_health::health::plugin::PluginName;
@@ -26,9 +25,7 @@ use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_io_local::attachments::AttachmentStore;
 use suzatary_io_local::blobs::Blobs;
 use suzatary_io_local::pdftotext::Pdftotext;
-use suzatary_lines::secretary::answer::{Answer, BoxLine};
 use suzatary_lines::secretary::conversations::Conversations;
-use suzatary_lines::secretary::held_lines;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::transcript;
@@ -40,6 +37,8 @@ use suzatary_store::store::Reads as _;
 use suzatary_triage::mail::known::Known;
 use suzatary_triage::mail::local_state::Kept;
 use suzatary_triage::mail::state::Decision;
+
+use crate::world::{copy, owners, tree, triage};
 
 const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
 const SCAN: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 4, 5, 6];
@@ -122,6 +121,25 @@ impl suzatary_base::capability::Entropy for Counted {
 
 pub(crate) type Lines = Objects<LineEvent>;
 
+fn conversations_over<'a>(
+    lines: &'a dyn Prodrome<LineEvent>,
+    keys: &'a dyn suzatary_store::store::Doc<
+        suzatary_memory::secretary::locked_text::KeyName,
+        suzatary_memory::secretary::locked_text::TextKey,
+    >,
+    entropy: &'a dyn suzatary_base::capability::Entropy,
+) -> Conversations<'a> {
+    Conversations {
+        runs: &*suzatary_lines::nothing::RUNS,
+        lines,
+        keys,
+        entropy,
+        renders: &suzatary_base::capability::Nothing,
+        sessions: &suzatary_base::capability::Nothing,
+        opened: Box::leak(Box::default()),
+    }
+}
+
 pub(crate) fn lines_at(root: &Path) -> (Lines, suzatary_io_local::text_keys::TextKeys) {
     (
         Objects::open(root.join(LINES)),
@@ -144,39 +162,8 @@ fn at(hour: u32, minute: u32) -> Datetime {
     Datetime::new(2026, 9, 20, hour, minute, 0, 0).expect("an instant")
 }
 
-fn policy() -> Untrusted {
-    Untrusted::of([Actor::new("triage").expect("an actor")])
-}
-
 fn owner() -> Actor {
     Actor::new(CAST.owner.actor).expect("an actor")
-}
-
-/// Every file under `root`, by its path relative to it, but a store's record of its heads and
-/// the mark of its last hold: a record is derived from the objects beside it and local to one
-/// machine, so it is checked against them ([`records_are_the_derived_heads`]) and never pinned
-/// or copied, and a mark is drawn at random at each hold.
-fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
-    fn walk(root: &Path, dir: &Path, into: &mut BTreeMap<String, Vec<u8>>) {
-        for entry in std::fs::read_dir(dir).expect("a directory") {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                walk(root, &path, into);
-            } else if ![".heads", ".writes"]
-                .map(std::ffi::OsStr::new)
-                .contains(&path.file_name().unwrap_or_default())
-            {
-                let name = path.strip_prefix(root).expect("under root");
-                into.insert(
-                    name.to_string_lossy().into_owned(),
-                    std::fs::read(&path).expect("a file"),
-                );
-            }
-        }
-    }
-    let mut files = BTreeMap::new();
-    walk(root, root, &mut files);
-    files
 }
 
 fn differences(found: &BTreeMap<String, Vec<u8>>, pinned: &BTreeMap<String, Vec<u8>>) -> String {
@@ -194,14 +181,6 @@ fn differences(found: &BTreeMap<String, Vec<u8>>, pinned: &BTreeMap<String, Vec<
     lines.join("\n")
 }
 
-fn copy(from: &Path, to: &Path) {
-    for (name, bytes) in tree(from) {
-        let path = to.join(name);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
-        std::fs::write(path, bytes).expect("a copy");
-    }
-}
-
 struct Vault;
 
 impl suzatary_held::vault::Vault for Vault {
@@ -216,7 +195,7 @@ impl suzatary_held::vault::Vault for Vault {
 /// the merge that joins the two.
 fn chain(root: &Path) {
     let todo = &CAST.todos.urgent;
-    let store = Objects::chain(suzatary_record::record::open(root.join("events"), policy()));
+    let store = Objects::chain(suzatary_record::record::open(root.join("events"), triage()));
     rooted(&store, suzatary_record::record::GENESIS);
     store
         .append(suzatary_record::record::stored(
@@ -248,7 +227,7 @@ fn chain(root: &Path) {
 
     let other = Objects::chain(suzatary_record::record::open(
         root.join("elsewhere"),
-        policy(),
+        triage(),
     ));
     other.accept(&literals(&store)).expect("accepts");
     other
@@ -344,15 +323,7 @@ fn conversations(root: &Path, asked: &inbox::ProposalId) {
     let (lines, keys) = lines_at(root);
     rooted(&lines, "lines");
     let entropy = Counted::default();
-    let store = suzatary_lines::secretary::conversations::Conversations {
-        runs: &*suzatary_lines::nothing::RUNS,
-        lines: &lines,
-        keys: &keys,
-        entropy: &entropy,
-        renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
-        opened: Box::leak(Box::default()),
-    };
+    let store = conversations_over(&lines, &keys, &entropy);
     let opened = |title: &str| Entry::Opened {
         at: at(12, 0),
         title: suzatary_memory::secretary::words::Words::kept(title.to_owned()),
@@ -397,11 +368,6 @@ fn conversations(root: &Path, asked: &inbox::ProposalId) {
     .expect("starts");
 }
 
-/// The deployment's writers in these tests: ada, who taps.
-fn owners() -> std::collections::BTreeSet<prodrome_data::event::Actor> {
-    [prodrome_data::event::Actor::new("ada").expect("an actor")].into()
-}
-
 /// The memory: two facts remembered and one forgotten, then two more consolidated into a sixth.
 fn memories(root: &Path) {
     let history = Objects::open(root.join(MEMORY));
@@ -419,15 +385,7 @@ fn memories(root: &Path) {
         digests: Digests {
             history: &digests,
             texts: &digest_texts,
-            lines: suzatary_lines::secretary::conversations::Conversations {
-                runs: &*suzatary_lines::nothing::RUNS,
-                lines: &lines,
-                keys: &keys,
-                entropy: &Pinned,
-                renders: &suzatary_base::capability::Nothing,
-                sessions: &suzatary_base::capability::Nothing,
-                opened: Box::leak(Box::default()),
-            },
+            lines: conversations_over(&lines, &keys, &Pinned),
             owners: &std::collections::BTreeSet::new(),
             compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
         },
@@ -765,15 +723,7 @@ fn records_are_the_derived_heads(root: &Path) {
 fn conversations_of<'a>(
     database: &suzatary_stores::stores::Database<'a>,
 ) -> suzatary_lines::secretary::conversations::Conversations<'a> {
-    suzatary_lines::secretary::conversations::Conversations {
-        runs: &*suzatary_lines::nothing::RUNS,
-        lines: database.conversations,
-        keys: database.line_keys,
-        entropy: &Pinned,
-        renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
-        opened: Box::leak(Box::default()),
-    }
+    conversations_over(database.conversations, database.line_keys, &Pinned)
 }
 
 /// How many conversations the store holds, each of them read whole and found not empty.
@@ -807,7 +757,7 @@ fn reading_a_copy_of_every_store_writes_nothing() {
     let root = dir.path();
     let changed = copy_pins(root);
 
-    let chain = Objects::chain(suzatary_record::record::open(root.join("events"), policy()));
+    let chain = Objects::chain(suzatary_record::record::open(root.join("events"), triage()));
     let inbox = Objects::open(root.join(INBOX));
     let (lines, keys) = lines_at(root);
     let memory = Objects::open(root.join(MEMORY));
@@ -967,255 +917,6 @@ fn ics() -> PluginName {
     PluginName::parse("ics").expect("a plugin name")
 }
 
-/// Line `k` of a long conversation: a person's turn on odd lines, a long answer on even ones.
-pub(crate) fn said(k: usize) -> BoxLine {
-    said_at(
-        k,
-        at(
-            9 + u32::try_from(k / 60).expect("few"),
-            u32::try_from(k % 60).expect("few"),
-        ),
-        300,
-    )
-}
-
-/// Line `k` as [`said`] makes it, at `at`, an answer of `paragraphs` paragraphs.
-fn said_at(k: usize, at: Datetime, paragraphs: usize) -> BoxLine {
-    if k % 2 == 1 {
-        BoxLine::Plain(Entry::Said {
-            at,
-            turn: Spoken::person(
-                format!("line {k}: {}", "a sentence of what was said ".repeat(6)),
-                Vec::new(),
-                Vec::new(),
-            ),
-            by: Some("ada".into()),
-        })
-    } else {
-        // A model's turn is written with its carry; these answers quote nobody.
-        BoxLine::Answer(Answer::replied(
-            at,
-            format!(
-                "= Answer {k}\n\n{}",
-                "A paragraph of the answer. ".repeat(paragraphs)
-            ),
-            Vec::new(),
-            Taint::Clean,
-        ))
-    }
-}
-
-/// `line` appended to conversation `id`.
-fn push_line(stores: Conversations<'_>, id: &ConversationId, line: &BoxLine) {
-    match line {
-        BoxLine::Plain(entry) => transcript::push(stores, id, entry),
-        BoxLine::Answer(answer) => transcript::answer(stores, id, answer),
-    }
-    .expect("said");
-}
-
-/// `conversations` conversations of `per` lines each, from `said`, written into `lines` with
-/// their keys in `keys` in one run; answers the ids and how many slots they hold.
-pub(crate) fn conversations_at_scale(
-    lines: &Lines,
-    keys: &suzatary_io_local::text_keys::TextKeys,
-    conversations: usize,
-    per: usize,
-) -> (Vec<ConversationId>, usize) {
-    let entropy = suzatary_io_local::texts::SystemEntropy;
-    let ids: Vec<ConversationId> = (1..=conversations)
-        .map(|n| ConversationId::new(format!("2026-10-09-{n}")).expect("a slug"))
-        .collect();
-    let opening = Entry::Opened {
-        at: at(9, 0),
-        title: suzatary_memory::secretary::words::Words::kept("Long".to_owned()),
-        model: "claude-cli/haiku".to_owned(),
-        kind: suzatary_conversations::secretary::store::Kind::Topic,
-    };
-    let writer = Actor::new(suzatary_base::writer::Writer::Assistant.actor()).expect("an actor");
-    let mut written = (0..ids.len() * per).map(|n| (&ids[n / per], n % per));
-    let mut slots = 0;
-    lines
-        .append_each(&mut || {
-            let Some((id, k)) = written.next() else {
-                return Ok(None);
-            };
-            let line = if k == 0 {
-                BoxLine::Plain(opening.clone())
-            } else {
-                said(k)
-            };
-            let held = u32::try_from(k).expect("few");
-            let (line, kept) = match &line {
-                BoxLine::Plain(entry) => {
-                    LineEvent::write(id.clone(), writer.clone(), held, entry, &entropy)
-                }
-                BoxLine::Answer(answer) => {
-                    LineEvent::answered(id.clone(), writer.clone(), held, answer, &entropy)
-                }
-            }
-            .expect("a line");
-            for key in &kept {
-                suzatary_store::store::Doc::set(keys, &key.name(), key)?;
-            }
-            slots += kept.len();
-            Ok(Some(line))
-        })
-        .expect("written");
-    (ids, slots)
-}
-
-/// What a digest read costs at the live store's size: cold, warm, and after one new line. Run by
-/// name, in release, with `--ignored digest_at_scale --nocapture`.
-#[test]
-#[ignore = "a measurement, run by name"]
-fn digest_at_scale() {
-    use suzatary_lines::secretary::opened::Opened;
-    let dir = suzatary_testkit::scratch("stores");
-    let (lines, keys) = lines_at(dir.path());
-    let (history, texts) = (
-        Objects::<suzatary_digest::secretary::digest_event::DigestEvent>::open(
-            dir.path().join("digests"),
-        ),
-        suzatary_io_local::texts::Texts::open(dir.path().join("digest-texts")),
-    );
-    let entropy = suzatary_io_local::texts::SystemEntropy;
-    let stores =
-        |opened: &'static Opened| suzatary_lines::secretary::conversations::Conversations {
-            runs: &*suzatary_lines::nothing::RUNS,
-            lines: &lines,
-            keys: &keys,
-            entropy: &entropy,
-            renders: &suzatary_base::capability::Nothing,
-            sessions: &suzatary_base::capability::Nothing,
-            opened,
-        };
-    let owners = std::collections::BTreeSet::new();
-    let digests = |opened| Digests {
-        history: &history,
-        texts: &texts,
-        lines: stores(opened),
-        owners: &owners,
-        compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
-    };
-    let (ids, slots) = conversations_at_scale(&lines, &keys, 20, 500);
-    println!("{slots} slots");
-    let time = |what: &str, f: &dyn Fn()| {
-        let started = std::time::Instant::now();
-        f();
-        println!("{what}: {:?}", started.elapsed());
-    };
-    let warm: &'static Opened = Box::leak(Box::default());
-    time("digest, cold", &|| {
-        digests(warm).reads().read().expect("reads");
-    });
-    time("digest, warm", &|| {
-        digests(warm).reads().read().expect("reads");
-    });
-    push_line(stores(warm), &ids[0], &said(500));
-    time("digest, after one new line", &|| {
-        digests(warm).reads().read().expect("reads");
-    });
-    time("the lines' fold alone, warm", &|| {
-        stores(warm)
-            .reads()
-            .fold(held_lines::HeldLines::gathered)
-            .expect("reads");
-    });
-    time("one conversation, warm", &|| {
-        transcript::read(stores(warm), &ids[1]).expect("reads");
-    });
-}
-
-/// The lines a phone holds at the live size, as a tab's pull hands them, written to
-/// `$SUZATARY_LINES_FIXTURE`. Run by name, in release, with `--ignored lines_for_a_tab --nocapture`.
-#[test]
-#[ignore = "a fixture for a measurement, run by name"]
-fn lines_for_a_tab() {
-    use suzatary_base::conversation_id::ConversationId;
-    use suzatary_conversations::secretary::store::Entry;
-    let out =
-        std::env::var("SUZATARY_LINES_FIXTURE").expect("SUZATARY_LINES_FIXTURE names the file");
-    let dir = suzatary_testkit::scratch("stores");
-    let (lines, keys) = lines_at(dir.path());
-    let entropy = suzatary_io_local::texts::SystemEntropy;
-    let opened: &'static suzatary_lines::secretary::opened::Opened = Box::leak(Box::default());
-    let stores = suzatary_lines::secretary::conversations::Conversations {
-        runs: &*suzatary_lines::nothing::RUNS,
-        lines: &lines,
-        keys: &keys,
-        entropy: &entropy,
-        renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
-        opened,
-    };
-    let second = |k: usize| {
-        at(
-            9 + u32::try_from(k / 3600).expect("few"),
-            u32::try_from(k / 60 % 60).expect("few"),
-        )
-    };
-    let said = |k: usize| said_at(k, second(k), 8);
-    let ids: Vec<ConversationId> = (1..=4)
-        .map(|n| ConversationId::new(format!("2026-10-09-{n}")).expect("a slug"))
-        .collect();
-    for id in &ids {
-        transcript::start(
-            stores,
-            id,
-            &Entry::Opened {
-                at: at(9, 0),
-                title: suzatary_memory::secretary::words::Words::kept("Long".to_owned()),
-                model: "claude-cli/haiku".to_owned(),
-                kind: suzatary_conversations::secretary::store::Kind::Topic,
-            },
-        )
-        .expect("started");
-    }
-    for k in 1..1_150 {
-        for id in &ids {
-            push_line(stores, id, &said(k));
-        }
-    }
-    let read = transcript::read(stores, &ids[0]).expect("reads");
-    let line = read.line_of(1).expect("an answer");
-    transcript::erase(
-        stores,
-        &ids[0],
-        read.lines()[line].line.keys().cloned().collect(),
-        suzatary_memory::secretary::erasure::Erasure::Asked { by: owner() },
-        second(2_000),
-    )
-    .expect("erased");
-    let objects: Vec<serde_json::Value> = lines
-        .objects()
-        .expect("objects")
-        .into_iter()
-        .map(|(hash, object)| {
-            serde_json::json!({"hash": hash.as_str(), "text": prodrome_data::event::canonical_envelope(&object)})
-        })
-        .collect();
-    let keys: serde_json::Map<String, serde_json::Value> =
-        std::fs::read_dir(dir.path().join(LINE_KEYS))
-            .expect("the keys")
-            .map(|entry| {
-                let entry = entry.expect("a key");
-                let bytes = std::fs::read(entry.path()).expect("its bytes");
-                (
-                    entry.file_name().to_string_lossy().into_owned(),
-                    serde_json::Value::String(hex::encode(bytes)),
-                )
-            })
-            .collect();
-    println!("{} objects, {} keys", objects.len(), keys.len());
-    std::fs::write(
-        out,
-        serde_json::to_string(&serde_json::json!({"objects": objects, "keys": keys}))
-            .expect("prints"),
-    )
-    .expect("written");
-}
-
 /// Lines written before an opening stored its kind, `stores-unkinded/`, read whole by this build:
 /// every title opens under the binding it was locked with, and each kind is read off its id.
 #[test]
@@ -1232,15 +933,7 @@ fn lines_written_before_kinds_were_stored_read_whole() {
         &dir.path().join(LINE_KEYS),
     );
     let (lines, keys) = lines_at(dir.path());
-    let store = suzatary_lines::secretary::conversations::Conversations {
-        runs: &*suzatary_lines::nothing::RUNS,
-        lines: &lines,
-        keys: &keys,
-        entropy: &Pinned,
-        renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
-        opened: Box::leak(Box::default()),
-    };
+    let store = conversations_over(&lines, &keys, &Pinned);
     let names = transcript::keys(store).expect("lists");
     assert!(!names.is_empty());
     for name in &names {
@@ -1252,329 +945,6 @@ fn lines_written_before_kinds_were_stored_read_whole() {
             "{name}"
         );
     }
-}
-
-/// What a compacted node and a record call cost over a digest of about 2,000 nodes, half stale.
-/// Run by name, in release, with `--ignored digest_nodes_at_scale --nocapture`.
-#[test]
-#[ignore = "a measurement, run by name"]
-#[expect(clippy::too_many_lines, reason = "one measurement, read top to bottom")]
-fn digest_nodes_at_scale() {
-    use suzatary_digest::secretary::compact_ask::Beside;
-    use suzatary_digest::secretary::compaction::Reading;
-    use suzatary_digest::secretary::digest::Standing;
-    use suzatary_digest::secretary::digest_event::{Attempt, DigestEvent, summarized};
-    use suzatary_digest::secretary::digest_line::Line;
-    use suzatary_digest::secretary::shown_record::OwnersRecord;
-    use suzatary_lines::secretary::opened::Opened;
-    use suzatary_memory::secretary::salted_text::Text;
-    let dir = suzatary_testkit::scratch("stores");
-    let (lines, keys) = lines_at(dir.path());
-    let owners = std::collections::BTreeSet::new();
-    let history = Objects::<DigestEvent>::digests(dir.path().join("digests"), owners.clone());
-    let texts = suzatary_io_local::texts::Texts::open(dir.path().join("digest-texts"));
-    let entropy = suzatary_io_local::texts::SystemEntropy;
-    let opened: &'static Opened = Box::leak(Box::default());
-    let digests = Digests {
-        history: &history,
-        texts: &texts,
-        lines: suzatary_lines::secretary::conversations::Conversations {
-            runs: &*suzatary_lines::nothing::RUNS,
-            lines: &lines,
-            keys: &keys,
-            entropy: &entropy,
-            renders: &suzatary_base::capability::Nothing,
-            sessions: &suzatary_base::capability::Nothing,
-            opened,
-        },
-        owners: &owners,
-        compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
-    };
-    conversations_at_scale(&lines, &keys, 20, 300);
-    let model = suzatary_digest::model_name::ModelName::parse("claude-cli/haiku").expect("a model");
-    let compactor = suzatary_digest::secretary::digests::compactor();
-    let mut count = 0u32;
-    // Summarise `nodes` as `reading` reads them, each in a few words of its own.
-    let mut summarise = |nodes: &[Hash], reading: &suzatary_digest::secretary::digest::Digest| {
-        let mut nodes = nodes.iter();
-        history
-            .append_each(&mut || {
-                let Some(node) = nodes.next() else {
-                    return Ok(None);
-                };
-                count += 1;
-                let label = *reading.node(node).expect("in the tree").measure();
-                let text = Text::new(
-                    Line::new(&format!("summary {count} of what was said")).expect("a line"),
-                    [7; suzatary_base::capability::SALT_BYTES],
-                );
-                suzatary_store::store::Doc::set(&texts, &text.name(), &text)?;
-                let attempt = Attempt {
-                    over: reading.over(node).expect("over"),
-                    model: model.clone(),
-                    taint: label.taint,
-                    beside: Beside::of(&label),
-                };
-                Ok(Some(
-                    summarized(node.clone(), at(23, 0), compactor.clone(), &text, attempt)
-                        .expect("an event"),
-                ))
-            })
-            .expect("summarised");
-    };
-    loop {
-        let reading = digests.reads().read().expect("reads");
-        let pending = reading.pending();
-        if pending.is_empty() {
-            break;
-        }
-        summarise(&pending, &reading);
-    }
-    let reading = digests.reads().read().expect("reads");
-    let low = inner(&reading, |node| {
-        node.children().iter().all(prodrome_digest::Node::is_leaf)
-    });
-    let again: Vec<Hash> = low.into_iter().step_by(3).collect();
-    summarise(&again, &reading);
-    let reading = digests.reads().read().expect("reads");
-    let stale = inner(&reading, |node| {
-        reading.standing(node.name()) != Some(Standing::Current)
-    });
-    println!(
-        "{} nodes, {} stale",
-        inner(&reading, |_| true).len(),
-        stale.len()
-    );
-    let time = |what: &str, f: &mut dyn FnMut()| {
-        let started = std::time::Instant::now();
-        f();
-        println!("{what}: {:?}", started.elapsed());
-    };
-    for round in ["cold", "warm"] {
-        time(&format!("record, {round}"), &mut || {
-            let _ = OwnersRecord::of(Reading::of(&digests.reads()).expect("reads"));
-        });
-    }
-    for n in 1..=3 {
-        let reading = digests.reads().read().expect("reads");
-        let next = reading.pending().into_iter().next().expect("a stale node");
-        time(
-            &format!("one compacted node ({n}): its write and two reads"),
-            &mut || {
-                summarise(std::slice::from_ref(&next), &reading);
-                Reading::of(&digests.reads()).expect("reads");
-                digests.reads().read().expect("reads");
-            },
-        );
-        time(&format!("record after it ({n})"), &mut || {
-            let _ = OwnersRecord::of(Reading::of(&digests.reads()).expect("reads"));
-        });
-    }
-    let first = ConversationId::new("2026-10-09-1").expect("a slug");
-    push_line(digests.lines, &first, &said(301));
-    time("resumed, right after one line", &mut || {
-        transcript::resumed(
-            digests.lines,
-            at(23, 59),
-            suzatary_lines::secretary::transcript::Retry::Allowed,
-        )
-        .expect("reads");
-    });
-    time("the conversation list, after it", &mut || {
-        transcript::each(digests.lines).expect("reads");
-    });
-    time("record, after it", &mut || {
-        let _ = OwnersRecord::of(Reading::of(&digests.reads()).expect("reads"));
-    });
-}
-
-/// The name of every inner node of `reading`'s tree that `keep` keeps.
-fn inner(
-    reading: &suzatary_digest::secretary::digest::Digest,
-    keep: impl Fn(&prodrome_digest::Node<suzatary_digest::secretary::digest_label::Label>) -> bool,
-) -> Vec<Hash> {
-    let mut kept = Vec::new();
-    let mut stack: Vec<_> = reading
-        .tree()
-        .map(prodrome_digest::Tree::root)
-        .into_iter()
-        .collect();
-    while let Some(node) = stack.pop() {
-        if !node.is_leaf() {
-            if keep(node) {
-                kept.push(node.name().clone());
-            }
-            stack.extend(node.children());
-        }
-    }
-    kept
-}
-
-/// What a deploy of a change of the scrub's rules does to a stored, summarised store, with no
-/// migration run: `SUZATARY_RULES_STORE=<dir> SUZATARY_RULES_PHASE=write|read`, by name, in
-/// release, with `--ignored a_rules_change_over_a_stored_digest --nocapture`.
-#[test]
-#[ignore = "a measurement, run by name"]
-#[expect(clippy::too_many_lines, reason = "one measurement, read top to bottom")]
-fn a_rules_change_over_a_stored_digest() {
-    use suzatary_digest::secretary::compact_ask::Beside;
-    use suzatary_digest::secretary::digest_event::{Attempt, DigestEvent, summarized};
-    use suzatary_digest::secretary::digest_line::Line;
-    use suzatary_lines::secretary::opened::Opened;
-    use suzatary_memory::secretary::salted_text::Text;
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
-    let root = PathBuf::from(std::env::var("SUZATARY_RULES_STORE").expect("a directory"));
-    let phase = std::env::var("SUZATARY_RULES_PHASE").expect("write or read");
-    let (lines, keys) = lines_at(&root);
-    let owners = std::collections::BTreeSet::new();
-    let history = Objects::<DigestEvent>::digests(root.join("digests"), owners.clone());
-    let texts = suzatary_io_local::texts::Texts::open(root.join("digest-texts"));
-    let entropy = suzatary_io_local::texts::SystemEntropy;
-    let stores =
-        |opened: &'static Opened| suzatary_lines::secretary::conversations::Conversations {
-            runs: &*suzatary_lines::nothing::RUNS,
-            lines: &lines,
-            keys: &keys,
-            entropy: &entropy,
-            renders: &suzatary_base::capability::Nothing,
-            sessions: &suzatary_base::capability::Nothing,
-            opened,
-        };
-    let digests = |opened: &'static Opened| Digests {
-        history: &history,
-        texts: &texts,
-        lines: stores(opened),
-        owners: &owners,
-        compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
-    };
-    let model = suzatary_digest::model_name::ModelName::parse("claude-cli/haiku").expect("a model");
-    let rule = suzatary_digest::secretary::compaction::Compaction {
-        ladder: suzatary_conversations::nonempty::NonEmpty::new(model.clone(), Vec::new()),
-    };
-    let codes = ConversationId::new("2026-10-09-codes").expect("a slug");
-    let code = |k: usize| format!("7391{k:02}");
-    if phase == "write" {
-        conversations_at_scale(&lines, &keys, 20, 500);
-        let opened: &'static Opened = Box::leak(Box::default());
-        let opening = Entry::Opened {
-            at: at(9, 59),
-            title: suzatary_memory::secretary::words::Words::kept("Codes".to_owned()),
-            model: "claude-cli/haiku".to_owned(),
-            kind: suzatary_conversations::secretary::store::Kind::Topic,
-        };
-        transcript::start(stores(opened), &codes, &opening).expect("opened");
-        for k in 0..12 {
-            let entry = Entry::Said {
-                at: at(10, u32::try_from(k).expect("few")),
-                turn: Spoken::person(
-                    format!("Your verification code is {}. fee", code(k)),
-                    Vec::new(),
-                    Vec::new(),
-                ),
-                by: None,
-            };
-            transcript::push(stores(opened), &codes, &entry).expect("said");
-        }
-        let compactor = suzatary_digest::secretary::digests::compactor();
-        let mut count = 0u32;
-        loop {
-            let reading = digests(opened).reads().read().expect("reads");
-            let pending = reading.pending();
-            if pending.is_empty() {
-                break;
-            }
-            let mut nodes = pending.iter();
-            history
-                .append_each(&mut || {
-                    let Some(node) = nodes.next() else {
-                        return Ok(None);
-                    };
-                    count += 1;
-                    let label = *reading.node(node).expect("in the tree").measure();
-                    let text = Text::new(
-                        Line::new(&format!("summary {count} of what was said")).expect("a line"),
-                        [7; suzatary_base::capability::SALT_BYTES],
-                    );
-                    suzatary_store::store::Doc::set(&texts, &text.name(), &text)?;
-                    let attempt = Attempt {
-                        over: reading.over(node).expect("over"),
-                        model: model.clone(),
-                        taint: label.taint,
-                        beside: Beside::of(&label),
-                    };
-                    Ok(Some(
-                        summarized(node.clone(), at(23, 0), compactor.clone(), &text, attempt)
-                            .expect("an event"),
-                    ))
-                })
-                .expect("summarised");
-        }
-        println!("summarised {count} nodes");
-    }
-    let objects = lines.objects().expect("reads");
-    let (mut current, mut stale) = (0usize, 0usize);
-    for (_, object) in &objects {
-        if let Some(line) = object.event() {
-            for under in line.scrubbed_under() {
-                if *under == ScrubbedUnder::current(()) {
-                    current += 1;
-                } else {
-                    stale += 1;
-                }
-            }
-        }
-    }
-    println!(
-        "{} lines; slots under the current rules: {current}, stale: {stale}",
-        objects.len()
-    );
-    let time = |what: &str, f: &mut dyn FnMut()| {
-        let started = std::time::Instant::now();
-        f();
-        println!("{what}: {:?}", started.elapsed());
-    };
-    let warm: &'static Opened = Box::leak(Box::default());
-    let scrubs = suzatary_held::redact::scrubs();
-    time("the lines' fold, cold", &mut || {
-        stores(warm)
-            .reads()
-            .fold(held_lines::HeldLines::gathered)
-            .expect("reads");
-    });
-    time("the lines' fold, warm", &mut || {
-        stores(warm)
-            .reads()
-            .fold(held_lines::HeldLines::gathered)
-            .expect("reads");
-    });
-    let first = ConversationId::new("2026-10-09-1").expect("a slug");
-    time("one conversation of 500 lines, cold", &mut || {
-        transcript::read(stores(warm), &first).expect("reads");
-    });
-    time("one conversation of 500 lines, warm", &mut || {
-        transcript::read(stores(warm), &first).expect("reads");
-    });
-    time("the digest, cold", &mut || {
-        digests(warm).reads().read().expect("reads");
-    });
-    time("the digest, warm", &mut || {
-        digests(warm).reads().read().expect("reads");
-    });
-    println!(
-        "values scrubbed while reading: {}",
-        suzatary_held::redact::scrubs() - scrubs
-    );
-    let read = format!(
-        "{:?}",
-        transcript::read(stores(warm), &codes).expect("reads")
-    );
-    let shown = (0..12).filter(|&k| read.contains(&code(k))).count();
-    println!("of 12 lines holding a code a claiming word follows, {shown} show their code");
-    let reading = digests(warm).reads().read().expect("reads");
-    print!(
-        "{}",
-        suzatary_digest::secretary::digest_census::Census::of(&reading, &rule)
-    );
 }
 
 /// The lines written by one handle into `dir` and read by another, as the box's serve and a
@@ -1594,17 +964,8 @@ fn two_handles_as(
     let writer: &'static Lines = Box::leak(Box::new(writer));
     let keys: &'static suzatary_io_local::text_keys::TextKeys = Box::leak(Box::new(keys));
     let entropy: &'static Counted = Box::leak(Box::default());
-    let opened: &'static suzatary_lines::secretary::opened::Opened = Box::leak(Box::default());
-    let stores = suzatary_lines::secretary::conversations::Conversations {
-        runs: &*suzatary_lines::nothing::RUNS,
-        lines: writer,
-        keys,
-        entropy,
-        renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
-        opened,
-    };
-    let id = ConversationId::new("2026-11-15-heads").expect("a slug");
+    let stores = conversations_over(writer, keys, entropy);
+    let id = heads();
     transcript::start(
         stores,
         &id,
@@ -1623,49 +984,38 @@ fn two_handles_as(
             .ok_or(refused)
     })
     .expect("started");
-    let push = move |k: u32| {
-        transcript::push(
-            stores,
-            &id,
-            &Entry::Said {
-                at: at(10, k),
-                turn: Spoken::person(format!("line {k}"), Vec::new(), Vec::new()),
-                by: Some("ada".into()),
-            },
-        )
-        .expect("said");
-    };
+    let push = said_by(stores, id, "");
     (reader, writer, push)
 }
 
 /// Line `k` of the conversation `two_handles` began, written through `lines`, a handle of its own
 /// on the same store, with keys drawn at random so they never meet the first handle's.
 fn said_through(lines: &'static Lines, dir: &Path) -> impl Fn(u32) {
-    let keys: &'static suzatary_io_local::text_keys::TextKeys =
-        Box::leak(Box::new(lines_at(dir).1));
+    let keys = Box::leak(Box::new(lines_at(dir).1));
     let entropy: &'static suzatary_io_local::texts::SystemEntropy = Box::leak(Box::default());
-    let opened: &'static suzatary_lines::secretary::opened::Opened = Box::leak(Box::default());
-    let stores = suzatary_lines::secretary::conversations::Conversations {
-        runs: &*suzatary_lines::nothing::RUNS,
-        lines,
-        keys,
-        entropy,
-        renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
-        opened,
-    };
-    let id = ConversationId::new("2026-11-15-heads").expect("a slug");
+    said_by(
+        conversations_over(lines, keys, entropy),
+        heads(),
+        ", from the other handle",
+    )
+}
+
+fn heads() -> ConversationId {
+    ConversationId::new("2026-11-15-heads").expect("a slug")
+}
+
+fn said_by(
+    stores: Conversations<'static>,
+    id: ConversationId,
+    suffix: &'static str,
+) -> impl Fn(u32) {
     move |k: u32| {
         transcript::push(
             stores,
             &id,
             &Entry::Said {
                 at: at(10, k),
-                turn: Spoken::person(
-                    format!("line {k}, from the other handle"),
-                    Vec::new(),
-                    Vec::new(),
-                ),
+                turn: Spoken::person(format!("line {k}{suffix}"), Vec::new(), Vec::new()),
                 by: Some("ada".into()),
             },
         )
@@ -2221,7 +1571,9 @@ fn a_door_in_the_data_tree_is_read_before_the_box_s_next_line() {
 /// LAW (the Prodrome's 62 and 63, over the lines' store): an object brought into `objects/` by
 /// another door reads as the older heads, and `verify` reports the record, until the heads are
 /// recorded again or the record is deleted; a record naming a head whose file is gone is not
-/// served.
+/// served. A handle that read keeps its reading while the record stands, and a new handle, as a
+/// new process opens the store, reads the files, door and all, so no process that opens a store
+/// serves a reading older than its files.
 #[test]
 fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
     let dir = suzatary_testkit::scratch("stores");
@@ -2230,9 +1582,20 @@ fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
     push(1);
     let recorded = derived(dir.path());
     let objects = dir.path().join(LINES).join("objects");
+    let before = read_by(&reader);
     assert!(
         !by_a_door(dir.path(), elsewhere.path(), 2).is_empty(),
         "the other door brought objects in"
+    );
+    let files = read_by(&lines_at(dir.path()).0);
+    assert!(
+        files.is_superset(&before) && files.len() > before.len(),
+        "a new handle reads the files, door and all"
+    );
+    assert_eq!(
+        read_by(&reader),
+        before,
+        "the handle that read keeps the recorded heads' reading"
     );
     let heads = || prodrome_store::store::Replica::heads(reader.inner()).expect("heads");
     assert_eq!(heads(), recorded, "the older heads, read with no listing");
@@ -2248,6 +1611,11 @@ fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
     assert_ne!(now, recorded);
     std::fs::remove_file(dir.path().join(LINES).join(".heads")).expect("deleted");
     assert_eq!(heads(), now, "a deleted record: the heads derived");
+    assert_eq!(
+        read_by(&reader),
+        files,
+        "with the record deleted, the files"
+    );
 
     // A record naming a head whose file is gone is not served.
     std::fs::write(dir.path().join(LINES).join(".heads"), now.print()).expect("recorded");
@@ -2321,64 +1689,4 @@ fn a_post_whose_print_does_not_hash_to_its_name_is_refused() {
             .objects()
             .contains_key(&name)
     );
-}
-
-/// LAW: the lines' reading is kept by the store's recorded heads, and it is read from the files.
-/// A handle that read keeps its reading while the record stands, so objects another door brings in
-/// read, through it, as the recorded heads (the Prodrome's law 62); a new handle, as a new process
-/// opens the store, reads the files, door and all; and once the record is deleted the first handle
-/// reads the files too. So no process that opens a store serves a reading older than its files.
-#[test]
-fn the_lines_reading_is_kept_by_the_record_and_read_from_the_files() {
-    let dir = suzatary_testkit::scratch("stores");
-    let elsewhere = suzatary_testkit::scratch("stores");
-    let (reader, _, push) = two_handles(dir.path());
-    push(1);
-    let names = |store: &Lines| -> BTreeSet<Hash> {
-        store
-            .objects()
-            .expect("reads")
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect()
-    };
-    let before = names(&reader);
-    // The same conversation, one line further, in a copy of the store; its new objects are then
-    // copied in by hand, as a checkout or a copy would bring them.
-    let objects = dir.path().join(LINES).join("objects");
-    let theirs = elsewhere.path().join(LINES).join("objects");
-    std::fs::create_dir_all(&theirs).expect("a copy");
-    for entry in std::fs::read_dir(&objects).expect("lists") {
-        let entry = entry.expect("an entry");
-        std::fs::copy(entry.path(), theirs.join(entry.file_name())).expect("copied");
-    }
-    copy(
-        &dir.path().join(LINE_KEYS),
-        &elsewhere.path().join(LINE_KEYS),
-    );
-    let (_, _, push_there) = two_handles(elsewhere.path());
-    push_there(2);
-    for entry in std::fs::read_dir(&theirs).expect("lists") {
-        let entry = entry.expect("an entry");
-        if !objects.join(entry.file_name()).exists() {
-            std::fs::copy(entry.path(), objects.join(entry.file_name())).expect("brought in");
-        }
-    }
-    let files = names(&lines_at(dir.path()).0);
-    assert!(
-        files.is_superset(&before) && files.len() > before.len(),
-        "the door brought objects"
-    );
-    assert_eq!(
-        names(&reader),
-        before,
-        "the handle that read keeps the recorded heads' reading"
-    );
-    assert_eq!(
-        names(&lines_at(dir.path()).0),
-        files,
-        "a new handle reads the files"
-    );
-    std::fs::remove_file(dir.path().join(LINES).join(".heads")).expect("deleted");
-    assert_eq!(names(&reader), files, "with the record deleted, the files");
 }

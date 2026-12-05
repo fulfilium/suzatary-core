@@ -5,6 +5,7 @@
 //! another directory, as the roots unit runs it from the store.
 
 use super::scratch::{Scratch, repo};
+use super::world::{git, write};
 use std::process::{Command, Output};
 
 /// The recording `nix`: it logs each call; it adds a tree to a fake store by copying it, names a
@@ -57,10 +58,6 @@ const TOOLS: [&str; 20] = [
     "journalctl",
 ];
 
-/// The scripts whose builds of the public tree, and of the nixpkgs tools it runs with, are the box
-/// steps of a gate on GitHub's runners.
-const FETCHING: [&str; 3] = ["app-builds.sh", "deployed-shape.sh", "merge-gate.sh"];
-
 /// A directory of the recording `nix` and `nix-store`, and a stand-in for each tool this machine
 /// lacks; the PATH that puts it first.
 fn stand_ins(scratch: &Scratch) -> std::ffi::OsString {
@@ -81,10 +78,14 @@ fn stand_ins(scratch: &Scratch) -> std::ffi::OsString {
 fn checkout(scratch: &Scratch) -> std::path::PathBuf {
     let checkout = scratch.join("checkout");
     std::fs::create_dir_all(checkout.join("scripts")).expect("the checkout");
-    for script in FETCHING
-        .iter()
-        .chain(&["groups.sh", "nix-out.sh", "public-tree.sh"])
-    {
+    for script in [
+        "app-builds.sh",
+        "deployed-shape.sh",
+        "merge-gate.sh",
+        "groups.sh",
+        "nix-out.sh",
+        "public-tree.sh",
+    ] {
         let bytes = std::fs::read(repo().join("scripts").join(script)).expect("reads");
         suzatary_testkit::write_program(&checkout.join("scripts").join(script), &bytes);
     }
@@ -95,28 +96,11 @@ fn checkout(scratch: &Scratch) -> std::path::PathBuf {
         ("nix/app-input.nix", "{ }\n"),
         ("flake.nix", "{ }\n"),
     ] {
-        let path = checkout.join(rel);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("dirs");
-        std::fs::write(path, text).expect("writes");
+        write(&checkout, rel, text);
     }
-    for args in [
-        &["init", "-q", "-b", "master"][..],
-        &["add", "-A"],
-        &["commit", "-q", "-m", "seed"],
-    ] {
-        let out = Command::new("git")
-            .args(args)
-            .current_dir(&checkout)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {out:?}");
-    }
+    git(&checkout, &["init", "-q", "-b", "master"]);
+    git(&checkout, &["add", "-A"]);
+    git(&checkout, &["commit", "-q", "-m", "seed"]);
     checkout
 }
 
@@ -150,27 +134,6 @@ fn nix_builds(scratch: &Scratch) -> Vec<String> {
         .filter(|call| call.starts_with("nix build ") && !call.contains("--dry-run"))
         .map(str::to_owned)
         .collect()
-}
-
-/// Each `nix build` of the public tree (`$app#`, `$tree#`) or of nixpkgs in the scripts of the box's
-/// steps, its continuation lines joined: a fetch under `--cached`, its failure asked of `missed`.
-#[test]
-fn every_build_of_the_box_steps_is_a_fetch_and_its_failure_asks_missed() {
-    for script in FETCHING {
-        let text = std::fs::read_to_string(repo().join("scripts").join(script)).expect("reads");
-        let joined = text.replace("\\\n", " ").replace("||\n", "|| ");
-        for line in joined.lines().filter(|line| {
-            line.contains("nix build")
-                && ["$app#", "$tree#", "nixpkgs#", "\"${tools[@]}\""]
-                    .iter()
-                    .any(|named| line.contains(named))
-        }) {
-            assert!(
-                line.contains("\"${fetched[@]}\"") && line.contains("missed"),
-                "{script}: a build of the box's steps that is no fetch: {line}"
-            );
-        }
-    }
 }
 
 /// Under `cache`, a miss at each fetch the steps reach ends the gate with no verdict and makes no

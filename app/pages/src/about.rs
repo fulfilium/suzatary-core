@@ -1,10 +1,8 @@
 //! About: what the app claims about itself, the archive, the version the box runs, and the
 //! releases the project chain reads.
 
-use serde::{Deserialize, Serialize};
 use suzatary_api::wire::ReleasesPayload;
 use suzatary_cards::wire::cards::AboutPayload;
-use ts_rs::TS;
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
@@ -15,12 +13,13 @@ use crate::reading::{Nothing, Opened};
 use crate::releases;
 use crate::runtime::{self, Context, Effect, Held, Input, Listening, Never, Slot, hold};
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "AboutHold")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     About,
     Releases,
 }
+
+viewtree::kinded!(Hold: About, Releases);
 
 pub type Ask = Never;
 

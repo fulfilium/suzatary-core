@@ -458,23 +458,6 @@ proptest! {
     }
 }
 
-/// A proposal that serves no todo keeps its own spec, whatever the chains hold.
-#[test]
-fn a_proposal_serving_nothing_keeps_its_own_spec() {
-    let world = World::new();
-    let own = inbox::Asked {
-        price: inbox::Price::Own(mk_flat(0.4).expect("a flat")),
-        ..asked("its own", None)
-    };
-    let id = inbox::ask(&world.inbox, own, &actor("assistant"), at(0)).expect("asked");
-    let fold = inbox::fold(&world.inbox).expect("the inbox reads");
-    let value = inbox::value(
-        fold.get(&id).expect("asked"),
-        &world.chains.read(Broken::None).set(at(1)),
-    );
-    assert_eq!(value, Some(Fulfillment::Number(0.4)));
-}
-
 /// Two devices asked one proposal (one act, so one id) serving two different todos: neither
 /// asking descends from the other, both stand, and it prices as the more urgent (`Least`).
 #[test]

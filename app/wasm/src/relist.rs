@@ -6,7 +6,7 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 #[derive(Debug, PartialEq, Eq)]
 enum State {
@@ -85,7 +85,7 @@ impl Relist {
 
     /// The list was read; `need` (`[hash]`) is the title lines it lacks.
     pub fn listed(&mut self, need: &str) -> Result<String, JsError> {
-        let need = serde_json::from_str(need).map_err(|e| refused(format!("need: {e}")))?;
+        let need = parsed("need", need)?;
         let (state, effect) = self.state()?.listed(need).map_err(|m| m.said())?;
         self.0 = Some(state);
         json(&effect)

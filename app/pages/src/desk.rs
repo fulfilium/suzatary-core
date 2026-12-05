@@ -177,12 +177,20 @@ impl Application for Desk {
 }
 
 impl viewtree::host::Hosted for Desk {
+    type Told = Navigate<String>;
+    fn told(effect: Navigate<String>, _: impl FnMut(Never) -> viewtree::Handle) -> Self::Told {
+        effect
+    }
     type Input = Said;
-    fn input(said: Said) -> Msg {
-        Msg::Said(said)
+    fn input(said: Said, _: impl FnOnce(viewtree::Handle) -> Option<Never>) -> Option<Msg> {
+        Some(Msg::Said(said))
     }
     type Reply = Never;
-    fn reply(reply: Never, _: Vec<u8>) -> Msg {
+    fn reply(
+        reply: Never,
+        _: Vec<u8>,
+        _: impl FnOnce(viewtree::Handle) -> Option<Never>,
+    ) -> Option<Msg> {
         match reply {}
     }
 }

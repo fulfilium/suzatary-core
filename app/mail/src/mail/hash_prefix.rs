@@ -58,7 +58,7 @@ pub enum Resolved<T> {
 #[error(
     "hash prefix {prefix:?} matches {} messages ({}) — use more characters",
     matches.len(),
-    matches.iter().map(|h| h.chars().take(12).collect::<String>()).collect::<Vec<_>>().join(", ")
+    matches.iter().map(|h| suzatary_base::spelling::shorten(h, 12).to_owned()).collect::<Vec<_>>().join(", ")
 )]
 pub struct Ambiguous {
     pub prefix: String,
