@@ -2356,20 +2356,16 @@ pub fn exchange(base: &str, title: &str, text: &str) -> (String, serde_json::Val
     (id, payload)
 }
 
-/// A 200 answer over JSON, for a `ScriptedOauth` script.
 #[must_use]
 pub fn answered(body: serde_json::Value) -> suzatary_mail::mail::oauth::Answered {
     suzatary_mail::mail::oauth::Answered { status: 200, body }
 }
 
-/// The whole capability set: real stores over temp directories, and fakes for every daemon.
 pub struct Fakes {
-    /// The scratch root every store here lives under.
     pub root: PathBuf,
     pub chain: suzatary_io_chains::objects::Objects<suzatary_record::record::ChainEvent>,
     pub whois: FakeWhois,
     pub notify: FakeNotify,
-    /// The mail the routes read.
     pub mailbox: FakeMailbox,
     pub render: FakeRender,
     pub answers: FakeAnswers,
@@ -2377,7 +2373,6 @@ pub struct Fakes {
     pub briefings: BriefingFiles,
     pub devices: Devices,
     pub watches: suzatary_io_chains::watches::Watches,
-    /// The mail corpus the verbs read.
     pub corpus: FakeCorpus,
     pub repository: FakeRepository,
     pub manuals: FakeManuals,
@@ -2390,7 +2385,6 @@ pub struct Fakes {
     pub files: FakeFiles,
     /// The upload index, over the upload store the server's upload route writes.
     pub upload_index: suzatary_io_local::upload_index::UploadIndexFiles,
-    /// What a PDF's text layer reads as.
     pub pdf: FakePdf,
     /// What the taps read of withheld documents, where `Acting` keeps it.
     pub tapped: suzatary_io_local::docs::Docs<
@@ -2400,39 +2394,29 @@ pub struct Fakes {
     pub conversations: Conversations,
     /// Every answer block an erasure emptied from the render cache, by source.
     pub forgot: Arc<suzatary_stores::stores::conversations::Forgot>,
-    /// The secretary's memory, its history beside the conversations.
     pub memory:
         suzatary_io_chains::objects::Objects<suzatary_memory::secretary::memory_event::MemoryEvent>,
-    /// The recorded decisions, beside the memory.
     pub decisions: suzatary_io_chains::objects::Objects<suzatary_todo::decisions::DecisionEvent>,
-    /// The memory's texts, beside its history.
     pub memory_texts: suzatary_io_local::texts::Texts<suzatary_memory::secretary::memory::Fact>,
-    /// The digest's history, beside the memory.
     pub digests:
         suzatary_io_chains::objects::Objects<suzatary_digest::secretary::digest_event::DigestEvent>,
-    /// The digest's summaries' words, beside its history.
     pub digest_texts:
         suzatary_io_local::texts::Texts<suzatary_digest::secretary::digest_line::Line>,
     /// Whose retraction or erasure the digest believes: none here.
     pub owners: std::collections::BTreeSet<prodrome_data::event::Actor>,
-    /// The topic stores, begun, as a box's server begins them.
     pub topics: suzatary_io_chains::topics::Topics,
     /// The inbox store, real so a submit holds the server's `flock`.
     pub inbox:
         suzatary_io_chains::objects::Objects<suzatary_inbox::secretary::inbox_event::InboxEvent>,
-    /// The owner's repositories, none by default.
     pub repos: Arc<suzatary_io_sources::repos::Mirrors>,
     /// The calendar, a cache-tier store under the root; empty unless a test learns into it.
     pub calendar: suzatary_io_chains::calendar::Clocked,
-    /// The tables a Connect card is checked against; none declared.
     pub configuration: Arc<dyn suzatary_connect::settings::Configuration>,
     /// Where each declared secret stands: nothing set, unless a scene reads its own store.
     pub secrets: Arc<dyn suzatary_connect::secrets::Secrets + Send + Sync>,
 }
 
 impl Fakes {
-    /// Fakes over the six-todo chain, with everything else empty and a
-    /// fresh temp root per capability that needs a directory.
     #[must_use]
     pub fn new(tag: &str) -> Self {
         let root = scratch(tag);
@@ -2440,7 +2424,6 @@ impl Fakes {
         Self::over(root, suzatary_io_chains::objects::Objects::chain(events))
     }
 
-    /// Fakes over a caller-built chain, their other directories named apart from `tag`.
     #[must_use]
     pub fn with_store(tag: &str, events: EventStore) -> Self {
         let root = scratch(&format!("{tag}-aux"));
@@ -2542,7 +2525,6 @@ impl Fakes {
         }
     }
 
-    /// The same, a Connect card checked against `configuration`.
     #[must_use]
     pub fn configuration(
         self,
@@ -2560,7 +2542,6 @@ impl Fakes {
         self
     }
 
-    /// A bundle whose secrets stand as `secrets` says.
     #[must_use]
     pub fn secrets(
         mut self,
@@ -2576,14 +2557,12 @@ impl Fakes {
         self
     }
 
-    /// A bundle that reads every PDF's text layer as `layer`.
     #[must_use]
     pub fn pdf_layer(mut self, layer: &str) -> Self {
         self.pdf = FakePdf(Some(layer.to_owned()));
         self
     }
 
-    /// A bundle whose mail corpus answers over seeded messages.
     #[must_use]
     pub fn corpus(mut self, corpus: FakeCorpus) -> Self {
         self.corpus = corpus;
@@ -2614,7 +2593,6 @@ impl Fakes {
         self
     }
 
-    /// A bundle whose `drive_read` reads files under `folder` at once.
     #[must_use]
     pub fn allowing_folder(mut self, folder: &str) -> Self {
         self.drive
@@ -2623,7 +2601,6 @@ impl Fakes {
         self
     }
 
-    /// A bundle whose `web` verb may read hosts this rule covers.
     #[must_use]
     pub fn allowing(mut self, rule: &str) -> Self {
         self.web.allow.push(rule.parse().expect("an allow rule"));
@@ -2633,7 +2610,6 @@ impl Fakes {
 
 impl Fakes {
     #[must_use]
-    /// The memory, both halves and the system's salt.
     pub fn memories(&self) -> suzatary_digest::secretary::memories::Memories<'_> {
         suzatary_digest::secretary::memories::Memories {
             history: &self.memory,
@@ -2650,7 +2626,6 @@ impl Fakes {
         }
     }
 
-    /// The secretary's record over these fakes.
     #[must_use]
     pub fn secretary(&self) -> suzatary_secretary::secretary::Secretary<'_> {
         suzatary_secretary::secretary::Secretary {
@@ -2716,9 +2691,7 @@ impl suzatary_services::weather::Weather for FakeWeather {
 /// naming it, never the network.
 #[derive(Default)]
 pub struct FakeWeb {
-    /// Hosts the `web` verb reads without asking.
     pub allow: Vec<suzatary_services::web::AllowRule>,
-    /// Every web request performed, oldest first.
     pub done: std::sync::Mutex<Vec<suzatary_services::web::WebRequest>>,
 }
 
@@ -2747,7 +2720,6 @@ impl suzatary_services::web::Web for FakeWeb {
 /// refusing otherwise.
 #[derive(Default)]
 pub struct FakeDriveAccess {
-    /// Drive folders read without asking.
     pub allow: Vec<suzatary_base::drive_path::DrivePath>,
     pub drive: Option<suzatary_io_sources::drive::ProtonDrive>,
 }
@@ -2775,7 +2747,6 @@ impl suzatary_services::drive::Drive for FakeDriveAccess {
     }
 }
 
-/// A scene with no Drive: every operation says so.
 struct NoDrive;
 
 impl suzatary_services::drive::Port for NoDrive {
@@ -2794,11 +2765,9 @@ impl suzatary_services::drive::Port for NoDrive {
     }
 }
 
-/// The owner's uploads and the files kept for the model, held in memory.
 #[derive(Default)]
 pub struct FakeFiles {
     pub uploads: HashMap<suzatary_held::attachment::AttachmentId, suzatary_held::upload::Upload>,
-    /// Every file a verb kept for the model, in order.
     pub kept: Mutex<Vec<Vec<u8>>>,
 }
 
@@ -2868,7 +2837,6 @@ pub fn no_dist() -> PathBuf {
     std::env::temp_dir().join("suzatary-cli-tests-no-such-dist")
 }
 
-/// Start a default `Server` over `caps` and answer its base URL.
 #[must_use]
 pub fn start(caps: Arc<Fakes>, deploying: Deployment, this_box: Vec<IpAddr>) -> String {
     Server::new(caps, deploying, this_box).start().base
@@ -2877,7 +2845,6 @@ pub fn start(caps: Arc<Fakes>, deploying: Deployment, this_box: Vec<IpAddr>) -> 
 /// What performs a tapped act, built at `Server::start` so it shares the
 /// server's worker table.
 enum Performer {
-    /// Every act recorded, none performed.
     Recorded,
     /// `Acting::Recording`: a tap completes in the call that begins it, so a
     /// scene is deterministic.
@@ -2887,8 +2854,6 @@ enum Performer {
     /// sign-in through the server's own table, running the `claude` its [`Reaching`] names.
     #[cfg(feature = "fixture")]
     SigningIn,
-    /// `Acting::Real` over a scripted OAuth transport and a one-account
-    /// roster, so a test drives the whole device flow through the real route.
     Real {
         tag: String,
         /// The one Microsoft address its roster declares, or `None` for the roster the server's
@@ -2899,14 +2864,11 @@ enum Performer {
     },
 }
 
-/// What a real performer signs in through.
 enum Oauth {
     Scripted(ScriptedOauth),
-    /// A token store the test built, such as one asking a fake Microsoft.
     Store(suzatary_io_mail::oauth::TokenStore),
 }
 
-/// A test server builder: `new`, then a scene's settings, then `start`; every effect defaults to a recorder.
 #[must_use]
 pub struct Server {
     caps: Arc<Fakes>,
@@ -2937,7 +2899,6 @@ pub struct Server {
 /// a store holding nothing, so nothing is ever asked, unless a scene gives it a fake.
 pub struct Googled {
     pub endpoints: suzatary_google::google::Endpoints,
-    /// The store a client and a grant are read from.
     pub store: Arc<dyn suzatary_io_access::secrets::Resolves + Send + Sync>,
 }
 
@@ -2951,7 +2912,6 @@ impl Default for Googled {
 }
 
 impl Googled {
-    /// What a tapped calendar event is written through.
     fn grants(&self) -> suzatary_io_mail::google::Grants {
         suzatary_io_mail::google::Grants::new(
             suzatary_io_mail::google::Google::new(self.endpoints.clone()),
@@ -2960,14 +2920,10 @@ impl Googled {
     }
 }
 
-/// How a test server reaches its models: the `claude` a sign-in runs, what the register says of
-/// the model (a server whose model answers, by default), and the test call a credential takes.
 pub struct Reaching {
-    /// The program a tapped Connect card runs.
     pub claude: String,
     /// The register's first reading; `None` for the server's own default.
     pub answered: Option<suzatary_health::health::Healths<String>>,
-    /// What a credential's test call answers.
     pub verify: Arc<VerifyRecorder>,
 }
 
@@ -2982,8 +2938,6 @@ impl Default for Reaching {
 }
 
 impl Reaching {
-    /// `state`, reaching its models so, its sign-ins held in `signing`, having filed what the box
-    /// owes as `listen` does before the first request.
     fn serving(self, state: State, signing: Arc<serve::sign_ins::SignIns>) -> State {
         let state = state.with_sign_ins(signing, self.verify);
         let state = match self.answered {
@@ -3001,12 +2955,9 @@ impl Reaching {
     }
 }
 
-/// Every credential a tap asked to be tested, by name; each answers unless `refuses` names it.
 #[derive(Default)]
 pub struct VerifyRecorder {
-    /// The names asked about, in order.
     pub asked: Mutex<Vec<String>>,
-    /// A name whose test call does not answer.
     pub refuses: Option<String>,
 }
 
@@ -3028,28 +2979,17 @@ impl suzatary_connect::settings::Verify for VerifyRecorder {
     }
 }
 
-/// The record a started server serves.
 type Effects = suzatary_server::server::Server<'static>;
 
-/// A change a scene makes to the fakes' record.
 type Swap = dyn FnOnce(Effects) -> Effects;
 
-/// A started `Server`: its base URL and what its effects recorded.
 pub struct Running {
-    /// `http://<address>`.
     pub base: String,
-    /// Every message a tap would have sent, except the ones made to fail.
     pub sent: Arc<Recorder>,
-    /// Every act a tap would have performed, under the default performer.
     pub acts: Arc<ActRecorder>,
-    /// The conversation worker table, so a test observes workers rather than
-    /// guessing at timing.
     pub workers: Arc<serve::Workers>,
-    /// Every file the owner said to keep private.
     pub vault: Arc<FakeVault>,
-    /// Where the requests devices signed and the server admitted are recorded.
     pub requests: suzatary_io_local::requests::Requests,
-    /// The last pairing code, as `suzatary device pair` would keep it.
     pub pairings: Arc<suzatary_signatures::signatures::InMemoryPairings>,
 }
 
@@ -3064,7 +3004,6 @@ impl Running {
     }
 }
 
-/// A Drive that keeps what it is handed, in memory.
 #[derive(Default)]
 pub struct FakeVault(pub Mutex<Vec<(String, Vec<u8>)>>);
 
@@ -3085,7 +3024,6 @@ impl suzatary_held::vault::Vault for FakeVault {
 }
 
 impl Server {
-    /// Bound to `v4`, no frontend, no settings, every effect recorded.
     pub fn new(caps: Arc<Fakes>, deploying: Deployment, this_box: Vec<IpAddr>) -> Self {
         Self {
             caps,
@@ -3112,7 +3050,6 @@ impl Server {
         }
     }
 
-    /// Reading held values back through `reveal`, as a box over its mail does.
     pub fn reveal(self, reveal: Arc<dyn suzatary_held::held_value::Reveal + Send + Sync>) -> Self {
         Self {
             reveal: Some(reveal),
@@ -3120,8 +3057,6 @@ impl Server {
         }
     }
 
-    /// Serving the sources' health the file beside `heartbeat` holds, and filing the cards owed
-    /// whenever it moves what is owed, as `serve` does; each ring of the bell adds one to `rings`.
     pub fn health_watching(
         self,
         heartbeat: PathBuf,
@@ -3133,7 +3068,6 @@ impl Server {
         }
     }
 
-    /// Reading the instance file at `path` again whenever it moves, as `serve` does.
     pub fn watching(self, path: PathBuf) -> Self {
         Self {
             watching: Some(path),
@@ -3141,7 +3075,6 @@ impl Server {
         }
     }
 
-    /// Recording into `checks` each plugin a tap syncs, rather than syncing none.
     pub fn checks(self, checks: Arc<CheckRecorder>) -> Self {
         Self {
             checks: Some(checks),
@@ -3149,7 +3082,6 @@ impl Server {
         }
     }
 
-    /// Asking Google at `endpoints`, reading a client and a grant from `store`.
     pub fn google(
         self,
         endpoints: suzatary_google::google::Endpoints,
@@ -3161,13 +3093,11 @@ impl Server {
         }
     }
 
-    /// Reaching its models as `models` says.
     #[cfg(feature = "fixture")]
     pub fn reaching(self, models: Reaching) -> Self {
         Self { models, ..self }
     }
 
-    /// With the fakes' record changed by `swap`, as a scene substitutes one effect.
     pub fn effects(self, swap: impl FnOnce(Effects) -> Effects + 'static) -> Self {
         Self {
             effects: Box::new(swap),
@@ -3180,8 +3110,6 @@ impl Server {
         Self { bind: v6(), ..self }
     }
 
-    /// Serving `dist` as the frontend (or the "not built" page, when it is
-    /// not a directory).
     pub fn dist(self, dist: &Path) -> Self {
         Self {
             dist: dist.to_path_buf(),
@@ -3189,12 +3117,10 @@ impl Server {
         }
     }
 
-    /// With `/api/overview` and the settings writes over `settings`.
     pub fn settings(self, settings: SettingsFixture) -> Self {
         Self { settings, ..self }
     }
 
-    /// With the transport failing the next sends with `failures`, in order.
     pub fn failing(self, failures: impl IntoIterator<Item = responded::Performed>) -> Self {
         Self {
             failures: failures.into_iter().collect(),
@@ -3202,7 +3128,6 @@ impl Server {
         }
     }
 
-    /// With a performer that begins a tapped Connect card's sign-in for real.
     #[cfg(feature = "fixture")]
     pub fn signing_in(self) -> Self {
         Self {
@@ -3211,7 +3136,6 @@ impl Server {
         }
     }
 
-    /// With the fixture's `Acting::Recording` as the performer.
     #[cfg(feature = "fixture")]
     pub fn recording_acts(
         self,
@@ -3223,8 +3147,6 @@ impl Server {
         }
     }
 
-    /// With `Acting::Real` as the performer: `account` is the one Microsoft
-    /// address the roster knows, `tag` roots the token store.
     pub fn real_acts(
         self,
         tag: &str,
@@ -3243,8 +3165,6 @@ impl Server {
         }
     }
 
-    /// With `Acting::Real` as the performer, signing in through `tokens`, and resolving an
-    /// account against the instance file the settings' editor reads at the tap.
     pub fn real_acts_with_tokens(
         self,
         tag: &str,
@@ -3262,8 +3182,6 @@ impl Server {
         }
     }
 
-    /// With `Acting::Real` as the performer, resolving an account against the instance file the
-    /// settings' editor reads at the tap.
     pub fn real_acts_over_instance(
         self,
         tag: &str,
@@ -3281,7 +3199,6 @@ impl Server {
         }
     }
 
-    /// Where the server finds each chain's store, so a plan beside one is found.
     pub fn mounting(self, mounts: suzatary_cli::instance::Mounts) -> Self {
         Self { mounts, ..self }
     }
@@ -3294,7 +3211,6 @@ impl Server {
         }
     }
 
-    /// Signing with the box's keys, whose root a tapped device card registers keys with.
     pub fn keys(self, keys: suzatary_signatures::signatures::BoxKeys) -> Self {
         Self {
             keys: Some(keys),
@@ -3302,7 +3218,6 @@ impl Server {
         }
     }
 
-    /// With these repositories behind a tapped patch, rather than none.
     pub fn publishing(self, mirrors: Arc<suzatary_io_sources::repos::Mirrors>) -> Self {
         Self {
             publishing: Some(mirrors),
@@ -3310,7 +3225,6 @@ impl Server {
         }
     }
 
-    /// With this fake Drive behind a tapped document.
     #[cfg_attr(not(feature = "fixture"), expect(dead_code))]
     pub fn reading(self, drive: &FakeDrive) -> Self {
         Self {
@@ -3319,8 +3233,6 @@ impl Server {
         }
     }
 
-    /// With a chosen idle wait instead of the worker's real thirty seconds,
-    /// for a test that watches a worker drop itself.
     pub fn idle(self, idle: std::time::Duration) -> Self {
         Self {
             idle: Some(idle),
@@ -3328,8 +3240,6 @@ impl Server {
         }
     }
 
-    /// Every deployment signs, so the owner's phone is trusted for each actor a login writes as,
-    /// by the root, before the first request: as `device trust` at the terminal does.
     fn trust_the_phone(&self) {
         if let Some(keys) = &self.keys
             && keys.root().public() == self.deploying.chains.first().root
@@ -3348,13 +3258,11 @@ impl Server {
         }
     }
 
-    /// The same server starting with `names` settable.
     pub fn settings_names(mut self, names: suzatary_connect::settings::Settables) -> Self {
         self.settings.live.settables = names;
         self
     }
 
-    /// The same server deleting a removed account's sign-ins from `tokens`.
     pub fn grants(mut self, tokens: suzatary_io_mail::oauth::TokenStore) -> Self {
         self.settings.grants = Some(tokens);
         self
@@ -3430,7 +3338,6 @@ impl Server {
         .with_keys(self.keys)
         .with_projects(suzatary_cli::commands::serve::projects(self.mounts))
         .with_wall(stamped)
-        // The store the fakes' upload index reads, under their scratch root.
         .with_uploads(upload_store(&held.root), vault.clone());
         let state = match self.checks {
             Some(checks) => state.with_checks(checks),
@@ -3461,7 +3368,6 @@ impl Server {
     }
 }
 
-/// `effects` reading the sources' health from the file beside the watched heartbeat, if any.
 fn health_served(
     effects: &mut suzatary_server::server::Server<'_>,
     watching: Option<&(PathBuf, Arc<std::sync::atomic::AtomicUsize>)>,
@@ -3473,8 +3379,6 @@ fn health_served(
     }
 }
 
-/// The watcher `serve` runs over the health file beside `heartbeat`, filing on each ring and
-/// counting it in `rings`.
 fn health_watched(state: &State, heartbeat: &Path, rings: Arc<std::sync::atomic::AtomicUsize>) {
     let moved = Arc::new(tokio::sync::Notify::new());
     runtime().spawn(serve::notice_on_moved(state.clone(), Arc::clone(&moved)));
@@ -3488,8 +3392,6 @@ fn health_watched(state: &State, heartbeat: &Path, rings: Arc<std::sync::atomic:
     ));
 }
 
-/// How a test server publishes: through `mirrors`, or by default through a mirror of no repos,
-/// under a fixed author.
 fn publishing(
     mirrors: Option<Arc<suzatary_io_sources::repos::Mirrors>>,
 ) -> Arc<suzatary_cli::commands::secretary::Publishing> {
@@ -3512,33 +3414,26 @@ fn publishing(
     })
 }
 
-/// Where a server records the requests it admitted, and keeps their answers.
 fn recorded_requests(port: u16) -> suzatary_io_local::requests::Requests {
     suzatary_io_local::requests::Requests::open(requests_dir(port), answers_dir(port))
 }
 
-/// The directory a server on `port`, started by the running test, pushes its request records
-/// from.
 #[must_use]
 pub fn requests_dir(port: u16) -> PathBuf {
     suzatary_testkit::this_test().join(format!("requests-{port}"))
 }
 
-/// The box-local directory a server on `port`, started by the running test, keeps its replay
-/// answers in.
 #[must_use]
 pub fn answers_dir(port: u16) -> PathBuf {
     suzatary_testkit::this_test().join(format!("answers-{port}"))
 }
 
-/// The box's clock in UTC as a request's window reads it: [`STAMPED`].
 fn stamped() -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::parse_from_rfc3339(STAMPED)
         .expect("an instant")
         .with_timezone(&chrono::Utc)
 }
 
-/// The owner's uploads under a scratch root, as the instance lays them out.
 fn upload_store(root: &std::path::Path) -> suzatary_io_local::attachments::AttachmentStore {
     suzatary_io_local::attachments::AttachmentStore::new(
         root.join("secretary/attachments"),
@@ -3546,7 +3441,6 @@ fn upload_store(root: &std::path::Path) -> suzatary_io_local::attachments::Attac
     )
 }
 
-/// Where a tapped document is kept for the model, under the scene's own root.
 fn kept_store(root: &std::path::Path) -> suzatary_io_local::blobs::Blobs {
     suzatary_io_local::blobs::Blobs::open(root.join("secretary").join("files"))
 }
@@ -3561,12 +3455,10 @@ fn drive_nowhere() -> suzatary_io_sources::drive::ProtonDrive {
     )
 }
 
-/// The same conversations' store opened again, for a second holder of it.
 pub fn again(conversations: &Conversations) -> Conversations {
     conversations.reopened()
 }
 
-/// The chosen performer, over the server's own worker table and the chain `caps` serves.
 fn performer(
     chosen: Performer,
     caps: &'static Fakes,
@@ -3701,7 +3593,6 @@ pub fn get(url: &str) -> ureq::http::Response<ureq::Body> {
     agent().get(url).call().expect("the request completes")
 }
 
-/// A write as the app makes one: the CSRF triple over JSON, signed by the owner's [`phone`].
 #[must_use]
 pub fn act(url: &str, body: &serde_json::Value) -> ureq::http::Response<ureq::Body> {
     static DRAWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -3740,7 +3631,6 @@ pub fn act_unsigned(url: &str, body: &serde_json::Value) -> ureq::http::Response
         .expect("the request completes")
 }
 
-/// The cast's deployment keys: its root, and the agent's.
 #[must_use]
 pub fn cast_keys() -> suzatary_signatures::signatures::BoxKeys {
     use suzatary_connect::cast::keys;
@@ -3759,8 +3649,6 @@ pub fn phone() -> prodrome_dag::sign::Secret {
     suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE)
 }
 
-/// The box's operator at the test server at `base`: the cast's root key, the owner's actor, and
-/// the instant every test server reads as now.
 #[must_use]
 pub fn operator(base: &str) -> suzatary_cli::commands::call::Operator {
     suzatary_cli::commands::call::Operator::new(
@@ -3789,7 +3677,6 @@ pub fn act_signed(
 /// and two a test means apart differ by what they ask.
 pub const NONCE: &str = "0123456789abcdef0123456789abcdef";
 
-/// The name of the request [`act_signed_at`] sends for `key`.
 #[must_use]
 pub fn request_named(
     url: &str,
@@ -3824,7 +3711,6 @@ fn target_of(url: &str) -> String {
         .map_or_else(|| "/".to_owned(), |rest| format!("/{rest}"))
 }
 
-/// [`act_signed`] stamped `at`.
 pub fn act_signed_at(
     url: &str,
     body: &serde_json::Value,
@@ -3883,8 +3769,6 @@ fn sent_bytes_signed(
         .expect("the request completes")
 }
 
-/// A read as a tab under a deployment that signs sends one: named over its method, target,
-/// [`STAMPED`], [`NONCE`] and an empty body, and signed by `key`.
 pub fn get_signed(url: &str, key: &prodrome_dag::sign::Secret) -> ureq::http::Response<ureq::Body> {
     suzatary_cli::commands::call::Signed::of("GET", &target_of(url), b"", key, STAMPED, NONCE)
         .headers
@@ -3905,20 +3789,15 @@ pub fn status(response: &ureq::http::Response<ureq::Body>) -> u16 {
     response.status().as_u16()
 }
 
-/// Each account's Junk folder as a value; no accounts by default.
 #[derive(Default)]
 pub struct FakeJunk {
     pub churn: junk::ChurnList,
     pub folders: Vec<(String, JunkFolder)>,
-    /// Every header read, as `(account, since)`.
     pub asked: std::sync::Mutex<Vec<(String, chrono::NaiveDate)>>,
 }
 
-/// One account's Junk in a scene.
 pub enum JunkFolder {
-    /// Messages by UID: headers and a body.
     Holds(Vec<(junk::JunkHeader, &'static str)>),
-    /// The account's grant lapsed.
     NeedsLogin,
 }
 
@@ -3991,12 +3870,10 @@ fn no_drive() -> suzatary_base::drive_path::DriveFailure {
 
 /// A fake Proton Drive CLI answering the two reads, logging every call and exiting 99 on anything else.
 pub struct FakeDrive {
-    /// The scratch directory holding the script, fixtures and call log.
     pub dir: PathBuf,
 }
 
 impl FakeDrive {
-    /// Write the script and its fixtures under a scratch directory.
     #[must_use]
     pub fn new(tag: &str) -> Self {
         let dir = scratch(&format!("{tag}-drive"));
@@ -4053,7 +3930,6 @@ impl FakeDrive {
         Self { dir }
     }
 
-    /// The real interpreter over this script.
     #[must_use]
     pub fn proton(&self) -> suzatary_io_sources::drive::ProtonDrive {
         suzatary_io_sources::drive::ProtonDrive::new(
@@ -4063,7 +3939,6 @@ impl FakeDrive {
         )
     }
 
-    /// The same Drive with `bytes` kept privately as `name`, as a private upload leaves it.
     #[must_use]
     pub fn holding_private(self, name: &str, bytes: &[u8]) -> Self {
         std::fs::create_dir_all(self.dir.join("files/private")).expect("a fixture dir");
@@ -4082,7 +3957,6 @@ impl FakeDrive {
         self
     }
 
-    /// Every call the script saw, oldest first.
     #[must_use]
     pub fn calls(&self) -> Vec<String> {
         std::fs::read_to_string(self.dir.join("calls.log"))
@@ -4092,7 +3966,6 @@ impl FakeDrive {
             .collect()
     }
 
-    /// Every call was one of the two reads, and no download is left behind.
     pub fn only_reads_ran(&self) {
         for call in self.calls() {
             assert!(
@@ -4126,8 +3999,6 @@ impl suzatary_io_access::secrets::Resolves for NoSecrets {
 /// The compiled CV in [`local_repos`]: binary, so only an attachment carries it.
 pub const CV_PDF: &[u8] = b"%PDF-1.7\n\0\x01\x02 Ada Quill\n%%EOF\n";
 
-/// A local public repository `bmabsout/cv` holding `cv.typ` and `cv.pdf`, and mirrors over
-/// it, under `root`: a scene's repositories, with no network and no token.
 #[must_use]
 pub fn local_repos(root: &Path) -> Arc<suzatary_io_sources::repos::Mirrors> {
     let run = |dir: &Path, args: &[&str]| {
@@ -4177,7 +4048,6 @@ pub fn local_mirrors(root: &Path) -> suzatary_io_sources::repos::Mirrors {
     )
 }
 
-/// [`local_mirrors`], declaring `bmabsout/cv` as `target` says.
 #[must_use]
 pub fn local_mirrors_declaring(
     root: &Path,
@@ -4194,8 +4064,6 @@ pub fn local_mirrors_declaring(
     )
 }
 
-/// One of the secretary's stores as a tab pulls it, `since` the heads it holds: its objects read
-/// into their nodes, and every head.
 pub fn pulled<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
     base: &str,
     store: &str,
@@ -4203,7 +4071,6 @@ pub fn pulled<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
     pulled_with_keys(base, store).0
 }
 
-/// [`pulled`], and the keys the pull carried, as a tab keeps them.
 pub fn pulled_with_keys<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
     base: &str,
     store: &str,
@@ -4274,7 +4141,6 @@ pub fn held_lines(base: &str) -> suzatary_lines::secretary::held_replica::HeldRe
     replica
 }
 
-/// The inbox's fold and every conversation, as a tab's replicas of the two stores read them.
 pub fn replicas(
     base: &str,
 ) -> (
@@ -4297,7 +4163,6 @@ pub fn replicas(
     (inbox, conversations)
 }
 
-/// One conversation's window as a tab reads and dresses it from its replicas and the box's routes.
 pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Value {
     let asked = |key: &str| {
         query
@@ -4376,7 +4241,6 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
     read
 }
 
-/// Every conversation, newest first, as a tab's replicas read them.
 pub fn listing(base: &str) -> serde_json::Value {
     let (inbox, conversations) = replicas(base);
     serde_json::to_value(suzatary_topics::secretary::readings::conversations(
@@ -4450,7 +4314,6 @@ pub fn chains_read(base: &str) -> suzatary_signatures::chain_set::Read {
     suzatary_signatures::chain_set::Read::of_objects(held)
 }
 
-/// Every proposal the Inbox lists at `at`, as a tab's replica reads them.
 pub fn inbox_listing(base: &str, at: &str) -> Vec<serde_json::Value> {
     let (inbox, _) = replicas(base);
     let at = prodrome_data::instant::datetime_of(
@@ -4459,7 +4322,6 @@ pub fn inbox_listing(base: &str, at: &str) -> Vec<serde_json::Value> {
     .expect("in range");
     let read = chains_read(base);
     let set = read.set(at);
-    // As the tab asks it: the memory by its route, for a remember card's words.
     let mut memory = get(&format!("{base}/api/secretary/memory"));
     let memory: Option<suzatary_topics::wire::topics::MemoryPayload> =
         (status(&memory) == 200).then(|| memory.body_mut().read_json().expect("a memory"));
@@ -4497,7 +4359,6 @@ pub fn never_stored(root: &std::path::Path, value: &str) {
     }
 }
 
-/// A PDF reader that answers one text layer for every PDF, or fails when it holds none.
 #[derive(Default)]
 pub struct FakePdf(Option<String>);
 
@@ -4563,7 +4424,6 @@ pub fn asked(fakes: &Fakes, conversation: &str, act: acts::Act) {
         model: "a fake".to_owned(),
         kind: Kind::Topic,
     };
-    // Opened by the first card, as a conversation is.
     let _ = transcript::start(fakes.conversations.conversations(), &id, &opened);
     suzatary_topics::secretary::filed::file(
         fakes.conversations.conversations(),
@@ -4586,7 +4446,6 @@ pub fn asked(fakes: &Fakes, conversation: &str, act: acts::Act) {
     .expect("filed");
 }
 
-/// A file read for the model, a PDF with `layer` as its text.
 pub fn file_read(
     file: &suzatary_held::held_value::HeldFile,
     name: &str,
@@ -4604,8 +4463,6 @@ pub fn file_read(
     read
 }
 
-/// `releases` written as the `releases.toml` beside the store at `dir`, naming the store's
-/// genesis: what a deployment finds its plan store by.
 pub fn plan_beside(dir: &std::path::Path, releases: &str) {
     let genesis = std::fs::read_dir(dir.join("objects"))
         .expect("the objects")
@@ -4621,8 +4478,6 @@ pub fn plan_beside(dir: &std::path::Path, releases: &str) {
     .expect("the plan");
 }
 
-/// A store under `root` holding only a `Genesis` and, beside it, a plan declaring `suzatarytwo` as
-/// 2.0: what a deployment mounts as its plan store.
 #[must_use]
 pub fn a_plan_store(root: &std::path::Path) -> PathBuf {
     let dir = root.join("roadmap");
@@ -4636,8 +4491,6 @@ pub fn a_plan_store(root: &std::path::Path) -> PathBuf {
     dir
 }
 
-/// The body of an erasure of turns `turns` of conversation `id`, each named by its line as the
-/// tab's reading names it.
 pub fn erasing(base: &str, id: &str, turns: &[usize]) -> serde_json::Value {
     let read = reading(base, id, &[]);
     let rows = read["turns"].as_array().expect("turns");
