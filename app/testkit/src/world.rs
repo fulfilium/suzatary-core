@@ -39,3 +39,11 @@ pub fn ada() -> Actor {
 pub fn minutes(n: u32) -> Datetime {
     Datetime::new(2026, 10, 6, 9 + n / 60, n % 60, 0, 0).expect("an instant")
 }
+
+impl Counting {
+    /// Draws that begin at `n`, for two keepers of one test that must not draw alike.
+    #[must_use]
+    pub fn starting_at(n: u64) -> Self {
+        Self(AtomicU64::new(n))
+    }
+}
