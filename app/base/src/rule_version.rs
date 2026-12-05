@@ -321,17 +321,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_version_prints_and_reads_back_and_only_hex_reads() {
-        let current = Rule::current(false).clone();
-        assert_eq!(
-            Version::<Rule>::from_value(&current.to_value()),
-            Ok(current)
-        );
-        assert!(Version::<Rule>::new("not hex").is_err());
-        assert!(Version::<Rule>::new("A".repeat(64)).is_err());
-    }
-
     /// A value is current only under its own case's version.
     #[test]
     fn only_the_current_version_of_its_case_is_current() {
@@ -361,6 +350,12 @@ mod tests {
     #[test]
     fn a_version_round_trips_as_a_string_and_orders_before_none() {
         let current = Rule::current(false).clone();
+        assert_eq!(
+            Version::<Rule>::from_value(&current.to_value()),
+            Ok(current.clone())
+        );
+        assert!(Version::<Rule>::new("not hex").is_err());
+        assert!(Version::<Rule>::new("A".repeat(64)).is_err());
         let json = serde_json::to_string(&current).expect("prints");
         assert_eq!(json, format!("\"{current}\""));
         assert_eq!(

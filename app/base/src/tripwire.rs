@@ -213,6 +213,7 @@ mod tests {
             "<p>a base of data, a form of words</p>",
             r#"<a href="https://x.test/a/onboarding=1">x</a>"#,
             "<p>a/one = b</p>",
+            "<p>&lt;script>alert(1)&lt;/script></p>",
         ] {
             assert_eq!(suspicious(html), None, "{html}");
         }
@@ -237,11 +238,6 @@ mod tests {
             ),
             None
         );
-    }
-
-    #[test]
-    fn escaped_text_naming_a_script_is_not_suspicious() {
-        assert_eq!(suspicious("<p>&lt;script>alert(1)&lt;/script></p>"), None);
     }
 
     /// A character a browser takes out of a scheme, or that marks no scheme at all: every C0
