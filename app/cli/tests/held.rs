@@ -19,7 +19,6 @@ const SSN: &str = "000-12-3456";
 const HASH: &str = "f0f0f0f0f0f0";
 const MESSAGE: &str = "id-f0f0f0f0f0f0";
 
-/// A box whose mail holds one value, at `MESSAGE`'s first place.
 struct OneValue;
 
 impl Reveal for OneValue {
@@ -36,7 +35,6 @@ fn handle(message: &str, ordinal: u16) -> String {
     Handle::new(message, ordinal).expect("a handle").print()
 }
 
-/// A box over one value, its peer `login` mapped to the actor ada when `acts`.
 fn serving(tag: &str, login: &str, acts: bool) -> common::Running {
     let login = common::login(login);
     let fakes = Arc::new(
@@ -60,7 +58,6 @@ fn answered(response: ureq::http::Response<ureq::Body>) -> (u16, String) {
     (status, text)
 }
 
-/// Every file under `dir`, read, whether any holds `text`.
 fn holds(dir: &std::path::Path, text: &str) -> bool {
     std::fs::read_dir(dir)
         .into_iter()
@@ -265,12 +262,10 @@ fn a_held_value_reaches_only_the_wire_and_only_on_the_owners_tap() {
 const W2: &[u8] = b"%PDF-1.7\n% held-file-bytes-7f3a\n%%EOF\n";
 const W2_BYTES: &str = "held-file-bytes-7f3a";
 
-/// The PDF's text layer, as the fake reader reads every PDF.
 fn w2_layer() -> String {
     format!("Employee SSN: {SSN}. Wages: 70,000.\u{c}")
 }
 
-/// The message the withheld PDF is attached to, and one whose attachment no turn reads.
 const W2_MESSAGE: &str = "w2-msg";
 const OTHER_MESSAGE: &str = "other-msg";
 
@@ -281,7 +276,6 @@ fn attached(message: &str) -> HeldFile {
     }
 }
 
-/// A box whose mail holds no value of its own: the values here are in the PDF.
 struct NoMailValue;
 
 impl Reveal for NoMailValue {
@@ -294,7 +288,6 @@ impl Reveal for NoMailValue {
     }
 }
 
-/// A mailbox whose two messages each carry `W2`, read as the box reads it: withheld.
 fn w2_mailbox() -> common::FakeMailbox {
     let mut mailbox = common::FakeMailbox::new();
     for id in [W2_MESSAGE, OTHER_MESSAGE] {
@@ -343,8 +336,6 @@ fn w2_mailbox() -> common::FakeMailbox {
     mailbox
 }
 
-/// The placeholders the box writes for the withheld PDF on `message`: the file itself, and the
-/// SSN at the first place of its text layer.
 fn w2_placeholders(message: &str) -> (String, String) {
     use suzatary_held::held_value::{Holder, Place, Placeholder, Reach};
     (
@@ -358,7 +349,6 @@ fn w2_placeholders(message: &str) -> (String, String) {
     )
 }
 
-/// A box over the two messages, its model saying `model`, its peer mapped to the actor ada.
 fn serving_files(tag: &str, model: FakeModel) -> (Arc<Fakes>, common::Running) {
     let login = common::login("ada@example.com");
     let fakes = Arc::new(
@@ -375,14 +365,12 @@ fn serving_files(tag: &str, model: FakeModel) -> (Arc<Fakes>, common::Running) {
     (fakes, running)
 }
 
-/// A conversation opened on `running` that says `said` once and settles.
 fn conversation(base: &str, said: &str) -> String {
     let id = common::opened(base, "The W-2");
     common::said(base, &id, said);
     id
 }
 
-/// A model that reads the W-2 on `W2_MESSAGE` and stops.
 fn reading_the_w2() -> FakeModel {
     FakeModel::saying_owned([
         serde_json::json!({"say": "Reading the W-2.", "calls": [
@@ -471,8 +459,6 @@ fn a_trusted_device_opens_a_held_file_its_conversation_read_and_the_box_keeps_no
     }
 }
 
-/// A model that reads the withheld PDF, then proposes it and its SSN in one body, the PDF under
-/// a withheld placeholder, the PDF under another name, and a file from a message it never read.
 fn proposing_the_file() -> FakeModel {
     let (file, ssn) = w2_placeholders(W2_MESSAGE);
     let (unread, _) = w2_placeholders(OTHER_MESSAGE);

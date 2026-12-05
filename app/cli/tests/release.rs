@@ -49,8 +49,6 @@ fn roadmap(root: &Path) -> String {
     root.join("roadmap").to_string_lossy().into_owned()
 }
 
-/// The roadmap under `root`: the release, its items, the lifecycle above, and the plan beside it;
-/// and the upkeep chain, holding one private todo of its own.
 fn a_project_chain(root: &Path) {
     let upkeep = suzatary_record::record::open(
         root.join("events-ops"),
@@ -178,7 +176,6 @@ sync = "gmail"
     path
 }
 
-/// A checkout at 1.3.0 with one entry unreleased.
 fn a_checkout(root: &Path) -> PathBuf {
     let tree = root.join("tree");
     std::fs::create_dir_all(tree.join("app")).expect("a tree");
@@ -278,7 +275,6 @@ fn a_release_is_cut_from_the_chain_and_checked_against_it() {
         "{released}"
     );
 
-    // Land checks before it records: the chain with the tree's completions done reads 2.0.
     assert_eq!(check()["version"], "2.0.0");
 
     ok_status(&suzatary(
@@ -332,7 +328,6 @@ fn a_cut_names_only_todos_the_chain_holds() {
     assert!(released.contains("1.3.0"), "a refused cut wrote the tree");
 }
 
-/// A checkout ahead of the chain is refused: a version never goes down.
 #[test]
 fn a_cut_below_the_tree_is_refused() {
     let root = common::scratch("release-behind");
@@ -601,8 +596,6 @@ fn known_tells_an_unknown_todo_from_a_failure() {
     assert_eq!(broken.status.code(), Some(1));
 }
 
-/// `release complete` writes each todo done once where it is found, the roadmap's with the
-/// release alone as its note and the upkeep chain's with the pull request's.
 #[test]
 fn complete_writes_where_each_todo_is_found_once() {
     let root = common::scratch("release-complete");
@@ -704,8 +697,6 @@ fn version_installed(name: &str, release: Option<&str>) -> String {
     String::from_utf8(ran.stdout).expect("utf-8")
 }
 
-/// A release is data installed beside the binary, not compiled into it: one binary, copied into
-/// two packages with two release files, prints each package's release, and with none `dev`.
 #[test]
 fn the_release_is_read_from_the_file_beside_the_binary() {
     assert_eq!(

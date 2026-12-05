@@ -2,18 +2,11 @@
 //! other becomes a card with the URL and a drafted rule, and the tap reads it.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
 
 fn web_call(url: &str) -> String {
     format!(
@@ -53,7 +46,7 @@ fn a_host_an_allow_rule_covers_is_read_at_once_and_asks_nothing() {
                 r#"{"say": "It says what I expected."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "what does the permit page say");
@@ -89,7 +82,7 @@ fn a_round_that_read_mail_asks_even_for_an_allowed_host() {
                 r#"{"say": "I asked to read it."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "what does the permit mail point at");
@@ -124,7 +117,7 @@ fn any_other_host_is_a_request_on_a_card_with_the_exact_url_and_the_rule() {
                 r#"{"say": "I asked; tap it if you want me to read it."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "read the form page");
@@ -156,7 +149,7 @@ fn a_private_url_is_refused_before_anything_is_asked() {
                 r#"{"say": "That address is refused."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     let (_, payload) = exchange(&base, "read the box's own chain");
@@ -189,7 +182,7 @@ fn a_tapped_request_puts_the_page_in_the_conversation() {
             ])),
     );
     let conversations = common::again(&fakes.conversations);
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .recording_acts(conversations)
         .start()
         .base;
@@ -226,7 +219,7 @@ fn always_allow_writes_the_drafted_rule_and_reads_the_page() {
     );
     let edits = Arc::new(common::EditsRecorder::new());
     let conversations = common::again(&fakes.conversations);
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .recording_acts(conversations)
         .settings(common::SettingsFixture::with_edits(Arc::clone(&edits) as _))
         .start()
@@ -275,7 +268,7 @@ fn always_is_refused_where_no_rule_was_offered() {
     );
     let edits = Arc::new(common::EditsRecorder::new());
     let conversations = common::again(&fakes.conversations);
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .recording_acts(conversations)
         .settings(common::SettingsFixture::with_edits(Arc::clone(&edits) as _))
         .start()

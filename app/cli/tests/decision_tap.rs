@@ -2,15 +2,12 @@
 //! until the owner's tap, and the tap records it as his, which `decisions` then reads.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
 use suzatary_todo::decisions::{DecisionId, Decisions};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 #[test]
 fn a_proposed_decision_is_recorded_by_his_tap_alone() {

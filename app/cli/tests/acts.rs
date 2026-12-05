@@ -2,6 +2,7 @@
 //! secretary once the box adopts it through `POST /api/objects`; `/api/author` appends nothing.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -9,10 +10,6 @@ use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::model;
 use suzatary_lines::secretary::conversations;
 
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-/// A writing server over the fixture's chain with a scripted model, and its `Fakes`.
 fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
     let fakes = Arc::new(
@@ -20,17 +17,12 @@ fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (Strin
             .whois(whois)
             .model(FakeModel::saying(replies)),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .start()
         .base;
     (base, fakes)
 }
 
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
-
-/// The conversation once the round the act started has answered.
 fn heard_the_model(base: &str) -> serde_json::Value {
     common::poll_conversation(base, "default", |payload| {
         payload["turns"]
@@ -40,7 +32,6 @@ fn heard_the_model(base: &str) -> serde_json::Value {
     })
 }
 
-/// What `/api/author` built for `update`: its print and the note it carries.
 fn authored_update(base: &str, update: &serde_json::Value) -> (String, String) {
     let mut authored = common::act(
         &format!("{base}/api/author"),
@@ -65,7 +56,6 @@ fn authored_update(base: &str, update: &serde_json::Value) -> (String, String) {
     }
 }
 
-/// Hand `print` to the box as a tab does: sealed and signed.
 fn post_authored(base: &str, fakes: &Fakes, print: &str) {
     let event = prodrome_data::event::parse_event(
         &suzatary_record::record::TodoVocabulary::default(),
@@ -134,18 +124,6 @@ fn a_note_on_update_lands_on_the_event_and_wakes_the_secretary() {
 }
 
 #[test]
-fn an_update_with_no_note_appends_nothing_to_the_conversation() {
-    let (base, _fakes) = writing("acts-update-blank", Vec::new());
-
-    let (_, note) = authored_update(
-        &base,
-        &serde_json::json!({"todo": "file-permit", "body": "File the *permit* renewal, revised"}),
-    );
-    assert_eq!(note, "");
-    none_opened(&base, "no note, so nothing opened the default conversation");
-}
-
-#[test]
 fn a_sealed_completed_event_with_a_note_wakes_the_secretary_on_adoption() {
     let (base, fakes) = writing(
         "acts-sealed-note",
@@ -190,18 +168,25 @@ fn a_sealed_completed_event_with_a_note_wakes_the_secretary_on_adoption() {
     assert_eq!(last["text"], "Noted — good to know it moved.");
 }
 
+/// An update and a completion with no note, authored and then adopted, open no conversation.
 #[test]
-fn a_sealed_completed_event_with_no_note_appends_nothing() {
-    let (base, fakes) = writing("acts-sealed-blank", Vec::new());
+fn an_act_with_no_note_appends_nothing_to_the_conversation() {
+    let (base, fakes) = writing("acts-blank-note", Vec::new());
 
-    let event = prodrome_todo::event::mk_completed::<suzatary_record::record::Record>(
+    let (print, note) = authored_update(
+        &base,
+        &serde_json::json!({"todo": "file-permit", "body": "File the *permit* renewal, revised"}),
+    );
+    assert_eq!(note, "");
+    post_authored(&base, &fakes, &print);
+    let completed = prodrome_todo::event::mk_completed::<suzatary_record::record::Record>(
         "file-permit",
         common::now(),
         "ada",
         "",
     )
     .expect("a completed event");
-    let object = common::written(&fakes.chain, event);
+    let object = common::written(&fakes.chain, completed);
     let posted = common::act(
         &format!("{base}/api/objects"),
         &serde_json::json!({"objects": common::signed_prints(&object)}),
@@ -300,6 +285,21 @@ fn a_note_on_an_unconfirmed_agent_todo_makes_remember_a_card() {
     let (_, stamp, taint) = remember_after_a_note_on("acts-note-confirmed", owners, &|_| {});
     assert_eq!(stamp.as_deref(), Some("ada"));
     assert_eq!(taint, Taint::Clean);
+
+    // What decides is who wrote the todo's words: the agent marking the owner's own todo done is
+    // a provisional claim, and leaves its content, id and all, his.
+    let (_, stamp, taint) = remember_after_a_note_on("acts-note-claimed", owners, &|fakes| {
+        suzatary_store::store::Prodrome::append(
+            &fakes.chain,
+            suzatary_record::record::stored(
+                prodrome_todo::event::mk_completed(owners, common::now(), "triage", "")
+                    .expect("an event"),
+            ),
+        )
+        .expect("the agent's claim appends");
+    });
+    assert_eq!(stamp.as_deref(), Some("ada"));
+    assert_eq!(taint, Taint::Clean);
 }
 
 /// The owner's turn that points at a todo is read by what it points at, as the claim judged it
@@ -340,27 +340,5 @@ fn a_turn_pointing_at_an_unconfirmed_agent_todo_is_stamped_so() {
     assert_eq!(
         stamped(common::CAST.todos.urgent.id).as_deref(),
         Some("ada")
-    );
-}
-
-/// What decides is who wrote the todo's words: the agent marking the owner's own todo done is a
-/// provisional claim, and leaves its content, id and all, his, so his note on it stays clean.
-#[test]
-fn a_note_on_his_own_todo_the_agent_claimed_done_stays_clean() {
-    let owners = common::CAST.todos.urgent.id;
-    let (_, stamp, taint) = remember_after_a_note_on("acts-note-claimed", owners, &|fakes| {
-        suzatary_store::store::Prodrome::append(
-            &fakes.chain,
-            suzatary_record::record::stored(
-                prodrome_todo::event::mk_completed(owners, common::now(), "triage", "")
-                    .expect("an event"),
-            ),
-        )
-        .expect("the agent's claim appends");
-    });
-    assert_eq!(stamp.as_deref(), Some("ada"));
-    assert_eq!(
-        taint,
-        suzatary_conversations::secretary::taint::Taint::Clean
     );
 }

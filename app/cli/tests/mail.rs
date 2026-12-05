@@ -54,8 +54,10 @@ fn start_with(mailbox: common::FakeMailbox) -> String {
     )
 }
 
+/// A limit is capped, a bad one is refused, and a search with no query is a 400, not the whole
+/// corpus.
 #[test]
-fn the_limit_is_capped_not_obeyed() {
+fn the_limit_is_capped_and_an_empty_search_is_refused() {
     let base = start_with(common::FakeMailbox::new());
     let response = common::get(&format!("{base}/api/mail/inbox?limit=100000"));
     assert_eq!(common::status(&response), 200);
@@ -63,20 +65,13 @@ fn the_limit_is_capped_not_obeyed() {
         let response = common::get(&format!("{base}/api/mail/inbox?limit={bad}"));
         assert_eq!(common::status(&response), 400, "{bad}");
     }
-}
-
-/// A search with no query is a 400, not the whole corpus.
-#[test]
-fn a_search_with_no_query_is_400() {
-    let base = start_with(common::FakeMailbox::new());
-    assert_eq!(
-        common::status(&common::get(&format!("{base}/api/mail/search"))),
-        400
-    );
-    assert_eq!(
-        common::status(&common::get(&format!("{base}/api/mail/search?q=%20"))),
-        400
-    );
+    for path in ["/api/mail/search", "/api/mail/search?q=%20"] {
+        assert_eq!(
+            common::status(&common::get(&format!("{base}{path}"))),
+            400,
+            "{path}"
+        );
+    }
 }
 
 #[test]

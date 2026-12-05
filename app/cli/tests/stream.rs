@@ -3,6 +3,7 @@
 //! round whose reply arrives whole as one delta.
 
 use crate::common;
+use common::ada;
 
 use std::io::BufRead;
 use std::sync::Arc;
@@ -10,10 +11,6 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use common::{FakeModel, Fakes, Gate};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn writer(tag: &str, model: FakeModel) -> (String, Arc<suzatary_server::serve::Workers>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());

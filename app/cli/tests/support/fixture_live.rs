@@ -11,19 +11,14 @@ use crate::instance::File;
 /// The login the copy's whois fixture answers with: a viewer that acts as nobody.
 pub const LIVE_LOGIN: &str = "e2e-live@example.invalid";
 
-/// What `suzatary-dev fixture-live` was told.
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// The deployment's instance file, whose data root is copied.
     #[arg(long)]
     from: PathBuf,
-    /// The empty directory the copy is made in.
     #[arg(long)]
     root: PathBuf,
-    /// The port the copy's server will bind.
     #[arg(long)]
     port: u16,
-    /// The checkout the copy's code root names, for the frontend it serves.
     #[arg(long)]
     repo: PathBuf,
 }

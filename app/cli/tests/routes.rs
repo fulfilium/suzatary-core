@@ -155,25 +155,6 @@ fn a_named_peer_registers_a_token_and_loopback_may_not() {
     );
 }
 
-#[test]
-fn a_device_registration_from_loopback_is_refused() {
-    let fakes = Fakes::new("routes-device-loopback");
-    let base = common::start(
-        std::sync::Arc::new(fakes),
-        deployment([login("her@x.test")], [(login("her@x.test"), actor("ada"))]),
-        common::loopback_is_this_box(),
-    );
-    let mut response = common::act(
-        &format!("{base}/api/act/device"),
-        &serde_json::json!({"platform": "android", "token": "t"}),
-    );
-    assert_eq!(common::status(&response), 403);
-    assert_eq!(
-        common::body_json(&mut response)["error"],
-        "a write must come from a named tailnet peer; loopback and the local shell use the CLI"
-    );
-}
-
 /// The page's report of the Android app's token (`platform`, `token`) is taken, and a second
 /// report of the same token answers the same: one phone, whatever the count of reports.
 #[test]

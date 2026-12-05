@@ -44,7 +44,6 @@ fn call_in(
     .map(|answer| answer.value)
 }
 
-/// Writes `turns` to the default conversation, each a person's turn stamped as the owner's.
 fn say(fakes: &Fakes, turns: Vec<Turn>) {
     say_in(fakes, &DEFAULT, turns);
 }

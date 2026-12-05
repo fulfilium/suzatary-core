@@ -4,7 +4,6 @@
 //! before the greeting is read.
 
 use std::collections::BTreeSet;
-use std::convert::Infallible;
 use std::io::{ErrorKind, Write as _};
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -12,14 +11,14 @@ use std::sync::Arc;
 use rustls_pki_types::pem::PemObject as _;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use suzatary_base::capability::Secret;
-use suzatary_health::health::plugin::CredentialName;
+use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::idle::Wake;
 use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, SyncState, settle};
-use suzatary_services::plugin::{Grant, Manifest, Unadmitted};
+use suzatary_services::plugin::{Admitted, Grant, Manifest, Reads, Unadmitted};
 
 use super::scripted::{Log, Mailbox, Scripted};
 use super::{Endpoint, Field, Marking, Peek, Peeked, Reach, Session, SessionError, Trust};
-use crate::Pin;
+use crate::{Credential, Pin};
 
 /// Self-signed, `CA:TRUE`, IP SAN 127.0.0.1: the shape of the Proton Bridge's certificate.
 const BRIDGE_CERT: &[u8] = include_bytes!("../../../io-mail/tests/fixtures/bridge-cert.pem");
@@ -106,8 +105,8 @@ fn endpoint(host: &str, port: u16) -> Endpoint {
     Endpoint::new(host, port, Reach::Public, Trust::Roots).expect("an endpoint")
 }
 
-fn value() -> impl FnOnce(&CredentialName) -> Result<Option<Secret>, Infallible> {
-    |_| Ok(Some(Secret::new("not-a-token")))
+fn value() -> impl FnOnce(&Admitted<Reads>) -> Result<Credential, Refusal> {
+    |_| Ok(Credential::Bearer(Secret::new("not-a-token")))
 }
 
 fn scripted(log: &Log) -> Scripted {
@@ -387,10 +386,11 @@ fn a_grant_that_does_not_admit_a_read_there_opens_no_session() {
     );
 }
 
-/// The value is read under the grant's own name and spoken as its flow says: a password by
-/// `LOGIN`, never logged; a grant with no value reads nothing from the server.
+/// The credential is asked for the grant that admitted the connection and spoken as its kind
+/// says: a password by `LOGIN`, never logged; a grant that gives none reads nothing from the
+/// server.
 #[test]
-fn a_session_signs_in_with_the_value_its_grant_names() {
+fn a_session_signs_in_with_the_credential_its_grant_gives() {
     let mail = mail();
     let log = Log::default();
     let connected = scripted(&log)
@@ -400,9 +400,9 @@ fn a_session_signs_in_with_the_value_its_grant_names() {
         )
         .expect("a read grant");
     let mut asked = Vec::new();
-    let session = Session::sign_in(connected, ADA, |name: &CredentialName| {
-        asked.push(name.to_string());
-        Ok::<_, Infallible>(Some(Secret::new("bridge-password")))
+    let session = Session::sign_in(connected, ADA, |grant: &Admitted<Reads>| {
+        asked.push(grant.name().to_string());
+        Ok(Credential::Password(Secret::new("bridge-password")))
     })
     .expect("a sign-in");
     session.logout().expect("a logout");
@@ -416,11 +416,11 @@ fn a_session_signs_in_with_the_value_its_grant_names() {
     let connected = scripted(&log)
         .connected(&endpoint("imap.example.test", 993), granted(&mail, "READ"))
         .expect("a read grant");
-    let unset = Session::sign_in(connected, ADA, |_: &CredentialName| {
-        Ok::<_, Infallible>(None)
+    let unset = Session::sign_in(connected, ADA, |grant: &Admitted<Reads>| {
+        Err(Refusal::CredentialUnset(grant.name().clone()))
     });
     assert!(
-        matches!(&unset, Err(SessionError::CredentialUnset(name)) if name.as_str() == "PLUGIN_MAIL_READ"),
+        matches!(&unset, Err(SessionError::Credential(Refusal::CredentialUnset(name))) if name.as_str() == "PLUGIN_MAIL_READ"),
         "{:?}",
         unset.err()
     );

@@ -216,7 +216,6 @@ fn genesis_of(store: &Path) -> String {
         .expect("a genesis")
 }
 
-/// A `flake.lock` pinning the application at `rev`, as the roadmap's lock spells it.
 pub(super) fn pinned(rev: &str) -> String {
     format!(
         "{{\n  \"nodes\": {{\n    \"suzatary\": {{\n      \"locked\": {{\n        \"rev\": \"{rev}\"\n      }}\n    }}\n  }}\n}}\n"
@@ -311,7 +310,6 @@ pub(super) fn release_files(version: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// `git <args>` in the fixture roadmap's origin, its stdout trimmed.
 pub(super) fn roadmap_origin(data: &Path, args: &[&str]) -> String {
     run_git(&data.join("roadmap.git"), args)
 }

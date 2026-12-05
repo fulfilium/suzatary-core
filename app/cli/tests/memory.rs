@@ -2,6 +2,7 @@
 //! mail stores a card his tap writes, and a round the box opened remembers nothing.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -9,10 +10,6 @@ use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::model;
 use suzatary_conversations::secretary::store;
 use suzatary_lines::secretary::transcript;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn serving(tag: &str, model: FakeModel) -> String {
     served(tag, model).1
@@ -29,7 +26,6 @@ fn served(tag: &str, model: FakeModel) -> (Arc<Fakes>, String) {
     (fakes, base)
 }
 
-/// Say something in a fresh conversation and wait for the round to end.
 fn said(base: &str, words: &str) -> (String, serde_json::Value) {
     let id = common::opened(base, "Memory");
     let _ = common::say(base, &id, words);
@@ -188,7 +184,6 @@ fn erased_by_forgetting(fakes: &Fakes, id: &str, words: &str) {
     erased_call(fakes, id, words, "remember");
 }
 
-/// [`erased_by_forgetting`], for the model's call of `verb`.
 fn erased_call(fakes: &Fakes, id: &str, words: &str, verb: &str) {
     let left = holding(&fakes.root, words);
     assert!(left.is_empty(), "no file holds the words: {left:?}");
@@ -226,8 +221,6 @@ fn erased_call(fakes: &Fakes, id: &str, words: &str, verb: &str) {
     );
 }
 
-/// After a remember and a forget, no file's bytes hold the words, nor the lines read with every
-/// key the box keeps.
 #[test]
 fn a_forgotten_facts_words_are_left_nowhere() {
     let words = "The car is on level four of the Elm garage";
@@ -302,8 +295,6 @@ fn a_forgotten_facts_words_are_left_nowhere() {
     );
 }
 
-/// Two facts consolidated in a third conversation merge on both rounds' word, and forgetting the
-/// consolidation erases all three calls and leaves the words nowhere.
 #[test]
 fn forgetting_a_consolidation_leaves_its_sources_words_nowhere() {
     let (one, two, both) = (
