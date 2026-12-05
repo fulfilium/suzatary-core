@@ -5,6 +5,7 @@
 use super::gate_list::{Step, heavies, heavy_order, steps, togethers};
 use super::process::{children, runs, until};
 use super::scratch::{Scratch, on_path, repo};
+use super::world::{git, write};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -85,9 +86,7 @@ impl Gate {
     }
 
     fn write(&self, rel: &str, content: &str) {
-        let path = self.scratch.join(rel);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("dirs");
-        std::fs::write(path, content).expect("writes");
+        write(&self.scratch, rel, content);
     }
 
     /// An executable file at `rel` holding `content`: a regular file, since the gate commits
@@ -99,18 +98,7 @@ impl Gate {
     }
 
     fn git(&self, args: &[&str]) {
-        let out = Command::new("git")
-            .args(args)
-            .current_dir(&*self.scratch)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {out:?}");
+        git(&self.scratch, args);
     }
 
     /// Every change in the checkout, committed.
@@ -130,6 +118,17 @@ impl Gate {
         self.run_args(stub, &["--no-live"], env)
     }
 
+    /// The gate run in the checkout with `args`, the stub named `stub` in every step's place and
+    /// its probes in the file `probes`.
+    fn command(&self, stub: &str, args: &[&str]) -> Command {
+        let mut cmd = Command::new(self.scratch.join("scripts/merge-gate.sh"));
+        cmd.args(args)
+            .current_dir(&*self.scratch)
+            .env("SUZATARY_GATE_RUN", self.scratch.join(stub))
+            .env("GATE_PROBES", self.scratch.join("probes"));
+        cmd
+    }
+
     /// The gate with `args` and the stub named `stub`.
     fn run_args(
         &self,
@@ -140,11 +139,8 @@ impl Gate {
         let probes = self.scratch.join("probes");
         let _ = std::fs::remove_file(&probes);
         let _ = std::fs::remove_file(self.scratch.join("probes.units"));
-        let out = Command::new(self.scratch.join("scripts/merge-gate.sh"))
-            .args(args)
-            .current_dir(&*self.scratch)
-            .env("SUZATARY_GATE_RUN", self.scratch.join(stub))
-            .env("GATE_PROBES", &probes)
+        let out = self
+            .command(stub, args)
             .envs(env.iter().copied())
             .output()
             .expect("the gate runs");
@@ -190,10 +186,8 @@ fn merge_gate_a_second_gate_in_one_checkout_does_not_start() {
     let gate = Gate::new();
     gate.program("waits", WAITS);
     let started = gate.scratch.join("started");
-    let mut first = Command::new(gate.scratch.join("scripts/merge-gate.sh"))
-        .arg("--no-live")
-        .current_dir(&*gate.scratch)
-        .env("SUZATARY_GATE_RUN", gate.scratch.join("waits"))
+    let mut first = gate
+        .command("waits", &["--no-live"])
         .env("GATE_PROBES", &started)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -205,11 +199,8 @@ fn merge_gate_a_second_gate_in_one_checkout_does_not_start() {
         started.exists()
     });
 
-    let second = Command::new(gate.scratch.join("scripts/merge-gate.sh"))
-        .arg("--no-live")
-        .current_dir(&*gate.scratch)
-        .env("SUZATARY_GATE_RUN", gate.scratch.join("stub"))
-        .env("GATE_PROBES", gate.scratch.join("probes"))
+    let second = gate
+        .command("stub", &["--no-live"])
         .output()
         .expect("the second gate runs");
     gate.write("go", "");
@@ -233,6 +224,33 @@ fn merge_gate_a_second_gate_in_one_checkout_does_not_start() {
 
 fn names(list: &[&str]) -> BTreeSet<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+/// Every step of the tree half.
+fn tree_names() -> BTreeSet<String> {
+    steps()
+        .into_iter()
+        .filter(|s| s.half == "tree")
+        .map(|s| s.name)
+        .collect()
+}
+
+/// The steps of the tree half that no pass is kept for.
+fn unkept_names() -> BTreeSet<String> {
+    steps()
+        .into_iter()
+        .filter(|s| s.half == "tree" && s.reads == "unkept")
+        .map(|s| s.name)
+        .collect()
+}
+
+/// Whether the fixture workspace of the unit steps cannot be read here, which skips the test.
+fn lacks_unit_tools() -> bool {
+    let lacks = !on_path("esbuild") || !on_path("cargo") || !on_path("node");
+    if lacks {
+        eprintln!("no esbuild, cargo or node: skipped");
+    }
+    lacks
 }
 
 /// A pass is kept by what its step reads: a second gate of one tree runs only the unkept
@@ -351,11 +369,7 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
 /// name that is no step of those halves runs nothing.
 #[test]
 fn merge_gate_runs_only_the_steps_named() {
-    let every: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let every = tree_names();
     let gate = Gate::new();
     assert_eq!(
         gate.run_args(
@@ -386,11 +400,8 @@ fn merge_gate_runs_only_the_steps_named() {
     let probes = gate.scratch.join("probes");
     let _ = std::fs::remove_file(&probes);
     for refused in ["live-guards", "no-such-step"] {
-        let out = Command::new(gate.scratch.join("scripts/merge-gate.sh"))
-            .args(["--no-live", "--steps", &format!("fmt,{refused}")])
-            .current_dir(&*gate.scratch)
-            .env("SUZATARY_GATE_RUN", gate.scratch.join("stub"))
-            .env("GATE_PROBES", &probes)
+        let out = gate
+            .command("stub", &["--no-live", "--steps", &format!("fmt,{refused}")])
             .output()
             .expect("the gate runs");
         assert_eq!(out.status.code(), Some(64), "{refused}: {out:?}");
@@ -470,11 +481,7 @@ fn merge_gate_keeps_a_red_steps_evidence_for_this_user_alone() {
         &String::from_utf8_lossy(&head.stdout)[..12]
     ));
     let run = |env: &[(&str, &Path)]| {
-        Command::new(gate.scratch.join("scripts/merge-gate.sh"))
-            .arg("--no-live")
-            .current_dir(&*gate.scratch)
-            .env("SUZATARY_GATE_RUN", gate.scratch.join("stub"))
-            .env("GATE_PROBES", gate.scratch.join("probes"))
+        gate.command("stub", &["--no-live"])
             .envs(env.iter().copied())
             .output()
             .expect("the gate runs")
@@ -565,11 +572,7 @@ fn merge_gate_public_tree_skips_only_the_private_history() {
 /// the real gate's included, reads none of them.
 #[test]
 fn merge_gate_keeps_a_stubs_passes_apart() {
-    let every: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let every = tree_names();
     let gate = Gate::new();
     assert_eq!(gate.run(&[]).1, every);
     gate.program("stub-other", &format!("{STUB}# another program\n"));
@@ -683,11 +686,7 @@ fn take_turns(env: &[(&str, &str)], order: &[&str]) -> (Vec<Pair>, BTreeSet<Pair
 
 /// The tree half's heavy steps in the order the gate names them.
 fn tree_heavy_order() -> Vec<String> {
-    let tree: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let tree = tree_names();
     heavy_order()
         .into_iter()
         .filter(|h| tree.contains(h))
@@ -753,11 +752,7 @@ fn merge_gate_serial_runs_one_step_at_a_time() {
 /// reaches its verdict.
 #[test]
 fn merge_gate_a_failed_heavy_step_hands_the_machine_on() {
-    let every: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let every = tree_names();
     let first = tree_heavy_order().remove(0);
     let gate = Gate::new();
     gate.write("red", &format!("{first}\n"));
@@ -836,11 +831,7 @@ fn merge_gate_two_worktrees_share_the_heavy_lock() {
     let first = first.wait().expect("the first gate ends");
     let second = second.wait().expect("the second gate ends");
     assert!(first.success() && second.success(), "{first:?} {second:?}");
-    let every: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let every = tree_names();
     for probes in [&first_probes, &second_probes] {
         let ran: BTreeSet<String> = read(probes).lines().map(str::to_owned).collect();
         assert_eq!(ran, every, "each gate ran every step");
@@ -870,12 +861,8 @@ fn merge_gate_stopped_by_term_stops_its_lanes() {
         let hold = gate.scratch.join("hold");
         let made = Command::new("mkfifo").arg(&hold).status().expect("mkfifo");
         assert!(made.success());
-        let mut cmd = Command::new(gate.scratch.join("scripts/merge-gate.sh"));
-        cmd.args(["--no-live"])
-            .current_dir(&*gate.scratch)
-            .env("SUZATARY_GATE_RUN", gate.scratch.join("stub-held"))
-            .env("GATE_PROBES", gate.scratch.join("probes"))
-            .env("GATE_HOLD", &hold)
+        let mut cmd = gate.command("stub-held", &["--no-live"]);
+        cmd.env("GATE_HOLD", &hold)
             .env("GATE_HOLD_STEP", step)
             .envs(env)
             .stdout(std::process::Stdio::null())
@@ -933,21 +920,14 @@ fn merge_gate_stopped_by_term_stops_its_lanes() {
 /// before any step runs.
 #[test]
 fn merge_gate_keys_no_lane_mode() {
-    let unkept: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree" && s.reads == "unkept")
-        .map(|s| s.name)
-        .collect();
+    let unkept = unkept_names();
     let gate = Gate::new();
     assert!(gate.run(&[]).0);
     assert_eq!(gate.run(&[("SUZATARY_GATE_SERIAL", "1")]), (true, unkept));
 
     std::fs::remove_file(gate.scratch.join("probes")).expect("the last run's probes");
-    let out = Command::new(gate.scratch.join("scripts/merge-gate.sh"))
-        .arg("--no-live")
-        .current_dir(&*gate.scratch)
-        .env("SUZATARY_GATE_RUN", gate.scratch.join("stub"))
-        .env("GATE_PROBES", gate.scratch.join("probes"))
+    let out = gate
+        .command("stub", &["--no-live"])
         .env("SUZATARY_GATE_SERIAL", "yes")
         .output()
         .expect("the gate runs");
@@ -992,11 +972,7 @@ fn merge_gate_never_keeps_a_writer_without_its_reader() {
 /// `test` runs; and so does the time zone, which the CLI reads through the local clock.
 #[test]
 fn merge_gate_keys_the_ignored_counterexamples_and_the_time_zone() {
-    let every: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let every = tree_names();
     let gate = Gate::new();
     gate.write(".gitignore", "red\nprobes*\nstub*\nproptest-regressions/\n");
     gate.commit();
@@ -1114,8 +1090,7 @@ fn outputs(wire: &str, prodrome: &str, views: &str) -> String {
 /// drives the whole bundle.
 #[test]
 fn merge_gate_runs_only_the_units_whose_inputs_moved() {
-    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
-        eprintln!("merge_gate_runs_only_the_units_whose_inputs_moved: no esbuild, cargo or node");
+    if lacks_unit_tools() {
         return;
     }
     let gate = Gate::new();
@@ -1202,10 +1177,7 @@ fn merge_gate_runs_only_the_units_whose_inputs_moved() {
 /// `--full` runs every step whole and reads no pass, and keeps the passes it makes.
 #[test]
 fn merge_gate_full_runs_every_step_whole_and_reads_no_pass() {
-    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
-        eprintln!(
-            "merge_gate_full_runs_every_step_whole_and_reads_no_pass: no esbuild, cargo or node"
-        );
+    if lacks_unit_tools() {
         return;
     }
     let gate = Gate::new();
@@ -1213,11 +1185,7 @@ fn merge_gate_full_runs_every_step_whole_and_reads_no_pass() {
     let set = |list: &[&str]| names(list);
     assert!(gate.run(&[]).0);
 
-    let every: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let every = tree_names();
     let (green, ran) = gate.run_args("stub", &["--full", "--no-live"], &[]);
     assert!(green);
     assert_eq!(ran, every, "a full gate reads no pass");
@@ -1228,11 +1196,7 @@ fn merge_gate_full_runs_every_step_whole_and_reads_no_pass() {
     );
     assert_eq!(
         gate.run(&[]).1,
-        steps()
-            .into_iter()
-            .filter(|s| s.half == "tree" && s.reads == "unkept")
-            .map(|s| s.name)
-            .collect(),
+        unkept_names(),
         "the full gate kept its passes"
     );
 }
@@ -1244,8 +1208,7 @@ fn merge_gate_full_runs_every_step_whole_and_reads_no_pass() {
 /// (another part ran it) keeps no pass.
 #[test]
 fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
-    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
-        eprintln!("merge_gate_a_scene_is_kept_by_what_it_fetched: no esbuild, cargo or node");
+    if lacks_unit_tools() {
         return;
     }
     let gate = Gate::new();
@@ -1319,10 +1282,7 @@ fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
 /// gate cannot name runs the units whole and keeps no pass.
 #[test]
 fn merge_gate_keys_the_web_units_by_the_content_of_what_they_load() {
-    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
-        eprintln!(
-            "merge_gate_keys_the_web_units_by_the_content_of_what_they_load: no esbuild, cargo or node"
-        );
+    if lacks_unit_tools() {
         return;
     }
     let gate = Gate::new();
@@ -1433,17 +1393,10 @@ fn merge_gate_keys_the_kept_live_steps_by_the_stores_digest() {
 /// step reads what its units read, so the fixture's units are ones the gate can read.
 #[test]
 fn merge_gate_affected_names_every_step_a_change_reruns() {
-    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
-        eprintln!(
-            "merge_gate_affected_names_every_step_a_change_reruns: no esbuild, cargo or node"
-        );
+    if lacks_unit_tools() {
         return;
     }
-    let tree: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect();
+    let tree = tree_names();
     // A script no step's `runs` names is read by the steps that read all of scripts/.
     let all_scripts: BTreeSet<String> = steps()
         .into_iter()
