@@ -9,14 +9,16 @@
 //! - The door takes a change only with a signature every chain trusts for its writer, and
 //!   records a refusal only where such a signature proves the refused change.
 //! - The stream's filter shows exactly the targets that carry every chosen topic.
-//! - Every target prints and parses back to itself.
+//! - Every event, topic and target prints and parses back to itself.
 
 use std::collections::BTreeSet;
 use suzatary_api::sync::Holding;
 use suzatary_store::admission::{Admission, Inadmissible, Shared};
 use suzatary_store::receipt::Grounds;
 
-use prodrome_data::event::{Actor, Envelope, canonical_envelope, seal_hash};
+use prodrome_data::event::{
+    Actor, Envelope, canonical, canonical_envelope, parse_event, seal_hash,
+};
 use prodrome_data::genesis::mk_genesis;
 use prodrome_data::literal::Datetime;
 use prodrome_data::schema::Schema;
@@ -28,7 +30,7 @@ use suzatary_base::topic_target::Target;
 use suzatary_signatures::wire::signatures::RefusalKind;
 use suzatary_topics::secretary::topics::provenance::Owner;
 use suzatary_topics::secretary::topics::reading::{
-    AliasEvent, MembershipEvent, MembershipVocabulary, Reading, Topics,
+    AliasEvent, AliasVocabulary, MembershipEvent, MembershipVocabulary, Reading, Topics,
 };
 use suzatary_topics::secretary::topics::standing::Standing;
 use suzatary_topics::secretary::topics::topic::Topic;
@@ -459,6 +461,27 @@ proptest! {
         prop_assert_eq!(the_box.read(), union.read());
         for device in &all {
             prop_assert_eq!(post(device, &the_box), 0, "a re-post takes nothing");
+        }
+    }
+
+    /// Every event a device writes prints and parses back to itself.
+    #[test]
+    fn every_event_prints_and_parses_back(script in proptest::collection::vec(op(), 0..20)) {
+        let mut device = Device::new(0);
+        for op in &script {
+            device.apply(op);
+        }
+        for envelope in device.memberships.held().expect("held").dag.objects().values() {
+            if let Some(event) = envelope.event() {
+                let print = canonical(event);
+                prop_assert_eq!(&parse_event::<MembershipEvent>(&MembershipVocabulary::default(), &print).expect("parses"), event);
+            }
+        }
+        for envelope in device.aliases.held().expect("held").dag.objects().values() {
+            if let Some(event) = envelope.event() {
+                let print = canonical(event);
+                prop_assert_eq!(&parse_event::<AliasEvent>(&AliasVocabulary::default(), &print).expect("parses"), event);
+            }
         }
     }
 
