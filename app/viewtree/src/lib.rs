@@ -25,6 +25,8 @@ pub mod subpatch;
 pub mod subs;
 #[cfg(feature = "host")]
 pub mod verdict;
+#[cfg(feature = "host")]
+pub mod wire;
 
 #[cfg(feature = "host")]
 pub use answer::{Answer, Beside, Text};
