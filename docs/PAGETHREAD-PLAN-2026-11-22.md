@@ -267,6 +267,34 @@ Each stage is one pull request that lands alone, with its law and its measure.
    throttle of 4. It belongs to the views' runtime and is outside the choice among (A), (B) and
    (C).
 
+**State on 2026-12-05** (master at `1838cce`, release 2.1.347; each line is read from the code). The history
+before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed before it is named by its file.
+
+1. **The chains in the worker: landed**, before `9b4cfcf`; it is `docs/ONEOWNER-PLAN-2026-11-02.md` stage 6,
+   whose state is recorded there. The law is `web/test/bundle.test.ts`, which reads esbuild's metafile of the
+   page's bundle. `prodrome/replica.ts` and `handover.ts` are not in `9b4cfcf`, and the page's `sync.ts`,
+   `objects.ts` and `remote.ts` are 559 lines, against 1,629. This plan records no run of the first-page bench
+   (the 1.09 MB sent to the worker, the 10 ms of samples) after the stage; `web/e2e/openprof.bench.ts` is where
+   to take it.
+2. **Every answer is bytes: left in part.** Landed: `Reading`, `Tree`, `Thirty` and `Proposals` answer
+   `Text<T>` (`web/src/stores/questions.ts`), and `Stream` carries its words as `Text`. Moved to `wirecodec`:
+   the answers that are still decoded values (`Conversations`, `Conversation`, `Window`, `Search`) and the
+   type-level law, which no test in `web/test` states. Left here: the worker does not fetch the box's fold,
+   because `refetchFold` in the page's `stores/sync.ts` calls `/api/fold` and `boxFolds` (`sync.ts:138`) keeps
+   it; and the worker does not open the stores' event stream, because `storesync.listen`
+   (`stores/storesync.ts`, started from `main.ts`) opens `/api/stores/events` on the page and decodes each
+   frame. Deleting `boxFolds` here is also `docs/ONEOWNER-PLAN-2026-11-02.md` stage 8.
+3. **The due pass in the core: moved to `streamfirstcompile`**, which says its stages 3 to 5 are not started
+   unless a real device shows a delay a person notices. The plan's own form is gone, because
+   `app/due.ts`, `todo/todos.ts` and `todo/term.ts` are deleted (`8f2c88b`, `d52bee5`, 2026-12-03): the rule is
+   Rust in the views module (`app/pages/src/onscreen.rs`, `todos.rs` `dated_next`), and it runs on the page's
+   thread, not as a question of the worker's core. Its law and its measure name files that no longer exist.
+4. **The views module compiled in the worker: moved to `streamfirstcompile`.** The page still compiles the
+   module (`web/src/pages/program.ts`, `WebAssembly.compileStreaming`) and posts it to the rehearsal worker
+   (`rehearsal.ts`, `Module`), which is the reverse of this stage. Nothing is started.
+5. **A round drawn in pieces: moved to `streamfirstcompile`.** No code limits the words a frame lays out; the
+   `pages` field of the `Stream` question pages rounds, which is another thing. Nothing is started.
+
 ## 4. What is on the page's thread today, measured
 
 ### 4.1 The stream as the first page, 1x

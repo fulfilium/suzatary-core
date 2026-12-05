@@ -292,3 +292,34 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
 
 Stages 6 to 8 follow stage 4's pattern for the chains, in order. Stage 9 is
 independent of the rest and can go in any order.
+
+**State on 2026-12-05** (master at `1838cce`, release 2.1.347; each line is read from the code, not from
+a changelog). The history before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed
+before it is named by its file.
+
+- **Stage 6 (the chains into the core): landed**, before `9b4cfcf`. `web/src/stores/chainsync.ts` holds
+  each chain as a replica in the worker, through the engine every store uses
+  (`web/src/prodrome/replicasync.ts`). The page's `web/src/stores/sync.ts` holds no replica: it asks the
+  worker (`Unsent`, `Order`, `Elsewhere`, `Reading`), and `appendAct` hands an act to the worker, which
+  seals it. `remote.hold`, `prodrome/replica.ts` and `handover.ts` are not in `9b4cfcf`. The page's
+  `sync.ts`, `objects.ts` and `remote.ts` are now 559 lines, against 1,629 for the five files the
+  page-thread plan counted. The law "no page module holds a chain" is `web/test/bundle.test.ts`; the law
+  "an unsent act survives a build update" is `web/test/stored14.test.ts` (`a2bb135`). The part of the
+  stage that moves authoring into the worker is `localwrites` stage 7: **moved to `localwrites`**.
+- **Stage 7 (the last upgrade): landed in part.** `web/src/stores/objects.ts` is database version 14. It
+  deletes every store of an older shape, and it moves each chain's row to a `carry:<chain>` key, which
+  the worker reads into the chain's core as the tab's own writes once and then deletes (`carried`,
+  `dropCarried`). Left: the `chain` store still exists. It holds the `own/lines` row
+  (`web/src/stores/ownlines.ts`) and the carry rows, so the schema is not yet fixed. The own lines' row
+  is a tab's own write: **moved to `localwrites`** (§2.4). When it has gone from the store, the version
+  that deletes `chain` is the one line left of this stage.
+- **Stage 8 (the local fold goes, if measured): left.** L1 (`web/src/app/cache.ts`, the key
+  `suzatary.fold.<chain>`, read by `restoreFold` in `stores/sync.ts`), `primed` (`app/primed.ts`, started
+  by `boot.ts`) and `boxFolds` (`stores/sync.ts:138`) all still exist. This plan records no measure of the
+  todo list's first draw from the core alone. Left: take that measure, then delete the three or record
+  the numbers here. `boxFolds` is also the page-thread plan's stage 2.
+- **Stage 9 (the box's memo by version): left, one step in.** `store::memoised`
+  (`app/store/src/store/memoised.rs`) exists, but its key is still the heads of one store (`tips()`), not
+  a version over several stores. Two readings use it, both in `app/server/src/serve/settings.rs`: the
+  inbox's asks and the build. Left: the version key, then the context `Reading`, the memory and topics
+  readings, a round's transcript, the fold's rows and mail's maps through it, with the erasure law.
