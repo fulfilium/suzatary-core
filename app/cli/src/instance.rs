@@ -19,6 +19,7 @@ mod followed;
 mod local;
 mod plugins;
 pub(crate) mod project;
+pub(crate) mod repin;
 mod roots;
 
 pub use chain_dir::{ChainDir, ChainDirs, Charted};
