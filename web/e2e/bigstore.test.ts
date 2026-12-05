@@ -80,7 +80,7 @@ const measuresIn = (at: number, ms: number): string => `performance.getEntriesBy
 // The painter's steps since `since`: how many, how many drew a slice, and the bytes of the largest one's patches.
 const stepsSince = (since: number): string => `(() => {
   const steps = performance.getEntriesByName("painter:step").filter((m) => m.startTime >= ${since})
-  return [steps.length, steps.filter((m) => m.detail.step.includes('"Slice"')).length, Math.max(0, ...steps.map((m) => m.detail.bytes))]
+  return [steps.length, steps.filter((m) => /^Answered \\d+ Slice$/.test(m.detail.step)).length, Math.max(0, ...steps.map((m) => m.detail.bytes))]
 })()`
 
 // A phase is judged by the work of its largest step and its heaviest task, which a busy machine does not move.
@@ -164,6 +164,8 @@ app.scene("a store of many lines is listed, opened and grown a slice to a step, 
   }
 })
 
+// The name a painter's step has for a frame answered to the stream: its case, its handle and its ask's name.
+const SLICE = /^Answered \d+ Slice$/
 // The most layout objects one frame of the stream's slices lays out: a slice's rounds and what inserting them
 // dirties; one of the store's rounds is 58.
 const SLICE_OBJECTS = 70
@@ -189,7 +191,7 @@ app.scene("a frame of the stream lays out one slice, and the rehearsal compiled 
     const rehearsed = lazy(workerThread(events, "/pagework.js")).length
     const drawn = measured(events, "page:draw").find(([, , d]) => (JSON.parse(d) as { readonly page?: string } | null)?.page === "SecretaryPage")
     assert.ok(drawn !== undefined, "the stream's page was drawn")
-    const slices = measured(events, "painter:step").filter(([, , d]) => (JSON.parse(d) as { readonly step?: string } | null)?.step === `Answered {"type":"Slice"}`)
+    const slices = measured(events, "painter:step").filter(([, , d]) => SLICE.test((JSON.parse(d) as { readonly step?: string } | null)?.step ?? ""))
     // A layout inside a step is a keeping step's (`run.start`), which lays out what an earlier step left, so only those after count.
     const frames = slices.map(([, end]) => {
       const task = complete.find((t) => t.name === "RunTask" && t.ts <= end && end <= t.ts + (t.dur ?? 0))

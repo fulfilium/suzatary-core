@@ -1,7 +1,7 @@
 //! `#/conversations`: the secretary's conversations as a list, with the search over what was said.
 //! The list marks the conversation the address has open.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_topics::wire::topics::ConversationsPayload;
 use ts_rs::TS;
 use viewtree::kit::Reading;
@@ -11,7 +11,7 @@ use crate::chats::{self, Search, Searching};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::needsyou::Route;
 use crate::places::Place;
-use crate::runtime::{self, Context, Effect, Listening, Local, Never, Slot, read, watch};
+use crate::runtime::{self, Context, Effect, Listening, Local, Slot, read, watch};
 use crate::zone;
 
 #[derive(Debug, Clone, Deserialize, TS)]
@@ -23,14 +23,15 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "ConversationsHold")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Chats,
     Found,
     /// The conversation the address has open, which the list marks.
     Route,
 }
+
+viewtree::kinded!(Hold: Chats, Found, Route);
 
 pub type Ask = chats::Asking;
 pub type Input = runtime::Input<Hold, Ask>;
@@ -60,7 +61,7 @@ impl Program for Conversations {
     type Msg = Msg;
     type Effect = Effect<Ask>;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(f: Flags) -> (Model, Vec<Self::Effect>) {
@@ -74,7 +75,7 @@ impl Program for Conversations {
         (m, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         [
             Some(watch(Hold::Chats, Local::Conversations)),
             Some(watch(Hold::Route, Local::Route)),

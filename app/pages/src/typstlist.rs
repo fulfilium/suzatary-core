@@ -13,7 +13,7 @@ use crate::held::Folded;
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{
-    self, Context, Effect, Gate, Input, Listening, Local, Never, Opens, Slot, read, watch,
+    self, Context, Effect, Gate, Input, Listening, Local, Opens, Slot, read, watch,
 };
 use crate::todoparts::{Acting, Asked, finish, is_open, preview};
 use crate::todos::{Filter, Worth};
@@ -29,13 +29,14 @@ pub struct Flags {
     pub chain: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "TypstHold")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Fold,
     /// Where the app is: the todo the view has open.
     Route,
 }
+
+viewtree::kinded!(Hold: Fold, Route);
 
 pub type Ask = Asked;
 
@@ -225,7 +226,7 @@ impl Program for Typst {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
@@ -238,7 +239,7 @@ impl Program for Typst {
         (m, Vec::new())
     }
 
-    fn subscriptions(_: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(_: &Model) -> Listening<Hold, Ask> {
         [
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Route, Local::Route),

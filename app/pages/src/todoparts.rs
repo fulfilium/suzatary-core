@@ -1,8 +1,6 @@
 //! What every page says of a todo: its acts, its title, its number and its chips.
 
-use serde::{Deserialize, Serialize};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
-use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Role, Title};
 use viewtree::{Node, view};
 
@@ -10,8 +8,7 @@ use crate::chrome::{chip, pct, percent, pie};
 use crate::runtime::{Effect, Lifecycle};
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
-#[ts(rename = "TodoVerb")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Verb {
     Done,
     Tend,
@@ -282,8 +279,7 @@ pub(crate) fn markup<M>(class: &str, key: Option<&str>, source: &str) -> Node<M>
 }
 
 /// An act on a todo as any page asks it: an act, or its last event undone or redone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "verb")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Acting {
     Verb(Verb),
     Undo,
@@ -292,14 +288,14 @@ pub enum Acting {
 
 /// Where an act stands: asked of the box, which prints its event, or of the replica, which
 /// seals it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Phase {
     Printed,
     Sealed(Seal),
 }
 
 /// A printed act's own event, or the parent's revision a subtodo carries after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Seal {
     Event,
     Parent,
@@ -384,9 +380,7 @@ pub(crate) fn came<A>(
 }
 
 /// An act on a todo at its phase, and the Undo offered after it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TodoAsk")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asked {
     Act {
         todo: String,
@@ -397,6 +391,8 @@ pub enum Asked {
         todo: String,
     },
 }
+
+viewtree::kinded!(Asked: Act, Undo);
 
 impl Asked {
     /// The first step of `acting` on `todo`.

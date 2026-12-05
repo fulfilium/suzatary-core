@@ -17,9 +17,6 @@ pub struct At {
     pub hash: String,
 }
 
-pub(crate) type Hold = Never;
-pub(crate) type Ask = Never;
-
 #[derive(Debug, Clone)]
 pub enum Msg {
     Host(Box<Input<Never, Never>>),

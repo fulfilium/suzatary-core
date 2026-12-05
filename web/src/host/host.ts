@@ -2,7 +2,7 @@
 // subscriptions and performs each effect by name through the handlers the application registers. It holds no page, no
 // route and no store: the program, its effects, its verdicts and its handlers are the application's.
 
-import type { SubPatch } from "../wire/generated/viewtree"
+import type { Handle, SubPatch } from "../wire/generated/viewtree"
 import type painter from "../painter/painter"
 import run from "../painter/run"
 import soon from "../painter/soon"
@@ -11,8 +11,8 @@ import drain from "./drain"
 import subscribed from "./subscribed"
 
 export namespace host {
-  export type Effect = { readonly type: string }
-  export type Input = { readonly type: string; readonly ask?: unknown }
+  export type Effect = { readonly type: string; readonly ask?: Handle }
+  export type Input = { readonly type: string; readonly ask?: Handle }
 
   export type Shown = "Drawn" | "Hidden"
   // Where a page stands, which its application says: whether it is drawn, and when that may have moved.
@@ -34,6 +34,8 @@ export namespace host {
     readonly lived: (e: "Offered" | "Expired") => void
     // A timer that is cleared when the page is let go.
     readonly later: (after: number, f: () => void) => void
+    // The effect will not be answered, so the page lets its ask go.
+    readonly unasked: (ask: Handle) => void
   }
 
   // One handler for each effect the program names; a program with an effect no handler takes does not type check.
@@ -109,10 +111,14 @@ export namespace host {
       const handler = spec.handlers[kind]
       if (is(e, kind)) handler(e, at)
     }
+    // An effect that is not performed is not answered, so its ask is let go; a page that is gone holds none.
+    const unasked = (e: E): void => (life.type === "Gone" || e.ask === undefined ? undefined : program.let_go(e.ask))
     const handle: run.Handler<I, E> = (e, send) => {
       const verdict = drain.verdict(spec.verdicts, life, e.type)
-      if (verdict === "Drops") return
+      if (verdict === "Drops") return unasked(e)
       if (verdict === "Waits") {
+        const superseded = waiting.get(e.type)
+        if (superseded !== undefined) unasked(superseded[0])
         waiting.delete(e.type)
         return void waiting.set(e.type, [e, send])
       }
@@ -129,6 +135,7 @@ export namespace host {
           const t = setTimeout(() => (timers.delete(t), f()), after)
           timers.add(t)
         },
+        unasked: ask => program.let_go(ask),
       }
       perform(e.type, e, at)
     }

@@ -11,7 +11,6 @@ use suzatary_inbox::wire::inbox::{
     ProposedAct, ProposedObject, Reaches, Subject,
 };
 use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
-use ts_rs::TS;
 use viewtree::Attr::{
     Autocapitalize, Autocomplete, Autocorrect, Class, Data, Hidden, Href, Open, Pattern,
     Placeholder, Required, Spellcheck, Title, Type,
@@ -30,8 +29,7 @@ use crate::runtime::{
     answered,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
-#[ts(rename = "CardKey")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key {
     pub conversation: String,
     pub index: u32,
@@ -111,17 +109,14 @@ pub enum Ev {
 }
 
 /// A link's card follows a yes by sending the link again.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "CardThen")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Then {
     pub after: After,
     pub yes: bool,
 }
 
 /// What the page does once the box took a tap.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "CardAfter")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum After {
     /// Says what was done.
     Toast { done: String },
@@ -1152,9 +1147,7 @@ fn view(d: Drawn<'_>, ui: &Ui, key: &Key) -> (Vec<(viewtree::Attr, String)>, Par
     (attrs, parts)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "CardAsk")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asking {
     Act {
         key: Key,
@@ -1169,6 +1162,8 @@ pub enum Asking {
         signed: String,
     },
 }
+
+viewtree::kinded!(Asking: Act, Endorse);
 
 /// Each card's own register, read while the card is drawn and not once it goes.
 pub(crate) fn listening<'a, H, A, S>(

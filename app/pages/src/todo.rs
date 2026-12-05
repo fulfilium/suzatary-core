@@ -4,7 +4,7 @@ use crate::part::Mark;
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire::{Authoring, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
@@ -29,8 +29,8 @@ use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Unsents};
 use crate::places::{Place, Question};
 use crate::runtime::{
-    self, Answer, Body, Context, Core, Effect, Gate, Held, Input, Listening, Local, Never, Slot,
-    answered, hold, read, watch,
+    self, Answer, Body, Context, Core, Effect, Gate, Held, Input, Listening, Local, Slot, answered,
+    hold, read, watch,
 };
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
@@ -50,8 +50,7 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "TodoHold")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hold {
     Page,
     /// The tab's fold, the row the page falls back on.
@@ -62,10 +61,10 @@ pub enum Hold {
     Proposals,
 }
 
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals);
+
 /// A write the page asks for, one at a time of each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TodoWrite")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Write {
     Act { acting: Acting },
     Save,
@@ -84,9 +83,7 @@ impl Ask {
 }
 
 /// What the page asks once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TodoAsk")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Printed { write: Write },
     Sealed { write: Write, seal: Seal },
@@ -94,6 +91,8 @@ pub enum Ask {
     Built,
     Thirty,
 }
+
+viewtree::kinded!(Ask: Printed, Sealed, Undo, Built, Thirty);
 
 /// Whether the box's page is owed a fetch: a write to this todo, this tab's answered or one the
 /// replica shows unsent, that the page drawn may not hold. Settled by a fetch once the replica
@@ -253,7 +252,7 @@ impl Model {
         }
     }
 
-    fn listening(&self) -> Listening<Hold, Never> {
+    fn listening(&self) -> Listening<Hold, Ask> {
         [
             hold(Hold::Page, self.path()),
             watch(Hold::Fold, Local::Fold),
@@ -1485,14 +1484,14 @@ impl Program for Todo {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         (Model::open(f), Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         m.listening()
     }
 

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire;
 use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
 use suzatary_connect::connect::{Group, Standing};
@@ -24,8 +24,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::intents::Intents;
 use crate::places::{Place, Question};
 use crate::runtime::{
-    self, Answer, Body, Context, Gate, Held, Listening, Local, Never, Screenshots, Slot, hold,
-    read, watch,
+    self, Answer, Body, Context, Gate, Held, Listening, Local, Screenshots, Slot, hold, read, watch,
 };
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
@@ -36,8 +35,7 @@ pub struct Flags {
     pub context: Context,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "SettingsHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Overview,
     Device,
@@ -45,6 +43,8 @@ pub enum Hold {
     Card(card::Key),
     Intents,
 }
+
+viewtree::kinded!(Hold: Overview, Device, Rows, Card, Intents);
 
 #[derive(Debug, Clone, FromJson, TS)]
 pub struct Device {
@@ -99,9 +99,7 @@ pub(crate) enum KeyStanding {
     Revoked,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SettingsAct")]
-#[serde(tag = "type")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
     Begin {
         template: String,
@@ -153,13 +151,13 @@ impl Act {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SettingsAsk")]
-#[serde(tag = "type", content = "of")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Run(Act),
     Card(card::Asking),
 }
+
+viewtree::kinded!(Ask: Run, Card);
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub(crate) type Input = runtime::Input<Hold, Ask>;
 
@@ -202,7 +200,7 @@ impl Program for Settings {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
@@ -221,7 +219,7 @@ impl Program for Settings {
         (model, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         let rows = m.rows.rows();
         let cards = card::listening(
             rows.iter().filter_map(|r| match r {
