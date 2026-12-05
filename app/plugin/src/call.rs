@@ -187,7 +187,7 @@ impl Call {
             req = req.header(name, value);
         }
         if let Some(token) = &bearer {
-            req = req.header("authorization", format!("Bearer {}", token.expose()));
+            req = req.bearer(token);
         }
         let answered = self.effects.http.send(req).map_err(|failed| match failed {
             HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,

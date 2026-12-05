@@ -102,7 +102,7 @@ impl<H: Http> Endpoint<H> {
             .http
             .send(
                 Req::json(url, &json!({ "text": link.payload(task.task()) }))
-                    .header("Authorization", format!("Bearer {}", self.token.expose()))
+                    .bearer(&self.token)
                     .header("anthropic-beta", BETA)
                     .header("anthropic-version", VERSION)
                     .timeout(TIMEOUT),

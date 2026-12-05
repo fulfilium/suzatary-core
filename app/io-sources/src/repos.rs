@@ -73,6 +73,35 @@ impl Mirrors {
             })
     }
 
+    /// The JSON answer to `req` sent to GitHub as this box's token, which must answer `expect`;
+    /// `to` names what was asked, as in "GitHub answered 404 to the repository listing".
+    fn github(
+        &self,
+        token: &Secret,
+        req: Req,
+        expect: u16,
+        to: &str,
+    ) -> Result<serde_json::Value, RepoFailure> {
+        let unavailable =
+            |e: &dyn std::fmt::Display| RepoFailure::Unavailable(format!("GitHub: {e}"));
+        let resp = self
+            .http
+            .send(
+                req.bearer(token)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "suzatary-secretary")
+                    .timeout(Duration::from_secs(20)),
+            )
+            .map_err(|e| unavailable(&e))?;
+        if resp.status != expect {
+            return Err(RepoFailure::Unavailable(format!(
+                "GitHub answered {} to {to}",
+                resp.status
+            )));
+        }
+        serde_json::from_slice(&resp.body).map_err(|e| unavailable(&e))
+    }
+
     /// Refuses an undeclared `repo` before anything is asked.
     fn row(&self, repo: &RepoName) -> Result<RepoRow, RepoFailure> {
         if self.declared.target(repo).is_none() {
@@ -606,27 +635,15 @@ impl Mirrors {
         match &self.source {
             Source::GitHub => {
                 let token = self.token()?;
-                let resp = self
-                    .http
-                    .send(
-                        Req::get(format!(
-                            "https://api.github.com/repos/{repo}/pulls?state=open&head={}:{branch}",
-                            repo.owner()
-                        ))
-                        .header("Authorization", format!("Bearer {}", token.expose()))
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "suzatary-secretary")
-                        .timeout(Duration::from_secs(20)),
-                    )
-                    .map_err(|e| RepoFailure::Unavailable(format!("GitHub: {e}")))?;
-                if resp.status != 200 {
-                    return Err(RepoFailure::Unavailable(format!(
-                        "GitHub answered {} to the pull request listing",
-                        resp.status
-                    )));
-                }
-                let answer: serde_json::Value = serde_json::from_slice(&resp.body)
-                    .map_err(|e| RepoFailure::Unavailable(format!("GitHub: {e}")))?;
+                let answer = self.github(
+                    &token,
+                    Req::get(format!(
+                        "https://api.github.com/repos/{repo}/pulls?state=open&head={}:{branch}",
+                        repo.owner()
+                    )),
+                    200,
+                    "the pull request listing",
+                )?;
                 answer
                     .as_array()
                     .and_then(|pulls| pulls.first())
@@ -669,32 +686,20 @@ impl Mirrors {
         match &self.source {
             Source::GitHub => {
                 let token = self.token()?;
-                let resp = self
-                    .http
-                    .send(
-                        Req::json(
-                            format!("https://api.github.com/repos/{repo}/pulls"),
-                            &serde_json::json!({
-                                "title": title.trim(),
-                                "head": branch,
-                                "base": into,
-                                "body": body.trim(),
-                            }),
-                        )
-                        .header("Authorization", format!("Bearer {}", token.expose()))
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "suzatary-secretary")
-                        .timeout(Duration::from_secs(20)),
-                    )
-                    .map_err(|e| RepoFailure::Unavailable(format!("GitHub: {e}")))?;
-                if resp.status != 201 {
-                    return Err(RepoFailure::Unavailable(format!(
-                        "GitHub answered {} to the pull request",
-                        resp.status
-                    )));
-                }
-                let answer: serde_json::Value = serde_json::from_slice(&resp.body)
-                    .map_err(|e| RepoFailure::Unavailable(format!("GitHub: {e}")))?;
+                let answer = self.github(
+                    &token,
+                    Req::json(
+                        format!("https://api.github.com/repos/{repo}/pulls"),
+                        &serde_json::json!({
+                            "title": title.trim(),
+                            "head": branch,
+                            "base": into,
+                            "body": body.trim(),
+                        }),
+                    ),
+                    201,
+                    "the pull request",
+                )?;
                 pull_of(&answer)
             }
             Source::Local { .. } => {
@@ -872,26 +877,14 @@ impl Repositories for Mirrors {
         let token = self.token()?;
         let mut rows = Vec::new();
         for page in 1..=10 {
-            let resp = self
-                .http
-                .send(
-                    Req::get(format!(
-                        "https://api.github.com/user/repos?per_page=100&affiliation=owner&page={page}"
-                    ))
-                    .header("Authorization", format!("Bearer {}", token.expose()))
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "suzatary-secretary")
-                    .timeout(Duration::from_secs(20)),
-                )
-                .map_err(|e| RepoFailure::Unavailable(format!("GitHub: {e}")))?;
-            if resp.status != 200 {
-                return Err(RepoFailure::Unavailable(format!(
-                    "GitHub answered {} to the repository listing",
-                    resp.status
-                )));
-            }
-            let body: serde_json::Value = serde_json::from_slice(&resp.body)
-                .map_err(|e| RepoFailure::Unavailable(format!("GitHub: {e}")))?;
+            let body = self.github(
+                &token,
+                Req::get(format!(
+                    "https://api.github.com/user/repos?per_page=100&affiliation=owner&page={page}"
+                )),
+                200,
+                "the repository listing",
+            )?;
             let items = body.as_array().map_or(&[][..], Vec::as_slice);
             let last = items.len() < 100;
             rows.extend(

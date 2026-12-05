@@ -222,7 +222,7 @@ fn gmail_send_raw(http: &dyn Http, token: &Secret, raw: &str) -> Result<(), Send
     let resp = http
         .send(
             Req::json(GMAIL_SEND_URL, &serde_json::json!({ "raw": raw }))
-                .header("Authorization", format!("Bearer {}", token.expose()))
+                .bearer(token)
                 .timeout(GMAIL_SEND_TIMEOUT),
         )
         .map_err(|error| match error {
