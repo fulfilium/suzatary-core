@@ -177,10 +177,7 @@ impl Sender {
             "{API}/v1/projects/{}/messages:send",
             self.0.grant().project_id
         );
-        match http.send(
-            Req::json(url, &message(token, push))
-                .header("Authorization", format!("Bearer {}", bearer.expose())),
-        ) {
+        match http.send(Req::json(url, &message(token, push)).bearer(&bearer)) {
             Ok(resp) if resp.status == 200 => Sent::Accepted,
             Ok(resp) if resp.status == 404 && resp.text().contains("UNREGISTERED") => Sent::Gone,
             Ok(resp) => Sent::Failed(format!(

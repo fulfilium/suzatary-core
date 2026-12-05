@@ -583,14 +583,14 @@ impl Files {
 }
 
 fn released(files: &Files) -> anyhow::Result<Released> {
-    Released::parse(&readable(&files.released)?)
+    Released::parse(&crate::commands::read_text(&files.released)?)
         .with_context(|| format!("reading {}", files.released.display()))
 }
 
 /// What a cut reads of a tree: its changelog, and its fragments (`changelog.d/`) folded in the
 /// order of their names, with their paths.
 fn read_tree(files: &Files) -> anyhow::Result<(Changelog, Vec<PathBuf>, Fragment)> {
-    let changelog = Changelog::parse(&readable(&files.changelog)?)?;
+    let changelog = Changelog::parse(&crate::commands::read_text(&files.changelog)?)?;
     let mut paths: Vec<PathBuf> = match std::fs::read_dir(&files.fragments) {
         Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         listed => listed?
@@ -605,8 +605,8 @@ fn read_tree(files: &Files) -> anyhow::Result<(Changelog, Vec<PathBuf>, Fragment
             "{} is no `.md` fragment",
             path.display()
         );
-        let fragment =
-            Fragment::parse(&readable(path)?).with_context(|| path.display().to_string())?;
+        let fragment = Fragment::parse(&crate::commands::read_text(path)?)
+            .with_context(|| path.display().to_string())?;
         folded = folded.append(fragment);
     }
     Ok((changelog, paths, folded))
@@ -629,10 +629,6 @@ fn dry_cut(tree: &Path) -> anyhow::Result<()> {
         paths.len()
     );
     Ok(())
-}
-
-fn readable(path: &Path) -> anyhow::Result<String> {
-    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
 }
 
 fn write(path: &Path, text: &str) -> anyhow::Result<()> {
@@ -658,7 +654,7 @@ fn cut(source: &Source, asked: &Asked<'_>) -> anyhow::Result<()> {
     )
     .map_err(|e| anyhow::anyhow!("{e}"))?;
     let files = Files::of(asked.tree);
-    let existing = readable(&files.released)?;
+    let existing = crate::commands::read_text(&files.released)?;
     let declared = Released::parse(&existing)
         .with_context(|| format!("reading {}", files.released.display()))?
         .version;

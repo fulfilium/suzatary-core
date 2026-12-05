@@ -4,7 +4,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::literals::Literals;
 use crate::own_row::Row;
-use crate::{json, refused};
+use crate::{json, parsed};
 
 /// A key of the told set. A stored format: a refusal is spelled as its print, and a wait as its
 /// print and `\0waits`, so being told a write waits never keeps its refusal unsaid.
@@ -54,8 +54,7 @@ pub fn told_waits(print: &str) -> String {
 /// `own/lines` row `lines` keeps, in the same spelling; refused where either does not read.
 #[wasm_bindgen]
 pub fn own_seen_trim(seen: &str, lines: &str) -> Result<String, JsError> {
-    let mut seen: Literals =
-        serde_json::from_str(seen).map_err(|e| refused(format!("the told set: {e}")))?;
+    let mut seen: Literals = parsed("the told set", seen)?;
     let lines = Row::read(lines)?;
     seen.retain(|key| lines.holds(Told::from(key.to_owned()).print()));
     json(&seen)

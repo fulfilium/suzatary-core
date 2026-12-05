@@ -24,23 +24,6 @@ const RETRY: std::time::Duration = std::time::Duration::from_mins(15);
 /// The longest wait between failed steps.
 const RETRY_MOST: std::time::Duration = std::time::Duration::from_hours(4);
 
-/// The wait after a failed step: [`RETRY`], doubled by each failure that follows to at most
-/// [`RETRY_MOST`], and back to [`RETRY`] once a step compacts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Backoff(std::time::Duration);
-
-impl Backoff {
-    fn new() -> Self {
-        Self(RETRY)
-    }
-
-    fn failed(&mut self) -> std::time::Duration {
-        let wait = self.0;
-        self.0 = (self.0 * 2).min(RETRY_MOST);
-        wait
-    }
-}
-
 /// The compactor's channel: a nudge, never a payload, since every round reads again.
 pub struct Compactor {
     nudge: mpsc::Sender<()>,
@@ -88,7 +71,7 @@ async fn run(
         .collect();
     let mut idle: Vec<usize> = (0..workers.get()).collect();
     let mut said: Option<Hold> = None;
-    let mut backoff = Backoff::new();
+    let mut failures = 0_u32;
     loop {
         // Drained before the read, so a write landing during the round leaves its nudge.
         let _ = nudged.try_recv();
@@ -102,7 +85,7 @@ async fn run(
             match round {
                 Ok(Ok(Round::Taken(claims))) => {
                     said = None;
-                    backoff = Backoff::new();
+                    failures = 0;
                     let rest = idle.len().saturating_sub(claims.len());
                     for (slot, claim) in idle.split_off(rest).into_iter().zip(claims) {
                         if slots[slot].send(claim).await.is_err() {
@@ -120,7 +103,8 @@ async fn run(
                 }
                 Ok(Ok(Round::Idle)) => {}
                 Ok(Err(refused)) => {
-                    let wait = backoff.failed();
+                    let (wait, count) = suzatary_base::backoff::failed(RETRY, RETRY_MOST, failures);
+                    failures = count;
                     tracing::warn!(
                         "compactor: {}; reading again in {} minutes",
                         refused.message(),
@@ -162,7 +146,7 @@ async fn work(
     mut handed: mpsc::Receiver<Claim<'static>>,
     finished: mpsc::UnboundedSender<usize>,
 ) {
-    let mut backoff = Backoff::new();
+    let mut failures = 0_u32;
     while let Some(claim) = handed.recv().await {
         let performed = tokio::task::spawn_blocking(move || {
             claim.perform(
@@ -175,12 +159,13 @@ async fn work(
         match performed {
             Ok(Ok(Performed::Compacted(done))) => {
                 tracing::info!("compactor: {}", logged(&done));
-                backoff = Backoff::new();
+                failures = 0;
             }
             // The coordinator's next round says the hold and waits it out.
             Ok(Ok(Performed::Held(_))) => {}
             Ok(Err(failed)) => {
-                let wait = backoff.failed();
+                let (wait, count) = suzatary_base::backoff::failed(RETRY, RETRY_MOST, failures);
+                failures = count;
                 tracing::warn!(
                     "compactor: {}; worker {slot} tries again in {} minutes",
                     failed.refusal().message(),

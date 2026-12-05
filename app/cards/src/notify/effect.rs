@@ -71,8 +71,9 @@ pub struct Printed {
 impl Push {
     #[must_use]
     pub fn printed(&self, app: &str) -> Printed {
-        let plural =
-            |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        let plural = |n: usize, one: &str, many: &str| {
+            format!("{n} {}", suzatary_base::spelling::plural(n, one, many))
+        };
         match self {
             Push::Agent { authored, changes } => Printed {
                 title: "Suzatary",

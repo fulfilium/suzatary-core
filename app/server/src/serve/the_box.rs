@@ -28,14 +28,9 @@ pub(crate) struct Day(chrono::NaiveDate);
 impl Params for Day {
     fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
         let raw = asked.segment("date")?;
-        chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d")
+        suzatary_base::day::parse_day(raw)
             .map(Self)
-            .map_err(|_| {
-                Refusal::bad_request(format!(
-                    "a date is ISO (YYYY-MM-DD), got {}",
-                    suzatary_base::refusal::shown(raw)
-                ))
-            })
+            .map_err(|failed| Refusal::bad_request(format!("date {failed}")))
     }
 }
 

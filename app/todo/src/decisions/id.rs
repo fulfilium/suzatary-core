@@ -21,7 +21,9 @@ impl DecisionId {
         if shaped {
             Ok(Self(text))
         } else {
-            Err(NotADecision::Id(text.chars().take(80).collect()))
+            Err(NotADecision::Id(
+                suzatary_base::spelling::shorten(&text, 80).to_owned(),
+            ))
         }
     }
 

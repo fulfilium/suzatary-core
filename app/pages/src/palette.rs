@@ -244,11 +244,11 @@ impl Find {
                     .filter_map(|c| match &c.words {
                         RowWords::Read { title, .. } => Some(Row::new(
                             title,
-                            &if c.turns == 1 {
-                                "1 turn".to_owned()
-                            } else {
-                                format!("{} turns", c.turns)
-                            },
+                            &format!(
+                                "{} {}",
+                                c.turns,
+                                suzatary_base::spelling::plural(c.turns, "turn", "turns")
+                            ),
                             title,
                             Then::Go(Route::Conversation {
                                 id: c.id.clone(),

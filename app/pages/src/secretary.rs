@@ -860,7 +860,7 @@ fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
                 String::new()
             },
             s.total,
-            if s.total == 1 { "" } else { "s" },
+            suzatary_base::spelling::plural(s.total, "", "s"),
             and(chosen)
         )
     };

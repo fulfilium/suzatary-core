@@ -27,7 +27,7 @@ use suzatary_store::replica::pulled::{Piece, Pulled, Since};
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::whole;
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 /// A move of a replica a pull drives: what it moved for a reader, and its frame, or why the frame
 /// did not print.
@@ -190,8 +190,7 @@ fn event<A>(
         "CaughtUp" => Event::CaughtUp(took()?),
         "Want" => Event::Want,
         "Heard" => {
-            let names: Vec<String> =
-                serde_json::from_str(arg).map_err(|e| refused(format!("heads: {e}")))?;
+            let names: Vec<String> = parsed("heads", arg)?;
             Event::Heard(
                 names
                     .into_iter()

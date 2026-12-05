@@ -15,7 +15,7 @@ use suzatary_io_access::http::{Http, Req, Ureq};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::Endpoints;
 
-use crate::calendar::{Inserted, ReadError, bearer, read};
+use crate::calendar::{Inserted, ReadError, bounded, read};
 
 #[derive(Clone)]
 pub struct Graph {
@@ -74,7 +74,7 @@ impl Graph {
     #[must_use]
     pub fn insert(&self, token: &CalendarToken, event: &NewEvent, effect: &EffectName) -> Inserted {
         Inserted::of(
-            self.http.send(bearer(
+            self.http.send(bounded(
                 Req::json(insert_url(&self.endpoints), &insert_body(event, effect)),
                 token.secret(),
             )),

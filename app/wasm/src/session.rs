@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed};
 
 /// A chain's name and the version of its replica.
 #[derive(Deserialize)]
@@ -64,8 +64,7 @@ impl Session {
     /// the set (each chain with its version, sorted) and the chains whose version is not the one
     /// last kept by [`Session::kept`].
     pub fn moved(&self, held: &str) -> Result<String, JsError> {
-        let held: Vec<Version> =
-            serde_json::from_str(held).map_err(|e| refused(format!("held chains: {e}")))?;
+        let held: Vec<Version> = parsed("held chains", held)?;
         json(&self.versions.moved(&held))
     }
 
@@ -81,7 +80,7 @@ impl Session {
 
     /// The list was answered drawing `words` (`[id]`) with their words.
     pub fn drew(&mut self, words: &str) -> Result<(), JsError> {
-        self.drawn = serde_json::from_str(words).map_err(|e| refused(format!("words: {e}")))?;
+        self.drawn = parsed("words", words)?;
         Ok(())
     }
 }

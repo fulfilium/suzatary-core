@@ -296,7 +296,7 @@ pub fn whole(entry: &Entry) -> String {
         Entry::Began { covers, .. } => format!(
             "The secretary began answering {} turn{}.",
             covers.len(),
-            if covers.len() == 1 { "" } else { "s" }
+            suzatary_base::spelling::plural(covers.len(), "", "s")
         ),
         Entry::Resealed { .. } => {
             "A part of this conversation was sealed again under the current redaction rules."
@@ -305,7 +305,7 @@ pub fn whole(entry: &Entry) -> String {
         Entry::Erased { keys, erasure, .. } => format!(
             "The words of {} part{} of this conversation went: {}.",
             keys.len(),
-            if keys.len() == 1 { "" } else { "s" },
+            suzatary_base::spelling::plural(keys.len(), "", "s"),
             erasure.sentence()
         ),
     }

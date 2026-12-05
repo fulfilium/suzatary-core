@@ -683,7 +683,7 @@ fn storage(
             "Data repository",
             Some(format!(
                 "Kept on this box{pushed}; it holds the {} {}.",
-                if chains.len() == 1 { "chain" } else { "chains" },
+                suzatary_base::spelling::plural(chains.len(), "chain", "chains"),
                 listed(&chains)
             )),
             standing,

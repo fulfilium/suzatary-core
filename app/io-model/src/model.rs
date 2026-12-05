@@ -45,7 +45,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_mins(5);
 const CACHE_TTL_VAR: &str = "CLAUDE_CODE_PROMPT_CACHE_TTL";
 
 /// Where the CLI reads its user configuration: settings, a user-level `CLAUDE.md`, credentials.
-const CONFIG_DIR_VAR: &str = "CLAUDE_CONFIG_DIR";
+pub const CONFIG_DIR_VAR: &str = "CLAUDE_CONFIG_DIR";
 
 /// The deny-all settings every call is fenced by (`.claude/secretary-settings.json`); a call
 /// whose file is gone is refused, never run under the box user's own rules.
@@ -153,8 +153,12 @@ impl ClaudeCli {
     }
 
     #[must_use]
-    pub fn sessions(&self) -> sessions::CliSessions {
-        sessions::CliSessions::new(self.config.clone())
+    pub fn sessions(&self, default_config: &Path) -> sessions::CliSessions {
+        sessions::CliSessions::new(
+            self.config
+                .clone()
+                .unwrap_or_else(|| default_config.to_owned()),
+        )
     }
 
     /// A store that cannot answer refuses the call, so a locked store never runs the model under

@@ -190,7 +190,7 @@ mod tests {
     use super::*;
 
     fn day(text: &str) -> chrono::NaiveDate {
-        chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a day")
+        suzatary_base::day::parse_day(text).expect("a day")
     }
 
     /// The shapes as the inbox stores them.

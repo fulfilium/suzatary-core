@@ -54,8 +54,7 @@ fn read(path: &Path) -> anyhow::Result<Option<BTreeMap<ChainName, Pin>>> {
     if !path.exists() {
         return Ok(None);
     }
-    let text =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let text = crate::commands::read_text(path)?;
     let spelled: BTreeMap<ChainName, Spelled> =
         toml::from_str(&text).with_context(|| format!("{} is not a pins file", path.display()))?;
     spelled
