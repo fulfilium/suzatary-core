@@ -22,9 +22,12 @@ use super::store_at::StoreAt;
 use crate::instance::{ChainDir, Instance};
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference};
-use suzatary_plan::wait::Audience;
+use suzatary_plan::listed::Urgency;
+use suzatary_plan::wait::{Audience, Kept};
 use suzatary_signatures::chain_set::Read;
 use suzatary_store::store::Reads as _;
+use suzatary_todo::authoring::Door;
+use suzatary_todo::waits::Waits;
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -263,7 +266,11 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
         Action::Show { id, store, at } => {
             let at = at.or_now();
             match shown_as(&id, args.chain.as_deref())? {
-                Named::Here(chain, id) => show(&store.todos(path, chain.as_deref())?, at, &id),
+                Named::Here(chain, id) => {
+                    let (_, name) = store.todos(path, chain.as_deref())?;
+                    let (read, stores) = store.every(path)?;
+                    show(&read, &stores, &name, at, &id)
+                }
                 Named::Global(global) => {
                     let (read, stores) = store.every(path)?;
                     let held = super::todos::held(&read.set(at), &stores);
@@ -272,7 +279,7 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
                             .map_err(|missing| {
                                 anyhow::anyhow!("{global}: {}", super::todos::why(&missing))
                             })?;
-                    show(&(read, todo.chain), at, todo.id.as_str())
+                    show(&read, &stores, &todo.chain, at, todo.id.as_str())
                 }
             }
         }
@@ -499,6 +506,13 @@ fn add(
     };
     let refused =
         |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
+    let waits = &Waits::of(
+        chain.policy.name.as_str(),
+        preview.sides(),
+        now,
+        &chain.policy.untrusted,
+    )
+    .map_err(refused)?;
     let written = match &new.parent {
         None => vec![
             authoring::build_todo(
@@ -508,7 +522,10 @@ fn add(
                     zone: instance.persona.zone,
                 },
                 &new.actor,
-                &known,
+                Door {
+                    categories: &known,
+                    waits,
+                },
                 &suzatary_io_typeset::typeset::Closed::this_binary(),
             )
             .map_err(refused)?,
@@ -533,7 +550,10 @@ fn add(
                     zone: instance.persona.zone,
                 },
                 &new.actor,
-                &known,
+                Door {
+                    categories: &known,
+                    waits,
+                },
                 &suzatary_io_typeset::typeset::Closed::this_binary(),
             )
             .map_err(refused)?;
@@ -573,7 +593,16 @@ fn update(
             zone: instance.persona.zone,
         },
         actor,
-        &known,
+        Door {
+            categories: &known,
+            waits: &Waits::of(
+                chain.policy.name.as_str(),
+                preview.sides(),
+                now,
+                &chain.policy.untrusted,
+            )
+            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?,
+        },
         "",
         &suzatary_io_typeset::typeset::Closed::this_binary(),
     )
@@ -628,7 +657,9 @@ fn appended(
 }
 
 fn show(
-    (read, name): &(Read, ChainName),
+    read: &Read,
+    stores: &[(ChainName, Kept)],
+    name: &ChainName,
     at: prodrome_data::literal::Datetime,
     id: &str,
 ) -> anyhow::Result<()> {
@@ -655,12 +686,14 @@ fn show(
         .clone()
         .or(home)
         .context("a store that holds a todo holds its prodrome")?;
+    let reading = super::todos::reading_of(&set, stores, name, id);
     let printed = Printed {
         name: GlobalTodo {
             genesis: GenesisPrefix::whole(&prodrome),
             id: entry.key.clone(),
         }
         .to_string(),
+        reading,
         shown,
     };
     println!("{}", serde_json::to_string(&printed)?);
@@ -671,6 +704,8 @@ fn show(
 #[derive(serde::Serialize)]
 struct Printed<T> {
     name: String,
+    /// The price the list orders it by: its own, or the raised one and the todo that raised it.
+    reading: Urgency,
     #[serde(flatten)]
     shown: T,
 }

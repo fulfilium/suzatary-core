@@ -18,7 +18,8 @@ use suzatary_base::zone::Moment;
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
-use suzatary_todo::authoring::{self, NewTodo};
+use suzatary_todo::authoring::{self, Door, NewTodo};
+use suzatary_todo::waits::Waits;
 
 /// One chain act; no `Undo`, since the last event may be the owner's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,6 +243,7 @@ impl Act {
     /// add under a parent is two, the child and the parent's revision.
     pub fn events(
         &self,
+        chain: &str,
         sides: &Sides,
         building: &Building<'_>,
     ) -> Result<Vec<TodoEvent>, Refusal> {
@@ -254,6 +256,7 @@ impl Act {
         } = *building;
         let nodes = &sides.0[..];
         let at = now.at;
+        let waits = || Waits::of(chain, sides, at, untrusted);
         match self {
             Act::Add { todo, fields, from } => {
                 if suzatary_todo::todos::current(nodes, at, todo).is_some() {
@@ -273,7 +276,10 @@ impl Act {
                         &new,
                         now,
                         by.actor(),
-                        categories,
+                        Door {
+                            categories,
+                            waits: &waits()?,
+                        },
                         typeset,
                     )?],
                     Some(parent) => {
@@ -286,7 +292,10 @@ impl Act {
                             &believed.stores(),
                             now,
                             by.actor(),
-                            categories,
+                            Door {
+                                categories,
+                                waits: &waits()?,
+                            },
                             typeset,
                         )?;
                         vec![child, revision]
@@ -300,30 +309,19 @@ impl Act {
                 Ok(built)
             }
             Act::Update { todo, fields } => {
-                let before = existing(nodes, at, todo)?;
-                authoring::update_todo(&before, fields, now, by.actor(), categories, "", typeset)
-                    .map(|event| vec![event])
+                revised(&existing(nodes, at, todo)?, fields, chain, sides, building)
             }
             Act::Reprice {
                 todo,
                 priority,
                 rationale,
             } => {
-                let before = existing(nodes, at, todo)?;
-                authoring::update_todo(
-                    &before,
-                    &TodoPatch {
-                        rationale: Patch::Set(rationale.clone()),
-                        price: Patch::Set(priority.clone()),
-                        ..TodoPatch::default()
-                    },
-                    now,
-                    by.actor(),
-                    categories,
-                    "",
-                    typeset,
-                )
-                .map(|event| vec![event])
+                let patch = TodoPatch {
+                    rationale: Patch::Set(rationale.clone()),
+                    price: Patch::Set(priority.clone()),
+                    ..TodoPatch::default()
+                };
+                revised(&existing(nodes, at, todo)?, &patch, chain, sides, building)
             }
             Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_completed(t, at, by.actor(), n)
@@ -339,6 +337,31 @@ impl Act {
             }),
         }
     }
+}
+
+/// `before` with `patch` applied, judged against the waits of `sides`.
+fn revised(
+    before: &suzatary_record::record::Authored,
+    patch: &TodoPatch,
+    chain: &str,
+    sides: &Sides,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, Refusal> {
+    let waits = Waits::of(chain, sides, building.now.at, building.untrusted)?;
+    let door = Door {
+        categories: building.categories,
+        waits: &waits,
+    };
+    authoring::update_todo(
+        before,
+        patch,
+        building.now,
+        building.by.actor(),
+        door,
+        "",
+        building.typeset,
+    )
+    .map(|event| vec![event])
 }
 
 #[derive(Clone, Copy)]
@@ -460,7 +483,7 @@ pub fn events_of(
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
         for event in act
-            .events(preview.sides(), building)
+            .events(changeset.chain(), preview.sides(), building)
             .map_err(|failed| named(index, act, &failed))?
         {
             preview
@@ -851,7 +874,10 @@ mod tests {
                 zone: suzatary_base::zone::Zone::UTC,
             },
             "ada",
-            &[],
+            Door {
+                categories: &[],
+                waits: &Waits::empty("life"),
+            },
             &Parses,
         )
         .expect("a todo");
@@ -886,7 +912,7 @@ mod tests {
         );
 
         let built = listed[0]
-            .events(Preview::chain(&[brush]).sides(), &building)
+            .events("life", Preview::chain(&[brush]).sides(), &building)
             .expect("a reprice");
         let [TodoEvent::Authored(built)] = built.as_slice() else {
             panic!("a reprice is an Authored");
