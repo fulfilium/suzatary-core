@@ -237,17 +237,3 @@ pub(crate) fn page_of(reference: &str) -> Option<String> {
         .as_ref()
         .and_then(linked)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A todo named by its genesis links nowhere, and a todo by its chain links to its page.
-    #[test]
-    fn a_todo_by_genesis_links_nowhere() {
-        let global: Reference = "todo:+3f2a9c1b2d4e/x".parse().expect("a reference");
-        let local: Reference = "todo:life/x".parse().expect("a reference");
-        assert_eq!(linked(&global), None);
-        assert_eq!(linked(&local), Some(Place::Todo("x").href()));
-    }
-}

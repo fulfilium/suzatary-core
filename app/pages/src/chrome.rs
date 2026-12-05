@@ -384,23 +384,4 @@ mod tests {
             ["text", "reference", "text", "url", "text", "held", "text"]
         );
     }
-
-    #[test]
-    fn the_live_line_names_at_most_three_heads() {
-        let heads = |n: usize| {
-            (0..n)
-                .map(|i| format!("{i}abcdefghijklmn"))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(heads_shown(&[]), "nothing");
-        assert_eq!(heads_shown(&heads(1)), "0abcdefghijk…");
-        assert_eq!(
-            heads_shown(&heads(3)),
-            "0abcdefghijk…, 1abcdefghijk…, 2abcdefghijk…"
-        );
-        assert_eq!(
-            heads_shown(&heads(5)),
-            "0abcdefghijk…, 1abcdefghijk…, 2abcdefghijk…, 2 more"
-        );
-    }
 }

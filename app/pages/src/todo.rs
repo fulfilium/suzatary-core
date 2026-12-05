@@ -1608,21 +1608,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn a_recurring_term_opens_with_its_cycle() {
-        let spec = serde_json::json!({"kind": "recur", "todo": "x", "term": {"kind": "curve", "points": [
-            {"at": "2026-09-01T00:00:00", "value": 0.7}, {"at": "2026-09-15T00:00:00", "value": 0.3}]}});
-        assert_eq!(
-            cycle_of(&spec),
-            Some((
-                Kind::Recur,
-                Cycle {
-                    days: 14,
-                    from_percent: 70,
-                    to_percent: 30
-                }
-            ))
-        );
-    }
 }

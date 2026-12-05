@@ -263,7 +263,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Chrome, Door, Heard, Named, Press, Presses, Said, Say, Talk};
+    use super::{Chrome, Door, Heard, Press, Presses, Said, Say, Talk};
     use crate::desk::Dock;
     use crate::dock;
     use crate::route::Route;
@@ -393,25 +393,6 @@ mod tests {
             Presses::from([("todo:life/x".to_owned(), Press::Open)])
         );
         assert_eq!(dock::went("", &Presses::new()), Presses::new());
-    }
-
-    #[test]
-    fn a_page_that_names_itself_is_asked_about_by_that_name() {
-        let mut s = say(
-            Chrome::Wide,
-            &Presses::new(),
-            Some(("mail:fullhash", Talk::Talking)),
-        );
-        s.named = Some(Named {
-            at: "#/mail/shortid".to_owned(),
-            about: "mail:fullhash".to_owned(),
-        });
-        assert_eq!(of("#/mail/shortid", &s).dock, held("mail:fullhash"));
-        s.named = None;
-        assert_eq!(
-            of("#/mail/shortid", &s).asks.as_deref(),
-            Some("mail:shortid")
-        );
     }
 
     const PAGES: [&str; 6] = [

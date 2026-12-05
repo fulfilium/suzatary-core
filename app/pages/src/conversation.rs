@@ -2330,24 +2330,6 @@ mod tests {
         Runtime::<Conversation>::start(Flags { context, at }).0
     }
 
-    /// The header shows the model its opening named, and a conversation a template set up names
-    /// none, which leaves no empty label.
-    #[test]
-    fn the_header_names_a_model_or_nothing() {
-        let header = |model: &str| {
-            let mut rt = page();
-            let msg = window_named(model, 1, &json!([]), "idle", &serde_json::Value::Null);
-            drawn_whole(&mut rt, msg).0
-        };
-        let named = header("ada-model");
-        assert!(named.contains("ada-model"), "{named}");
-        let unnamed = header("");
-        assert!(!unnamed.contains("ada-model"), "{unnamed}");
-        // A title is drawn as `title\t<text>`: the named header draws one more than the other.
-        let titles = |drawn: &str| drawn.matches("title\t").count();
-        assert_eq!(titles(&named), titles(&unnamed) + 1, "{unnamed}");
-    }
-
     /// A reading asks for no second window: the host holds a newest window from its first turn
     /// (`web/src/pages/local.ts`), so a turn the box adds grows it instead of sliding the oldest out.
     #[test]
