@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { WRITE_BASE, addTodo, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
+import { INBOX_HELD, WRITE_BASE, addTodo, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -44,9 +44,7 @@ const DEFAULT = `(async () => {
     lines.hold(JSON.stringify(literals), "[]");
     lines.take_husks(JSON.stringify(husks)).free();
   }
-  const inbox = new core.Proposals();
-  inbox.piece(JSON.stringify(await json("/api/stores/inbox/objects")), 0);
-  inbox.land().free();
+  ${INBOX_HELD}
   try {
     return JSON.parse(lines.conversation("default", inbox));
   } finally {

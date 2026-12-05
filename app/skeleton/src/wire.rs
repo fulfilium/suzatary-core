@@ -1,5 +1,5 @@
 //! A store's skeleton on the wire: the frontier and heads every piece carries, and
-//! [`skeleton_wire!`], which declares a store's node and payload from its header.
+//! `skeleton_wire!`, which declares a store's node and payload from its header.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

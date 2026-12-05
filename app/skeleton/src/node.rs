@@ -2,7 +2,7 @@
 
 use prodrome_data::event::{Envelope, Hash, parents_of};
 
-/// A node's fields, which a store's node type (declared by [`crate::skeleton_wire`]) is made from.
+/// A node's fields, which a store's node type (declared by `skeleton_wire!`) is made from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parts<H> {
     pub hash: String,
