@@ -1,4 +1,4 @@
-use suzatary_health::health::plugin::CredentialName;
+use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::imap::ImapError;
 use suzatary_services::plugin::Unadmitted;
 
@@ -26,14 +26,9 @@ pub enum SessionError {
     Tls { endpoint: String, why: String },
     #[error("reading the server's greeting: {0}")]
     Greeting(String),
-    /// The secret store could not answer for the grant's value.
-    #[error("{0}'s value could not be read")]
-    CredentialUnavailable(CredentialName),
-    #[error("{0} holds no value")]
-    CredentialUnset(CredentialName),
-    /// The grant's flow signs in over HTTPS, and no flow of that kind signs in to a mail server.
-    #[error("the flow of {0} signs in over HTTPS, not to a mail server")]
-    NotASocketFlow(CredentialName),
+    /// The grant gave nothing to sign in with: its value, or the token its flow mints.
+    #[error("{0}")]
+    Credential(Refusal),
     #[error("signing {user} in: {why}")]
     Unauthorised { user: String, why: String },
     #[error("the mail server refused {what}: {why}")]
@@ -50,10 +45,9 @@ impl From<SessionError> for ImapError {
             SessionError::Refused { what, why } => ImapError::Server { what, why },
             SessionError::NoUidValidity(folder) => ImapError::NoUidValidity(folder),
             SessionError::Generation(folder) => ImapError::Generation(folder),
-            unauthorised @ (SessionError::Unauthorised { .. }
-            | SessionError::CredentialUnavailable(_)
-            | SessionError::CredentialUnset(_)
-            | SessionError::NotASocketFlow(_)) => ImapError::Unauthorised(unauthorised.to_string()),
+            unauthorised @ (SessionError::Unauthorised { .. } | SessionError::Credential(_)) => {
+                ImapError::Unauthorised(unauthorised.to_string())
+            }
             unopened @ (SessionError::Ungranted { .. }
             | SessionError::Name { .. }
             | SessionError::Unresolved { .. }

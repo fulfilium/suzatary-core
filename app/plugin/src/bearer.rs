@@ -1,4 +1,5 @@
-//! The token a grant signs in for, which a `fetch` that names the grant carries as `Authorization`.
+//! The token a grant signs in for, which a `fetch` that names the grant carries as `Authorization`
+//! and a mail server's door sends by `XOAUTH2`.
 //!
 //! The grant's own value is read here, by name, and never leaves this module but as a token the
 //! host sends only to a place the grant reaches, or as the rotated value written back under the
@@ -16,7 +17,7 @@ use suzatary_io_access::http::{HttpError, Req};
 use suzatary_mail::mail::oauth::{Answered, FormPost};
 use suzatary_services::plugin::{Admitted, Use};
 
-use crate::{Effects, Rotated, Wall};
+use crate::{Credential, Effects, Rotated, Wall};
 
 /// The most bytes a token endpoint's answer is read to.
 const MAX_ANSWER: u64 = 64 * 1024;
@@ -28,6 +29,24 @@ enum Stored {
     Grant(KeptGrant),
     /// A service account's key, which no answer replaces.
     ServiceKey,
+}
+
+/// What `grant` signs in to a mail server with, within `left` of time: a password as it is
+/// stored, and a bearer minted by [`mint`] for every flow with a token endpoint.
+///
+/// # Errors
+/// As [`mint`], and a credential refusal for a password the store does not give.
+pub fn credential<U: Use>(
+    grant: &Admitted<U>,
+    effects: &Effects,
+    left: Duration,
+) -> Result<Credential, Refusal> {
+    match grant.flow() {
+        Flow::Password => value(grant.name(), grant.name(), effects).map(Credential::Password),
+        Flow::DeviceCode(_) | Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+            mint(grant, effects, left).map(Credential::Bearer)
+        }
+    }
 }
 
 /// Sign in with `grant` and answer the access token, within `left` of time. When the answer
@@ -519,6 +538,59 @@ mod tests {
             );
             assert_eq!(held(&effects), "0.AAA", "{body}");
         }
+    }
+
+    /// The IMAP door of a device-code grant signs in with the bearer the host mints, never with
+    /// the stored refresh token: the scripted server takes no other bearer.
+    #[test]
+    fn the_imap_door_of_a_device_code_grant_signs_in_with_the_minted_bearer() {
+        use crate::imap::scripted::{Log, Scripted as Imap};
+        use crate::imap::{Endpoint, Reach, Session, Trust};
+
+        let plugin = PluginName::known("bank");
+        let flow = Flow::from_toml(&plugin, "PLUGIN_BANK_GRANT", DEVICE_CODE).expect("a flow");
+        let places = Places::parse(
+            "PLUGIN_BANK_GRANT",
+            Some("imap.example.test:993"),
+            None,
+            &[],
+        )
+        .expect("places");
+        let grant = Grant::declare(
+            &plugin,
+            "PLUGIN_BANK_GRANT",
+            flow,
+            &["read".to_owned()],
+            places,
+        )
+        .expect("a grant");
+        let http = answering(
+            200,
+            &serde_json::json!({"access_token": "EwB.minted", "refresh_token": "0.AAB-rotated"}),
+        );
+        let effects = effects(&http, &[("PLUGIN_BANK_GRANT", "0.AAA-refresh")]);
+        let endpoint = Endpoint::new("imap.example.test", 993, Reach::Public, Trust::Roots)
+            .expect("an endpoint");
+        let log = Log::default();
+        let connected = Imap::new(log.clone(), Vec::new())
+            .accepting("EwB.minted")
+            .connected(&endpoint, &grant)
+            .expect("a read grant");
+        let session = Session::sign_in(connected, "ada@example.test", |admitted| {
+            credential(admitted, &effects, Duration::from_secs(5))
+        })
+        .expect("a sign-in");
+        session.logout().expect("a logout");
+        assert_eq!(
+            log.lock().expect("the log").clone(),
+            [
+                "AUTHENTICATE XOAUTH2",
+                "XOAUTH2 user=ada@example.test",
+                "LOGOUT"
+            ]
+        );
+        assert_eq!(field(&http.sent()[0], "refresh_token"), "0.AAA-refresh");
+        assert_eq!(held(&effects), "0.AAB-rotated");
     }
 
     /// The JWT-bearer flow against a scripted token endpoint: the assertion is signed with the

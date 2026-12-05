@@ -21,6 +21,7 @@ mod budget;
 mod call;
 mod clock;
 mod contract;
+mod credential;
 mod host;
 pub mod imap;
 mod imap_host;
@@ -35,8 +36,10 @@ pub mod submission;
 mod tape;
 mod trial;
 
+pub use bearer::credential;
 pub use budget::Budget;
 pub use contract::HOSTED;
+pub use credential::Credential;
 pub use host::{Host, HostError, LoadError, Source};
 pub use mail_source::{Ask, MailSource};
 pub use pin::Pin;

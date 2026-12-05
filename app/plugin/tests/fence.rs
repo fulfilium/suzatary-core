@@ -31,10 +31,10 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Effects, Host, Keeps, Law, LoadError, MailSource, Pulled, Rotated, Run, RunError,
-    Source, Tape, Trial, Wall,
+    Ask, Budget, Credential, Effects, Host, Keeps, Law, LoadError, MailSource, Pulled, Rotated,
+    Run, RunError, Source, Tape, Trial, Wall,
 };
-use suzatary_services::plugin::{Allowed, Grant, Places, admit};
+use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reads, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path and the header lines of every request it
 /// answers.
@@ -611,12 +611,16 @@ struct Accounts {
 }
 
 impl Opens for Accounts {
-    fn open(&self, grant: &Grant) -> Result<Box<dyn Reading>, SessionError> {
+    fn open(
+        &self,
+        grant: &Grant,
+        _: &dyn Fn(&Admitted<Reads>) -> Result<Credential, Refusal>,
+    ) -> Result<Box<dyn Reading>, SessionError> {
         let endpoint = Endpoint::new("imap.example.test", 993, Reach::Public, Trust::Roots)?;
         let server = Scripted::new(Log::default(), self.folders.clone());
         let connected = server.connected(&endpoint, grant)?;
         let session = Session::sign_in(connected, "ada@example.test", |_| {
-            Ok::<_, std::convert::Infallible>(Some(Secret::new("not-a-password")))
+            Ok(Credential::Password(Secret::new("not-a-password")))
         })?;
         Ok(Box::new(session))
     }

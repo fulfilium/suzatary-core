@@ -1,10 +1,11 @@
 use std::io::{Read, Write};
 
-use suzatary_base::capability::Secret;
-use suzatary_health::health::plugin::CredentialName;
+use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::imap::{Criteria, ImapError, MarksSeen, Owed, Reads, Selected};
+use suzatary_services::plugin::{self, Admitted};
 
 use super::{Connected, Session, SessionError};
+use crate::Credential;
 
 /// A session that may also push `\Seen`: the routine pull's one write, for mail read on this box.
 /// Only built-in code holds one. It is made by its own sign-in, which like a session's takes a
@@ -13,12 +14,12 @@ use super::{Connected, Session, SessionError};
 pub struct Marking<S: Read + Write>(Session<S>);
 
 impl<S: Read + Write> Marking<S> {
-    pub fn sign_in<E>(
+    pub fn sign_in(
         connected: Connected<S>,
         user: &str,
-        resolve: impl FnOnce(&CredentialName) -> Result<Option<Secret>, E>,
+        credential: impl FnOnce(&Admitted<plugin::Reads>) -> Result<Credential, Refusal>,
     ) -> Result<Self, SessionError> {
-        Session::sign_in(connected, user, resolve).map(Self)
+        Session::sign_in(connected, user, credential).map(Self)
     }
 
     pub fn logout(self) -> Result<(), SessionError> {
