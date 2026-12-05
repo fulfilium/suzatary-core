@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
-use prodrome_digest::{Node, Tree};
+use prodrome_digest::Node;
 use proptest::prelude::*;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_digest::secretary::compaction::{Compaction, Reading};
 use suzatary_digest::secretary::conversations_log::Conversations;
@@ -19,7 +18,7 @@ use suzatary_digest::secretary::digest_line::Line;
 use suzatary_digest::secretary::digest_view;
 use suzatary_store::store::Reads as _;
 
-use crate::digest::{Box as Stores, at, model, named, write_line};
+use crate::digest::{Box as Stores, at, model, named, nodes_of, order, person, write_line};
 
 /// A log: each line's conversation (of four) and minute (of eight, so instants tie often), in
 /// the order they are written.
@@ -40,11 +39,7 @@ fn say(the: &Stores, held: &mut BTreeMap<u8, u32>, conversation: u8, minute: usi
     let count = held.entry(conversation).or_default();
     let entry = Entry::Said {
         at: at(minute),
-        turn: Turn::Person {
-            text: format!("{conversation} line {count}"),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
+        turn: person(format!("{conversation} line {count}")),
         by: Some("ada".into()),
     };
     let id = ConversationId::new(format!("2026-10-06-{conversation}")).expect("a slug");
@@ -66,22 +61,8 @@ fn stamps(the: &Stores) -> BTreeMap<Hash, (ConversationId, Datetime)> {
         .collect()
 }
 
-fn leaves(read: &Digest) -> Vec<Hash> {
-    nodes(read)
-        .into_iter()
-        .filter(|node| node.is_leaf())
-        .map(|node| node.name().clone())
-        .collect()
-}
-
 fn nodes(read: &Digest) -> Vec<&Node<Label>> {
-    let mut out = Vec::new();
-    let mut stack: Vec<_> = read.tree().map(Tree::root).into_iter().collect();
-    while let Some(node) = stack.pop() {
-        out.push(node);
-        stack.extend(node.children().iter().rev());
-    }
-    out
+    nodes_of(read.tree().expect("lines"))
 }
 
 proptest! {
@@ -95,9 +76,9 @@ proptest! {
     #[test]
     fn append_lands_last(log in log(), conversation in 0u8..5, minute in 0usize..10) {
         let (the, mut held) = written(&log);
-        let before = leaves(&the.read());
+        let before = order(&the.read());
         say(&the, &mut held, conversation, minute);
-        let after = leaves(&the.read());
+        let after = order(&the.read());
         let stamps = stamps(&the);
         let new = after.iter().find(|line| !before.contains(line)).expect("one new line").clone();
         let kept: Vec<Hash> = after.iter().filter(|line| **line != new).cloned().collect();

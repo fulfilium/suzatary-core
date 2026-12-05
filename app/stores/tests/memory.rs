@@ -4,9 +4,7 @@
 //! words are deleted, and a consolidation replaces its sources (law 11).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use prodrome_data::event::Actor;
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 use suzatary_base::capability::Entropy;
@@ -19,34 +17,24 @@ use suzatary_memory::secretary::salted_text::{Text, TextName};
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Gets as _, InMemoryDoc};
 use suzatary_stores::stores::InMemory;
-
-/// Each salt the next number.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
+use suzatary_testkit::world::{Counting, ada};
 
 /// A memory held in memory.
 #[derive(Default)]
-struct Held {
-    history: InMemory<MemoryEvent>,
-    texts: InMemoryDoc<TextName, Text<Fact>>,
-    cards: InMemory<InboxEvent>,
-    entropy: Counting,
-    lines: suzatary_stores::stores::conversations::InMemory,
-    owners: std::collections::BTreeSet<prodrome_data::event::Actor>,
-    digests: InMemory<suzatary_digest::secretary::digest_event::DigestEvent>,
-    digest_texts: InMemoryDoc<TextName, Text<suzatary_digest::secretary::digest_line::Line>>,
+pub(crate) struct Held {
+    pub(crate) history: InMemory<MemoryEvent>,
+    pub(crate) texts: InMemoryDoc<TextName, Text<Fact>>,
+    pub(crate) cards: InMemory<InboxEvent>,
+    pub(crate) entropy: Counting,
+    pub(crate) lines: suzatary_stores::stores::conversations::InMemory,
+    pub(crate) owners: std::collections::BTreeSet<prodrome_data::event::Actor>,
+    pub(crate) digests: InMemory<suzatary_digest::secretary::digest_event::DigestEvent>,
+    pub(crate) digest_texts:
+        InMemoryDoc<TextName, Text<suzatary_digest::secretary::digest_line::Line>>,
 }
 
 impl Held {
-    fn memories(&self) -> Memories<'_> {
+    pub(crate) fn memories(&self) -> Memories<'_> {
         Memories {
             history: &self.history,
             texts: &self.texts,
@@ -148,10 +136,6 @@ fn said() -> Origin {
 
 fn now() -> Datetime {
     Datetime::new(2026, 10, 2, 9, 0, 0, 0).expect("an instant")
-}
-
-fn ada() -> Actor {
-    Actor::new("ada").expect("an actor")
 }
 
 /// A text no other fact's text contains, so "no byte spells it" is exact.

@@ -2,6 +2,7 @@
 
 use prodrome_data::literal::Datetime;
 
+use crate::held_lines_fold::{seal, seal_from};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::{SessionId, Turn};
 use suzatary_conversations::secretary::store::{Entry, Kind};
@@ -10,9 +11,8 @@ use suzatary_lines::secretary::rescrub;
 use suzatary_lines::secretary::transcript;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::TextKey;
-use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
-use suzatary_store::store::{Doc as _, Gets as _, Prodrome as _};
+use suzatary_store::store::{Gets as _, Prodrome as _};
 use suzatary_stores::stores::conversations::InMemory;
 
 const SESSION: &str = "6f1c2b0e-8a4d-4c55-9f3e-2b7a1d9e0c41";
@@ -44,46 +44,29 @@ fn spoken(
             by: Some("ada".into()),
         },
     ];
-    let mut said = None;
-    for (count, entry) in entries.iter().enumerate() {
-        let count = if count == 0 { 0 } else { count + 1 };
-        if count == 2 {
-            held.lines
-                .append(
-                    LineEvent::retired(
-                        id.clone(),
-                        transcript::writer(),
-                        1,
-                        at(1),
-                        suzatary_lines::secretary::line_shape::LineShape::Session {
-                            session: SessionId::new(SESSION).expect("a uuid"),
-                            model: "a-cli/small".to_owned(),
-                            cwd: "/srv/code".to_owned(),
-                            surface: None,
-                        },
-                    )
-                    .expect("a retired shape"),
-                )
-                .expect("an older box's session line");
-        }
-        let (line, keys) = LineEvent::written_under(
-            &ScrubbedUnder::Unversioned,
-            id.clone(),
-            transcript::writer(),
-            u32::try_from(count).expect("a count"),
-            entry,
-            &held.entropy,
+    seal(held, id, &entries[..1]);
+    held.lines
+        .append(
+            LineEvent::retired(
+                id.clone(),
+                transcript::writer(),
+                1,
+                at(1),
+                suzatary_lines::secretary::line_shape::LineShape::Session {
+                    session: SessionId::new(SESSION).expect("a uuid"),
+                    model: "a-cli/small".to_owned(),
+                    cwd: "/srv/code".to_owned(),
+                    surface: None,
+                },
+            )
+            .expect("a retired shape"),
         )
-        .expect("a line");
-        for key in &keys {
-            held.keys.set(&key.name(), key).expect("kept");
-        }
-        said = keys
-            .last()
-            .map(suzatary_memory::secretary::locked_text::TextKey::name);
-        held.lines.append(line).expect("appended");
-    }
-    said.expect("the owner's words have a key")
+        .expect("an older box's session line");
+    let said = seal_from(held, id, 2, &entries[1..]);
+    said[0]
+        .last()
+        .map(TextKey::name)
+        .expect("the owner's words have a key")
 }
 
 /// Law: a migration forgets every render of the slot it seals again. A model's answer written
@@ -111,24 +94,11 @@ fn a_migration_forgets_the_renders_of_the_slot_it_seals_again() {
             by: None,
         },
     ];
-    let mut answer = None;
-    for (count, entry) in entries.iter().enumerate() {
-        let (line, keys) = LineEvent::written_under(
-            &ScrubbedUnder::Unversioned,
-            id.clone(),
-            transcript::writer(),
-            u32::try_from(count).expect("a count"),
-            entry,
-            &held.entropy,
-        )
-        .expect("a line");
-        for key in &keys {
-            held.keys.set(&key.name(), key).expect("kept");
-        }
-        answer = keys.first().map(TextKey::name);
-        held.lines.append(line).expect("appended");
-    }
-    let answer = answer.expect("the answer has a key");
+    let sealed = seal(&held, &id, &entries);
+    let answer = sealed[1]
+        .first()
+        .map(TextKey::name)
+        .expect("the answer has a key");
     rescrub::run(held.conversations(), at(9), rescrub::BATCH).expect("migrated");
     assert!(
         held.forgot.sources().contains(&format!("slot {answer}")),

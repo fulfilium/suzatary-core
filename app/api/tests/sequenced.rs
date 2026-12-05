@@ -2,8 +2,7 @@
 //! of the box's own (`known_pull::store`), with a tab's renames among the box's lines: every
 //! conversation reads its turns in the order it read them before the box's lines were the spine,
 //! since the box wrote every turn. A rename concurrent with the box's lines is placed after the
-//! box's last line, wherever its clock puts it. The time of a conversation's first read is printed
-//! as a measurement, beside the order's own cost under each function.
+//! box's last line, wherever its clock puts it.
 
 use std::collections::BTreeMap;
 
@@ -72,9 +71,6 @@ fn renamed(lines: &InMemory) {
 
 /// A line held: its name, the line and what it rests on.
 type Held<'a> = (&'a Hash, &'a LineEvent, &'a [Hash]);
-
-/// An order of one conversation's lines.
-type Ordering = dyn Fn(&[Node<'_, Hash, Datetime, LineWriter>]) -> Order;
 
 /// Each conversation's lines as the order reads them.
 fn by_conversation(
@@ -154,78 +150,6 @@ fn every_conversation_reads_its_turns_in_the_order_it_read_them_before() {
             );
         }
     }
-}
-
-/// Printed as a measurement: the first read of one conversation (the whole store folded, from a
-/// fresh cache), a round's start after it (the claim step), and the order alone over every
-/// conversation, under [`sequence::causal`] and [`sequence::sequenced`].
-#[test]
-fn a_conversation_s_first_read_measured() {
-    let median = |mut runs: Vec<std::time::Duration>| {
-        runs.sort();
-        runs[runs.len() / 2]
-    };
-    let first = median(
-        (0..3)
-            .map(|_| {
-                let lines = crate::known_pull::store();
-                renamed(&lines);
-                let started = std::time::Instant::now();
-                transcript::read(lines.conversations(), &crate::known_pull::id(0)).expect("reads");
-                started.elapsed()
-            })
-            .collect(),
-    );
-    let start = median(
-        (0..3)
-            .map(|_| {
-                use suzatary_lines::secretary::run::Runs as _;
-                let lines = crate::known_pull::store();
-                renamed(&lines);
-                transcript::read(lines.conversations(), &crate::known_pull::id(0)).expect("reads");
-                let run = lines.runs.begin().expect("a run");
-                let started = std::time::Instant::now();
-                let claimed = transcript::claim(
-                    lines.conversations(),
-                    &crate::known_pull::id(0),
-                    &run.run,
-                    Datetime::new(2026, 9, 30, 4, 0, 0, 0).expect("an instant"),
-                    suzatary_lines::secretary::transcript::Retry::Allowed,
-                    &|_| true,
-                    |_| Vec::new(),
-                )
-                .expect("claims");
-                let took = started.elapsed();
-                assert_eq!(claimed, transcript::Claimed::Began);
-                took
-            })
-            .collect(),
-    );
-    let lines = crate::known_pull::store();
-    renamed(&lines);
-    let nodes = lines.lines.nodes().expect("reads");
-    let conversations = by_conversation(&nodes);
-    let views: Vec<_> = conversations.values().map(|said| view(said)).collect();
-    let timed = |order: &Ordering| {
-        median(
-            (0..5)
-                .map(|_| {
-                    let started = std::time::Instant::now();
-                    for view in &views {
-                        std::hint::black_box(order(view));
-                    }
-                    started.elapsed()
-                })
-                .collect(),
-        )
-    };
-    let causal = timed(&|view| sequence::causal(view));
-    let sequenced = timed(&|view| sequence::sequenced(view, LineWriter::spine));
-    println!(
-        "a conversation's first read over {} objects: median {first:?}; a round's start after it (the claim step: the read under the lock, the claim and its Began): median {start:?}; the order of all {} conversations: causal {causal:?}, sequenced {sequenced:?}",
-        nodes.len(),
-        views.len(),
-    );
 }
 
 /// One step of a generated conversation: the box appends a person's turn over every line it

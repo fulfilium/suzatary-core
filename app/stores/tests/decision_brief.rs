@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use prodrome_data::event::Actor;
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 
@@ -15,6 +14,7 @@ use suzatary_digest::joining::Joining;
 use suzatary_record::record::MarkupSource;
 use suzatary_store::store::Prodrome as _;
 use suzatary_stores::stores::InMemory;
+use suzatary_testkit::world::ada;
 use suzatary_todo::decisions::{
     Area, DecisionEvent, DecisionId, Decisions, Statement, decided, governs, withdrawn,
 };
@@ -38,10 +38,6 @@ fn plans() -> impl Strategy<Value = Vec<Plan>> {
         ),
         1..45,
     )
-}
-
-fn ada() -> Actor {
-    Actor::new("ada").expect("an actor")
 }
 
 fn at(n: usize) -> Datetime {
