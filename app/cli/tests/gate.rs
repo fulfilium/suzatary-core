@@ -31,16 +31,20 @@ fn a_listed_login_passes() {
     assert_eq!(common::status(&response), 200);
 }
 
-/// Another tailnet login is refused, with the body an unresolved peer gets too.
+/// Another tailnet login is refused, with the body an unresolved peer gets too, at the todos'
+/// door and the mail's alike.
 #[test]
 fn another_tailnet_login_is_refused() {
     let base = start(false);
-    let mut response = common::get(&format!("{base}/api/chain"));
-    assert_eq!(common::status(&response), 403);
-    assert_eq!(
-        common::body_json(&mut response),
-        serde_json::json!({"error": "not a viewer of this app"})
-    );
+    for path in ["/api/chain", "/api/mail/inbox", "/api/mail/search?q=permit"] {
+        let mut response = common::get(&format!("{base}{path}"));
+        assert_eq!(common::status(&response), 403, "{path}");
+        assert_eq!(
+            common::body_json(&mut response),
+            serde_json::json!({"error": "not a viewer of this app"}),
+            "{path}"
+        );
+    }
 }
 
 /// A dead daemon is refused too, on `v6`, since an `Err` answer is never cached.
@@ -108,20 +112,6 @@ fn loopback_reads_nothing_the_daemon_does_not_name() {
     let deployment = common::deployment([peer()], []);
     let base = common::start(std::sync::Arc::new(fakes), deployment, vec![]);
     for path in ["/api/chain", "/api/mail/inbox", "/"] {
-        let mut response = common::get(&format!("{base}{path}"));
-        assert_eq!(common::status(&response), 403, "{path}");
-        assert_eq!(
-            common::body_json(&mut response),
-            serde_json::json!({"error": "not a viewer of this app"}),
-            "{path}"
-        );
-    }
-}
-
-#[test]
-fn the_mail_is_behind_the_same_door_as_the_todos() {
-    let base = start(false);
-    for path in ["/api/mail/inbox", "/api/mail/search?q=permit"] {
         let mut response = common::get(&format!("{base}{path}"));
         assert_eq!(common::status(&response), 403, "{path}");
         assert_eq!(
