@@ -125,15 +125,11 @@ pub fn html(guide: &str) -> anyhow::Result<String> {
 }
 
 pub fn run(args: &Args) -> anyhow::Result<()> {
-    let text = read(&args.from.join("guide.typ"))?;
+    let text = crate::commands::read_text(args.from.join("guide.typ"))?;
     std::fs::create_dir_all(&args.out)
         .with_context(|| format!("creating {}", args.out.display()))?;
     write(&args.out.join("guide.html"), &html(&text)?)?;
     write(&args.out.join("guide.typ"), &source(World::Pdf, &text)?)
-}
-
-fn read(path: &Path) -> anyhow::Result<String> {
-    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
 }
 
 fn write(path: &Path, text: &str) -> anyhow::Result<()> {

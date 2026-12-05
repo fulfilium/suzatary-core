@@ -109,11 +109,11 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
 }
 
 fn matched(args: &Scan) -> anyhow::Result<()> {
-    let read = |path: &Path| {
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
-    };
     let list = |path: &Path| -> anyhow::Result<Vec<String>> {
-        Ok(read(path)?.lines().map(str::to_owned).collect())
+        Ok(crate::commands::read_text(path)?
+            .lines()
+            .map(str::to_owned)
+            .collect())
     };
     let matcher = Matcher::new(
         &list(&args.terms)?,
@@ -141,7 +141,7 @@ fn matched(args: &Scan) -> anyhow::Result<()> {
         }
         (Rules::Terms, _) => None,
         (_, Some(manifest)) => Some(
-            Admitted::parse(&read(manifest)?)
+            Admitted::parse(&crate::commands::read_text(manifest)?)
                 .with_context(|| format!("reading {}", manifest.display()))?,
         ),
         (Rules::Whole | Rules::Lists, None) => {
@@ -149,7 +149,7 @@ fn matched(args: &Scan) -> anyhow::Result<()> {
         }
     };
     let findings = match &args.findings {
-        Some(ignore) => Findings::parse(&read(ignore)?)
+        Some(ignore) => Findings::parse(&crate::commands::read_text(ignore)?)
             .with_context(|| format!("reading {}", ignore.display()))?,
         None => Findings::default(),
     };
