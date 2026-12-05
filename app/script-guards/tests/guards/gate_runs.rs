@@ -955,20 +955,21 @@ fn merge_gate_keys_no_lane_mode() {
     assert!(!gate.scratch.join("probes").exists(), "no step ran");
 }
 
-/// A failing reader runs its writers again: with e2e red, a re-gate of the same tree runs
-/// web-inputs and build-web beside it, never e2e alone over a bundle a kept build-web left. A unit
-/// step whose units all passed (web-test) is not run again: a kept unit reads nothing.
+/// A failing reader runs its writers again: with a plugin test red, a re-gate of the same tree
+/// runs fence-plugin beside it, never the reader alone over components a kept writer left. A unit
+/// step whose units all passed (web-test) is not run again: a kept unit reads nothing. e2e is no
+/// reader of build-web's pass but of its bundle, which it builds itself when build-web was kept.
 #[test]
 fn merge_gate_never_keeps_a_writer_without_its_reader() {
     let gate = Gate::new();
     gate.run(&[]);
-    gate.write("red", "e2e\n");
-    gate.write("web/src/main.ts", "a changed line\n");
+    gate.write("red", "plugin-sync\n");
+    gate.write("app/secretary/src/lib.rs", "a changed line\n");
     gate.commit();
     let again = names(&[
-        "build-web",
-        "e2e",
-        "web-inputs",
+        "fence-plugin",
+        "plugin-fence",
+        "plugin-sync",
         "changelog",
         "deployed-shape",
     ]);
@@ -976,7 +977,7 @@ fn merge_gate_never_keeps_a_writer_without_its_reader() {
     assert_eq!(
         gate.run(&[]),
         (false, again.clone()),
-        "e2e failed, so its writers run with it again"
+        "plugin-sync failed, so its writer runs with it again"
     );
     std::fs::remove_file(gate.scratch.join("red")).expect("green again");
     assert_eq!(gate.run(&[]), (true, again));
@@ -1088,7 +1089,23 @@ fn units_fixture(gate: &Gate) {
         "import { h } from \"./harness\"\nimport { cast } from \"../test/cast\"\nconsole.log(h, cast, 2)\n",
     );
     gate.write("web/test/cast.ts", "export const cast = \"Ada\"\n");
+    gate.write(
+        "web/test/c.test.ts",
+        "console.log(process.env.SUZATARY_PRODROME_WASM)\n",
+    );
     gate.commit();
+}
+
+/// The tree entries of web-inputs' outputs, as the stub's `stub.outputs` names them.
+fn outputs(wire: &str, prodrome: &str, views: &str) -> String {
+    [
+        (wire, "web/src/wire/generated"),
+        (prodrome, "web/modules/prodrome"),
+        (views, "web/modules/views"),
+        ("v", "web/modules/vectors"),
+    ]
+    .map(|(digest, path)| format!("100644 blob {digest}\t{path}\n"))
+    .concat()
 }
 
 /// A unit step runs only the units whose inputs moved: a member and the members that depend on
@@ -1221,9 +1238,9 @@ fn merge_gate_full_runs_every_step_whole_and_reads_no_pass() {
 }
 
 /// A SCENE IS KEPT BY WHAT IT FETCHED: its imports, every module of the app as it loads, and the
-/// chunks and the Rust pages' crates its tabs fetched. A change to a chunk no scene fetched runs
+/// chunks and the views module its tabs fetched. A change to a chunk no scene fetched runs
 /// no scene; once one fetched it, a change to it runs that scene and no other, and a scene that
-/// fetched the Rust pages' module reruns when their crates move. A scene that records nothing
+/// fetched the views module reruns when its content moves. A scene that records nothing
 /// (another part ran it) keeps no pass.
 #[test]
 fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
@@ -1234,6 +1251,7 @@ fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
     let gate = Gate::new();
     units_fixture(&gate);
     let e2e = |gate: &Gate| gate.units_ran().get("e2e").cloned();
+    gate.write("stub.outputs", &outputs("w", "p", "v1"));
     assert!(gate.run(&[]).0);
     assert_eq!(
         e2e(&gate),
@@ -1247,7 +1265,7 @@ fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
     assert_eq!(e2e(&gate), None, "no scene fetched the chunk");
 
     gate.write("fetches-list", "web/src/later.ts\n");
-    gate.write("fetches-two", "app/pages\napp/viewtree\n");
+    gate.write("fetches-two", "web/modules/views\n");
     gate.write("web/e2e/harness.ts", "export const h = 3\n");
     gate.commit();
     assert!(
@@ -1264,13 +1282,14 @@ fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
         "the scene that fetched the chunk, and no other"
     );
 
-    gate.write("app/pages/src/lib.rs", "another page\n");
+    gate.write("app/secretary/src/lib.rs", "another page\n");
+    gate.write("stub.outputs", &outputs("w", "p", "v2"));
     gate.commit();
     assert!(gate.run(&[]).0);
     assert_eq!(
         e2e(&gate),
         Some(names(&["web/e2e/two.test.ts"])),
-        "the scene that fetched the Rust pages' module"
+        "the scene that fetched the views module, when its content moved"
     );
 
     gate.write("web/src/a.ts", "export const a = 9\n");
@@ -1292,6 +1311,87 @@ fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
         Some(names(&["web/e2e/list.test.ts"])),
         "the scene that recorded nothing runs again, and the one that did keeps its pass"
     );
+}
+
+/// THE WEB UNITS ARE KEPT BY THE CONTENT OF WHAT THEY LOAD, not by the Rust that builds it: equal
+/// outputs run no unit; a moved wire runs the units that import it and every scene; a moved module
+/// runs the units whose files name it, and the scenes when they load it as they start. An output the
+/// gate cannot name runs the units whole and keeps no pass.
+#[test]
+fn merge_gate_keys_the_web_units_by_the_content_of_what_they_load() {
+    if !on_path("esbuild") || !on_path("cargo") || !on_path("node") {
+        eprintln!(
+            "merge_gate_keys_the_web_units_by_the_content_of_what_they_load: no esbuild, cargo or node"
+        );
+        return;
+    }
+    let gate = Gate::new();
+    units_fixture(&gate);
+    gate.write("stub.outputs", &outputs("w1", "p1", "v1"));
+    assert!(gate.run(&[]).0);
+    let mut rust = 0;
+    let mut moved = |gate: &Gate, outputs: &str| {
+        rust += 1;
+        gate.write("app/secretary/src/lib.rs", &format!("a line {rust}\n"));
+        gate.write("stub.outputs", outputs);
+        gate.commit();
+        let (green, ran) = gate.run(&[]);
+        assert!(
+            green && ran.contains("web-inputs"),
+            "web-inputs builds: {ran:?}"
+        );
+        (gate.units_ran(), ran)
+    };
+
+    let (_, ran) = moved(&gate, &outputs("w1", "p1", "v1"));
+    assert!(
+        !ran.contains("web-test") && !ran.contains("e2e"),
+        "a Rust change that leaves the outputs equal runs no web unit: {ran:?}"
+    );
+    let (units, _) = moved(&gate, &outputs("w2", "p1", "v1"));
+    assert_eq!(
+        units["web-test"],
+        names(&["web/test/b.test.ts"]),
+        "the unit that imports the wire"
+    );
+    assert_eq!(
+        units["e2e"],
+        names(&["*"]),
+        "every scene's page holds the wire"
+    );
+    let (units, _) = moved(&gate, &outputs("w2", "p2", "v1"));
+    assert_eq!(
+        units["web-test"],
+        names(&["web/test/c.test.ts"]),
+        "the unit whose file names the module"
+    );
+    assert_eq!(
+        units["e2e"],
+        names(&["*"]),
+        "every scene loads the module as it starts"
+    );
+    let (units, _) = moved(&gate, &outputs("w2", "p2", "v2"));
+    assert!(
+        !units.contains_key("web-test") && !units.contains_key("e2e"),
+        "no unit loaded the views module: {units:?}"
+    );
+
+    gate.write("web/src/a.ts", "export const a = 7\n");
+    gate.commit();
+    assert!(gate.run(&[]).0);
+    assert_eq!(gate.units_ran()["web-test"], names(&["web/test/a.test.ts"]));
+
+    gate.write("app/secretary/src/lib.rs", "a last line\n");
+    std::fs::remove_file(gate.scratch.join("stub.outputs")).expect("removes");
+    std::fs::create_dir(gate.scratch.join("stub.outputs")).expect("an output nothing can read");
+    gate.commit();
+    assert!(gate.run(&[]).0);
+    assert_eq!(
+        gate.units_ran()["web-test"],
+        names(&["*"]),
+        "an output it cannot name runs the step whole"
+    );
+    assert!(gate.run(&[]).1.contains("web-test"), "and keeps no pass");
 }
 
 /// THE STORES' DIGEST KEYS THE KEPT LIVE STEPS ALONE: `SUZATARY_GATE_DATA`, which the train hands
