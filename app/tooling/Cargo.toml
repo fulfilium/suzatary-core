@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-tooling"
-description = "The merge train's typed program: its verdict table, and the publication of its landed commits"
+description = "The merge train's typed program: its verdict table, the nightly gate and the poller of core's merge queue"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -25,8 +25,6 @@ seams = []
 rustix = { version = "1", features = ["event", "process"] }
 # HUP, INT and TERM received as messages, whatever disposition the train inherited.
 signal-hook = "0.4"
-# The SHA-256 of a file's bytes, which an admission names (`admission::Digest`).
-sha2.workspace = true
 thiserror.workspace = true
 # The context budget (`context`): context.toml read and edited, Rust and Cargo manifests read.
 anyhow.workspace = true
@@ -42,10 +40,6 @@ proptest.workspace = true
 [[test]]
 name = "laws"
 path = "tests/laws.rs"
-
-[[test]]
-name = "publication"
-path = "tests/publication.rs"
 
 [[test]]
 name = "gating"

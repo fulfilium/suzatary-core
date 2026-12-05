@@ -14,12 +14,10 @@ use std::time::{Duration, Instant};
 
 /// What the runner tells its client, one at a time.
 pub enum Event<K, A> {
-    /// Every process of the child's group is gone: its leader's status, and what it printed
-    /// where `Capture::Out` kept it.
+    /// Every process of the child's group is gone: its leader's status.
     Exited {
         key: K,
         status: Status,
-        out: String,
     },
     Signal(Signal),
     Woke(A),
@@ -59,8 +57,6 @@ pub(crate) const GRACE: Duration = Duration::from_secs(10);
 
 /// Where a child's output goes.
 pub(crate) enum Capture {
-    /// Stdout kept for its `Exited`, stderr shown.
-    Out,
     /// Stdout and stderr written to the file and shown on stderr, as `tee`.
     Tee(PathBuf),
     /// The train's own stdin, stdout and stderr, and its process group: a command the train
@@ -139,10 +135,6 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
         let spawned = (|| {
             let copy = match capture {
                 Capture::Own => None,
-                Capture::Out => {
-                    cmd.stdout(Stdio::piped());
-                    None
-                }
                 Capture::Tee(path) => {
                     let (read, write) = std::io::pipe()?;
                     cmd.stdout(write.try_clone()?).stderr(write);
@@ -160,7 +152,6 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
                 self.post(Event::Exited {
                     key,
                     status: Status::Unread,
-                    out: String::new(),
                 });
                 return None;
             }
@@ -168,26 +159,20 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
         // The pipe's write ends the command holds go with it, so the reader sees the group's end.
         drop(cmd);
         let pid = Pid::from_child(&child);
-        let stdout = child.stdout;
         let to = self.to.clone();
         std::thread::spawn(move || {
             let reader = std::thread::spawn(move || {
-                let mut said = Vec::new();
-                if let Some(out) = stdout {
-                    drain(out, &woken, |bytes| said.extend_from_slice(bytes));
-                }
                 if let Some((read, mut log)) = copy {
                     drain(read, &woken, |bytes| {
                         let _ = log.write_all(bytes);
                         let _ = std::io::stderr().write_all(bytes);
                     });
                 }
-                String::from_utf8_lossy(&said).into_owned()
             });
             let status = if own { reap(pid) } else { reap_group(pid) };
             drop(wake);
-            let out = reader.join().unwrap_or_default();
-            let _ = to.send(Mail::Event(Event::Exited { key, status, out }));
+            let _ = reader.join();
+            let _ = to.send(Mail::Event(Event::Exited { key, status }));
         });
         Some(if own {
             Child::Process(pid)

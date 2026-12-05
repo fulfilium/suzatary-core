@@ -25,10 +25,10 @@ mod citations;
 mod context;
 #[path = "guards/door_two.rs"]
 mod door_two;
+#[path = "guards/gate_lanes.rs"]
+mod gate_lanes;
 #[path = "guards/gate_scripts.rs"]
 mod gate_scripts;
-#[path = "guards/gate_yml.rs"]
-mod gate_yml;
 #[path = "guards/guide.rs"]
 mod guide;
 #[path = "guards/includes.rs"]
@@ -51,16 +51,14 @@ mod routine;
 mod template;
 #[path = "this_box.rs"]
 mod this_box;
-#[path = "guards/train.rs"]
-mod train;
 // What the guards share with the script guards' own target (app/script-guards).
 #[path = "../../script-guards/tests/support/gate_list.rs"]
 mod gate_list;
-#[path = "../../script-guards/tests/support/process.rs"]
-mod process;
 #[path = "../../script-guards/tests/support/scratch.rs"]
 mod scratch;
 use scratch::{Scratch, repo};
+#[path = "guards/train.rs"]
+mod train;
 #[path = "guards/triage_auth.rs"]
 mod triage_auth;
 #[path = "guards/triage_pass.rs"]
