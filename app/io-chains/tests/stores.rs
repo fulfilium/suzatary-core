@@ -2221,7 +2221,9 @@ fn a_door_in_the_data_tree_is_read_before_the_box_s_next_line() {
 /// LAW (the Prodrome's 62 and 63, over the lines' store): an object brought into `objects/` by
 /// another door reads as the older heads, and `verify` reports the record, until the heads are
 /// recorded again or the record is deleted; a record naming a head whose file is gone is not
-/// served.
+/// served. A handle that read keeps its reading while the record stands, and a new handle, as a
+/// new process opens the store, reads the files, door and all, so no process that opens a store
+/// serves a reading older than its files.
 #[test]
 fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
     let dir = suzatary_testkit::scratch("stores");
@@ -2230,9 +2232,20 @@ fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
     push(1);
     let recorded = derived(dir.path());
     let objects = dir.path().join(LINES).join("objects");
+    let before = read_by(&reader);
     assert!(
         !by_a_door(dir.path(), elsewhere.path(), 2).is_empty(),
         "the other door brought objects in"
+    );
+    let files = read_by(&lines_at(dir.path()).0);
+    assert!(
+        files.is_superset(&before) && files.len() > before.len(),
+        "a new handle reads the files, door and all"
+    );
+    assert_eq!(
+        read_by(&reader),
+        before,
+        "the handle that read keeps the recorded heads' reading"
     );
     let heads = || prodrome_store::store::Replica::heads(reader.inner()).expect("heads");
     assert_eq!(heads(), recorded, "the older heads, read with no listing");
@@ -2248,6 +2261,11 @@ fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
     assert_ne!(now, recorded);
     std::fs::remove_file(dir.path().join(LINES).join(".heads")).expect("deleted");
     assert_eq!(heads(), now, "a deleted record: the heads derived");
+    assert_eq!(
+        read_by(&reader),
+        files,
+        "with the record deleted, the files"
+    );
 
     // A record naming a head whose file is gone is not served.
     std::fs::write(dir.path().join(LINES).join(".heads"), now.print()).expect("recorded");
@@ -2321,64 +2339,4 @@ fn a_post_whose_print_does_not_hash_to_its_name_is_refused() {
             .objects()
             .contains_key(&name)
     );
-}
-
-/// LAW: the lines' reading is kept by the store's recorded heads, and it is read from the files.
-/// A handle that read keeps its reading while the record stands, so objects another door brings in
-/// read, through it, as the recorded heads (the Prodrome's law 62); a new handle, as a new process
-/// opens the store, reads the files, door and all; and once the record is deleted the first handle
-/// reads the files too. So no process that opens a store serves a reading older than its files.
-#[test]
-fn the_lines_reading_is_kept_by_the_record_and_read_from_the_files() {
-    let dir = suzatary_testkit::scratch("stores");
-    let elsewhere = suzatary_testkit::scratch("stores");
-    let (reader, _, push) = two_handles(dir.path());
-    push(1);
-    let names = |store: &Lines| -> BTreeSet<Hash> {
-        store
-            .objects()
-            .expect("reads")
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect()
-    };
-    let before = names(&reader);
-    // The same conversation, one line further, in a copy of the store; its new objects are then
-    // copied in by hand, as a checkout or a copy would bring them.
-    let objects = dir.path().join(LINES).join("objects");
-    let theirs = elsewhere.path().join(LINES).join("objects");
-    std::fs::create_dir_all(&theirs).expect("a copy");
-    for entry in std::fs::read_dir(&objects).expect("lists") {
-        let entry = entry.expect("an entry");
-        std::fs::copy(entry.path(), theirs.join(entry.file_name())).expect("copied");
-    }
-    copy(
-        &dir.path().join(LINE_KEYS),
-        &elsewhere.path().join(LINE_KEYS),
-    );
-    let (_, _, push_there) = two_handles(elsewhere.path());
-    push_there(2);
-    for entry in std::fs::read_dir(&theirs).expect("lists") {
-        let entry = entry.expect("an entry");
-        if !objects.join(entry.file_name()).exists() {
-            std::fs::copy(entry.path(), objects.join(entry.file_name())).expect("brought in");
-        }
-    }
-    let files = names(&lines_at(dir.path()).0);
-    assert!(
-        files.is_superset(&before) && files.len() > before.len(),
-        "the door brought objects"
-    );
-    assert_eq!(
-        names(&reader),
-        before,
-        "the handle that read keeps the recorded heads' reading"
-    );
-    assert_eq!(
-        names(&lines_at(dir.path()).0),
-        files,
-        "a new handle reads the files"
-    );
-    std::fs::remove_file(dir.path().join(LINES).join(".heads")).expect("deleted");
-    assert_eq!(names(&reader), files, "with the record deleted, the files");
 }

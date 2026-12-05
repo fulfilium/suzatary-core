@@ -262,43 +262,24 @@ proptest! {
     #![proptest_config(Config::with_cases(CASES))]
 
     #[test]
-    fn the_chain_s_layers_read_as_its_objects(script in a_script(a_todo_write, STEPS)) {
-        holds_at(chain, &suzatary_record::record::chain_vocabulary(), &triage(), &script)?;
-    }
-
-    #[test]
-    fn the_decisions_layers_read_as_their_objects(script in a_script(a_decision_write, STEPS)) {
-        holds(Objects::open, &Everything, &script)?;
-    }
-
-    #[test]
-    fn the_inbox_s_layers_read_as_its_objects(script in a_script(an_inbox_write, STEPS)) {
-        holds(Objects::open, &Everything, &script)?;
-    }
-
-    #[test]
-    fn the_memory_s_layers_read_as_its_objects(script in a_script(a_memory_write, STEPS)) {
-        holds(Objects::open, &Everything, &script)?;
-    }
-
-    #[test]
-    fn the_topics_layers_read_as_their_objects(script in a_script(a_membership_write, STEPS)) {
-        holds(Objects::open, &Everything, &script)?;
-    }
-
-    #[test]
-    fn the_aliases_layers_read_as_their_objects(script in a_script(an_alias_write, STEPS)) {
-        holds(Objects::open, &Everything, &script)?;
-    }
-
-    #[test]
-    fn the_digests_layers_read_as_their_objects(script in a_script(a_digest_write, STEPS)) {
+    fn every_stores_layers_read_as_its_objects(
+        chains in a_script(a_todo_write, STEPS),
+        decisions in a_script(a_decision_write, STEPS),
+        inbox in a_script(an_inbox_write, STEPS),
+        memory in a_script(a_memory_write, STEPS),
+        topics in a_script(a_membership_write, STEPS),
+        aliases in a_script(an_alias_write, STEPS),
+        digest in a_script(a_digest_write, STEPS),
+        asks in a_script(an_ask_write, STEPS),
+    ) {
+        holds_at(chain, &suzatary_record::record::chain_vocabulary(), &triage(), &chains)?;
+        holds(Objects::open, &Everything, &decisions)?;
+        holds(Objects::open, &Everything, &inbox)?;
+        holds(Objects::open, &Everything, &memory)?;
+        holds(Objects::open, &Everything, &topics)?;
+        holds(Objects::open, &Everything, &aliases)?;
         let owners = owners();
-        holds(digests, &Owners(&owners), &script)?;
-    }
-
-    #[test]
-    fn the_asks_layers_read_as_their_objects(script in a_script(an_ask_write, STEPS)) {
-        holds(Objects::open, &Everything, &script)?;
+        holds(digests, &Owners(&owners), &digest)?;
+        holds(Objects::open, &Everything, &asks)?;
     }
 }
