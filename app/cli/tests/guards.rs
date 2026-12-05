@@ -1831,9 +1831,6 @@ fn wiring_the_web_derivation_carries_every_script_build_web_runs() {
     }
 }
 
-/// A wasm module that does not build fails the web inputs, so the gate's `web-inputs` step is red
-/// and nothing after it reads an empty module path: here `nix` always fails and the static checks
-
 /// No source reads the machine's zone: an instant is UTC by definition and a day is the owner's
 /// (`suzatary_base::zone`), so chrono's local zone would be a third meaning, right only on a box
 /// that happens to run in UTC.

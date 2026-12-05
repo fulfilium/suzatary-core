@@ -1336,7 +1336,8 @@ impl ChangelogRepo {
 /// passes; a hand edit of the changelog fails.
 #[test]
 fn the_changelog_step_judges_a_commit() {
-    let cases: [(&str, fn(&ChangelogRepo), bool); 4] = [
+    type Case = (&'static str, fn(&ChangelogRepo), bool);
+    let cases: [Case; 4] = [
         (
             "a fragment rides the change",
             |repo| {
