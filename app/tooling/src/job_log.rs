@@ -92,13 +92,6 @@ impl Red {
             shown: failing_lines(log),
         }
     }
-
-    /// `self` and then `later`: names each once, the lines of both.
-    pub(crate) fn then(&mut self, later: Red) {
-        self.steps = once(self.steps.drain(..).chain(later.steps));
-        self.scenes = once(self.scenes.drain(..).chain(later.scenes));
-        self.shown.extend(later.shown);
-    }
 }
 
 fn once(names: impl Iterator<Item = String>) -> Vec<String> {

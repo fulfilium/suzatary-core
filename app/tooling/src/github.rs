@@ -1,6 +1,6 @@
 //! The poller's GitHub: its one read and its one write, which the tests replace.
 
-use crate::outbound::{Checked, Text};
+use crate::outbound::Checked;
 use crate::{Error, process, queue};
 use std::ffi::OsString;
 use std::process::Command;
@@ -11,7 +11,7 @@ pub(crate) trait GitHub {
     fn queue(&mut self) -> Result<String, Error>;
 
     /// A status the door passed.
-    fn post(&mut self, status: &Checked<Text>) -> Result<(), Error>;
+    fn post(&mut self, status: &Checked) -> Result<(), Error>;
 }
 
 /// GitHub through `gh`, logged in on the box.
@@ -34,9 +34,9 @@ impl GitHub for Gh {
         process::out(&mut cmd)
     }
 
-    fn post(&mut self, status: &Checked<Text>) -> Result<(), Error> {
+    fn post(&mut self, status: &Checked) -> Result<(), Error> {
         let mut cmd = Command::new(&self.program);
-        cmd.args(status.status(&format!("{}/{}", self.owner, self.name))?);
+        cmd.args(status.status(&format!("{}/{}", self.owner, self.name)));
         process::out(&mut cmd).map(|_| ())
     }
 }

@@ -1,26 +1,21 @@
-//! The verbs that run gate plans (`gate`, `bisect`, `nightly`, `check`) and the lock's
-//! (`locked`), and what each reports.
+//! The verbs that run a gate: `nightly`, `failing` and `locked`.
 
-use crate::bisect::{Search, Stuck};
 use crate::data::Data;
-use crate::gate_branch::GateBranch;
-use crate::gate_run::{Depth, HOLDER, Kept, Logs, Ran, TRAIN_READS, Train, said};
-use crate::gating::{OnRed, Plan, Push};
+use crate::gate_run::{Depth, HOLDER, Kept, SCRIPTS, TRAIN_READS, Train, said};
+use crate::gating::Plan;
 use crate::job_log::Red;
 use crate::lock::Holder;
 use crate::oid::Oid;
-use crate::outcome::Check;
-use crate::{Ended, Error, Half, LandOrder, Outcome, Reading, git, process};
-use std::path::PathBuf;
+use crate::{Error, Half, Outcome, Reading, git};
 use std::process::Command;
 
 impl Train {
-    /// A gate's start: inside `.#triage` with nothing beside it, the lock taken, origin synced,
-    /// and the data its live rows are judged at read once.
-    fn begin(&mut self, verb: &str, kept: Kept) -> Result<(), Error> {
-        self.environment(verb)?;
-        self.lock = Some(match self.holder(verb).take() {
-            Err(Error::Busy(_)) if kept == Kept::Nightly => {
+    /// A nightly gate's start: inside `.#triage` with nothing beside it, the lock taken (after a
+    /// running train's), origin fetched, and the data its live rows are judged at read once.
+    fn begin(&mut self) -> Result<(), Error> {
+        self.environment("nightly")?;
+        self.lock = Some(match self.holder("nightly").take() {
+            Err(Error::Busy(_)) => {
                 eprintln!("train: a train is running here: the nightly gate waits for it");
                 let state = self.state.clone();
                 let wait = move || {
@@ -36,7 +31,7 @@ impl Train {
             }
             held => held?,
         });
-        if self.shell(&["sync"])? != 0 {
+        if !git::act(&["fetch", "--quiet", "--tags", "origin", "master"])? {
             return Err(said("origin could not be fetched (above)."));
         }
         let data = Data::of_checkout(&self.root)?;
@@ -44,7 +39,7 @@ impl Train {
             "train: the live half is judged at the stores' digest {}",
             data.short()
         );
-        self.depth = Depth::Kept(kept, data);
+        self.depth = Depth::Kept(Kept::Nightly, data);
         Ok(())
     }
 
@@ -63,6 +58,7 @@ impl Train {
         let allowed: Vec<&str> = shell
             .into_iter()
             .chain(["SUZATARY_GATE_SERIAL"])
+            .chain([SCRIPTS])
             .chain(TRAIN_READS)
             .chain(sets.split_whitespace())
             .collect();
@@ -104,236 +100,24 @@ impl Train {
         self.attend(cmd)
     }
 
-    fn train_commit() -> Result<Oid, Error> {
-        git::commit_if("train")?
-            .ok_or_else(|| said("there is no train; scripts/train.sh build <pr>... first."))
-    }
-
-    /// The red jobs' file of a gate's own tree, emptied before a gate writes it.
-    fn forget_jobs(&self, commit: &Oid) -> Result<(), Error> {
-        let files = self
-            .job_logs(commit)?
-            .into_iter()
-            .chain([self.jobs_log(commit)?]);
-        for path in files {
-            match std::fs::remove_file(&path) {
-                Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(Error::Io { path, source });
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    /// `gate [--full] [--remote github]`: both halves of the train, and the report.
-    pub fn gate(&mut self, full: bool, remote: bool) -> Result<u8, Error> {
-        self.begin("gate", if full { Kept::Full } else { Kept::Selective })?;
-        let commit = Self::train_commit()?;
-        if remote {
-            self.repo()?;
-            self.sweep()?;
-        }
-        self.forget_jobs(&commit)?;
-        let plan = self.plan(&commit, &Half::BOTH, remote.then_some("gate/"), OnRed::Stop)?;
-        self.run(plan)?;
-        self.report(&commit)
-    }
-
-    /// What a red half's logs say: the box's log of the half, then, for the tree half, each red
-    /// runner job's whole log, and the lines the watch showed of them.
+    /// What a red half's log says.
     pub fn red(&self, half: Half, commit: &Oid) -> Result<Red, Error> {
-        let mut red = Red::of(&read_or_empty(&self.log(half, commit)?)?);
-        if half == Half::Tree {
-            for path in self.job_logs(commit)? {
-                let names = Red::of(&read_or_empty(&path)?);
-                red.then(Red {
-                    shown: Vec::new(),
-                    ..names
-                });
-            }
-            let jobs = read_or_empty(&self.jobs_log(commit)?)?;
-            red.shown.extend(jobs.lines().map(str::to_owned));
-        }
-        Ok(red)
+        Ok(Red::of(&read_or_empty(&self.log(half, commit)?)?))
     }
 
-    /// The files that hold what a red half's logs say, named from the checkout: its log, and for
-    /// the tree half the runners' jobs' lines and whole logs where there are any.
+    /// The file that holds what a red half's log says, named from the checkout.
     pub fn red_logs(&self, half: Half, commit: &Oid) -> Result<Vec<String>, Error> {
-        let mut files = vec![self.log(half, commit)?];
-        if half == Half::Tree {
-            let jobs = self.jobs_log(commit)?;
-            files.extend(jobs.exists().then_some(jobs));
-            files.extend(self.job_logs(commit)?);
-        }
-        let named = |path: PathBuf| {
-            path.strip_prefix(&self.root)
-                .unwrap_or(&path)
-                .display()
-                .to_string()
-        };
-        Ok(files.into_iter().map(named).collect())
-    }
-
-    /// Each half's reading and a red one's failing lines; the train's verdict.
-    fn report(&self, commit: &Oid) -> Result<u8, Error> {
-        let mut readings = [Reading::Unjudged; 2];
-        for (half, reading) in Half::BOTH.into_iter().zip(&mut readings) {
-            *reading = self.reading(half, commit)?;
-            eprintln!("train: {} half: {reading}", half.name());
-            if *reading == Reading::Agreed(Outcome::Red) {
-                for line in self.red(half, commit)?.shown {
-                    eprintln!("{line}");
-                }
-            }
-        }
-        let logs = self.state.join("logs");
-        let short = git::out(&["rev-parse", "--short", &commit.to_string()])?;
-        let logs = logs.display();
-        match LandOrder::of(LandOrder::verdict(readings)) {
-            LandOrder::Green => {
-                eprintln!("train: green: the train {short} may land (scripts/train.sh land)");
-                Ok(0)
-            }
-            LandOrder::Finding => Err(said(format!(
-                "red, where a half once passed this tree at the same stores, and no person set the \
-                 red aside: the gate is not a function of the tree. {ASIDE} The logs are in \
-                 {logs}/."
-            ))),
-            LandOrder::Unjudged => Err(said(format!(
-                "a half has no verdict on {short}: gate again."
-            ))),
-            LandOrder::Red => Err(said(format!(
-                "red: scripts/train.sh bisect finds the merge that broke it. {ASIDE} The logs \
-                 are in {logs}/."
-            ))),
-        }
-    }
-
-    /// `bisect [--remote github]`: the longest prefix of a red train's merges its first red half
-    /// passes, assuming red stays red.
-    pub fn bisect(&mut self, remote: bool) -> Result<u8, Error> {
-        self.begin("bisect", Kept::Selective)?;
-        if remote {
-            self.repo()?;
-            self.sweep()?;
-        }
-        let train = Self::train_commit()?;
-        let half = self.red_half(&train)?;
-        if half == Half::Live {
-            self.say_moved_stores(&train)?;
-        }
-        let base = git::out(&["merge-base", "origin/master", &train.to_string()])?;
-        let range = format!("{base}..{train}");
-        let mut merges = Vec::new();
-        for commit in git::out(&["rev-list", "--first-parent", "--reverse", &range])?.lines() {
-            let commit = Oid::parse(commit)?;
-            if pr_of(&commit).is_some() {
-                merges.push(commit);
-            }
-        }
-        let n = merges.len();
-        let Some(top) = merges.last().cloned() else {
-            return Err(said(
-                "the train merges no PR, so there is nothing to bisect.",
-            ));
-        };
-        let name = half.name();
-        let probe = |train: &mut Train, commit: &Oid| {
-            let plan = train.plan(commit, &[half], remote.then_some("gate/"), OnRed::Stop)?;
-            train.run(plan).map(|_| ())
-        };
-        let prs = |commits: &[Oid]| {
-            commits
-                .iter()
-                .flat_map(prs_of)
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        if top != train {
-            if self.reading(half, &top)? == Reading::Unjudged {
-                let n = pr_of(&top).unwrap_or_default();
-                eprintln!("train: probe: every merge, through #{n}, without the release on top");
-                probe(self, &top)?;
-            }
-            if self.reading(half, &top)? == Reading::Agreed(Outcome::Green) {
-                println!("green in the {name} half: master and every merge of the train");
-                println!("broke it: {}", subject(&train));
-                let next = prs(&merges);
-                println!(
-                    "next: scripts/train.sh build {next}, then gate (the release is cut again)"
-                );
-                return Ok(0);
-            }
-        }
-        eprintln!(
-            "train: bisecting {n} merges over the {name} half: at most {} probes, each that half \
-             of the merge gate (a prefix gated before is read from the table)",
-            Search::most(n)
-        );
-        let found = Search { lo: 0, hi: n }.run(
-            self,
-            |train, mid| train.reading(half, &merges[mid - 1]),
-            |train, mid| {
-                let n = pr_of(&merges[mid - 1]).unwrap_or_default();
-                eprintln!("train: probe: the first {mid} merges, through #{n}");
-                probe(train, &merges[mid - 1])
-            },
-        )?;
-        let green: Vec<String> = merges[..found.lo]
-            .iter()
-            .filter_map(pr_of)
-            .map(|n| format!("#{n}"))
-            .collect();
-        let broke = &merges[found.hi - 1];
-        println!(
-            "green in the {name} half: master and the first {} merges {}",
-            found.lo,
-            green.join(" ")
-        );
-        println!("broke it: {}", subject(broke));
-        // The broken merge's own PR is left out; the PRs it carried go on, to be judged alone.
-        let next = merges.iter().flat_map(|commit| {
-            prs_of(commit)
-                .into_iter()
-                .skip(usize::from(commit == broke))
-        });
-        println!(
-            "next: scripts/train.sh build {}, then gate",
-            next.collect::<Vec<_>>().join(" ")
-        );
-        Ok(0)
-    }
-
-    /// The train's first red half, or why there is nothing to bisect.
-    fn red_half(&self, train: &Oid) -> Result<Half, Error> {
-        let tree = self.reading(Half::Tree, train)?;
-        let live = self.reading(Half::Live, train)?;
-        match (LandOrder::of(LandOrder::verdict([tree, live])), tree) {
-            (LandOrder::Red, Reading::Agreed(Outcome::Red)) => Ok(Half::Tree),
-            (LandOrder::Red, _) => Ok(Half::Live),
-            (LandOrder::Green, _) => Err(said("the train is green; there is nothing to bisect.")),
-            (LandOrder::Unjudged, _) => Err(said(
-                "the gate has not judged the train's HEAD in both halves: scripts/train.sh gate \
-                 first.",
-            )),
-            (LandOrder::Finding, _) => Err(said(
-                "the gate both passed and failed the train's tree: it is not a function of the \
-                 tree, so no prefix's verdict can be trusted either.",
-            )),
-        }
+        let log = self.log(half, commit)?;
+        let named = log.strip_prefix(&self.root).unwrap_or(&log);
+        Ok(vec![named.display().to_string()])
     }
 
     /// `nightly`: both halves of origin/master, full, neither stopping the other; a red half files
     /// a todo (`train.sh nightly-report`). It waits for a running train's lock.
     pub fn nightly(&mut self) -> Result<u8, Error> {
-        self.begin("nightly", Kept::Nightly)?;
+        self.begin()?;
         let commit = git::commit("origin/master")?;
-        self.forget_jobs(&commit)?;
-        let prefix = self.repo.is_some().then_some("gate/nightly-");
-        let plan = self.plan(&commit, &Half::BOTH, prefix, OnRed::GoOn)?;
-        self.run(plan)?;
+        self.run(Plan::nightly(commit.clone()))?;
         let commit_word = commit.to_string();
         let (mut report, mut silent) = (vec!["nightly-report", &commit_word], Vec::new());
         for half in Half::BOTH {
@@ -360,115 +144,6 @@ impl Train {
         Ok(status)
     }
 
-    /// `check <pr>`: the runners' run of the pull request's head merged on origin/master, posted on
-    /// the pull request; no lock, no row.
-    pub fn check(&mut self, pr: u32) -> Result<u8, Error> {
-        self.depth = Depth::Unkept;
-        self.repo()?;
-        let pull = format!("+refs/pull/{pr}/head:refs/check/pr{pr}");
-        if !git::act(&["fetch", "--quiet", "origin", "master"])? {
-            return Err(said("origin could not be fetched."));
-        }
-        if !git::act(&["fetch", "--quiet", "origin", &pull])? {
-            return Err(said(format!("origin has no refs/pull/{pr}/head.")));
-        }
-        let head = git::commit(&format!("refs/check/pr{pr}"))?;
-        let master = git::commit("origin/master")?;
-        let mut view = Command::new(&self.seams.gh);
-        view.args([
-            "pr",
-            "view",
-            &pr.to_string(),
-            "--json",
-            "title,url,headRefOid",
-        ])
-        .args(["--jq", "[.title, .url, .headRefOid] | @tsv"]);
-        let meta =
-            process::out(&mut view).map_err(|_| said(format!("gh could not read #{pr}.")))?;
-        let current = meta.split('\t').nth(2).unwrap_or_default();
-        if current != head.to_string() {
-            return Err(said(format!(
-                "#{pr}: refs/pull/{pr}/head is not GitHub's head {current} yet."
-            )));
-        }
-        let what = format!(
-            "The tree half of {} on master {}",
-            head.short(),
-            master.short()
-        );
-        let (master, head_word) = (master.to_string(), head.to_string());
-        let merge = [
-            "merge-tree",
-            "--write-tree",
-            "--name-only",
-            "--no-messages",
-            &master,
-            &head_word,
-        ];
-        let merged = process::output(&mut git::cmd(&merge))?;
-        let said_tree = String::from_utf8_lossy(&merged.stdout).into_owned();
-        let mut lines = said_tree.lines();
-        let tree = lines.next().unwrap_or_default();
-        if !merged.status.success() {
-            let files: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
-            self.post(
-                pr,
-                &format!("{what} conflicts with master in: {}.", files.join(" ")),
-            )?;
-            return Ok(1);
-        }
-        let message = format!("Check #{pr}");
-        let mut commit = git::cmd(&[
-            "commit-tree",
-            tree,
-            "-p",
-            &master,
-            "-p",
-            &head_word,
-            "-m",
-            &message,
-        ]);
-        let merge = Oid::parse(&process::out(commit.envs(crate::publication::AUTHOR))?)?;
-        let log = self
-            .state
-            .join("logs")
-            .join(format!("check-pr{pr}-{head}.log"));
-        let _ = std::fs::create_dir_all(self.state.join("logs"));
-        let _ = std::fs::write(&log, "");
-        self.logs = Logs::Check(log.clone());
-        let short = head.short();
-        let push = Push {
-            branch: GateBranch::parse(&format!("gate/pr{pr}-{short}"))?,
-            subject: format!("Check #{pr} {short}"),
-            trailer: format!("Check: {head}"),
-        };
-        let polls = self.polls();
-        let Ran {
-            ended: [tree, _],
-            run,
-        } = self.run(Plan::check(merge, push, polls))?;
-        let url = run.map_or_else(|| "no run".to_owned(), |run| run.url);
-        let log = std::fs::read_to_string(&log).unwrap_or_default();
-        let verdict = verdict(&what, tree, &url, &log);
-        self.post(pr, &verdict)?;
-        // As the shell's `check`: 0 green, 1 red or kept on the box, 2 no verdict.
-        Ok(match tree {
-            Ended::Judged(Outcome::Green) => 0,
-            Ended::Judged(Outcome::Red) | Ended::Refused(_) => 1,
-            Ended::Unjudged => 2,
-        })
-    }
-
-    /// A comment on the pull request, and its first line here.
-    fn post(&self, pr: u32, text: &str) -> Result<(), Error> {
-        eprintln!("train: #{pr}: {}", text.lines().next().unwrap_or_default());
-        let mut comment = Command::new(&self.seams.gh);
-        comment.args(["pr", "comment", &pr.to_string(), "--body", text]);
-        process::out(&mut comment)
-            .map(|_| ())
-            .map_err(|_| said(format!("could not comment on #{pr} (above).")))
-    }
-
     /// `locked <verb> -- <command>...`: the command run under the train's lock, a signal passed on
     /// to it; its status.
     pub fn locked(&mut self, verb: &str, command: &[String]) -> Result<u8, Error> {
@@ -478,71 +153,6 @@ impl Train {
             .env(HOLDER, std::process::id().to_string());
         self.attend(cmd)
     }
-}
-
-impl From<Stuck> for Error {
-    fn from(stuck: Stuck) -> Error {
-        said(match stuck {
-            Stuck::Unjudged(n) => {
-                format!(
-                    "the half gave no verdict on the first {n} merges, so the search stops here."
-                )
-            }
-            Stuck::Finding(n) => format!(
-                "the gate both passed and failed the first {n} merges' tree: it is not a function \
-                 of the tree, so the search stops here."
-            ),
-        })
-    }
-}
-
-/// How a red traced to a cause outside the tree stops stopping a land.
-const ASIDE: &str = "A red whose cause is outside the tree is set aside at a terminal: \
-                     scripts/train.sh set-aside <half> --because <task> \"<words>\".";
-
-/// What `check` posts of the runners' end of the tree half.
-fn verdict(what: &str, tree: Ended, url: &str, log: &str) -> String {
-    let nothing = "nothing went to GitHub.";
-    match tree {
-        Ended::Judged(Outcome::Green) => format!("{what} is green on GitHub's runners: {url}"),
-        Ended::Judged(Outcome::Red) => {
-            format!("{what} is red on GitHub's runners: {url}\n\n```\n{log}```")
-        }
-        Ended::Refused(Check::Leak) => {
-            format!("{what} did not pass the leak guard on the box: {nothing}")
-        }
-        Ended::Refused(Check::Held) => {
-            format!("{what} holds an admission no publication of master holds yet: {nothing}")
-        }
-        Ended::Refused(Check::Unrun) => format!(
-            "{what} could not be checked or sent from the box (its words are on the box): \
-             {nothing} Check again."
-        ),
-        Ended::Unjudged => {
-            format!("{what} gave no verdict on GitHub's runners: {url}. Check again.")
-        }
-    }
-}
-
-fn subject(commit: &Oid) -> String {
-    git::out(&["log", "-1", "--format=%s", &commit.to_string()]).unwrap_or_default()
-}
-
-/// The pull request a train's merge names in its subject, `Merge #<n>: ...`.
-fn pr_of(commit: &Oid) -> Option<String> {
-    let subject = subject(commit);
-    let n = subject.strip_prefix("Merge #")?.split_once(':')?.0;
-    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| n.to_owned())
-}
-
-/// The merge's pull request, then those its `Carries:` trailer names.
-fn prs_of(commit: &Oid) -> Vec<String> {
-    let format = "--format=%(trailers:key=Carries,valueonly,separator= )";
-    let carried = git::out(&["log", "-1", format, &commit.to_string()]).unwrap_or_default();
-    pr_of(commit)
-        .into_iter()
-        .chain(carried.split_whitespace().map(str::to_owned))
-        .collect()
 }
 
 /// A file's text, or nothing where there is no such file; any other failure is the read's.
