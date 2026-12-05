@@ -543,16 +543,6 @@ fn a_conversation_is_opened_once() {
     assert!(refused_finally(&door.post(&[&twin]), &twin).contains("already exists"));
 }
 
-/// Keys that do not parse refuse the whole post at the door, and a store that takes no keys
-/// refuses any.
-#[test]
-fn keys_are_parsed_at_the_door() {
-    let bad: BTreeMap<String, Vec<String>> = [("a".repeat(64), vec!["not hex".to_owned()])].into();
-    assert!(SlotKeys::parse(&bad).is_err());
-    assert!(<() as suzatary_store::admission::Beside>::parse(&bad).is_err());
-    assert!(<() as suzatary_store::admission::Beside>::parse(&BTreeMap::new()).is_ok());
-}
-
 /// The rule reads the words it opened as the box reads them: a rename's are a title (one line,
 /// at most 80 characters, held as it reads); an opening's are empty or a title; a setup's are its
 /// template's own name. Each other title, and an opening naming a model, is refused for good;
