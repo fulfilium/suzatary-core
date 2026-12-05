@@ -703,17 +703,9 @@ fn train_build_merges_a_stack_by_ancestry_and_carries_what_it_completes() {
     for (base, top) in [(3, 5), (5, 3)] {
         let t = Train::new(&format!("stack-{base}-{top}"));
         t.pr(base, "the base", &[("a.txt", "a\n")]);
-        std::fs::write(
-            t.scratch.join(format!("prs/{base}.body")),
-            "Completes: first\n",
-        )
-        .expect("a body");
+        t.body(base, "Completes: first\n");
         t.stacked(top, base, "the top", &[("b.txt", "b\n")]);
-        std::fs::write(
-            t.scratch.join(format!("prs/{top}.body")),
-            "Completes: first, second\n",
-        )
-        .expect("a body");
+        t.body(top, "Completes: first, second\n");
         t.pr(4, "beside", &[("c.txt", "c\n")]);
 
         let out = t.train(&["build", "3", "4", "5"]);
@@ -1581,6 +1573,49 @@ impl Train {
     }
 }
 
+impl Train {
+    /// What the stub `gh` answers as pull request `n`'s description.
+    fn body(&self, n: u32, text: &str) {
+        std::fs::write(self.scratch.join(format!("prs/{n}.body")), text).expect("a body");
+    }
+
+    /// `gate --remote github` with `env`, which must end within two minutes, its stderr kept.
+    fn remote_gate_ends(&self, env: &[(&str, &str)]) -> Output {
+        let gating = self
+            .command(&["gate", "--remote", "github"], env)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("train.sh starts");
+        ends_within_two_minutes(self, gating)
+    }
+
+    /// The commit the first push to core carried.
+    fn gate_commit(&self) -> String {
+        self.core_pushes()
+            .first()
+            .and_then(|line| line.split(' ').nth(1))
+            .expect("the gate commit")
+            .to_owned()
+    }
+}
+
+/// `owned` as the borrowed pairs `train_with` takes.
+fn pairs(owned: &[(&'static str, String)]) -> Vec<(&str, &str)> {
+    owned.iter().map(|(k, v)| (*k, v.as_str())).collect()
+}
+
+/// A train over the fixture's deployment: its data root, its instance file and the environment its
+/// runs read.
+fn on_a_deployment(name: &str) -> (Train, PathBuf, PathBuf, Vec<(&'static str, String)>) {
+    let t = Train::new(name);
+    let data = t.scratch.join("data");
+    std::fs::create_dir_all(&data).expect("a data root");
+    let instance = a_release_deployment(&data);
+    let env = release_env(&instance);
+    (t, data, instance, env)
+}
+
 const ZERO: &str = "0000000000000000000000000000000000000000";
 
 /// The stub `gh`'s id of the gate run of the pushed commit `sha`.
@@ -1704,13 +1739,7 @@ fn train_gate_github_red_checks_job_reports_its_failing_lines() {
     let seed = t.origin_master();
     assert!(t.train(&["build", "1"]).status.success());
 
-    let gating = t
-        .command(&["gate", "--remote", "github"], &[("GH_RUN", "checks-red")])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("train.sh starts");
-    let red = ends_within_two_minutes(&t, gating);
+    let red = t.remote_gate_ends(&[("GH_RUN", "checks-red")]);
     let stderr = text(&red.stderr);
     assert!(!red.status.success(), "{stderr}");
     assert!(
@@ -1725,12 +1754,7 @@ fn train_gate_github_red_checks_job_reports_its_failing_lines() {
             && !report.contains("##[error]"),
         "the report prints the job's failing lines alone: {report}"
     );
-    let pushed = t
-        .core_pushes()
-        .first()
-        .and_then(|line| line.split(' ').nth(1))
-        .expect("the gate commit")
-        .to_owned();
+    let pushed = t.gate_commit();
     assert!(
         t.github_calls()
             .iter()
@@ -1801,12 +1825,7 @@ fn train_gate_github_stops_when_the_publication_run_filled_no_cache() {
             "{how}: no box build: {args:?}"
         );
         t.built_only_the_tool();
-        let pushed = t
-            .core_pushes()
-            .first()
-            .and_then(|line| line.split(' ').nth(1))
-            .expect("the gate commit")
-            .to_owned();
+        let pushed = t.gate_commit();
         assert_eq!(t.core(&["for-each-ref", "refs/heads/gate/"]), "", "{how}");
         let cancelled = t
             .github_calls()
@@ -2293,12 +2312,7 @@ fn train_gate_github_killed_deletes_its_branch() {
             "",
             "{signal}: its gate branch went with it"
         );
-        let pushed = t
-            .core_pushes()
-            .first()
-            .and_then(|line| line.split(' ').nth(1))
-            .expect("the gate commit")
-            .to_owned();
+        let pushed = t.gate_commit();
         assert!(
             t.github_calls()
                 .iter()
@@ -2373,34 +2387,6 @@ fn train_land_publishes_the_landed_tree_once() {
     );
 }
 
-#[test]
-fn train_land_whose_public_tree_leaks_lands_and_publishes_nothing() {
-    let t = Train::new("publish-leak");
-    t.pr(1, "the first", &[("a.txt", "a leak\n")]);
-    let populated = t.core(&["rev-parse", "master"]);
-    assert!(t.train(&["build", "1"]).status.success());
-    assert!(t.train(&["gate"]).status.success());
-    let landed = t.train(&["land"]);
-    assert!(
-        !landed.status.success(),
-        "a land it could not publish fails"
-    );
-    let said = text(&landed.stderr);
-    assert!(said.contains("Nothing published"), "{said}");
-    assert!(said.contains("master landed at"), "{said}");
-    assert!(said.contains("a.txt"), "the guard names the file: {said}");
-    assert_eq!(
-        t.origin_master(),
-        t.git(&["rev-parse", "train"]),
-        "master stays landed"
-    );
-    assert_eq!(
-        t.core(&["rev-parse", "master"]),
-        populated,
-        "core did not move"
-    );
-}
-
 /// A land that could not reach core loses nothing: the next publish walks every landed commit after
 /// the newest published, oldest first, and where core holds nothing yet it publishes the one commit
 /// named.
@@ -2446,8 +2432,9 @@ fn train_publish_catches_up_every_landed_commit_in_order() {
     assert_eq!(t.core(&["show", "master~1:a.txt"]), "a");
 }
 
-/// A landed commit whose tree can never pass blocks every row after it, naming its file and line
-/// and never the term, until `publish --skip <sha>`, which a `Skipped:` trailer records.
+/// A landed commit whose tree can never pass lands and publishes nothing, and blocks every row
+/// after it, naming its file and line and never the term, until `publish --skip <sha>`, which a
+/// `Skipped:` trailer records.
 #[test]
 fn train_publish_skips_a_commit_only_when_it_fails() {
     let t = Train::new("publish-skip");
@@ -2467,7 +2454,20 @@ fn train_publish_skips_a_commit_only_when_it_fails() {
         "{}",
         text(&blocked.stderr)
     );
+    for said in ["Nothing published", "master landed at"] {
+        assert!(text(&blocked.stderr).contains(said), "{said}");
+    }
     let leaked = t.origin_master();
+    assert_eq!(
+        leaked,
+        t.git(&["rev-parse", "train"]),
+        "master stays landed"
+    );
+    assert_eq!(
+        t.core(&["rev-parse", "master"]),
+        published,
+        "core did not move"
+    );
     assert!(
         text(&blocked.stderr).contains(&format!("publish --skip {leaked}")),
         "{}",
@@ -3091,15 +3091,9 @@ fn published_roadmap(data: &Path, name: &str) -> PathBuf {
 /// todos (a private one on the upkeep chain, named nowhere public) once.
 #[test]
 fn train_releases_what_the_roadmap_reads_and_records_it_there() {
-    let t = Train::new("release");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_moves(&files);
+    let (t, data, _, env) = on_a_deployment("release");
+    let env = pairs(&env);
+    t.master_moves(&pairs(&release_files("1.1.0")));
     let tasks = roadmap_origin(&data, &["rev-parse", "master"]);
 
     t.pr(
@@ -3107,11 +3101,10 @@ fn train_releases_what_the_roadmap_reads_and_records_it_there() {
         "calendar links",
         &[("changelog.d/links.md", "### Added\n- calendar links\n")],
     );
-    std::fs::write(
-        t.scratch.join("prs/1.body"),
+    t.body(
+        1,
         "Links in the calendar.\n\nCompletes: calendarlinks opsonly\n",
-    )
-    .expect("a description");
+    );
     let built = t.train_with(&["build", "1"], &env);
     assert!(built.status.success(), "build: {}", text(&built.stderr));
     assert!(
@@ -3231,15 +3224,9 @@ fn recorded_once(t: &Train, data: &Path, train: &str) {
 /// clone moves nothing, and the binary alone cuts the same release.
 #[test]
 fn train_cut_reads_the_roadmap_commit_it_names() {
-    let t = Train::new("release-tasks");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_releases(&files, "1.1.0");
+    let (t, data, instance, env) = on_a_deployment("release-tasks");
+    let env = pairs(&env);
+    t.master_releases(&pairs(&release_files("1.1.0")), "1.1.0");
     // Completing 2.0 in the clone alone, not pushed: no public input names it.
     let closed = crate::binary::keyed()
         .args(["--instance", &instance.to_string_lossy()])
@@ -3314,15 +3301,9 @@ fn train_cut_reads_the_roadmap_commit_it_names() {
 /// is the cut.
 #[test]
 fn train_land_takes_a_roadmap_that_moved_above_the_cut() {
-    let t = Train::new("release-moved");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_releases(&files, "1.1.0");
+    let (t, data, instance, env) = on_a_deployment("release-moved");
+    let env = pairs(&env);
+    t.master_releases(&pairs(&release_files("1.1.0")), "1.1.0");
     t.pr(1, "a fix", &[("a.txt", "a\n")]);
     assert!(t.train_with(&["build", "1"], &env).status.success());
     assert_eq!(
@@ -3374,12 +3355,8 @@ fn train_land_takes_a_roadmap_that_moved_above_the_cut() {
 /// or the deployed one, which reads each publication's tree; never the checkout as it is.
 #[test]
 fn train_builds_the_app_from_a_named_commit() {
-    let t = Train::new("release-named");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, _, env) = on_a_deployment("release-named");
+    let env = pairs(&env);
     // The stub app-bin names the commit it was asked for and hands over the real binary.
     let asked = t.scratch.join("asked");
     let app = t.scratch.join("app");
@@ -3399,7 +3376,7 @@ fn train_builds_the_app_from_a_named_commit() {
     let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
     t.master_releases(&files, "1.1.0");
     t.pr(1, "calendar links", &[("a.txt", "a\n")]);
-    std::fs::write(t.scratch.join("prs/1.body"), "Completes: calendarlinks\n").expect("a body");
+    t.body(1, "Completes: calendarlinks\n");
     // The deployed app, which reads each publication's tree (train.sh's own app-bin.sh finds it).
     let state = t.scratch.join("state");
     std::fs::create_dir_all(state.join("suzatary/roots")).expect("the roots");
@@ -3435,15 +3412,9 @@ fn train_builds_the_app_from_a_named_commit() {
 /// A cut whose tag origin already holds is refused at build, not after the whole gate at land.
 #[test]
 fn train_build_refuses_a_cut_origin_already_tagged() {
-    let t = Train::new("release-tagged");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_releases(&files, "1.1.0");
+    let (t, _, _, env) = on_a_deployment("release-tagged");
+    let env = pairs(&env);
+    t.master_releases(&pairs(&release_files("1.1.0")), "1.1.0");
     // A tag of the version the roadmap reads, on a commit no release on master names.
     run_git(&t.author(), &["tag", "v1.1.1", "HEAD"]);
     run_git(&t.author(), &["push", "-q", "origin", "v1.1.1"]);
@@ -3463,15 +3434,9 @@ fn train_build_refuses_a_cut_origin_already_tagged() {
 /// A release commit off origin/master's first-parent chain is refused and writes nothing.
 #[test]
 fn train_record_refuses_what_never_landed() {
-    let t = Train::new("release-offchain");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_releases(&files, "1.1.0");
+    let (t, data, _, env) = on_a_deployment("release-offchain");
+    let env = pairs(&env);
+    t.master_releases(&pairs(&release_files("1.1.0")), "1.1.0");
     t.git(&["fetch", "-q", "origin"]);
     t.git(&["checkout", "-q", "-B", "aside", "origin/master"]);
     write(
@@ -3511,10 +3476,7 @@ fn train_record_refuses_what_never_landed() {
 /// short before its roadmap commit did not.
 #[test]
 fn train_reads_origin_first_and_repairs_a_failed_record() {
-    let t = Train::new("release-sync");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
+    let (t, data, _, mut env) = on_a_deployment("release-sync");
     let flag = t.scratch.join("fail-record");
     let failing = suzatary_testkit::fake_program(
         &t.scratch.join("bin"),
@@ -3525,14 +3487,11 @@ fn train_reads_origin_first_and_repairs_a_failed_record() {
             real = drawing(&data).display()
         ),
     );
-    let mut env = release_env(&instance);
     env.push(("SUZATARY_TRAIN_BIN", failing.display().to_string()));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_moves(&files);
+    let env = pairs(&env);
+    t.master_moves(&pairs(&release_files("1.1.0")));
     t.pr(1, "calendar links", &[("a.txt", "a\n")]);
-    std::fs::write(t.scratch.join("prs/1.body"), "Completes: calendarlinks\n").expect("a body");
+    t.body(1, "Completes: calendarlinks\n");
     t.pr(2, "a fix", &[("b.txt", "b\n")]);
 
     assert!(t.train_with(&["build", "1"], &env).status.success());
@@ -3580,17 +3539,11 @@ fn train_reads_origin_first_and_repairs_a_failed_record() {
 /// each todo is completed once.
 #[test]
 fn train_repairs_a_roadmap_commit_its_land_did_not_push() {
-    let t = Train::new("release-unpushed");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_moves(&files);
+    let (t, data, _, env) = on_a_deployment("release-unpushed");
+    let env = pairs(&env);
+    t.master_moves(&pairs(&release_files("1.1.0")));
     t.pr(1, "calendar links", &[("a.txt", "a\n")]);
-    std::fs::write(t.scratch.join("prs/1.body"), "Completes: calendarlinks\n").expect("a body");
+    t.body(1, "Completes: calendarlinks\n");
     t.pr(2, "a fix", &[("b.txt", "b\n")]);
     assert!(t.train_with(&["build", "1"], &env).status.success());
     assert!(t.train_with(&["gate"], &env).status.success());
@@ -3639,11 +3592,7 @@ fn train_repairs_a_roadmap_commit_its_land_did_not_push() {
 /// word, filing one upkeep todo however many pushes it refuses.
 #[test]
 fn roadmap_push_refuses_a_range_door_2_refuses() {
-    let t = Train::new("roadmap-push-refused");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
+    let (_t, data, _, env) = on_a_deployment("roadmap-push-refused");
     let roadmap = data.join("roadmap");
     let before = roadmap_origin(&data, &["rev-parse", "master"]);
     write(&roadmap, "notes.md", "a note about zzperson\n");
@@ -3735,11 +3684,7 @@ fn owed_record(roadmap: &Path) -> PathBuf {
 /// `suzatary migrate-ignores` writes.
 #[test]
 fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
-    let t = Train::new("roadmap-push-join");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
+    let (_t, data, _, env) = on_a_deployment("roadmap-push-join");
     let roadmap = data.join("roadmap");
     before_the_mark(&roadmap);
     let elsewhere = published_roadmap(&data, "elsewhere");
@@ -3836,11 +3781,7 @@ fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
 /// and drawing nothing.
 #[test]
 fn roadmap_push_with_nothing_new_reaches_no_remote() {
-    let t = Train::new("roadmap-push-quiet");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
+    let (_t, data, _, env) = on_a_deployment("roadmap-push-quiet");
     let roadmap = data.join("roadmap");
     run_git(
         &roadmap,
@@ -3866,10 +3807,7 @@ fn roadmap_push_with_nothing_new_reaches_no_remote() {
 /// the store holds anything, naming the actor and the chain.
 #[test]
 fn a_write_by_an_actor_with_no_public_name_is_refused_at_the_mount() {
-    let t = Train::new("roadmap-names");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
+    let (_t, data, instance, _) = on_a_deployment("roadmap-names");
     let done = |actor: &str, todo: &str| {
         crate::binary::keyed()
             .args(["--instance", &instance.to_string_lossy()])
@@ -3899,18 +3837,12 @@ fn a_write_by_an_actor_with_no_public_name_is_refused_at_the_mount() {
 
 #[test]
 fn train_bisect_names_a_red_release() {
-    let t = Train::new("release-bisect");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let mut env = release_env(&instance);
+    let (t, _, _, mut env) = on_a_deployment("release-bisect");
     env.push(("GATE_RED_TEXT", "the calendarlinks item".to_owned()));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_moves(&files);
+    let env = pairs(&env);
+    t.master_moves(&pairs(&release_files("1.1.0")));
     t.pr(1, "calendar links", &[("a.txt", "a\n")]);
-    std::fs::write(t.scratch.join("prs/1.body"), "Completes: calendarlinks\n").expect("a body");
+    t.body(1, "Completes: calendarlinks\n");
     t.pr(2, "a fix", &[("b.txt", "b\n")]);
     assert!(t.train_with(&["build", "1", "2"], &env).status.success());
     assert!(
@@ -3934,7 +3866,7 @@ fn train_bisect_names_a_red_release() {
 fn train_build_skips_a_pr_completing_what_is_no_todo() {
     let t = Train::new("release-bad-id");
     t.pr(1, "the first", &[("a.txt", "a\n")]);
-    std::fs::write(t.scratch.join("prs/1.body"), "Completes: Calendar Links\n").expect("a body");
+    t.body(1, "Completes: Calendar Links\n");
     t.pr(2, "the second", &[("b.txt", "b\n")]);
     let out = t.train(&["build", "1", "2"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
@@ -3951,15 +3883,9 @@ fn train_build_skips_a_pr_completing_what_is_no_todo() {
 /// and a CRLF description reads the same.
 #[test]
 fn train_build_keeps_completes_through_a_join_and_skips_only_an_unknown_todo() {
-    let t = Train::new("release-joined");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_moves(&files);
+    let (t, _, _, env) = on_a_deployment("release-joined");
+    let env = pairs(&env);
+    t.master_moves(&pairs(&release_files("1.1.0")));
 
     // #2 is written before master moves the lock, so its merge is joined, keeping the train's.
     let lock = |said: &str| format!("{LOCK}# {said}\n");
@@ -3970,13 +3896,9 @@ fn train_build_keeps_completes_through_a_join_and_skips_only_an_unknown_todo() {
     ]);
     t.pr(2, "calendar links", &[("app/Cargo.lock", &lock("two"))]);
     t.master_moves(&[("app/Cargo.lock", &lock("one"))]);
-    std::fs::write(
-        t.scratch.join("prs/2.body"),
-        "Links.\r\n\r\nCompletes: calendarlinks\r\n",
-    )
-    .expect("a description");
+    t.body(2, "Links.\r\n\r\nCompletes: calendarlinks\r\n");
     t.pr(3, "a wish", &[("c.txt", "c\n")]);
-    std::fs::write(t.scratch.join("prs/3.body"), "Completes: nosuchtodo\n").expect("a body");
+    t.body(3, "Completes: nosuchtodo\n");
 
     let built = t.train_with(&["build", "2", "3"], &env);
     let stdout = text(&built.stdout);
@@ -4069,13 +3991,8 @@ fn train_full_red_beside_a_selective_green_is_a_finding() {
 /// A train over the fixture's deployment, master holding a release, with `pr` built: the train,
 /// its data root and the environment its runs read.
 fn on_the_deployment(name: &str) -> (Train, PathBuf, Vec<(&'static str, String)>) {
-    let t = Train::new(name);
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let files = release_files("1.1.0");
-    let files: Vec<(&str, &str)> = files.iter().map(|(p, c)| (*p, c.as_str())).collect();
-    t.master_moves(&files);
+    let (t, data, _, env) = on_a_deployment(name);
+    t.master_moves(&pairs(&release_files("1.1.0")));
     t.pr(1, "the first", &[("a.txt", "a\n")]);
     (t, data, env)
 }
@@ -4352,11 +4269,8 @@ impl Train {
 /// whole (`--nightly`), and a green night files nothing.
 #[test]
 fn train_nightly_gates_master_whole_and_files_nothing_when_green() {
-    let t = Train::new("nightly-green");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, _, env) = on_a_deployment("nightly-green");
+    let env = pairs(&env);
     t.master_moves(&[("a.txt", "a\n")]);
     let master = t.origin_master();
     let out = t.train_with(&["nightly"], &env);
@@ -4378,11 +4292,8 @@ fn train_nightly_gates_master_whole_and_files_nothing_when_green() {
 /// however many nights find it red.
 #[test]
 fn train_nightly_red_files_one_todo_naming_the_failing_steps() {
-    let t = Train::new("nightly-red");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, _, env) = on_a_deployment("nightly-red");
+    let env = pairs(&env);
     t.master_moves(&[("broken", "x\n"), ("broken-live", "x\n")]);
     let out = t.train_with(&["nightly"], &env);
     assert!(!out.status.success(), "a red night fails");
@@ -4428,12 +4339,8 @@ fn train_nightly_red_files_one_todo_naming_the_failing_steps() {
 /// that names only the half.
 #[test]
 fn train_nightly_report_stops_when_a_log_cannot_be_read() {
-    let t = Train::new("nightly-unreadable");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, instance, env) = on_a_deployment("nightly-unreadable");
+    let env = pairs(&env);
     let file = std::fs::read_to_string(&instance).expect("the instance");
     std::fs::write(&instance, file.replace("[upkeep]\nchain = \"ops\"\n", "")).expect("rewritten");
     t.master_moves(&[("broken", "x\n")]);
@@ -4458,12 +4365,9 @@ fn train_nightly_report_stops_when_a_log_cannot_be_read() {
 /// the red scene, read from the runners' job and not from the box's log, and never the assertion.
 #[test]
 fn train_nightly_red_runner_job_names_its_step_and_scene() {
-    let t = Train::new("nightly-red-job");
+    let (t, data, _, env) = on_a_deployment("nightly-red-job");
     t.on_github();
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let mut env = pairs(&env);
     env.push(("GATE_SCENE", "1"));
     t.master_moves(&[("broken", "x\n")]);
     let out = t.train_with(&["nightly"], &env);
@@ -4491,12 +4395,8 @@ fn train_nightly_red_runner_job_names_its_step_and_scene() {
 /// With no `[upkeep]`, a red night files nothing anywhere, says so, and still fails.
 #[test]
 fn train_nightly_files_nothing_without_an_upkeep_chain() {
-    let t = Train::new("nightly-upkeep");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let instance = a_release_deployment(&data);
-    let env = release_env(&instance);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, instance, env) = on_a_deployment("nightly-upkeep");
+    let env = pairs(&env);
     let file = std::fs::read_to_string(&instance).expect("the instance");
     std::fs::write(&instance, file.replace("[upkeep]\nchain = \"ops\"\n", "")).expect("rewritten");
     t.master_moves(&[("broken", "x\n")]);
@@ -4522,11 +4422,8 @@ fn train_nightly_files_nothing_without_an_upkeep_chain() {
 /// witness that the lock is real.
 #[test]
 fn train_nightly_waits_for_a_running_train() {
-    let t = Train::new("nightly-waits");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, _, _, env) = on_a_deployment("nightly-waits");
+    let env = pairs(&env);
     t.master_moves(&[("a.txt", "a\n")]);
     let lock = t.work().join(".git/train/lock");
     std::fs::create_dir_all(lock.parent().expect("its directory")).expect("the train's state");
@@ -4589,13 +4486,7 @@ fn train_gate_github_report_holds_failing_lines_alone() {
         t.on_github();
         t.pr(1, "the first", &[(file, "x\n")]);
         assert!(t.train(&["build", "1"]).status.success());
-        let gating = t
-            .command(&["gate", "--remote", "github"], &[("GATE_NOISE", "1")])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("train.sh starts");
-        let red = ends_within_two_minutes(&t, gating);
+        let red = t.remote_gate_ends(&[("GATE_NOISE", "1")]);
         let stderr = text(&red.stderr);
         assert!(!red.status.success(), "{stderr}");
         let report = &stderr[stderr.find("tree half: failed").expect("the report")..];
@@ -4633,13 +4524,7 @@ fn train_gate_github_reports_a_red_scene_without_a_block() {
     t.on_github();
     t.pr(1, "the first", &[("a.txt", "a\n")]);
     assert!(t.train(&["build", "1"]).status.success());
-    let gating = t
-        .command(&["gate", "--remote", "github"], &[("GH_RUN", "e2e-red")])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("train.sh starts");
-    let red = ends_within_two_minutes(&t, gating);
+    let red = t.remote_gate_ends(&[("GH_RUN", "e2e-red")]);
     let stderr = text(&red.stderr);
     assert!(!red.status.success(), "{stderr}");
     let report = &stderr[stderr.find("tree half: failed").expect("the report")..];
@@ -4670,16 +4555,7 @@ fn train_gate_github_red_says_a_log_could_not_be_read() {
     t.on_github();
     t.pr(1, "the first", &[("a.txt", "a\n")]);
     assert!(t.train(&["build", "1"]).status.success());
-    let gating = t
-        .command(
-            &["gate", "--remote", "github"],
-            &[("GH_RUN", "e2e-red"), ("GH_LOG", "down")],
-        )
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("train.sh starts");
-    let red = ends_within_two_minutes(&t, gating);
+    let red = t.remote_gate_ends(&[("GH_RUN", "e2e-red"), ("GH_LOG", "down")]);
     let stderr = text(&red.stderr);
     assert!(!red.status.success(), "{stderr}");
     assert!(
@@ -4845,11 +4721,8 @@ fn train_gate_github_reads_its_public_tree_with_the_deployed_app() {
 /// box's runs keep a train's order.
 #[test]
 fn train_nightly_with_core_on_github_runs_its_tree_half_there() {
-    let t = Train::new("nightly-github");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, _, env) = on_a_deployment("nightly-github");
+    let env = pairs(&env);
     t.on_github();
     t.master_moves(&[("a.txt", "a\n")]);
     let master = t.origin_master();
@@ -4892,11 +4765,8 @@ fn train_nightly_with_core_on_github_runs_its_tree_half_there() {
 /// night is red; the tree half's green stands beside it.
 #[test]
 fn train_nightly_with_core_on_github_red_live_stops_nothing() {
-    let t = Train::new("nightly-github-red");
-    let data = t.scratch.join("data");
-    std::fs::create_dir_all(&data).expect("a data root");
-    let env = release_env(&a_release_deployment(&data));
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (t, data, _, env) = on_a_deployment("nightly-github-red");
+    let env = pairs(&env);
     t.on_github();
     t.master_moves(&[("broken-live-early", "x\n")]);
     let out = t.train_with(&["nightly"], &env);
