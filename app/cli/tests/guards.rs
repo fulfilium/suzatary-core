@@ -3,7 +3,7 @@
 //! push path (`scripts/safe-push.sh`) and the scripts and units around them.
 //!
 //! The guards run as the real script on real hook JSON, since a reimplementation would share the
-//! script's bugs, and scripts that drive a push, systemd or a build are pinned from their source.
+//! script's bugs.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -1607,7 +1607,7 @@ fn safe_push_the_data_extras_are_data_and_match_their_pattern() {
 /// and nothing after it reads an empty module path: here `nix` always fails and the static checks
 /// and the wire pass.
 #[test]
-fn wiring_a_failed_module_build_fails_the_web_inputs() {
+fn a_failed_module_build_fails_the_web_inputs() {
     let scratch = Scratch::new("web-inputs-nix-fails");
     let scripts = scratch.join("scripts");
     let bin = scratch.join("bin");
