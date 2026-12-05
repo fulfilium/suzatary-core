@@ -244,17 +244,18 @@ export namespace questions {
     const sync = stores.lines
     admit = sync.admit
     const proposals = stores.proposals
-    // A reading of the inbox, made once the core holds the literal of every object a fold of it reads; asked again where
-    // it failed for want of one a landing brought since. Where the box cannot be asked, it says what it lacks.
+    // A reading of the inbox is made at once; one that failed for want of literals the core does not hold waits for them
+    // (fetched at each landing, so they are usually held) and is made again. Where the box cannot be asked, it says what it
+    // lacks.
     const whole = async <A>(read: () => Promise<A>): Promise<A> => {
       for (;;) {
-        await stores.inbox.whole().catch((e: unknown) => {
-          throw new Error(`${stores.inbox.lacking()} objects of the inbox are not on this device yet (${lo.reason(e)})`)
-        })
         try {
           return await read()
         } catch (e: unknown) {
           if (stores.inbox.lacking() === 0) throw e
+          await stores.inbox.whole().catch((x: unknown) => {
+            throw new Error(`${stores.inbox.lacking()} objects of the inbox are not on this device yet (${lo.reason(x)})`)
+          })
         }
       }
     }

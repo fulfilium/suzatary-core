@@ -67,15 +67,15 @@ export namespace inboxsync {
       () => null,
     )
 
-    // The frontier last prefetched, so that each landing is prefetched once, and again after a prefetch that failed.
-    let ahead: string | null = null
-    const prefetched = (frontier: string): void => {
-      if (ahead === frontier) return
-      ahead = frontier
-      const { first, rest } = inboxLacking(held)
-      void fetcher.fetch("Ahead", [...first, ...rest]).catch(() => {
-        ahead = null
-      })
+    // The objects a reading lacks fetched, the open proposals' first, until none is lacking. A fetch that fails
+    // rejects the wait: a reading then says what it lacks.
+    const whole = async (): Promise<void> => {
+      for (;;) {
+        const { first, rest } = inboxLacking(held)
+        if (first.length + rest.length === 0) return
+        // Both asked at once: the machine sends the open proposals' first, and a reading waits for both.
+        await Promise.all([fetcher.fetch("First", first), fetcher.fetch("Behind", rest)])
+      }
     }
 
     const engine = replicasync.of(
@@ -87,14 +87,15 @@ export namespace inboxsync {
         // The tab writes no inbox object yet; a copy of an earlier build's is kept aside all the same, never dropped, so
         // that a write kept in it is not lost to the form's change (`LOCALWRITES` §5.5).
         holds: "OwnWrites",
-        // After the last landing the content no skeleton names is let go, like the lines' landing, and once a reading has
-        // asked for the inbox its content is kept on the device behind it, so that an offline reading finds it.
+        // After the last landing the content no skeleton names is let go, like the lines' landing, and the content the
+        // landing named is fetched at once: a reading then finds it held, and does not queue behind the lines' content on
+        // a slow connection. A fetch that fails is asked again by the reading that needs it.
         own: {
           ...replicasync.NO_OWN,
           landed: async () => {
             const swept = await fx.sweep()
             if (swept.type === "Error") fx.told(`row/${copies.kept(NAME)}`, copies.unread(NAME, swept.e))
-            if (held.wanted()) prefetched(held.since())
+            void whole().catch(() => {})
           },
         },
         now: time.now,
@@ -102,17 +103,6 @@ export namespace inboxsync {
       },
       { ...copies.words(NAME, fx.told), bars: e => fx.bars(NAME, e), moved: said => (said === "[]" ? undefined : fx.moved()), replaced: fx.replaced },
     )
-
-    // The objects a reading lacks fetched, the open proposals' before the rest, until none is lacking. A fetch that fails
-    // rejects the wait: a reading then says what it lacks.
-    const whole = async (): Promise<void> => {
-      for (;;) {
-        const { first, rest } = inboxLacking(held)
-        if (first.length + rest.length === 0) return
-        if (first.length > 0) await fetcher.fetch("First", first)
-        if (rest.length > 0) await fetcher.fetch("Behind", rest)
-      }
-    }
 
     const owner: content.Owner = {
       heard: () => held.heard(),
