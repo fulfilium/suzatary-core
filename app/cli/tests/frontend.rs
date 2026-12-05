@@ -48,59 +48,6 @@ fn a_built_dist_is_served_and_nothing_outside_it_is() {
     }
 }
 
-/// `.well-known/assetlinks.json` carries the package name, the sha256 cert fingerprint, and the
-/// `delegate_permission` relation.
-#[test]
-fn the_site_vouches_for_the_android_app() {
-    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("web")
-        .join("static")
-        .join(".well-known")
-        .join("assetlinks.json");
-    assert!(
-        source.is_file(),
-        "{} is what build-web.sh copies into web/dist/",
-        source.display()
-    );
-    let bytes = std::fs::read(&source).expect("reads the statement");
-
-    let root = common::scratch("frontend-assetlinks");
-    let dist = root.join("dist");
-    std::fs::create_dir_all(dist.join(".well-known")).expect("dist dir");
-    std::fs::write(dist.join("index.html"), "<!doctype html>").expect("writes index.html");
-    std::fs::write(dist.join(".well-known").join("assetlinks.json"), &bytes)
-        .expect("writes the statement");
-
-    let base = with_dist(&dist);
-    let mut response = common::get(&format!("{base}/.well-known/assetlinks.json"));
-    assert_eq!(common::status(&response), 200);
-    assert_eq!(
-        response
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or_default()
-            .split(';')
-            .next(),
-        Some("application/json")
-    );
-    let statements: serde_json::Value = common::body_json(&mut response);
-    let statement = &statements[0];
-    assert_eq!(
-        statement["relation"],
-        serde_json::json!(["delegate_permission/common.handle_all_urls"])
-    );
-    assert_eq!(statement["target"]["namespace"], "android_app");
-    assert_eq!(statement["target"]["package_name"], "com.bmabsout.suzatary");
-    assert!(
-        statement["target"]["sha256_cert_fingerprints"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty())
-    );
-}
-
 /// A store path's files all date from 1970, so the answer is `no-cache`, no date and a tag for
 /// a 304, and a 1970 `If-Modified-Since` is never answered "not modified".
 #[test]

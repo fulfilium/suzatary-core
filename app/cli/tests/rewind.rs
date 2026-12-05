@@ -3,15 +3,12 @@
 //! question resting on it; a round that wrote anything is refused.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::store::Rewind;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn serving(tag: &str, model: FakeModel) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());

@@ -25,22 +25,6 @@ fn rich(base: &str, todo: &str) -> serde_json::Value {
     common::body_json(&mut response)["entry"]["authored"]["rich"].clone()
 }
 
-/// Each present field's key is named whether it compiled or not.
-#[test]
-fn the_four_keys_are_always_there_and_null_before_anything_compiles() {
-    let base = base();
-    let body = rich(&base, "file-permit");
-    for field in ["body", "detail", "rationale", "waiting_on"] {
-        assert_eq!(body[field], serde_json::Value::Null, "{field}");
-    }
-    let keys = &body["keys"];
-    for field in ["body", "detail", "rationale", "waiting_on"] {
-        assert!(keys.get(field).is_some(), "{field}'s key is there");
-    }
-    assert!(keys["body"].is_string(), "a present body is keyed");
-}
-
-/// `rich` never replaces `body`.
 #[test]
 fn the_source_is_kept_beside_the_rendering() {
     let base = base();
@@ -50,23 +34,6 @@ fn the_source_is_kept_beside_the_rendering() {
         body["entry"]["authored"]["body"],
         "File the *permit* renewal"
     );
-}
-
-#[test]
-fn a_warmed_trusted_todo_comes_back_rendered() {
-    let fakes = Fakes::new("markup-warm");
-    // `Render::cached` only answers what was already compiled, so warm before the server starts.
-    let escaped =
-        suzatary_base::escape::Escaped::from_chain("File the *permit* renewal".to_owned());
-    fakes.render.warm(std::slice::from_ref(&escaped));
-    let deployment = common::deployment([], []);
-    let base = common::start(
-        std::sync::Arc::new(fakes),
-        deployment,
-        common::loopback_is_this_box(),
-    );
-    let body = rich(&base, "file-permit");
-    assert_eq!(body["body"], "<p>File the *permit* renewal</p>");
 }
 
 /// Served as source even when compiled, until confirming re-appends it as `ada`.

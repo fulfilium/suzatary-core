@@ -39,14 +39,12 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// The real chain and render cache, over `common::Fakes` for everything else.
 struct Bench {
     fakes: common::Fakes,
     render: Typst,
 }
 
 impl Bench {
-    /// `None` when no instance file locates the live chain.
     fn real(tag: &str) -> Option<Self> {
         let deployment = crate::this_box::instance()?;
         let untrusted: Untrusted = Untrusted::of([Actor::new("triage").expect("valid")]);
@@ -109,7 +107,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 const ITERATIONS: usize = 15;
-/// The compression layer's default gzip level (6), then the cheaper candidates.
 const GZIP_LEVELS: [u32; 4] = [6, 3, 2, 1];
 
 /// A fixed instant after every event, so the body hash compares across runs.
@@ -139,7 +136,6 @@ fn fold_breakdown() {
         &bench.fakes.chain;
     let at = far_future();
 
-    // Warm the head-set memo, which a route pays once per process.
     let objects = bench.fakes.chain.objects().expect("reads");
     let (nodes, bodies) = &*bench.fakes.chain.sides().expect("reads");
     println!("chain: {} objects, {} nodes", objects.len(), nodes.len());
@@ -155,7 +151,6 @@ fn fold_breakdown() {
     );
 
     let (payload, full_times) = repeated(ITERATIONS, || {
-        // The whole fold: a limited one builds the same entries and drops most.
         let read = suzatary_signatures::chain_set::Read::of_stores([(&policy, chain)]);
         routes::fold(
             &bench.render,

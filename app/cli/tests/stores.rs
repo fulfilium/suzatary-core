@@ -2,16 +2,12 @@
 //! decorations only the box can give, by content; and the topic stores, which a tab also writes.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
 
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-/// A server where `v4` writes as `ada`, whose model proposes one email and then answers.
 fn writing(tag: &str) -> String {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
     let model = FakeModel::saying([
@@ -33,7 +29,6 @@ fn writing(tag: &str) -> String {
         .base
 }
 
-/// A conversation with one round answered and one proposal standing.
 fn answered(base: &str) -> String {
     common::exchange(base, "The deed", "write to counsel").0
 }
@@ -164,7 +159,6 @@ fn the_decorations_are_asked_by_content() {
     }
 }
 
-/// How the box marks an answer a browser keeps for good.
 const KEPT: &str = "private, max-age=31536000, immutable";
 
 /// Each object of a store by name, with its literal: the inbox's from its whole pull, the lines'
@@ -213,7 +207,6 @@ fn skeleton(base: &str) -> serde_json::Value {
     skeleton
 }
 
-/// A content answer, its status, its `Cache-Control` and its body as text.
 fn content(url: &str) -> (u16, String, String) {
     let mut answer = common::get(url);
     let cache = answer
@@ -539,7 +532,6 @@ fn topics_begun(base: &str) -> (prodrome_data::event::Hash, Vec<String>) {
     (genesis, heads)
 }
 
-/// A tab's topic on the first round of `default`, written as `actor` over `genesis` and `deps`.
 fn added(
     genesis: &prodrome_data::event::Hash,
     deps: Vec<prodrome_data::event::Hash>,
@@ -559,7 +551,6 @@ fn added(
     )
 }
 
-/// The change's print and the print of `key`'s signature of it, as a tab posts them.
 fn signed_by(
     change: &prodrome_data::event::Envelope<
         suzatary_topics::secretary::topics::reading::MembershipEvent,
@@ -579,7 +570,6 @@ fn phone() -> prodrome_dag::sign::Secret {
     suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE)
 }
 
-/// The asks store's refusals, by their prints.
 fn recorded(base: &str) -> Vec<String> {
     objects(base, "asks", "")["objects"]
         .as_array()

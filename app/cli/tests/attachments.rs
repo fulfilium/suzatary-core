@@ -2,6 +2,7 @@
 //! the `attachments` verb answers what it asked for, with no tap needed for a read.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -12,7 +13,6 @@ use suzatary_mail::mail::AttachmentMeta;
 
 const PDF: &[u8] = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
 
-/// A mailbox holding message `id` under its own notmuch id, which `attachments` names a file by.
 fn holding(id: &str) -> FakeMailbox {
     FakeMailbox::new().with_message(
         id,
@@ -37,20 +37,11 @@ fn holding(id: &str) -> FakeMailbox {
     )
 }
 
-/// The source of attachment `name` on message `id`, as `attachments` names it.
 fn mail(id: &str, name: &str) -> suzatary_held::held_value::HeldFile {
     suzatary_held::held_value::HeldFile::Mail {
         message: id.to_owned(),
         name: name.to_owned(),
     }
-}
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
 }
 
 fn exchange(base: &str, said: &str) -> serde_json::Value {
@@ -132,7 +123,7 @@ fn attachments_lists_then_reads_a_named_one() {
             r#"{"say": "The base salary is USD 70,000."}"#,
         ]));
     let fakes = Arc::new(fakes);
-    let base = common::start(Arc::clone(&fakes), deployment(), Vec::new());
+    let base = common::start(Arc::clone(&fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(
         &base,
         "what does the offer letter attachment say about salary",
@@ -231,7 +222,7 @@ fn an_image_is_handed_over_and_an_unsupported_attachment_is_refused_naming_the_t
             r#"{"say": "The scan shows a receipt; the form I cannot read."}"#,
         ]));
     let fakes = Arc::new(fakes);
-    let base = common::start(Arc::clone(&fakes), deployment(), Vec::new());
+    let base = common::start(Arc::clone(&fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "what does the attached scan say");
 
     let calls = answers(&payload, "attachments");
@@ -288,7 +279,7 @@ fn an_ssn_in_an_attachment_arrives_as_placeholders_naming_the_file() {
             r#"{"say": "Wages were 70,000."}"#,
         ]));
     let fakes = Arc::new(fakes);
-    let base = common::start(Arc::clone(&fakes), deployment(), Vec::new());
+    let base = common::start(Arc::clone(&fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "what were my wages on the W-2");
 
     let calls = answers(&payload, "attachments");
