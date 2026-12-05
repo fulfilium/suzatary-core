@@ -31,8 +31,8 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Effects, Host, Law, LoadError, MailSource, Pulled, Run, RunError, Source, Tape,
-    Trial, Wall,
+    Ask, Budget, Effects, Host, Keeps, Law, LoadError, MailSource, Pulled, Rotated, Run, RunError,
+    Source, Tape, Trial, Wall,
 };
 use suzatary_services::plugin::{Allowed, Grant, Places, admit};
 
@@ -150,6 +150,12 @@ impl Resolves for Secrets {
     }
 }
 
+impl Keeps for Secrets {
+    fn keep(&self, _: Rotated) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        panic!("no grant of the fence rotates")
+    }
+}
+
 fn read(variable: &str, name: &str) -> Vec<u8> {
     let directory = std::env::var_os(variable).unwrap_or_else(|| {
         panic!("{variable} is not set: scripts/merge-gate.sh passes the flake's components in")
@@ -182,7 +188,7 @@ fn host() -> Host {
 fn effects(secrets: &Arc<Secrets>) -> Effects {
     Effects {
         http: Arc::new(Ureq::new()),
-        secrets: Arc::clone(secrets) as Arc<dyn Resolves + Send + Sync>,
+        secrets: Arc::clone(secrets) as Arc<dyn Keeps + Send + Sync>,
         wall: Wall::System,
     }
 }
