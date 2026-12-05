@@ -58,10 +58,6 @@ const TOOLS: [&str; 20] = [
     "journalctl",
 ];
 
-/// The scripts whose builds of the public tree, and of the nixpkgs tools it runs with, are the box
-/// steps of a gate on GitHub's runners.
-const FETCHING: [&str; 3] = ["app-builds.sh", "deployed-shape.sh", "merge-gate.sh"];
-
 /// A directory of the recording `nix` and `nix-store`, and a stand-in for each tool this machine
 /// lacks; the PATH that puts it first.
 fn stand_ins(scratch: &Scratch) -> std::ffi::OsString {
@@ -82,10 +78,14 @@ fn stand_ins(scratch: &Scratch) -> std::ffi::OsString {
 fn checkout(scratch: &Scratch) -> std::path::PathBuf {
     let checkout = scratch.join("checkout");
     std::fs::create_dir_all(checkout.join("scripts")).expect("the checkout");
-    for script in FETCHING
-        .iter()
-        .chain(&["groups.sh", "nix-out.sh", "public-tree.sh"])
-    {
+    for script in [
+        "app-builds.sh",
+        "deployed-shape.sh",
+        "merge-gate.sh",
+        "groups.sh",
+        "nix-out.sh",
+        "public-tree.sh",
+    ] {
         let bytes = std::fs::read(repo().join("scripts").join(script)).expect("reads");
         suzatary_testkit::write_program(&checkout.join("scripts").join(script), &bytes);
     }
