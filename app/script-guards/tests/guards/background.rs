@@ -30,7 +30,7 @@ fn run(scratch: &Path, bin: &Path, in_class: bool) -> String {
     let out = scratch.join("out");
     let status = Command::new(&script)
         .args(["one", "two"])
-        .env("PATH", path_ahead(&bin))
+        .env("PATH", path_ahead(bin))
         .env("REPO", repo())
         .env("OUT", &out)
         .env("LOG", scratch.join("log"))

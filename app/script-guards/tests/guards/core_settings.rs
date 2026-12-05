@@ -2,6 +2,7 @@
 //! one. The wrapper's own `reads` is run over calls of each kind, and the whole script is run
 //! against a `gh` stand-in on `PATH` that records what it was sent.
 
+use super::world::path_ahead;
 use super::{Scratch, repo};
 use std::process::Command;
 
@@ -59,14 +60,7 @@ fn the_dry_run_sends_only_the_calls_that_read() {
     let _ = suzatary_testkit::fake_program(&scratch, "gh", &stub);
     let out = Command::new(repo().join("scripts/core-settings.sh"))
         .args(["--dry", "example/core"])
-        .env(
-            "PATH",
-            format!(
-                "{}:{}",
-                scratch.display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
+        .env("PATH", path_ahead(&scratch))
         .stdin(std::process::Stdio::null())
         .output()
         .expect("the script runs");
