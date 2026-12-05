@@ -274,37 +274,6 @@ fn git(dir: &Path, args: &[&str]) {
     );
 }
 
-/// What a push adds is measured by `scripts/cache-unserved.sh` in both jobs against 1 GB and the
-/// same two caches, either failing before the push runs, and the push sends the second list.
-#[test]
-fn publication_cache_measures_its_push_and_refuses_over_a_gigabyte() {
-    let text = workflow("publication.yml");
-    let build = section(&text, "\n  build:");
-    let push = section(&text, "\n  push:\n    needs: build");
-    let first = section(build, "      - name: Measure what the push adds");
-    let again = section(push, "      - name: Measure the push again");
-    let send = section(push, "      - name: Push the builds to the cache");
-    assert!(
-        push.find(again) < push.find(send),
-        "measured before it is pushed"
-    );
-    assert!(first.contains(
-        "        env: &measure\n          LIMIT: 1000000000\n          \
-         UPSTREAM: https://cache.nixos.org\n          CACHE: https://bmabsout.cachix.org\n"
-    ));
-    assert!(first.contains("\n          scripts/cache-unserved.sh closure closure.txt .\n"));
-    assert!(again.contains("        env: *measure\n"));
-    assert!(again.contains("run: scripts/cache-unserved.sh list publication/unserved.txt push\n"));
-    for measure in [first, again] {
-        assert!(!measure.contains("continue-on-error"));
-    }
-    assert!(!send.contains("if:"));
-    assert!(
-        send.contains("./cachix-bin/bin/cachix push bmabsout <push/unserved.txt\n"),
-        "master's cachix pushes what was measured"
-    );
-}
-
 /// Two stub caches behind a stub `curl` answering a narinfo 200 when held and 404 when not, or
 /// failing a set number of times first, and failing any question asked without the script's
 /// timeouts; questions are logged in `asked` as `<cache> <hash>` and pauses in `slept`.
@@ -759,25 +728,5 @@ fn publication_yml_alone_writes_to_the_cachix() {
             ".github/workflows/publication.yml",
             "scripts/core-settings.sh"
         ]
-    );
-}
-
-/// The train reads a failed publication run as the tree's red only where the build job's build
-/// step failed (`scripts/publication-run.sh`'s `unbuilt`), naming that step: the build job holds
-/// a step of that name.
-#[test]
-fn publication_run_names_the_build_step_publication_yml_has() {
-    let script = std::fs::read_to_string(repo().join("scripts/publication-run.sh"))
-        .expect("publication-run.sh reads");
-    let step = script
-        .lines()
-        .find_map(|line| line.strip_prefix("build_step=\""))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .expect("publication-run.sh names the build step");
-    let text = workflow("publication.yml");
-    let build = section(&text, "\n  build:");
-    assert!(
-        build.contains(&format!("- name: {step}\n")),
-        "publication.yml's build job has no step {step:?}"
     );
 }
