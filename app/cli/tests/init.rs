@@ -32,7 +32,6 @@ fn repo() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// The answers `instance.sample.toml` was generated from, with no real address in them.
 fn sample_args() -> init::Args {
     parse(&[
         "--name",
@@ -106,7 +105,6 @@ fn doctor_over_a_fresh_init_passes_its_startup_checks() {
     })
     .expect("a fresh init");
 
-    // The startup check `suzatary serve` refuses to start without.
     let read = Instance::read(&instance_path, &env_beside(&instance_path));
     assert!(read.is_ok(), "{:?}", read.err());
 

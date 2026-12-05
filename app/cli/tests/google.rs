@@ -14,14 +14,12 @@ use suzatary_mail::mail::address::EmailAddress;
 
 const ADA: &str = "ada@example.test";
 
-/// The deployment's callback: the common deployment's `app_url` and the fixed path.
 const REDIRECT: &str = "https://example.test/api/oauth/google/callback";
 
 /// Where a second writer's browser connects from: another loopback address, which the fake
 /// daemon names as another login.
 const SECOND: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 2));
 
-/// The grant's name for [`ADA`].
 const GRANT: &str = "GOOGLE_GRANT_ADA_AT_EXAMPLE_TEST";
 
 fn ada() -> EmailAddress {
@@ -37,8 +35,6 @@ fn account(sync: Sync) -> MailAccount {
     }
 }
 
-/// A server where `v4` writes as `ada`, declaring one Google account, asking `fake` for Google,
-/// its secrets in one recorder the box both writes and reads.
 struct Serving {
     base: String,
     fake: FakeGoogle,
@@ -182,7 +178,6 @@ pub(crate) fn tap(base: &str, index: usize, body: &serde_json::Value) -> serde_j
     common::body_json(&mut tapped)
 }
 
-/// A client that follows no redirect, so a test reads where each one points.
 fn unfollowing() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -452,8 +447,6 @@ fn the_apps_marker_without_an_open_consent_changes_nothing() {
     assert_eq!(serving.fake.exchanges(), 0);
 }
 
-/// A callback carrying another writer's state closes that consent and keeps nothing, so not even
-/// its owner can finish it afterwards.
 #[test]
 fn a_second_writer_can_neither_open_nor_finish_anothers_consent() {
     let serving = serving("google-second-writer", None);
@@ -569,7 +562,6 @@ fn a_part_left_unticked_is_asked_for_alone() {
     assert_eq!(card(&read, "google_sign_in", "standing"), None, "{read}");
 }
 
-/// The forged callback leaves the consent it imitates open for its own callback.
 #[test]
 fn a_callback_with_a_state_the_box_never_drew_exchanges_nothing() {
     let serving = serving("google-wrong-state", None);
@@ -650,8 +642,6 @@ fn a_declined_consent_ends_the_card_and_keeps_nothing() {
     assert_eq!(serving.fake.exchanges(), 0);
 }
 
-/// A code Google already redeemed is refused at its token endpoint, and the box reads that as no
-/// grant.
 #[test]
 fn a_code_google_already_redeemed_keeps_nothing() {
     let fake = FakeGoogle::start(0, ADA);
@@ -707,7 +697,6 @@ fn a_code_google_already_redeemed_keeps_nothing() {
         .expect_err("a code is redeemed once");
     assert!(again.to_string().contains("invalid_grant"), "{again}");
 
-    // A verifier other than the one the challenge was made from is refused the same way.
     let (_, location) = redirected(&link);
     let fresh = location
         .split('&')
@@ -774,7 +763,6 @@ fn a_revoked_grant_needs_the_sign_in_and_a_missing_client_the_client() {
     assert!(lapsed.to_string().contains("7 days"), "{lapsed}");
 }
 
-/// However many events Google answers with, at most `EVENTS` of each calendar are read.
 /// The fake's client kept and its grant for Ada, by the fake's own exchange.
 fn granted(
     fake: &FakeGoogle,
@@ -799,7 +787,6 @@ fn granted(
             )
             .expect("written");
     }
-    // The grant the fake issues, by its own exchange.
     let google =
         suzatary_io_mail::google::Google::new(suzatary_google::google::Endpoints::at(&fake.base));
     let redirect =
@@ -903,7 +890,6 @@ pub(crate) fn event_proposed(base: &str) -> String {
     id
 }
 
-/// Proposing writes nothing, and the tap writes the event once, as the card showed it.
 #[test]
 fn an_event_is_written_only_by_its_tapped_card() {
     let model = common::FakeModel::saying_owned([
@@ -944,7 +930,6 @@ fn an_event_is_written_only_by_its_tapped_card() {
             "then": {"kind": "place", "href": "#/settings"}})
     );
     assert_eq!(card["card"]["answers"][0]["label"], "Try again");
-    // The client and the grant, kept as the cards keep them: a sign-in writes no event.
     let link = consent(&serving);
     let (status, _) = redirected(&consented(&serving, &link));
     assert_eq!(status, 303);
@@ -1045,7 +1030,6 @@ fn a_card_that_lacks_a_grant_is_fixed_from_its_button() {
     );
 }
 
-/// The one-tap scene for an account of `sync`, served as `tag`.
 fn fixed_from_its_button(tag: &str, sync: &Sync) {
     let model = common::FakeModel::saying_owned([
         format!(
@@ -1070,7 +1054,6 @@ fn fixed_from_its_button(tag: &str, sync: &Sync) {
     };
     let fix = serde_json::json!({"fix": true});
 
-    // No client kept: the lack is the client, and its fix stands on Settings.
     let lacked = tap_event(&serde_json::json!({}));
     assert_eq!(lacked["state"], "failed", "{lacked}");
     assert_eq!(
@@ -1087,7 +1070,6 @@ fn fixed_from_its_button(tag: &str, sync: &Sync) {
         &serde_json::json!({ "value": fake_google::client_file(REDIRECT) }),
     );
 
-    // A client kept: the lack is the account's grant, and its fix the consent.
     let lacked = tap_event(&serde_json::json!({}));
     assert_eq!(lacked["card"]["link"]["then"]["kind"], "leave", "{lacked}");
     let href = lacked["card"]["link"]["then"]["href"]
@@ -1299,7 +1281,6 @@ fn no_answer_of_propose_act_holds_words_from_outside_the_round() {
 #[test]
 fn the_setup_opening_asks_for_the_client_only_while_none_is_kept() {
     let serving = serving("google-opening", None);
-    // As Settings sets one up: a `SetUp` line a tab seals, whose note the box writes once it is
     // taken.
     let opening = || {
         let template = suzatary_connect::connect::TemplateId::Google;
@@ -1397,7 +1378,6 @@ fn a_lieer_account_moves_onto_the_sign_in_only_once_its_grant_reads_its_mail() {
     assert_eq!(status, 303);
     unchanged("a sign-in Google refused");
 
-    // A grant that cannot read the mail is kept nowhere.
     serving.fake.refusing_mail(true);
     let (status, _) = redirected(&consented(&serving, &again(&serving)));
     assert_eq!(status, 303);
@@ -1497,7 +1477,6 @@ fn a_connect_card_from_a_round_that_read_mail_moves_the_lieer_account_by_its_tap
     );
 }
 
-/// The sign-in card tapped again after it ended: its consent's link.
 fn again(serving: &Serving) -> String {
     let base = &serving.base;
     let sign_in = card(&setup(base), "google_sign_in", "failed")

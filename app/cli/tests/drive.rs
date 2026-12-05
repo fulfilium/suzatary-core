@@ -28,7 +28,6 @@ fn read_call(path: &str) -> String {
     )
 }
 
-/// Open a conversation, say something, and wait until nobody is answering.
 fn exchange(base: &str, said: &str) -> (String, serde_json::Value) {
     common::exchange(base, "A document", said)
 }
@@ -62,7 +61,6 @@ fn stored(fakes: &Fakes) -> String {
             }
         }
     }
-    // And every line as read with its keys, so a word the door let through would be found.
     for (_, read) in
         suzatary_lines::secretary::transcript::each(fakes.conversations.conversations())
             .expect("the conversations read")
@@ -108,7 +106,6 @@ fn a_folder_is_listed_with_no_tap() {
     drive.only_reads_ran();
 }
 
-/// Even with every folder allowed, the fence refuses the private folder before the Drive is asked.
 #[test]
 fn the_private_folder_is_never_listed() {
     let drive = FakeDrive::new("drive-private");
@@ -351,8 +348,6 @@ fn a_folder_a_missing_file_and_a_relative_path_are_refused_before_asking() {
     drive.only_reads_ran();
 }
 
-/// A scene where the secretary asks for the W-2 and the owner's tap answers,
-/// through the CLI performer's fixture arm over the same fake Drive.
 #[cfg(feature = "fixture")]
 struct Tapped {
     drive: FakeDrive,
@@ -398,7 +393,6 @@ fn tapped(tag: &str, tap: &serde_json::Value) -> Tapped {
     }
 }
 
-/// The text lands redacted as a `drive_read` answer, and the proposal reads acted.
 #[cfg(feature = "fixture")]
 #[test]
 fn a_tapped_document_request_puts_the_masked_text_in_the_conversation() {
