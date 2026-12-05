@@ -47,6 +47,11 @@ export interface Core {
   LeftOut: new () => LeftOut;
   Bars: new () => Bars;
   Blocks: new () => Blocks;
+  Session: new () => Session;
+  Relist: new () => Relist;
+  /** What a conversation asked for by name is where the device may not hold it (`app/wasm/src/seek.rs`). */
+  seek_first: (holds: boolean, refused: string | undefined) => string;
+  seek_pulled: (holds: boolean, refused: string | undefined, whole: boolean) => string;
   Telling: new () => Telling;
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
@@ -348,7 +353,7 @@ export interface Lines extends Written, Refusable, Pulls {
     memory: string | undefined,
   ) => string;
   /** `asked` is `{before?, limit?, about?, from?}` and `offsets` the zone's `[{from, minutes}]`, as JSON. */
-  window: (id: string, inbox: Proposals, asked: string, memory: string | undefined, offsets: string, whole: boolean) => Printed;
+  window: (id: string, inbox: Proposals, asked: string, memory: string | undefined, page: string, whole: boolean) => Printed;
   /** `whole`: the device's pull of the skeleton has ended whole, so it names every conversation. */
   search: (q: string, whole: boolean) => string;
   /** The node of every line the newest `pages` pages of the stream read, by the skeleton alone. */
@@ -660,6 +665,41 @@ export const barsToldIn = (b: Bars, name: stores.Name, event: stores.Sync): read
   return all === undefined ? null : checked("sync bars", all, BarLines);
 };
 
+/** The reading set's name and the chains whose version moved since it was last named (`app/wasm/src/session.rs`). */
+export interface Session {
+  moved: (held: string) => string;
+  kept: (name: string, version: number) => void;
+  drawn: () => string;
+  drew: (words: string) => void;
+  free: () => void;
+}
+export type Moved = { readonly set: string; readonly changed: readonly string[] };
+export const movedIn = (s: Session, held: readonly (readonly [string, number])[]): Moved =>
+  checked("moved", s.moved(JSON.stringify(held)), obj<Moved>({ set: str, changed: arr(str) }));
+export const drawnIn = (s: Session): readonly string[] => checked("drawn", s.drawn(), arr(str));
+
+/** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
+export interface Relist {
+  listed: (need: string) => string;
+  fetched: (came: boolean) => void;
+  free: () => void;
+}
+export type Relisting = { readonly type: "Fetch"; readonly need: readonly string[] } | { readonly type: "Answer" };
+const Relisting: d.Decoder<Relisting> = d.sum<Relisting, "type">("type", { Fetch: { need: arr(str) }, Answer: {} });
+export const listedIn = (r: Relist, need: readonly string[]): Relisting => checked("relist", r.listed(JSON.stringify(need)), Relisting);
+
+/** Why a conversation is not read: the box refused its topic, a whole pull found none of it, or none has ended yet. */
+export type Withheld = { readonly type: "Absent" } | { readonly type: "Unheard" } | { readonly type: "Refused"; readonly why: string };
+export type Seeking = { readonly type: "Read" } | { readonly type: "Pull" } | { readonly type: "Say"; readonly said: Withheld };
+const Seeking: d.Decoder<Seeking> = d.sum<Seeking, "type">("type", {
+  Read: {},
+  Pull: {},
+  Say: { said: d.sum<Withheld, "type">("type", { Absent: {}, Unheard: {}, Refused: { why: str } }) },
+});
+export const seekFirst = (core: Core, holds: boolean, refused: string | undefined): Seeking => checked("seek", core.seek_first(holds, refused), Seeking);
+export const seekPulled = (core: Core, holds: boolean, refused: string | undefined, whole: boolean): Seeking =>
+  checked("seek", core.seek_pulled(holds, refused, whole), Seeking);
+
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));
 
 /** A model's answer's block, by the conversation it is in, as the box renders it: `key` is the one it keeps its HTML under,
@@ -694,18 +734,34 @@ export const conversationOf = (lines: Lines, inbox: Proposals, id: string, windo
 export type AskedWindow = Window & { readonly from?: number };
 /** A card the box draws, and the print of the row it draws it from. */
 export type Drawing = { readonly from: string; readonly row: ProposalRow };
-export type WindowSaid = { readonly about: WindowAbout; readonly blocks: readonly AnsweredBlock[]; readonly drawing: readonly Drawing[]; readonly receipts: number };
+export type WindowSaid = {
+  readonly about: WindowAbout;
+  readonly blocks: readonly AnsweredBlock[];
+  readonly drawn: readonly ProposalRow[];
+  readonly drawing: readonly Drawing[];
+  readonly receipts: number;
+};
 const WindowSaid: d.Decoder<WindowSaid> = obj<WindowSaid>({
   about: d.oneOf({ Asked: null, Quiet: null, Unheard: null }),
   blocks: AnsweredBlocks,
+  drawn: arr(payload.ProposalRow),
   drawing: arr(obj<Drawing>({ from: str, row: payload.ProposalRow })),
   receipts: num,
 });
 
 /** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
  * pull has ended whole, so a reference no round touches is quiet. */
-export const windowOf = (lines: Lines, inbox: Proposals, id: string, asked: AskedWindow, memory: MemoryPayload | null, offsets: readonly Offset[], whole: boolean): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify(offsets), whole), WindowSaid);
+export const windowOf = (
+  lines: Lines,
+  inbox: Proposals,
+  id: string,
+  asked: AskedWindow,
+  memory: MemoryPayload | null,
+  offsets: readonly Offset[],
+  whole: boolean,
+  given: readonly Drawing[],
+): Beside<GroupedWindow, WindowSaid> =>
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);

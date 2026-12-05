@@ -1322,7 +1322,7 @@ impl Edit {
         };
         let (body, was_body) = opened(&a.body);
         let (detail, was_detail) = opened(&a.detail);
-        let price = Pricing::of(a.spec.as_ref().and_then(cycle_of));
+        let price = Pricing::of(a.spec.as_deref().and_then(cycle_of));
         // The deployment's categories, with the todo's own kept where the vocabulary lost it.
         let mut offered = categories.to_vec();
         if !a.category.is_empty() && !offered.contains(&a.category) {

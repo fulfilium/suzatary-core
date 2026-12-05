@@ -24,11 +24,12 @@ use suzatary_triage::mail::older_mail::OlderMail;
 use suzatary_triage::mail::verbs::Summary;
 
 use crate::dial::Dial;
-use crate::folder::Folder;
 use crate::gmail::{self, Fetched, Lieer, MessageId};
 use crate::sync::{read_sync_state, state_file, write_sync_state};
 use suzatary_io_access::http::Http;
 use suzatary_io_access::tokens::{Bearer, unix_now};
+use suzatary_plugin::Received;
+use suzatary_plugin::land::{Folder, Leaf};
 
 /// What a Gmail account's search covers: every label but Spam and Trash, as the API searches.
 pub const GMAIL_FOLDER: &str = "All Mail";
@@ -142,15 +143,15 @@ impl Landed {
 
 /// A leaf that notes each written message's Message-ID, which the index names it by.
 struct Noting<'a> {
-    folder: &'a Folder,
+    leaf: &'a Leaf<'a>,
     ids: RefCell<Vec<String>>,
     unnamed: RefCell<usize>,
 }
 
 impl<'a> Noting<'a> {
-    fn new(folder: &'a Folder) -> Self {
+    fn new(leaf: &'a Leaf<'a>) -> Self {
         Self {
-            folder,
+            leaf,
             ids: RefCell::new(Vec::new()),
             unnamed: RefCell::new(0),
         }
@@ -159,7 +160,7 @@ impl<'a> Noting<'a> {
 
 impl Maildir for Noting<'_> {
     fn write(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
-        self.folder.write(name, unread, raw)?;
+        self.leaf.write(name, unread, raw)?;
         match mail_parser::MessageParser::default()
             .parse_headers(raw)
             .as_ref()
@@ -172,7 +173,7 @@ impl Maildir for Noting<'_> {
     }
 
     fn file_names(&self) -> Result<Vec<String>, ImapError> {
-        self.folder.file_names()
+        self.leaf.file_names()
     }
 }
 
@@ -255,7 +256,9 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             .session()
             .map_err(|failed| imap_failed(failed.into()))?;
         let (folder, leaf) = self.leaf(account, IMAP_FOLDER)?;
-        let noting = Noting::new(&folder);
+        let received = session.received().clone();
+        let door = folder.leaf(&received);
+        let noting = Noting::new(&door);
         let routine =
             read_sync_state(&state_file(&self.state_dir, account, None)).map_err(imap_failed)?;
         let path = state_file(&self.state_dir, account, Some(&older::leaf(IMAP_FOLDER)));
@@ -304,13 +307,19 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             already,
             beyond,
         } = older::plan(&listed.ids, &held, MAX_MATCHES);
-        let noting = Noting::new(&folder);
+        // The bytes Gmail's API answered, which this call received as the host's own client did.
+        let received = Received::default();
+        let door = folder.leaf(&received);
+        let noting = Noting::new(&door);
         let mut too_large = 0;
         for id in wanted {
             match gmail::message(http, token, &id, MAX_MESSAGE_BYTES).map_err(failed)? {
-                Fetched::Message(raw) => noting
-                    .write(&format!("{}:2,S", id.as_str()), false, &raw)
-                    .map_err(failed)?,
+                Fetched::Message(raw) => {
+                    received.literal(&raw);
+                    noting
+                        .write(&format!("{}:2,S", id.as_str()), false, &raw)
+                        .map_err(failed)?;
+                }
                 Fetched::TooLarge => too_large += 1,
                 Fetched::Gone => {}
             }
@@ -1051,17 +1060,16 @@ mod tests {
         // The routine sync lands the same message in Inbox later: one message, two files.
         let inbox = Folder::new(mail_root.join("ada/Inbox"));
         inbox.ensure().expect("the inbox leaf");
+        let copy = mail(
+            "invite-2023",
+            "Team invite",
+            "Mon, 06 Mar 2023 10:00:00 +0000",
+        );
+        let received = Received::default();
+        received.literal(copy.as_bytes());
         inbox
-            .write(
-                "copy.ms",
-                true,
-                mail(
-                    "invite-2023",
-                    "Team invite",
-                    "Mon, 06 Mar 2023 10:00:00 +0000",
-                )
-                .as_bytes(),
-            )
+            .leaf(&received)
+            .write("copy.ms", true, copy.as_bytes())
             .expect("a copy");
         older.index.index().expect("indexed again");
         let rows = older

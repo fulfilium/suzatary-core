@@ -68,6 +68,7 @@ nothing = ["suzatary-secretary/nothing"]
 fixture = []
 
 [dev-dependencies]
+prodrome_json.workspace = true
 prodrome_dag.workspace = true
 prodrome_term.workspace = true
 prodrome_todo.workspace = true

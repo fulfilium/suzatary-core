@@ -1,6 +1,7 @@
 //! The web's payloads; their TypeScript and decoders are generated ([`shape`]). A field name is
 //! the name on the wire, so renaming one is a contract change.
 
+use prodrome_json::FromJson;
 use suzatary_base::refusal::Refusal;
 use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_held::held_value::Revealed;
@@ -44,7 +45,7 @@ pub struct ChainPayload {
 }
 
 /// `GET /api/fold`: every todo the chain has mentioned, at `t`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct FoldPayload {
     /// ISO 8601.
     pub at: String,
@@ -59,7 +60,7 @@ pub struct FoldPayload {
 }
 
 /// An instant in the reading's zone; `exact` when something moves there, else a bound.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct NextChange {
     /// ISO 8601.
     pub at: String,
@@ -88,7 +89,7 @@ pub enum Order {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct TodoLinks {
     pub out: Vec<Neighbour>,
     #[serde(rename = "in")]
@@ -96,7 +97,7 @@ pub struct TodoLinks {
 }
 
 /// `GET /api/todo/{id}`: one todo in full.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct TodoPayload {
     pub todo: String,
     /// ISO 8601.
@@ -229,7 +230,7 @@ pub struct StoreFrame {
     pub heads: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct BriefingRow {
     /// ISO 8601.
     pub date: String,
@@ -237,7 +238,7 @@ pub struct BriefingRow {
     pub words: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct BriefRow {
     /// ISO 8601.
     pub date: String,
@@ -249,7 +250,7 @@ pub struct BriefRow {
 }
 
 /// `GET /api/briefings`: newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct BriefingsPayload {
     /// Capped.
     pub briefings: Vec<BriefingRow>,
@@ -258,14 +259,14 @@ pub struct BriefingsPayload {
 }
 
 /// `GET /api/briefings/{date}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct BriefingPayload {
     /// ISO 8601.
     pub date: String,
     pub day: BriefingDay,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum BriefingDay {
     Brief {
@@ -282,7 +283,7 @@ pub enum BriefingDay {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 #[ts(rename = "MailMessage")]
 pub struct MailPage {
     #[serde(flatten)]
@@ -292,14 +293,14 @@ pub struct MailPage {
 }
 
 /// `GET /api/mail/inbox`: by date, with the roster.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct InboxPayload {
     pub accounts: Vec<String>,
     pub messages: Vec<MailRow>,
 }
 
 /// `GET /api/mail/search`: a notmuch query, newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct MailSearchPayload {
     pub q: String,
     pub accounts: Vec<String>,
@@ -307,7 +308,7 @@ pub struct MailSearchPayload {
 }
 
 /// `GET /api/mail/thread/{id}`: oldest first.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct ThreadPayload {
     pub thread: String,
     pub messages: Vec<MailPage>,
@@ -600,7 +601,7 @@ pub enum PortalPush {
 }
 
 /// `GET /api/releases`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct ReleasesPayload {
     pub chain: String,
     /// The `major.minor` the next train starts from.
@@ -609,7 +610,7 @@ pub struct ReleasesPayload {
     pub releases: Vec<ReleaseRow>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct ReleaseRow {
     pub todo: String,
     /// `null` while the plan declares a todo the chain does not hold yet.
@@ -621,7 +622,7 @@ pub struct ReleaseRow {
     pub items: Vec<ReleaseItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct ReleaseItem {
     pub todo: String,
     /// `null` where the spec names a todo the chain does not hold.
@@ -646,14 +647,14 @@ pub struct MePayload {
 }
 
 /// `POST /api/author`: the authoring without the append.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct AuthoredPayload {
     pub todo: String,
     pub event: String,
     pub revision: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Uploaded {
     /// `attachment` is the file as a person's turn holds it, which a tab seals into its turn and
@@ -668,13 +669,13 @@ pub enum Uploaded {
 }
 
 /// `GET /api/secretary/record`: the summaries a call is told.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct RecordPayload {
     /// Oldest first.
     pub summaries: Vec<RecordSummary>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct RecordSummary {
     /// Content name, 64 hex, which the retract route names.
     pub node: String,
@@ -686,14 +687,14 @@ pub struct RecordSummary {
 }
 
 /// In the order asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct DrawnPayload {
     pub title: String,
     pub proposals: Vec<ProposalRow>,
 }
 
 /// `GET /api/waiting`, read on the box.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct WaitingPayload {
     /// Open proposals, open decisions (one per batch they name), and lines no record places.
     pub count: usize,
@@ -758,7 +759,7 @@ impl From<&Copied> for BlockCopied {
 }
 
 /// `GET /api/calendar/{date}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct CalendarPayload {
     /// ISO 8601.
     pub from: String,

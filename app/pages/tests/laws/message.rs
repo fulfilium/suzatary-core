@@ -27,7 +27,7 @@ fn named_page(named: &[(&str, Value)]) -> Value {
         .map(|(id, value)| {
             let authored = if *id == "z" { decision.clone() } else { Value::Null };
             let unlinked = if value.is_null() { "Ref(\"ghost\") names no known todo" } else { "" };
-            json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value, "unlinked": unlinked,
+            json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value, "loop": null, "unlinked": unlinked,
                 "recurring": false, "unconfirmed": false, "conflicts": {}, "authored": authored, "candidates": [], "stream": []})
         })
         .collect();

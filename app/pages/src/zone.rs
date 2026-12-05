@@ -1,7 +1,7 @@
 //! A page's readings of the owner's clock, over the offsets `suzatary_base::offsets` reads.
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
-use serde::Deserialize;
+use prodrome_json::FromJson;
 pub use suzatary_base::offsets::Offset;
 use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
 
@@ -59,10 +59,14 @@ impl Instant {
     }
 }
 
-impl<'de> Deserialize<'de> for Instant {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Instant, D::Error> {
-        let at = String::deserialize(d)?;
-        Instant::of(&at).ok_or_else(|| serde::de::Error::custom(format!("not an instant: {at}")))
+impl FromJson for Instant {
+    fn read(at: prodrome_json::At<'_>) -> Result<Instant, prodrome_json::Refused> {
+        let said = at.str()?;
+        Instant::of(said).ok_or_else(|| {
+            prodrome_json::Refused::new(prodrome_json::Problem::Message(format!(
+                "not an instant: {said}"
+            )))
+        })
     }
 }
 

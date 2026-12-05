@@ -1,11 +1,13 @@
 //! A limit the model's account is under, and the one pause rule every caller of the model obeys:
 //! while a limit recorded in the model health stands, the box asks the model nothing.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::health::Failure;
 use crate::health::{Health, Healths, Instant, Reading};
+use suzatary_base::stamp::Stamp;
 
 /// The model health's entry for the subscription every model the box runs shares: a limit is the
 /// account's, so it is recorded here and pauses every model.
@@ -18,18 +20,22 @@ pub const UNTOLD: chrono::Duration = chrono::Duration::hours(1);
 pub const RATE_WAIT: chrono::Duration = chrono::Duration::minutes(15);
 
 /// A limit, and the instant before which the box asks the model nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson, TS,
+)]
 #[ts(rename = "ModelLimited")]
 pub struct Limited {
     /// Which limit.
     pub limit: Limit,
     /// When the box asks again, UTC.
     #[ts(type = "string")]
-    pub until: Instant,
+    pub until: Stamp,
 }
 
 /// Which limit the account is under.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson, TS,
+)]
 #[serde(rename_all = "snake_case")]
 #[ts(rename = "ModelLimit")]
 pub enum Limit {
@@ -49,11 +55,11 @@ impl Limited {
         match resets {
             Some(until) => Self {
                 limit: Limit::Usage,
-                until,
+                until: Stamp(until),
             },
             None => Self {
                 limit: Limit::UsageUntold,
-                until: now + UNTOLD,
+                until: Stamp(now + UNTOLD),
             },
         }
     }
@@ -63,7 +69,7 @@ impl Limited {
     pub fn rate(now: Instant) -> Self {
         Self {
             limit: Limit::Rate,
-            until: now + RATE_WAIT,
+            until: Stamp(now + RATE_WAIT),
         }
     }
 
@@ -75,7 +81,7 @@ impl Limited {
             Reading::Failing {
                 class: Failure::Limited(limited),
                 ..
-            } => (limited.until > now).then_some(limited),
+            } => (limited.until.0 > now).then_some(limited),
             Reading::Failing { .. } | Reading::Ok { .. } => None,
         }
     }
@@ -97,7 +103,7 @@ pub fn reading_of(calls: &Healths<String>, model: &str) -> Option<Reading> {
 /// The limit in the owner's words, with when the box asks again.
 impl std::fmt::Display for Limited {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let until = self.until.format("%Y-%m-%d %H:%M UTC");
+        let until = self.until.0.format("%Y-%m-%d %H:%M UTC");
         match self.limit {
             Limit::Usage => write!(f, "the model's usage limit is reached until {until}"),
             Limit::UsageUntold => write!(
@@ -132,7 +138,7 @@ mod tests {
         let limited = |until| {
             Outcome::Failed(Failure::Limited(Limited {
                 limit: Limit::Usage,
-                until: at(until),
+                until: Stamp(at(until)),
             }))
         };
         let calls = |results: &[(&str, i64, Outcome)]| {
@@ -162,7 +168,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                Limited::standing(&calls(&results), at(now)).map(|limited| limited.until),
+                Limited::standing(&calls(&results), at(now)).map(|limited| limited.until.0),
                 standing.map(at),
                 "{results:?} at {now}"
             );

@@ -27,7 +27,7 @@ mod guest {
     mod bindings {
         wit_bindgen::generate!({
             path: "../wit",
-            world: "suzatary:plugin/source@0.4.0",
+            world: "suzatary:plugin/source@0.5.0",
         });
     }
 

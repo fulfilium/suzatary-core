@@ -45,7 +45,9 @@ impl Needle {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, prodrome_json::FromJson, ts_rs::TS,
+)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "SearchSide")]
 pub enum Side {
@@ -53,7 +55,7 @@ pub enum Side {
     Answer,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, prodrome_json::FromJson, ts_rs::TS)]
 #[ts(rename = "SearchHit")]
 pub struct Hit {
     #[ts(type = "string")]

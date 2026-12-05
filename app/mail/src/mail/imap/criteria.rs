@@ -36,6 +36,13 @@ impl Quoted {
     }
 }
 
+impl Quoted {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl Criteria {
     #[must_use]
     pub fn all() -> Self {

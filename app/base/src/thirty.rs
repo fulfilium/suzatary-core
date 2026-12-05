@@ -6,14 +6,15 @@
 
 use crate::tree::Band;
 use chrono::{DateTime, NaiveDateTime};
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use ts_rs::TS;
 
 const HOUR: f64 = 3600.0;
 const DAY: f64 = 24.0 * HOUR;
 
 /// What the core says of a todo's thirty days.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Thirty {
     /// No object the tab holds names the todo: the replica has not taken it yet.
@@ -25,7 +26,7 @@ pub enum Thirty {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Span {
     /// Nothing numbered from now on, so nothing to draw.
@@ -37,7 +38,7 @@ pub enum Span {
 
 /// The run through now: the samples before it, now's own (the first from now on) and those
 /// after, and the sentence that says the value now, its band and the next band it crosses into.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 #[ts(rename = "CurveDrawn")]
 pub struct Drawn {
     window: Window,
@@ -48,7 +49,7 @@ pub struct Drawn {
 }
 
 /// Epoch seconds, `from <= now <= to`.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, FromJson, TS)]
 #[ts(rename = "CurveWindow")]
 pub struct Window {
     from: f64,
@@ -56,7 +57,7 @@ pub struct Window {
     to: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, FromJson, TS)]
 pub struct Sample {
     t: f64,
     v: f64,

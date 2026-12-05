@@ -1,6 +1,7 @@
 //! What the tab holds of the open chain, as a page reads it: the rows its fold shows
 //! (`Local::Fold`), and what it wrote that the box has not taken (`Local::Unsent`).
 
+use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -10,7 +11,7 @@ use ts_rs::TS;
 use crate::zone::Instant;
 
 /// The rows of the fold the tab shows, at the instant they were read.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Deserialize, FromJson, TS)]
 pub(crate) struct Folded {
     pub(crate) entries: Vec<Entry>,
     pub(crate) at: String,
@@ -42,7 +43,7 @@ impl Folded {
 }
 
 /// An act this tab wrote, as its replica holds it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 pub(crate) struct Own {
     pub(crate) todo: String,
     /// Its object's name.
@@ -53,7 +54,7 @@ pub(crate) struct Own {
 }
 
 /// Where a todo's last act this tab holds stands, when the box has not taken it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, FromJson, TS)]
 pub(crate) enum Unsent {
     Sending,
     /// Kept until this device is trusted.
@@ -63,7 +64,7 @@ pub(crate) enum Unsent {
 }
 
 /// What this tab wrote that the box has not taken.
-#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[derive(Debug, Clone, Default, FromJson, TS)]
 #[ts(rename = "UnsentRead")]
 pub(crate) struct Unsents {
     /// Each todo an unsent act names, and where its acts stand.

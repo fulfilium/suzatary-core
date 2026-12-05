@@ -1,7 +1,9 @@
 //! One conversation, on its page or in the panel beside another page.
 
 use crate::part::Mark;
+use prodrome_json::FromJson;
 use std::collections::BTreeMap;
+use suzatary_base::opaque::Opaque;
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::Frame;
@@ -150,7 +152,7 @@ impl Dressable for Grouped {
 }
 
 /// `Local::Window`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Windowed {
     Read {
@@ -825,8 +827,8 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => {
-            if let Reading::Val { v } = read::<serde_json::Value>(reading) {
-                m.cards.held(key, v);
+            if let Reading::Val { v } = read::<Opaque>(reading) {
+                m.cards.held(key, v.0);
             }
             Vec::new()
         }
@@ -933,7 +935,7 @@ fn scrolled(m: &mut Model, reading: Reading<Answer>) {
 }
 
 /// `BlockRender`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, FromJson)]
 struct Rendered {
     html: String,
 }

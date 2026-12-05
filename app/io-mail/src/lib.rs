@@ -8,12 +8,10 @@
 pub mod calendar;
 pub mod corpus;
 pub mod dial;
-pub mod folder;
 pub mod gmail;
 pub mod google;
 pub mod graph;
 pub mod junk;
-pub mod land;
 pub mod mail_sync;
 pub mod mailbox;
 pub mod oauth;

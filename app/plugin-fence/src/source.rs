@@ -4,10 +4,17 @@
 // handed out, which this lint cannot see.
 #[allow(clippy::same_length_and_capacity)]
 mod bindings {
-    #[cfg(not(feature = "escapee"))]
+    #[cfg(not(any(feature = "escapee", feature = "old")))]
     wit_bindgen::generate!({
         path: ["../wit", "wit"],
         world: "suzatary:fence/fence",
+        generate_all,
+    });
+
+    #[cfg(feature = "old")]
+    wit_bindgen::generate!({
+        path: ["../wit/v0.4", "wit-old"],
+        world: "suzatary:old/old",
         generate_all,
     });
 
@@ -69,6 +76,7 @@ impl Guest for Fence {
                 })
             }
             // A sleep the clock would end after every budget.
+            #[cfg(not(feature = "old"))]
             "sleep" => {
                 bindings::wasi::clocks::monotonic_clock::subscribe_duration(u64::MAX).block();
                 Err("woke".to_owned())

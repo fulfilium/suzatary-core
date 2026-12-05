@@ -29,7 +29,7 @@ pub fn memo_name(own: &str, children: Vec<String>) -> Result<String, JsError> {
 const KEPT: usize = 2048;
 
 /// What the table says of one key. A key the box answered with two different words is disputed
-/// for good: neither answer is kept.
+/// for good, whether the table still holds its neighbours' words or not: neither answer is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Standing {
     Words(String),
@@ -58,11 +58,13 @@ enum Joined {
     Found,
 }
 
-/// Keys with their [`Standing`], the least recently used dropped first past `capacity`.
+/// Keys with their [`Standing`]. The words of the least recently used keys go past `capacity`; a
+/// disputed key holds no words, so it is kept whatever the capacity, and stays disputed.
 struct Table {
     capacity: usize,
-    held: HashMap<String, (u64, Standing)>,
+    words: HashMap<String, (u64, String)>,
     recent: BTreeMap<u64, String>,
+    disputed: BTreeSet<String>,
     clock: u64,
 }
 
@@ -70,32 +72,46 @@ impl Table {
     fn new(capacity: usize) -> Table {
         Table {
             capacity,
-            held: HashMap::new(),
+            words: HashMap::new(),
             recent: BTreeMap::new(),
+            disputed: BTreeSet::new(),
             clock: 0,
         }
     }
 
-    fn touch(&mut self, key: &str, standing: Standing) {
-        self.clock += 1;
-        self.recent.insert(self.clock, key.to_owned());
-        self.held.insert(key.to_owned(), (self.clock, standing));
+    fn take(&mut self, key: &str) -> Option<Standing> {
+        if self.disputed.contains(key) {
+            return Some(Standing::Disputed);
+        }
+        let (at, html) = self.words.remove(key)?;
+        self.recent.remove(&at);
+        Some(Standing::Words(html))
     }
 
-    fn take(&mut self, key: &str) -> Option<Standing> {
-        let (at, standing) = self.held.remove(key)?;
-        self.recent.remove(&at);
+    fn touch(&mut self, key: &str, standing: Standing) {
+        match standing {
+            Standing::Words(html) => {
+                self.clock += 1;
+                self.recent.insert(self.clock, key.to_owned());
+                self.words.insert(key.to_owned(), (self.clock, html));
+            }
+            Standing::Disputed => {
+                self.disputed.insert(key.to_owned());
+            }
+        }
+    }
+
+    fn get(&mut self, key: &str) -> Option<Standing> {
+        let standing = self.take(key)?;
+        self.touch(key, standing.clone());
         Some(standing)
     }
 
-    fn get(&mut self, key: &str) -> Option<&Standing> {
-        let standing = self.take(key)?;
-        self.touch(key, standing);
-        self.held.get(key).map(|(_, s)| s)
-    }
-
+    /// Forgets the words of `key`, not a dispute.
     fn remove(&mut self, key: &str) {
-        self.take(key);
+        if !self.disputed.contains(key) {
+            self.take(key);
+        }
     }
 
     fn join(&mut self, key: &str, with: Standing) -> Joined {
@@ -114,14 +130,13 @@ impl Table {
         told
     }
 
-    /// Lets the least recently used keys go past the capacity: after a whole batch is joined, so
+    /// Lets the least recently used words go past the capacity: after a whole batch is joined, so
     /// a key of the batch is not dropped before the batch's other words reach it.
     fn shrink(&mut self) {
-        while self.held.len() > self.capacity {
-            let Some((_, oldest)) = self.recent.pop_first() else {
-                break;
-            };
-            self.held.remove(&oldest);
+        let excess = self.words.len().saturating_sub(self.capacity);
+        let oldest: Vec<String> = self.recent.values().take(excess).cloned().collect();
+        for key in oldest {
+            self.take(&key);
         }
     }
 }
@@ -377,8 +392,7 @@ impl Blocks {
     pub fn ask(&mut self, keys: &str) -> Result<String, JsError> {
         let keys: Vec<String> =
             serde_json::from_str(keys).map_err(|e| refused(format!("the keys: {e}")))?;
-        let standings: Vec<Option<Standing>> =
-            keys.iter().map(|k| self.table.get(k).cloned()).collect();
+        let standings: Vec<Option<Standing>> = keys.iter().map(|k| self.table.get(k)).collect();
         let asked: Vec<Asked<'_>> = keys
             .iter()
             .zip(&standings)
@@ -531,7 +545,17 @@ mod tests {
                 }
                 self.0.last_mut().expect("touched").1 = vs;
             }
-            self.0.drain(..self.0.len().saturating_sub(capacity));
+            let mut excess = self
+                .0
+                .iter()
+                .filter(|(_, vs)| vs.len() < 2)
+                .count()
+                .saturating_sub(capacity);
+            self.0.retain(|(_, vs)| {
+                let drop = vs.len() < 2 && excess > 0;
+                excess -= usize::from(drop);
+                !drop
+            });
             found
         }
     }
@@ -602,7 +626,7 @@ mod tests {
                             &blocks.swept(&serde_json::to_string(&keys).expect("keys print"), "[]").expect("swept"),
                         ).expect("keys");
                         prop_assert_eq!(&gone, &keys);
-                        model.0.retain(|(k, _)| !keys.contains(k));
+                        model.0.retain(|(k, vs)| vs.len() > 1 || !keys.contains(k));
                     }
                 }
             }
@@ -630,13 +654,14 @@ mod tests {
     }
 
     proptest! {
-        /// Over any run of joins the device holds no more than its budget; a row's words are an
-        /// answer's, and it is of a key never answered with two different words; the box is told
-        /// of a key the first time two come, and never again; and a row written by a join records
-        /// every key that join recorded.
+        /// Over any run of joins longer than the table's capacity, the device holds no more than
+        /// its budget; a row's words are an answer's; a key once disputed is never answered and
+        /// never written; the box is told of a key once, and whenever one join brings two words
+        /// for it (a dispute across joins is found only while one of the words is still held);
+        /// and a row written by a join records every key that join recorded.
         #[test]
         fn a_run_of_joins_keeps_the_device_to_its_rules(steps in proptest::collection::vec(step(), 0..30)) {
-            let mut blocks = Blocks::new();
+            let mut blocks = Blocks::with_capacity(2);
             let mut device: BTreeMap<String, (String, u64, Vec<String>)> = BTreeMap::new();
             let mut seen: BTreeMap<String, BTreeSet<u8>> = BTreeMap::new();
             let mut told: BTreeSet<String> = BTreeSet::new();
@@ -660,8 +685,9 @@ mod tests {
                 for key in &plan.found {
                     prop_assert!(told.insert(key.clone()) && seen[key].len() > 1, "{} told wrongly", key);
                 }
-                for (key, ns) in &seen {
-                    prop_assert!(ns.len() < 2 || told.contains(key), "{} answered twice, differently, and not told", key);
+                for (key, _) in recorded.iter().filter(|(k, _)| blocks.ours(k)) {
+                    let now: BTreeSet<u8> = step.answers.iter().filter(|(k, _)| k == key).map(|(_, n)| *n).collect();
+                    prop_assert!(now.len() < 2 || told.contains(*key), "{} answered twice in one join, differently, and not told", key);
                 }
                 for d in plan.does {
                     match d {
@@ -675,6 +701,10 @@ mod tests {
                     }
                 }
                 prop_assert!(device.values().map(|(html, ..)| bytes_of(html)).sum::<u64>() <= step.budget);
+                for key in &told {
+                    let said = blocks.ask(&serde_json::json!([key]).to_string()).expect("asked");
+                    prop_assert!(said.contains("Disputed"), "{} answered after its dispute: {}", key, said);
+                }
                 for (key, (html, used, seals)) in &device {
                     prop_assert!(blocks.ours(key) && !told.contains(key), "{} kept though not ours or disputed", key);
                     prop_assert!(seen[key].iter().any(|n| words(*n) == *html));

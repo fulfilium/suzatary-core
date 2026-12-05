@@ -1,6 +1,7 @@
 //! What waits on the owner, most urgent first, each row resolved to its card: the inbox's
 //! proposals, each chain's open decisions, and what was settled today.
 
+use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
@@ -23,7 +24,7 @@ use crate::zone::{self, Offset};
 pub(crate) const CHAINS: [&str; 2] = ["life", "suzatary"];
 
 /// The Inbox's proposals priced through every chain the tab holds (`Local::Proposals`).
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 pub struct InboxRead {
     pub(crate) payload: InboxProposalsPayload,
     pub(crate) held: Vec<String>,

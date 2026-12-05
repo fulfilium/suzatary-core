@@ -171,21 +171,21 @@ scripts = []
 name = "base"
 path = "app/base"
 shape = "crate"
-depends = ["prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-term"]
+depends = ["prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-memo", "prodrome-term"]
 scripts = []
 
 [[unit]]
 name = "record"
 path = "app/record"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-term", "prodrome-todo"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-store", "prodrome-term", "prodrome-todo"]
 scripts = []
 
 [[unit]]
 name = "release"
 path = "app/release"
 shape = "crate"
-depends = ["prodrome-dag", "prodrome-data", "prodrome-term", "prodrome-todo", "record"]
+depends = ["prodrome-dag", "prodrome-data", "prodrome-json", "prodrome-term", "prodrome-todo", "record"]
 scripts = []
 
 [[unit]]
@@ -199,14 +199,14 @@ scripts = []
 name = "signatures"
 path = "app/signatures"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "record", "store"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-memo", "prodrome-reading", "prodrome-term", "record", "store"]
 scripts = []
 
 [[unit]]
 name = "todo"
 path = "app/todo"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "record", "signatures", "store"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "record", "signatures", "store"]
 scripts = []
 
 [[unit]]
@@ -220,42 +220,42 @@ scripts = []
 name = "held"
 path = "app/held"
 shape = "crate"
-depends = ["address", "base", "prodrome-data", "store"]
+depends = ["address", "base", "prodrome-data", "prodrome-json", "store"]
 scripts = []
 
 [[unit]]
 name = "memory"
 path = "app/memory"
 shape = "crate"
-depends = ["base", "held", "prodrome-dag", "prodrome-data", "store"]
+depends = ["base", "held", "prodrome-dag", "prodrome-data", "prodrome-json", "store"]
 scripts = []
 
 [[unit]]
 name = "mail"
 path = "app/mail"
 shape = "crate"
-depends = ["base", "held", "prodrome-data", "signatures"]
+depends = ["base", "held", "prodrome-data", "prodrome-json", "signatures"]
 scripts = []
 
 [[unit]]
 name = "health"
 path = "app/health"
 shape = "crate"
-depends = ["base", "mail", "prodrome-data", "store"]
+depends = ["base", "mail", "prodrome-data", "prodrome-json", "store"]
 scripts = []
 
 [[unit]]
 name = "triage"
 path = "app/triage"
 shape = "crate"
-depends = ["base", "held", "mail", "prodrome-data", "store"]
+depends = ["base", "held", "mail", "prodrome-data", "prodrome-json", "store"]
 scripts = []
 
 [[unit]]
 name = "services"
 path = "app/services"
 shape = "crate"
-depends = ["base", "health", "held", "prodrome-data", "prodrome-declared"]
+depends = ["base", "health", "held", "prodrome-data", "prodrome-declared", "prodrome-json"]
 scripts = []
 
 [[unit]]
@@ -269,21 +269,21 @@ scripts = []
 name = "connect"
 path = "app/connect"
 shape = "crate"
-depends = ["base", "google", "health", "held", "mail", "prodrome-dag", "prodrome-data", "record", "services"]
+depends = ["base", "google", "health", "held", "mail", "prodrome-dag", "prodrome-data", "prodrome-json", "record", "services"]
 scripts = []
 
 [[unit]]
 name = "inbox"
 path = "app/inbox"
 shape = "crate"
-depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "services", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
 name = "conversations"
 path = "app/conversations"
 shape = "crate"
-depends = ["base", "connect", "health", "held", "inbox", "mail", "memory", "prodrome-data"]
+depends = ["base", "connect", "health", "held", "inbox", "mail", "memory", "prodrome-data", "prodrome-json"]
 scripts = []
 
 [[unit]]
@@ -297,7 +297,7 @@ scripts = []
 name = "topics"
 path = "app/topics"
 shape = "crate"
-depends = ["base", "connect", "conversations", "google", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-tags", "record", "services", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "conversations", "google", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-json", "prodrome-tags", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
@@ -318,7 +318,7 @@ scripts = []
 name = "cards"
 path = "app/cards"
 shape = "crate"
-depends = ["base", "connect", "conversations", "google", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "record", "services", "store", "todo", "topics"]
+depends = ["base", "connect", "conversations", "google", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
 scripts = []
 
 [[unit]]
@@ -332,7 +332,7 @@ scripts = []
 name = "api"
 path = "app/api"
 shape = "crate"
-depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/wire.sh"]
 
 [[unit]]
@@ -402,7 +402,7 @@ scripts = []
 name = "plugin"
 path = "app/plugin"
 shape = "crate"
-depends = ["base", "health", "io-access", "mail", "prodrome-declared", "secretary", "services", "triage"]
+depends = ["base", "health", "held", "io-access", "mail", "os", "prodrome-declared", "secretary", "services", "triage"]
 scripts = ["scripts/plugin-sync.sh"]
 
 [[unit]]
@@ -437,7 +437,7 @@ scripts = []
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]
@@ -502,20 +502,20 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "7049bdd06977aa8656f2bafa9b91fd9685d2b54f"
+rev = "955b7440d463f2551ab98245aa81264cfa75130e"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "prodrome-data"
 path = "data"
 shape = "crate"
-use = 27406
+use = 27649
 
 [[library.external]]
 name = "prodrome-memo"
 path = "memo"
 shape = "crate"
-use = 8134
+use = 8335
 
 [[library.external]]
 name = "prodrome-dag"
@@ -523,13 +523,13 @@ path = "dag"
 shape = "crate"
 # Its `fold`, `policy` and `sign` re-export the data crate's modules of those names.
 reexports = ["prodrome-data"]
-use = 16556
+use = 19348
 
 [[library.external]]
 name = "prodrome-declared"
 path = "declared"
 shape = "crate"
-use = 4870
+use = 6334
 
 [[library.external]]
 name = "prodrome-store"
@@ -537,7 +537,13 @@ path = "store"
 shape = "crate"
 # Its `store` re-exports the data crate's husk types and `Sender`, its `snapshot` the data crate's.
 reexports = ["prodrome-data"]
-use = 19203
+use = 22956
+
+[[library.external]]
+name = "prodrome-json"
+path = "json"
+shape = "crate"
+use = 7756
 
 [[library.external]]
 name = "prodrome-tags"
@@ -555,7 +561,7 @@ use = 4254
 name = "prodrome-digest"
 path = "digest"
 shape = "crate"
-use = 3848
+use = 3892
 
 [[library.external]]
 name = "prodrome-term"
@@ -573,7 +579,7 @@ shape = "crate"
 # Its `fpl` re-exports the term crate's `fpl`.
 # The library's own figure is 5,705.
 reexports = ["prodrome-term"]
-use = 18658
+use = 18771
 
 [[library.external]]
 name = "prodrome-todo"
@@ -591,7 +597,7 @@ shape = "crate"
 # Its `fold` re-exports the DAG crate's, its `schema` the data crate's and its `todo` the todo crate's.
 # The library's own figure is 4,077.
 reexports = ["prodrome-data", "prodrome-dag", "prodrome-todo"]
-use = 14059
+use = 17372
 
 [[library.external]]
 name = "prodrome-core"
@@ -600,13 +606,13 @@ shape = "crate"
 # Every item of the twelve crates above is also at its old path in the core.
 # The law kit, behind the feature `laws`, is the core's own; the library's figure for the face is 13,392.
 reexports = ["prodrome-data", "prodrome-memo", "prodrome-dag", "prodrome-declared", "prodrome-store", "prodrome-tags", "prodrome-nest", "prodrome-digest", "prodrome-term", "prodrome-fpl", "prodrome-todo", "prodrome-reading"]
-use = 12266
+use = 12289
 
 [[library.external]]
 name = "prodrome-wasm-exports"
 path = "wasm/exports"
 shape = "crate"
-use = 7873
+use = 10197
 
 [[library.external]]
 name = "prodrome-typst-wasm"

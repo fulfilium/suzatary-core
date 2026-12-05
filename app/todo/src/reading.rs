@@ -3,6 +3,7 @@
 //! Every datum is a string in the value, read as data, so it is text whatever it spells. The
 //! HTML carries classes and no colour, so one render serves both themes.
 
+use prodrome_json::FromJson;
 use std::cmp::Ordering;
 use std::num::NonZeroU32;
 
@@ -13,7 +14,7 @@ use prodrome_fpl::observe::{Observation, Rounding};
 use prodrome_term::fpl::{Delta, total_seconds};
 use prodrome_term::term::{CurvePoint, KernelF};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use suzatary_base::zone::Zone;
 
 /// What a page shows of a fulfillment: tenths of a percent, to the nearest, so a page's bytes, and
@@ -382,7 +383,7 @@ fn says(z: Zone, node: &Explanation) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, JsonSchema, ts_rs::TS)]
 pub struct Part {
     pub says: String,
     pub parts: Vec<Part>,
@@ -399,7 +400,7 @@ fn part(z: Zone, label: &str, node: &Explanation) -> Part {
 }
 
 /// "Why this number": the price in one sentence, then its parts in words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, JsonSchema, ts_rs::TS)]
 #[serde(tag = "type")]
 pub enum Why {
     Unpriced {

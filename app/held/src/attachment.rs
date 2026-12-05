@@ -1,6 +1,7 @@
 //! A file attached to a person's turn, named by its SHA-256 and typed by its own magic bytes,
 //! never a browser's label, so no stored file can render as a page.
 
+use prodrome_json::FromJson;
 use std::fmt;
 use std::str::FromStr;
 
@@ -13,7 +14,7 @@ use crate::enclosed::Enclosure;
 pub(crate) const MAX_BYTES: usize = 5 * 1024 * 1024;
 
 /// A file's name in the store: the SHA-256 of its bytes, as 64 lowercase hex digits.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson)]
 #[serde(try_from = "String", into = "String")]
 pub struct AttachmentId(String);
 
@@ -107,7 +108,7 @@ impl MediaType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Attachment {
     pub id: AttachmentId,
     /// Its type, as sniffed when it was stored.

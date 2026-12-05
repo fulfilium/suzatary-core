@@ -541,6 +541,14 @@ data**, at contract 0.5.
   `app/io-mail/src/imap.rs`, which leave the mail crates for the host.
 - The host gains the provenance law and the generic maildir lander, which takes the lander out
   of `pullers.rs`.
+  - Done: the law, the lander and the `mailbox` world at contract 0.5 (`pull(ask, cursor,
+    credentials)`, `imap.open(grant)`). The lander was `io-mail`'s `land.rs`, not `pullers.rs`,
+    and it moved into `suzatary-plugin` with the maildir leaf. A `Batch` is made only from the
+    call's `Received`, and the maildir leaf's one writer is a `Leaf` that holds it, so the
+    Microsoft pull, the backfill and the search of older mail write through the same door. The
+    dedup key (`canonical_hash`, which needs `mail-parser`) stays in `io-mail` and is passed to
+    `land`. `Opens`, the table of accounts behind `imap.open`, has no deployment implementation
+    until stage 3 wires Proton's endpoint, certificate pin and user.
 - The host gains `Submission::Smtp`. Microsoft's `lettre` path and the Bridge's hand-written
   path become one, held to `conformance::transport`. The hand-written Bridge path was written
   for the Bridge's own behaviour, so this stage runs the transport laws against a recorded
@@ -552,6 +560,9 @@ data**, at contract 0.5.
     the IMAP session moves into the host with the mailbox world.
 - The host links 0.4 and 0.5 together, the ICS plugin is rebuilt for 0.5, and then 0.4 is
   dropped.
+  - Done: both are linked, a `source` has one linker for both versions and a `mailbox` one of its
+    own, and the ICS plugin is built at 0.5. 0.4 stays (`app/wit/v0.4/plugin.wit`) until the
+    plugins repository's bundles have moved; a later pull request drops it.
 - The plugins repository gains `imap-mailbox`: one component of the folder-by-folder pull
   strategy (UID windows in the cursor), which Microsoft and Proton both use.
 - **Risk:** this is the largest new power (forged mail), so the provenance law and its tests

@@ -220,12 +220,10 @@ fn two_answers_apart_are_a_conflict_of_two() {
     );
     assert_eq!(object.reading.shown(), Some(&conflict.first));
     assert!(!object.reading.performs(), "a conflict performs nothing");
-    let card = card::of(&suzatary_inbox::wire::inbox::ProposedAct::Consent(
-        suzatary_inbox::wire::inbox::ConsentCard {
-            slot: suzatary_mail::mail::slot::Slot::Imap,
-            account: "ada@example.com".to_owned(),
-            sentence: "Sign in".to_owned(),
-        },
+    let card = card::of(&suzatary_inbox::wire::inbox::ProposedAct::consent(
+        suzatary_mail::mail::slot::Slot::Imap,
+        "ada@example.com".to_owned(),
+        "Sign in".to_owned(),
     ));
     assert!(!card.answers.is_empty());
     assert!(

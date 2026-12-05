@@ -196,7 +196,7 @@ mod tests {
             failed("Claude AI usage limit reached|1761926400".to_owned(), now()),
             ModelError::Limited(Limited {
                 limit: Limit::Usage,
-                until: unix(1_761_926_400).expect("an instant"),
+                until: suzatary_base::stamp::Stamp(unix(1_761_926_400).expect("an instant")),
             })
         );
     }
@@ -215,7 +215,7 @@ mod tests {
             Heard::of(&out).failure("claude exited exit status: 1: ".to_owned(), now()),
             ModelError::Limited(Limited {
                 limit: Limit::Usage,
-                until: unix(1_761_926_400).expect("an instant"),
+                until: suzatary_base::stamp::Stamp(unix(1_761_926_400).expect("an instant")),
             })
         );
         let allowed = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1761926400}}"#;

@@ -1,11 +1,13 @@
+use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use suzatary_base::opaque::Opaque;
 use suzatary_record::wire::record::SubTodo;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Link {
     /// `literal` rehashes to it.
     pub hash: String,
@@ -18,7 +20,7 @@ pub struct Link {
 }
 
 /// An envelope (a merge, a genesis, a signature) claims no todo, writer or instant.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "holds", rename_all = "lowercase")]
 pub enum Holds {
     Envelope {
@@ -35,7 +37,7 @@ pub enum Holds {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Reverses {
     Nothing,
@@ -66,7 +68,7 @@ impl From<Option<crate::authoring::Reversal>> for Reverses {
 }
 
 /// The message a todo was authored from; `""` where its era recorded nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct AuthoredSource {
     pub sender: String,
     pub subject: String,
@@ -80,7 +82,7 @@ pub struct AuthoredSource {
 
 /// Typst's HTML for the prose fields; `null` when absent, not rendered, or untrusted, and the page
 /// shows the source beside it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Rich {
     pub body: Option<String>,
     pub detail: Option<String>,
@@ -92,7 +94,7 @@ pub struct Rich {
 }
 
 /// Each field's key in the rendered-HTML tabulation ([`crate::template::Template::key`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct RichKeys {
     pub body: Option<String>,
     pub detail: Option<String>,
@@ -102,7 +104,7 @@ pub struct RichKeys {
 }
 
 /// A decision is a choice awaiting the owner's tap, never a todo on a list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Block {
     Decision,
@@ -133,7 +135,7 @@ impl Block {
 }
 
 /// A todo's content as the confirmed fold sees it. `""` is absent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Authored {
     pub rich: Rich,
     pub block: Block,
@@ -152,7 +154,7 @@ pub struct Authored {
     pub rationale: Vec<String>,
     /// The authored FPL spec, printed by [`suzatary_base::term_json::to_json`].
     #[ts(type = "SpecNode | null")]
-    pub spec: Option<serde_json::Value>,
+    pub spec: Option<Opaque>,
     pub actor: String,
     /// ISO 8601.
     pub at: String,
@@ -161,7 +163,7 @@ pub struct Authored {
 }
 
 /// The `From` matches `Outcome` with no wildcard, so a new binding fails the build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum EntryState {
     Open,
@@ -180,7 +182,7 @@ impl From<Option<prodrome_term::fpl::Outcome>> for EntryState {
 }
 
 /// What an untrusted actor's event would bind where the confirmed fold disagrees; `""` agrees.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub enum ClaimedState {
     #[serde(rename = "")]
     Agrees,
@@ -201,14 +203,14 @@ impl From<Option<prodrome_term::fpl::Outcome>> for ClaimedState {
 }
 
 /// A number in [0, 1] (low is urgent), or `"absent"` for `∅`; `null` where it does not link.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, FromJson, TS)]
 #[serde(untagged)]
 pub enum Fulfillment {
     Number(f64),
     Absent(Absent),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub enum Absent {
     #[serde(rename = "absent")]
     Absent,
@@ -238,14 +240,14 @@ impl Fulfillment {
 
 /// The loop a todo is on at the reading's instant, as the Prodrome's `view::Loop` prints it: the
 /// path from the todo back to it, and the sentence that names it and the revise that ends it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Loop {
     pub from: String,
     pub steps: Vec<LoopStep>,
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct LoopStep {
     pub to: String,
     pub read: LoopRead,
@@ -253,7 +255,7 @@ pub struct LoopStep {
 
 /// How a step's reference reads the todo it names: at the same instant, or at another time, so
 /// every spec that todo has had counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub enum LoopRead {
     #[serde(rename = "same-instant")]
     SameInstant,
@@ -284,7 +286,7 @@ impl Loop {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Entry {
     pub todo: String,
     /// The binding a list files it under: open while any candidate is.
@@ -318,7 +320,7 @@ pub struct Entry {
     pub stream: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Neighbour {
     pub todo: String,
     pub state: EntryState,
@@ -332,7 +334,7 @@ pub struct Neighbour {
     pub unconfirmed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS, schemars::JsonSchema)]
 pub struct FieldChange {
     pub field: String,
     /// `""` for the first record.

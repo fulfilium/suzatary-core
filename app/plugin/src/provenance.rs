@@ -12,6 +12,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine as _;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
@@ -19,10 +20,11 @@ use sha2::{Digest as _, Sha256};
 
 type Digest = [u8; 32];
 
-/// What one call received, as digests.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What one call received, as digests. A clone is another handle on the same set, so the session
+/// that reads literals and the writer that holds them to the law see one record.
+#[derive(Debug, Clone, Default)]
 pub struct Received {
-    digests: HashSet<Digest>,
+    digests: Arc<Mutex<HashSet<Digest>>>,
 }
 
 /// A message no answer of the call carried. The run that returned it learns nothing.
@@ -43,28 +45,40 @@ const BASE64URL: GeneralPurpose = GeneralPurpose::new(
 );
 
 impl Received {
+    fn held(&self) -> MutexGuard<'_, HashSet<Digest>> {
+        self.digests.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The body of an IMAP literal the host's client read.
-    pub fn literal(&mut self, body: &[u8]) {
-        self.digests.insert(digest(body));
+    pub fn literal(&self, body: &[u8]) {
+        self.held().insert(digest(body));
     }
 
     /// A body `fetch` returned: each of its base64url tokens that decodes.
-    pub fn fetched(&mut self, body: &[u8]) {
+    pub fn fetched(&self, body: &[u8]) {
+        let mut held = self.held();
         for token in tokens(body) {
             if let Ok(bytes) = BASE64URL.decode(token) {
-                self.digests.insert(digest(&bytes));
+                held.insert(digest(&bytes));
             }
         }
+    }
+
+    /// What `other` received, too: a call holds one set, whatever the sessions it opened.
+    pub fn extend(&self, other: &Self) {
+        let theirs = other.held().clone();
+        self.held().extend(theirs);
     }
 
     /// The law over a whole answer: every message is bytes this call received, or the first one
     /// that is not.
     pub fn admit<B: AsRef<[u8]>>(&self, messages: &[B]) -> Result<(), Forged> {
+        let held = self.held();
         match messages
             .iter()
             .map(|message| digest(message.as_ref()))
             .enumerate()
-            .find(|(_, digest)| !self.digests.contains(digest))
+            .find(|(_, digest)| !held.contains(digest))
         {
             None => Ok(()),
             Some((at, digest)) => Err(Forged {
@@ -132,14 +146,14 @@ mod tests {
 
     #[test]
     fn the_law_admits_a_message_the_call_received_as_an_imap_literal() {
-        let mut received = Received::default();
+        let received = Received::default();
         received.literal(&message("a literal"));
         assert_eq!(received.admit(&[message("a literal")]), Ok(()));
     }
 
     #[test]
     fn the_law_refuses_a_message_no_answer_of_the_call_carried_and_names_its_place() {
-        let mut received = Received::default();
+        let received = Received::default();
         received.literal(&message("carried"));
         received.fetched(&gmail(&URL_SAFE.encode(message("fetched"))));
         let forged = received
@@ -155,11 +169,11 @@ mod tests {
     /// Each call's set is its own: what an earlier call received admits nothing now.
     #[test]
     fn the_law_refuses_bytes_an_earlier_call_received() {
-        let mut earlier = Received::default();
+        let earlier = Received::default();
         earlier.literal(&message("yesterday"));
         earlier.fetched(&gmail(&URL_SAFE.encode(message("yesterday by fetch"))));
         assert_eq!(earlier.admit(&[message("yesterday")]), Ok(()));
-        let mut now = Received::default();
+        let now = Received::default();
         now.literal(&message("today"));
         assert_eq!(now.admit(&[message("yesterday")]).map_err(|f| f.at), Err(0));
         assert_eq!(
@@ -174,7 +188,7 @@ mod tests {
     fn the_law_refuses_part_of_a_token() {
         let whole = message("whole");
         let encoded = URL_SAFE_NO_PAD.encode([whole.as_slice(), b"tail"].concat());
-        let mut received = Received::default();
+        let received = Received::default();
         received.fetched(&gmail(&encoded));
         assert!(received.admit(&[whole]).is_err());
     }
@@ -191,7 +205,7 @@ mod tests {
         ) {
             let engine = if padded { URL_SAFE } else { URL_SAFE_NO_PAD };
             let body = format!(r#"{{"id":"msg1","raw":{before}{}{after}}}"#, engine.encode(&raw));
-            let mut received = Received::default();
+            let received = Received::default();
             received.fetched(body.as_bytes());
             prop_assert_eq!(received.admit(&[&raw]), Ok(()));
             prop_assert!(received.admit(&[[raw.as_slice(), b"!"].concat()]).is_err());
