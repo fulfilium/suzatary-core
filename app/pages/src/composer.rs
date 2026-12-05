@@ -341,11 +341,6 @@ impl Composer {
         }
     }
 
-    /// The question sent was refused before it was kept: its words are still in the box.
-    pub(crate) fn released(&mut self) {
-        self.sealing = None;
-    }
-
     pub(crate) fn failed(&mut self, sent: Sent) -> Vec<Out> {
         self.sealing = None;
         if !self.empty() || !self.references.is_empty() {

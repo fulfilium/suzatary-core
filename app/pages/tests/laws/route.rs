@@ -65,7 +65,6 @@ fn route() -> impl Strategy<Value = Route> {
             focus
         }),
         Just(Route::Memory),
-        Just(Route::NewTopic),
         Just(Route::Conversations),
         (
             w(),
@@ -103,7 +102,6 @@ fn every_variant_is_drawn() {
         | Route::Calendar { .. }
         | Route::Secretary { .. }
         | Route::Memory
-        | Route::NewTopic
         | Route::Conversations
         | Route::Conversation { .. }
         | Route::Aside { .. }
@@ -286,7 +284,7 @@ proptest! {
             Some(("#/", 0, BESIDE))
         } else if matches!(r, Route::Aside { .. }) {
             Some(("#/", 0, ASIDE))
-        } else if matches!(r, Route::Conversation { .. } | Route::NewTopic | Route::Memory) {
+        } else if matches!(r, Route::Conversation { .. } | Route::Memory) {
             Some(("#/conversations", 2, BESIDE))
         } else {
             None

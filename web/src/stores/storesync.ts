@@ -117,8 +117,6 @@ export namespace storesync {
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
 
-  // Each own line refused for good, with words, of a topic the box refused (`[Waiting]`, JSON).
-  export const refused = (): Promise<string> => remote.ask({ type: "Refused" }, "Page")
 
   // The copies this device keeps from before the last change of form, by store or chain.
   export const earlier = (): Promise<readonly string[]> => remote.ask({ type: "Earlier" }, "Page")

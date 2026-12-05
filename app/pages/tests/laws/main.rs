@@ -11,7 +11,6 @@ mod conversation;
 mod conversations;
 mod desk;
 mod dock;
-mod draft;
 mod inbox;
 mod mail;
 mod memory;

@@ -11,6 +11,7 @@ use suzatary_topics::secretary::topics::reading::AliasEvent;
 use suzatary_topics::secretary::topics::reading::MembershipEvent;
 use suzatary_topics::secretary::topics::reading::Reading;
 use suzatary_topics::secretary::topics::topic::Topic;
+use suzatary_topics::secretary::topics::write::{Planned, Write};
 use wasm_bindgen::prelude::*;
 
 use crate::{json, refused};
@@ -37,63 +38,44 @@ impl TopicReading {
         json(&suzatary_topics::secretary::topics::reading::bar(&self.0))
     }
 
-    /// The owner's `Added` event that puts `topic` on `target` or keeps the secretary's
-    /// suggestion of it, printed, or `undefined` where the owner set it already.
-    pub fn add(
-        &self,
-        target: &str,
-        topic: &str,
-        at: &str,
-        actor: &str,
-    ) -> Result<Option<String>, JsError> {
-        let (target, topic, at, actor) = (
-            target_of(target)?,
-            topic_of(topic)?,
-            at_of(at)?,
-            owner_of(actor)?,
-        );
-        Ok(self
-            .0
-            .add(&target, &topic, at, &actor)
-            .map(|event| canonical(&event)))
+    /// The events, printed as a JSON array, that make the reading hold `write`, a JSON
+    /// `{type: "Add" | "Remove", target, topic}` or `{type: "Rename", from, to}`: none where it
+    /// already does.
+    pub fn plan(&self, write: &str, at: &str, actor: &str) -> Result<String, JsError> {
+        let write = write_of(write)?;
+        let (at, actor) = (at_of(at)?, owner_of(actor)?);
+        match write.plan(&self.0, at, &actor) {
+            Planned::Memberships(events) => json(&events.iter().map(canonical).collect::<Vec<_>>()),
+            Planned::Aliases(events) => json(&events.iter().map(canonical).collect::<Vec<_>>()),
+        }
     }
+}
 
-    /// The `Removed` events that take `topic` off `target`, printed, as a JSON array.
-    pub fn remove(
-        &self,
-        target: &str,
-        topic: &str,
-        at: &str,
-        actor: &str,
-    ) -> Result<String, JsError> {
-        let (target, topic, at, actor) = (
-            target_of(target)?,
-            topic_of(topic)?,
-            at_of(at)?,
-            owner_of(actor)?,
-        );
-        json(
-            &self
-                .0
-                .remove(&target, &topic, at, &actor)
-                .iter()
-                .map(canonical)
-                .collect::<Vec<_>>(),
-        )
-    }
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
+enum Asked {
+    Add { target: String, topic: String },
+    Remove { target: String, topic: String },
+    Rename { from: String, to: String },
+}
 
-    /// The alias events that rename `from` to `to`, printed, as a JSON array.
-    pub fn rename(&self, from: &str, to: &str, at: &str, actor: &str) -> Result<String, JsError> {
-        let (from, to, at, actor) = (topic_of(from)?, topic_of(to)?, at_of(at)?, owner_of(actor)?);
-        json(
-            &self
-                .0
-                .rename(&from, &to, at, &actor)
-                .iter()
-                .map(canonical)
-                .collect::<Vec<_>>(),
-        )
-    }
+fn write_of(text: &str) -> Result<Write, JsError> {
+    let asked: Asked =
+        serde_json::from_str(text).map_err(|e| refused(format!("a topic write: {e}")))?;
+    Ok(match asked {
+        Asked::Add { target, topic } => Write::Add {
+            target: target_of(&target)?,
+            topic: topic_of(&topic)?,
+        },
+        Asked::Remove { target, topic } => Write::Remove {
+            target: target_of(&target)?,
+            topic: topic_of(&topic)?,
+        },
+        Asked::Rename { from, to } => Write::Rename {
+            from: topic_of(&from)?,
+            to: topic_of(&to)?,
+        },
+    })
 }
 
 /// Why `text` is not a topic, in the rule it breaks, or `undefined` for a topic.

@@ -405,22 +405,6 @@ impl Lines {
         self.0.refused_topics().remove(&id)
     }
 
-    /// `[{line, ruling}]`: each own line refused for good, with words the person has not acted on,
-    /// of a topic this device began that the box refused, which the page that begins topics draws.
-    pub fn refused_elsewhere(&self) -> Result<String, JsError> {
-        json(
-            &self
-                .0
-                .refused_elsewhere()
-                .into_iter()
-                .map(|(line, ruling)| suzatary_topics::wire::topics::Waiting {
-                    line: line.as_str().to_owned(),
-                    ruling: suzatary_topics::wire::topics::Ruling::of(ruling),
-                })
-                .collect::<Vec<_>>(),
-        )
-    }
-
     /// `[{hash, parents, size, header}, …]`: the node of every line whose words the newest `pages`
     /// pages of the stream read, chosen by the skeleton's outlines alone, which a page holds before
     /// it reads the stream.
