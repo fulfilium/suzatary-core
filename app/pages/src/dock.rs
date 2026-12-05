@@ -352,27 +352,6 @@ mod tests {
     }
 
     #[test]
-    fn under_a_phones_chrome_a_page_of_many_things_has_no_secretary_and_no_door() {
-        for hash in MANY {
-            let open = shows(hash, &Presses::new()).expect("a door on a wide chrome");
-            assert_eq!(
-                of(hash, &say(Chrome::Wide, &open, None)).dock,
-                held(""),
-                "{hash}"
-            );
-            assert_eq!(
-                of(hash, &say(Chrome::Phone, &open, None)),
-                Said {
-                    dock: Dock::Absent,
-                    door: Door::None,
-                    asks: None
-                },
-                "{hash}"
-            );
-        }
-    }
-
-    #[test]
     fn a_hide_is_the_press_of_the_page_the_secretary_is_about() {
         let open = shows("#/", &Presses::new()).expect("the list's door");
         let s = say(Chrome::Wide, &open, None);

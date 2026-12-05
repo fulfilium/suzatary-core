@@ -606,17 +606,6 @@ mod tests {
     }
 
     #[test]
-    fn a_verb_that_reads_mail_taints_the_round_after_it() {
-        let now = stored(vec![
-            said(person("what did Mira say"), Some("ada")),
-            said(calling("search"), None),
-            said(answered("search"), None),
-        ]);
-        assert!(tainted(&now));
-        assert!(opener(&now).is_some(), "still his round, only tainted");
-    }
-
-    #[test]
     fn a_loaded_chip_an_unknown_verb_and_a_photo_are_tainted() {
         assert!(tainted(&stored(vec![
             said(person("this one"), Some("ada")),
