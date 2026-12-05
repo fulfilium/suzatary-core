@@ -9,6 +9,7 @@ pub mod snapshot;
 pub mod store;
 pub mod wire {
     //! The web's payloads of a store.
+    pub mod skeleton;
     pub mod store;
 }
 
