@@ -77,6 +77,7 @@ impl Server {
                     "/items" => "alpha\nbeta\ngamma".to_owned(),
                     "/secret/s3cret" => "from the secret feed".to_owned(),
                     // The URL it was asked, as a server that echoes its request would answer.
+                    "/token" => r#"{"access_token":"minted-bearer","expires_in":3600}"#.to_owned(),
                     "/echo/s3cret" => format!("you asked for {me}{path}"),
                     // Two occurrences, one a line, as a calendar source emits them.
                     "/calendar/s3cret" => {
@@ -843,21 +844,14 @@ fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
 
 /// A manifest of the fence plugin that declares one header, and reaches its server only under
 /// `/items/` and `/api/`, of which a grant reaches `/api/`.
-fn reaching(origin: &str) -> Allowed {
+fn reaching(origin: &str, flow: Flow) -> Allowed {
     let reach = ["/items/".to_owned(), "/api/".to_owned()];
     let paths = ["/api/".to_owned()];
     let api = Places::parse("G", None, Some(origin), &paths).expect("places");
     Allowed::new("fence", &[])
         .and_then(|allowed| allowed.with_reach(origin, Some(&reach)))
         .and_then(|allowed| allowed.with_header("Accept"))
-        .and_then(|allowed| {
-            allowed.with_grant(
-                "PLUGIN_FENCE_API",
-                Flow::DeviceCode(suzatary_grant::DeviceCode::known()),
-                &["read".to_owned()],
-                api,
-            )
-        })
+        .and_then(|allowed| allowed.with_grant("PLUGIN_FENCE_API", flow, &["read".to_owned()], api))
         .expect("a manifest of headers and a reach")
 }
 
@@ -873,7 +867,7 @@ fn a_fetch_at_contract_0_6_sends_only_what_the_manifest_declares() {
     });
     let source = host()
         .load(
-            reaching(&server.origin),
+            reaching(&server.origin, Flow::Password),
             &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
             FENCE_SCHEMA,
         )
@@ -937,9 +931,66 @@ fn a_fetch_at_contract_0_6_sends_only_what_the_manifest_declares() {
 }
 
 fn named_grant(name: &str) -> CredentialName {
-    reaching("http://127.0.0.1:1")
+    reaching("http://127.0.0.1:1", Flow::Password)
         .granted(name)
         .expect("declared")
         .name()
         .clone()
+}
+
+/// A device-code grant signs in at the token endpoint its manifest declares, which is this
+/// server: with no stored value it asks the server nothing, and with a refresh token the bearer
+/// it mints goes to the grant's origin in the one request that follows.
+#[test]
+fn a_device_code_grant_sends_its_minted_bearer_to_its_origin_only() {
+    let server = Server::start();
+    let origin = &server.origin;
+    let flow = suzatary_grant::DeviceCode::declare(
+        "PLUGIN_FENCE_API",
+        &format!("{origin}/token"),
+        "client-1",
+        "scope",
+    )
+    .expect("a flow");
+    let source = host()
+        .load(
+            reaching(origin, Flow::DeviceCode(flow)),
+            &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
+            FENCE_SCHEMA,
+        )
+        .expect("the fence plugin is a source");
+    let cursor = format!("granted PLUGIN_FENCE_API {origin}/api/x");
+    let outcomes = |secrets: &Arc<Secrets>| {
+        source
+            .sync(&effects(secrets), Some(cursor.as_bytes()))
+            .fetches
+            .iter()
+            .map(|fetch| fetch.outcome.clone())
+            .collect::<Vec<_>>()
+    };
+
+    let unset = Arc::new(Secrets {
+        values: BTreeMap::new(),
+        asked: Mutex::new(Vec::new()),
+    });
+    assert_eq!(
+        outcomes(&unset),
+        [Err(Refusal::CredentialUnset(named_grant(
+            "PLUGIN_FENCE_API"
+        )))]
+    );
+    assert!(server.seen().is_empty());
+
+    let held = Arc::new(Secrets {
+        values: BTreeMap::from([("PLUGIN_FENCE_API".to_owned(), "0.AAA-refresh".to_owned())]),
+        asked: Mutex::new(Vec::new()),
+    });
+    assert_eq!(outcomes(&held), [Ok(200)]);
+    assert_eq!(server.seen(), ["/token", "/api/x"]);
+    let heads = server.heads();
+    assert!(!heads[0].contains("authorization"), "{heads:?}");
+    assert!(
+        heads[1].contains("authorization: bearer minted-bearer"),
+        "{heads:?}"
+    );
 }
