@@ -1,5 +1,5 @@
 //! A plugin's reach, as data: an [`Allowed`] holds only the places, links and [`Grant`]s it
-//! declared, a [`Manifest`] pins the bundle it runs by [`Digest`], [`Target::admit`] is the fence
+//! declared, a [`Manifest`] pins the bundle it runs by [`Digest`], [`Request::admit`] is the fence
 //! over each request, and [`Grant::admit`] the fence over each use of a grant. The runtime is
 //! `suzatary-plugin`'s.
 

@@ -2,7 +2,7 @@
 //! its grant, and lands the mail a `mailbox` returns only when the provenance law admits it.
 //!
 //! One [`Host`] holds one wasmtime `Engine` and one `Linker`. The linker holds `fetch`, which
-//! crosses `suzatary_services::plugin::Target::admit`, and the WASI clocks, random numbers and
+//! crosses `suzatary_services::plugin::Request::admit`, and the WASI clocks, random numbers and
 //! standard streams; it holds no WASI filesystem or sockets, so [`Host::load`] refuses a
 //! component that imports either. A credential is resolved here by name and never handed in.
 //!

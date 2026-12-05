@@ -6,7 +6,7 @@ use super::Scopes;
 
 /// The store's line of a grant: its parts and its refresh token, read back only whole. The line is
 /// the host's (`suzatary_services::plugin::KeptGrant`); this is the same grant with the parts of
-/// [`Scope`].
+/// [`super::Scope`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeptGrant {
     /// The parts it holds; the mail always, since a grant without it is never kept.

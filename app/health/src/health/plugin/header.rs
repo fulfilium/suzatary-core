@@ -25,7 +25,7 @@ const FORBIDDEN: [&str; 12] = [
     "expect",
 ];
 
-/// A header name, lowercase: letters, digits and `-`, none of [`FORBIDDEN`].
+/// A header name, lowercase: letters, digits and `-`, none of the names a plugin must not send.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HeaderName(String);
 

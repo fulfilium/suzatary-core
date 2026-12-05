@@ -216,6 +216,21 @@ mod tests {
             .to_owned()
     }
 
+    /// A throwaway RSA key, as PEM private and public.
+    fn keypair() -> (String, String) {
+        use rsa::pkcs1::EncodeRsaPublicKey as _;
+        use rsa::pkcs8::EncodePrivateKey as _;
+        let private = rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 1024).expect("a key");
+        let pem = private
+            .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+            .expect("a PEM");
+        let public = private
+            .to_public_key()
+            .to_pkcs1_pem(rsa::pkcs8::LineEnding::LF)
+            .expect("a PEM");
+        (pem.to_string(), public)
+    }
+
     const CODE_HELD: [(&str, &str); 3] = [
         ("PLUGIN_BANK_GRANT", "statements 1//refresh"),
         ("PLUGIN_BANK_CLIENT_ID", "client-1"),
@@ -299,9 +314,10 @@ mod tests {
     /// the only thing the endpoint is sent.
     #[test]
     fn a_service_account_signs_an_assertion_and_trades_it_for_a_bearer() {
+        let (private, public) = keypair();
         let key = serde_json::json!({
             "client_email": "bot@project.example.test",
-            "private_key": include_str!("../../io-sources/tests/fixtures/fcm-key.pem"),
+            "private_key": private,
         })
         .to_string();
         let http = answering(
@@ -323,10 +339,8 @@ mod tests {
             field(&sent[0], "grant_type"),
             "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
         );
-        let public = jsonwebtoken::DecodingKey::from_rsa_pem(
-            include_str!("../../io-sources/tests/fixtures/fcm-key.pub.pem").as_bytes(),
-        )
-        .expect("a public key");
+        let public =
+            jsonwebtoken::DecodingKey::from_rsa_pem(public.as_bytes()).expect("a public key");
         let mut check = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
         check.validate_exp = false;
         check.validate_aud = false;

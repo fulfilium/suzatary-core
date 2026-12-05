@@ -920,7 +920,7 @@ fn a_fetch_at_contract_0_6_sends_only_what_the_manifest_declares() {
                 .iter()
                 .map(|fetch| fetch.outcome.clone())
                 .collect::<Vec<_>>(),
-            [outcome.clone()],
+            std::slice::from_ref(&outcome),
             "{cursor}"
         );
         let sent = server.heads();
