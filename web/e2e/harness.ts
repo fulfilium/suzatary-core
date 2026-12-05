@@ -26,7 +26,7 @@ export const TYPST_MODULE: string = (() => {
   return named;
 })();
 
-function required(name: string): string {
+export function required(name: string): string {
   const value = process.env[name];
   if (value === undefined || value === "") {
     throw new Error(`${name} is unset — these tests are run by scripts/web-e2e.sh, which starts the servers`);

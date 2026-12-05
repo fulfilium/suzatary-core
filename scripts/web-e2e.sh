@@ -463,10 +463,11 @@ addressed() { # name
 base() { cat "$work/$1.base"; }
 
 # Ready means the markup is warm: the server compiles typst in the background and serves raw
-# source until then, so this waits for file-permit's `rich.body`.
+# source until then, so this waits for `rich.body` of the fixture's first todo.
 warm() { # name
   addressed "$1" || return
-  probe "$1" "$(base "$1")/api/todo/file-permit" --cacert "$tls/ca.pem" || return
+  local todo; todo="$(node -p "const w = require('$work/$1.json'); [...w.open, ...w.done][0]")"
+  probe "$1" "$(base "$1")/api/todo/$todo" --cacert "$tls/ca.pem" || return
   node -e '
 let data = "";
 process.stdin.on("data", chunk => { data += chunk; });
@@ -623,6 +624,10 @@ lines_shape=(
 start lines "${lines_shape[@]}"
 start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 start wide --wide 400
+# web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.
+start calm --stock calm
+start lone --stock lone
+start settled --stock settled
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
@@ -631,7 +636,7 @@ shell_dist="$work/shell-dist"
 cp -r web/dist "$shell_dist"
 start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
-fixtures=(read proposed bootstrap connect links google epoch lines rescrub wide shell)
+fixtures=(read proposed bootstrap connect links google epoch lines rescrub wide calm lone settled shell)
 for name in "${fixtures[@]}"; do
   up "$name" warm
 done
