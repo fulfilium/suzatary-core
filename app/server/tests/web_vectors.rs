@@ -22,28 +22,24 @@ use suzatary_api::routes;
 use suzatary_api::wire as api;
 use suzatary_api::wire::Order;
 use suzatary_base::answer::Renderable;
-use suzatary_base::capability::Entropy;
-use suzatary_base::capability::RenderError;
-use suzatary_base::capability::{Clock, Datetime};
+use suzatary_base::capability::{Clock, Datetime, Entropy, RenderError};
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::escape::Escaped;
 use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_cards::wire::cards as cards_wire;
-use suzatary_connect::cast::{self, CAST};
+use suzatary_connect::cast::CAST;
 use suzatary_connect::connect::{Group, Standing};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::Settables;
 use suzatary_conversations::secretary::about;
 use suzatary_conversations::secretary::model::{Model, ModelError, Turn};
-use suzatary_conversations::secretary::store::ConversationState;
-use suzatary_conversations::secretary::store::{Entry as ConversationEntry, Stored};
-use suzatary_conversations::secretary::store::{Line, Unheld};
-use suzatary_conversations::secretary::store::{Namer, Title};
+use suzatary_conversations::secretary::store::{
+    ConversationState, Entry as ConversationEntry, Line, Namer, Stored, Title, Unheld,
+};
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_digest::secretary::memories::Memories;
-use suzatary_health::health::Failure;
-use suzatary_health::health::Outcome;
+use suzatary_health::health::{Failure, Outcome};
 use suzatary_held::redact::Rules;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -56,8 +52,7 @@ use suzatary_inbox::wire::inbox as inbox_wire;
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
 use suzatary_lines::secretary::line_shape::LineShape;
-use suzatary_lines::secretary::outlines;
-use suzatary_lines::secretary::outlines::Parsed;
+use suzatary_lines::secretary::outlines::{self, Parsed};
 use suzatary_lines::secretary::rescrub;
 use suzatary_lines::secretary::transcript;
 use suzatary_lines::wire::lines;
@@ -65,8 +60,7 @@ use suzatary_mail::mail;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::line_words::LineWords;
 use suzatary_memory::secretary::locked_text::KeyName;
-use suzatary_memory::secretary::memory::FactId;
-use suzatary_memory::secretary::memory::{Fact, Kind};
+use suzatary_memory::secretary::memory::{Fact, FactId, Kind};
 use suzatary_memory::secretary::salted_text::{Text, TextName};
 use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
@@ -140,6 +134,10 @@ fn later(at: Datetime, seconds: i64) -> Datetime {
     fpl::datetime_of(fpl::instant_of(at) + Duration::seconds(seconds)).expect("in range")
 }
 
+fn slug(name: &str) -> ConversationId {
+    ConversationId::new(name).expect("a slug")
+}
+
 fn actor(name: &str) -> Actor {
     Actor::new(name).expect("a roster name")
 }
@@ -149,71 +147,31 @@ fn scratch(test: &str) -> PathBuf {
 }
 
 /// Ported from `app/cli/tests/common::six_todo_chain` with [`CAST`]'s prose.
-#[expect(
-    clippy::too_many_lines,
-    reason = "ported from app/cli/tests/common::six_todo_chain, which carries \
-              the identical allow for the identical reason: six todos, each \
-              priced in full"
-)]
 fn six_todo_chain(root: &Path) -> EventStore {
-    let untrusted: Untrusted = Untrusted::of([actor("triage")]);
-    let events = record::open(root.join("events"), untrusted);
+    let events = record::open(root.join("events"), Untrusted::of([actor("triage")]));
     // Begun with a nonce of zeros, so the vectors' names are a function of this file.
     let genesis: record::Envelope = prodrome_data::event::Envelope::Genesis(
         prodrome_data::genesis::mk_genesis(record::GENESIS, &"0".repeat(32)).expect("a genesis"),
     );
-    let name = prodrome_data::event::seal_hash(&genesis);
+    let name = seal_hash(&genesis);
     events
         .adopt_objects(
-            &std::collections::BTreeMap::from([(
-                name.clone(),
-                prodrome_data::event::canonical_envelope(&genesis),
-            )]),
+            &BTreeMap::from([(name.clone(), canonical_envelope(&genesis))]),
             &name,
             prodrome_data::husk::Sender::Stranger,
         )
         .expect("begins");
     let now = now();
-    let born = shift(now, -30);
-    let made = shift(now, -20);
+    let (born, made) = (shift(now, -30), shift(now, -20));
     let owner = CAST.owner.actor;
     let todos = &CAST.todos;
-
-    let append = |event| {
-        append_to(&events, record::GENESIS, event).expect("appends");
-    };
-    let authored = |todo: &cast::Todo, at, actor, spec, source| {
-        let subtodos: Vec<SubTodo> = todo
-            .subtodos
-            .iter()
-            .map(|sub| mk_subtodo(sub.text, sub.done).expect("valid"))
-            .collect();
-        mk_authored(
-            todo.id,
-            at,
-            actor,
-            "todo",
-            made,
-            record::MarkupSource::from_chain(todo.body),
-            spec,
-            todo.rationale.iter().map(|&line| line.to_owned()).collect(),
-            todo.category,
-            "",
-            record::MarkupSource::from_chain(todo.detail),
-            source,
-            subtodos,
-            Vec::new(),
-            "",
-        )
-        .expect("valid")
-    };
+    let append = |event| append_to(&events, record::GENESIS, event).expect("appends");
     for todo in todos.all() {
         append(record::stored(
             mk_created(todo.id, born, owner, todo.created, "").expect("valid"),
         ));
-        match todo.id {
-            id if id == todos.urgent.id => append(record::stored(authored(
-                todo,
+        let (at, by, spec, source) = match todo.id {
+            id if id == todos.urgent.id => (
                 made,
                 owner,
                 mk_decay(
@@ -222,54 +180,17 @@ fn six_todo_chain(root: &Path) -> EventStore {
                     fpl::instant_of(shift(now, 2)),
                     Duration::days(14),
                     Some(fpl::instant_of(shift(now, -12))),
-                )
-                .expect("valid"),
+                ),
                 None,
-            ))),
-            id if id == todos.flat.id => {
-                append(record::stored(authored(
-                    todo,
-                    made,
-                    owner,
-                    mk_flat(0.55).expect("valid"),
-                    None,
-                )));
-            }
-            id if id == todos.checklist.id => {
-                append(record::stored(authored(
-                    todo,
-                    made,
-                    owner,
-                    mk_flat(0.72).expect("valid"),
-                    None,
-                )));
-            }
-            id if id == todos.resolved.id => {
-                append(record::stored(authored(
-                    todo,
-                    made,
-                    owner,
-                    mk_flat(0.4).expect("valid"),
-                    None,
-                )));
-                append(record::stored(
-                    mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"),
-                ));
-            }
-            id if id == todos.high.id => {
-                append(record::stored(authored(
-                    todo,
-                    made,
-                    owner,
-                    mk_flat(0.88).expect("valid"),
-                    None,
-                )));
-            }
-            _ => append(record::stored(authored(
-                todo,
+            ),
+            id if id == todos.flat.id => (made, owner, mk_flat(0.55), None),
+            id if id == todos.checklist.id => (made, owner, mk_flat(0.72), None),
+            id if id == todos.resolved.id => (made, owner, mk_flat(0.4), None),
+            id if id == todos.high.id => (made, owner, mk_flat(0.88), None),
+            _ => (
                 shift(made, 2),
                 "triage",
-                mk_flat(0.66).expect("valid"),
+                mk_flat(0.66),
                 Some(mk_source(
                     CAST.mail[0].from.email,
                     CAST.mail[0].subject,
@@ -278,7 +199,37 @@ fn six_todo_chain(root: &Path) -> EventStore {
                     "",
                     "",
                 )),
-            ))),
+            ),
+        };
+        let subtodos: Vec<SubTodo> = todo
+            .subtodos
+            .iter()
+            .map(|sub| mk_subtodo(sub.text, sub.done).expect("valid"))
+            .collect();
+        append(record::stored(
+            mk_authored(
+                todo.id,
+                at,
+                by,
+                "todo",
+                made,
+                record::MarkupSource::from_chain(todo.body),
+                spec.expect("valid"),
+                todo.rationale.iter().map(|&line| line.to_owned()).collect(),
+                todo.category,
+                "",
+                record::MarkupSource::from_chain(todo.detail),
+                source,
+                subtodos,
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ));
+        if todo.id == todos.resolved.id {
+            append(record::stored(
+                mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"),
+            ));
         }
     }
     events
@@ -357,6 +308,28 @@ fn email(subject: &str) -> Proposal {
         body: "Following up on the deed.".to_owned(),
         attachments: Vec::new(),
     })
+}
+
+/// What a box remembers of the epochs and frontiers it answered a device with.
+struct Kept {
+    epochs: Epochs,
+    frontiers: frontier::Frontiers,
+}
+
+impl Kept {
+    fn remembered() -> Self {
+        Self {
+            epochs: Epochs::remembered(),
+            frontiers: frontier::Frontiers::remembered(frontier::KEPT),
+        }
+    }
+
+    fn books(&self) -> routes::Books<'_> {
+        routes::Books {
+            epochs: &self.epochs,
+            frontiers: &self.frontiers,
+        }
+    }
 }
 
 fn begun(at: Datetime, title: &str) -> ConversationEntry {
@@ -447,6 +420,10 @@ impl<H: Health> Bundle<H> {
         }
     }
 
+    fn folded(&self) -> inbox::Fold {
+        inbox::fold(&self.inbox).expect("the inbox reads")
+    }
+
     fn memories(&self) -> Memories<'_> {
         Memories {
             history: &self.memory,
@@ -512,7 +489,7 @@ impl<H: Health> Bundle<H> {
                 .expect("a reference"),
             price: serves.map_or_else(inbox::Price::unpriced, inbox::Price::Serves),
         };
-        let assistant = Actor::new("assistant").expect("an actor");
+        let assistant = actor("assistant");
         ConversationEntry::Proposed {
             at,
             object: inbox::ask(&self.inbox, asked, &assistant, at).expect("filed"),
@@ -694,7 +671,7 @@ fn resealed(bundle: &Bundle, id: &ConversationId) {
     let (line, keys) = LineEvent::written_under(
         &ScrubbedUnder::Unversioned,
         id.clone(),
-        Actor::new("assistant").expect("an actor"),
+        actor("assistant"),
         u32::try_from(held).expect("a count"),
         &person(at, "and the beans after that?", Some(CAST.owner.actor)),
         &bundle.conversations.entropy,
@@ -846,7 +823,7 @@ fn the_vectors_match_what_the_pure_ts_modules_compute() {
     let root = scratch("payloads");
     let bundle = Bundle::over(six_todo_chain(&root), now());
 
-    let conversation_id = ConversationId::new("about-the-deed").expect("a slug");
+    let conversation_id = slug("about-the-deed");
     let script = scripted_conversation(&bundle, &conversation_id);
     bundle.seed(&conversation_id, &script);
 
@@ -1057,7 +1034,7 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
         None,
     ];
     let mut entries = vec![begun(opened, "Every stage")];
-    let ada = Actor::new("ada").expect("an actor");
+    let ada = actor("ada");
     let checked = given.len() + 1;
     for index in 0..=checked {
         let at = later(opened, i64::try_from(index).expect("a few"));
@@ -1189,7 +1166,7 @@ fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
     let id = suzatary_base::conversation_id::DEFAULT.clone();
     with_unplaced_lines(&bundle, &id);
 
-    let fold = inbox::fold(&bundle.inbox).expect("the inbox reads");
+    let fold = bundle.folded();
     let stored = conversations::read(bundle.conversations.conversations(), &id).expect("reads");
     let lines: Vec<(usize, Option<Unheld>)> = stored
         .lines(&fold)
@@ -1305,7 +1282,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
         "{}",
         payload.proposals[0].outcome
     );
-    let fold = inbox::fold(&bundle.inbox).expect("the inbox reads");
+    let fold = bundle.folded();
     let listed = readings::inbox(
         &fold,
         &suzatary_signatures::chain_set::ChainSet::new(now()),
@@ -1328,7 +1305,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
             .all(|row| row.id != bad_id.as_str()),
         "nothing waits on a proposal nothing can act on"
     );
-    let ada = Actor::new("ada").expect("an actor");
+    let ada = actor("ada");
     assert!(
         inbox::submit(&bundle.inbox, &bad_id, &ada, now(), |_| unreachable!(
             "never performed"
@@ -1354,7 +1331,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
 fn the_proposals_vector_is_every_stage_and_its_decision() {
     let root = scratch("stages");
     let bundle = Bundle::over(six_todo_chain(&root), now());
-    let id = ConversationId::new("every-stage").expect("a slug");
+    let id = slug("every-stage");
     let script = every_stage(&bundle, &id);
     bundle.seed(&id, &script);
     let deployment = deployment();
@@ -1364,7 +1341,7 @@ fn the_proposals_vector_is_every_stage_and_its_decision() {
     write_or_check(&payload.proposals, "proposals.json");
     let stored = Stored::of(&id, &script).expect("folds");
     let answers: Vec<StageAnswer> = stored
-        .lines(&inbox::fold(&bundle.inbox).expect("the inbox reads"))
+        .lines(&bundle.folded())
         .standings()
         .map(|standing| StageAnswer {
             open: standing.object.reading.open(),
@@ -1615,7 +1592,7 @@ impl suzatary_store::store::Prodrome<DigestEvent> for LeftOut {
 fn a_dismissal_stands_with_its_line_whatever_its_sweep() {
     let root = scratch("dismiss-left-out");
     let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
-    let trains = ConversationId::new("trains").expect("a slug");
+    let trains = slug("trains");
     bundle.seed(&trains, &remembering(&bundle, &trains));
     let memories = Memories {
         digests: suzatary_digest::secretary::digests::Digests {
@@ -1650,12 +1627,12 @@ fn a_dismissal_stands_with_its_line_whatever_its_sweep() {
 fn the_replicas_vector_is_what_the_box_answers() {
     let root = scratch("replicas");
     let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
-    let deed = ConversationId::new("about-the-deed").expect("a slug");
+    let deed = slug("about-the-deed");
     bundle.seed(&deed, &scripted_conversation(&bundle, &deed));
-    let trains = ConversationId::new("trains").expect("a slug");
+    let trains = slug("trains");
     bundle.seed(&trains, &remembering(&bundle, &trains));
     // A conversation whose inbox lags it, so the module must draw lines it cannot place.
-    let lagging = ConversationId::new("lagging").expect("a slug");
+    let lagging = slug("lagging");
     with_unplaced_lines(&bundle, &lagging);
     for (index, reason) in [(0, "not yet"), (2, "not from a newsletter")] {
         suzatary_secretary::secretary::dismiss(
@@ -1679,7 +1656,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
     let memory = memory_of(&bundle, &trains);
     let remembered = readings::conversation(
         &transcript::read(bundle.conversations.conversations(), &trains).expect("reads"),
-        &inbox::fold(&bundle.inbox).expect("the inbox reads"),
+        &bundle.folded(),
         &readings::Window::newest(),
         &readings::Dress {
             memory: Some(&memory),
@@ -1696,7 +1673,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
     });
     let lags = readings::conversation(
         &transcript::read(bundle.conversations.conversations(), &lagging).expect("reads"),
-        &inbox::fold(&bundle.inbox).expect("the inbox reads"),
+        &bundle.folded(),
         &readings::Window::newest(),
         &readings::Dress::BARE,
     );
@@ -1724,12 +1701,9 @@ fn the_replicas_vector_is_what_the_box_answers() {
         keys: keys_of(&bundle.conversations),
         erased: forgotten(&bundle.conversations, &stale),
         stale,
-        list: printed(&readings::conversations(
-            &listed(&bundle),
-            &inbox::fold(&bundle.inbox).expect("the inbox reads"),
-        )),
+        list: printed(&readings::conversations(&listed(&bundle), &bundle.folded())),
         proposals: printed(&readings::inbox(
-            &inbox::fold(&bundle.inbox).expect("the inbox reads"),
+            &bundle.folded(),
             &set.set(bundle.at),
             Some(&memory),
         )),
@@ -1744,7 +1718,7 @@ fn skeleton_of(bundle: &Bundle) -> lines::SkeletonPayload {
     suzatary_api::routes::lines_skeleton(
         bundle.conversations.conversations(),
         &frontier::Since::Nothing,
-        suzatary_api::routes::Books {
+        routes::Books {
             epochs: &Epochs::remembered(),
             frontiers: &frontier::Frontiers::remembered(frontier::KEPT),
         },
@@ -1797,7 +1771,7 @@ fn windows_of(bundle: &Bundle, deed: &ConversationId, trains: &ConversationId) -
             .map(|about| about.parse().expect("a reference"));
         let window = readings::conversation(
             &read,
-            &inbox::fold(&bundle.inbox).expect("the inbox reads"),
+            &bundle.folded(),
             &readings::Window {
                 before,
                 limit: limit.unwrap_or(readings::DEFAULT_TURN_WINDOW),
@@ -1916,11 +1890,11 @@ fn mail_row() -> mail::MailRow {
 fn the_answers_vector_holds_every_answer() {
     let root = scratch("answers");
     let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
-    let deed = ConversationId::new("about-the-deed").expect("a slug");
+    let deed = slug("about-the-deed");
     bundle.seed(&deed, &scripted_conversation(&bundle, &deed));
-    let stages = ConversationId::new("every-stage").expect("a slug");
+    let stages = slug("every-stage");
     bundle.seed(&stages, &every_stage(&bundle, &stages));
-    let lines = ConversationId::new("every-line").expect("a slug");
+    let lines = slug("every-line");
     bundle.seed(&lines, &every_line());
     resealed(&bundle, &lines);
     let deployment = deployment();
@@ -1969,21 +1943,15 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([api::TipFrame {
         heads: heads.clone(),
     }]);
-    let (epochs, frontiers) = (
-        Epochs::remembered(),
-        frontier::Frontiers::remembered(frontier::KEPT),
-    );
-    let books = routes::Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let kept = Kept::remembered();
+    let books = kept.books();
     let nothing = frontier::Since::Nothing;
     samples
         .add([routes::objects_since(&bundle, &policy, &nothing, books, at).expect("the objects")]);
     let lines = Conversations::default();
     transcript::start(
         lines.conversations(),
-        &ConversationId::new("pulled").expect("a slug"),
+        &slug("pulled"),
         &ConversationEntry::Opened {
             at,
             title: Words::kept("Pulled".to_owned()),
@@ -2286,7 +2254,7 @@ fn the_answers_vector_holds_every_answer() {
         }],
     }]);
 
-    let inbox_fold = inbox::fold(&bundle.inbox).expect("the inbox reads");
+    let inbox_fold = bundle.folded();
     let listed = listed(&bundle);
     let mut proposals = readings::inbox(&inbox_fold, &chains.set(bundle.at), None);
     samples.add([proposals.clone()]);
@@ -2967,7 +2935,7 @@ impl Device {
 }
 
 fn keys_conversation() -> ConversationId {
-    ConversationId::new("2026-09-02-keys".to_owned()).expect("a slug")
+    slug("2026-09-02-keys")
 }
 
 fn three_turns(under: &ScrubbedUnder) -> Conversations {
@@ -3142,14 +3110,8 @@ fn erase_a_reseal_s_key(lines: &Conversations) {
 /// the box's keys by the box's rule over the objects (`transcript::dead`) and by the core's rule
 /// over the skeleton it took (`Outlines::retired`).
 fn converged(name: &str, lines: &Conversations, steps: &[Step<'_>]) {
-    let (epochs, frontiers) = (
-        Epochs::remembered(),
-        frontier::Frontiers::remembered(frontier::KEPT),
-    );
-    let books = routes::Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
+    let kept = Kept::remembered();
+    let books = kept.books();
     let mut device = fresh();
     device.pull(lines, books);
     for (step, then) in steps {
