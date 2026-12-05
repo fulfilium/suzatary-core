@@ -200,6 +200,7 @@ pub fn around(chars: &[char], at: usize, width: usize, context: usize) -> String
 mod tests {
     use super::*;
     use crate::secretary::store::Entry;
+    use crate::secretary::store::world::{person, reply};
 
     fn conversation(slug: &str, title: &str, turns: &[(&str, Turn)]) -> Stored {
         let mut entries = vec![Entry::Opened {
@@ -219,21 +220,6 @@ mod tests {
             by: None,
         }));
         Stored::of(&ConversationId::new(slug).expect("a slug"), &entries).expect("a conversation")
-    }
-
-    fn person(text: &str) -> Turn {
-        Turn::Person {
-            text: text.to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        }
-    }
-
-    fn answer(text: &str) -> Turn {
-        Turn::Model {
-            text: text.to_owned(),
-            calls: Vec::new(),
-        }
     }
 
     fn calling(text: &str) -> Turn {
@@ -272,7 +258,7 @@ mod tests {
                     ("2026-09-25T09:02:00", tool("Subject: permit notice")),
                     (
                         "2026-09-25T09:03:00",
-                        answer("The permit is due on the 3rd."),
+                        reply("The permit is due on the 3rd."),
                     ),
                 ],
             ),

@@ -1511,15 +1511,7 @@ mod tests {
 
     /// A writer's page on `renewcard`, the box's page drawn.
     fn opened() -> Model {
-        let context = crate::runtime::Context {
-            gate: Gate::Writes,
-            reach: crate::runtime::Reach::Writes,
-            offsets: Vec::new(),
-            keys: crate::runtime::Keys::Physical,
-            opens: crate::runtime::Opens::Over,
-            categories: Vec::new(),
-            clock: None,
-        };
+        let context = crate::runtime::Context::writer(crate::runtime::Keys::Physical);
         Model::open(Flags {
             context,
             chain: "life".to_owned(),

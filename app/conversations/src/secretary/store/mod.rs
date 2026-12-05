@@ -48,6 +48,8 @@ pub use title::{NotATitle, Title};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod world;
 
 /// The instant a test names: an ISO stamp, or `t<n>` for second `n` of one morning (`t` is `t0`).
 #[cfg(any(test, feature = "nothing"))]

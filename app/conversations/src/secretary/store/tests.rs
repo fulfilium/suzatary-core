@@ -1,3 +1,4 @@
+use super::world::{calling, person, reply};
 use super::*;
 use crate::secretary::model::Turn;
 use suzatary_base::capability::Datetime;
@@ -192,13 +193,36 @@ fn a_conversation_without_an_opening_line_is_refused() {
     );
 }
 
+/// Each proposal is stored under its own `act` word and reads back as itself.
 #[test]
-fn an_email_proposal_round_trips_and_names_itself() {
-    let proposal = Proposal::Email(draft());
-    let printed = serde_json::to_string(&proposal).expect("serialises");
-    assert!(printed.contains(r#""act":"email""#), "{printed}");
-    let read: Proposal = serde_json::from_str(&printed).expect("and reads back");
-    assert_eq!(read, proposal);
+fn a_proposal_round_trips_and_names_itself() {
+    let cases = [
+        (Proposal::Email(draft()), vec![r#""act":"email""#]),
+        (
+            Proposal::Changes(changeset()),
+            vec![
+                r#""act":"changes""#,
+                r#""chain":"life""#,
+                r#""act":"complete""#,
+            ],
+        ),
+        (
+            Proposal::Act(act()),
+            vec![
+                r#""act":"act""#,
+                r#""kind":"auth""#,
+                r#""account":"ada@example.com""#,
+            ],
+        ),
+    ];
+    for (proposal, words) in cases {
+        let printed = serde_json::to_string(&proposal).expect("serialises");
+        for word in words {
+            assert!(printed.contains(word), "{printed}");
+        }
+        let read: Proposal = serde_json::from_str(&printed).expect("and reads back");
+        assert_eq!(read, proposal);
+    }
     let printed = serde_json::to_string(&reasons()).expect("serialises");
     assert!(printed.contains(r#""sources":["mail:a1b2c3d4e5f6","todo:life/permitfiling"]"#));
 }
@@ -240,31 +264,6 @@ fn a_standing_joins_the_line_with_its_object() {
             .status(),
         suzatary_base::refusal::Status::Conflict
     );
-}
-
-#[test]
-fn a_changeset_proposal_round_trips_and_names_itself() {
-    let proposal = Proposal::Changes(changeset());
-    let printed = serde_json::to_string(&proposal).expect("serialises");
-    assert!(printed.contains(r#""act":"changes""#), "{printed}");
-    assert!(printed.contains(r#""chain":"life""#), "{printed}");
-    assert!(printed.contains(r#""act":"complete""#), "{printed}");
-    let read: Proposal = serde_json::from_str(&printed).expect("and reads back");
-    assert_eq!(read, proposal);
-}
-
-#[test]
-fn an_act_proposal_round_trips_and_names_itself() {
-    let proposal = Proposal::Act(act());
-    let printed = serde_json::to_string(&proposal).expect("serialises");
-    assert!(printed.contains(r#""act":"act""#), "{printed}");
-    assert!(printed.contains(r#""kind":"auth""#), "{printed}");
-    assert!(
-        printed.contains(r#""account":"ada@example.com""#),
-        "{printed}"
-    );
-    let read: Proposal = serde_json::from_str(&printed).expect("and reads back");
-    assert_eq!(read, proposal);
 }
 
 /// A retired line is read as nothing: the conversation folds as if it were not there.
@@ -336,31 +335,6 @@ fn said_by(at: &str, turn: Turn) -> Entry {
     }
 }
 
-fn question(text: &str) -> Turn {
-    Turn::Person {
-        text: text.to_owned(),
-        references: Vec::new(),
-        attachments: Vec::new(),
-    }
-}
-
-fn answer(text: &str) -> Turn {
-    Turn::Model {
-        text: text.to_owned(),
-        calls: Vec::new(),
-    }
-}
-
-fn calling(verb: &str) -> Turn {
-    Turn::Model {
-        text: String::new(),
-        calls: vec![crate::secretary::model::ToolCall {
-            verb: verb.into(),
-            args: std::collections::BTreeMap::new(),
-        }],
-    }
-}
-
 fn answered_by(verb: &str, refused: bool) -> Turn {
     Turn::Tool {
         verb: verb.into(),
@@ -386,10 +360,10 @@ fn rewound(to: usize) -> Entry {
 fn one_round() -> Vec<Entry> {
     vec![
         opened(),
-        said_by("t1", question("what changed")),
+        said_by("t1", person("what changed")),
         said_by("t2", calling("search")),
         said_by("t3", answered_by("search", false)),
-        said_by("t4", answer("nothing much")),
+        said_by("t4", reply("nothing much")),
     ]
 }
 
@@ -432,7 +406,7 @@ fn an_edit_sets_the_question_aside_and_queues_the_new_one() {
     assert_eq!(to, 0);
     let mut entries = one_round();
     entries.push(rewound(to));
-    entries.push(said_by("t5", question("what changed today")));
+    entries.push(said_by("t5", person("what changed today")));
     let after = Stored::of(&id(), &entries).expect("a conversation");
     let delta = crate::secretary::queue::delta(&after);
     assert_eq!(delta.len(), 1);
@@ -445,7 +419,7 @@ fn an_edit_sets_the_question_aside_and_queues_the_new_one() {
 #[test]
 fn a_rewind_waits_for_the_answer_and_follows_the_live_path() {
     let mut running = one_round();
-    running.push(said_by("t5", question("and the permit?")));
+    running.push(said_by("t5", person("and the permit?")));
     let stored = Stored::of(&id(), &running).expect("a conversation");
     assert!(stored.rewind(Rewind::Regenerate).is_err(), "still queued");
     assert!(
@@ -457,43 +431,27 @@ fn a_rewind_waits_for_the_answer_and_follows_the_live_path() {
 
     let mut twice = one_round();
     twice.push(rewound(1));
-    twice.push(said_by("t6", answer("still nothing")));
+    twice.push(said_by("t6", reply("still nothing")));
     let stored = Stored::of(&id(), &twice).expect("a conversation");
     assert_eq!(stored.rewind(Rewind::Regenerate), Ok(4));
     assert_eq!(stored.rewind(Rewind::Edit), Ok(0));
 }
 
-/// A round stopped by the stop's line alone may be asked again, as one stored with an empty
-/// end after its stop is: the stop is not a write, and it closes the round.
-#[test]
-fn a_round_stopped_in_one_line_may_be_asked_again() {
-    let entries = vec![
-        opened(),
-        said_by("t1", question("read every thread")),
-        Entry::Stopped {
-            at: instant("t2"),
-            by: "ada".to_owned(),
-        },
-    ];
-    let stored = Stored::of(&id(), &entries).expect("a conversation");
-    assert_eq!(stored.rewind(Rewind::Regenerate), Ok(1));
-    assert_eq!(stored.rewind(Rewind::Edit), Ok(0));
-}
-
-/// A stopped round may be asked again: the stop is not a write.
+/// A stopped round may be asked again, whether the stop is one line or is followed by an empty
+/// end as stored conversations hold it: the stop is not a write, and it closes the round.
 #[test]
 fn a_stopped_round_may_be_asked_again() {
-    let entries = vec![
-        opened(),
-        said_by("t1", question("read every thread")),
-        Entry::Stopped {
-            at: instant("t2"),
-            by: "ada".to_owned(),
-        },
-        said_by("t3", answer("")),
-    ];
-    let stored = Stored::of(&id(), &entries).expect("a conversation");
-    assert_eq!(stored.rewind(Rewind::Regenerate), Ok(1));
+    let stop = || Entry::Stopped {
+        at: instant("t2"),
+        by: "ada".to_owned(),
+    };
+    for end in [None, Some(said_by("t3", reply("")))] {
+        let mut entries = vec![opened(), said_by("t1", person("read every thread")), stop()];
+        entries.extend(end);
+        let stored = Stored::of(&id(), &entries).expect("a conversation");
+        assert_eq!(stored.rewind(Rewind::Regenerate), Ok(1));
+        assert_eq!(stored.rewind(Rewind::Edit), Ok(0));
+    }
 }
 
 /// A stop is known by its line, never its words: stopped by another persona it is still no
@@ -502,12 +460,12 @@ fn a_stopped_round_may_be_asked_again() {
 fn a_stop_is_known_by_its_line_not_its_words() {
     let entries = vec![
         opened(),
-        said_by("t1", question("read every thread")),
+        said_by("t1", person("read every thread")),
         Entry::Stopped {
             at: instant("t2"),
             by: "diego".to_owned(),
         },
-        said_by("t3", answer("")),
+        said_by("t3", reply("")),
     ];
     let mut stored = Stored::of(&id(), &entries).expect("a conversation");
     assert_eq!(stored.stops, vec![1]);
@@ -519,7 +477,7 @@ fn a_stop_is_known_by_its_line_not_its_words() {
 
     let posing = vec![
         opened(),
-        said_by("t1", question("read every thread")),
+        said_by("t1", person("read every thread")),
         said_by(
             "t2",
             Turn::Act {
@@ -527,7 +485,7 @@ fn a_stop_is_known_by_its_line_not_its_words() {
                 references: Vec::new(),
             },
         ),
-        said_by("t3", answer("")),
+        said_by("t3", reply("")),
     ];
     let stored = Stored::of(&id(), &posing).expect("a conversation");
     assert!(stored.rewind(Rewind::Regenerate).is_err());
@@ -590,7 +548,7 @@ proptest::proptest! {
         for (at, step) in script.into_iter().enumerate() {
             let at = format!("t{at}");
             match step {
-                Step::Ask => entries.push(said_by(&at, question("q"))),
+                Step::Ask => entries.push(said_by(&at, person("q"))),
                 Step::Read { refused } => {
                     entries.push(said_by(&at, calling("search")));
                     entries.push(said_by(&at, answered_by("search", refused)));
@@ -604,11 +562,11 @@ proptest::proptest! {
                     entries.push(proposed(&at));
                     entries.push(said_by(&at, answered_by("propose_email", false)));
                 }
-                Step::Answer => entries.push(said_by(&at, answer("a"))),
+                Step::Answer => entries.push(said_by(&at, reply("a"))),
                 Step::Stop { stored_shape } => {
                     entries.push(Entry::Stopped { at: instant(&at), by: "ada".to_owned() });
                     if stored_shape {
-                        entries.push(said_by(&at, answer("")));
+                        entries.push(said_by(&at, reply("")));
                     }
                 }
                 Step::Again(how) => {
@@ -616,7 +574,7 @@ proptest::proptest! {
                     if let Ok(to) = stored.rewind(how) {
                         entries.push(rewound(to));
                         if how == Rewind::Edit {
-                            entries.push(said_by(&at, question("q again")));
+                            entries.push(said_by(&at, person("q again")));
                         }
                     }
                 }

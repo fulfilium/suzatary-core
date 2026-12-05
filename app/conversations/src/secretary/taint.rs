@@ -249,8 +249,8 @@ pub fn opener(stored: &Stored) -> Option<Origin> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::secretary::model::ToolCall;
     use crate::secretary::store::Entry;
+    use crate::secretary::store::world::{calling, person, reply};
     use suzatary_base::conversation_id::ConversationId;
 
     fn said(turn: Turn, by: Option<&str>) -> Entry {
@@ -259,24 +259,6 @@ mod tests {
                 .expect("an instant"),
             turn,
             by: by.map(Into::into),
-        }
-    }
-
-    fn person(text: &str) -> Turn {
-        Turn::Person {
-            text: text.to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        }
-    }
-
-    fn calling(verb: &str) -> Turn {
-        Turn::Model {
-            text: String::new(),
-            calls: vec![ToolCall {
-                verb: verb.into(),
-                args: std::collections::BTreeMap::new(),
-            }],
         }
     }
 
@@ -418,13 +400,7 @@ mod tests {
             said(person("what did the bank say"), Some("ada")),
             said(calling("search"), None),
             said(answered("search"), None),
-            said(
-                Turn::Model {
-                    text: "it said so".to_owned(),
-                    calls: Vec::new(),
-                },
-                None,
-            ),
+            said(reply("it said so"), None),
             said(person("remember I moved"), Some("ada")),
             said(calling("remember"), None),
         ]);
@@ -480,13 +456,7 @@ mod tests {
             said(person("what did the bank say"), Some("ada")),
             said(calling("search"), None),
             said(answered("search"), None),
-            said(
-                Turn::Model {
-                    text: "it said so".to_owned(),
-                    calls: Vec::new(),
-                },
-                None,
-            ),
+            said(reply("it said so"), None),
         ]
     }
 
@@ -501,13 +471,7 @@ mod tests {
         (0..n).flat_map(|k| {
             [
                 said(person(&format!("hello {k}")), Some("ada")),
-                said(
-                    Turn::Model {
-                        text: "hi".to_owned(),
-                        calls: Vec::new(),
-                    },
-                    None,
-                ),
+                said(reply("hi"), None),
             ]
         })
     }
@@ -585,13 +549,7 @@ mod tests {
     fn a_stamped_say_opens_a_clean_round() {
         let now = stored(vec![
             said(person("hi"), Some("ada")),
-            said(
-                Turn::Model {
-                    text: "hello".to_owned(),
-                    calls: Vec::new(),
-                },
-                None,
-            ),
+            said(reply("hello"), None),
             said(person("I moved to Oslo"), Some("ada")),
             said(calling("remember"), None),
         ]);
@@ -639,13 +597,7 @@ mod tests {
             said(calling("weather"), None),
             said(answered("weather"), None),
             said(person("and remember I moved"), Some("ada")),
-            said(
-                Turn::Model {
-                    text: "it said so".to_owned(),
-                    calls: Vec::new(),
-                },
-                None,
-            ),
+            said(reply("it said so"), None),
             said(calling("remember"), None),
         ]);
         assert_eq!(opener(&now), None);

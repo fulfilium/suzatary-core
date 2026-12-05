@@ -2294,15 +2294,7 @@ mod tests {
 
     fn writer() -> Model {
         Model::open(Flags {
-            context: Context {
-                gate: Gate::Writes,
-                reach: crate::runtime::Reach::Writes,
-                offsets: Vec::new(),
-                keys: crate::runtime::Keys::Touch,
-                opens: crate::runtime::Opens::Over,
-                categories: Vec::new(),
-                clock: None,
-            },
+            context: Context::writer(crate::runtime::Keys::Touch),
             chain: "life".to_owned(),
             title: "Todos".to_owned(),
             now: 0,

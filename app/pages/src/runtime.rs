@@ -942,3 +942,19 @@ impl<T: FromJson> Held<T> {
         }
     }
 }
+
+#[cfg(test)]
+impl Context {
+    /// A writer's page on a deployment with no categories.
+    pub(crate) fn writer(keys: Keys) -> Context {
+        Context {
+            gate: Gate::Writes,
+            reach: Reach::Writes,
+            offsets: Vec::new(),
+            keys,
+            opens: Opens::Over,
+            categories: Vec::new(),
+            clock: None,
+        }
+    }
+}
