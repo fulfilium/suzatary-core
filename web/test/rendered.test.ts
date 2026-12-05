@@ -119,3 +119,17 @@ test("a join writes only the copies the core records, takes the log first where 
   assert.equal(late.seen.behind, 1, "a tab behind takes the log before it joins")
   assert.ok(fake.printed().some(r => r.includes("erased words")), "and joins what its core then records")
 })
+
+test("law: two workers over one device that answer the same words, in either order and after reading each other's row, both draw the key and find nothing", () =>
+  forAllAsync(60, async r => {
+    fakeIndexedDB()
+    const held = new Set(["live"])
+    const [a, b] = [device(held).store, device(held).store]
+    const copy = [mine, "<p>x</p>", slots("live")] as const
+    const [first, second] = r.bool(0.5) ? [a, b] : [b, a]
+    assert.deepEqual(await first.join([copy]), [])
+    if (r.bool(0.5)) assert.deepEqual(await second.get([mine]), ["<p>x</p>"], "the other worker reads the row")
+    assert.deepEqual(await second.join([copy]), [], "the same words are no finding")
+    assert.deepEqual(await first.get([mine]), ["<p>x</p>"])
+    assert.deepEqual(await second.get([mine]), ["<p>x</p>"])
+  }))
