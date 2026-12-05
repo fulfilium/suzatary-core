@@ -598,18 +598,6 @@ impl Model {
         }
     }
 
-    /// The root's crumb row as the bar draws it.
-    fn bar(&self, rows: &[tiles::Row<Route>]) -> Bar {
-        let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == At::Drawn);
-        rows.iter()
-            .find(|r| r.node.is_empty())
-            .map(|r| Bar {
-                shown: r.shown.iter().map(tab).collect(),
-                more: r.more.iter().map(tab).collect(),
-            })
-            .unwrap_or_default()
-    }
-
     /// Where the focused workspace's pinned leaf stands in a drawing of `drawn` leaves.
     fn pinned(&self, drawn: &[Id]) -> Pinned {
         let leaves = self.tiles.root().focus.tree.leaves();
@@ -682,7 +670,7 @@ impl Model {
             behind,
             keep: Route::destinations().len() - 1 + usize::from(shown.policy().most().get()),
             pinned: self.pinned(&drawn),
-            bar: self.bar(&rows),
+            bar: bar(&rows),
             here: Here::of(self.tiles.focused().page()),
             tiles: tiles
                 .into_iter()
@@ -725,6 +713,18 @@ impl Model {
                 .collect(),
         }
     }
+}
+
+/// The root's crumb row as the bar draws it.
+fn bar(rows: &[tiles::Row<Route>]) -> Bar {
+    let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == At::Drawn);
+    rows.iter()
+        .find(|r| r.node.is_empty())
+        .map(|r| Bar {
+            shown: r.shown.iter().map(tab).collect(),
+            more: r.more.iter().map(tab).collect(),
+        })
+        .unwrap_or_default()
 }
 
 /// The viewport `arrange` is given for a room: the bar's band stands above it.
