@@ -22,10 +22,10 @@ use crate::object_rows::form_of;
 use crate::pulls::{Puller, Stepped};
 use crate::{json, refused};
 
-/// The inbox lands each pull whole and runs nothing of its own before.
+/// The inbox lands each pull whole, and its content is swept and fetched after the last landing.
 const SHAPE: Shape = Shape {
     lands: Lands::Whole,
-    settles: Settles::Never,
+    settles: Settles::Around,
 };
 
 /// The proposals the tab holds: the box's skeleton of the inbox and the literals it fetched.
