@@ -9,10 +9,12 @@ use suzatary_conversations::secretary::model;
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::{Entry, Stored};
 use suzatary_lines::secretary::held_lines::*;
+use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::rescrub;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::transcript;
-use suzatary_memory::secretary::locked_text::KeyName;
+use suzatary_memory::secretary::locked_text::{KeyName, TextKey};
+use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
 use suzatary_store::store::Prodrome as _;
 use suzatary_store::store::Reads as _;
@@ -38,6 +40,41 @@ fn prints(held: &InMemory) -> Vec<(Hash, Vec<u8>)> {
         .expect("objects")
         .into_iter()
         .map(|(name, object)| (name, canonical_envelope(&object).into_bytes()))
+        .collect()
+}
+
+/// Each of `entries` as the next line of `id`, sealed under no rules, its keys kept: a box
+/// from before the rules were versioned wrote it. Answers each line's keys.
+pub(crate) fn seal(held: &InMemory, id: &ConversationId, entries: &[Entry]) -> Vec<Vec<TextKey>> {
+    seal_from(held, id, 0, entries)
+}
+
+/// As [`seal`], the first of `entries` the `first`th line of `id`.
+pub(crate) fn seal_from(
+    held: &InMemory,
+    id: &ConversationId,
+    first: usize,
+    entries: &[Entry],
+) -> Vec<Vec<TextKey>> {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(count, entry)| {
+            let (line, keys) = LineEvent::written_under(
+                &ScrubbedUnder::Unversioned,
+                id.clone(),
+                transcript::writer(),
+                u32::try_from(first + count).expect("a count"),
+                entry,
+                &held.entropy,
+            )
+            .expect("a line");
+            for key in &keys {
+                held.keys.set(&key.name(), key).expect("kept");
+            }
+            held.lines.append(line).expect("appended");
+            keys
+        })
         .collect()
 }
 
@@ -83,8 +120,6 @@ fn opening_held_lines_scrubs_nothing() {
 /// keys are gone, as the box reads it: each slot from the reseal that stands for it.
 #[test]
 fn a_resealed_conversation_reads_as_the_box_reads_it() {
-    use suzatary_lines::secretary::line_event::LineEvent;
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
     let held = InMemory::default();
     let id = ConversationId::new("2026-10-25-1").expect("a slug");
     let at = |second: u32| Datetime::new(2026, 10, 25, 9, 0, second, 0).expect("an instant");
@@ -97,21 +132,7 @@ fn a_resealed_conversation_reads_as_the_box_reads_it() {
         },
         by: Some("ada".into()),
     };
-    for (count, entry) in [opened("Notes"), said].iter().enumerate() {
-        let (line, keys) = LineEvent::written_under(
-            &ScrubbedUnder::Unversioned,
-            id.clone(),
-            transcript::writer(),
-            u32::try_from(count).expect("a count"),
-            entry,
-            &held.entropy,
-        )
-        .expect("a line");
-        for key in &keys {
-            held.keys.set(&key.name(), key).expect("kept");
-        }
-        held.lines.append(line).expect("appended");
-    }
+    seal(&held, &id, &[opened("Notes"), said]);
     let done = rescrub::run(held.conversations(), at(9), rescrub::BATCH).expect("runs");
     assert_eq!((done.resealed, done.destroyed), (2, 2));
     let boxed = transcript::read(held.conversations(), &id)
@@ -136,8 +157,6 @@ fn a_resealed_conversation_reads_as_the_box_reads_it() {
 /// replica's sweep then leaves it the box's keys, and it reads the same.
 #[test]
 fn a_replica_holding_the_replaced_keys_reads_the_reseals_and_scrubs_nothing() {
-    use suzatary_lines::secretary::line_event::LineEvent;
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
     let held = InMemory::default();
     let at = |second: u32| Datetime::new(2026, 10, 25, 9, 0, second, 0).expect("an instant");
     for id in ["2026-10-25-1", "2026-10-25-2"] {
@@ -152,21 +171,7 @@ fn a_replica_holding_the_replaced_keys_reads_the_reseals_and_scrubs_nothing() {
             },
             by: Some("ada".into()),
         }));
-        for (count, entry) in entries.iter().enumerate() {
-            let (line, keys) = LineEvent::written_under(
-                &ScrubbedUnder::Unversioned,
-                id.clone(),
-                transcript::writer(),
-                u32::try_from(count).expect("a count"),
-                entry,
-                &held.entropy,
-            )
-            .expect("a line");
-            for key in &keys {
-                held.keys.set(&key.name(), key).expect("kept");
-            }
-            held.lines.append(line).expect("appended");
-        }
+        seal(&held, &id, &entries);
     }
     assert_eq!(
         rescrub::reseal(held.conversations(), at(9)).expect("reseals"),
