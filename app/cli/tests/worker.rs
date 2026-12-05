@@ -240,7 +240,9 @@ fn a_round_that_ends_with_no_close_is_retried_by_its_conversation() {
 }
 
 /// A holder outside the server (a brief, a sweep) that dies with its round open leaves that round
-/// to the next write of its conversation, which retries it before answering.
+/// to the next read of its conversation, which retries it before answering. The conversation's task
+/// may read before the tab's question lands or after, so the retry's answer may come before the
+/// new question or after it; each answer follows its question, and the retry answers first.
 #[test]
 fn a_tab_s_question_after_a_holder_died_is_answered_without_another_write() {
     use suzatary_lines::secretary::transcript;
@@ -258,6 +260,8 @@ fn a_tab_s_question_after_a_holder_died_is_answered_without_another_write() {
         .start()
         .base;
     let id = open(&base);
+    // The task `open` started has written its opening and title, so it is not mid-write below.
+    common::settled(&base, &id);
     let conversation =
         suzatary_base::conversation_id::ConversationId::new(&id).expect("a conversation id");
     let conversations = fakes.conversations.conversations();
@@ -298,14 +302,17 @@ fn a_tab_s_question_after_a_holder_died_is_answered_without_another_write() {
         .iter()
         .map(|turn| turn["text"].as_str().unwrap_or_default())
         .collect();
-    assert_eq!(
-        texts,
-        [
-            "the lost question",
-            "and the new one?",
-            "the lost one, answered",
-            "the new one, answered"
-        ],
+    let place = |text: &str| {
+        texts
+            .iter()
+            .position(|turn| *turn == text)
+            .unwrap_or_else(|| panic!("{text:?} is no turn: {payload}"))
+    };
+    assert_eq!(texts.len(), 4, "{payload}");
+    let (lost, lost_answer) = (place("the lost question"), place("the lost one, answered"));
+    let (new, new_answer) = (place("and the new one?"), place("the new one, answered"));
+    assert!(
+        lost < new && lost < lost_answer && new < new_answer && lost_answer < new_answer,
         "{payload}"
     );
     assert!(
