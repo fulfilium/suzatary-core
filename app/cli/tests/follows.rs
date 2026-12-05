@@ -63,8 +63,6 @@ fn git(dir: &Path, args: &[&str]) {
     );
 }
 
-/// A repository whose `main` holds, in `roadmap/` beside two documents, a public store of one
-/// task, waiting on `waiting_on`, with a plan and a charter that a walk of the chains would read.
 fn an_upstream(root: &Path, waiting_on: &str) -> PathBuf {
     let upstream = root.join("upstream");
     let store = upstream.join("roadmap");
@@ -86,8 +84,6 @@ fn an_upstream(root: &Path, waiting_on: &str) -> PathBuf {
     upstream
 }
 
-/// The object the library's issue mirror writes for its issue 7, as its own binary prints it,
-/// with the issue's address at a reserved domain.
 const MIRRORED: &str = "Authored(todo='gh-7', at=datetime(2026, 9, 18, 8, 0, 0), \
     actor='github-mirror', kind='todo', created=datetime(2026, 9, 18, 8, 0, 0), \
     body='a sync protocol between replicas', spec=Flat(value=0.8), rationale=(), \
@@ -96,8 +92,6 @@ const MIRRORED: &str = "Authored(todo='gh-7', at=datetime(2026, 9, 18, 8, 0, 0),
     thread_id='', message_id='https://example.test/library/issues/7'), subtodos=(), notes=(), \
     note='')";
 
-/// A repository kept as the library keeps its roadmap (branch `roadmap-data`, store in
-/// `roadmap/`, mirrored issues `gh-<n>` and a pricing bot's untrusted claim); answers its genesis.
 fn a_library_roadmap(root: &Path) -> String {
     let upstream = root.join("roadmap-upstream");
     let store = upstream.join("roadmap");

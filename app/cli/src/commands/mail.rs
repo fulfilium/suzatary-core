@@ -32,6 +32,7 @@ use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::oauth::{Consent, DeviceCode, OauthError, Protocol, Smtp};
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
+use suzatary_plugin::Credential;
 use suzatary_plugin::imap::{Session, TlsStream};
 use suzatary_triage::mail::corpus::Corpus as _;
 use suzatary_triage::mail::state::Decision;
@@ -456,7 +457,7 @@ pub fn deliver(
                 step: Step::Auth,
                 why,
             };
-            let secret = || {
+            let bearer = || {
                 let token = tokens(instance)
                     .access::<Smtp>(account)
                     .map_err(|failed| auth(failed.to_string()))?
@@ -467,13 +468,13 @@ pub fn deliver(
                             grant: Grant::Microsoft(Slot::Smtp),
                         })
                     })?;
-                Ok(token.secret().clone())
+                Ok(Credential::Bearer(token.secret().clone()))
             };
             Submit {
                 submission: &smtp::microsoft()?,
                 user: email,
                 identity: Identity::Account,
-                secret: &secret,
+                credential: &bearer,
             }
             .send(out, message_id, at)
         }
@@ -483,7 +484,7 @@ pub fn deliver(
                 submission: &smtp::bridge(&instance.paths.bridge_cert)?,
                 user: smtp_user,
                 identity: Identity::Aliases,
-                secret: &|| smtp::bridge_password(&secrets),
+                credential: &|| smtp::bridge_password(&secrets).map(Credential::Password),
             }
             .send(out, message_id, at)
         }

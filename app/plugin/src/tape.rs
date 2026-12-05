@@ -14,7 +14,7 @@ use suzatary_health::health::plugin::PluginUrl;
 use suzatary_io_access::http::{Http, HttpError, Req, Resp};
 use suzatary_io_access::secrets::{Resolves, SecretError};
 
-use crate::{Effects, Wall};
+use crate::{Effects, Keeps, Rotated, Wall};
 
 /// A tape, parsed: every URL on it reprinted as the host sends it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +147,13 @@ impl Http for Tape {
 impl Resolves for Tape {
     fn get(&self, name: &str, _reason: &str) -> Result<Option<Secret>, SecretError> {
         Ok(self.credentials.get(name).map(Secret::new))
+    }
+}
+
+/// A replay keeps nothing: every replay of a tape reads the credentials it was recorded with.
+impl Keeps for Tape {
+    fn keep(&self, _rotated: Rotated) -> Result<(), SecretError> {
+        Ok(())
     }
 }
 

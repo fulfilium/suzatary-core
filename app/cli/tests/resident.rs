@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 
 use crate::binary::{Serving, keyed_fixture as fixture};
 
-/// The rounds before the first reading, and again before the second.
 const ROUNDS: usize = 4;
 /// How much the second reading may exceed the first: what one round's answer and an allocator's
 /// page reuse can leave, never a store's size.
@@ -19,7 +18,6 @@ const SLACK_MB: u64 = 64;
 /// own, `SUZATARY_RESIDENT_BOUND_MB`.
 const BOUND_MB: usize = 384;
 
-/// A count from the environment, or its default.
 fn shape(name: &str, default: usize) -> String {
     std::env::var(format!("SUZATARY_RESIDENT_{name}")).unwrap_or_else(|_| default.to_string())
 }
@@ -35,7 +33,6 @@ fn status_mb(pid: u32, field: &str) -> u64 {
         .expect("the field is there")
 }
 
-/// The fixture's chain and stores at the test's shape, then its server.
 fn served(root: &Path) -> (Serving, String) {
     std::fs::create_dir_all(root.join("state")).expect("a directory");
     let built = fixture(root)
@@ -62,7 +59,6 @@ fn served(root: &Path) -> (Serving, String) {
     (serving, base)
 }
 
-/// A key the box trusts, trusted at the terminal as `suzatary device trust` does.
 fn trusted(root: &Path) -> prodrome_dag::sign::Secret {
     let key = prodrome_dag::sign::Secret::new(&"7".repeat(64)).expect("a seed");
     let trusted = fixture(root)
@@ -118,8 +114,6 @@ fn pulled(base: &str, path: &str) -> Vec<String> {
     }
 }
 
-/// A tab's question in conversation `id`, sealed over its heads and signed by `key`, as the post
-/// that hands it to the lines.
 fn question(
     base: &str,
     key: &prodrome_dag::sign::Secret,

@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use suzatary_cli::instance::Instance;
 use suzatary_conversations::nonempty;
 
-/// Every table and key the owner's file uses, with the cast's names.
 const LIVE_SHAPED: &str = r#"
 repo = "/srv/code"
 data = "/srv/data"

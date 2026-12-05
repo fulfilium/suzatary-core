@@ -21,12 +21,11 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_chains::plugin_store::PluginStore;
-use suzatary_plugin::{Budget, Effects, Host, Wall};
+use suzatary_plugin::{Budget, Effects, Host, Keeps, Rotated, Wall};
 use suzatary_services::plugin::Plugins;
 use suzatary_services::plugin::{Manifest, Roots, Whence};
 use suzatary_store::store::Reads;
 
-/// A feed whose body the test changes between syncs.
 struct Feed {
     origin: String,
     body: Arc<Mutex<String>>,
@@ -67,7 +66,6 @@ impl Feed {
     }
 }
 
-/// The calendar's link, set; nothing else is.
 struct Links(BTreeMap<String, String>);
 
 impl Resolves for Links {
@@ -80,6 +78,12 @@ impl Resolves for Links {
     }
 }
 
+impl Keeps for Links {
+    fn keep(&self, _: Rotated) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        panic!("a calendar link never rotates")
+    }
+}
+
 /// The addresses the review's attendees are given by: as a name, inside a quoted display name,
 /// in mixed case, and as a `mailto:` alone.
 const ADDRESSES: [&str; 4] = [
@@ -89,7 +93,6 @@ const ADDRESSES: [&str; 4] = [
     concat!("dee", "@", "example.invalid"),
 ];
 
-/// Ada is named and the four others counted, and no file under `dir` holds an address in any case.
 fn no_address_is_kept(dir: &Path, attendees: &suzatary_google::calendar::Attendees) {
     assert_eq!((attendees.named().len(), attendees.unnamed()), (1, 4));
     for address in ADDRESSES {
@@ -141,7 +144,6 @@ fn occurrence(uid: &str, title: &str, status: &str, attendees: &[&str], unnamed:
     prodrome_data::event::canonical(&Declared::from_value(&schema, &call).expect("an event"))
 }
 
-/// A daily meeting and a review today whose status the test changes between syncs.
 fn calendar(review: &str) -> String {
     let [mira, bo, cy, _] = ADDRESSES;
     let bo = format!("Bo Example <{bo}>");
@@ -164,7 +166,6 @@ fn components() -> PathBuf {
     )
 }
 
-/// The calendar's table, pinned to the fence output's `calendar` bundle by its digests.
 fn manifest(origin: &str) -> Manifest {
     let pin = (plugin::bundled::Files::read(&components().join("calendar")))
         .unwrap_or_else(|failed| panic!("the fence's calendar bundle: {failed}"))

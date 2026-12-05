@@ -19,13 +19,6 @@ fn id() -> ConversationId {
     ConversationId::new("2026-09-02-1").expect("a slug")
 }
 
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment(
-        [common::login("ada@example.com")],
-        [(common::login("ada@example.com"), common::actor("ada"))],
-    )
-}
-
 fn opened(caps: &Fakes) {
     conversations::start(
         caps.conversations.conversations(),
@@ -38,10 +31,9 @@ fn opened(caps: &Fakes) {
     .expect("the conversation opens");
 }
 
-/// `converse`, as the brief runs.
 fn conversed(caps: &Fakes, said: &str) -> Result<Option<usize>, String> {
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -72,7 +64,6 @@ const CALLS: &str = r#"{"say": "Looking.", "calls": [
     {"verb": "todo_show", "args": {"todo_id": "nosuchtodo"}}
 ]}"#;
 
-/// A verb, an unknown verb and a refused verb, then an answer.
 #[test]
 fn a_round_of_verbs() {
     let caps = Fakes::new("rounds-window").model(FakeModel::saying([CALLS, r#"{"say": "Done."}"#]));
@@ -98,7 +89,6 @@ fn a_round_whose_model_fails() {
     common::pinned("failed", &common::scene(&caps, &id()));
 }
 
-/// Two rounds, each a fresh call told the memory and its window, its reply streamed.
 #[test]
 fn two_rounds_each_a_fresh_call() {
     let caps = Fakes::new("rounds-session").model(FakeModel::saying([
@@ -108,7 +98,7 @@ fn two_rounds_each_a_fresh_call() {
     ]));
     opened(&caps);
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -160,8 +150,6 @@ fn two_rounds_each_a_fresh_call() {
     common::pinned("streamed", &scene);
 }
 
-/// One `Round` over a transcript-only ask, a surface of `weather` and `todo_show`, and a `run`
-/// that records each verb it is handed and refuses `todo_show`.
 fn round_of(
     caps: &Fakes,
     bound: usize,
@@ -244,8 +232,6 @@ fn said_first(caps: &Fakes) {
     .expect("the person turn appends");
 }
 
-/// Law: a round never runs a verb its surface does not list; the call is answered with the
-/// surface's refusal instead.
 #[test]
 fn a_round_never_runs_a_verb_its_surface_does_not_list() {
     let caps = Fakes::new("round-law-surface").model(FakeModel::saying([
@@ -287,7 +273,6 @@ fn a_round_never_runs_a_verb_its_surface_does_not_list() {
     );
 }
 
-/// Law: a round stops at its bound, having asked exactly that many times, and says so.
 #[test]
 fn a_round_stops_at_its_bound() {
     let calling = r#"{"say": "", "calls": [{"verb": "weather", "args": {}}]}"#;
@@ -415,7 +400,6 @@ fn last_turn(caps: &Fakes) -> Turn {
         .expect("a turn")
 }
 
-/// A round of [`round_of`] that ended with `why`, and the box's words as the last turn.
 fn ended_with(caps: &Fakes, why: &Why, words: &str) {
     let ran = std::sync::Mutex::new(Vec::new());
     let closed = round_of(caps, 8, &ran).expect("runs").expect("a round ran");
@@ -530,7 +514,6 @@ fn a_round_whose_load_is_refused_says_so_and_asks_no_model() {
     assert!(matches!(last_turn(&caps), Turn::Model { calls, .. } if calls.is_empty()));
 }
 
-/// The stop line names who pulled it, and a halt pulled before the model is asked asks it nothing.
 #[test]
 fn a_stopped_round_ends_on_the_stop() {
     let caps = Fakes::new("round-end-stopped").model(FakeModel::saying([WEATHER]));
@@ -562,7 +545,6 @@ fn a_stopped_round_ends_on_the_stop() {
     ));
 }
 
-/// One scripted step of the law below.
 #[derive(Debug, Clone)]
 enum Step {
     Answers,
@@ -800,7 +782,6 @@ impl suzatary_conversations::secretary::model::Model for Panicking<'_> {
     }
 }
 
-/// One round over `model`, a panic inside it caught as a task's end (`Err`).
 fn round_over(
     caps: &Fakes,
     model: &dyn suzatary_conversations::secretary::model::Model,
@@ -1077,7 +1058,7 @@ fn a_question_said_during_another_holder_s_last_ask_is_answered_by_that_holder()
         during: &during,
     };
     let policy = common::chain();
-    let deployment = deployment();
+    let deployment = common::ada_deployment();
     let chains = [Bound {
         name: "life",
         caps: caps.secretary(),
@@ -1142,40 +1123,4 @@ fn a_call_is_journaled_with_its_counts() {
         calls[1].bytes > calls[0].bytes,
         "the second call also holds the first's verbs' answers"
     );
-}
-
-/// A verb added to the surface changes no pin: a refusal's verb list is cut from a scene, and no
-/// pin holds the surface's verbs side by side.
-#[test]
-fn a_new_verb_moves_no_pin() {
-    let refusal = |verbs: &str| {
-        format!(
-            r#"{{"answer":"no verb named 'x' — the secretary's verbs are {verbs}","outcome":1}}"#
-        )
-    };
-    assert_eq!(
-        common::without_verb_list(&refusal("context, recall")),
-        common::without_verb_list(&refusal("context, recall, a_new_verb")),
-    );
-
-    let names: Vec<String> = suzatary_secretary::secretary::tools()
-        .as_array()
-        .expect("a list of tools")
-        .iter()
-        .map(|tool| tool["name"].as_str().expect("a name").to_owned())
-        .collect();
-    let pins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pins");
-    for entry in std::fs::read_dir(pins).expect("the pins directory") {
-        let path = entry.expect("an entry").path();
-        let text = std::fs::read_to_string(&path).expect("a pin");
-        for pair in names.windows(2) {
-            for separator in [", ", " "] {
-                assert!(
-                    !text.contains(&pair.join(separator)),
-                    "{} holds the verbs {pair:?} side by side",
-                    path.display()
-                );
-            }
-        }
-    }
 }

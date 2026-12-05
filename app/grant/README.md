@@ -10,6 +10,7 @@ The sign-in flows of a plugin's grant, as data and as sans-I/O machines.
   reads their answers (`read_exchange`, `Refreshed::read`). `State`, `Verifier` and `Challenge` bind
   a consent to the request that began it (RFC 7636); `Callback::of_query` reads what comes back.
 - `DeviceCode` makes the refresh request that trades a kept refresh token for an access token.
+  `Refreshed::Rotated` is an answer that also carries a new refresh token.
 - `JwtBearer` makes the claims of an assertion and the token request over a signed one; the key
   signs it elsewhere.
 - `Parts` names what one consent asks for and the scopes each part needs.
