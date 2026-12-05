@@ -17,7 +17,11 @@ use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl::{self, mk_decay, mk_flat};
 use prodrome_todo::event::{mk_completed, mk_created};
 
+use prodrome_store::store::frontier;
 use suzatary_api::routes;
+use suzatary_api::wire as api;
+use suzatary_api::wire::Order;
+use suzatary_base::answer::Renderable;
 use suzatary_base::capability::Entropy;
 use suzatary_base::capability::RenderError;
 use suzatary_base::capability::{Clock, Datetime};
@@ -25,41 +29,71 @@ use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::escape::Escaped;
 use suzatary_base::reference::{ProposalRef, Reference};
+use suzatary_cards::wire::cards as cards_wire;
 use suzatary_connect::cast::{self, CAST};
+use suzatary_connect::connect::{Group, Standing};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::Settables;
 use suzatary_conversations::secretary::about;
 use suzatary_conversations::secretary::model::{Model, ModelError, Turn};
+use suzatary_conversations::secretary::store::ConversationState;
 use suzatary_conversations::secretary::store::{Entry as ConversationEntry, Stored};
+use suzatary_conversations::secretary::store::{Line, Unheld};
+use suzatary_conversations::secretary::store::{Namer, Title};
+use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_digest::secretary::memories::Memories;
+use suzatary_health::health::Failure;
+use suzatary_health::health::Outcome;
+use suzatary_held::redact::Rules;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
+use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
+use suzatary_inbox::wire::inbox as inbox_wire;
 use suzatary_lines::secretary::conversations;
+use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
+use suzatary_lines::secretary::line_shape::LineShape;
+use suzatary_lines::secretary::outlines;
+use suzatary_lines::secretary::outlines::Parsed;
 use suzatary_lines::secretary::rescrub;
 use suzatary_lines::secretary::transcript;
 use suzatary_lines::wire::lines;
+use suzatary_mail::mail;
+use suzatary_memory::secretary::erasure::Erasure;
+use suzatary_memory::secretary::line_words::LineWords;
+use suzatary_memory::secretary::locked_text::KeyName;
+use suzatary_memory::secretary::memory::FactId;
 use suzatary_memory::secretary::memory::{Fact, Kind};
 use suzatary_memory::secretary::salted_text::{Text, TextName};
+use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
+use suzatary_record::record;
 use suzatary_record::record::{
     ChainEvent, Envelope, EventStore, SubTodo, mk_authored, mk_source, mk_subtodo,
 };
+use suzatary_release::release;
 use suzatary_secretary::secretary::Secretary;
 use suzatary_server::secretary::routes::{self as secretary_routes, Cards};
 use suzatary_server::server::Server;
 use suzatary_signatures::chain_set::Read;
+use suzatary_signatures::epoch::Epochs;
+use suzatary_signatures::wire::signatures as signatures_wire;
+use suzatary_store::store::Doc as _;
+use suzatary_store::store::Gets as _;
 use suzatary_store::store::{
     InMemoryDoc, Prodrome, Reads, StoreError, WriteLock, append_to, linearised,
 };
+use suzatary_stores::stores::conversations::InMemory as Conversations;
 use suzatary_stores::stores::{Faulty, Health, Healthy, InMemory};
 use suzatary_todo::render::{Html, Render};
+use suzatary_todo::wire::todo as todo_wire;
 use suzatary_topics::secretary::answers::{AnswerError, Answers};
 use suzatary_topics::secretary::readings;
 use suzatary_topics::wire::topics as wire;
+use suzatary_triage::wire::triage as triage_wire;
 
 fn vector(file: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -123,11 +157,10 @@ fn scratch(test: &str) -> PathBuf {
 )]
 fn six_todo_chain(root: &Path) -> EventStore {
     let untrusted: Untrusted = Untrusted::of([actor("triage")]);
-    let events = suzatary_record::record::open(root.join("events"), untrusted);
+    let events = record::open(root.join("events"), untrusted);
     // Begun with a nonce of zeros, so the vectors' names are a function of this file.
-    let genesis: suzatary_record::record::Envelope = prodrome_data::event::Envelope::Genesis(
-        prodrome_data::genesis::mk_genesis(suzatary_record::record::GENESIS, &"0".repeat(32))
-            .expect("a genesis"),
+    let genesis: record::Envelope = prodrome_data::event::Envelope::Genesis(
+        prodrome_data::genesis::mk_genesis(record::GENESIS, &"0".repeat(32)).expect("a genesis"),
     );
     let name = prodrome_data::event::seal_hash(&genesis);
     events
@@ -147,7 +180,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
     let todos = &CAST.todos;
 
     let append = |event| {
-        append_to(&events, suzatary_record::record::GENESIS, event).expect("appends");
+        append_to(&events, record::GENESIS, event).expect("appends");
     };
     let authored = |todo: &cast::Todo, at, actor, spec, source| {
         let subtodos: Vec<SubTodo> = todo
@@ -161,12 +194,12 @@ fn six_todo_chain(root: &Path) -> EventStore {
             actor,
             "todo",
             made,
-            suzatary_record::record::MarkupSource::from_chain(todo.body),
+            record::MarkupSource::from_chain(todo.body),
             spec,
             todo.rationale.iter().map(|&line| line.to_owned()).collect(),
             todo.category,
             "",
-            suzatary_record::record::MarkupSource::from_chain(todo.detail),
+            record::MarkupSource::from_chain(todo.detail),
             source,
             subtodos,
             Vec::new(),
@@ -175,11 +208,11 @@ fn six_todo_chain(root: &Path) -> EventStore {
         .expect("valid")
     };
     for todo in todos.all() {
-        append(suzatary_record::record::stored(
+        append(record::stored(
             mk_created(todo.id, born, owner, todo.created, "").expect("valid"),
         ));
         match todo.id {
-            id if id == todos.urgent.id => append(suzatary_record::record::stored(authored(
+            id if id == todos.urgent.id => append(record::stored(authored(
                 todo,
                 made,
                 owner,
@@ -194,7 +227,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 None,
             ))),
             id if id == todos.flat.id => {
-                append(suzatary_record::record::stored(authored(
+                append(record::stored(authored(
                     todo,
                     made,
                     owner,
@@ -203,7 +236,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 )));
             }
             id if id == todos.checklist.id => {
-                append(suzatary_record::record::stored(authored(
+                append(record::stored(authored(
                     todo,
                     made,
                     owner,
@@ -212,19 +245,19 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 )));
             }
             id if id == todos.resolved.id => {
-                append(suzatary_record::record::stored(authored(
+                append(record::stored(authored(
                     todo,
                     made,
                     owner,
                     mk_flat(0.4).expect("valid"),
                     None,
                 )));
-                append(suzatary_record::record::stored(
+                append(record::stored(
                     mk_completed(todo.id, shift(made, 1), owner, "").expect("valid"),
                 ));
             }
             id if id == todos.high.id => {
-                append(suzatary_record::record::stored(authored(
+                append(record::stored(authored(
                     todo,
                     made,
                     owner,
@@ -232,7 +265,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
                     None,
                 )));
             }
-            _ => append(suzatary_record::record::stored(authored(
+            _ => append(record::stored(authored(
                 todo,
                 shift(made, 2),
                 "triage",
@@ -366,11 +399,11 @@ impl WriteLock for NoLock {}
 /// `Model` is never called because every turn is scripted.
 struct Bundle<H: Health = Healthy> {
     events: EventStore,
-    conversations: suzatary_stores::stores::conversations::InMemory,
+    conversations: Conversations,
     inbox: InMemory<suzatary_inbox::secretary::inbox_event::InboxEvent, H>,
     memory: InMemory<suzatary_memory::secretary::memory_event::MemoryEvent>,
     texts: InMemoryDoc<TextName, Text<Fact>>,
-    digests: InMemory<suzatary_digest::secretary::digest_event::DigestEvent>,
+    digests: InMemory<DigestEvent>,
     digest_texts: InMemoryDoc<TextName, Text<suzatary_digest::secretary::digest_line::Line>>,
     owners: std::collections::BTreeSet<prodrome_data::event::Actor>,
     entropy: Counting,
@@ -402,7 +435,7 @@ impl<H: Health> Bundle<H> {
     ) -> Self {
         Self {
             events,
-            conversations: suzatary_stores::stores::conversations::InMemory::default(),
+            conversations: Conversations::default(),
             inbox,
             memory: InMemory::default(),
             texts: InMemoryDoc::default(),
@@ -539,7 +572,7 @@ impl<H: Health> Reads<ChainEvent> for Bundle<H> {
 
 impl<H: Health> Prodrome<ChainEvent> for Bundle<H> {
     fn append(&self, event: ChainEvent) -> Result<Hash, StoreError> {
-        append_to(&self.events, suzatary_record::record::GENESIS, event)
+        append_to(&self.events, record::GENESIS, event)
             .map_err(|e| StoreError::not_appended("chain", e.to_string()))
     }
 
@@ -607,7 +640,7 @@ impl<H: Health> Model for Bundle<H> {
 impl<H: Health> Answers for Bundle<H> {
     fn block(
         &self,
-        _block: &suzatary_base::answer::Renderable,
+        _block: &Renderable,
         _: &suzatary_memory::secretary::copied::Copied,
     ) -> Result<suzatary_todo::render::Html, AnswerError> {
         Err(AnswerError(
@@ -619,7 +652,6 @@ impl<H: Health> Answers for Bundle<H> {
 /// A conversation holding every kind of line a round reads or skips: a rename, a stop, a rewind
 /// and, once `resealed` runs, a turn sealed under older rules and sealed again.
 fn every_line() -> Vec<ConversationEntry> {
-    use suzatary_conversations::secretary::store::{Namer, Title};
     let opened = later(now(), 200);
     let owner = CAST.owner.actor.to_owned();
     let person = |at, text: &str| person(later(opened, at), text, Some(CAST.owner.actor));
@@ -654,9 +686,6 @@ fn every_line() -> Vec<ConversationEntry> {
 /// One turn written under the rules from before lines recorded them, then sealed again as
 /// `migrate-scrub` does.
 fn resealed(bundle: &Bundle, id: &ConversationId) {
-    use suzatary_lines::secretary::line_event::LineEvent;
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
-    use suzatary_store::store::Doc as _;
     let held = transcript::read(bundle.conversations.conversations(), id)
         .expect("reads")
         .lines()
@@ -746,18 +775,15 @@ struct FoldAnswer {
     count: usize,
 }
 
-fn fold_answer(payload: &suzatary_api::wire::FoldPayload) -> FoldAnswer {
-    let mut open: Vec<&suzatary_todo::wire::todo::Entry> = payload
+fn fold_answer(payload: &api::FoldPayload) -> FoldAnswer {
+    let mut open: Vec<&todo_wire::Entry> = payload
         .entries
         .iter()
-        .filter(|entry| entry.state == suzatary_todo::wire::todo::EntryState::Open)
+        .filter(|entry| entry.state == todo_wire::EntryState::Open)
         .collect();
     open.sort_by(|a, b| {
-        let number = |entry: &suzatary_todo::wire::todo::Entry| {
-            entry
-                .value
-                .and_then(suzatary_todo::wire::todo::Fulfillment::number)
-        };
+        let number =
+            |entry: &todo_wire::Entry| entry.value.and_then(todo_wire::Fulfillment::number);
         let left = number(a).unwrap_or(f64::INFINITY);
         let right = number(b).unwrap_or(f64::INFINITY);
         left.partial_cmp(&right)
@@ -777,7 +803,7 @@ struct ChainAnswer {
     order: Vec<String>,
 }
 
-fn chain_answer(payload: &suzatary_api::wire::ChainPayload) -> ChainAnswer {
+fn chain_answer(payload: &api::ChainPayload) -> ChainAnswer {
     ChainAnswer {
         verify: payload.verify.clone(),
         order: payload.links.iter().map(|link| link.hash.clone()).collect(),
@@ -894,9 +920,6 @@ fn drawn(payload: wire::ConversationPayload) -> ConversationAnswer {
 /// the tab are a function of its standing alone.
 #[test]
 fn the_standings_vector_is_every_standing_a_line_can_take() {
-    use suzatary_connect::connect::{Group, Standing};
-    use suzatary_health::health::Failure;
-    use suzatary_health::health::Outcome;
     type Healths = suzatary_health::health::Healths<String>;
     let at = fpl::instant_of(now());
     let failed = |class: Failure| {
@@ -932,16 +955,16 @@ fn the_standings_vector_is_every_standing_a_line_can_take() {
     .chain(Failure::ALL.map(failed))
     .collect();
     write_or_check(
-        &suzatary_cards::wire::cards::Overview {
+        &cards_wire::Overview {
             groups: Group::ALL
                 .into_iter()
-                .map(|group| suzatary_cards::wire::cards::OverviewGroup {
+                .map(|group| cards_wire::OverviewGroup {
                     group,
                     lines: if group == Group::Plugins {
                         standings
                             .iter()
                             .enumerate()
-                            .map(|(n, standing)| suzatary_cards::wire::cards::OverviewLine {
+                            .map(|(n, standing)| cards_wire::OverviewLine {
                                 key: format!("plugin:p{n}"),
                                 label: format!("p{n}"),
                                 detail: None,
@@ -1162,8 +1185,6 @@ fn with_unplaced_lines(bundle: &Bundle, id: &ConversationId) {
 /// A proposal line the inbox's reading cannot place is drawn, saying why, and never skipped.
 #[test]
 fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
-    use suzatary_conversations::secretary::store::{Line, Unheld};
-
     let bundle = Bundle::over(six_todo_chain(&scratch("unplaced")), now());
     let id = suzatary_base::conversation_id::DEFAULT.clone();
     with_unplaced_lines(&bundle, &id);
@@ -1370,10 +1391,7 @@ fn shipped<E: suzatary_stores::stores::Store>(store: &InMemory<E>) -> Vec<Shippe
         .collect()
 }
 
-fn keys_of(
-    conversations: &suzatary_stores::stores::conversations::InMemory,
-) -> BTreeMap<String, String> {
-    use suzatary_store::store::Gets as _;
+fn keys_of(conversations: &Conversations) -> BTreeMap<String, String> {
     conversations
         .keys
         .names()
@@ -1395,7 +1413,7 @@ fn erase_the_first_answer(bundle: &Bundle, id: &ConversationId) {
         bundle.conversations.conversations(),
         id,
         read.lines()[line].line.keys().cloned().collect(),
-        suzatary_memory::secretary::erasure::Erasure::Asked {
+        Erasure::Asked {
             by: actor(CAST.owner.actor),
         },
         later(now(), 300),
@@ -1406,10 +1424,9 @@ fn erase_the_first_answer(bundle: &Bundle, id: &ConversationId) {
 /// Each key a replica holding `keys` forgets, by the box's own sweep's reading, with the answer
 /// blocks a page rendered of its words.
 fn forgotten(
-    conversations: &suzatary_stores::stores::conversations::InMemory,
+    conversations: &Conversations,
     keys: &BTreeMap<String, String>,
 ) -> BTreeMap<String, Vec<String>> {
-    use suzatary_memory::secretary::locked_text::KeyName;
     let ring = suzatary_memory::secretary::key_ring::KeyRing::of(
         &keys
             .iter()
@@ -1430,7 +1447,7 @@ fn forgotten(
                     .iter()
                     .map(|block| {
                         suzatary_todo::rendering::ANSWER
-                            .key(&suzatary_base::answer::Renderable::of(&block.source))
+                            .key(&Renderable::of(&block.source))
                             .expect("a block prints")
                     })
                     .collect()
@@ -1525,7 +1542,7 @@ fn remembering(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
                 verb: "remember".into(),
                 answer: r#"{"remembered": 1, "kind": "owner"}"#.to_owned(),
                 outcome: suzatary_conversations::secretary::outcome::Outcome::Remembered {
-                    fact: suzatary_memory::secretary::memory::FactId(1),
+                    fact: FactId(1),
                 },
                 files: Vec::new(),
             },
@@ -1564,26 +1581,16 @@ fn remembering(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
 /// A digest history whose read left an object out: every sweep over it refuses.
 struct LeftOut;
 
-impl suzatary_store::store::Reads<suzatary_digest::secretary::digest_event::DigestEvent>
-    for LeftOut
-{
+impl suzatary_store::store::Reads<DigestEvent> for LeftOut {
     fn objects(
         &self,
-    ) -> Result<
-        Vec<(
-            Hash,
-            prodrome_data::event::Envelope<suzatary_digest::secretary::digest_event::DigestEvent>,
-        )>,
-        suzatary_store::store::StoreError,
-    > {
+    ) -> Result<Vec<(Hash, prodrome_data::event::Envelope<DigestEvent>)>, StoreError> {
         Ok(Vec::new())
     }
-    fn excluded(
-        &self,
-    ) -> Result<std::collections::BTreeSet<Hash>, suzatary_store::store::StoreError> {
+    fn excluded(&self) -> Result<std::collections::BTreeSet<Hash>, StoreError> {
         Ok([Hash::new("0".repeat(64)).expect("a name")].into())
     }
-    fn tips(&self) -> Result<Vec<Hash>, suzatary_store::store::StoreError> {
+    fn tips(&self) -> Result<Vec<Hash>, StoreError> {
         Ok(Vec::new())
     }
     fn verify(&self) -> Vec<String> {
@@ -1591,29 +1598,15 @@ impl suzatary_store::store::Reads<suzatary_digest::secretary::digest_event::Dige
     }
 }
 
-impl suzatary_store::store::Prodrome<suzatary_digest::secretary::digest_event::DigestEvent>
-    for LeftOut
-{
-    fn append(
-        &self,
-        _: suzatary_digest::secretary::digest_event::DigestEvent,
-    ) -> Result<Hash, suzatary_store::store::StoreError> {
-        Err(suzatary_store::store::StoreError::not_appended(
-            "left out",
-            "never written",
-        ))
+impl suzatary_store::store::Prodrome<DigestEvent> for LeftOut {
+    fn append(&self, _: DigestEvent) -> Result<Hash, StoreError> {
+        Err(StoreError::not_appended("left out", "never written"))
     }
-    fn accept(&self, _: &[(Hash, String)]) -> Result<Vec<Hash>, suzatary_store::store::StoreError> {
+    fn accept(&self, _: &[(Hash, String)]) -> Result<Vec<Hash>, StoreError> {
         Ok(Vec::new())
     }
-    fn locked(
-        &self,
-    ) -> Result<Box<dyn suzatary_store::store::WriteLock + '_>, suzatary_store::store::StoreError>
-    {
-        Err(suzatary_store::store::StoreError::not_appended(
-            "left out",
-            "never written",
-        ))
+    fn locked(&self) -> Result<Box<dyn suzatary_store::store::WriteLock + '_>, StoreError> {
+        Err(StoreError::not_appended("left out", "never written"))
     }
 }
 
@@ -1685,8 +1678,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
     let mut windows = windows_of(&bundle, &deed, &trains);
     let memory = memory_of(&bundle, &trains);
     let remembered = readings::conversation(
-        &suzatary_lines::secretary::transcript::read(bundle.conversations.conversations(), &trains)
-            .expect("reads"),
+        &transcript::read(bundle.conversations.conversations(), &trains).expect("reads"),
         &inbox::fold(&bundle.inbox).expect("the inbox reads"),
         &readings::Window::newest(),
         &readings::Dress {
@@ -1703,11 +1695,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
         answer: printed(&remembered),
     });
     let lags = readings::conversation(
-        &suzatary_lines::secretary::transcript::read(
-            bundle.conversations.conversations(),
-            &lagging,
-        )
-        .expect("reads"),
+        &transcript::read(bundle.conversations.conversations(), &lagging).expect("reads"),
         &inbox::fold(&bundle.inbox).expect("the inbox reads"),
         &readings::Window::newest(),
         &readings::Dress::BARE,
@@ -1755,12 +1743,10 @@ fn the_replicas_vector_is_what_the_box_answers() {
 fn skeleton_of(bundle: &Bundle) -> lines::SkeletonPayload {
     suzatary_api::routes::lines_skeleton(
         bundle.conversations.conversations(),
-        &prodrome_store::store::frontier::Since::Nothing,
+        &frontier::Since::Nothing,
         suzatary_api::routes::Books {
-            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
-            frontiers: &prodrome_store::store::frontier::Frontiers::remembered(
-                prodrome_store::store::frontier::KEPT,
-            ),
+            epochs: &Epochs::remembered(),
+            frontiers: &frontier::Frontiers::remembered(frontier::KEPT),
         },
         bundle.at,
         suzatary_api::routes::Cut::Whole,
@@ -1771,10 +1757,10 @@ fn skeleton_of(bundle: &Bundle) -> lines::SkeletonPayload {
 fn memory_of(bundle: &Bundle, trains: &ConversationId) -> wire::MemoryPayload {
     wire::MemoryPayload {
         facts: vec![wire::FactRow {
-            id: suzatary_memory::secretary::memory::FactId(1),
+            id: FactId(1),
             at: stamp(later(now(), 202)),
             fact: "Takes the early train".to_owned(),
-            kind: suzatary_memory::secretary::memory::Kind::Owner,
+            kind: Kind::Owner,
             said: wire::FactSaid::Said {
                 on: wire::SaidOn::Turn {
                     conversation: trains.to_string(),
@@ -1805,9 +1791,7 @@ fn windows_of(bundle: &Bundle, deed: &ConversationId, trains: &ConversationId) -
         (trains, None, None, None),
         (trains, None, Some(1), None),
     ] {
-        let read =
-            suzatary_lines::secretary::transcript::read(bundle.conversations.conversations(), id)
-                .expect("reads");
+        let read = transcript::read(bundle.conversations.conversations(), id).expect("reads");
         let reference: Option<suzatary_base::reference::Reference> = about
             .as_deref()
             .map(|about| about.parse().expect("a reference"));
@@ -1883,7 +1867,7 @@ impl Samples {
     fn add<T: Serialize + ts_rs::TS>(&mut self, values: impl IntoIterator<Item = T>) {
         for value in values {
             let value = serde_json::to_value(&value).expect("an answer serialises");
-            let maps = suzatary_api::wire::maps(&T::name(), &value).expect("an answer has a shape");
+            let maps = api::maps(&T::name(), &value).expect("an answer has a shape");
             self.0
                 .entry(T::name())
                 .or_default()
@@ -1901,8 +1885,8 @@ fn row(n: u8) -> wire::AttachmentRow {
     }
 }
 
-fn mail_row() -> suzatary_mail::mail::MailRow {
-    suzatary_mail::mail::MailRow {
+fn mail_row() -> mail::MailRow {
+    mail::MailRow {
         hash: "a".repeat(16),
         id: "m1@example.test".to_owned(),
         sender: CAST.counsel.email.to_owned(),
@@ -1910,7 +1894,7 @@ fn mail_row() -> suzatary_mail::mail::MailRow {
         date: Some(now()),
         container: "inbox".to_owned(),
         account: CAST.owner.email.to_owned(),
-        disposition: suzatary_mail::mail::Disposed::Todo {
+        disposition: mail::Disposed::Todo {
             todo: CAST.todos.agents.id.to_owned(),
         },
         held: [
@@ -1930,8 +1914,6 @@ fn mail_row() -> suzatary_mail::mail::MailRow {
     reason = "one sample per answer type, each arm of each sum written out"
 )]
 fn the_answers_vector_holds_every_answer() {
-    use suzatary_conversations::secretary::store::ConversationState;
-
     let root = scratch("answers");
     let bundle = Bundle::over(six_todo_chain(&root), later(now(), 400));
     let deed = ConversationId::new("about-the-deed").expect("a slug");
@@ -1962,7 +1944,7 @@ fn the_answers_vector_holds_every_answer() {
     )
     .expect("a todo");
     let heads = chain.heads.clone();
-    samples.add([suzatary_todo::wire::todo::FieldChange {
+    samples.add([todo_wire::FieldChange {
         field: "body".to_owned(),
         before: String::new(),
         after: "'Reply'".to_owned(),
@@ -1977,30 +1959,28 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([fold]);
     samples.add(
         [
-            suzatary_api::wire::TreeBy::Category,
-            suzatary_api::wire::TreeBy::Urgency,
-            suzatary_api::wire::TreeBy::Flat,
+            api::TreeBy::Category,
+            api::TreeBy::Urgency,
+            api::TreeBy::Flat,
         ]
         .map(|by| routes::tree(&policy, &set, by).expect("a tree")),
     );
     samples.add([routes::tip(&bundle).expect("the tip")]);
-    samples.add([suzatary_api::wire::TipFrame {
+    samples.add([api::TipFrame {
         heads: heads.clone(),
     }]);
     let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        prodrome_store::store::frontier::Frontiers::remembered(
-            prodrome_store::store::frontier::KEPT,
-        ),
+        Epochs::remembered(),
+        frontier::Frontiers::remembered(frontier::KEPT),
     );
     let books = routes::Books {
         epochs: &epochs,
         frontiers: &frontiers,
     };
-    let nothing = prodrome_store::store::frontier::Since::Nothing;
+    let nothing = frontier::Since::Nothing;
     samples
         .add([routes::objects_since(&bundle, &policy, &nothing, books, at).expect("the objects")]);
-    let lines = suzatary_stores::stores::conversations::InMemory::default();
+    let lines = Conversations::default();
     transcript::start(
         lines.conversations(),
         &ConversationId::new("pulled").expect("a slug"),
@@ -2038,7 +2018,7 @@ fn the_answers_vector_holds_every_answer() {
         suzatary_api::query::Hashes::parse(Some(&names.join(","))).expect("the lines' names");
     samples.add([routes::content(&lines.lines, &hashes).expect("the lines' content")]);
     samples.add([skeleton]);
-    samples.add([suzatary_api::wire::WaitingPayload {
+    samples.add([api::WaitingPayload {
         count: 2,
         unplaced: std::collections::BTreeMap::from([(
             "2026-11-10-a".to_owned(),
@@ -2061,16 +2041,16 @@ fn the_answers_vector_holds_every_answer() {
             lines::RefusedObject {
                 hash: String::new(),
                 reason: "not an object".to_owned(),
-                kind: suzatary_signatures::wire::signatures::RefusalKind::Final,
+                kind: signatures_wire::RefusalKind::Final,
             },
             lines::RefusedObject {
                 hash: heads.first().cloned().unwrap_or_default(),
                 reason: "its signatures do not prove it: unsigned".to_owned(),
-                kind: suzatary_signatures::wire::signatures::RefusalKind::Trust,
+                kind: signatures_wire::RefusalKind::Trust,
             },
         ],
     }]);
-    samples.add([suzatary_api::wire::MePayload {
+    samples.add([api::MePayload {
         login: CAST.owner.email.to_owned(),
         actor: Some(CAST.owner.actor.to_owned()),
         chains: vec!["life".to_owned()],
@@ -2078,11 +2058,11 @@ fn the_answers_vector_holds_every_answer() {
         zone: "America/New_York".to_owned(),
     }]);
     let held = |todo: &str, title: &str, state, value: Option<f64>| {
-        Some(suzatary_cards::wire::cards::HeldTodo {
-            row: suzatary_todo::wire::todo::Neighbour {
+        Some(cards_wire::HeldTodo {
+            row: todo_wire::Neighbour {
                 todo: todo.to_owned(),
                 state,
-                value: Some(suzatary_todo::wire::todo::Fulfillment::of_value(value)),
+                value: Some(todo_wire::Fulfillment::of_value(value)),
                 on_loop: None,
                 unlinked: String::new(),
                 unconfirmed: false,
@@ -2092,115 +2072,114 @@ fn the_answers_vector_holds_every_answer() {
     };
     // A fixed version, so a release does not move the vector; the route's own is the build's.
     // A release file names ids alone, so a todo the box's chain does not hold has no title.
-    samples.add([suzatary_cards::wire::cards::AboutPayload {
+    samples.add([cards_wire::AboutPayload {
         version: "1.15.0".to_owned(),
         build: "dev".to_owned(),
         completes: vec![
-            suzatary_cards::wire::cards::Shipped {
+            cards_wire::Shipped {
                 todo: "calendarlinks".to_owned(),
                 held: held(
                     "calendarlinks",
                     "calendar links",
-                    suzatary_todo::wire::todo::EntryState::Completed,
+                    todo_wire::EntryState::Completed,
                     Some(1.0),
                 ),
             },
-            suzatary_cards::wire::cards::Shipped {
+            cards_wire::Shipped {
                 todo: "elsewhere".to_owned(),
                 held: None,
             },
         ],
     }]);
-    let item =
-        |todo: &str, title: &str, state, value, lot, named| suzatary_api::wire::ReleaseItem {
-            todo: todo.to_owned(),
-            held: held(todo, title, state, value),
-            lot,
-            named,
-        };
-    samples.add([suzatary_api::wire::ReleasesPayload {
+    let item = |todo: &str, title: &str, state, value, lot, named| api::ReleaseItem {
+        todo: todo.to_owned(),
+        held: held(todo, title, state, value),
+        lot,
+        named,
+    };
+    samples.add([api::ReleasesPayload {
         chain: "suzatary".to_owned(),
         reads: "1.0".to_owned(),
         releases: vec![
-            suzatary_api::wire::ReleaseRow {
+            api::ReleaseRow {
                 todo: "suzatarytwo".to_owned(),
                 held: held(
                     "suzatarytwo",
                     "Suzatary 2.0",
-                    suzatary_todo::wire::todo::EntryState::Open,
+                    todo_wire::EntryState::Open,
                     Some(0.42),
                 ),
                 version: "2.0".to_owned(),
-                lot: suzatary_release::release::Lot::Open,
-                place: suzatary_release::release::Place::Next,
+                lot: release::Lot::Open,
+                place: release::Place::Next,
                 items: vec![
                     item(
                         "portsuites",
                         "ports as suites",
-                        suzatary_todo::wire::todo::EntryState::Open,
+                        todo_wire::EntryState::Open,
                         Some(0.55),
-                        suzatary_release::release::Lot::Open,
-                        suzatary_release::release::Named::Current,
+                        release::Lot::Open,
+                        release::Named::Current,
                     ),
                     item(
                         "calendarlinks",
                         "calendar links",
-                        suzatary_todo::wire::todo::EntryState::Completed,
+                        todo_wire::EntryState::Completed,
                         Some(1.0),
-                        suzatary_release::release::Lot::Completed,
-                        suzatary_release::release::Named::Current,
+                        release::Lot::Completed,
+                        release::Named::Current,
                     ),
                     item(
                         "wireonce",
                         "the wire once",
-                        suzatary_todo::wire::todo::EntryState::Open,
+                        todo_wire::EntryState::Open,
                         Some(0.6),
-                        suzatary_release::release::Lot::Completed,
-                        suzatary_release::release::Named::Current,
+                        release::Lot::Completed,
+                        release::Named::Current,
                     ),
                     item(
                         "instancesplit",
                         "split the instance",
-                        suzatary_todo::wire::todo::EntryState::Cancelled,
+                        todo_wire::EntryState::Cancelled,
                         Some(1.0),
-                        suzatary_release::release::Lot::Cancelled,
-                        suzatary_release::release::Named::Current,
+                        release::Lot::Cancelled,
+                        release::Named::Current,
                     ),
                     item(
                         "onboarding",
                         "onboarding",
-                        suzatary_todo::wire::todo::EntryState::Open,
+                        todo_wire::EntryState::Open,
                         Some(0.5),
-                        suzatary_release::release::Lot::Open,
-                        suzatary_release::release::Named::Dropped,
+                        release::Lot::Open,
+                        release::Named::Dropped,
                     ),
                 ],
             },
-            suzatary_api::wire::ReleaseRow {
+            api::ReleaseRow {
                 todo: "suzatarytwoone".to_owned(),
                 held: None,
                 version: "2.1".to_owned(),
-                lot: suzatary_release::release::Lot::Open,
-                place: suzatary_release::release::Place::Later,
+                lot: release::Lot::Open,
+                place: release::Place::Later,
                 items: Vec::new(),
             },
         ],
     }]);
-    samples.add([suzatary_api::wire::AuthoredPayload {
+    samples.add([api::AuthoredPayload {
         todo: CAST.todos.agents.id.to_owned(),
         event: "Created(...)".to_owned(),
         revision: None,
     }]);
-    samples.add([suzatary_signatures::wire::signatures::DevicePayload {
+    samples.add([signatures_wire::DevicePayload {
         ok: true,
         devices: 1,
     }]);
     samples.add([
-        suzatary_api::wire::PortalPayload {
-            push: suzatary_api::wire::PortalPush::None,
+        api::PortalPayload {
+            push: api::PortalPush::None,
         },
-        suzatary_api::wire::PortalPayload {
-            push: suzatary_api::wire::PortalPush::Fcm {
+        api::PortalPayload {
+            push: api::PortalPush::Fcm {
                 sender: "100000000000".to_owned(),
             },
         },
@@ -2209,18 +2188,18 @@ fn the_answers_vector_holds_every_answer() {
         error: "refused".to_owned(),
     }]);
 
-    let todo = |pending_todo| suzatary_inbox::wire::inbox::ProposedTodo {
+    let todo = |pending_todo| inbox_wire::ProposedTodo {
         todo: CAST.todos.agents.id.to_owned(),
         body: "Reply".to_owned(),
         at: stamp(at),
         actor: "triage".to_owned(),
         pending_todo,
     };
-    let object = suzatary_inbox::wire::inbox::ProposedObject {
+    let object = inbox_wire::ProposedObject {
         position: 1,
-        act: suzatary_inbox::wire::inbox::ObjectAct::Added {
+        act: inbox_wire::ObjectAct::Added {
             todo: todo(false),
-            changes: vec![suzatary_inbox::wire::inbox::ProposedChange {
+            changes: vec![inbox_wire::ProposedChange {
                 field: "body".to_owned(),
                 before: String::new(),
                 after: "Reply".to_owned(),
@@ -2228,59 +2207,58 @@ fn the_answers_vector_holds_every_answer() {
         },
     };
     let others = [
-        suzatary_inbox::wire::inbox::ObjectAct::Edited {
+        inbox_wire::ObjectAct::Edited {
             todo: todo(false),
             changes: Vec::new(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Repriced {
+        inbox_wire::ObjectAct::Repriced {
             todo: todo(false),
             changes: Vec::new(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Created {
+        inbox_wire::ObjectAct::Created {
             todo: todo(true),
             note: "registered".to_owned(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Completed {
+        inbox_wire::ObjectAct::Completed {
             todo: todo(true),
             note: "done".to_owned(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Cancelled {
+        inbox_wire::ObjectAct::Cancelled {
             todo: todo(false),
             note: String::new(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Reopened {
+        inbox_wire::ObjectAct::Reopened {
             todo: todo(false),
             note: String::new(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Tended {
+        inbox_wire::ObjectAct::Tended {
             todo: todo(false),
             note: String::new(),
         },
-        suzatary_inbox::wire::inbox::ObjectAct::Respecified {
+        inbox_wire::ObjectAct::Respecified {
             todo: todo(false),
             note: String::new(),
         },
     ]
     .into_iter()
     .enumerate()
-    .map(|(n, act)| suzatary_inbox::wire::inbox::ProposedObject {
+    .map(|(n, act)| inbox_wire::ProposedObject {
         position: n + 2,
         act,
     });
-    let rows: Vec<suzatary_inbox::wire::inbox::ProposedObject> =
-        std::iter::once(object).chain(others).collect();
-    samples.add([suzatary_api::wire::DrawnPayload {
+    let rows: Vec<inbox_wire::ProposedObject> = std::iter::once(object).chain(others).collect();
+    samples.add([api::DrawnPayload {
         title: "Setup".to_owned(),
         proposals: vec![wire::ProposalRow {
             index: 0,
-            act: suzatary_inbox::wire::inbox::ProposedAct::Changes {
+            act: inbox_wire::ProposedAct::Changes {
                 chain: "life".to_owned(),
                 changes: rows.clone(),
                 problem: String::new(),
             },
-            card: suzatary_inbox::wire::inbox::Card {
+            card: inbox_wire::Card {
                 title: "Change the chain".to_owned(),
-                by: suzatary_inbox::wire::inbox::Asker::Triage {},
+                by: inbox_wire::Asker::Triage {},
                 sentence: String::new(),
                 fields: Vec::new(),
                 body: String::new(),
@@ -2293,7 +2271,7 @@ fn the_answers_vector_holds_every_answer() {
                 failed: String::new(),
                 readonly: String::new(),
                 link: None,
-                reaches: suzatary_inbox::wire::inbox::Reaches::Nobody {},
+                reaches: inbox_wire::Reaches::Nobody {},
             },
             why: "a message asks for it".to_owned(),
             sources: vec!["briefing:2026-09-02".parse().expect("a reference")],
@@ -2323,12 +2301,9 @@ fn the_answers_vector_holds_every_answer() {
         .lines
         .objects()
         .expect("the lines read");
-    let opened = transcript::opened(
-        &objects,
-        &|name: &suzatary_memory::secretary::locked_text::KeyName| {
-            bundle.conversations.conversations().reads().key(name)
-        },
-    );
+    let opened = transcript::opened(&objects, &|name: &KeyName| {
+        bundle.conversations.conversations().reads().key(name)
+    });
     let mut skeleton = suzatary_lines::secretary::outlines::Outlines::default();
     skeleton.hold(
         objects
@@ -2382,23 +2357,23 @@ fn the_answers_vector_holds_every_answer() {
     let indices: Vec<usize> = conversations[1].proposals.iter().map(|p| p.index).collect();
     samples.add([secretary_routes::drawn(&server, &cards, &stages, &indices).expect("drawn")]);
     let mut attaching = conversations[1].clone();
-    let files: Vec<suzatary_inbox::wire::inbox::CardFile> = [
-        suzatary_inbox::wire::inbox::FileFrom::Mail {
+    let files: Vec<inbox_wire::CardFile> = [
+        inbox_wire::FileFrom::Mail {
             message: "a".repeat(16),
         },
-        suzatary_inbox::wire::inbox::FileFrom::Drive {
+        inbox_wire::FileFrom::Drive {
             path: "Documents/lease.pdf".to_owned(),
         },
-        suzatary_inbox::wire::inbox::FileFrom::Upload { id: "1".repeat(64) },
-        suzatary_inbox::wire::inbox::FileFrom::Kept {},
-        suzatary_inbox::wire::inbox::FileFrom::Repo {
+        inbox_wire::FileFrom::Upload { id: "1".repeat(64) },
+        inbox_wire::FileFrom::Kept {},
+        inbox_wire::FileFrom::Repo {
             repo: "bmabsout/resume_typst".to_owned(),
             path: "cv.typ".to_owned(),
             at: "a".repeat(40),
         },
     ]
     .into_iter()
-    .map(|from| suzatary_inbox::wire::inbox::CardFile {
+    .map(|from| inbox_wire::CardFile {
         name: "lease.pdf".to_owned(),
         media: "application/pdf".to_owned(),
         size: "12 KB".to_owned(),
@@ -2407,14 +2382,14 @@ fn the_answers_vector_holds_every_answer() {
     })
     .collect();
     if let Some(proposal) = attaching.proposals.first_mut() {
-        proposal.act = suzatary_inbox::wire::inbox::ProposedAct::Email {
+        proposal.act = inbox_wire::ProposedAct::Email {
             account: CAST.owner.email.to_owned(),
             to: vec![CAST.counsel.email.to_owned()],
             cc: Vec::new(),
             subject: "The deed".to_owned(),
             body: "Attached.".to_owned(),
             attachments: files.clone(),
-            held: suzatary_inbox::wire::inbox::HeldIn::Read { values: Vec::new() },
+            held: inbox_wire::HeldIn::Read { values: Vec::new() },
         };
         proposal.card.files = files;
     }
@@ -2422,10 +2397,10 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([wire::MemoryPayload {
         facts: vec![
             wire::FactRow {
-                id: suzatary_memory::secretary::memory::FactId(1),
+                id: FactId(1),
                 at: stamp(at),
                 fact: "Takes the early train".to_owned(),
-                kind: suzatary_memory::secretary::memory::Kind::Person,
+                kind: Kind::Person,
                 said: wire::FactSaid::Said {
                     on: wire::SaidOn::Turn {
                         conversation: deed.to_string(),
@@ -2434,10 +2409,10 @@ fn the_answers_vector_holds_every_answer() {
                 },
             },
             wire::FactRow {
-                id: suzatary_memory::secretary::memory::FactId(2),
+                id: FactId(2),
                 at: stamp(at),
                 fact: format!("{} keeps the books", CAST.counsel.name),
-                kind: suzatary_memory::secretary::memory::Kind::Person,
+                kind: Kind::Person,
                 said: wire::FactSaid::Said {
                     on: wire::SaidOn::Tapped {
                         conversation: deed.to_string(),
@@ -2446,15 +2421,12 @@ fn the_answers_vector_holds_every_answer() {
                 },
             },
             wire::FactRow {
-                id: suzatary_memory::secretary::memory::FactId(6),
+                id: FactId(6),
                 at: stamp(at),
                 fact: "Takes the early train on weekdays".to_owned(),
-                kind: suzatary_memory::secretary::memory::Kind::Owner,
+                kind: Kind::Owner,
                 said: wire::FactSaid::Merged {
-                    from: vec![
-                        suzatary_memory::secretary::memory::FactId(4),
-                        suzatary_memory::secretary::memory::FactId(5),
-                    ],
+                    from: vec![FactId(4), FactId(5)],
                     origins: vec![
                         wire::SaidOn::Turn {
                             conversation: deed.to_string(),
@@ -2473,15 +2445,15 @@ fn the_answers_vector_holds_every_answer() {
             },
         ],
         cap: 200,
-        forgotten: vec![suzatary_memory::secretary::memory::FactId(3)],
+        forgotten: vec![FactId(3)],
         merged: vec![
             wire::MergedFact {
-                fact: suzatary_memory::secretary::memory::FactId(4),
-                into: suzatary_memory::secretary::memory::FactId(6),
+                fact: FactId(4),
+                into: FactId(6),
             },
             wire::MergedFact {
-                fact: suzatary_memory::secretary::memory::FactId(5),
-                into: suzatary_memory::secretary::memory::FactId(6),
+                fact: FactId(5),
+                into: FactId(6),
             },
         ],
         cards: vec![wire::CardWords {
@@ -2490,56 +2462,56 @@ fn the_answers_vector_holds_every_answer() {
         }],
     }]);
     samples.add([
-        suzatary_api::wire::Frame::State {
+        api::Frame::State {
             state: ConversationState::Thinking,
         },
-        suzatary_api::wire::Frame::Delta {
+        api::Frame::Delta {
             text: "Hel".to_owned(),
         },
-        suzatary_api::wire::Frame::Turn,
-        suzatary_api::wire::Frame::Working {
+        api::Frame::Turn,
+        api::Frame::Working {
             verb: "context".to_owned(),
         },
-        suzatary_api::wire::Frame::Block {
+        api::Frame::Block {
             n: 0,
             sha: "d".repeat(64),
             source: "= Plan".to_owned(),
         },
     ]);
     let plan = suzatary_todo::rendering::ANSWER
-        .key(&suzatary_base::answer::Renderable::of("= Plan"))
+        .key(&Renderable::of("= Plan"))
         .expect("a block prints");
     samples.add([
-        suzatary_api::wire::BlockRender {
+        api::BlockRender {
             html: "<h2>Plan</h2>".to_owned(),
             key: plan.clone(),
-            copied: suzatary_api::wire::BlockCopied::Slots {
+            copied: api::BlockCopied::Slots {
                 slots: vec!["a".repeat(64)],
             },
         },
-        suzatary_api::wire::BlockRender {
+        api::BlockRender {
             html: "<h2>Plan</h2>".to_owned(),
             key: plan,
-            copied: suzatary_api::wire::BlockCopied::NoSlot,
+            copied: api::BlockCopied::NoSlot,
         },
     ]);
     samples.add([row(1)]);
     samples.add([
-        suzatary_api::wire::RevealPayload::Shown {
+        api::RevealPayload::Shown {
             value: "000-12-3456".to_owned(),
         },
-        suzatary_api::wire::RevealPayload::Gone,
-        suzatary_api::wire::RevealPayload::NotKept,
+        api::RevealPayload::Gone,
+        api::RevealPayload::NotKept,
     ]);
     samples.add([
-        suzatary_api::wire::Uploaded::Kept {
+        api::Uploaded::Kept {
             file: row(2),
             attachment: suzatary_held::attachment::Attachment::accept(&[
                 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0x00,
             ])
             .expect("a photo"),
         },
-        suzatary_api::wire::Uploaded::Sensitive {
+        api::Uploaded::Sensitive {
             why: "it names a tax number".to_owned(),
             folder: "Private".to_owned(),
         },
@@ -2551,13 +2523,13 @@ fn the_answers_vector_holds_every_answer() {
         kind: suzatary_base::answer::Kind::Heading,
         html: Some("<h2>Plan</h2>".to_owned()),
     };
-    samples.add([suzatary_api::wire::BriefingsPayload {
-        briefings: vec![suzatary_api::wire::BriefingRow {
+    samples.add([api::BriefingsPayload {
+        briefings: vec![api::BriefingRow {
             date: "2026-09-02".to_owned(),
             title: "Tuesday".to_owned(),
             words: 120,
         }],
-        briefs: vec![suzatary_api::wire::BriefRow {
+        briefs: vec![api::BriefRow {
             date: "2026-09-02".to_owned(),
             conversation: deed.to_string(),
             turn: 1,
@@ -2567,69 +2539,66 @@ fn the_answers_vector_holds_every_answer() {
         }],
     }]);
     samples.add([
-        suzatary_api::wire::BriefingPayload {
+        api::BriefingPayload {
             date: "2026-09-02".to_owned(),
-            day: suzatary_api::wire::BriefingDay::Brief {
+            day: api::BriefingDay::Brief {
                 conversation: deed.to_string(),
                 turn: 1,
                 text: "= Plan".to_owned(),
                 blocks: vec![block],
             },
         },
-        suzatary_api::wire::BriefingPayload {
+        api::BriefingPayload {
             date: "2026-09-01".to_owned(),
-            day: suzatary_api::wire::BriefingDay::Saved {
+            day: api::BriefingDay::Saved {
                 source: "= Monday".to_owned(),
                 rich: None,
             },
         },
     ]);
-    samples.add([suzatary_api::wire::CalendarPayload {
+    samples.add([api::CalendarPayload {
         from: "2026-09-02".to_owned(),
         days: 7,
         text: "Nothing booked".to_owned(),
         rich: None,
     }]);
-    samples.add([suzatary_api::wire::InboxPayload {
+    samples.add([api::InboxPayload {
         accounts: vec![CAST.owner.email.to_owned()],
         messages: [
-            suzatary_mail::mail::Disposed::Undecided,
-            suzatary_mail::mail::Disposed::Noise,
-            suzatary_mail::mail::Disposed::Skip,
-            suzatary_mail::mail::Disposed::Unkeyed,
+            mail::Disposed::Undecided,
+            mail::Disposed::Noise,
+            mail::Disposed::Skip,
+            mail::Disposed::Unkeyed,
         ]
         .into_iter()
-        .map(|disposition| suzatary_mail::mail::MailRow {
+        .map(|disposition| mail::MailRow {
             disposition,
             ..mail_row()
         })
         .chain([mail_row()])
         .collect(),
     }]);
-    samples.add([suzatary_api::wire::MailSearchPayload {
+    samples.add([api::MailSearchPayload {
         q: "from:counsel".to_owned(),
         accounts: Vec::new(),
         messages: vec![mail_row()],
     }]);
-    samples.add([suzatary_triage::wire::triage::WatchesPayload {
-        watches: [
-            suzatary_triage::wire::triage::WatchOn::Sender,
-            suzatary_triage::wire::triage::WatchOn::Subject,
-        ]
-        .into_iter()
-        .map(|on| suzatary_triage::wire::triage::MailWatch {
-            id: "0123456789abcdef".to_owned(),
-            on,
-            text: "counsel".to_owned(),
-            set: "2026-09-02T12:00:00".to_owned(),
-            until: "2026-09-16T12:00:00".to_owned(),
-        })
-        .collect(),
+    samples.add([triage_wire::WatchesPayload {
+        watches: [triage_wire::WatchOn::Sender, triage_wire::WatchOn::Subject]
+            .into_iter()
+            .map(|on| triage_wire::MailWatch {
+                id: "0123456789abcdef".to_owned(),
+                on,
+                text: "counsel".to_owned(),
+                set: "2026-09-02T12:00:00".to_owned(),
+                until: "2026-09-16T12:00:00".to_owned(),
+            })
+            .collect(),
     }]);
-    samples.add([suzatary_api::wire::ThreadPayload {
+    samples.add([api::ThreadPayload {
         thread: "000000000000c3fb".to_owned(),
-        messages: vec![suzatary_api::wire::MailPage {
-            message: suzatary_mail::mail::MailMessage {
+        messages: vec![api::MailPage {
+            message: mail::MailMessage {
                 row: mail_row(),
                 thread: "000000000000c3fb".to_owned(),
                 headers: vec![suzatary_held::message_part::MailHeader {
@@ -2638,7 +2607,7 @@ fn the_answers_vector_holds_every_answer() {
                 }],
                 body: "The signature is due.".to_owned(),
                 truncated: false,
-                links: vec![suzatary_mail::mail::MailLink {
+                links: vec![mail::MailLink {
                     url: "https://example.com/deed".to_owned(),
                     label: "Upload".to_owned(),
                 }],
@@ -2648,17 +2617,15 @@ fn the_answers_vector_holds_every_answer() {
     }]);
 
     {
-        use suzatary_connect::connect::{Group, Standing};
-        let line = |key: &str, label: &str, standing: Standing, cards: &[&str]| {
-            suzatary_cards::wire::cards::OverviewLine {
+        let line =
+            |key: &str, label: &str, standing: Standing, cards: &[&str]| cards_wire::OverviewLine {
                 key: key.to_owned(),
                 label: label.to_owned(),
                 detail: Some(format!("{label}, in a sentence.")),
                 standing,
                 cards: cards.iter().map(|card| (*card).to_owned()).collect(),
                 replaces: Vec::new(),
-            }
-        };
+            };
         let lines = |group: Group| match group {
             Group::Storage => vec![line("repository", "Data repository", Standing::Kept, &[])],
             Group::Mail => vec![line(
@@ -2711,16 +2678,16 @@ fn the_answers_vector_holds_every_answer() {
             ],
             Group::Drive | Group::Coding | Group::Box => Vec::new(),
         };
-        samples.add([suzatary_cards::wire::cards::Overview {
+        samples.add([cards_wire::Overview {
             groups: Group::ALL
                 .into_iter()
-                .map(|group| suzatary_cards::wire::cards::OverviewGroup {
+                .map(|group| cards_wire::OverviewGroup {
                     group,
                     lines: lines(group),
                 })
                 .collect(),
             ask: "setup".to_owned(),
-            offers: vec![suzatary_cards::wire::cards::Offer {
+            offers: vec![cards_wire::Offer {
                 template: "google".to_owned(),
                 group: Group::Mail,
                 title: "a Google account (its mail and calendars)".to_owned(),
@@ -2728,7 +2695,6 @@ fn the_answers_vector_holds_every_answer() {
         }]);
     }
     {
-        use suzatary_inbox::secretary::phase::Phase;
         samples.add([
             Phase::Trying {
                 attempt: 1,
@@ -2743,7 +2709,6 @@ fn the_answers_vector_holds_every_answer() {
         ]);
     }
     {
-        use suzatary_api::wire::Order;
         samples.add([
             Order::Same,
             Order::Below,
@@ -2754,56 +2719,49 @@ fn the_answers_vector_holds_every_answer() {
     }
 
     // The browser's module's own answers, with every arm of its walk and of its proof.
-    let verdict =
-        |hash: &str, walk: suzatary_api::wire::Walk, condition: suzatary_api::wire::Condition| {
-            suzatary_api::wire::ObjectVerdict {
-                hash: hash.to_owned(),
-                computed: hash.to_owned(),
-                hash_ok: true,
-                walk,
-                condition,
-                holds: if hash.starts_with('a') {
-                    suzatary_api::wire::Verified::Event {
-                        kind: "Created".to_owned(),
-                        todo: CAST.todos.agents.id.to_owned(),
-                        actor: "owner".to_owned(),
-                        at: "2026-09-02T12:00:00".to_owned(),
-                    }
-                } else {
-                    suzatary_api::wire::Verified::Envelope {
-                        kind: "Woven".to_owned(),
-                    }
-                },
+    let verdict = |hash: &str, walk: api::Walk, condition: api::Condition| api::ObjectVerdict {
+        hash: hash.to_owned(),
+        computed: hash.to_owned(),
+        hash_ok: true,
+        walk,
+        condition,
+        holds: if hash.starts_with('a') {
+            api::Verified::Event {
+                kind: "Created".to_owned(),
+                todo: CAST.todos.agents.id.to_owned(),
+                actor: "owner".to_owned(),
+                at: "2026-09-02T12:00:00".to_owned(),
             }
-        };
+        } else {
+            api::Verified::Envelope {
+                kind: "Woven".to_owned(),
+            }
+        },
+    };
     let tip = "a".repeat(64);
     let stray = "b".repeat(64);
     samples.add([
-        suzatary_api::wire::VerifiedPayload {
+        api::VerifiedPayload {
             tips: vec![tip.clone()],
             objects: vec![verdict(
                 &tip,
-                suzatary_api::wire::Walk::Reached { depth: 0 },
-                suzatary_api::wire::Condition::Clean,
+                api::Walk::Reached { depth: 0 },
+                api::Condition::Clean,
             )],
             walked: 1,
             verified: 1,
             genesis: vec![tip.clone()],
             linearisation: vec![tip.clone()],
-            found: suzatary_api::wire::Found::of(Vec::new()),
+            found: api::Found::of(Vec::new()),
         },
-        suzatary_api::wire::VerifiedPayload {
+        api::VerifiedPayload {
             tips: vec![tip.clone()],
             objects: vec![
-                verdict(
-                    &tip,
-                    suzatary_api::wire::Walk::Reached { depth: 0 },
-                    suzatary_api::wire::Condition::Clean,
-                ),
+                verdict(&tip, api::Walk::Reached { depth: 0 }, api::Condition::Clean),
                 verdict(
                     &stray,
-                    suzatary_api::wire::Walk::Unreached,
-                    suzatary_api::wire::Condition::Flawed {
+                    api::Walk::Unreached,
+                    api::Condition::Flawed {
                         problem: "not reachable from any head by its parents".to_owned(),
                     },
                 ),
@@ -2812,31 +2770,31 @@ fn the_answers_vector_holds_every_answer() {
             verified: 2,
             genesis: vec![tip.clone()],
             linearisation: vec![tip.clone(), stray.clone()],
-            found: suzatary_api::wire::Found::of(vec![format!(
+            found: api::Found::of(vec![format!(
                 "object {stray} is not reachable from any head"
             )]),
         },
     ]);
     samples.add([
-        suzatary_api::wire::ProvenanceRow {
+        api::ProvenanceRow {
             hash: tip.clone(),
-            proof: suzatary_api::wire::Proof::Proven {
+            proof: api::Proof::Proven {
                 key: "c".repeat(64),
             },
             said: "signed by the key cccccccc".to_owned(),
         },
-        suzatary_api::wire::ProvenanceRow {
+        api::ProvenanceRow {
             hash: tip.clone(),
-            proof: suzatary_api::wire::Proof::Predates,
+            proof: api::Proof::Predates,
             said: "written before signatures".to_owned(),
         },
-        suzatary_api::wire::ProvenanceRow {
+        api::ProvenanceRow {
             hash: stray.clone(),
-            proof: suzatary_api::wire::Proof::Unproven,
+            proof: api::Proof::Unproven,
             said: "not proven: no key signs it".to_owned(),
         },
     ]);
-    samples.add([suzatary_api::wire::SignedObject {
+    samples.add([api::SignedObject {
         hash: tip.clone(),
         text: format!(
             "Signed(object='{stray}', key='{}', signature='')",
@@ -2844,18 +2802,18 @@ fn the_answers_vector_holds_every_answer() {
         ),
     }]);
     samples.add([
-        suzatary_api::wire::StoreFrame {
-            store: suzatary_api::wire::StoreName::Lines,
+        api::StoreFrame {
+            store: api::StoreName::Lines,
             heads: vec![tip.clone()],
         },
-        suzatary_api::wire::StoreFrame {
-            store: suzatary_api::wire::StoreName::TopicAliases,
+        api::StoreFrame {
+            store: api::StoreName::TopicAliases,
             heads: Vec::new(),
         },
     ]);
 
-    samples.add([suzatary_api::wire::RecordPayload {
-        summaries: vec![suzatary_api::wire::RecordSummary {
+    samples.add([api::RecordPayload {
+        summaries: vec![api::RecordSummary {
             node: "a".repeat(64),
             handle: "0+16".to_owned(),
             lines: 16,
@@ -2863,8 +2821,7 @@ fn the_answers_vector_holds_every_answer() {
         }],
     }]);
 
-    let names: std::collections::BTreeSet<String> =
-        suzatary_api::wire::answer_names().into_iter().collect();
+    let names: std::collections::BTreeSet<String> = api::answer_names().into_iter().collect();
     let covered: std::collections::BTreeSet<String> = samples.0.keys().cloned().collect();
     assert_eq!(
         covered, names,
@@ -2893,8 +2850,8 @@ fn pages_read_what_serde_printed(samples: &BTreeMap<String, Vec<Sample>>) {
         };
     }
     let readers = doors![
-        suzatary_cards::wire::cards::AboutPayload,
-        suzatary_cards::wire::cards::Overview,
+        cards_wire::AboutPayload,
+        cards_wire::Overview,
         suzatary_topics::wire::topics::AttachmentRow,
         suzatary_topics::wire::topics::ConversationPayload,
         suzatary_topics::wire::topics::ConversationsPayload,
@@ -2903,22 +2860,22 @@ fn pages_read_what_serde_printed(samples: &BTreeMap<String, Vec<Sample>>) {
         suzatary_topics::wire::topics::SearchPayload,
         suzatary_topics::wire::topics::StreamPayload,
         suzatary_topics::wire::topics::TopicsPayload,
-        suzatary_api::wire::AuthoredPayload,
-        suzatary_api::wire::BriefingPayload,
-        suzatary_api::wire::BriefingsPayload,
-        suzatary_api::wire::CalendarPayload,
-        suzatary_api::wire::DrawnPayload,
-        suzatary_api::wire::FoldPayload,
-        suzatary_api::wire::InboxPayload,
-        suzatary_api::wire::MailSearchPayload,
-        suzatary_api::wire::RecordPayload,
-        suzatary_api::wire::ReleasesPayload,
-        suzatary_api::wire::ThreadPayload,
-        suzatary_api::wire::TodoPayload,
-        suzatary_api::wire::Uploaded,
-        suzatary_api::wire::WaitingPayload,
-        suzatary_todo::wire::todo::FieldChange,
-        suzatary_triage::wire::triage::WatchesPayload,
+        api::AuthoredPayload,
+        api::BriefingPayload,
+        api::BriefingsPayload,
+        api::CalendarPayload,
+        api::DrawnPayload,
+        api::FoldPayload,
+        api::InboxPayload,
+        api::MailSearchPayload,
+        api::RecordPayload,
+        api::ReleasesPayload,
+        api::ThreadPayload,
+        api::TodoPayload,
+        api::Uploaded,
+        api::WaitingPayload,
+        todo_wire::FieldChange,
+        triage_wire::WatchesPayload,
     ];
     for (name, read) in readers {
         let held = samples
@@ -2943,8 +2900,8 @@ mod erased {
 }
 
 /// A member the set holds as a failure, as the fold and the Inbox name it.
-fn failed_chain() -> suzatary_signatures::wire::signatures::FailedChain {
-    suzatary_signatures::wire::signatures::FailedChain {
+fn failed_chain() -> signatures_wire::FailedChain {
+    signatures_wire::FailedChain {
         chain: "suzatary".to_owned(),
         why: "two geneses: the chain is two prodromes".to_owned(),
     }
@@ -2953,10 +2910,6 @@ fn failed_chain() -> suzatary_signatures::wire::signatures::FailedChain {
 /// The hex a stored slot's associated data binds is the hex this build names.
 #[test]
 fn a_stored_slot_is_under_the_rules_this_build_names() {
-    use suzatary_held::redact::Rules;
-    use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
-
     let text = std::fs::read_to_string(vector("replicas.json")).expect("the replicas vector");
     let vectors: serde_json::Value = serde_json::from_str(&text).expect("json");
     let stored: Vec<&str> = vectors["conversations"]
@@ -2985,17 +2938,13 @@ fn a_stored_slot_is_under_the_rules_this_build_names() {
 /// A device that pulls the lines' skeleton whole from the frontier its last answer named, and
 /// holds every node and key it was given.
 struct Device {
-    since: prodrome_store::store::frontier::Since,
+    since: frontier::Since,
     nodes: BTreeMap<String, lines::SkeletonNode>,
     keys: BTreeMap<String, String>,
 }
 
 impl Device {
-    fn pull(
-        &mut self,
-        lines: &suzatary_stores::stores::conversations::InMemory,
-        books: routes::Books<'_>,
-    ) {
+    fn pull(&mut self, lines: &Conversations, books: routes::Books<'_>) {
         let answer = routes::lines_skeleton(
             lines.conversations(),
             &self.since,
@@ -3004,9 +2953,8 @@ impl Device {
             routes::Cut::Whole,
         )
         .expect("the skeleton reads");
-        self.since = prodrome_store::store::frontier::Since::Frontier(
-            prodrome_store::store::frontier::Token::parse(&answer.frontier.digest)
-                .expect("a token"),
+        self.since = frontier::Since::Frontier(
+            frontier::Token::parse(&answer.frontier.digest).expect("a token"),
         );
         self.nodes.extend(
             answer
@@ -3022,12 +2970,8 @@ fn keys_conversation() -> ConversationId {
     ConversationId::new("2026-09-02-keys".to_owned()).expect("a slug")
 }
 
-fn three_turns(
-    under: &suzatary_memory::secretary::scrubbed_under::ScrubbedUnder,
-) -> suzatary_stores::stores::conversations::InMemory {
-    use suzatary_lines::secretary::line_event::LineEvent;
-    use suzatary_store::store::Doc as _;
-    let lines = suzatary_stores::stores::conversations::InMemory::default();
+fn three_turns(under: &ScrubbedUnder) -> Conversations {
+    let lines = Conversations::default();
     let opened = begun(now(), "Keys");
     let said = |n: i64| person(later(now(), n), &format!("Question {n}"), None);
     for (held, entry) in [opened, said(1), said(2), said(3)].iter().enumerate() {
@@ -3049,7 +2993,7 @@ fn three_turns(
     lines
 }
 
-fn erase_line(lines: &suzatary_stores::stores::conversations::InMemory, at: usize) {
+fn erase_line(lines: &Conversations, at: usize) {
     let keys = transcript::read(lines.conversations(), &keys_conversation())
         .expect("reads")
         .lines()[at]
@@ -3061,7 +3005,7 @@ fn erase_line(lines: &suzatary_stores::stores::conversations::InMemory, at: usiz
         lines.conversations(),
         &keys_conversation(),
         keys,
-        suzatary_memory::secretary::erasure::Erasure::Asked {
+        Erasure::Asked {
             by: actor(CAST.owner.actor),
         },
         later(now(), 60),
@@ -3071,25 +3015,20 @@ fn erase_line(lines: &suzatary_stores::stores::conversations::InMemory, at: usiz
 }
 
 /// `migrate-scrub` run on the box, and swept.
-fn migrate(lines: &suzatary_stores::stores::conversations::InMemory) {
+fn migrate(lines: &Conversations) {
     let done =
         rescrub::run(lines.conversations(), later(now(), 30), rescrub::BATCH).expect("migrated");
     assert!(done.resealed > 0, "the stale slots are sealed again");
 }
 
 /// Every reseal sealed again from its own seal, as a change to the rules would, then swept.
-fn migrate_again(lines: &suzatary_stores::stores::conversations::InMemory) {
+fn migrate_again(lines: &Conversations) {
     reseal_again(lines);
     transcript::sweep(lines.conversations()).expect("swept");
 }
 
 /// Every reseal sealed again from its own seal, with no sweep after: both reseals' keys held.
-fn reseal_again(lines: &suzatary_stores::stores::conversations::InMemory) {
-    use suzatary_lines::secretary::line_event::LineEvent;
-    use suzatary_lines::secretary::line_shape::LineShape;
-    use suzatary_memory::secretary::line_words::LineWords;
-    use suzatary_memory::secretary::locked_text::KeyName;
-    use suzatary_store::store::Doc as _;
+fn reseal_again(lines: &Conversations) {
     let read = transcript::read(lines.conversations(), &keys_conversation()).expect("reads");
     // Each slot's words as a reader reads them, by the key of the slot as first written.
     let words: BTreeMap<KeyName, LineWords> = read
@@ -3136,14 +3075,11 @@ enum Then {
     Away,
 }
 
-type Step<'a> = (
-    &'a dyn Fn(&suzatary_stores::stores::conversations::InMemory),
-    Then,
-);
+type Step<'a> = (&'a dyn Fn(&Conversations), Then);
 
 fn fresh() -> Device {
     Device {
-        since: prodrome_store::store::frontier::Since::Nothing,
+        since: frontier::Since::Nothing,
         nodes: BTreeMap::new(),
         keys: BTreeMap::new(),
     }
@@ -3152,13 +3088,9 @@ fn fresh() -> Device {
 /// The box restored from a copy taken before the migration: the lines keep every reseal, and the
 /// keys are the copy's, so each first seal is back and no reseal's own key is held.
 fn restore_keys_from_before(
-    lines: &suzatary_stores::stores::conversations::InMemory,
-    before: &[(
-        suzatary_memory::secretary::locked_text::KeyName,
-        suzatary_memory::secretary::locked_text::TextKey,
-    )],
+    lines: &Conversations,
+    before: &[(KeyName, suzatary_memory::secretary::locked_text::TextKey)],
 ) {
-    use suzatary_store::store::Doc as _;
     for name in lines.keys.names() {
         lines.keys.remove(&name).expect("removed");
     }
@@ -3168,12 +3100,8 @@ fn restore_keys_from_before(
 }
 
 fn held_keys(
-    lines: &suzatary_stores::stores::conversations::InMemory,
-) -> Vec<(
-    suzatary_memory::secretary::locked_text::KeyName,
-    suzatary_memory::secretary::locked_text::TextKey,
-)> {
-    use suzatary_store::store::Gets as _;
+    lines: &Conversations,
+) -> Vec<(KeyName, suzatary_memory::secretary::locked_text::TextKey)> {
     lines
         .keys
         .names()
@@ -3187,8 +3115,7 @@ fn held_keys(
 
 /// An erasure that names a reseal's own key and not its slot's first key, which `erase` refuses:
 /// it would leave the first seal open on a device that never held the reseal's key.
-fn erase_a_reseal_s_key(lines: &suzatary_stores::stores::conversations::InMemory) {
-    use suzatary_lines::secretary::line_shape::LineShape;
+fn erase_a_reseal_s_key(lines: &Conversations) {
     let objects = lines.lines.objects().expect("reads");
     let own = objects
         .iter()
@@ -3200,7 +3127,7 @@ fn erase_a_reseal_s_key(lines: &suzatary_stores::stores::conversations::InMemory
         lines.conversations(),
         &keys_conversation(),
         [own].into(),
-        suzatary_memory::secretary::erasure::Erasure::Asked {
+        Erasure::Asked {
             by: actor(CAST.owner.actor),
         },
         later(now(), 60),
@@ -3214,19 +3141,10 @@ fn erase_a_reseal_s_key(lines: &suzatary_stores::stores::conversations::InMemory
 /// A device that pulls once before `steps`, after each as it says, and once at the end, is left
 /// the box's keys by the box's rule over the objects (`transcript::dead`) and by the core's rule
 /// over the skeleton it took (`Outlines::retired`).
-fn converged(
-    name: &str,
-    lines: &suzatary_stores::stores::conversations::InMemory,
-    steps: &[Step<'_>],
-) {
-    use suzatary_lines::secretary::outlines;
-    use suzatary_lines::secretary::outlines::Parsed;
-    use suzatary_memory::secretary::locked_text::KeyName;
+fn converged(name: &str, lines: &Conversations, steps: &[Step<'_>]) {
     let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        prodrome_store::store::frontier::Frontiers::remembered(
-            prodrome_store::store::frontier::KEPT,
-        ),
+        Epochs::remembered(),
+        frontier::Frontiers::remembered(frontier::KEPT),
     );
     let books = routes::Books {
         epochs: &epochs,
@@ -3303,15 +3221,14 @@ fn converged(
 
 #[test]
 fn every_way_a_key_dies_leaves_a_device_the_box_s_keys() {
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
     let (current, unversioned) = (ScrubbedUnder::current(()), ScrubbedUnder::Unversioned);
-    let migrate_twice = |lines: &suzatary_stores::stores::conversations::InMemory| {
+    let migrate_twice = |lines: &Conversations| {
         migrate(lines);
         migrate_again(lines);
     };
     let restored = three_turns(&unversioned);
     let before = held_keys(&restored);
-    let restore = |lines: &suzatary_stores::stores::conversations::InMemory| {
+    let restore = |lines: &Conversations| {
         restore_keys_from_before(lines, &before);
     };
     converged(
@@ -3354,9 +3271,6 @@ fn every_way_a_key_dies_leaves_a_device_the_box_s_keys() {
 /// The reseal a slot was sealed again from comes after its newest reseal.
 #[test]
 fn a_slot_resealed_twice_reads_its_newest_reseal() {
-    use suzatary_lines::secretary::line_shape::LineShape;
-    use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
-    use suzatary_store::store::Gets as _;
     let lines = three_turns(&ScrubbedUnder::Unversioned);
     migrate(&lines);
     reseal_again(&lines);
@@ -3418,7 +3332,6 @@ proptest::proptest! {
             1..6,
         )
     ) {
-        use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
         // Sealing again reads every slot's words, so it comes after a migration and before any
         // erasure.
         let mut migrated = false;
@@ -3431,7 +3344,7 @@ proptest::proptest! {
                 Move::Erase(at) => erased.insert(at),
             })
             .collect();
-        let run = |step: Move| -> Box<dyn Fn(&suzatary_stores::stores::conversations::InMemory)> {
+        let run = |step: Move| -> Box<dyn Fn(&Conversations)> {
             match step {
                 Move::Migrate => Box::new(migrate),
                 Move::SealAgain => Box::new(migrate_again),
