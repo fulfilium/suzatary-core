@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.344] - 2026-12-05
+
+### Changed
+- **The header's rules run in the views module.** The stale banner and its three sentences,
+  the unsent toast's step (what is said about acts the box has not taken, once per todo and
+  state, and when to step again), the live line's words, the bar and the More sheet drawn from
+  the desk's destinations, and who `/api/me` says this tab is, moved from TypeScript to
+  `app/pages` (`stale.rs`, `outbox.rs`, `link.rs`, `nav.rs`, `header.rs`, `login.rs`). The
+  sentences keep their words. The shell keeps the DOM, the Retry act, the timer and the painter
+  that draws a part only when it moved. Nothing stored on the device changes.
+- **The pages read every answer with a smaller reader.** A page now reads the
+  box's answers through the Prodrome's `FromJson`, which reads a checked tape
+  of the JSON, and no longer through serde's `Deserialize`. The views module is
+  about 987 KB smaller (4,882,296 to 3,895,405 bytes) and 81 KB smaller after
+  brotli (846,962 to 765,634 bytes). The answers a page shows are the same.
+- The Prodrome moves from `7049bdd0` to `955b7440`. This brings `prodrome-json`
+  (the tape reader and `#[derive(FromJson)]`), a group of objects admitted
+  whole or not at all, the one list of several stores, a check of the objects
+  a DAG does not hold yet, and the digest's water marks.
+- A device-code consent card is three arms of `ProposedAct` (`auth`,
+  `auth_send`, `auth_calendar`) in place of one untagged arm. The JSON is the
+  same.
+- The typesetter's name carries the new revision, so each kept render's key
+  changes once.
+
 ## [2.1.343] - 2026-12-05
 
 ### Added
