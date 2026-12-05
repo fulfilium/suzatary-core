@@ -7,3 +7,4 @@ pub mod revision;
 pub mod standing;
 pub mod stores;
 pub mod topic;
+pub mod write;

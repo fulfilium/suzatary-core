@@ -1,7 +1,7 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import { barsToldIn } from "./core"
+import { barsToldIn, CoreError } from "./core"
 import type { BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
@@ -41,6 +41,10 @@ export namespace storeset {
   export type Told = Pick<Sealed, "name" | "conversation">
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "All"]
+
+  // A topic write and the names of the objects its events made, kept while the box has not taken them.
+  type Kept = { readonly write: topics.Write; readonly at: string; readonly actor: string; readonly names: readonly string[] }
+  const Unsent = d.json(d.arr(d.arr(d.obj<{ hash: string; literal: string; keys: readonly string[] }>({ hash: d.str, literal: d.str, keys: d.arr(d.str) }))))
 
   // The core's two topic stores and their one reading, made once per move of either.
   export type Topics = { readonly replicas: { readonly [N in topics.Store]: TopicStore }; readonly reading: TopicReading }
@@ -105,6 +109,8 @@ export namespace storeset {
     // again, as for a store never landed, until a pull of it ends whole.
     const replaced = (name: stores.Name) => (): void => {
       for (const s of SCOPE_NAMES) if (SCOPES[s].includes(name)) readies[s].forget()
+      const written = WRITTEN.find(w => w === name)
+      if (written !== undefined) void rebase(written).catch(failed(written))
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
@@ -235,6 +241,29 @@ export namespace storeset {
       )
     const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), All: readyOf(SCOPES.All, all) }
 
+    // The writes of each topic store whose events the box has not taken: a later epoch of the store holds none of what
+    // those events rest on, so each is planned again over the new epoch's reading (`rebase`).
+    const unsentWrites: { [N in topics.Store]: Kept[] } = { topics: [], "topic-aliases": [] }
+    const unsentNames = (store: TopicStore): ReadonlySet<string> => {
+      const posts = Unsent(store.unsent())
+      if (posts.type === "Error") throw new CoreError(`a topic store's unsent objects: unexpected shape (${posts.e})`)
+      return new Set(posts.v.flatMap(piece => piece.map(o => o.hash)))
+    }
+
+    // Every write the box does not hold yet, let go and written again in order, once the store's new epoch is whole.
+    const rebase = async (name: topics.Store): Promise<void> => {
+      await readies.All.get()
+      const { store, sync } = topicStores[name]
+      const again = await sync.exclusive(async () => {
+        const unsent = unsentNames(store)
+        const live = unsentWrites[name].filter(k => k.names.some(n => unsent.has(n)))
+        unsentWrites[name] = []
+        if (live.length > 0) await sync.kept(store.let_go(JSON.stringify(live.flatMap(k => k.names.filter(n => unsent.has(n))))))
+        return live
+      })
+      for (const k of again) await write(k.write, k.at, k.actor)
+    }
+
     // Each event planned for `w`, sealed, signed and kept in one move; handed over behind the answer.
     const write = async (w: topics.Write, at: string, actor: string): Promise<void> => {
       const name = topics.store(w)
@@ -249,7 +278,11 @@ export namespace storeset {
       // Planned, sealed, signed and kept in the store's turn, so the reading planned from is the one written over.
       const signed = await sync.exclusive(async () => {
         const events = await measured("plan", () => topics.plan(topicsNow().reading, w, at, actor))
-        return measured("keep", () => writes.own(name, store, events, frame => sync.kept(frame)))
+        const before = unsentNames(store)
+        const kept = await measured("keep", () => writes.own(name, store, events, frame => sync.kept(frame)))
+        const names = [...unsentNames(store)].filter(n => !before.has(n))
+        if (names.length > 0) unsentWrites[name].push({ write: w, at, actor, names })
+        return kept
       })
       if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${NOUNS[name]} was kept unsigned (${signed.why}); the next sync signs it.` })
       void writes.handOver(name).catch(failed(name))
