@@ -29,7 +29,6 @@ pub(crate) enum Place<'a> {
     /// The stream, filtered to the rounds carrying every topic named.
     Secretary(&'a [String]),
     Memory,
-    NewTopic,
     Conversations,
     Inbox(&'a str),
     Settings,
@@ -76,7 +75,6 @@ impl<'a> Place<'a> {
                 format!("#/secretary{}", search(&[("topics", &topics.join(","))]))
             }
             Place::Memory => "#/secretary/memory".to_owned(),
-            Place::NewTopic => "#/secretary/new".to_owned(),
             Place::Conversations => "#/conversations".to_owned(),
             Place::Inbox(open) => format!("#/inbox{}", search(&[("open", open)])),
             Place::Settings => "#/settings".to_owned(),

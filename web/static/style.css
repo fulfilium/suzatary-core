@@ -5516,7 +5516,6 @@ h1[tabindex="-1"]:focus {
   font: inherit;
 }
 
-.act.act-newtopic,
 .act.act-topicwrite {
   flex: none;
   border-color: var(--primary);

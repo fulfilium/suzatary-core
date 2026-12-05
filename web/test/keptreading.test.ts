@@ -63,7 +63,8 @@ const memberships = (s: ObjectStore, r: Rng, n: number): string | undefined => {
   const reading = new core.TopicReading(s, aliases)
   const target = `round:c${r.int(3)}/${r.int(3)}`
   const topic = r.pick(["travel", "work", "garden"])
-  const e = r.bool() ? reading.add(target, topic, at(n), r.pick(["ada", "bob"])) : (JSON.parse(reading.remove(target, topic, at(n), "ada")) as string[])[0]
+  const write = r.bool() ? { type: "Add", target, topic } : { type: "Remove", target, topic }
+  const e = (JSON.parse(reading.plan(JSON.stringify(write), at(n), r.pick(["ada", "bob"]))) as string[])[0]
   reading.free()
   aliases.free()
   return e
@@ -71,7 +72,8 @@ const memberships = (s: ObjectStore, r: Rng, n: number): string | undefined => {
 const aliasing = (s: ObjectStore, r: Rng, n: number): string | undefined => {
   const members = storeOf(new core.Memberships(), [genesis("topics")])
   const reading = new core.TopicReading(members, s)
-  const e = (JSON.parse(reading.rename(r.pick(["travel", "work"]), r.pick(["trips", "job"]), at(n), "ada")) as string[])[0]
+  const write = { type: "Rename", from: r.pick(["travel", "work"]), to: r.pick(["trips", "job"]) }
+  const e = (JSON.parse(reading.plan(JSON.stringify(write), at(n), "ada")) as string[])[0]
   reading.free()
   members.free()
   return e

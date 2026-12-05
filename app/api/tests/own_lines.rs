@@ -13,7 +13,7 @@ use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
 use suzatary_api::routes::{self, Books, Cut};
 use suzatary_api::sync::Holding;
 use suzatary_base::capability::Entropy;
-use suzatary_base::conversation_id::DEFAULT;
+use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_conversations::secretary::store::{Entry, Kind, Namer, Title};
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::held_replica::{AskedAgain, HeldReplica, NotAnAnswer, Sealing};
@@ -1134,7 +1134,6 @@ fn a_refused_edit_gives_its_words_back_as_an_edit() {
     reason = "one law over a refused topic, a held conversation, a reset and a line the rows took"
 )]
 fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
-    use suzatary_lines::secretary::held_replica::Ruling;
     use suzatary_store::replica::writes::{Answer, Refusal};
     let lines = InMemory::default();
     let opened = Entry::Opened {
@@ -1155,15 +1154,29 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     };
     let (begun, opening, _) = tab
         .seal(
-            Sealing::Begin {
+            Sealing::Open {
                 title: Some(Title::new("Permits").expect("a title")),
-                question: question("Is the permit due?"),
             },
             at(1),
             &ada,
             &Fixed(AtomicU8::new(31)),
         )
         .expect("sealed");
+    let topic = begun
+        .iter()
+        .find_map(|own| own.node.conversation())
+        .expect("its conversation")
+        .to_owned();
+    tab.seal(
+        Sealing::Say {
+            conversation: ConversationId::new(topic.clone()).expect("an id"),
+            question: question("Is the permit due?"),
+        },
+        at(1),
+        &ada,
+        &Fixed(AtomicU8::new(35)),
+    )
+    .expect("sealed");
     let (_, held_question, _) = tab
         .seal(
             Sealing::Say {
@@ -1185,45 +1198,19 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
         )
     };
     let _ = tab.answered(vec![never(&opening), never(&held_question)]);
-    let topic = begun
-        .iter()
-        .find_map(|own| own.node.conversation())
-        .expect("its conversation")
-        .to_owned();
-    let elsewhere = |tab: &HeldReplica| -> Vec<String> {
-        tab.refused_elsewhere()
-            .into_iter()
-            .map(|(_, ruling)| match ruling {
-                Ruling::Refused { words, .. } => words.quoted().to_owned(),
-                Ruling::Unsent | Ruling::Trust | Ruling::Later { .. } => String::new(),
-            })
-            .collect()
-    };
-    let mut found = elsewhere(&tab);
-    found.sort();
-    assert_eq!(
-        found,
-        ["Is the permit due?", "Permits"],
-        "the topic's title and question"
-    );
     assert_eq!(
         tab.refused_topics()
             .keys()
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
-        [topic],
+        [topic.as_str()],
         "the held conversation's refused question is no refused topic"
     );
     let _ = tab.start_over();
-    assert_eq!(
-        elsewhere(&tab).len(),
-        2,
-        "nothing of a held conversation, after the rows start over"
-    );
     let words: std::collections::BTreeSet<_> = tab
-        .refused_elsewhere()
+        .rulings(&ConversationId::new(topic.clone()).expect("an id"))
         .into_iter()
-        .map(|(name, _)| name)
+        .map(|(own, _)| own.name().clone())
         .collect();
     let _ = tab.acted(&words);
     assert!(
@@ -1381,19 +1368,21 @@ proptest::proptest! {
         };
         // The opening (no name, so no words) and the chain of questions resting on it, in order.
         let (begun, opening, _) = tab
-            .seal(Sealing::Begin { title: None, question: question(0) }, at(1), &ada, &Fixed(AtomicU8::new(61)))
+            .seal(Sealing::Open { title: None }, at(1), &ada, &Fixed(AtomicU8::new(61)))
             .expect("sealed");
         let topic = suzatary_base::conversation_id::ConversationId::new(
             begun.iter().find_map(|own| own.node.conversation()).expect("its conversation"),
         )
         .expect("an id");
-        let questioned: Vec<_> = begun
-            .iter()
-            .map(|own| own.node.name().clone())
-            .filter(|name| *name != opening)
-            .collect();
-        let mut chain = vec![opening];
-        chain.extend(questioned);
+        let (_, first, _) = tab
+            .seal(
+                Sealing::Say { conversation: topic.clone(), question: question(0) },
+                at(1),
+                &ada,
+                &Fixed(AtomicU8::new(62)),
+            )
+            .expect("sealed");
+        let mut chain = vec![opening, first];
         // Four records deep on purpose: the opening, its question, and two questions over it.
         for n in 1..3usize {
             let (_, name, _) = tab
@@ -1432,10 +1421,8 @@ proptest::proptest! {
         let kept: Vec<_> = tab.own().iter().filter(|own| !going.contains(own.node.print())).cloned().collect();
         let _ = reloaded.take_own(&kept);
         let _ = reloaded.acted(&acted);
-        // Ruled on the topic's page, or on the page that begins topics where its opening was refused.
         let ruled: BTreeSet<_> = names(reloaded.rulings(&topic))
             .into_iter()
-            .chain(reloaded.refused_elsewhere())
             .map(|(name, _)| name)
             .collect();
         for name in &chain {

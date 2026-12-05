@@ -1760,9 +1760,7 @@ fn transcript(m: &Model) -> Node<Msg> {
         Held::Refused(why) => (
             Some(format!("The box refused this topic: {why}.")),
             None,
-            vec![
-                view! { P "problem" [link("", Place::NewTopic, "Its words are on the New topic page.")] },
-            ],
+            Vec::new(),
             false,
             None,
         ),

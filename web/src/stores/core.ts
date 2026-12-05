@@ -148,6 +148,8 @@ export interface Written extends Posted {
   /** When a write dated ahead may be posted again, in milliseconds on this device's clock, given the seconds it reads
    * ahead of the box's; `undefined` for never. */
   due: (ahead: number | undefined, now: number) => number | undefined;
+  /** The frame of letting `names` and what rests on them go, taken once kept. */
+  let_go: (names: string) => Uint8Array;
 }
 
 
@@ -178,8 +180,6 @@ export interface ObjectStore extends Replicated {
 export interface ChainStore extends Replicated, Written {
   /** `{untrusted, root}`, or `null` before the box spoke. */
   policy: () => string;
-  /** The frame of letting `names` and what rests on them go, taken once kept. */
-  let_go: (names: string) => Uint8Array;
   /** Whether the box holds all of it, and it all the box said it holds. */
   settled: () => boolean;
   /** The heads the box last said, JSON, or `null` before it spoke. */
@@ -302,8 +302,6 @@ export interface Lines extends Written, Refusable, Pulls {
   releasable: (told: string) => string;
   /** The box's sentence where `id` is a topic this device began and the box refused. */
   refused_topic: (id: string) => string | undefined;
-  /** `[{line, ruling}]`: own lines refused for good, with words, of topics the box refused. */
-  refused_elsewhere: () => string;
   hold: (add: string, drop: string) => void;
   /** `hold` of literals already checked against their names, so none is hashed again: the conversations they moved. */
   hold_admitted: (add: string, drop: string) => string;
@@ -377,9 +375,8 @@ export interface Printed {
 
 export interface TopicReading {
   bar: () => string;
-  add: (target: string, topic: string, at: string, actor: string) => string | undefined;
-  remove: (target: string, topic: string, at: string, actor: string) => string;
-  rename: (from: string, to: string, at: string, actor: string) => string;
+  /** `[<event>, …]`: what makes the reading hold `write`, a JSON `topics.Write`, none where it already does. */
+  plan: (write: string, at: string, actor: string) => string;
   free: () => void;
 }
 

@@ -67,7 +67,6 @@ use suzatary_lines::secretary::{conversations, prune, rescrub};
 use suzatary_mail::mail::account;
 use suzatary_memory::secretary::salted_text;
 use suzatary_services::web;
-use suzatary_topics::secretary::topics::backfill;
 
 pub enum Postman {
     Real(Arc<Instance>),
@@ -1417,12 +1416,6 @@ enum Action {
         #[arg(long)]
         actor: Option<String>,
     },
-    /// The topics on rounds and notes.
-    Topics {
-        /// What to do with them.
-        #[command(subcommand)]
-        action: TopicsAction,
-    },
     /// Seal again, under the current redaction rules, every slot whose words passed older rules,
     /// destroy the keys they replace, and keep each line no key opens any more as its husk: the
     /// step every change to the rules is followed by.
@@ -1471,54 +1464,6 @@ enum DigestAction {
         #[arg(long, default_value = "3")]
         runs: std::num::NonZeroU32,
     },
-}
-
-#[derive(Debug, clap::Subcommand)]
-enum TopicsAction {
-    /// Give the rounds and notes of each conversation the map names its topics, once, as the
-    /// assistant; a conversation the map does not name gets no topic. A second run writes
-    /// nothing.
-    Carry {
-        /// A TOML file with one table per conversation id, each `topics = [..]` naming 1 to 3
-        /// topics.
-        #[arg(long, required_unless_present = "dry_run")]
-        map: Option<std::path::PathBuf>,
-        /// Write nothing: without `--map`, list every conversation to write the map from; with
-        /// it, print what each conversation would get.
-        #[arg(long)]
-        dry_run: bool,
-    },
-    /// A one-time pass: the compactor's model, in batches, gives each round no topic is on 0 to
-    /// 3 topics from the topics in use, shown the owner's own words alone; a new topic is made
-    /// only when it is on 3 rounds or more. A dry run proposes, and `--apply` writes what it
-    /// proposed as the assistant. Applying twice writes nothing.
-    Backfill {
-        /// Ask the model, print the topics each round would get and the new topics, and write
-        /// nothing to the stores.
-        #[arg(long, required_unless_present = "apply")]
-        dry_run: bool,
-        /// With `--dry-run`, also write what it proposes to this file, for `--apply`.
-        #[arg(long, requires = "dry_run")]
-        plan: Option<std::path::PathBuf>,
-        /// Write exactly what a dry run's plan file says, asking no model; a plan whose rounds
-        /// have gained other topics since is refused whole.
-        #[arg(long, conflicts_with = "dry_run")]
-        apply: Option<std::path::PathBuf>,
-    },
-}
-
-#[derive(Debug, Clone)]
-pub enum CarryRun {
-    List,
-    /// Print what the map would give; write nothing.
-    Show(std::path::PathBuf),
-    Write(std::path::PathBuf),
-}
-
-#[derive(Debug, Clone)]
-enum BackfillRun {
-    Plan(Option<std::path::PathBuf>),
-    Apply(std::path::PathBuf),
 }
 
 use suzatary_connect::settings::Edits;
@@ -1670,37 +1615,6 @@ fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
         Action::MigrateScrub { apply } => {
             migrate_scrub(instance, *apply, &mut std::io::stdout()).map(|_| ())
         }
-        Action::Topics {
-            action: TopicsAction::Carry { map, dry_run },
-        } => {
-            let run = match (map, dry_run) {
-                (None, _) => CarryRun::List,
-                (Some(map), true) => CarryRun::Show(map.clone()),
-                (Some(map), false) => CarryRun::Write(map.clone()),
-            };
-            carry(instance, &run, &mut std::io::stdout()).map(|_| ())
-        }
-        Action::Topics {
-            action: TopicsAction::Backfill { apply, plan, .. },
-        } => {
-            let out = &mut std::io::stdout();
-            let run = match (apply, plan) {
-                (Some(file), _) => BackfillRun::Apply(file.clone()),
-                (None, plan) => BackfillRun::Plan(plan.clone()),
-            };
-            match run {
-                BackfillRun::Apply(file) => backfill_apply(instance, &file, out),
-                BackfillRun::Plan(plan) => {
-                    let model = crate::interpreters::CompactorModel::new(
-                        instance,
-                        instance.secretary.compactors.first().clone(),
-                    );
-                    let mut asked = |system: &ForModel, text: ForModel| model.ask(system, text);
-                    backfill_plan(instance, plan.as_deref(), &mut asked, out)
-                }
-            }
-            .map(|_| ())
-        }
     }
 }
 
@@ -1716,191 +1630,6 @@ pub fn census(instance: &Instance, out: &mut dyn std::io::Write) -> anyhow::Resu
         suzatary_digest::secretary::digest_census::Census::of(&digest, &rule)
     )?;
     Ok(())
-}
-
-/// `topics backfill --dry-run`: writes the plan to `file`, never the stores. Returns how many
-/// rounds get a topic.
-pub fn backfill_plan(
-    instance: &Instance,
-    file: Option<&std::path::Path>,
-    model: &mut dyn FnMut(&ForModel, ForModel) -> Result<String, model::ModelError>,
-    out: &mut impl std::io::Write,
-) -> anyhow::Result<usize> {
-    use anyhow::Context as _;
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
-    let conversations =
-        conversations::list(conversations(instance).conversations()).map_err(refused)?;
-    let topics = instance.secretary.topics.open();
-    let planned = backfill::plan(&conversations, &topics.stores().reading()?, model)?;
-    for (target, given) in &planned.rounds {
-        let given = if given.is_empty() {
-            "(no topic)".to_owned()
-        } else {
-            given
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        writeln!(out, "{target}  {given}")?;
-    }
-    for (rounds, why) in &planned.failed {
-        let rounds: Vec<String> = rounds.iter().map(ToString::to_string).collect();
-        writeln!(out, "not answered, left out: {}: {why}", rounds.join(", "))?;
-    }
-    for (topic, rounds) in &planned.new {
-        writeln!(out, "new topic {topic}, on {rounds} round(s)")?;
-    }
-    for (topic, rounds) in &planned.dropped {
-        writeln!(
-            out,
-            "dropped {topic}, on {rounds} round(s): fewer than {} or a near twin of another topic",
-            backfill::RECURS
-        )?;
-    }
-    for problem in &planned.problems {
-        writeln!(out, "not used: {problem}")?;
-    }
-    writeln!(
-        out,
-        "{} round(s) hold none of the owner's words and were not sent",
-        planned.unsent
-    )?;
-    let count = planned.plan.rounds().len();
-    match file {
-        Some(file) => {
-            std::fs::write(file, planned.plan.print())
-                .with_context(|| format!("writing the plan {}", file.display()))?;
-            writeln!(
-                out,
-                "the plan gives {count} round(s) a topic; it is {}, for --apply; wrote nothing else",
-                file.display()
-            )?;
-        }
-        None => writeln!(
-            out,
-            "the plan gives {count} round(s) a topic; wrote nothing (--plan <file> keeps it)"
-        )?,
-    }
-    Ok(count)
-}
-
-/// `topics backfill --apply`: writes the plan as the assistant. Returns the memberships written.
-pub fn backfill_apply(
-    instance: &Instance,
-    file: &std::path::Path,
-    out: &mut impl std::io::Write,
-) -> anyhow::Result<usize> {
-    use anyhow::Context as _;
-    use suzatary_topics::secretary::topics::plan::Plan;
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
-    let text = std::fs::read_to_string(file)
-        .with_context(|| format!("reading the plan {}", file.display()))?;
-    let plan =
-        Plan::parse(&text).with_context(|| format!("the plan {} does not read", file.display()))?;
-    let conversations =
-        conversations::list(conversations(instance).conversations()).map_err(refused)?;
-    let topics = instance.secretary.topics.open();
-    topics.begin()?;
-    let _held = topics.memberships.locked()?;
-    let events = plan.apply(
-        &conversations,
-        &topics.stores().reading()?,
-        Clock::now(&SystemClock),
-    )?;
-    let count = events.len();
-    for event in events {
-        topics.memberships.append(event)?;
-    }
-    writeln!(out, "wrote {count} membership(s) as assistant")?;
-    Ok(count)
-}
-
-/// `topics carry`. Returns the memberships written or that would be; a listing returns 0.
-pub fn carry(
-    instance: &Instance,
-    run: &CarryRun,
-    out: &mut impl std::io::Write,
-) -> anyhow::Result<usize> {
-    use anyhow::Context as _;
-    use suzatary_topics::secretary::topics::carry::{self, Carrying, Map};
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
-    let conversations =
-        conversations::list(conversations(instance).conversations()).map_err(refused)?;
-    let (path, write) = match run {
-        CarryRun::List => {
-            for listed in carry::listing(&conversations) {
-                let opened = listed.opened;
-                writeln!(
-                    out,
-                    "{}  {:04}-{:02}-{:02}  {} round(s)  {}",
-                    listed.conversation,
-                    opened.year(),
-                    opened.month(),
-                    opened.day(),
-                    listed.rounds,
-                    listed.title
-                )?;
-            }
-            return Ok(0);
-        }
-        CarryRun::Show(path) => (path, false),
-        CarryRun::Write(path) => (path, true),
-    };
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("reading the map {}", path.display()))?;
-    let map = Map::parse(&text, &conversations).with_context(|| {
-        format!(
-            "the map {} is refused whole, and nothing was written",
-            path.display()
-        )
-    })?;
-    let topics = instance.secretary.topics.open();
-    let _held = if write {
-        topics.begin()?;
-        Some(topics.memberships.locked()?)
-    } else {
-        None
-    };
-    let planned = carry::plan(
-        &conversations,
-        &map,
-        &topics.stores().reading()?,
-        Clock::now(&SystemClock),
-    );
-    for carrying in &planned.conversations {
-        match carrying {
-            Carrying::Filed {
-                conversation,
-                topics,
-                rounds,
-                notes,
-                writes,
-            } => writeln!(
-                out,
-                "{conversation}  {}  {rounds} round(s) and {notes} note(s), {writes} membership(s) to write",
-                topics
-                    .topics()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )?,
-            Carrying::Unnamed { conversation } => writeln!(out, "{conversation}  (no topic)")?,
-        }
-    }
-    let count = planned.events.len();
-    if !write {
-        writeln!(
-            out,
-            "would write {count} membership(s) as assistant; wrote nothing"
-        )?;
-        return Ok(count);
-    }
-    for event in planned.events {
-        topics.memberships.append(event)?;
-    }
-    writeln!(out, "wrote {count} membership(s) as assistant")?;
-    Ok(count)
 }
 
 /// `prune-lines`: the census, in megabytes, then, with `apply`, each dead line husked.
