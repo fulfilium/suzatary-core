@@ -365,6 +365,8 @@ test("a husk one tab's purge kept stands through another tab's compaction, and a
   // purge husks that line and deletes its print. The quiet tab read nothing, so it holds no husk of its own.
   await quiet.ask({ type: "Shown", on: false })
   await searchedAll(reading)
+  // The inbox is read too, so its content is on the device when the box goes: a device holds what it read.
+  await reading.ask({ type: "Proposals", at: AT, memory: null })
   const husked = (): string[] => {
     const rows = [...device.rows("suzatary", "replica").entries()]
     const probe = new core.Lines()

@@ -67,6 +67,17 @@ export namespace inboxsync {
       () => null,
     )
 
+    // The frontier last prefetched, so that each landing is prefetched once, and again after a prefetch that failed.
+    let ahead: string | null = null
+    const prefetched = (frontier: string): void => {
+      if (ahead === frontier) return
+      ahead = frontier
+      const { first, rest } = inboxLacking(held)
+      void fetcher.fetch("Ahead", [...first, ...rest]).catch(() => {
+        ahead = null
+      })
+    }
+
     const engine = replicasync.of(
       {
         name: NAME,
@@ -76,12 +87,14 @@ export namespace inboxsync {
         // The tab writes no inbox object yet; a copy of an earlier build's is kept aside all the same, never dropped, so
         // that a write kept in it is not lost to the form's change (`LOCALWRITES` §5.5).
         holds: "OwnWrites",
-        // After the last landing the content no skeleton names is let go, like the lines' landing.
+        // After the last landing the content no skeleton names is let go, like the lines' landing, and once a reading has
+        // asked for the inbox its content is kept on the device behind it, so that an offline reading finds it.
         own: {
           ...replicasync.NO_OWN,
           landed: async () => {
             const swept = await fx.sweep()
             if (swept.type === "Error") fx.told(`row/${copies.kept(NAME)}`, copies.unread(NAME, swept.e))
+            if (held.wanted()) prefetched(held.since())
           },
         },
         now: time.now,
