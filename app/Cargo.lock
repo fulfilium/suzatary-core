@@ -5431,7 +5431,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2",
  "signal-hook",
  "thiserror",
  "toml 0.9.12+spec-1.1.0",
