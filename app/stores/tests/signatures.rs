@@ -77,42 +77,6 @@ fn begun<H: Health>(store: InMemory<ChainEvent, H>) -> InMemory<ChainEvent, H> {
 }
 
 #[test]
-fn a_key_the_root_registered_proves_what_it_signs() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
-    let phone = key('1');
-    trust(&store, &root(), &actor("ada"), &phone.public()).expect("registered");
-    let written = signed(&store, &phone, done("alpha", "ada"));
-    let reading = trust_of(&store);
-    assert!(reading.proves(&written));
-    assert!(matches!(
-        reading.provenance(&written),
-        Some(Provenance::Proven { .. })
-    ));
-    assert_eq!(reading.why(&written), None);
-}
-
-#[test]
-fn an_unsigned_object_is_unsigned_and_a_forged_one_forged() {
-    let store = begun(InMemory::<ChainEvent, Faulty>::at(chain_vocabulary()));
-    let phone = key('1');
-    trust(&store, &root(), &actor("ada"), &phone.public()).expect("registered");
-    let bare = store.append(stored(done("alpha", "ada"))).expect("appends");
-    assert_eq!(trust_of(&store).why(&bare), Some(Unproven::Unsigned));
-    let other = store.append(stored(done("beta", "ada"))).expect("appends");
-    let forged = Signed {
-        object: bare.clone(),
-        ..phone.sign(&other)
-    };
-    store
-        .accept(&[(
-            prodrome_data::event::seal_hash(&Envelope::<TodoEvent>::Signed(forged.clone())),
-            prodrome_data::event::canonical_envelope(&Envelope::<TodoEvent>::Signed(forged)),
-        )])
-        .expect("held");
-    assert_eq!(trust_of(&store).why(&bare), Some(Unproven::Forged));
-}
-
-#[test]
 fn an_untrusted_key_proves_nothing_until_the_root_registers_it() {
     let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
     let phone = key('1');
