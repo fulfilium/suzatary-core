@@ -20,6 +20,7 @@ export namespace tokens {
     "list": 320,
     "column": 480,
     "beside": 352,
+    "crumb": 64,
     "reading": 800,
   }
   export const space = {

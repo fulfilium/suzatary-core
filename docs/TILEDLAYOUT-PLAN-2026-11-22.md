@@ -632,7 +632,7 @@ Each stage lands alone and deletes something, except the first.
 | **a.** The general module and its laws, wired to nothing: one node kind with its fit, axis and shares, pinned leaves, shapes, `arrange` over every tree, the acts and the address | Nothing | Nothing | Every law of §3, over generated trees of any shape and generated viewports |
 | **b.** The existing special cases become instances: the list's pane, the todo's Back, the conversations column, the secretary panel as a pinned leaf, the Typst list's pane, the width-resolved route, and the 62rem rules as container queries on the tile. First, the spacing scale and the measures move into `tokens.typ` (§8.1) | The panel is a tile beside the page instead of a fixed overlay, and the page gives it room through the arrangement instead of `--aside` | The 503 lines of §0 and the 34 lines carrying `wide` | A workspace of one leaf draws today's page: the e2e scenes of today's phone pass unchanged, and the desktop scene sees the same tiles at 1440 px |
 | **c.** Open by the one rule for links between pages, `Below`, and the divider with its shares | A link in a todo to a message opens the message beside the todo on a desktop, and over it on a phone | The per-page open branches (`Tap` and `open_at` reading `wide` in `todos.rs`) | Open then close is the identity; an open never moves a pinned leaf |
-| **d.** The tree in the address, Back, and the bar as the root's crumb row | A reload, a link or Back restores the tiles of every workspace. A wide screen shows all eight destinations in the bar | `parseRoute` in TypeScript; `routelog.Kept`'s use for a page Back returns to; the bar's own list and painting in `nav.ts`, whose destinations become the root's declared children | The address round-trips; Back after an open restores the tree |
+| **d.** (landed, §18) The tree in the address, Back, and the bar as the root's crumb row | A reload, a link or Back restores the tiles of every workspace. A wide screen shows all eight destinations in the bar | `parseRoute` in TypeScript (already gone, stage 3 of the TypeScript cut); `routelog.Kept` and `view/kept.ts`; the bar's own list (already gone, the same stage), whose destinations are now the root's children. The bar's painting in `nav.ts` stays by decision (§18), so no part is left | The address round-trips; Back after an open restores the tree |
 | **e.** Workspaces a person adds and names, only if wanted | A new destination in the bar | Nothing to delete: a workspace is a child of the root, so this stage adds a name and an act | A named child round-trips through the address |
 
 **What the general tree makes later, honestly.** Stage a is larger than a module for columns
@@ -921,7 +921,7 @@ What this half did not do, and where it goes:
   page only to draw it, and lets one go when its leaf leaves the tree, when its mount was overtaken by a later address
   (it would draw nothing), or when more than the drawing's `keep` are hidden (each workspace's page but the drawn
   one's, and `MOST` less one behind a drawn page: ten), the one drawn longest ago first (`web/src/shell/keep.ts`). A
-  page let go and come back to is mounted again from its address, with `routelog.Kept`'s scroll, as before. A program
+  page let go and come back to is mounted again from its address, at the top (stage d, §18, took `routelog.Kept` away). A program
   is told it is drawn again only once its element is back in the document, so a focus it asked for while hidden lands.
 - **One machine for a program undrawn** (`web/src/pages/drain.ts`): `Drawn`, `Hidden`, `Leaving`, `Gone`. Hidden, a
   program reads and writes; a focus, a scroll and its keys wait until it is drawn, and a move of the address drops. Let
@@ -1047,3 +1047,34 @@ few lines):
 
 Not done: a put to the far edge of a node, or into another workspace, and a place the host names
 by path and index.
+
+## 18. Stage d: the tree in the address, Back, and the bar
+
+Stage d has landed. Most of its address was already there: stage c made the address the tree's print
+(`tiles::print` and `parse`, `Desk::address`), and the TypeScript cut's stage 3 moved the route grammar into
+`route.rs` and deleted `parseRoute`. This stage adds three things.
+
+- **The bar is the root's crumb row.** `Drawing.bar` is the root row of `arrange`, `shown` and `more`, and the bar's
+  width is the `crumb` measure (`tokens.typ`, 4rem) counted in the room. A phone's 390 px window shows four
+  destinations and More, and 1,280 px shows all eight. `destination::Part` no longer has a `Bar` place: the sheet
+  holds what the row did not show, in the order of the root's children. The sheet still holds the theme and the chain
+  picks, so More stands at every width.
+- **A request for a workspace's home focuses that workspace** (`Desk::left`) where it is not the one drawn, so what was
+  opened there stays open; a request for the one drawn goes to its home, as before. The bar's links stay the bare
+  destinations, so a link a person copies is the leaf's bare hash. The address prints the whole root where any
+  workspace differs from its home, so a reload or a link restores them (`#/inbox~|!(...)`).
+- **Back is a log of whole trees, and the desk decides the entry** (`tiles::entry`). A request to push is a new entry
+  where the tree it leads to has a page more or fewer, or its focused leaf was behind (a switch of workspace, or a
+  crumb on a phone, where the page the person sees changes). It replaces the reader's entry where nothing new comes
+  into view: a share, the place of a page, or the focus among tiles that are all drawn. §5 says every focus inside a
+  `Fits` node replaces. The phone's scenes need Back to leave the secretary for the todo it stood beside, so the rule
+  reads what is drawn, and that is why `entry` takes the viewport. A close goes back where the entry before is the
+  tree without that tile (`address.close`), as before.
+- **`routelog` holds addresses, nothing else.** `Kept` (the window's scroll and the keyed focus of an entry) and
+  `view/kept.ts` are gone. A page Back returns to is a tile the host keeps (§15), and the host puts back its scroll
+  and focus. A page let go of is mounted again at the top.
+
+What the stage did not do: the bar's elements are still painted by `nav.ts` in the header, not by the host's crumb
+painter in `tiles.ts`. The two draw different things (a count, a diamond, a sheet) and one stylesheet each.
+The bar's own list went in stage 3 of the TypeScript cut. A bar of eight at a window under 608 px is nine places
+wide, because More always stands.

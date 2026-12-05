@@ -1,9 +1,7 @@
-// The host of the tiles (`app/pages/src/desk.rs`). `draw` makes the DOM equal to the desk's drawing: one element per
-// tile, crumb row and divider, each placed by its rectangle's share of the room, and a style or a row's crumbs written
-// only where they differ, so the same drawing changes nothing. Where a page stands is the desk's; the host reads only the
-// room the tiles stand in. Every act on the tree goes through the desk, the app's one application (`desk.ts`): a link
-// followed in a tile and its page's `Go` are requests from that tile, a divider's drag, tap and keys resize it, and the
-// desk answers each request with the move of the address it makes; the tree moves only when the address does (`go`).
+// The host of the tiles (`app/pages/src/desk.rs`). `draw` makes the DOM equal to the desk's drawing, writing a style or a
+// row's crumbs only where they differ. The host reads only the room the tiles stand in. Every act on the tree goes
+// through the desk (`desk.ts`): a link followed in a tile and its page's `Go` are requests from that tile, a divider's
+// drag, tap and keys resize it, and the tree moves only when the address does (`go`).
 // A pinned leaf, docked or let go, is the desk's answer to the rule's say on the focused leaf (`Around.say`).
 //
 // A page keeps running while the desk's tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element
@@ -11,7 +9,7 @@
 // drawn again. The host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden,
 // the one drawn longest ago first (`desk.kept`); opened again, it is mounted again from its address.
 
-import type { Area, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route, Tab } from "../wire/generated/pages"
+import type { Area, Bar, Crumbs, DeskOrigin, DeskSay, DockSaid, Drawing, Drawn, Here, Line, Navigate, Notch, Opens, Pinned, Route } from "../wire/generated/pages"
 import desk from "./desk"
 import type { Mounted } from "../view/page"
 import { backButton } from "../view/page"
@@ -77,7 +75,7 @@ export namespace tiles {
     // Lets go the hidden pages of the routes `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (r: Route) => boolean) => void
     // The bar as the desk's tree lights it; none before the first address.
-    readonly bar: () => readonly Tab[] | null
+    readonly bar: () => Bar | null
     // The focused leaf of the address the desk read last; none before the first.
     readonly here: () => Here | null
     // A link followed or an open asked outside every tile.
@@ -147,8 +145,8 @@ export namespace tiles {
       desk.start(await module(), { url, ...roomOf(), dock: { type: "Absent" } }, view, address.navigate),
     )
     let shown: Shown = { type: "Waiting" }
-    // The bar, read from the desk's tree as an address moves it, before any page of it has loaded.
-    let bar: readonly Tab[] | null = null
+    // The bar, read from the desk's tree as an address or the room moves it, before any page of it has loaded.
+    let bar: Bar | null = null
     let latest = 0
     let drawings = 0
     const lines = el("div", { class: "tilelines" })
@@ -447,6 +445,7 @@ export namespace tiles {
       const was = drawing?.scroll ?? "Document"
       room = a.room
       drawing = a.drawing
+      bar = a.drawing.bar
       return [was, a.drawing]
     }
 
@@ -506,7 +505,7 @@ export namespace tiles {
       if (turn !== latest) return []
       if (shown.type === "Failed") view.replaceChildren()
       const log = app.now().log
-      d.said({ type: "Behind", address: log.entries[log.at - 1]?.address ?? null })
+      d.said({ type: "Behind", address: log.entries[log.at - 1] ?? null })
       // An address the desk reads otherwise than it was written (a tree it cannot read) it puts its print in place of,
       // which is the next go. The say is told of the page it read, which settles where the secretary stands.
       d.changed(url)
@@ -514,6 +513,7 @@ export namespace tiles {
       const here = d.drawing().here
       shown = { type: "Tiles", address: url, here, desk: d }
       d.said({ type: "Dock", dock: d.dock(here.route, say()).dock })
+      d.said({ type: "Room", ...roomOf() })
       bar = d.drawing().bar
       arrived(here, d)
       moved()

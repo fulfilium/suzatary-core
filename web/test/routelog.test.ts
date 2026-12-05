@@ -4,12 +4,10 @@ import assert from "node:assert/strict"
 import routelog from "../src/shell/routelog"
 import { address, forAll, type Rng } from "./gen"
 
-const kept = (r: Rng): routelog.Kept => ({ scroll: r.int(2000), focus: r.pick(["", "row/a", "group/home"]) })
-
-// A log a tab could hold: places gone to, left with something kept, and moved over.
+// A log a tab could hold: places gone to, replaced and moved over.
 const walk = (r: Rng): routelog.Log =>
   r.array(r.int(12), () => r.int(4)).reduce<routelog.Log>(
-    (l, k) => (k === 0 ? routelog.go(routelog.keep(l, kept(r)), address(r)) : k === 1 ? routelog.back(l) : k === 2 ? routelog.forward(l) : routelog.keep(l, kept(r))),
+    (l, k) => (k === 0 ? routelog.go(l, address(r)) : k === 1 ? routelog.back(l) : k === 2 ? routelog.forward(l) : routelog.replace(l, address(r))),
     routelog.of(address(r)),
   )
 
@@ -19,14 +17,14 @@ test("law: going to an address puts the reader at that address", () =>
     assert.equal(routelog.address(routelog.go(walk(r), a)), a)
   }))
 
-test("law: back after going is the identity on the view — the place and what was kept of it", () =>
+test("law: back after going is the identity on the place, and forward goes there again", () =>
   forAll(300, r => {
-    const l = routelog.keep(walk(r), kept(r))
+    const l = walk(r)
     const x = address(r)
     const there = routelog.go(l, x)
     if (x === routelog.address(l)) return assert.equal(there, l)
-    assert.deepEqual(routelog.here(routelog.back(there)), routelog.here(l))
-    assert.deepEqual(routelog.here(routelog.forward(routelog.back(there))), { address: x, kept: routelog.FRESH })
+    assert.equal(routelog.address(routelog.back(there)), routelog.address(l))
+    assert.equal(routelog.address(routelog.forward(routelog.back(there))), x)
   }))
 
 test("law: going somewhere drops what lay ahead; going where the reader is writes nothing", () =>
@@ -44,7 +42,7 @@ test("law: the browser moving to an entry the log wrote is the pointer moving th
   forAll(300, r => {
     const l = walk(r)
     const at = r.int(l.entries.length)
-    const moved = routelog.to(l, at, (l.entries[at] as routelog.Entry).address)
+    const moved = routelog.to(l, at, l.entries[at] as string)
     assert.deepEqual(moved.entries, l.entries)
     assert.equal(moved.at, at)
     assert.deepEqual(routelog.to(l, l.at - 1, routelog.address(routelog.back(l))), routelog.back(l))

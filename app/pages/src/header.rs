@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::destination::Tab;
+use crate::destination::Bar;
 use crate::link::{Line, Link};
 use crate::nav::{Nav, Standing};
 
@@ -9,7 +9,7 @@ use crate::nav::{Nav, Standing};
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(rename = "HeaderAsk")]
 pub(crate) struct Asked {
-    bar: Vec<Tab>,
+    bar: Bar,
     standing: Standing,
     link: Link,
 }
