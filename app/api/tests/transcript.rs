@@ -6,9 +6,10 @@
 //! read the same once each holds the other's objects.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use proptest::prelude::*;
+use suzatary_testkit::world::{rand_order, shuffle};
+use suzatary_testkit::{TempDir, scratch};
 
 use prodrome_data::event::{Actor, Envelope, Hash, canonical, canonical_envelope, parse_event};
 use prodrome_data::literal::Datetime;
@@ -72,23 +73,6 @@ fn at(n: u32) -> Datetime {
     Datetime::new(2026, 9, 30, 9, n / 60, n % 60, 0).expect("an instant")
 }
 
-/// A path nothing is at yet, gone with its directory when dropped.
-struct Scratch(
-    PathBuf,
-    #[expect(dead_code, reason = "held for its drop, which removes the directory")]
-    tempfile::TempDir,
-);
-
-impl Scratch {
-    fn new(name: &str) -> Self {
-        let dir = tempfile::Builder::new()
-            .prefix("suzatary-transcript-")
-            .tempdir()
-            .expect("a scratch directory");
-        Self(dir.path().join(name), dir)
-    }
-}
-
 /// Line `entry` of conversation `id` as the store keeps it: each slot of its words through the
 /// redaction door, as `LineEvent::write` sends them.
 fn scrubbed(id: &ConversationId, entry: &Entry<impl std::borrow::Borrow<Turn>>) -> Entry {
@@ -99,16 +83,6 @@ fn scrubbed(id: &ConversationId, entry: &Entry<impl std::borrow::Borrow<Turn>>) 
         .map(|words| Words::kept(words.scrubbed().expect("scrubs")))
         .collect();
     line_shape::join(id, shape, entry.at(), words)
-}
-
-/// How many bytes the words of `entry` print to, which is most of what a line weighs.
-fn weight(entry: &Entry) -> usize {
-    line_shape::split(entry)
-        .and_then(|(_, words)| words)
-        .expect("a line with its words")
-        .iter()
-        .map(|words| suzatary_memory::secretary::salted_text::Words::print(words).len())
-        .sum()
 }
 
 fn opened<T>() -> Entry<T> {
@@ -149,11 +123,28 @@ fn line_of(id: &ConversationId, held: usize, entry: &Entry) -> LineEvent {
     line
 }
 
+/// A store on disk in `dir`, not yet begun: a replica that adopts its first objects.
+fn replica(dir: &TempDir) -> Disk {
+    Disk::new(dir.path().join("store"), Everything)
+}
+
 /// A store on disk, begun as the box begins one.
-fn disk(scratch: &Scratch) -> Disk {
-    let store = Disk::new(&scratch.0, Everything);
+fn disk(dir: &TempDir) -> Disk {
+    let store = replica(dir);
     store.init("lines").expect("begun");
     store
+}
+
+/// A person's question at `second`.
+fn asked(second: u32, text: &str) -> Entry {
+    said(
+        second,
+        Turn::Person {
+            text: text.to_owned(),
+            references: Vec::new(),
+            attachments: Vec::new(),
+        },
+    )
 }
 
 /// One thing the box writes into a conversation; the builder turns each into a line, or skips it
@@ -1009,13 +1000,7 @@ proptest! {
         let lines = conversation(&script);
         let (memory, read) = written(&lines);
         let mut objects = memory.lines.objects().expect("objects");
-        let mut state = seed | 1;
-        for at in (1..objects.len()).rev() {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            objects.swap(at, usize::try_from(state % (at as u64 + 1)).expect("an index"));
-        }
+        shuffle(&mut objects, &mut rand_order(seed));
         let all = transcript::of_objects(objects, &|name: &suzatary_memory::secretary::locked_text::KeyName| memory.conversations().reads().key(name)).expect("reads");
         prop_assert_eq!(all.get(&id()), Some(&*read));
     }
@@ -1056,8 +1041,8 @@ proptest! {
     fn the_prodrome_store_reads_as_memory(script in steps()) {
         let lines = conversation(&script);
         let (_, read) = written(&lines);
-        let scratch = Scratch::new("fidelity");
-        let store = disk(&scratch);
+        let dir = scratch("fidelity");
+        let store = disk(&dir);
         on_disk(&store, &lines, 0);
         let all = transcript::of_objects(objects_of(&store), &key).expect("reads");
         prop_assert_eq!(all[&id()].stored(), read.stored());
@@ -1077,18 +1062,13 @@ proptest! {
     ) {
         let lines = conversation(&script);
         let shared = 1 + split % lines.len();
-        let (one, two) = (Scratch::new("one"), Scratch::new("two"));
-        let (a, b) = (disk(&one), Disk::new(&two.0, Everything));
+        let (one, two) = (scratch("one"), scratch("two"));
+        let (a, b) = (disk(&one), replica(&two));
         on_disk(&a, &lines[..shared], 0);
         adopt(&b, &a);
-        let ask = |n: usize, who: &str| said(
-            u32::try_from(n).expect("a second"),
-            Turn::Person {
-                text: format!("{who} {n}"),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-        );
+        let ask = |n: usize, who: &str| {
+            asked(u32::try_from(n).expect("a second"), &format!("{who} {n}"))
+        };
         let a_lines: Vec<Entry> = (0..mine).map(|n| ask(n, "phone")).collect();
         let b_lines: Vec<Entry> = (0..theirs).map(|n| ask(n, "laptop")).collect();
         on_disk(&a, &a_lines, shared);
@@ -1115,22 +1095,12 @@ proptest! {
 /// still owed, though the order puts it before the answer, where the queue would call it read.
 #[test]
 fn a_question_the_answer_did_not_see_stays_owed() {
-    let (one, two) = (Scratch::new("seen"), Scratch::new("unseen"));
-    let (a, b) = (disk(&one), Disk::new(&two.0, Everything));
+    let (one, two) = (scratch("seen"), scratch("unseen"));
+    let (a, b) = (disk(&one), replica(&two));
     on_disk(&a, &[opened()], 0);
     adopt(&b, &a);
-    let ask = |second: u32, text: &str| {
-        said(
-            second,
-            Turn::Person {
-                text: text.to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-        )
-    };
-    on_disk(&a, &[ask(2, "seen")], 1);
-    on_disk(&b, &[ask(1, "unseen")], 1);
+    on_disk(&a, &[asked(2, "seen")], 1);
+    on_disk(&b, &[asked(1, "unseen")], 1);
     on_disk(
         &a,
         &[said(
@@ -1147,7 +1117,7 @@ fn a_question_the_answer_did_not_see_stays_owed() {
     let read = &all[&id()];
     assert_eq!(
         read.entries()[1],
-        ask(1, "unseen"),
+        asked(1, "unseen"),
         "of two lines nothing orders, the earlier stamp first"
     );
     assert!(queue::delta(read.stored()).is_empty());
@@ -1160,19 +1130,9 @@ fn a_question_the_answer_did_not_see_stays_owed() {
 /// the stop stays owed on both, whichever replica adopts the other.
 #[test]
 fn a_stop_closes_what_it_saw_on_every_replica() {
-    let (one, two) = (Scratch::new("stopper"), Scratch::new("asker"));
-    let (a, b) = (disk(&one), Disk::new(&two.0, Everything));
-    let ask = |second: u32, text: &str| {
-        said(
-            second,
-            Turn::Person {
-                text: text.to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-        )
-    };
-    on_disk(&a, &[opened(), ask(1, "read every thread")], 0);
+    let (one, two) = (scratch("stopper"), scratch("asker"));
+    let (a, b) = (disk(&one), replica(&two));
+    on_disk(&a, &[opened(), asked(1, "read every thread")], 0);
     adopt(&b, &a);
     on_disk(
         &a,
@@ -1182,7 +1142,7 @@ fn a_stop_closes_what_it_saw_on_every_replica() {
         }],
         2,
     );
-    on_disk(&b, &[ask(2, "and the flight?")], 2);
+    on_disk(&b, &[asked(2, "and the flight?")], 2);
     let owed_on = |store: &Disk| -> Vec<String> {
         let all = transcript::of_objects(objects_of(store), &key).expect("reads");
         all[&id()]
@@ -1199,232 +1159,4 @@ fn a_stop_closes_what_it_saw_on_every_replica() {
     adopt(&b, &a);
     assert_eq!(owed_on(&a), ["and the flight?"]);
     assert_eq!(owed_on(&b), owed_on(&a), "both replicas read the same");
-}
-
-/// The live files' shape, measured on the box: a median line of 700 bytes, the 99th percentile
-/// 59 KB, the largest 196 KB.
-const MEDIAN: f64 = 700.0;
-const P99: f64 = 59_000.0;
-const LARGEST: usize = 196_000;
-
-/// `n` line sizes at the quantiles of the log-normal through the median and the 99th
-/// percentile, capped at the largest, the largest once at least, shuffled from a fixed seed.
-fn sizes(n: usize) -> Vec<usize> {
-    let sigma = (P99 / MEDIAN).ln() / normal_quantile(0.99);
-    let count = f64::from(u32::try_from(n).expect("a count"));
-    let mut sizes: Vec<usize> = (0..n)
-        .map(|at| {
-            let p = (f64::from(u32::try_from(at).expect("a count")) + 0.5) / count;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let size = (MEDIAN * (sigma * normal_quantile(p)).exp()) as usize;
-            size.clamp(16, LARGEST)
-        })
-        .collect();
-    if let Some(largest) = sizes.last_mut() {
-        *largest = LARGEST;
-    }
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
-    for at in (1..sizes.len()).rev() {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        let other = usize::try_from(state % u64::try_from(at + 1).expect("a count")).expect("fits");
-        sizes.swap(at, other);
-    }
-    sizes
-}
-
-/// The standard normal's quantile, to four places (Abramowitz and Stegun 26.2.23).
-fn normal_quantile(p: f64) -> f64 {
-    let tail = |q: f64| {
-        let t = (-2.0 * q.ln()).sqrt();
-        t - (2.515_517 + 0.802_853 * t + 0.010_328 * t * t)
-            / (1.0 + 1.432_788 * t + 0.189_269 * t * t + 0.001_308 * t * t * t)
-    };
-    if p < 0.5 { -tail(p) } else { tail(1.0 - p) }
-}
-
-/// Prose of about `size` bytes, a sign-in link now and then.
-fn prose(size: usize, n: usize) -> String {
-    const WORDS: [&str; 8] = [
-        "permit",
-        "the",
-        "renewal",
-        "office",
-        "Friday",
-        "documents",
-        "and",
-        "sent",
-    ];
-    let mut text = String::with_capacity(size + 64);
-    if n.is_multiple_of(50) {
-        text.push_str("https://example.test/login?token=s3cret&next=/ ");
-    }
-    let mut at = n;
-    while text.len() < size {
-        text.push_str(WORDS[at % WORDS.len()]);
-        text.push(' ');
-        at = at.wrapping_mul(31).wrapping_add(7);
-    }
-    text
-}
-
-/// A conversation of the live shape: rounds of a question, a call, a verb's answer and an answer,
-/// each line its drawn size as the file would hold it.
-fn live_shaped(lines: usize) -> Vec<Entry> {
-    let mut entries = vec![opened()];
-    for (n, size) in sizes(lines - 1).into_iter().enumerate() {
-        let line = |text: String| {
-            let turn = match n % 4 {
-                0 => Turn::Person {
-                    text,
-                    references: Vec::new(),
-                    attachments: Vec::new(),
-                },
-                1 => Turn::Model {
-                    text,
-                    calls: vec![ToolCall {
-                        verb: "mail_search".into(),
-                        args: [("q".to_owned(), serde_json::json!("permit"))].into(),
-                    }],
-                },
-                2 => Turn::Tool {
-                    verb: "mail_search".into(),
-                    answer: text,
-                    outcome: outcome::Outcome::Answered,
-                    files: Vec::new(),
-                },
-                _ => Turn::Model {
-                    text,
-                    calls: Vec::new(),
-                },
-            };
-            said(u32::try_from(n).expect("a second"), turn)
-        };
-        let around = weight(&line(String::new()));
-        entries.push(line(prose(size.saturating_sub(around).max(16), n)));
-    }
-    entries
-}
-
-fn timed<T>(what: &str, work: impl FnOnce() -> T) -> T {
-    let started = std::time::Instant::now();
-    let out = work();
-    println!(
-        "{what:<44} {:>10.1} ms",
-        started.elapsed().as_secs_f64() * 1e3
-    );
-    out
-}
-
-/// The sizes of one conversation's lines, printed.
-fn describe(entries: &[Entry]) {
-    let mut bytes: Vec<usize> = entries.iter().map(weight).collect();
-    bytes.sort_unstable();
-    println!(
-        "per conversation: lines {}, median {} B, p99 {} B, largest {} B, total {} B",
-        bytes.len(),
-        bytes[bytes.len() / 2],
-        bytes[bytes.len() * 99 / 100],
-        bytes[bytes.len() - 1],
-        bytes.iter().sum::<usize>()
-    );
-}
-
-/// Not a law: the numbers in the stage-2 report. Run in release with
-/// `cargo test --release -p suzatary-api --test all transcript:: -- --ignored --nocapture`.
-///
-/// One store holds every conversation, so its size is the live total: 35 conversations of 100
-/// lines of the live shape, about the 3,472 lines measured on the box. All but the last ten
-/// lines of each are written as objects at once; the rest go through the store's append, one
-/// line at a time, as the server writes them.
-#[test]
-#[ignore = "a measurement, printed, not a law"]
-fn measure_the_store_at_the_live_size() {
-    const CONVERSATIONS: usize = 35;
-    const LINES: usize = 100;
-    const APPENDED: usize = 10;
-    let entries = live_shaped(LINES);
-    describe(&entries);
-    let ids: Vec<ConversationId> = (0..CONVERSATIONS)
-        .map(|n| ConversationId::new(format!("2026-09-{:02}-{n}", 1 + n % 30)).expect("an id"))
-        .collect();
-    let line = |id: &ConversationId, held: usize| line_of(id, held, &entries[held]);
-
-    let scratch = Scratch::new("measure");
-    let store = disk(&scratch);
-    let genesis = store
-        .tips()
-        .expect("tips")
-        .into_iter()
-        .next()
-        .expect("a genesis");
-    let mut prints = BTreeMap::new();
-    let mut heads = Vec::new();
-    timed("build: objects for all but the last lines", || {
-        for id in &ids {
-            let mut head: Option<Hash> = None;
-            for held in 0..LINES - APPENDED {
-                let change = Envelope::Change(
-                    prodrome_data::change::mk_change(
-                        genesis.clone(),
-                        head.iter().cloned().collect(),
-                        line(id, held),
-                    )
-                    .expect("a change"),
-                );
-                let name = prodrome_data::event::seal_hash(&change);
-                prints.insert(name.clone(), canonical_envelope(&change));
-                head = Some(name);
-            }
-            heads.extend(head);
-        }
-    });
-    timed("adopt them", || {
-        for head in &heads {
-            store
-                .adopt_objects(&prints, head, prodrome_data::husk::Sender::Stranger)
-                .expect("adopted");
-        }
-    });
-    let mut each = Vec::new();
-    timed("append the last lines, one at a time", || {
-        for held in LINES - APPENDED..LINES {
-            for id in &ids {
-                let started = std::time::Instant::now();
-                store.append(line(id, held)).expect("appended");
-                each.push(started.elapsed());
-            }
-        }
-    });
-    let mean =
-        each.iter().sum::<std::time::Duration>() / u32::try_from(each.len()).expect("a count");
-    println!(
-        "  one append into {} lines (mean of {})   {:>6.1} ms",
-        CONVERSATIONS * LINES,
-        each.len(),
-        mean.as_secs_f64() * 1e3
-    );
-    let on_disk: u64 = std::fs::read_dir(scratch.0.join("objects"))
-        .expect("objects")
-        .map(|file| file.expect("a file").metadata().expect("metadata").len())
-        .sum();
-    println!("  objects on disk: {on_disk} B");
-
-    let objects = timed("read: load and rehash every object", || objects_of(&store));
-    let all = timed("fold: every transcript, Stored and owed", || {
-        let all = transcript::of_objects(objects, &key).expect("reads");
-        for read in all.values() {
-            let _ = read.owed();
-        }
-        all
-    });
-    assert_eq!(all.len(), CONVERSATIONS);
-    let door: Vec<Entry> = entries
-        .iter()
-        .map(|entry| scrubbed(&ids[0], entry))
-        .collect();
-    assert_eq!(all[&ids[0]].entries(), door);
-    let findings = timed("verify: the store's fsck", || store.verify());
-    assert!(findings.is_empty(), "{findings:?}");
 }

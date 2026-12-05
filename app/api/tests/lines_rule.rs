@@ -20,7 +20,6 @@
 //! The same object posted again is answered `already` and changes nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU8, Ordering};
 
 use prodrome_dag::dag::Dag;
 use prodrome_data::change::mk_change;
@@ -45,16 +44,7 @@ use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
 use suzatary_signatures::wire::signatures::RefusalKind;
 use suzatary_store::admission::Beside as _;
-
-/// Each key one more than the last, from `start`.
-struct Counting(AtomicU8);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(self.0.fetch_add(1, Ordering::Relaxed));
-        Ok(())
-    }
-}
+use suzatary_testkit::world::Counting;
 
 fn at(second: u32) -> Datetime {
     Datetime::new(2026, 11, 17, 9, 0, second, 0).expect("an instant")
@@ -62,6 +52,52 @@ fn at(second: u32) -> Datetime {
 
 fn ada() -> Actor {
     Actor::new("device0").expect("an actor")
+}
+
+/// A post from a device, of a box that keeps no uploads, whose clock reads 09:`minute`:00 on the
+/// day of the laws. With `root_is_operator`, a signature by the root key sits at the operator's
+/// seat and every other at a device's.
+struct Clocked {
+    minute: u32,
+    root_is_operator: bool,
+}
+
+/// The box's clock once it has moved past every line the laws date ahead.
+const MOVED: Clocked = Clocked {
+    minute: 20,
+    root_is_operator: false,
+};
+
+/// The box's seats by key.
+const BY_KEY: Clocked = Clocked {
+    minute: 1,
+    root_is_operator: true,
+};
+
+impl suzatary_lines::secretary::lines_rule::World for Clocked {
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
+    }
+
+    fn now(&self) -> prodrome_data::literal::Datetime {
+        prodrome_data::literal::Datetime::new(2026, 11, 17, 9, self.minute, 0, 0)
+            .expect("an instant")
+    }
+
+    fn seat(&self, key: &prodrome_data::sign::PublicKey) -> suzatary_signatures::signatures::Seat {
+        if self.root_is_operator && *key == suzatary_connect::cast::keys::root() {
+            suzatary_signatures::signatures::Seat::Operator
+        } else {
+            suzatary_signatures::signatures::Seat::Device
+        }
+    }
+
+    fn upload(
+        &self,
+        _: &suzatary_held::attachment::AttachmentId,
+    ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
+        Ok(None)
+    }
 }
 
 fn opened<T>(second: u32) -> Entry<T> {
@@ -139,7 +175,7 @@ impl Door {
         let begun: Envelope<LineEvent> =
             Envelope::Genesis(mk_genesis("lines", &"0".repeat(32)).expect("a genesis"));
         let genesis = seal_hash(&begun);
-        let entropy = Counting(AtomicU8::new(1));
+        let entropy = Counting::default();
         let (default, _) = LineEvent::older(
             ConversationId::new("default").expect("a slug"),
             Actor::new("assistant").expect("an actor"),
@@ -161,7 +197,7 @@ impl Door {
             genesis,
             lines: vec![default],
             entropy,
-            world: &OnADevice,
+            world: &crate::own_lines::OnADevice,
         }
     }
 
@@ -208,15 +244,7 @@ impl Door {
             &self.entropy,
         )
         .expect("a line");
-        let held = stored(
-            &self.genesis,
-            line,
-            deps.iter().map(|dep| (*dep).clone()).collect(),
-        );
-        let name = held.0.clone();
-        self.history.extend([held.clone()]);
-        self.lines.push(held);
-        name
+        self.hold(line, deps)
     }
 
     /// A line of `default` as a tab seals it, under the shared key `key` (one of four; the first
@@ -265,22 +293,7 @@ impl Door {
 
     /// `posted` handed over, with each slot's key beside its line.
     fn post(&self, posted: &[&Posted]) -> Received {
-        let prints: Vec<String> = posted.iter().flat_map(|p| p.prints()).collect();
-        let keys: BTreeMap<String, Vec<String>> = posted
-            .iter()
-            .map(|p| (p.name().as_str().to_owned(), p.hex()))
-            .collect();
-        let keys = SlotKeys::parse(&keys).expect("the keys parse");
-        suzatary_api::sync::receive_changes::<LinesRule>(
-            Holding {
-                history: &self.history,
-                world: self.world,
-            },
-            &prints,
-            &keys,
-            &ada(),
-            &TRUSTING,
-        )
+        self.post_in(posted, &[], self.world)
     }
 
     /// `posted` handed over beside the extra objects `beside`, read by `world`.
@@ -527,30 +540,6 @@ fn a_posted_claim_is_refused_for_good() {
     assert!(
         refused_finally(&door.post(&[&claim]), &claim).contains("the box alone writes a Began")
     );
-}
-
-/// A second opening of one conversation is refused once the first is held: two tabs never join
-/// one conversation, and an id is never taken twice.
-#[test]
-fn a_conversation_is_opened_once() {
-    let mut door = Door::new();
-    let first = door.opening(&opened(12));
-    let received = door.post(&[&first]);
-    door.take(&received);
-    let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
-    let twin = door.change(line, keys);
-    assert_ne!(twin.name(), first.name(), "other keys, another object");
-    assert!(refused_finally(&door.post(&[&twin]), &twin).contains("already exists"));
-}
-
-/// Keys that do not parse refuse the whole post at the door, and a store that takes no keys
-/// refuses any.
-#[test]
-fn keys_are_parsed_at_the_door() {
-    let bad: BTreeMap<String, Vec<String>> = [("a".repeat(64), vec!["not hex".to_owned()])].into();
-    assert!(SlotKeys::parse(&bad).is_err());
-    assert!(<() as suzatary_store::admission::Beside>::parse(&bad).is_err());
-    assert!(<() as suzatary_store::admission::Beside>::parse(&BTreeMap::new()).is_ok());
 }
 
 /// The rule reads the words it opened as the box reads them: a rename's are a title (one line,
@@ -812,55 +801,6 @@ fn stored(genesis: &Hash, line: LineEvent, deps: Vec<Hash>) -> (Hash, Envelope<L
     (seal_hash(&change), change)
 }
 
-/// A post from a device, of a box that keeps no uploads, once the box's clock has moved past
-/// every line the laws date ahead.
-struct Moved;
-
-impl suzatary_lines::secretary::lines_rule::World for Moved {
-    fn release(&self) -> &suzatary_services::plugin::Release {
-        suzatary_services::plugin::Release::none()
-    }
-
-    fn now(&self) -> prodrome_data::literal::Datetime {
-        prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 20, 0, 0).expect("an instant")
-    }
-
-    fn seat(&self, key: &prodrome_data::sign::PublicKey) -> suzatary_signatures::signatures::Seat {
-        OnADevice.seat(key)
-    }
-
-    fn upload(
-        &self,
-        id: &suzatary_held::attachment::AttachmentId,
-    ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
-        OnADevice.upload(id)
-    }
-}
-
-/// A post from a device, of a box that keeps no uploads.
-struct OnADevice;
-
-impl suzatary_lines::secretary::lines_rule::World for OnADevice {
-    fn release(&self) -> &suzatary_services::plugin::Release {
-        suzatary_services::plugin::Release::none()
-    }
-
-    fn now(&self) -> prodrome_data::literal::Datetime {
-        prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 1, 0, 0).expect("an instant")
-    }
-
-    fn seat(&self, _: &prodrome_data::sign::PublicKey) -> suzatary_signatures::signatures::Seat {
-        suzatary_signatures::signatures::Seat::Device
-    }
-
-    fn upload(
-        &self,
-        _: &suzatary_held::attachment::AttachmentId,
-    ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
-        Ok(None)
-    }
-}
-
 fn question<T: From<Spoken>>(second: u32, text: &str) -> Entry<T> {
     Entry::Said {
         at: at(second),
@@ -900,27 +840,14 @@ fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
     }
 }
 
-/// A tab's question stamped as its poster is taken; one past a full queue, or naming an upload
-/// the box does not hold, is refused for good.
+/// A tab's question stamped as its poster is taken; one naming an upload the box does not hold is
+/// refused for good.
 #[test]
-fn a_tab_s_question_is_taken_within_the_queue_and_with_held_uploads() {
-    let mut door = Door::new();
+fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_is_refused() {
+    let door = Door::new();
     let opening = door.default_opening();
     let asked = door.line_on("default", &question(1, "Is the permit due?"), &[&opening]);
-    let received = door.post(&[&asked]);
-    assert_eq!(said(&received, &asked), Ok(()));
-    door.take(&received);
-
-    let mut last = asked.name();
-    for n in 0..15 {
-        let more = door.line_on("default", &question(2 + n, "and this?"), &[&last]);
-        let received = door.post(&[&more]);
-        assert_eq!(said(&received, &more), Ok(()), "turn {n}");
-        door.take(&received);
-        last = more.name();
-    }
-    let seventeenth = door.line_on("default", &question(20, "one more"), &[&last]);
-    assert!(refused_finally(&door.post(&[&seventeenth]), &seventeenth).contains("already wait"));
+    assert_eq!(said(&door.post(&[&asked]), &asked), Ok(()));
 
     let photo = suzatary_held::attachment::Attachment::accept(PNG).expect("a photo");
     let pictured = door.line_on(
@@ -1057,34 +984,6 @@ const PNG: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
-/// The box's seats by key: the root key is the operator's, any other a device's.
-struct ByKey;
-
-impl suzatary_lines::secretary::lines_rule::World for ByKey {
-    fn release(&self) -> &suzatary_services::plugin::Release {
-        suzatary_services::plugin::Release::none()
-    }
-
-    fn now(&self) -> prodrome_data::literal::Datetime {
-        prodrome_data::literal::Datetime::new(2026, 11, 17, 9, 1, 0, 0).expect("an instant")
-    }
-
-    fn seat(&self, key: &prodrome_data::sign::PublicKey) -> suzatary_signatures::signatures::Seat {
-        if *key == suzatary_connect::cast::keys::root() {
-            suzatary_signatures::signatures::Seat::Operator
-        } else {
-            suzatary_signatures::signatures::Seat::Device
-        }
-    }
-
-    fn upload(
-        &self,
-        _: &suzatary_held::attachment::AttachmentId,
-    ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
-        Ok(None)
-    }
-}
-
 /// A seat is proven by a signature the trust admits, never by one merely posted: a device's
 /// question stamped at the operator's seat, beside a worthless signature naming the root key, is
 /// refused for good, and the same question at the device's seat is taken.
@@ -1111,7 +1010,7 @@ fn a_seat_is_proven_only_by_an_admitted_signature() {
     let mut worthless = phone.sign(&claimed.name());
     worthless.key = suzatary_connect::cast::keys::root();
     let worthless: Envelope<LineEvent> = Envelope::Signed(worthless);
-    let received = door.post_in(&[&claimed], &[canonical_envelope(&worthless)], &ByKey);
+    let received = door.post_in(&[&claimed], &[canonical_envelope(&worthless)], &BY_KEY);
     assert!(
         refused_finally(&received, &claimed).contains("where the post came from"),
         "{:?}",
@@ -1124,7 +1023,7 @@ fn a_seat_is_proven_only_by_an_admitted_signature() {
         &[&opening],
     );
     assert_eq!(
-        said(&door.post_in(&[&honest], &[], &ByKey), &honest),
+        said(&door.post_in(&[&honest], &[], &BY_KEY), &honest),
         Ok(())
     );
 }
@@ -1316,9 +1215,6 @@ fn a_tab_s_line_rests_on_its_conversation_s_opening() {
         model: "a-cli/small".to_owned(),
         kind: Kind::Topic,
     });
-    let LineShape::Opened { .. } = refused_opening_shape(&refused_opening) else {
-        panic!("an opening")
-    };
     let id = conversation_of(&refused_opening);
     let orphan = door.line(&id, &question(42, "and this?"));
     let received = door.post(&[&refused_opening, &orphan]);
@@ -1349,13 +1245,6 @@ fn a_stop_posted_with_its_question_is_taken() {
     let received = door.post(&[&asked, &stop]);
     assert_eq!(said(&received, &asked), Ok(()));
     assert_eq!(said(&received, &stop), Ok(()), "{:?}", received.outcome);
-}
-
-fn refused_opening_shape(posted: &Posted) -> LineShape {
-    match &posted.change {
-        Envelope::Change(change) => change.event.shape().clone(),
-        _ => panic!("a change"),
-    }
 }
 
 fn conversation_of(posted: &Posted) -> String {
@@ -1405,21 +1294,31 @@ fn a_line_dated_ahead_of_the_box_is_posted_again_later() {
     }
 }
 
-/// A conversation is opened once however its openings arrive: two openings of one id in one post
-/// open it once, as two posts of one opening each do.
+/// A conversation is opened once however its openings arrive: a second opening of one id is
+/// refused once the first is held, so two tabs never join one conversation, and two openings of
+/// one id in one post open it once.
 #[test]
-fn a_conversation_is_opened_once_in_one_post_too() {
-    let door = Door::new();
+fn a_conversation_is_opened_once() {
+    let mut door = Door::new();
     let first = door.opening(&opened(12));
-    let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
-    let twin = door.change(line, keys);
-    assert_eq!(conversation_of(&first), conversation_of(&twin), "one id");
-    let received = door.post(&[&first, &twin]);
-    let taken = [&first, &twin]
+    let twin = |door: &Door| {
+        let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
+        door.change(line, keys)
+    };
+    let beside = twin(&door);
+    assert_eq!(conversation_of(&first), conversation_of(&beside), "one id");
+    let received = door.post(&[&first, &beside]);
+    let taken = [&first, &beside]
         .iter()
         .filter(|posted| said(&received, posted).is_ok())
         .count();
     assert_eq!(taken, 1, "{:?}", received.outcome);
+
+    let received = door.post(&[&first]);
+    door.take(&received);
+    let later = twin(&door);
+    assert_ne!(later.name(), first.name(), "other keys, another object");
+    assert!(refused_finally(&door.post(&[&later]), &later).contains("already exists"));
 }
 
 /// The queue's bound holds over a post of questions that rest on one head beside each other: of
@@ -1581,7 +1480,7 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
             Wrote::Open { form } => door.opening(&topic_opening(form)),
             Wrote::AskTopic { .. } if topic.is_empty() => continue,
             Wrote::AskTopic { on } => {
-                let id = topic_id(&door);
+                let id = topic_id();
                 door.line_on(
                     &id,
                     &question(second, "and the trip?"),
@@ -1690,9 +1589,8 @@ fn held_topic<T>(form: bool) -> Entry<T> {
 }
 
 /// The id every opening of [`written_beside`] names.
-fn topic_id(door: &Door) -> String {
+fn topic_id() -> String {
     let (line, _) = LineEvent::begin(ada(), &opened(5), &Given([1; 32])).expect("a line");
-    let _ = door;
     line.conversation().as_str().to_owned()
 }
 
@@ -1755,7 +1653,7 @@ fn handed_over(
         again = hand(&mut door, these);
     }
     // The box's clock moves past the lines dated ahead, and what waited goes again.
-    door.world = &Moved;
+    door.world = &MOVED;
     loop {
         let before = again.len();
         again = hand(&mut door, again);

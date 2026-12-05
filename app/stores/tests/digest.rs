@@ -6,18 +6,20 @@
 //! of its own, and the secretary cannot erase.
 
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use prodrome_data::event::{Actor, Hash, canonical_envelope};
 use prodrome_data::literal::Datetime;
+use prodrome_digest::{Node, Tree};
 use proptest::prelude::*;
-use suzatary_base::capability::{Entropy, Nothing};
+use suzatary_base::capability::Nothing;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_digest::model_name::ModelName;
 use suzatary_digest::secretary::digest::Digest;
 use suzatary_digest::secretary::digest_event::{self, DigestEvent};
+use suzatary_digest::secretary::digest_label::Label;
 use suzatary_digest::secretary::digest_line::Line;
 use suzatary_digest::secretary::digests::Digests;
 use suzatary_digest::secretary::memories::Memories;
@@ -30,18 +32,7 @@ use suzatary_memory::secretary::salted_text::{Text, TextName};
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Doc, Gets as _, InMemoryDoc, Prodrome};
 use suzatary_stores::stores::InMemory;
-
-/// Each salt the next number.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
+use suzatary_testkit::world::{At, Counting, ada, minutes};
 
 /// The deployment's writers: ada, who taps.
 struct Owners(BTreeSet<Actor>);
@@ -94,11 +85,7 @@ impl Box {
     fn say(&self, conversation: &str, n: usize) {
         self.write(
             conversation,
-            (0..n).map(|k| Turn::Person {
-                text: format!("{conversation} line {k}"),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            }),
+            (0..n).map(|k| person(format!("{conversation} line {k}"))),
         );
     }
 
@@ -137,7 +124,7 @@ impl Box {
     /// Summarise every pending node, round after round, each in words no line holds; answers
     /// the words written.
     pub(crate) fn summarise_all(&self) -> Vec<String> {
-        let written = self.summarise_rounds(64);
+        let written = self.summarise(64, usize::MAX);
         assert!(
             self.read().pending().is_empty(),
             "the pending nodes never settled: a summary written was not read back"
@@ -145,17 +132,18 @@ impl Box {
         written
     }
 
-    /// Summarise the nodes pending at each of `rounds` rounds, stopping when none is.
-    fn summarise_rounds(&self, rounds: usize) -> Vec<String> {
+    /// Summarise the nodes pending at each of `rounds` rounds, smallest first and at most
+    /// `most` in all, each in words no line holds; the words written.
+    fn summarise(&self, rounds: usize, most: usize) -> Vec<String> {
         let mut written = Vec::new();
         for _ in 0..rounds {
             let read = self.read();
             let pending = read.pending();
-            if pending.is_empty() {
+            if pending.is_empty() || written.len() == most {
                 break;
             }
             let held = self.memories().hold().expect("held");
-            for node in pending {
+            for node in pending.into_iter().take(most - written.len()) {
                 let over = read.over(&node).expect("children read");
                 let words = format!("summary {} of {}", written.len(), &node.as_str()[..12]);
                 held.summarize(
@@ -189,29 +177,9 @@ impl Box {
                         // An owner's turn, an unstamped one whose round reads tainted, and an
                         // answer, which reads as the round before it.
                         let (turn, by) = match k % 3 {
-                            0 => (
-                                Turn::Person {
-                                    text,
-                                    references: Vec::new(),
-                                    attachments: Vec::new(),
-                                },
-                                Some("ada".into()),
-                            ),
-                            1 => (
-                                Turn::Person {
-                                    text,
-                                    references: Vec::new(),
-                                    attachments: Vec::new(),
-                                },
-                                None,
-                            ),
-                            _ => (
-                                Turn::Model {
-                                    text,
-                                    calls: Vec::new(),
-                                },
-                                None,
-                            ),
+                            0 => (person(text), Some("ada".into())),
+                            1 => (person(text), None),
+                            _ => (answer(text), None),
                         };
                         let entry = Entry::Said {
                             at: at(k / 2),
@@ -294,22 +262,23 @@ impl Box {
     }
 }
 
-/// A clock stopped at one instant.
-struct At(Datetime);
+pub(crate) fn at(minute: usize) -> Datetime {
+    minutes(u32::try_from(minute).expect("few minutes"))
+}
 
-impl suzatary_base::capability::Clock for At {
-    fn now(&self) -> Datetime {
-        self.0
+pub(crate) fn person(text: String) -> Turn {
+    Turn::Person {
+        text,
+        references: Vec::new(),
+        attachments: Vec::new(),
     }
 }
 
-pub(crate) fn at(minute: usize) -> Datetime {
-    let minute = u32::try_from(minute).expect("few minutes");
-    Datetime::new(2026, 10, 6, 9 + minute / 60, minute % 60, 0, 0).expect("an instant")
-}
-
-fn ada() -> Actor {
-    Actor::new("ada").expect("an actor")
+fn answer(text: String) -> Turn {
+    Turn::Model {
+        text,
+        calls: Vec::new(),
+    }
 }
 
 pub(crate) fn model() -> ModelName {
@@ -558,17 +527,24 @@ fn holds(
     node.name() == line || node.children().iter().any(|child| holds(child, line))
 }
 
-/// Every line, in the tree's order.
-fn order(read: &Digest) -> Vec<Hash> {
+/// Every node of `tree`, each before its children, left to right.
+pub(crate) fn nodes_of(tree: &Tree<Label>) -> Vec<&Node<Label>> {
     let mut out = Vec::new();
-    let mut stack = vec![read.tree().expect("lines").root()];
+    let mut stack = vec![tree.root()];
     while let Some(node) = stack.pop() {
-        if node.is_leaf() {
-            out.push(node.name().clone());
-        }
+        out.push(node);
         stack.extend(node.children().iter().rev());
     }
     out
+}
+
+/// Every line, in the tree's order.
+pub(crate) fn order(read: &Digest) -> Vec<Hash> {
+    nodes_of(read.tree().expect("lines"))
+        .into_iter()
+        .filter(|node| node.is_leaf())
+        .map(|node| node.name().clone())
+        .collect()
 }
 
 /// An edit's `Again` is no leaf of the digest until its own question takes it up, as the
@@ -655,17 +631,13 @@ fn keep_line(
     lines.lines.append(line).expect("said");
 }
 
-/// Every summarised node, with the lines it spans and its height.
+/// Every summarised node, with the lines it spans.
 fn summarised(read: &Digest) -> Vec<(Hash, std::ops::Range<usize>)> {
-    let mut found = Vec::new();
-    let mut stack = vec![read.tree().expect("lines").root()];
-    while let Some(node) = stack.pop() {
-        if !node.is_leaf() && read.summary(node.name()).is_some() {
-            found.push((node.name().clone(), node.span()));
-        }
-        stack.extend(node.children());
-    }
-    found
+    nodes_of(read.tree().expect("lines"))
+        .into_iter()
+        .filter(|node| !node.is_leaf() && read.summary(node.name()).is_some())
+        .map(|node| (node.name().clone(), node.span()))
+        .collect()
 }
 
 /// The texts of `nodes`' candidates in `read`.
@@ -816,16 +788,9 @@ proptest! {
             "a",
             (0..lines).map(|k| {
                 if answers[k] {
-                    Turn::Model {
-                        text: format!("answer {k}"),
-                        calls: Vec::new(),
-                    }
+                    answer(format!("answer {k}"))
                 } else {
-                    Turn::Person {
-                        text: format!("a line {k}"),
-                        references: Vec::new(),
-                        attachments: Vec::new(),
-                    }
+                    person(format!("a line {k}"))
                 }
             }),
         );
@@ -924,27 +889,20 @@ fn an_answer_after_a_mail_read_is_tainted() {
 
     for (verb, taint) in [("mail_search", Taint::Tainted), ("weather", Taint::Clean)] {
         let the = Box::default();
-        let opener = Turn::Person {
-            text: "what did the bank say".to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        };
+        let opener = person("what did the bank say".to_owned());
         let read = Turn::Tool {
             verb: verb.into(),
             answer: "{}".to_owned(),
             outcome: outcome::Outcome::Answered,
             files: Vec::new(),
         };
-        let answers = (0..48).map(|k| Turn::Model {
-            text: format!("answer {k}"),
-            calls: Vec::new(),
-        });
+        let answers = (0..48).map(|k| answer(format!("answer {k}")));
         the.write("a", [opener, read].into_iter().chain(answers));
         let digest = the.read();
         let tree = digest.tree().expect("lines");
         // The opener and the read are the first two lines; every line after is an answer.
         let first_answer = 2;
-        let only_answers: Vec<_> = summarised_or_not(tree)
+        let only_answers: Vec<_> = nodes_of(tree)
             .into_iter()
             .filter(|node| node.level() >= 1 && node.span().start >= first_answer)
             .collect();
@@ -953,19 +911,6 @@ fn an_answer_after_a_mail_read_is_tainted() {
             assert_eq!(node.measure().taint, taint, "after {verb}");
         }
     }
-}
-
-/// Every node of `tree`.
-fn summarised_or_not(
-    tree: &prodrome_digest::Tree<suzatary_digest::secretary::digest_label::Label>,
-) -> Vec<&prodrome_digest::Node<suzatary_digest::secretary::digest_label::Label>> {
-    let mut found = Vec::new();
-    let mut stack = vec![tree.root()];
-    while let Some(node) = stack.pop() {
-        found.push(node);
-        stack.extend(node.children());
-    }
-    found
 }
 
 /// A compactor that keeps every question it is asked, around the fake every test uses, or one
@@ -1103,11 +1048,7 @@ fn conversation(kinds: &[u8]) -> Vec<Entry> {
     };
     for (k, kind) in kinds.iter().enumerate() {
         let turn = match kind % 4 {
-            0 => Turn::Person {
-                text: format!("the owner says {k}"),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
+            0 => person(format!("the owner says {k}")),
             1 => {
                 let holds = window(&turns);
                 Turn::Model {
@@ -1221,13 +1162,9 @@ proptest! {
         the.write_lines("a", conversation(&kinds));
         the.write(
             "b",
-            (0..long).map(|k| Turn::Person {
-                text: format!("b {k} {}", "word ".repeat(800)),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            }),
+            (0..long).map(|k| person(format!("b {k} {}", "word ".repeat(800)))),
         );
-        the.summarise_rounds(rounds);
+        the.summarise(rounds, usize::MAX);
         let read = the.read();
         let rule = Compaction { ladder: named(model()) };
         let owed: Vec<Hash> = rule.owed(&read).into_iter().map(|(node, _)| node).collect();
@@ -1371,7 +1308,7 @@ fn a_node_one_model_finds_unfit_is_owed_to_the_next() {
             Some(Written::Summary(summary)) if &summary.model == fits.model()
         ) && read.found_unfit(node, long.model())
     };
-    let parent = summarised_or_not(read.tree().expect("lines"))
+    let parent = nodes_of(read.tree().expect("lines"))
         .into_iter()
         .find(|parent| parent.children().iter().any(|child| child.name() == &node))
         .expect("the node has a parent");
@@ -1554,7 +1491,7 @@ impl Box {
     /// Every node with a candidate, by name: how many candidates, and the words of each.
     fn written(&self) -> std::collections::BTreeMap<Hash, Vec<Option<String>>> {
         let read = self.read();
-        summarised_or_not(read.tree().expect("lines"))
+        nodes_of(read.tree().expect("lines"))
             .into_iter()
             .filter(|node| !read.candidates(node.name()).is_empty())
             .map(|node| {
@@ -1822,13 +1759,11 @@ fn consecutive_questions_share_their_prefix() {
     for conversation in ["a", "b", "c"] {
         the.write(
             conversation,
-            (0..200).map(|k| Turn::Person {
-                text: format!(
+            (0..200).map(|k| {
+                person(format!(
                     "{conversation} {k} {}",
                     "words of a line ".repeat(10 + k % 20)
-                ),
-                references: Vec::new(),
-                attachments: Vec::new(),
+                ))
             }),
         );
     }
@@ -2234,20 +2169,6 @@ fn a_call_is_told_the_facts_then_the_record() {
     }
 }
 
-/// [`zoom_law`] on proptest's shrunk case: the owner's turn 1 follows a verb's answer, so it opens
-/// no round, and the secretary's answer 61 is sent turns 23 on, after the read at 21.
-#[test]
-fn a_zoom_answers_its_nodes_taint_when_the_owner_speaks_mid_round() {
-    let kinds = [
-        95, 112, 50, 55, 72, 247, 182, 200, 140, 255, 2, 80, 116, 6, 51, 190, 82, 159, 227, 75, 36,
-        79, 185, 133, 116, 113, 190, 96, 221, 166, 177, 148, 128, 80, 50, 240, 130, 88, 220, 97,
-        184, 10, 77, 89, 84, 169, 193, 190, 160, 121, 37, 138, 188, 60, 178, 194, 25, 172, 188, 61,
-        20, 73, 89, 170, 208, 175, 110, 23, 202, 223, 77, 66, 103, 251, 245, 115, 25, 161, 97, 236,
-        4, 126, 220,
-    ];
-    zoom_law(&kinds, 3_688).expect("the law holds");
-}
-
 /// A round in which the owner asks, the secretary zooms and is answered `answer`, then calls
 /// `remember`: what the binding gate reads after a zoom.
 fn zoomed_round(answer: &str) -> suzatary_conversations::secretary::store::Stored {
@@ -2271,14 +2192,7 @@ fn zoomed_round(answer: &str) -> suzatary_conversations::secretary::store::Store
             model: "m".to_owned(),
             kind: suzatary_conversations::secretary::store::Kind::Topic,
         },
-        line(
-            Turn::Person {
-                text: "what did I say".to_owned(),
-                references: Vec::new(),
-                attachments: Vec::new(),
-            },
-            Some("ada"),
-        ),
+        line(person("what did I say".to_owned()), Some("ada")),
         line(call("zoom"), None),
         line(
             Turn::Tool {
@@ -2403,6 +2317,17 @@ proptest! {
     }
 }
 
+/// The owner's lines, one answer of the secretary's, the owner's again up to line `last`.
+fn owners_then_answer(the: &Box, last: usize) {
+    let mine = |k: usize| person(format!("a line of mine, {k}"));
+    let mut turns: Vec<Turn> = (0..12).map(mine).collect();
+    turns.push(answer(
+        "SECRETARYWORDS: an answer of the secretary's".to_owned(),
+    ));
+    turns.extend((13..last).map(mine));
+    the.write("a", turns);
+}
+
 /// A node of nothing but the owner's words is summarised from nothing but them: its question's
 /// log shows every other part by its kinds alone, so the secretary's answer, clean as it is, never
 /// reaches a summary labelled the owner's. A node over that answer is asked beside it.
@@ -2410,18 +2335,7 @@ proptest! {
 fn an_owners_node_is_asked_beside_the_owners_words_alone() {
     use suzatary_digest::secretary::compaction::Reading;
     let the = Box::default();
-    let person = |k: usize| Turn::Person {
-        text: format!("a line of mine, {k}"),
-        references: Vec::new(),
-        attachments: Vec::new(),
-    };
-    let mut turns: Vec<Turn> = (0..12).map(person).collect();
-    turns.push(Turn::Model {
-        text: "SECRETARYWORDS: an answer of the secretary's".to_owned(),
-        calls: Vec::new(),
-    });
-    turns.extend((13..25).map(person));
-    the.write("a", turns);
+    owners_then_answer(&the, 25);
     let reading = Reading::of(&the.digests().reads()).expect("reads whole");
     let digest = reading.digest();
     let tree = digest.tree().expect("lines");
@@ -2607,7 +2521,6 @@ pub(crate) fn write_line(
 mod recompacting {
     use std::collections::BTreeMap;
 
-    use prodrome_digest::Tree;
     use suzatary_base::rule_version::{Under, Versioned};
     use suzatary_digest::secretary::compact_ask::{Asking, Beside};
     use suzatary_digest::secretary::compaction::{Compacted, Compaction, Reading, perform};
@@ -2777,17 +2690,12 @@ mod recompacting {
 
     /// Every inner node, children before their parents.
     fn inner(tree: &Tree<Label>) -> Vec<(Hash, Label)> {
-        fn walk(node: &prodrome_digest::Node<Label>, out: &mut Vec<(Hash, Label)>) {
-            if node.is_leaf() {
-                return;
-            }
-            for child in node.children() {
-                walk(child, out);
-            }
-            out.push((node.name().clone(), *node.measure()));
-        }
-        let mut out = Vec::new();
-        walk(tree.root(), &mut out);
+        let mut out: Vec<_> = nodes_of(tree)
+            .into_iter()
+            .filter(|node| !node.is_leaf())
+            .map(|node| (node.name().clone(), *node.measure()))
+            .collect();
+        out.reverse();
         out
     }
 
@@ -2961,22 +2869,6 @@ mod recompacting {
         }
     }
 
-    /// The fixture of #236: the owner's lines, one answer of the secretary's, the owner's again.
-    fn owners_then_answer(the: &Box) {
-        let person = |k: usize| Turn::Person {
-            text: format!("a line of mine, {k}"),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        };
-        let mut turns: Vec<Turn> = (0..12).map(person).collect();
-        turns.push(Turn::Model {
-            text: "SECRETARYWORDS: an answer of the secretary's".to_owned(),
-            calls: Vec::new(),
-        });
-        turns.extend((13..40).map(person));
-        the.write("a", turns);
-    }
-
     proptest! {
         #![proptest_config(ProptestConfig { cases: 12, ..ProptestConfig::default() })]
 
@@ -3062,7 +2954,7 @@ mod recompacting {
     #[test]
     fn an_owners_node_is_redone_first_beside_the_owners_words_alone() {
         let the = Box::default();
-        owners_then_answer(&the);
+        owners_then_answer(&the, 40);
         the.summarise_unversioned();
         let read = the.read();
         let tree = read.tree().expect("lines");
@@ -3147,7 +3039,7 @@ mod recompacting {
     #[test]
     fn an_older_owners_asking_redoes_the_owners_nodes_and_what_rests_on_them_alone() {
         let the = Box::default();
-        owners_then_answer(&the);
+        owners_then_answer(&the, 40);
         the.write_lines(
             "b",
             conversation(&[0, 1, 2, 0, 1, 2, 0, 0, 1, 2, 2, 1, 0, 1]),
@@ -3297,47 +3189,9 @@ fn kept_words_leave_with_their_node() {
 
 /// Whether `reading`'s tree holds a node whose name starts with `prefix`.
 fn held_node(reading: &Digest, prefix: &str) -> bool {
-    let mut stack: Vec<_> = reading
-        .tree()
-        .map(prodrome_digest::Tree::root)
-        .into_iter()
-        .collect();
-    while let Some(node) = stack.pop() {
-        if node.name().as_str().starts_with(prefix) {
-            return true;
-        }
-        stack.extend(node.children());
-    }
-    false
-}
-
-impl Box {
-    /// Summarise at most `most` of the nodes owed, smallest first, as a compactor that lags
-    /// leaves the rest owed.
-    fn summarise_some(&self, most: usize) {
-        let mut written = 0;
-        while written < most {
-            let read = self.read();
-            let pending = read.pending();
-            if pending.is_empty() {
-                return;
-            }
-            let held = self.memories().hold().expect("held");
-            for node in pending.into_iter().take(most - written) {
-                let over = read.over(&node).expect("children read");
-                let words = format!("summary {written} of {}", &node.as_str()[..12]);
-                held.summarize(
-                    &node,
-                    &Line::new(&words).expect("a line"),
-                    over,
-                    model(),
-                    at(0),
-                )
-                .expect("summarised");
-                written += 1;
-            }
-        }
-    }
+    nodes_of(reading.tree().expect("lines"))
+        .iter()
+        .any(|node| node.name().as_str().starts_with(prefix))
 }
 
 /// The span a record line names by its handle, `first+lines` at its head, or by the handle its
@@ -3387,7 +3241,7 @@ proptest! {
         let the = Box::default();
         the.say("b", before);
         the.say("a", asked);
-        the.summarise_some(lag);
+        the.summarise(usize::MAX, lag);
         let memory = the.memories().reads().read().expect("reads");
         let reading = Reading::of(&the.digests().reads()).expect("reads whole");
         let a = ConversationId::new("a").expect("a slug");

@@ -6,14 +6,11 @@ use prodrome_dag::sign::Secret;
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Hash, canonical_envelope, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::literal::Datetime;
 use prodrome_todo::event::{mk_completed, mk_created, mk_reopened};
 use suzatary_api::sync::{Objects, Reason, receive};
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
 
-fn at(minute: u32) -> Datetime {
-    Datetime::new(2026, 10, 1, 9, minute, 0, 0).expect("an instant")
-}
+use suzatary_testkit::world::minutes as at;
 
 fn change(genesis: &Hash, deps: Vec<Hash>, event: TodoEvent) -> Envelope {
     Envelope::Change(

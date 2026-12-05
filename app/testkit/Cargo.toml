@@ -13,6 +13,8 @@ path = "src/lib.rs"
 
 [dependencies]
 tempfile = "3"
+prodrome_data.workspace = true
+suzatary-base.workspace = true
 
 [lints]
 workspace = true
