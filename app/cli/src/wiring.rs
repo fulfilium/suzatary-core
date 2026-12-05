@@ -240,7 +240,10 @@ impl Remembering {
             conversations: instance.secretary.conversation_stores(
                 instance.data(),
                 renders,
-                Arc::new(crate::interpreters::spawner(instance, "").sessions()),
+                Arc::new(
+                    crate::interpreters::spawner(instance, "")
+                        .sessions(&instance.paths.claude_config),
+                ),
             ),
             memory: instance.memory_store(),
             memory_texts: Texts::open(instance.secretary.memory_texts()),
