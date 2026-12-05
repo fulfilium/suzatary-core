@@ -130,13 +130,17 @@ mod tests {
     use super::super::{Reads, Sends};
     use super::*;
 
+    fn device() -> Flow {
+        Flow::DeviceCode(suzatary_grant::DeviceCode::known())
+    }
+
     fn grant(purpose: &[&str]) -> Grant {
         let purpose: Vec<String> = purpose.iter().map(|word| (*word).to_owned()).collect();
         let server = Places::parse("G", Some("imap.example.test:993"), None, &[]).expect("places");
         Grant::declare(
             &PluginName::known("mail"),
             "PLUGIN_MAIL_G",
-            Flow::DeviceCode,
+            device(),
             &purpose,
             server,
         )

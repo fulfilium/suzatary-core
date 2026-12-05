@@ -3,18 +3,11 @@
 //! a file leaves the box only on the owner's tap, as its card showed it.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes};
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
 
 fn exchange(base: &str, said: &str) -> serde_json::Value {
     common::exchange(base, "The CV", said).1
@@ -45,7 +38,7 @@ fn a_repository_the_token_does_not_reach_is_refused_by_name() {
             ]}"#,
             r#"{"say": "I cannot reach that one."}"#,
         ]));
-    let base = common::start(Arc::new(fakes), deployment(), Vec::new());
+    let base = common::start(Arc::new(fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "read someorg's readme");
     let (text, refused) = answer(&payload, "repo_read");
     assert!(refused && text.contains("someorg/private"), "{text}");
@@ -96,7 +89,7 @@ fn a_tapped_patch_opens_a_pull_request_and_nothing_before() {
                 r#"{"say": "Opened."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .real_acts(
             "repos-publish",
             "her@study.test",
@@ -183,7 +176,7 @@ fn after_a_mail_read_a_public_patch_is_only_what_its_card_shows_whole() {
             patch(&RETITLE.replace("\\n", "\n")),
             r#"{"say": "Proposed."}"#.to_owned(),
         ]));
-    let base = common::start(Arc::new(fakes), deployment(), Vec::new());
+    let base = common::start(Arc::new(fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "update my title");
     let answers: Vec<(String, bool)> = payload["turns"]
         .as_array()
@@ -219,7 +212,7 @@ fn a_patch_that_does_not_apply_is_never_stored() {
             propose(stale).leak(),
             r#"{"say": "It no longer applies."}"#,
         ]));
-    let base = common::start(Arc::new(fakes), deployment(), Vec::new());
+    let base = common::start(Arc::new(fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "update my title");
     let (text, refused) = answer(&payload, "propose_patch");
     assert!(refused && text.contains("does not apply"), "{text}");
@@ -247,7 +240,7 @@ fn a_public_repository_whose_entry_does_not_say_so_takes_no_patch() {
             propose(RETITLE).leak(),
             r#"{"say": "It is public."}"#,
         ]));
-    let base = common::start(Arc::new(fakes), deployment(), Vec::new());
+    let base = common::start(Arc::new(fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "update my title");
     let (text, refused) = answer(&payload, "propose_patch");
     assert!(refused && text.contains("public = true"), "{text}");
@@ -299,7 +292,8 @@ fn a_file_from_a_repository_is_sent_as_the_card_showed_it() {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "send my cv to the recruiter");
     let id = payload["id"].as_str().expect("an id").to_owned();
     let work = root.join("cv-work");
@@ -378,7 +372,7 @@ fn an_undeclared_repository_attaches_nothing() {
             attaching(r#"[{"repo": "bmabsout/undeclared", "path": "cv.pdf"}]"#),
             r#"{"say": "I cannot reach that one."}"#.to_owned(),
         ]));
-    let base = common::start(Arc::new(fakes), deployment(), Vec::new());
+    let base = common::start(Arc::new(fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "send the other cv");
     let (text, refused) = answer(&payload, "propose_email");
     assert!(refused && text.contains("bmabsout/undeclared"), "{text}");
@@ -418,7 +412,7 @@ fn an_lfs_pointer_is_not_attached() {
             attaching(r#"[{"repo": "bmabsout/cv", "path": "cv.pdf"}]"#),
             r#"{"say": "It is in LFS."}"#.to_owned(),
         ]));
-    let base = common::start(Arc::new(fakes), deployment(), Vec::new());
+    let base = common::start(Arc::new(fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "send my cv");
     let (text, refused) = answer(&payload, "propose_email");
     assert!(refused && text.contains("Git LFS"), "{text}");
@@ -451,7 +445,7 @@ fn a_pushed_branch_without_a_pull_request_is_finished_by_a_tap_again() {
                 r#"{"say": "Opened."}"#,
             ])),
     );
-    let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .real_acts(
             "repos-nopull",
             "her@study.test",

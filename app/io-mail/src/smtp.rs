@@ -20,14 +20,17 @@ use suzatary_grant::Flow;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::send::{Outgoing, SendError, Sent, Step, angle, build_mime};
 use suzatary_mail::mail::transport::Transport;
-use suzatary_plugin::Pin;
 use suzatary_plugin::imap::{Endpoint, Reach, Trust};
 use suzatary_plugin::submission::{Security, Submission};
+use suzatary_plugin::{Credential, Pin};
 use suzatary_services::plugin::{Grant, Places};
 
 use suzatary_io_access::http::{Http, HttpError, Req, Ureq};
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_access::tokens::{Bearer, unix_now};
+use suzatary_mail::mail::oauth::Smtp;
+
+use crate::oauth::device_code;
 
 const MICROSOFT_HOST: &str = "smtp.office365.com";
 /// The submission port, which takes STARTTLS and not implicit TLS, as Microsoft requires.
@@ -54,8 +57,8 @@ pub enum Identity {
     Aliases,
 }
 
-/// A [`Transport`] that submits through `submission`, signed in as `user`. The grant's flow picks
-/// the AUTH mechanism.
+/// A [`Transport`] that submits through `submission`, signed in as `user`. The credential picks the
+/// AUTH mechanism.
 ///
 /// # Errors
 /// `WrongIdentity` or `Refused` before anything is opened; `Transport` at `Credentials` or at the
@@ -65,8 +68,8 @@ pub struct Submit<'a> {
     pub submission: &'a Submission,
     pub user: &'a str,
     pub identity: Identity,
-    /// The grant's value, asked for once the message is built and its envelope checked.
-    pub secret: &'a dyn Fn() -> Result<Secret, SendError>,
+    /// What to sign in with, asked for once the message is built and its envelope checked.
+    pub credential: &'a dyn Fn() -> Result<Credential, SendError>,
 }
 
 impl Transport for Submit<'_> {
@@ -75,7 +78,7 @@ impl Transport for Submit<'_> {
             submission,
             user,
             identity,
-            secret,
+            credential,
         } = *self;
         match identity {
             Identity::Account => same_sender(out, user)?,
@@ -83,9 +86,9 @@ impl Transport for Submit<'_> {
         }
         let mime = build_mime(out, message_id, date)?;
         let envelope = envelope(out)?;
-        let secret = secret()?;
+        let credential = credential()?;
         let Submission::Smtp(smtp) = submission;
-        submission::submit(smtp, user, &secret, &envelope, &mime)?;
+        submission::submit(smtp, user, &credential, &envelope, &mime)?;
         Ok(Sent {
             message_id: angle(message_id),
             recipients: out.recipients(),
@@ -111,10 +114,14 @@ fn same_sender(out: &Outgoing, email: &str) -> Result<(), SendError> {
 /// # Errors
 /// `Transport` at `Credentials` if the declaration does not hold.
 pub fn microsoft() -> Result<Submission, SendError> {
+    let flow = device_code::<Smtp>(MICROSOFT_GRANT).map_err(|error| SendError::Transport {
+        step: Step::Credentials,
+        why: format!("the microsoft submission: {error}"),
+    })?;
     declared(
         "microsoft",
         MICROSOFT_GRANT,
-        Flow::DeviceCode,
+        Flow::DeviceCode(flow),
         (MICROSOFT_HOST, MICROSOFT_PORT),
         Reach::Public,
         Trust::Roots,
@@ -348,9 +355,9 @@ mod tests {
             submission: &submission,
             user: "her@example.test",
             identity: Identity::Account,
-            secret: &|| {
+            credential: &|| {
                 asked.set(true);
-                Ok(Secret::new("unused"))
+                Ok(Credential::Bearer(Secret::new("unused")))
             },
         }
         .send(&out, "id@x.test", 0);

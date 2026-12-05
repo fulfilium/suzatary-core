@@ -2,16 +2,13 @@
 //! call, since a fast fake could finish a round first.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
 use common::{FakeModel, Fakes, Gate};
 use suzatary_conversations::secretary::queue;
 use suzatary_lines::secretary::spoken::Spoken;
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
 
 fn writer(tag: &str, model: FakeModel) -> (String, Arc<suzatary_server::serve::Workers>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());

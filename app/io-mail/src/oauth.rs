@@ -18,9 +18,9 @@ use suzatary_io_access::http::{Http, Req, Ureq};
 use suzatary_io_access::tokens::{Bearer, Fresh, Grant, unix_now};
 use suzatary_mail::mail::account::{Authority, MailAccount};
 use suzatary_mail::mail::oauth::{
-    Answered, Calendar, Consent, DeviceCode, Endpoints, FormPost, Imap, NeedsLogin, OauthError,
-    Polled, Protocol, Silent, Smtp, device_request, poll_request, read_device_code, read_poll,
-    read_silent, refresh_request,
+    Answered, CLIENT_ID, Calendar, Consent, DeviceCode, Endpoints, FormPost, Imap, NeedsLogin,
+    OauthError, Polled, Protocol, Silent, Smtp, device_request, poll_request, read_device_code,
+    read_poll, read_silent, refresh_request, scope,
 };
 use suzatary_mail::mail::slot::Slot;
 use suzatary_os::present::Present as _;
@@ -48,6 +48,23 @@ pub(crate) fn post(http: &dyn Http, request: &FormPost) -> Result<Answered, Oaut
         status: resp.status,
         body,
     })
+}
+
+/// The device-code flow of Microsoft's grant `grant` for protocol `P`, as a bundle will declare
+/// it. The two mail grants are only dialled with, so the authority is the one every account
+/// shares for the endpoint's own sign-in.
+///
+/// # Errors
+/// [`suzatary_health::health::plugin::ManifestError::FlowData`] if the declaration does not hold.
+pub(crate) fn device_code<P: Protocol>(
+    grant: &str,
+) -> Result<suzatary_grant::DeviceCode, suzatary_health::health::plugin::ManifestError> {
+    suzatary_grant::DeviceCode::declare(
+        grant,
+        &Endpoints::microsoft().token(Authority::Organizations),
+        CLIENT_ID,
+        &scope::<P>(),
+    )
 }
 
 /// One protocol's refresh grant; `granted` is for a human reading the file, never a decision.

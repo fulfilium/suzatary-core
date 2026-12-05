@@ -29,7 +29,6 @@ fn account() -> MailAccount {
     }
 }
 
-/// A server declaring one Microsoft account, its sign-in and Graph both the fake's.
 struct Serving {
     base: String,
     fake: FakeGraph,
@@ -40,7 +39,6 @@ fn serving(tag: &str) -> Serving {
     serving_for(tag, "microsoft")
 }
 
-/// The same, the model proposing the event at `provider`.
 fn serving_for(tag: &str, provider: &str) -> Serving {
     let fake = FakeGraph::start(3);
     let tokens = TokenStore::new(common::scratch(&format!("{tag}-tokens")).join("oauth"))

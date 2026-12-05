@@ -596,9 +596,17 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   since the cards and the send path match its two arms; stage 6 deletes it with them.
   `NeedsLogin::Google` and `io-mail`'s `oauth::post` stay until stage 6. FCM's own assertion
   (`io-sources/src/notify/fcm.rs`) is deleted in stage 7, when it becomes a sink over `JwtBearer`.
-  A `device-code` grant gives no bearer for a fetch before stage 5.
+  A `device-code` grant gives a bearer for a fetch from stage 5 (see below).
 
 **Stage 5. Microsoft.**
+
+- Done (core half): `Flow::DeviceCode` is data, as the other flows are: `kind = "device-code"`,
+  `token`, `client-id` (a public client, so no secret) and `scope`. `bearer::mint` trades the
+  grant's value, read whole as a refresh token, for an access token. The IMAP and SMTP doors take
+  a `Credential`, a password or a bearer, and `credential(grant)` is the one reading of a stored
+  value into one, so a device-code grant signs in with a minted bearer. A refresh token the token
+  endpoint returns is written back under the grant's own name, for device-code and auth-code
+  alike. Still to do: the bundle and the migration below.
 
 - The `microsoft` bundle holds:
   - `imap-mailbox` with the endpoint `outlook.office365.com:993`;

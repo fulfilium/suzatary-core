@@ -486,19 +486,32 @@ impl Model {
     }
 
     /// The leaf that focuses the workspace `page` is the home of, where that workspace is not the
-    /// focused one: a switch to it leaves what was opened there open.
+    /// focused one: a switch to it leaves what was opened there open. A workspace is the one its
+    /// person's page stands in, so the secretary beside that page never changes which it is.
     fn left(&self, page: &Route) -> Option<Id> {
         let d = destination::of(page);
-        let here = destination::of(self.tiles.focused().page());
-        if d.route != *page || d.route == here.route {
+        let place = |l: &Leaf<Route>| destination::of(self.persons(l).page()).route;
+        if d.route != *page || d.route == place(self.tiles.focused()) {
             return None;
         }
         self.tiles
             .root()
             .parts()
-            .map(|p| p.tree.focused())
+            .map(|p| self.persons(p.tree.focused()))
             .find(|l| destination::of(l.page()).route == d.route)
-            .map(Leaf::id)
+            .map(|l| l.id())
+    }
+
+    /// The leaf a person stands on where `leaf` is its workspace's focused one: itself, or, for
+    /// the secretary, the page before it.
+    fn persons(&self, leaf: &Leaf<Route>) -> Leaf<Route> {
+        match leaf.page().pin() {
+            Pin::Free => leaf.clone(),
+            Pin::Pinned => {
+                let on = tiles::act(self.tiles.clone(), Act::Focus(leaf.id()));
+                tiles::act(on, Act::Close).focused().clone()
+            }
+        }
     }
 
     fn settle(&mut self) {

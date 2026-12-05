@@ -2,14 +2,14 @@ use std::io::{Read, Write};
 use std::time::Duration;
 
 use suzatary_base::capability::Secret;
-use suzatary_health::health::plugin::CredentialName;
+use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::idle::Wake;
 use suzatary_mail::mail::imap::{Criteria, ImapError, Reads, Selected};
+use suzatary_services::plugin::{self, Admitted};
 use suzatary_triage::mail::junk::Listed;
 
 use super::{Connected, SessionError};
-use crate::Received;
-use suzatary_grant::Flow;
+use crate::{Credential, Received};
 
 /// One signed-in account that cannot change its server. The `imap` crate's session is private
 /// and no method selects a folder writable or stores, copies, moves, appends or expunges, so
@@ -62,20 +62,16 @@ impl imap::Authenticator for Bearer<'_> {
 }
 
 impl<S: Read + Write> Session<S> {
-    /// Sign `user` in with the value `resolve` reads under the connection's grant's name: `LOGIN`
-    /// for a password, `AUTHENTICATE XOAUTH2` for a device-code token. The value is read before
-    /// the greeting, so a grant with no value reads nothing from the server.
-    pub fn sign_in<E>(
+    /// Sign `user` in with what `credential` gives for the grant that admitted the connection:
+    /// `LOGIN` for a password, `AUTHENTICATE XOAUTH2` for a bearer. It is asked before the
+    /// greeting, so a grant that gives none reads nothing from the server.
+    pub fn sign_in(
         connected: Connected<S>,
         user: &str,
-        resolve: impl FnOnce(&CredentialName) -> Result<Option<Secret>, E>,
+        credential: impl FnOnce(&Admitted<plugin::Reads>) -> Result<Credential, Refusal>,
     ) -> Result<Self, SessionError> {
         let Connected { stream, grant } = connected;
-        let name = grant.name();
-        let value = resolve(name)
-            .map_err(|_| SessionError::CredentialUnavailable(name.clone()))?
-            .filter(|value| !value.expose().is_empty())
-            .ok_or_else(|| SessionError::CredentialUnset(name.clone()))?;
+        let credential = credential(&grant).map_err(SessionError::Credential)?;
         let mut client = imap::Client::new(stream);
         client
             .read_greeting()
@@ -84,20 +80,13 @@ impl<S: Read + Write> Session<S> {
             user: user.to_owned(),
             why: error.to_string(),
         };
-        let inner = match grant.flow() {
-            Flow::Password => client.login(user, value.expose()).map_err(unauthorised)?,
-            Flow::DeviceCode => {
-                let bearer = Bearer {
-                    user,
-                    token: &value,
-                };
-                client
-                    .authenticate("XOAUTH2", &bearer)
-                    .map_err(unauthorised)?
-            }
-            Flow::AuthCode(_) | Flow::JwtBearer(_) => {
-                return Err(SessionError::NotASocketFlow(name.clone()));
-            }
+        let inner = match &credential {
+            Credential::Password(password) => client
+                .login(user, password.expose())
+                .map_err(unauthorised)?,
+            Credential::Bearer(token) => client
+                .authenticate("XOAUTH2", &Bearer { user, token })
+                .map_err(unauthorised)?,
         };
         Ok(Self {
             inner,

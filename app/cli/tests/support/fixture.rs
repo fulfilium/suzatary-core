@@ -40,7 +40,6 @@ pub const HOST: &str = "127.0.0.1";
 /// `web.act_as` maps to an actor.
 pub const WRITER_LOGIN: &str = "e2e-writer@example.invalid";
 
-/// The actor `WRITER_LOGIN` maps to: the cast's owner.
 const WRITER_ACTOR: &str = CAST.owner.actor;
 
 /// A login this deployment has never heard of, so every write is refused for the real reason.
@@ -50,7 +49,6 @@ const READER_LOGIN: &str = "e2e-reader@example.invalid";
 /// `scripts/web-e2e.sh` exports them under `SUZATARY_BOX_KEY` and `SUZATARY_AGENT_KEY`, so every
 /// server and the suite resolve them as secretspec would; a guard test pins the two agree.
 pub const BOX_SEED: &str = "e2e0000000000000000000000000000000000000000000000000000000000b0c";
-/// The agent's, beside it.
 pub const AGENT_SEED: &str = "e2e0000000000000000000000000000000000000000000000000000000000a9e";
 
 /// The fixture's root key, the public half of [`BOX_SEED`].
@@ -80,8 +78,6 @@ fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
 }
 
-/// The fixture's release: the `ics` bundle, pinned as [`calendar_pin`] says, offered by the
-/// setup its manifest declares.
 fn fixture_release() -> Release {
     let bundle: suzatary_services::plugin::Bundle =
         toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
@@ -110,9 +106,6 @@ fn calendar_pin() -> Pin {
     (release.pin(&calendar).cloned()).unwrap_or_else(|| Pin::of_nothing(Whence::Release(ics())))
 }
 
-/// `suzatary-dev fixture-chain`: build the chain and instance file at `root`, and print what
-/// the e2e script needs to talk to it.
-///
 /// `settings` is opt-in because a real `secretspec` must never reach this box's own store;
 /// the script sets it only for a server with an isolated `$HOME`.
 pub fn build(args: &Args) -> anyhow::Result<()> {
@@ -127,6 +120,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         model,
         connected,
         connections,
+        stock,
         tls,
         bulk,
     } = args;
@@ -138,7 +132,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     std::fs::create_dir_all(root.join("briefings"))?;
     let scheme = served(root, tls.as_deref())?;
     fake_drive(root);
-    let tip = build_chain(root)?;
+    let tip = build_chain(root, *stock)?;
     seed_chain(&root.join("events-suzatary"))?;
     seed_chain(&root.join(PUBLIC_EVENTS))?;
     crate::instance::charter::Charter::Public.write(&root.join(PUBLIC_EVENTS))?;
@@ -199,7 +193,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         a_secret_ask(root)?;
         a_coding_session(root)?;
     }
-    let todos = &CAST.todos;
+    let (open, done) = stock.stands();
     println!(
         "{}",
         serde_json::json!({
@@ -209,9 +203,9 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             "login": login,
             "writes": login == WRITER_LOGIN,
             "tip": tip.as_ref().map_or("", Hash::as_str),
-            "open": [todos.urgent.id, todos.flat.id, todos.agents.id, todos.checklist.id, todos.high.id, CAST.unpriced.id],
-            "done": [todos.resolved.id],
-            "unconfirmed": todos.agents.id,
+            "open": open,
+            "done": done,
+            "unconfirmed": CAST.todos.agents.id,
             "proposed": if propose { vec![CAST.proposed.id] } else { vec![] },
             "reviewed": reviewed,
             "held": if reviewed { HELD_WHY } else { "" },
@@ -227,8 +221,6 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
 /// [`instance_file`]'s one account.
 const MAIL_SUBDIR: &str = "her";
 
-/// The fixture's maildir root made absolute, because notmuch resolves a relative
-/// `database.path` against `$HOME`, which is the live store.
 /// The scheme the fixture serves: https with the pair in `tls`, copied into the instance's
 /// `tls_dir` where `serve` finds it, or plain http on loopback.
 fn served(root: &Path, tls: Option<&Path>) -> anyhow::Result<&'static str> {
@@ -315,7 +307,6 @@ fn mail_fixture(root: &Path, muted: bool) -> anyhow::Result<Option<PathBuf>> {
     Ok(Some(config))
 }
 
-/// One synthetic message, filed as already delivered and seen.
 fn write_seed_message(cur: &Path, mail: &cast::Mail) -> anyhow::Result<()> {
     let path = cur.join(format!("{}:2,S", mail.msgid));
     std::fs::write(path, seed_text(mail))
@@ -368,7 +359,6 @@ fn write_notice(cur: &Path, notice: &cast::Notice) -> anyhow::Result<()> {
         .with_context(|| format!("writing the fixture's notice {}", mail.msgid))
 }
 
-/// The secretary's words beside the triage card the fixture leaves open.
 const HELD_WHY: &str =
     "This one adds a todo and completes it in one breath, so it is yours to say.";
 
@@ -380,7 +370,6 @@ fn brief_answer() -> String {
     )
 }
 
-/// What the fixture's sweep round answers.
 const SWEEP_ANSWER: &str = "Nothing in the later mail says an open todo is done, so I proposed \
                             nothing.";
 
@@ -485,7 +474,6 @@ fn answers(read: &crate::instance::Instance, no_model: bool) -> anyhow::Result<(
         .context("writing the fixture's model health")
 }
 
-/// Why the fixture's standing secret ask names its key.
 const SECRET_ASK_WHY: &str = "this deployment declares the key and it does not resolve yet";
 
 /// The secret ask's own conversation, never `default`, so scenes counting `default`'s
@@ -527,7 +515,6 @@ fn secretspec(root: &Path) -> anyhow::Result<()> {
     .context("writing the fixture's own secretspec.toml")
 }
 
-/// The cards a fixture's `--connected` leaves standing.
 fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
         // The Google scene connects its accounts from Settings, through the setup conversation.
@@ -606,9 +593,6 @@ pub struct FakeGoogleArgs {
     account: String,
 }
 
-/// `suzatary-dev fake-google`: serve the fake Google the cargo tests use, signing in the account
-/// each consent names, printing its base URL, until killed.
-///
 /// # Errors
 /// Never; a port that cannot be bound panics with the fake's own words.
 pub fn fake_google(args: &FakeGoogleArgs) -> anyhow::Result<()> {
@@ -654,8 +638,6 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The fixture's mail accounts: the owner's, and with `lapsed` the Microsoft account the links
-/// scenes read.
 fn mail_accounts(lapsed: bool) -> Roster {
     Roster::new(
         std::iter::once(MailAccount {
@@ -710,7 +692,6 @@ fn reading_not_sending(read: &crate::instance::Instance, root: &Path) -> anyhow:
     Ok(())
 }
 
-/// The fixture's conversation holding a tapped coding session whose branch has come back.
 pub const CODING_CONVERSATION: &str = "codingsession";
 
 /// One coding proposal taken through the real round, submit, `fired` and `advance`, with
@@ -796,9 +777,6 @@ fn the_branch_back(
     })
 }
 
-/// One triage run written as a real run writes it, through the agent's own verbs: a new todo and
-/// its completion, filed as one card in the Inbox.
-///
 /// Every field is fixed, so a rerun files nothing new: the same acts are the card already there.
 ///
 /// # Errors
@@ -826,9 +804,6 @@ pub fn triage_run(instance: &Path) -> anyhow::Result<()> {
     )
 }
 
-/// One run adding `todo` at 40% and completing it, filed as one triage card a writing login can
-/// tap in the Inbox.
-///
 /// # Errors
 /// The instance being unreadable, or a verb refusing.
 pub fn held_run(instance: &Path, todo: &str) -> anyhow::Result<()> {
@@ -880,7 +855,6 @@ fn filed(
     Ok(())
 }
 
-/// The fixture's Drive CLI, in its root.
 const FAKE_DRIVE: &str = "fake-proton-drive";
 
 /// A Drive CLI that answers only what keeping a private upload asks (the listings down to
@@ -941,10 +915,8 @@ fn seed_chain(events: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Six todos from `CAST`, each carrying one thing the browser must get right, and the tip.
-///
 /// Dates are relative to now so a Decay prices the same each morning.
-fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
+fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
     // Whole seconds, so the chain does not differ from itself between runs.
     let now = fpl::instant_of(SystemClock.now())
         .with_nanosecond(0)
@@ -966,7 +938,6 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
         )
     };
 
-    // Every todo but the agent's is authored by the owner at `made`.
     let authored = |todo: &cast::Todo, spec, detail: &str| -> anyhow::Result<()> {
         write(mk_authored(
             todo.id,
@@ -991,7 +962,7 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
         Ok(())
     };
 
-    for todo in todos.all() {
+    for todo in stock.kept(todos) {
         write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
         match todo.id {
             // Two days from its deadline, so it prices low and sorts first.
@@ -1028,22 +999,14 @@ fn build_chain(root: &Path) -> anyhow::Result<Option<Hash>> {
             }
             // High, so "Done" removes a middle card without disturbing the keyboard tests'.
             id if id == todos.high.id => authored(todo, mk_flat(0.88)?, todo.detail)?,
+            // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
+            // "nothing prices it", so the fixture's list holds a todo with no value.
+            id if id == CAST.unpriced.id => authored(todo, fpl::mk_absent(), todo.detail)?,
             _ => {
                 write(agents_todo(made_at, made)?)?;
             }
         }
     }
-    // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
-    // "nothing prices it", so the fixture's list holds a todo with no value.
-    let unpriced = &CAST.unpriced;
-    write(mk_created(
-        unpriced.id,
-        born_at,
-        owner,
-        unpriced.created,
-        "",
-    )?)?;
-    authored(unpriced, fpl::mk_absent(), unpriced.detail)?;
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
 }
 
@@ -1081,7 +1044,6 @@ fn agents_todo(
     )?)
 }
 
-/// The header of the fixture's instance file, saying why each part is shaped as it is.
 const FIXTURE_HEADER: &str = "\
 # GENERATED by `suzatary-dev fixture-chain`. A fixture deployment: every path
 # below is under a temp directory that goes away with the run.
@@ -1260,6 +1222,9 @@ pub struct Args {
     /// account that reads its mail and holds no grant to send.
     #[arg(long, value_enum, default_value_t = Connections::Fresh, requires = "settings")]
     connections: Connections,
+    /// Which of the cast's todos the life chain holds.
+    #[arg(long, value_enum, default_value_t = Stock::Cast)]
+    stock: Stock,
     /// The generated stores, for measuring a tab that holds large ones.
     /// A directory holding `cert.pem` and `key.pem` for the fixture's address: copied into the
     /// instance's `tls_dir`, where `serve` finds them, so the fixture speaks https (and `h2`, as
@@ -1376,7 +1341,6 @@ fn sizes(count: usize, conversations: usize, heavy: usize, wide: usize) -> Vec<(
     named
 }
 
-/// How the reseals are shared over the generated conversations.
 #[derive(Clone, Copy)]
 enum Resealing {
     /// This many, shared evenly, each conversation's share of what is left.
@@ -1395,7 +1359,6 @@ impl Resealing {
         }
     }
 
-    /// Conversation `n`'s share of `sizes`, `left` reseals still to share.
     fn share(self, sizes: &[(String, usize)], n: usize, left: usize) -> usize {
         match self {
             Self::Evenly(_) => left.div_ceil(sizes.len() - n),
@@ -1450,7 +1413,6 @@ fn bulk_lines(
     let mut resealing = reseals.total();
     for (n, (id, size)) in sizes.iter().enumerate() {
         let id = ConversationId::new(id.clone())?;
-        // Each conversation's share of what is left, as `reseals` shares them.
         let mut share = reseals.share(sizes, n, resealing);
         let mut slots: Vec<(suzatary_memory::secretary::locked_text::TextKey, LineWords)> =
             Vec::new();
@@ -1509,7 +1471,6 @@ fn bulk_lines(
     appended(conversations.lines, events)
 }
 
-/// The opening of the bulk conversation `n`, written at `at`.
 fn bulk_opening(
     n: usize,
     at: prodrome_data::literal::Datetime,
@@ -1578,7 +1539,6 @@ fn appended<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
     appended_at(store, E::Vocabulary::default(), events)
 }
 
-/// [`appended`] at the schema `schema`.
 fn appended_at<E: prodrome_data::schema::Schema>(
     store: &dyn suzatary_store::store::Prodrome<E>,
     schema: E::Vocabulary,
@@ -1613,7 +1573,6 @@ fn appended_at<E: prodrome_data::schema::Schema>(
     Ok(())
 }
 
-/// The name of the `n`th generated todo.
 fn bulk_todo(n: usize) -> String {
     format!("bulk-todo-{n}")
 }
@@ -1753,8 +1712,6 @@ fn bulk_proposals(
     Ok(())
 }
 
-/// One topic on each of the newest `count` rounds of the generated conversations, from eight
-/// names in turn, as a store whose rounds were filed under topics carries them.
 fn bulk_topics(read: &crate::instance::Instance, count: usize) -> anyhow::Result<()> {
     use prodrome_data::event::Actor;
     use suzatary_lines::secretary::targets::rounds;
@@ -1796,7 +1753,6 @@ pub enum Connections {
     Lapsed,
 }
 
-/// The Microsoft account `--connections lapsed` adds, signed in to read and not to send.
 pub const LINKS_ACCOUNT: &str = "ada-work@example.test";
 
 /// Which rules a fixture's generated lines are sealed under.
@@ -1810,7 +1766,6 @@ pub enum Sealed {
 }
 
 impl Sealed {
-    /// Line `line` of `id`, written as `writer` holding `held` lines, its slots sealed so.
     fn write(
         self,
         id: suzatary_base::conversation_id::ConversationId,
@@ -1858,6 +1813,43 @@ pub enum Connected {
     Google,
 }
 
+/// Which of the cast's todos the life chain holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Stock {
+    /// Every todo of the cast.
+    Cast,
+    /// Open todos priced at 0.5 or more, so nothing needs attention.
+    Calm,
+    /// One resolved todo and no open one.
+    Settled,
+    /// One open todo, so the page draws one group.
+    Lone,
+}
+
+impl Stock {
+    /// The todos this stock writes, in the order the chain appends them.
+    fn kept(self, todos: &cast::Todos) -> Vec<&cast::Todo> {
+        match self {
+            Stock::Cast => todos.all().into_iter().chain([&CAST.unpriced]).collect(),
+            Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
+            Stock::Settled => vec![&todos.resolved],
+            Stock::Lone => vec![&todos.flat],
+        }
+    }
+}
+
+impl Stock {
+    /// The ids of the todos this stock leaves open, and of those it leaves done.
+    fn stands(self) -> (Vec<&'static str>, Vec<&'static str>) {
+        let (done, open) = self
+            .kept(&CAST.todos)
+            .iter()
+            .map(|todo| todo.id)
+            .partition(|id| *id == CAST.todos.resolved.id);
+        (open, done)
+    }
+}
+
 /// What the fixture's model health says of its scripted model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Model {
@@ -1867,7 +1859,6 @@ pub enum Model {
     Unanswered,
 }
 
-/// `suzatary-dev fixture-chain`: build the chain and print what the suite needs.
 pub fn run(args: &Args) -> anyhow::Result<()> {
     build(args)
 }
@@ -1950,8 +1941,6 @@ impl Scripted {
         }
     }
 
-    /// Read a script.
-    ///
     /// # Errors
     /// A file that is not there, or one that is not a list of `{when, reply}`.
     pub fn reading(path: &std::path::Path) -> anyhow::Result<Self> {

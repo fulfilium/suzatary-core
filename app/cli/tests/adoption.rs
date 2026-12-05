@@ -19,7 +19,6 @@ fn public(seed: &str) -> PublicKey {
     Secret::new(seed).expect("a seed").public()
 }
 
-/// The box's seeds and its dedup key, as `device init` keeps or mints all three.
 fn seeds() -> [(&'static str, String); 3] {
     [
         (BOX_KEY, OWN.to_owned()),
@@ -98,7 +97,6 @@ fn adopting_again_refuses_an_unsigned_write_since_the_epoch_until_it_is_repaired
     let said = String::from_utf8_lossy(&again.stderr);
     assert!(said.contains("device sign-unsigned"), "stderr: {said}");
 
-    // Listed first, with its chain, actor and instant, and nothing signed without --yes.
     let listed = signing(&instance, &["device", "sign-unsigned"], &seeds());
     assert!(!listed.status.success(), "it signed without being told to");
     let shown = String::from_utf8_lossy(&listed.stdout);
@@ -118,7 +116,6 @@ fn adopting_again_refuses_an_unsigned_write_since_the_epoch_until_it_is_repaired
     );
 }
 
-/// What `device list` says of `key` for `actor` on the chain `life`.
 fn listed(instance: &Path, actor: &str, key: &PublicKey) -> String {
     let list = signing(instance, &["device", "list"], &seeds());
     ok(&list);

@@ -4,8 +4,8 @@
 //! The Bridge's self-signed certificate is marked as a CA, which webpki refuses as an end entity,
 //! and `lettre`'s only escape accepts any certificate. So this speaks the few submission commands
 //! a send needs over rustls, which the endpoint's trust drives. What differs between servers is
-//! data: the endpoint's trust and reach, the [`Security`], and the grant's [`Flow`], which picks
-//! the AUTH mechanism.
+//! data: the endpoint's trust and reach, the [`Security`], and the [`Credential`], which picks the
+//! AUTH mechanism.
 
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,9 +13,8 @@ use std::net::TcpStream;
 
 use base64::Engine as _;
 use lettre::address::Envelope;
-use suzatary_base::capability::Secret;
-use suzatary_grant::Flow;
 use suzatary_mail::mail::send::{SendError, Step};
+use suzatary_plugin::Credential;
 use suzatary_plugin::imap::SessionError;
 use suzatary_plugin::submission::{Security, Smtp};
 
@@ -28,7 +27,7 @@ const HELLO: &str = "EHLO localhost";
 pub(super) fn submit(
     smtp: &Smtp,
     user: &str,
-    secret: &Secret,
+    credential: &Credential,
     envelope: &Envelope,
     mime: &[u8],
 ) -> Result<(), SendError> {
@@ -57,7 +56,7 @@ pub(super) fn submit(
         }
     };
 
-    secure.sign_in(smtp.grant().flow(), user, secret)?;
+    secure.sign_in(credential, user)?;
     let from = envelope
         .from()
         .map_or_else(String::new, ToString::to_string);
@@ -229,36 +228,30 @@ impl<S: Read + Write> Conversation<S> {
         read_reply(&mut self.stream).map_err(|why| lost(step, &why))
     }
 
-    /// AUTH with the mechanism the grant's flow names, so a bearer token is never sent as a
-    /// PLAIN password. The initial response rides on the AUTH line.
-    fn sign_in(&mut self, flow: &Flow, user: &str, secret: &Secret) -> Result<(), SendError> {
-        let (mechanism, initial) = match flow {
-            Flow::Password => ("PLAIN", format!("\0{user}\0{}", secret.expose())),
-            Flow::DeviceCode => (
+    /// AUTH with the mechanism the credential names, so a bearer token is never sent as a PLAIN
+    /// password. The initial response rides on the AUTH line.
+    fn sign_in(&mut self, credential: &Credential, user: &str) -> Result<(), SendError> {
+        let (mechanism, initial) = match credential {
+            Credential::Password(password) => ("PLAIN", format!("\0{user}\0{}", password.expose())),
+            Credential::Bearer(token) => (
                 "XOAUTH2",
-                format!("user={user}\x01auth=Bearer {}\x01\x01", secret.expose()),
+                format!("user={user}\x01auth=Bearer {}\x01\x01", token.expose()),
             ),
-            Flow::AuthCode(_) | Flow::JwtBearer(_) => {
-                return Err(SendError::Transport {
-                    step: Step::Auth,
-                    why: "this grant's flow signs in over HTTPS, not to a mail server".to_owned(),
-                });
-            }
         };
         let encoded = base64::engine::general_purpose::STANDARD.encode(initial);
         let line = format!("AUTH {mechanism} {encoded}\r\n");
         let reply = self.exchange(Step::Auth, line.as_bytes())?;
-        match flow {
+        match credential {
             // A mailbox that signs in elsewhere with this token and is refused here has usually
             // had SMTP AUTH switched off, as Microsoft does per tenant.
-            Flow::DeviceCode if reply.code == 535 => Err(SendError::Transport {
+            Credential::Bearer(_) if reply.code == 535 => Err(SendError::Transport {
                 step: Step::Auth,
                 why: format!(
                     "SMTP auth rejected (is SMTP AUTH enabled for this mailbox?): \
                      the server answered {reply}"
                 ),
             }),
-            Flow::DeviceCode | Flow::Password | Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+            Credential::Bearer(_) | Credential::Password(_) => {
                 judge(Step::Auth, reply, Expect::Completion).map(|_| ())
             }
         }
@@ -323,6 +316,8 @@ mod tests {
     use rustls::ServerConnection;
     use rustls_pki_types::PrivateKeyDer;
     use rustls_pki_types::pem::PemObject as _;
+    use suzatary_base::capability::Secret;
+    use suzatary_grant::Flow;
     use suzatary_health::health::plugin::PluginName;
     use suzatary_mail::mail::send::Delivery;
     use suzatary_plugin::Pin;
@@ -340,7 +335,24 @@ mod tests {
 
     const SECRET: &str = "hunter2-fake-secret";
     const TIMEOUT: Duration = Duration::from_secs(10);
-    const FLOWS: [Flow; 2] = [Flow::Password, Flow::DeviceCode];
+    fn device() -> Flow {
+        Flow::DeviceCode(suzatary_grant::DeviceCode::known())
+    }
+
+    fn flows() -> [Flow; 2] {
+        [Flow::Password, device()]
+    }
+
+    /// What the host reads for a grant of `flow`: [`SECRET`] as its password or as its bearer.
+    fn credential(flow: &Flow) -> Credential {
+        match flow {
+            Flow::Password => Credential::Password(Secret::new(SECRET)),
+            Flow::DeviceCode(_) => Credential::Bearer(Secret::new(SECRET)),
+            Flow::AuthCode(_) | Flow::JwtBearer(_) => {
+                unreachable!("the fixtures sign in with a password or a device code")
+            }
+        }
+    }
 
     fn cert(pem: &[u8]) -> rustls_pki_types::CertificateDer<'static> {
         rustls_pki_types::CertificateDer::from_pem_slice(pem).expect("the fixture parses")
@@ -368,7 +380,7 @@ mod tests {
                 "AUTH PLAIN {}",
                 base64(format!("\0her@example.test\0{SECRET}"))
             ),
-            Flow::DeviceCode => format!(
+            Flow::DeviceCode(_) => format!(
                 "AUTH XOAUTH2 {}",
                 base64(format!(
                     "user=her@example.test\x01auth=Bearer {SECRET}\x01\x01"
@@ -633,11 +645,12 @@ mod tests {
         mime: &[u8],
     ) -> (Result<(), SendError>, Result<Seen, Fail>) {
         let (port, server) = fake(script);
+        let credential = credential(&flow);
         let submission = submission(port, pin, flow, script, Reach::Loopback);
         let sent = submit(
             smtp(&submission),
             "her@example.test",
-            &Secret::new(SECRET),
+            &credential,
             &envelope(),
             mime,
         );
@@ -646,7 +659,7 @@ mod tests {
 
     #[test]
     fn the_pinned_ca_certificate_is_accepted_and_the_message_arrives_intact() {
-        for flow in FLOWS {
+        for flow in flows() {
             let (sent, seen) = sent_to(Script::new(Stop::Nowhere), flow.clone(), BRIDGE_CERT, MIME);
             assert_eq!(sent, Ok(()), "{flow:?}");
             let seen = seen.expect("it conversed");
@@ -701,7 +714,7 @@ mod tests {
 
     #[test]
     fn an_auth_failure_names_the_step_and_never_the_secret() {
-        for flow in FLOWS {
+        for flow in flows() {
             let (sent, seen) = sent_to(
                 Script::new(Stop::Refuse(Step::Auth)),
                 flow.clone(),
@@ -714,7 +727,11 @@ mod tests {
             assert_eq!(step, Step::Auth);
             assert!(why.contains("535 5.7.8 Authentication failed"), "{why}");
             let hinted = why.contains("is SMTP AUTH enabled");
-            assert_eq!(hinted, flow == Flow::DeviceCode, "{flow:?}: {why}");
+            assert_eq!(
+                hinted,
+                matches!(flow, Flow::DeviceCode(_)),
+                "{flow:?}: {why}"
+            );
             for leak in [SECRET.to_owned(), auth_line(&flow)] {
                 assert!(!why.contains(&leak), "{why}");
             }
@@ -738,7 +755,7 @@ mod tests {
             (Stop::Refuse(Step::Message), Some(Step::Message)),
             (Stop::Drop(Step::Message), None),
         ];
-        for flow in FLOWS {
+        for flow in flows() {
             for (ending, refused_at) in cases {
                 let (sent, seen) = sent_to(Script::new(ending), flow.clone(), BRIDGE_CERT, MIME);
                 let failed = sent.expect_err("the server stopped it");
@@ -782,7 +799,7 @@ mod tests {
                 offers,
                 ..Script::new(Stop::Nowhere)
             };
-            let (sent, seen) = sent_to(script, Flow::DeviceCode, BRIDGE_CERT, mime);
+            let (sent, seen) = sent_to(script, device(), BRIDGE_CERT, mime);
             assert_eq!(sent, Ok(()));
             seen.expect("it conversed")
                 .commands
@@ -817,7 +834,7 @@ mod tests {
         let sent = submit(
             smtp(&submission),
             "her@example.test",
-            &Secret::new(SECRET),
+            &credential(&Flow::Password),
             &envelope(),
             MIME,
         );
@@ -835,7 +852,7 @@ mod tests {
         use suzatary_mail::mail::send::{Composed, Outgoing};
         use suzatary_mail::mail::transport::Delivered;
 
-        for flow in FLOWS {
+        for flow in flows() {
             let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
             let port = listener.local_addr().expect("its address").port();
             let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -870,7 +887,7 @@ mod tests {
                 submission: &submission,
                 user: "her@example.test",
                 identity: crate::smtp::Identity::Aliases,
-                secret: &|| Ok(Secret::new(SECRET)),
+                credential: &|| Ok(credential(&flow)),
             };
             let case = |to: &[&str], cc: &[&str], body: &str| Case {
                 out: Outgoing::new(Composed {

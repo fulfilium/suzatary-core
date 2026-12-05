@@ -24,12 +24,15 @@ fn chain(base: &str) -> serde_json::Value {
     common::body_json(&mut response)
 }
 
-/// The wire carries the bytes the store holds, as a browser checks before it believes an object.
+/// The chain payload is what a browser verifies before it believes an object: each literal
+/// rehashes to its name, parents come before the object (named once, as `parents`), the heads are
+/// sorted, `verify` is empty on a healthy chain, and the trust policy rides along.
 #[test]
-fn every_literal_rehashes_to_its_own_name() {
+fn the_chain_payload_is_what_a_browser_can_verify() {
     let body = chain(&base());
     let links = body["links"].as_array().expect("an array");
     assert!(!links.is_empty());
+    let mut seen = std::collections::BTreeSet::new();
     for link in links {
         let literal = link["literal"].as_str().expect("a literal");
         let envelope: suzatary_record::record::Envelope =
@@ -39,36 +42,13 @@ fn every_literal_rehashes_to_its_own_name() {
             seal_hash(&envelope).as_str(),
             link["hash"].as_str().expect("a hash"),
         );
-    }
-}
-
-/// In the linearisation's order, and a link names them once, as `parents`.
-#[test]
-fn parents_come_before_the_object() {
-    let body = chain(&base());
-    let links = body["links"].as_array().expect("an array");
-    let mut seen = std::collections::BTreeSet::new();
-    for link in links {
-        let parents = link["parents"].as_array().expect("parents");
         assert!(link.get("prev").is_none(), "{link}");
-        for parent in parents {
+        for parent in link["parents"].as_array().expect("parents") {
             assert!(seen.contains(parent.as_str().expect("a name")), "{link}");
         }
         seen.insert(link["hash"].as_str().expect("a hash").to_owned());
     }
-}
-
-/// Sorted, so the browser folds the same objects under the same policy offline.
-#[test]
-fn the_payload_carries_the_deployments_trust_policy() {
-    let body = chain(&base());
     assert_eq!(body["untrusted"], serde_json::json!(["triage"]));
-}
-
-/// `heads` is every head, sorted, and `verify` is empty on a healthy chain.
-#[test]
-fn heads_and_verify() {
-    let body = chain(&base());
     assert_eq!(body["verify"], serde_json::json!([]));
     let heads = body["heads"].as_array().expect("a set");
     assert!(!heads.is_empty());

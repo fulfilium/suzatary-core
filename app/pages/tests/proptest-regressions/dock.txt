@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d54aa3f9fe5e7f4876192d72363f8ae5b6dea9ddc3455499f892c857546da8b8 # shrinks to ("#/", [Open(Index(0), "#/todo/a"), Say(Held("")), Visit(Index(4099276460824344804)), FocusAside, OpenAny(Index(0), "#/")])

@@ -1,13 +1,14 @@
 use std::io::{Read, Write};
 use std::time::Duration;
 
+use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::idle::Wake;
 use suzatary_mail::mail::imap::{Criteria, Selected};
-use suzatary_services::plugin::Grant;
+use suzatary_services::plugin::{self, Admitted, Grant};
 use suzatary_triage::mail::junk::Listed;
 
 use super::{Peek, Peeked, Session, SessionError};
-use crate::Received;
+use crate::{Credential, Received};
 
 /// A [`Session`] without its stream, which a plugin's call holds in its resource table.
 pub trait Reading: Send {
@@ -36,9 +37,14 @@ impl<S: Read + Write> Heard for Session<S> {
 /// How a mailbox plugin's `open` gets a session: the deployment's table of accounts, which knows
 /// each server's reach, its trust and the user to sign in as. The grant it is given decides
 /// whether a read is admitted there, and [`super::Endpoint::connect`] asks it before anything
-/// connects.
+/// connects. `credential` is the host's reading of the admitted grant ([`crate::credential`]),
+/// for [`Session::sign_in`].
 pub trait Opens: Send + Sync {
-    fn open(&self, grant: &Grant) -> Result<Box<dyn Reading>, SessionError>;
+    fn open(
+        &self,
+        grant: &Grant,
+        credential: &dyn Fn(&Admitted<plugin::Reads>) -> Result<Credential, Refusal>,
+    ) -> Result<Box<dyn Reading>, SessionError>;
 }
 
 impl<S: Read + Write + imap::extensions::idle::SetReadTimeout + Send + 'static> Reading

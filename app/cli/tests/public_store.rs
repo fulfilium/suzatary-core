@@ -20,8 +20,6 @@ use crate::todos::{a_chain, a_signing_instance, scratch, signing};
 
 const SEED: &str = "9999999999999999999999999999999999999999999999999999999999999999";
 
-/// A box whose one chain, `life`, is chartered as `charter` says, with its lists in the box-local
-/// tier and the code's secret rules at its code root.
 fn a_box(name: &str, public: bool) -> (PathBuf, PathBuf) {
     let root = scratch(name);
     a_chain(&root);
@@ -47,7 +45,6 @@ fn a_box(name: &str, public: bool) -> (PathBuf, PathBuf) {
     (root, instance)
 }
 
-/// Every object file the chain holds, by name.
 fn held(root: &Path) -> BTreeSet<String> {
     std::fs::read_dir(root.join("events/objects"))
         .expect("the objects")
@@ -61,7 +58,6 @@ fn held(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// `todo add <id>` with this body, a markup field, and this rationale, a plain-text one.
 fn add(instance: &Path, id: &str, body: &str, rationale: &str) -> std::process::Output {
     signing(
         instance,
@@ -85,7 +81,6 @@ fn add(instance: &Path, id: &str, body: &str, rationale: &str) -> std::process::
     )
 }
 
-/// Door 1 of the public box `name`, as the terminal opens it.
 fn a_door(name: &str) -> Door {
     let (root, path) = a_box(name, true);
     let instance = Instance::read(&path, &suzatary_cli::paths::Env::under(&root, &root))
@@ -102,7 +97,6 @@ fn a_door(name: &str) -> Door {
     )
 }
 
-/// A GitHub token's shape, from noise made here.
 fn a_token() -> String {
     let mut state: u64 = 0x2545_F491_4F6C_DD1D;
     let alphabet = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -633,7 +627,6 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
     assert_eq!(held(&root).len(), before.len() + 1, "one unsigned change");
 }
 
-/// `todo add <id> --waiting-on <on>` on the box's first chain.
 fn waiting(instance: &Path, id: &str, on: &str) -> std::process::Output {
     signing(
         instance,

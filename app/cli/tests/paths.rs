@@ -50,7 +50,6 @@ inbox_folders = ["Inbox"]
 sent_folder = "Sent Items"
 "#;
 
-/// Each path, one `name = path` line each.
 fn resolved(instance: &Instance) -> Vec<(&'static str, &Path)> {
     let paths = &instance.paths;
     vec![
