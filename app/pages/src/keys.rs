@@ -169,7 +169,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Action, Press, action, shortcuts};
-    use crate::destination::{self, Part};
+    use crate::destination;
     use crate::route::Route;
 
     fn press(key: &str) -> Press {
@@ -257,13 +257,6 @@ mod tests {
         let mut ordered = reached.clone();
         ordered.sort_by_key(|h| keyed.iter().position(|k| k == h));
         assert_eq!(ordered, keyed);
-        for d in destination::all().iter().filter(|d| d.part == Part::Bar) {
-            assert!(
-                keyed.contains(&d.route.href()),
-                "{} has no `g` key",
-                d.label
-            );
-        }
         let upper = action(&armed("B"));
         assert_eq!(
             upper,

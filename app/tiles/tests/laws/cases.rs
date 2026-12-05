@@ -414,3 +414,25 @@ fn a_weight_reads_as_its_decimal_run_and_a_run_past_255_or_after_a_zero_is_no_tr
         assert_eq!(weights(&s), head, "{s}");
     }
 }
+
+/// A todo drawn alone on a phone with the list behind it: moving it before the list changes only
+/// the place of a page, so the history reads its entry again, and a focus on the list pushes.
+#[test]
+fn a_move_of_a_drawn_page_is_the_entry_read_again() {
+    let ws = node(
+        Axis::Across,
+        vec![part(Share::ONE, leaf(list()))],
+        part(Share::TWO, leaf(todo())),
+        vec![],
+    );
+    let from = new(root(Tree::Node(ws)));
+    let phone = at(360, 640);
+    let moved = act(from.clone(), Act::Move(tiles::Dir::Left));
+    assert_eq!(moved.focused().page(), &todo());
+    assert_eq!(
+        tiles::entry(&from, &moved, phone, &M),
+        tiles::Entry::Replace
+    );
+    let to_list = act(from.clone(), Act::Focus(id(&from, &list())));
+    assert_eq!(tiles::entry(&from, &to_list, phone, &M), tiles::Entry::Push);
+}

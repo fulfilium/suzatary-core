@@ -45,7 +45,6 @@ export namespace app {
     | { type: "Push"; to: string }
     | { type: "Replace"; to: string }
     | { type: "Moved"; at: number; to: string }
-    | { type: "Kept"; kept: routelog.Kept }
     | { type: "Pinned"; chain: string }
     | { type: "Met"; me: Login; served: readonly string[]; categories: readonly string[]; zone: time.Zone }
     | { type: "Unmet" }
@@ -146,8 +145,6 @@ export namespace app {
         return via(a, placed(a, routelog.replace(a.log, e.to)), false)
       case "Moved":
         return via(a, placed(a, routelog.to(a.log, e.at, e.to)), true)
-      case "Kept":
-        return placed(a, routelog.keep(a.log, e.kept))
       case "Pinned":
         return pin(a, e.chain)
       case "Met":

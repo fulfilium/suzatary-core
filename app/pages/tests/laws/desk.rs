@@ -3,7 +3,7 @@
 
 use proptest::prelude::*;
 use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
-use tiles::{Share, Viewport};
+use tiles::{Px, Share, Viewport};
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -106,13 +106,31 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
+/// The pages of each workspace, in order.
+fn workspaces(
+    t: &tiles::Tiles<suzatary_pages::route::Route>,
+) -> Vec<Vec<suzatary_pages::route::Route>> {
+    t.root()
+        .parts()
+        .map(|p| {
+            p.tree
+                .leaves()
+                .into_iter()
+                .map(|l| l.page().clone())
+                .collect()
+        })
+        .collect()
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// A request changes nothing: the desk answers one move, of the entry asked for, and draws
-    /// and prints what it did before. Only that move, told back as a move of the address, changes
-    /// the tree; and after every step the desk's address is the host's, so every address the host
-    /// holds reached the desk, the desk's own pushes included.
+    /// A request changes nothing: the desk answers one move and draws and prints what it did before.
+    /// A request to replace is answered in place. One to push is answered as a new entry exactly
+    /// where something new comes into view (`tiles::entry`), and Back and Forward then read each
+    /// workspace as it was. Only that move, told back as a move of the address, changes the tree;
+    /// and after every step the desk's address is the host's, so every address the host holds
+    /// reached the desk, the desk's own pushes included.
     #[test]
     fn a_request_moves_the_address_only_by_its_answer(first in hash(), steps in prop::collection::vec(step(), 1..8), room in viewport()) {
         let mut desk = Model::new().expect("the destinations are a home");
@@ -123,6 +141,9 @@ proptest! {
         performed(&mut desk, &mut at, moved);
         prop_assert_eq!(desk.address(), at.clone());
         for s in steps {
+            let mut asked = None;
+            let m = suzatary_pages::desk::measures();
+            let band = Viewport { w: room.w, h: room.h + m.row };
             let answered = match s {
                 Step::Moved(to) => {
                     at.clone_from(&to);
@@ -134,17 +155,51 @@ proptest! {
                         Origin::Tile { key: keys[i.index(keys.len())] }
                     });
                     let to = if entry { Navigate::Push { url: href } } else { Navigate::Replace { url: href } };
-                    let (was, drawn) = (desk.address(), desk.drawing(room));
+                    let (was, drawn, tiles) = (desk.address(), desk.drawing(room), desk.tiles().clone());
                     let answer = Desk::update(&mut desk, Msg::Requested(Requested { from, to: to.clone() }));
-                    prop_assert_eq!(desk.address(), was);
+                    prop_assert_eq!(desk.address(), was.clone());
                     prop_assert_eq!(desk.drawing(room), drawn);
                     prop_assert_eq!(answer.len(), 1);
-                    prop_assert_eq!(matches!(answer[0], Navigate::Push { .. }), entry);
+                    let pushed = matches!(answer[0], Navigate::Push { .. });
+                    prop_assert!(entry || !pushed);
+                    asked = entry.then_some((tiles, pushed, was));
                     answer
                 }
             };
             performed(&mut desk, &mut at, answered);
             prop_assert_eq!(desk.address(), at.clone());
+            if let Some((before, pushed, was)) = asked {
+                prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles(), band, &m) == tiles::Entry::Push);
+                if pushed {
+                    // Back reads the entry before, and Forward the entry after: every workspace as it was.
+                    let now = desk.address();
+                    let _ = Desk::update(&mut desk, Msg::Changed(was.clone()));
+                    prop_assert_eq!(desk.address(), was);
+                    prop_assert_eq!(workspaces(desk.tiles()), workspaces(&before));
+                    let _ = Desk::update(&mut desk, Msg::Changed(now.clone()));
+                    prop_assert_eq!(desk.address(), now);
+                }
+            }
         }
     }
+}
+
+#[test]
+fn a_switch_of_workspace_leaves_what_was_opened_there_open() {
+    let mut desk = Model::new().expect("the destinations are a home");
+    desk.room(Viewport {
+        w: Px(1440),
+        h: Px(900),
+    });
+    desk.go("#/todo/a");
+    let opened = workspaces(desk.tiles());
+    assert_eq!(opened[0].len(), 2, "the list and the todo");
+    let mut at = desk.address();
+    for to in ["#/inbox", "#/"] {
+        let moved = Desk::update(&mut desk, push(Origin::Outside, to));
+        assert!(matches!(moved[..], [Navigate::Push { .. }]), "{to}");
+        performed(&mut desk, &mut at, moved);
+        assert_eq!(workspaces(desk.tiles()), opened, "{to}");
+    }
+    assert_eq!(desk.address(), "#/todo/a");
 }
