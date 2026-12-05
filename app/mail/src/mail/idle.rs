@@ -40,16 +40,12 @@ pub fn after(outcome: Result<Wake, ()>, attempt: u32) -> (Step, u32) {
 
 #[must_use]
 pub fn after_failure(attempt: u32) -> (Duration, u32) {
-    (backoff(attempt), attempt.saturating_add(1))
+    suzatary_base::backoff::failed(FIRST, MOST, attempt)
 }
 
-/// Reconnect backoff: five seconds, doubling, never past five minutes; the shift is capped at 6
-/// so it cannot overflow.
-#[must_use]
-pub(crate) fn backoff(attempt: u32) -> Duration {
-    let seconds = 5u64.saturating_mul(1u64 << attempt.min(6));
-    Duration::from_secs(seconds.min(300))
-}
+/// Reconnect backoff: five seconds, doubling, never past five minutes.
+const FIRST: Duration = Duration::from_secs(5);
+const MOST: Duration = Duration::from_mins(5);
 
 /// A debounce window: a wake inside an open window neither extends it nor opens
 /// another, and its end fires exactly once.
@@ -177,7 +173,7 @@ mod tests {
                     prop_assert_eq!((delay, next), after_failure(attempt));
                     prop_assert!(delay >= Duration::from_secs(5) && delay <= Duration::from_mins(5));
                     if counted {
-                        prop_assert_eq!(delay, backoff(run));
+                        prop_assert_eq!(delay, suzatary_base::backoff::wait(FIRST, MOST, run));
                     }
                     prop_assert!(run == 0 || delay >= last);
                     run += 1;
