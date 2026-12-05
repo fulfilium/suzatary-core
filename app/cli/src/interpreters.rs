@@ -631,17 +631,6 @@ impl CompactorModel {
 }
 
 impl CompactorModel {
-    /// `text` under `system` on the plain path, only while the subscription has room above the
-    /// reserve.
-    pub fn ask(&self, system: &ForModel, text: ForModel) -> Result<String, ModelError> {
-        self.plain(system, text).map(|plain| plain.text)
-    }
-
-    /// [`CompactorModel::ask`], with what the call cost.
-    pub fn plain(&self, system: &ForModel, text: ForModel) -> Result<Plain, ModelError> {
-        self.within_room(|| self.asked.plain(system, text))
-    }
-
     fn within_room<T>(
         &self,
         call: impl FnOnce() -> Result<T, ModelError>,
