@@ -16,7 +16,7 @@ import d from "./wire/decoder";
 import stream from "./algebra/stream";
 import bfcache from "./app/bfcache";
 import payload from "./wire/generated/payload";
-import { listTitle, remember } from "./app/chain";
+import { listTitle, remember, said } from "./app/chain";
 import type stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
@@ -24,7 +24,6 @@ import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import { announce } from "./view/focus";
 import { aside, toast } from "./view/toast";
-import outbox from "./shell/outbox";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
 import nav from "./shell/nav";
@@ -46,8 +45,8 @@ import syncing from "./shell/syncing";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
-import { store, wake } from "./app/store";
-import type { DeskSay, Here, Talk, Unsent } from "./wire/generated/pages";
+import { banner, store, wake } from "./app/store";
+import type { DeskSay, Here, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
 import desk from "./shell/desk";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
@@ -55,7 +54,6 @@ import http from "./wire/http";
 import * as box from "./wire/box";
 import clock from "./algebra/clock";
 import ownerzone from "./app/ownerzone";
-import login from "./app/login";
 import page from "./shell/page";
 
 // How this application speaks to its box, before anything asks it.
@@ -89,7 +87,7 @@ const say = (): DeskSay => ({
 let entering = true;
 let arrivedAt: string | null = null;
 const host = tiles.install(byId("view"), byId("layers"), () => views, {
-  moved: () => paint(chrome.of(app.now(), seen())),
+  moved: () => repaint(app.now()),
   say,
   arrived: (here, desk) => arrive(here, desk),
   release: (key) => void hide(key),
@@ -279,12 +277,13 @@ function heardTip(data: string): void {
 }
 
 function askWhoAndWhere(): void {
-  void me()
-    .then((answer) => {
+  void Promise.all([me(), views])
+    .then(([answer, viewsGlue]) => {
+      const who = desk.ask<Login>(viewsGlue, { type: "Login", login: answer.login, actor: answer.actor });
       ownerzone.remember({ name: answer.zone });
       app.dispatch({
         type: "Met",
-        me: login.of(answer),
+        me: who,
         served: answer.chains,
         categories: answer.categories,
         zone: { name: answer.zone },
@@ -337,23 +336,40 @@ function switched(): void {
   askWhoAndWhere();
 }
 
-// The door is the drawing's on screen: none where it draws the secretary.
-// The live line's heads are the views module's sentence, which the line has no words for before the module has loaded.
-let headsSaid: chrome.SaidHeads | null = null;
-void views.then(glue => {
-  headsSaid = named => desk.ask<string>(glue, { type: "Heads", heads: [...named] });
-  paint(chrome.of(app.now(), seen()));
+// The header is the views module's: nothing is painted before it has loaded, and its load repaints.
+let glue: desk.Asks | null = null;
+void views.then((viewsGlue) => {
+  glue = viewsGlue;
+  repaint(app.now());
+  tell();
 });
-const seen = (): chrome.Seen => {
+const streamOf = (l: app.Link): StreamLink => (l.type === "Named" ? { type: "Named", heads: [...l.heads] } : l);
+// The door is the drawing's on screen: none where it draws the secretary.
+const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
   const c = host.committed();
+  const link = streamOf(a.stream.link);
+  const header = desk.ask<ShellHeader>(g, {
+    type: "Header",
+    bar: [...(host.bar() ?? [])],
+    standing: {
+      waiting: a.waiting?.count ?? 0,
+      picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, label: said(name), here: name === a.chain })),
+      open: a.more,
+      theme: theme(),
+    },
+    link,
+  });
   return {
-    fold: store.state(),
+    ...header,
+    beside: c === null || c.pinned.type === "Drawn" ? { type: "None" } : c.desk.dock(c.here.route, say()).door,
+    stale: banner(link, a.zone),
     excluded: readings.left(),
-    theme: theme(),
-    door: c === null || c.pinned.type === "Drawn" ? { type: "None" } : c.desk.dock(c.here.route, say()).door,
-    bar: host.bar(),
-    said: headsSaid,
+    signing: { said: app.unsigning(a) },
+    build: a.build,
   };
+};
+const repaint = (a: app.App): void => {
+  if (glue !== null) paint(chromeOf(glue, a));
 };
 
 let drawn: app.App | null = null;
@@ -386,7 +402,7 @@ function draw(a: app.App): void {
   const moved = was !== null && was.chain !== a.chain;
   if (was === null || moved) remember(a.chain);
   if (moved) switched();
-  paint(chrome.of(a, seen()));
+  repaint(a);
   if (was === null) {
     go(a, true, false);
     idle(() => void time.date(a.zone, time.now()));
@@ -473,29 +489,27 @@ void device.persist().catch(() => {});
 void program.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage", {}, { box: () => byId("needsyou"), lane: "Shell", placed: host.over }).then(draw => draw(byId("needsyou")))));
 app.tab.subscribe(draw);
 // These move without App, so each redraws the chrome.
-store.subscribe(() => paint(chrome.of(app.now(), seen())));
-let told = outbox.EMPTY;
+store.subscribe(() => repaint(app.now()));
+let told: UnsentOutbox = { since: {}, told: {} };
 let telling = 0;
 const tell = (): void => {
-  const todos = new Map<string, Unsent>();
-  for (const [todo, u] of Object.entries(unsent().todos)) if (u !== undefined) todos.set(todo, u);
-  const { t, said } = outbox.step(told, todos, Date.now());
-  told = t;
-  if (said.type === "Said") {
-    const about = said.about;
-    toast(said.text, about.type === "Refused" ? { label: "Open", onClick: () => address.go({ type: "todo", id: about.todo }) } : undefined);
+  if (glue === null) return;
+  const { outbox, said: line, next } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: unsent().todos, now: Date.now() });
+  told = outbox;
+  if (line.type === "Said") {
+    const about = line.about;
+    toast(line.text, about.type === "Refused" ? { label: "Open", onClick: () => address.go({ type: "todo", id: about.todo }) } : undefined);
   }
   window.clearTimeout(telling);
-  const at = outbox.next(told, todos);
-  if (Number.isFinite(at)) telling = window.setTimeout(tell, Math.max(0, at - Date.now()));
+  if (next.type === "At") telling = window.setTimeout(tell, Math.max(0, next.ms - Date.now()));
 };
 watchReplica(() => {
-  paint(chrome.of(app.now(), seen()));
+  repaint(app.now());
   keyed();
 });
 watchUnsent(tell);
-readings.watch(() => paint(chrome.of(app.now(), seen())));
-hearTheme(() => paint(chrome.of(app.now(), seen())));
+readings.watch(() => repaint(app.now()));
+hearTheme(() => repaint(app.now()));
 // The fold is read again when what it shows next moves (`wake`); a read that moved nothing waits longer each time.
 const rearm = clock.pacer();
 const arm = (n: clock.Next): void =>

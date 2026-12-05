@@ -392,6 +392,13 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 3: the shell's rules, once (the address, the bar, the keys, the header)
 
+- **Status:** in progress. Landed: the header (`header.rs`: the bar and the More sheet over the desk's
+  tabs, the live line), the stale banner (`stale.rs`, asked of the fold on screen, `Onscreen`'s
+  `Banner` question), the unsent toast (`outbox.rs`, a step over the unsent set and the clock that
+  answers its sentence and its next wake) and who `/api/me` says this tab is (`login.rs`). Gone from
+  the tree: `shell/outbox.ts`, `app/login.ts`, and from `chrome.ts`, `stale.ts` and `nav.ts` every
+  rule; what stays in them is the painter, the Retry act and the DOM. Left in stage 3: the address
+  and the route grammar (`route.ts`, `address.ts`), the keymap (`keys.ts`), and the dock rule.
 - **Moved to Rust:** the desk parses and prints its own URL (`Application::Url` already has the
   shape), so `address.ts` hands the hash's text to the module and reads back a `Route` as data;
   the bar and the More sheet are the desk's view over `Route::destinations` (§4.2); the keymap
@@ -413,6 +420,13 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 4: the palette as a program
 
+- **Status (2.1.343):** landed. `palette.rs` and `sheet.rs` hold the palette and the shortcuts sheet,
+  `rank.rs` holds the ranker with its laws, and `shell/sheet.ts` paints the sheet. `shell/palette.ts`,
+  `hits.ts`, `algebra/match.ts`, `view/overlay.ts`, `chat/conversations.ts` and `todo/todos.ts` are gone.
+  `typst/edit.ts` keeps the worker's answers and the diagnostics' words; its machine is `editor.rs`.
+  `keyboard.ts` keeps one case that opens the sheet. The laws: `rank.rs` holds `ranker.json`, the
+  frozen answers of `match.ts` (over 300 cases, scores to the bit), and six properties, run once at
+  20,000 cases; `sheet.rs` holds the sheet's step laws.
 - **Moved to Rust:** the palette is a program of `app/pages` with a fuzzy subsequence ranker
   (`algebra/match.ts`'s rule, with its laws as properties), its mail and conversation hits as
   `Ask`s; the Typst editor's machine (`typst/edit.ts`'s `State` and `step`) is the editor part's

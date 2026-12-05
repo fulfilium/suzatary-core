@@ -1,10 +1,9 @@
-//! What the tab holds of the open chain, as a page reads it: the rows its fold shows
-//! (`Local::Fold`), and what it wrote that the box has not taken (`Local::Unsent`).
+//! What the tab holds of the open chain: its fold's rows and the acts the box has not taken.
 
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
@@ -54,7 +53,7 @@ pub(crate) struct Own {
 }
 
 /// Where a todo's last act this tab holds stands, when the box has not taken it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, FromJson, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 pub(crate) enum Unsent {
     Sending,
     /// Kept until this device is trusted.

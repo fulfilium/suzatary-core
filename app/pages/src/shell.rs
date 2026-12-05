@@ -3,9 +3,11 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::chrome;
 use crate::dock::{self, Presses, Say};
+use crate::header::{self, Header};
 use crate::keys::{self, Action, Press, Shortcut};
+use crate::login::{self, Login};
+use crate::outbox::{self, Stepped};
 use crate::route::Route;
 
 pub use crate::dock::Press as Pressed;
@@ -21,9 +23,9 @@ pub enum Ask {
         press: Press,
     },
     Shortcuts,
-    Heads {
-        heads: Vec<String>,
-    },
+    Header(header::Asked),
+    Outbox(outbox::Asked),
+    Login(login::Asked),
     Dock {
         route: Route,
         say: Say,
@@ -46,6 +48,9 @@ pub enum Ask {
 #[ts(rename = "ShellAnswer")]
 pub enum Answered {
     Text(String),
+    Header(Header),
+    Outbox(Stepped),
+    Login(Login),
     Key(Option<Action>),
     Shortcuts(Vec<Shortcut>),
     Dock(dock::Said),
@@ -58,7 +63,9 @@ pub fn answer(a: Ask) -> Answered {
         Ask::Href { route } => Answered::Text(route.href()),
         Ask::Key { press } => Answered::Key(keys::action(&press)),
         Ask::Shortcuts => Answered::Shortcuts(keys::shortcuts()),
-        Ask::Heads { heads } => Answered::Text(chrome::heads_shown(&heads)),
+        Ask::Header(asked) => Answered::Header(header::of(asked)),
+        Ask::Outbox(asked) => Answered::Outbox(outbox::step(asked)),
+        Ask::Login(asked) => Answered::Login(login::of(asked)),
         Ask::Dock { route, say } => Answered::Dock(dock::of(&route, &say)),
         Ask::Hidden { about, under, say } => Answered::Presses(dock::hidden(&about, &under, &say)),
         Ask::Went { about, presses } => Answered::Presses(dock::went(&about, &presses)),

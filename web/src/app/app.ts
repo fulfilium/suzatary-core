@@ -6,7 +6,7 @@ import routelog from "../shell/routelog"
 import time from "./time"
 import type { WaitingPayload } from "../wire/generated/wire"
 import ownerzone from "./ownerzone"
-import login from "./login"
+import type { Login } from "../wire/generated/pages"
 
 export namespace app {
   export type App = {
@@ -47,7 +47,7 @@ export namespace app {
     | { type: "Moved"; at: number; to: string }
     | { type: "Kept"; kept: routelog.Kept }
     | { type: "Pinned"; chain: string }
-    | { type: "Met"; me: login.Met; served: readonly string[]; categories: readonly string[]; zone: time.Zone }
+    | { type: "Met"; me: Login; served: readonly string[]; categories: readonly string[]; zone: time.Zone }
     | { type: "Unmet" }
     | { type: "Keyed"; key: Key }
     | { type: "Waiting"; waiting: WaitingPayload }
@@ -92,7 +92,7 @@ export namespace app {
   }
 
   // The writer named again keeps what its key was read to be; anyone else is who the box says.
-  const whoOf = (me: login.Met, was: Who): Who =>
+  const whoOf = (me: Login, was: Who): Who =>
     me.type !== "Writes" ? me
     : was.type === "Writes" && was.login === me.login && was.actor === me.actor ? was
     : { ...me, key: { type: "Unchecked" } }
