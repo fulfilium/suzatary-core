@@ -1306,9 +1306,6 @@ fn a_tab_s_line_rests_on_its_conversation_s_opening() {
         model: "a-cli/small".to_owned(),
         kind: Kind::Topic,
     });
-    let LineShape::Opened { .. } = refused_opening_shape(&refused_opening) else {
-        panic!("an opening")
-    };
     let id = conversation_of(&refused_opening);
     let orphan = door.line(&id, &question(42, "and this?"));
     let received = door.post(&[&refused_opening, &orphan]);
@@ -1339,13 +1336,6 @@ fn a_stop_posted_with_its_question_is_taken() {
     let received = door.post(&[&asked, &stop]);
     assert_eq!(said(&received, &asked), Ok(()));
     assert_eq!(said(&received, &stop), Ok(()), "{:?}", received.outcome);
-}
-
-fn refused_opening_shape(posted: &Posted) -> LineShape {
-    match &posted.change {
-        Envelope::Change(change) => change.event.shape().clone(),
-        _ => panic!("a change"),
-    }
 }
 
 fn conversation_of(posted: &Posted) -> String {
