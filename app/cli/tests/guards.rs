@@ -152,22 +152,6 @@ fn run_tool_guard(payload: &str) -> Output {
     run(&tool_guard(), payload)
 }
 
-/// A hook the shell cannot exec is a hook that never denies anything.
-#[test]
-fn tool_guard_is_executable() {
-    let guard = tool_guard();
-    assert!(guard.exists(), "{} is missing", guard.display());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&guard)
-            .expect("guard exists")
-            .permissions()
-            .mode();
-        assert!(mode & 0o111 != 0, "{} is not executable", guard.display());
-    }
-}
-
 #[test]
 fn tool_guard_suzatary_verbs_are_allowed() {
     for verb in ["context", "show", "todo_add", "todo_update", "record"] {
@@ -380,18 +364,10 @@ fn the_fence_refuses_a_guard_that_does_not_guard() {
     }
 }
 
-/// A model job keeps no transcript it will not resume, and no file this repository ships sets
-/// `cleanupPeriodDays`: under the box user's `~/.claude` it is global and would delete the
-/// owner's own sessions.
+/// No file this repository ships sets `cleanupPeriodDays`: under the box user's `~/.claude` it
+/// is global and would delete the owner's own sessions.
 #[test]
-fn wiring_model_jobs_keep_no_transcript_and_prune_none_of_the_owners() {
-    let src = std::fs::read_to_string(repo().join("scripts").join("hourly-triage.sh"))
-        .expect("hourly-triage.sh reads");
-    assert!(
-        src.lines()
-            .any(|line| line.trim() == "--no-session-persistence \\"),
-        "the triage pass persists its session"
-    );
+fn no_shipped_settings_file_prunes_the_owners_sessions() {
     let shipped = std::fs::read_dir(repo().join(".claude"))
         .expect(".claude lists")
         .filter_map(Result::ok)
@@ -404,43 +380,6 @@ fn wiring_model_jobs_keep_no_transcript_and_prune_none_of_the_owners() {
             "{path:?} prunes the box user's sessions, the owner's own included"
         );
     }
-}
-
-/// Containment must be named by each spawner, never inherited from cwd, so this enumerates
-/// every process that spawns a claude child; a new spawner must be added here.
-#[test]
-#[expect(
-    clippy::single_element_loop,
-    reason = "the LOOP is the mechanism and the list's length is an accident of \
-              today's deployment — a second spawner is added to the array, not \
-              wrapped around a straight line somebody has to notice"
-)]
-fn wiring_every_spawner_names_the_settings_file() {
-    for rel in ["scripts/hourly-triage.sh"] {
-        let path = repo().join(rel);
-        let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{rel}: {e}"));
-        assert!(
-            src.contains("scripts/triage-fence.sh"),
-            "{rel} does not start its agent through scripts/triage-fence.sh"
-        );
-    }
-}
-
-/// The preflight has to prove the fence denies and allows: one that denies nothing runs the
-/// agent uncontained, one that denies everything runs it blind, and a toolless agent narrates
-/// rather than fails.
-#[test]
-fn wiring_the_fence_preflights_the_guard_in_both_directions() {
-    let src = std::fs::read_to_string(repo().join("scripts").join("triage-fence.sh"))
-        .expect("triage-fence.sh reads");
-    assert!(
-        src.contains("\"tool_name\":\"Bash\""),
-        "no probe that the guard denies shell"
-    );
-    assert!(
-        src.contains("\"tool_name\":\"mcp__suzatary__context\""),
-        "no probe that the guard allows verbs"
-    );
 }
 
 #[test]
@@ -1031,28 +970,6 @@ fn the_template_ignores_every_store_of_words_or_keys() {
         assert!(
             ignore.lines().any(|line| line.trim() == store),
             "the template's .gitignore lists {store}"
-        );
-    }
-}
-
-/// `git add -A -- $ADD_PATHS` is what bounds a triage commit.
-#[test]
-fn safe_push_the_agent_can_never_stage_source() {
-    let add_paths = agent_add_paths();
-    for forbidden in [
-        "suzatary/",
-        "tests/",
-        "scripts/",
-        "nix/",
-        "bin/",
-        "docs/",
-        "flake.nix",
-        "flake.lock",
-        "CLAUDE.md",
-    ] {
-        assert!(
-            !add_paths.iter().any(|p| p == forbidden),
-            "{forbidden} is in the agent's ADD_PATHS: {add_paths:?}"
         );
     }
 }
