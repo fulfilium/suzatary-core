@@ -5079,7 +5079,6 @@ dependencies = [
  "suzatary-io-access",
  "suzatary-mail",
  "suzatary-os",
- "suzatary-plugin",
  "suzatary-secretary",
  "suzatary-services",
  "suzatary-testkit",

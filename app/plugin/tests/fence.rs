@@ -23,7 +23,7 @@ use prodrome_declared::Declaration;
 use suzatary_base::capability::Secret;
 use suzatary_grant::Flow;
 use suzatary_health::health::plugin::{
-    CredentialName, MAX_FETCHES, MAX_SAID, Origin, Refusal, Said,
+    CredentialName, MAX_FETCHES, MAX_SAID, Origin, PluginName, Refusal, Said,
 };
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
@@ -31,8 +31,8 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Credential, Effects, Host, Keeps, Law, LoadError, MailSource, Pulled, Rotated,
-    Run, RunError, Source, Tape, Trial, Wall,
+    Ask, Budget, Credential, Effects, Host, Hosted, Keeps, Law, LoadError, MailSource, Pulled,
+    Rotated, Run, RunError, Source, Tape, Unheld, Wall, hold,
 };
 use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reads, admit};
 
@@ -560,11 +560,14 @@ fn a_calendar_source_reads_its_links_by_name_through_the_host() {
 #[test]
 fn a_trial_over_a_tape_names_the_first_law_a_run_breaks() {
     let tape = |body: &str| {
-        Tape::parse(&format!(
-            "at = \"2026-10-05T10:00:00Z\"\norigins = [\"https://calendar.example.test\"]\n\
+        Tape::parse(
+            &PluginName::parse("ics").expect("a plugin name"),
+            &format!(
+                "at = \"2026-10-05T10:00:00Z\"\norigins = [\"https://calendar.example.test\"]\n\
              credentials = {{ PLUGIN_ICS_HOME = \"https://calendar.example.test/home.ics\" }}\n\
              {body}"
-        ))
+            ),
+        )
         .expect("a tape")
     };
     let answer = |text: &str| {
@@ -579,11 +582,12 @@ fn a_trial_over_a_tape_names_the_first_law_a_run_breaks() {
         let source = host()
             .load(manifest, &fence, suzatary_google::calendar::SCHEMA)
             .expect("the fence is a calendar source");
-        let trial = Trial::of(&source, &tape.effects());
-        trial
-            .laws(&source)
-            .map(|synced| synced.items.len())
-            .map_err(|broken| broken.law)
+        hold(&Hosted::Source(source), &Arc::new(tape))
+            .map(|held| held.items)
+            .map_err(|unheld| match unheld {
+                Unheld::Broken(broken) => broken.law,
+                refused => panic!("{refused}"),
+            })
     };
     let daily = occurrence("daily", "Daily");
     assert_eq!(held(tape(&answer(&daily))), Ok(1));
