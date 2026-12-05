@@ -18,15 +18,19 @@ world with its grant, and lands the mail a `mailbox` returns.
 - Each call runs in a fresh store under a `Budget` of time and memory. `fetch` crosses
   `suzatary_services::plugin::Request::admit`, and a credential is resolved by name inside the host.
   From 0.6 a request carries headers the manifest declares and may name a grant: the host signs in
-  with the grant's flow (`AuthCode`, `JwtBearer`), once per call, and sends the token as
-  `Authorization` to a URL the grant reaches.
+  with the grant's flow (`DeviceCode`, `AuthCode`, `JwtBearer`), once per call, and sends the token
+  as `Authorization` to a URL the grant reaches. When the token endpoint returns a new refresh
+  token, the host writes it back under the grant's own name (`Keeps`, `Rotated`); a plugin never
+  sees it.
 - `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
   source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.
 - `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.
   `imap::Endpoint::connect` refuses an address outside the declared `Reach` and a certificate
   that is not the declared `Pin` before the greeting. `imap::Marking` adds the routine pull's
-  one write, `\Seen`. The feature `scripted` gives `imap::scripted`, the scripted server.
+  one write, `\Seen`. Both sign in with a `Credential`, a password or a bearer, and
+  `credential(grant)` is the one reading of a grant's stored value into one. The feature `scripted`
+  gives `imap::scripted`, the scripted server.
 
 ## Depends on
 

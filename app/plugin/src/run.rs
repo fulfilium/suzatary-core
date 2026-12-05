@@ -3,9 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::Keeps;
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 use suzatary_io_access::http::Http;
-use suzatary_io_access::secrets::Resolves;
 
 /// What one call reaches. A plugin holds none of these: the host answers its imports with them.
 ///
@@ -16,8 +16,9 @@ use suzatary_io_access::secrets::Resolves;
 pub struct Effects {
     /// The one way a request leaves.
     pub http: Arc<dyn Http>,
-    /// The secret store, asked by name only for a credential the grant declares.
-    pub secrets: Arc<dyn Resolves + Send + Sync>,
+    /// The secret store, asked by name only for a credential the grant declares, and written
+    /// only with a grant's rotated refresh token.
+    pub secrets: Arc<dyn Keeps + Send + Sync>,
     /// The wall clock the plugin reads.
     pub wall: Wall,
 }

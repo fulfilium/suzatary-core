@@ -21,7 +21,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_chains::plugin_store::PluginStore;
-use suzatary_plugin::{Budget, Effects, Host, Wall};
+use suzatary_plugin::{Budget, Effects, Host, Keeps, Rotated, Wall};
 use suzatary_services::plugin::Plugins;
 use suzatary_services::plugin::{Manifest, Roots, Whence};
 use suzatary_store::store::Reads;
@@ -77,6 +77,12 @@ impl Resolves for Links {
         _reason: &str,
     ) -> Result<Option<Secret>, suzatary_io_access::secrets::SecretError> {
         Ok(self.0.get(name).map(Secret::new))
+    }
+}
+
+impl Keeps for Links {
+    fn keep(&self, _: Rotated) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        panic!("a calendar link never rotates")
     }
 }
 

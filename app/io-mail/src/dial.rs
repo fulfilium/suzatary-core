@@ -3,10 +3,9 @@
 //! chooses what to sign in as, a read-only [`Session`] or, for the routine pull alone, a
 //! [`Marking`].
 
-use std::convert::Infallible;
 use std::io::{Read, Write};
 
-use suzatary_base::capability::{ImapToken, Secret};
+use suzatary_base::capability::ImapToken;
 use suzatary_grant::Flow;
 
 use suzatary_health::health::plugin::PluginName;
@@ -14,6 +13,7 @@ use suzatary_mail::mail::account::MailAccount;
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::imap::ImapError;
 use suzatary_mail::mail::oauth::Imap;
+use suzatary_plugin::Credential;
 use suzatary_plugin::imap::{
     Connected, Endpoint, Marking, Reach, Session, SessionError, TlsStream, Trust,
 };
@@ -110,9 +110,7 @@ impl<S: Read + Write> Dialled<S> {
             user,
             token,
         } = self;
-        Session::sign_in(connected, &user, |_| {
-            Ok::<_, Infallible>(Some(secret(&token)))
-        })
+        Session::sign_in(connected, &user, |_| Ok(bearer(&token)))
     }
 
     pub fn marking(self) -> Result<Marking<S>, SessionError> {
@@ -121,14 +119,12 @@ impl<S: Read + Write> Dialled<S> {
             user,
             token,
         } = self;
-        Marking::sign_in(connected, &user, |_| {
-            Ok::<_, Infallible>(Some(secret(&token)))
-        })
+        Marking::sign_in(connected, &user, |_| Ok(bearer(&token)))
     }
 }
 
-fn secret(token: &ImapToken) -> Secret {
-    token.secret().clone()
+fn bearer(token: &ImapToken) -> Credential {
+    Credential::Bearer(token.secret().clone())
 }
 
 #[cfg(test)]
