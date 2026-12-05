@@ -12,7 +12,6 @@ fn workspace() -> PathBuf {
         .to_path_buf()
 }
 
-/// The `.rs` files directly under `dir`.
 fn files(dir: &Path) -> BTreeSet<String> {
     std::fs::read_dir(dir)
         .map(|entries| {

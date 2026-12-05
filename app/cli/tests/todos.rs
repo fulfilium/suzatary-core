@@ -20,8 +20,6 @@ fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 9, 0, 0, 0).expect("a real instant")
 }
 
-/// One ordinary todo and one held-batch decision, on a chain of its own, the decision in the
-/// shape `secretary::review::author_batch_decision` writes.
 pub(crate) fn a_chain(root: &Path) {
     let store = suzatary_record::record::open(
         root.join("events"),
@@ -83,12 +81,10 @@ pub(crate) fn a_chain(root: &Path) {
     .expect("appends");
 }
 
-/// An instance file naming that chain, and nothing this box depends on, under the cast's root.
 pub(crate) fn an_instance(root: &Path) -> PathBuf {
     a_signing_instance(root, &suzatary_connect::cast::keys::root())
 }
 
-/// [`an_instance`], declaring `key` its root.
 pub(crate) fn a_signing_instance(root: &Path, key: &prodrome_data::sign::PublicKey) -> PathBuf {
     let path = root.join("instance.toml");
     std::fs::write(
@@ -180,7 +176,6 @@ fn a_held_batchs_decision_never_shows_on_the_open_list() {
     );
 }
 
-/// The binary with exactly these signing seeds in its environment, none inherited.
 pub(crate) fn signing(
     instance: &Path,
     args: &[&str],
@@ -308,7 +303,6 @@ fn each_write_is_signed_by_the_key_its_actor_owns() {
     assert_eq!(signer_of("settletriagebatchdb12e3b7onlife"), public(&agent));
 }
 
-/// A lifecycle event's `(todo, at, actor, note)` constructor.
 type Lifecycle =
     fn(
         &str,
@@ -317,7 +311,6 @@ type Lifecycle =
         &str,
     ) -> Result<suzatary_record::record::TodoEvent, prodrome_data::literal::ProdromeError>;
 
-/// One step of a generated history: a todo authored at a flat price, or a lifecycle event.
 #[derive(Debug, Clone)]
 enum Step {
     Authored(f64, String),

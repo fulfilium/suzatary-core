@@ -4,6 +4,7 @@
 //! missing, outside the allowed Drive folders, or over the cap.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -13,14 +14,6 @@ use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_mail::mail::{AttachmentFile, MailMessage, MailRow};
 
 const NOTICE: &[u8] = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
-
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
 
 fn message(id: &str) -> MailMessage {
     MailMessage {
@@ -43,7 +36,6 @@ fn message(id: &str) -> MailMessage {
     }
 }
 
-/// A mailbox holding one message with `notice.pdf`, found by its hash or its notmuch id.
 fn mailbox() -> FakeMailbox {
     FakeMailbox::new()
         .with_message("a1b2c3d4e5f6a1b2", message("notice@example.test"))
@@ -111,7 +103,7 @@ fn scene(tag: &str, mailbox: FakeMailbox, attach: &str) -> (Arc<Fakes>, serde_js
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let base = common::start(Arc::clone(&fakes), deployment(), Vec::new());
+    let base = common::start(Arc::clone(&fakes), common::ada_deployment(), Vec::new());
     let payload = exchange(&base, "reply to counsel with the approval notice");
     (fakes, payload)
 }
@@ -154,84 +146,56 @@ fn a_mail_attachment_is_recorded_with_its_digest() {
     );
 }
 
-/// A source that is not there is refused in its own words, and nothing is proposed.
+/// A source that is missing, is a URL, is a Drive file outside the allowed folders, or takes
+/// the total over 20 MB is refused in its own words, and nothing is proposed.
 #[test]
-fn a_missing_attachment_is_refused_by_name() {
-    let (fakes, payload) = scene(
-        "attaching-missing",
-        mailbox(),
-        r#"[{"mail": "notice@example.test", "name": "exhibit-b.pdf"}]"#,
-    );
-    let answered = proposal_answers(&payload);
-    let (text, refused) = answered.first().expect("one answer");
-    assert!(refused, "{text}");
-    assert!(
-        text.contains("attach[0]") && text.contains("exhibit-b.pdf"),
-        "{text}"
-    );
-    assert!(drafts(&fakes).is_empty(), "nothing was proposed");
-}
-
-/// Nothing but the owner's own things: a URL is no source, and a Drive file
-/// outside the allowed folders is refused before it is read.
-#[test]
-fn a_url_or_an_unallowed_drive_file_is_no_attachment() {
-    for (tag, attach, said) in [
+fn a_source_that_is_missing_forbidden_or_over_the_cap_is_refused() {
+    let big = |name: &str| AttachmentFile {
+        name: name.to_owned(),
+        mime: "application/pdf".to_owned(),
+        content: vec![b'x'; 11 * 1024 * 1024],
+    };
+    let heavy = mailbox()
+        .with_attachment_file("notice@example.test", big("scan-1.pdf"))
+        .with_attachment_file("notice@example.test", big("scan-2.pdf"));
+    for (tag, mailbox, attach, said) in [
+        (
+            "attaching-missing",
+            mailbox(),
+            r#"[{"mail": "notice@example.test", "name": "exhibit-b.pdf"}]"#,
+            &["attach[0]", "exhibit-b.pdf"][..],
+        ),
         (
             "attaching-url",
+            mailbox(),
             r#"[{"url": "https://example.test/notice.pdf"}]"#,
-            "names no single source",
+            &["names no single source"][..],
         ),
         (
             "attaching-drive",
+            mailbox(),
             r#"[{"drive": "/my-files/Private/passport.pdf"}]"#,
-            "not in a folder the owner allowed",
+            &["not in a folder the owner allowed"][..],
+        ),
+        (
+            "attaching-cap",
+            heavy,
+            r#"[{"mail": "notice@example.test", "name": "scan-1.pdf"},
+                {"mail": "notice@example.test", "name": "scan-2.pdf"}]"#,
+            &["20 MB"][..],
         ),
     ] {
-        let (fakes, payload) = scene(tag, mailbox(), attach);
+        let (fakes, payload) = scene(tag, mailbox, attach);
         let answered = proposal_answers(&payload);
         let (text, refused) = answered.first().expect("one answer");
-        assert!(refused, "{text}");
-        assert!(text.contains(said), "{text}");
-        assert!(drafts(&fakes).is_empty(), "nothing was proposed");
+        assert!(refused, "{tag}: {text}");
+        for fragment in said {
+            assert!(text.contains(fragment), "{tag}: {text}");
+        }
+        assert!(drafts(&fakes).is_empty(), "{tag}: nothing was proposed");
     }
 }
 
-/// Over 20 MB in all is refused, with the total named.
-#[test]
-fn attachments_over_the_cap_are_refused() {
-    let big = vec![b'x'; 11 * 1024 * 1024];
-    let mailbox = mailbox()
-        .with_attachment_file(
-            "notice@example.test",
-            AttachmentFile {
-                name: "scan-1.pdf".to_owned(),
-                mime: "application/pdf".to_owned(),
-                content: big.clone(),
-            },
-        )
-        .with_attachment_file(
-            "notice@example.test",
-            AttachmentFile {
-                name: "scan-2.pdf".to_owned(),
-                mime: "application/pdf".to_owned(),
-                content: big,
-            },
-        );
-    let (fakes, payload) = scene(
-        "attaching-cap",
-        mailbox,
-        r#"[{"mail": "notice@example.test", "name": "scan-1.pdf"},
-            {"mail": "notice@example.test", "name": "scan-2.pdf"}]"#,
-    );
-    let answered = proposal_answers(&payload);
-    let (text, refused) = answered.first().expect("one answer");
-    assert!(refused, "{text}");
-    assert!(text.contains("20 MB"), "{text}");
-    assert!(drafts(&fakes).is_empty(), "nothing was proposed");
-}
-
-/// Propose with `notice.pdf` over a server whose sends are recorded, and answer the payload.
 fn proposed(tag: &str) -> (Arc<Fakes>, common::Running, String) {
     let fakes = Arc::new(
         Fakes::new(tag)
@@ -242,7 +206,8 @@ fn proposed(tag: &str) -> (Arc<Fakes>, common::Running, String) {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "reply to counsel with the approval notice");
     let id = payload["id"].as_str().expect("an id").to_owned();
     (fakes, running, id)
@@ -277,53 +242,50 @@ fn a_tap_sends_the_attachment_it_checked() {
     assert_eq!(part.content, NOTICE);
 }
 
-/// A file that changed since the card was shown is not sent, and neither is
-/// the message: the refusal names the file, and the transport is never asked.
+/// A file that changed since the card was shown, or a source that is gone, refuses the send,
+/// naming the file; the transport is never asked.
 #[test]
-fn a_changed_attachment_refuses_the_send_with_nothing_sent() {
-    let (fakes, running, id) = proposed("attaching-changed");
-    fakes.mailbox.replace_attachment_file(
-        "notice@example.test",
-        AttachmentFile {
-            name: "notice.pdf".to_owned(),
-            mime: "application/pdf".to_owned(),
-            content: b"%PDF-1.7\nsomething else\n%%EOF\n".to_vec(),
-        },
-    );
-    let after = tap(&running.base, &id);
-    let row = &after["proposals"][0];
-    assert_eq!(row["state"], "failed", "{row}");
-    let outcome = row["outcome"].as_str().unwrap_or_default();
-    assert!(
-        outcome.contains("notice.pdf changed since it was proposed"),
-        "{outcome}"
-    );
-    assert!(outcome.contains("nothing was sent"), "{outcome}");
-    assert!(
-        running.sent.sent().is_empty(),
-        "the transport was never asked"
-    );
-}
-
-/// A source that is gone refuses the send the same way, naming what is missing.
-#[test]
-fn a_missing_attachment_refuses_the_send_with_nothing_sent() {
-    let (fakes, running, id) = proposed("attaching-gone");
-    fakes
-        .mailbox
-        .attachment_files
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clear();
-    let after = tap(&running.base, &id);
-    let row = &after["proposals"][0];
-    assert_eq!(row["state"], "failed", "{row}");
-    let outcome = row["outcome"].as_str().unwrap_or_default();
-    assert!(outcome.contains("notice.pdf on message"), "{outcome}");
-    assert!(
-        running.sent.sent().is_empty(),
-        "the transport was never asked"
-    );
+fn a_changed_or_missing_attachment_refuses_the_send_with_nothing_sent() {
+    for (tag, said) in [
+        (
+            "attaching-changed",
+            &[
+                "notice.pdf changed since it was proposed",
+                "nothing was sent",
+            ][..],
+        ),
+        ("attaching-gone", &["notice.pdf on message"][..]),
+    ] {
+        let (fakes, running, id) = proposed(tag);
+        if tag == "attaching-changed" {
+            fakes.mailbox.replace_attachment_file(
+                "notice@example.test",
+                AttachmentFile {
+                    name: "notice.pdf".to_owned(),
+                    mime: "application/pdf".to_owned(),
+                    content: b"%PDF-1.7\nsomething else\n%%EOF\n".to_vec(),
+                },
+            );
+        } else {
+            fakes
+                .mailbox
+                .attachment_files
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clear();
+        }
+        let after = tap(&running.base, &id);
+        let row = &after["proposals"][0];
+        assert_eq!(row["state"], "failed", "{tag}: {row}");
+        let outcome = row["outcome"].as_str().unwrap_or_default();
+        for fragment in said {
+            assert!(outcome.contains(fragment), "{tag}: {outcome}");
+        }
+        assert!(
+            running.sent.sent().is_empty(),
+            "{tag}: the transport was never asked"
+        );
+    }
 }
 
 /// A private file is attached unread and sent only on the tap: `propose_email` records it from
@@ -355,7 +317,8 @@ fn a_private_file_is_attached_unread_and_fetched_by_the_tap() {
         },
     );
     let fakes = Arc::new(fakes);
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "send the W-2 to counsel");
     let [(_, false)] = proposal_answers(&payload).as_slice() else {
         panic!("one proposal: {payload}");
@@ -428,7 +391,8 @@ fn a_file_read_here_attaches_from_its_kept_copy_and_nothing_else_does() {
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new()).start();
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
     let payload = exchange(&running.base, "send counsel the notice");
     let answers = proposal_answers(&payload);
     let [(refusal, true), (_, false)] = answers.as_slice() else {

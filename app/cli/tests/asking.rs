@@ -30,7 +30,6 @@ fn opened(caps: &Fakes) {
     .expect("the conversation opens");
 }
 
-/// The owner's question, as the gate stamps it.
 fn asked(caps: &Fakes, text: &str) {
     transcript::push(
         caps.conversations.conversations(),
@@ -45,7 +44,6 @@ fn asked(caps: &Fakes, text: &str) {
     .expect("the question appends");
 }
 
-/// One `answer` of the conversation, by the model `pick` gives, under `halt`.
 fn ask<'p>(
     caps: &'p Fakes,
     pick: impl FnOnce() -> Pick<'p>,
@@ -150,8 +148,6 @@ fn every_call_is_told_the_memory_as_it_stands() {
     );
 }
 
-/// A fact forgotten, or merged into another, is in no call after it: every call is told the
-/// memory as it stands, and a fact that stands no more is not told.
 #[test]
 fn a_forgotten_or_merged_fact_is_absent_from_the_next_call() {
     use suzatary_memory::secretary::memory::{Fact, Kind, Origin};
@@ -289,8 +285,6 @@ fn stopped_act() -> Turn {
     }
 }
 
-/// A stopped round records who stopped it, nothing asks that question again, and the next call
-/// is told the stop among its turns.
 #[test]
 fn a_stopped_round_ends_in_the_act_and_the_next_call_is_told_it() {
     let caps = Fakes::new("asking-stop").model(FakeModel::saying([
@@ -355,7 +349,6 @@ fn a_stopped_round_ends_in_the_act_and_the_next_call_is_told_it() {
     );
 }
 
-/// After an answer, a failure or a stop, nothing waits: no model is asked and no line written.
 #[test]
 fn nothing_waiting_asks_no_model_after_an_answer_a_failure_or_a_stop() {
     let counsel = suzatary_connect::cast::CAST.counsel.name;
@@ -399,7 +392,6 @@ fn nothing_waiting_asks_no_model_after_an_answer_a_failure_or_a_stop() {
     nothing_more(&caps);
 }
 
-/// A model that answers with its own name.
 struct Named(String);
 
 impl Model for Named {

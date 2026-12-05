@@ -25,7 +25,6 @@ use suzatary_memory::secretary::slots::Slots;
 use suzatary_memory::secretary::words::{Gone, Words};
 use suzatary_store::store::{Doc as _, Gets as _, Prodrome as _, Reads as _};
 
-/// The stores at `root` as the box opens them, with one fold per keys directory.
 fn stores_at(root: &Path) -> ConversationStores {
     ConversationStores::open(
         root.join("secretary-lines"),
@@ -66,7 +65,6 @@ fn id(n: usize) -> ConversationId {
     ConversationId::new(format!("2026-10-09-{n}")).expect("a slug")
 }
 
-/// Every reading a prune must keep, at one instant.
 fn readings(conversations: Conversations<'_>) -> [(&'static str, String); 3] {
     suzatary_api::routes::lines_readings(conversations, at(50)).expect("reads")
 }
@@ -219,8 +217,6 @@ impl<S: Slots> Slots for Counted<S> {
     }
 }
 
-/// Each conversation's lines opened through a fresh [`Counted`] reader of `conversations`' keys:
-/// the lines' entries, the bindings printed, and the slots that open.
 fn counted(
     conversations: Conversations<'_>,
     objects: &[(Hash, Envelope<LineEvent>)],
@@ -262,14 +258,11 @@ proptest! {
     }
 }
 
-/// The husked chain law over two chains in one conversation, the first four seals deep.
 #[test]
 fn a_second_chain_after_a_deep_one_in_the_same_conversation() {
     husked_chains(&[(0, 1), (2, 4), (2, 4), (1, 2), (2, 5)]).expect("the law holds");
 }
 
-/// The husked chain law over `chains`, each a conversation and how many times its slots are
-/// sealed again.
 fn husked_chains(chains: &[(usize, usize)]) -> Result<(), TestCaseError> {
     let dir = suzatary_testkit::scratch("husked");
     let before = chains_written(dir.path(), chains);

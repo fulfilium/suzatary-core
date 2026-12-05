@@ -10,7 +10,6 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(repo().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-/// A file's lines but its comments, which `comment` starts.
 fn code(text: &str, comment: &str) -> String {
     let after = format!(" {comment}");
     text.lines()
@@ -20,7 +19,6 @@ fn code(text: &str, comment: &str) -> String {
         .join("\n")
 }
 
-/// The files directly under `scripts/`.
 fn scripts() -> BTreeSet<String> {
     std::fs::read_dir(repo().join("scripts"))
         .expect("scripts/")
@@ -30,7 +28,6 @@ fn scripts() -> BTreeSet<String> {
         .collect()
 }
 
-/// Whether `code` holds `word` with no name character beside it.
 fn mentions(code: &str, word: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c);
     code.match_indices(word).any(|(at, _)| {

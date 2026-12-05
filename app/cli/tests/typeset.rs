@@ -49,7 +49,6 @@ fn a_text_that_runs_forever_is_refused_by_its_cpu_limit() {
     assert!(started.elapsed() < BACKSTOP / 2, "{:?}", started.elapsed());
 }
 
-/// Processes that use every CPU until they are dropped.
 struct Load(Vec<Child>);
 
 impl Load {

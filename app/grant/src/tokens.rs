@@ -41,6 +41,8 @@ pub struct AccessToken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refreshed {
     Token(AccessToken),
+    /// A token, and a new refresh token the provider gave in place of the one it was sent.
+    Rotated(AccessToken, RefreshToken),
     /// The provider ended the grant, in words only a new sign-in answers.
     Lapsed {
         code: String,
@@ -52,7 +54,8 @@ impl Refreshed {
     /// Read a token endpoint's answer: a token, a lapse, or the refusal an outage is.
     ///
     /// # Errors
-    /// The provider's refusal of any other kind, or an answer with no `access_token`.
+    /// The provider's refusal of any other kind, an answer with no `access_token`, or one whose
+    /// `refresh_token` [`RefreshToken::parse`] refuses, since the box could not keep it.
     pub fn read(answered: &Answered) -> Result<Self, OauthError> {
         match refusal(answered) {
             Some(OauthError::Refused { code, description }) if Lapse::of_code(&code).is_some() => {
@@ -68,14 +71,25 @@ impl Refreshed {
                         step: "token",
                         why: "no access_token".to_owned(),
                     })?;
-                Ok(Self::Token(AccessToken {
+                let access = AccessToken {
                     token: Secret::new(token),
                     expires_in_seconds: answered
                         .body
                         .get("expires_in")
                         .and_then(serde_json::Value::as_u64)
                         .unwrap_or(3600),
-                }))
+                };
+                match answered.body.get("refresh_token") {
+                    None => Ok(Self::Token(access)),
+                    Some(rotated) => rotated
+                        .as_str()
+                        .and_then(RefreshToken::parse)
+                        .map(|refresh| Self::Rotated(access, refresh))
+                        .ok_or(OauthError::Unreadable {
+                            step: "token",
+                            why: "a refresh_token the box cannot keep".to_owned(),
+                        }),
+                }
             }
         }
     }
@@ -173,6 +187,18 @@ mod tests {
                 ..
             }))
         ));
+        let rotated = Answered {
+            status: 200,
+            body: serde_json::json!({"access_token": "a", "refresh_token": "0.AAB"}),
+        };
+        assert!(
+            matches!(Refreshed::read(&rotated), Ok(Refreshed::Rotated(_, refresh)) if refresh.expose() == "0.AAB")
+        );
+        let unkeepable = Answered {
+            status: 200,
+            body: serde_json::json!({"access_token": "a", "refresh_token": "two words"}),
+        };
+        assert!(Refreshed::read(&unkeepable).is_err());
     }
 
     #[test]

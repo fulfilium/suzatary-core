@@ -34,7 +34,6 @@ fn public_store(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-/// `suzatary-dev device <args>` at the box's terminal, which must succeed.
 fn device(root: &Path, args: &[&str]) -> String {
     let ran: Output = keyed_fixture(root)
         .arg("--instance")
@@ -52,7 +51,6 @@ fn device(root: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
-/// The device's request stamped now, as a tab sends it.
 fn act(base: &str, path: &str, body: &serde_json::Value, key: &Secret) -> (u16, serde_json::Value) {
     let now = chrono::Utc::now()
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
