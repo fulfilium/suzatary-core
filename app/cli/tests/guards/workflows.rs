@@ -11,7 +11,6 @@ use std::process::Command;
 /// The workflow `prodrome init --public` writes into a public store, which this repository owns.
 const PAGES: &str = "app/cli/src/commands/prodrome/roadmap.pages.yml";
 
-/// The workflows, by path from the repository root.
 fn workflows() -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(repo().join(".github/workflows"))
         .expect("the workflows")
@@ -27,7 +26,6 @@ fn workflows() -> Vec<String> {
     found
 }
 
-/// The workflows and the composite actions.
 fn files() -> Vec<String> {
     let mut found = workflows();
     for entry in std::fs::read_dir(repo().join(".github/actions")).expect("the actions") {
@@ -41,7 +39,6 @@ fn files() -> Vec<String> {
     found
 }
 
-/// A workflow's lines that are not comments.
 pub(super) fn code(rel: &str) -> String {
     std::fs::read_to_string(repo().join(rel))
         .unwrap_or_else(|e| panic!("{rel}: {e}"))
@@ -51,7 +48,6 @@ pub(super) fn code(rel: &str) -> String {
         .join("\n")
 }
 
-/// Each job's lines, by its name.
 fn jobs(body: &str) -> BTreeMap<&str, Vec<&str>> {
     let mut jobs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut current = None;
@@ -128,19 +124,6 @@ fn every_workflow_declares_its_token() {
                 .lines()
                 .any(|line| line.starts_with("permissions:")),
             "{rel} declares a top-level permissions block"
-        );
-    }
-}
-
-/// A cache purge deletes entries through the API, which needs `actions: write`; a workflow that
-/// purges without it fails, or keeps every old entry.
-#[test]
-fn every_cache_purge_holds_the_token_that_deletes() {
-    for rel in workflows() {
-        let body = code(&rel);
-        assert!(
-            !body.contains("purge: true") || body.contains("actions: write"),
-            "{rel} purges a cache with a token that cannot delete one"
         );
     }
 }

@@ -3,6 +3,7 @@
 //! original as the message holds it, or nothing when its file changed.
 
 use crate::common;
+use common::ada;
 
 use std::sync::Arc;
 
@@ -22,15 +23,6 @@ const ID: &str = "form-1@example.test";
 const FIRST: &[u8] = b"first";
 const SECOND: &[u8] = b"second";
 
-fn ada() -> suzatary_base::capability::Login {
-    common::login("ada@example.com")
-}
-
-fn deployment() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada()], [(ada(), common::actor("ada"))])
-}
-
-/// The message file, which holds the number in both spellings and two attachments of one name.
 fn raw() -> Vec<u8> {
     format!(
         "From: payroll@example.test\r\nTo: ada@example.com\r\nSubject: Your W-2\r\n\
@@ -47,12 +39,10 @@ fn raw() -> Vec<u8> {
     .into_bytes()
 }
 
-/// The text, unmasked.
 fn body() -> String {
     format!("Your SSN on file is {SSN}; the form's copy reads SSN {SSN_DIGITS}.")
 }
 
-/// The message as the mailbox answers a model: the number is its placeholder.
 fn masked() -> MailMessage {
     let placeholder = format!(
         "[SSN ending 3456 · tap to show · {}]",
@@ -136,8 +126,6 @@ fn forward_turn(payload: &serde_json::Value) -> serde_json::Value {
         .expect("one forward asked for")
 }
 
-/// A server whose model calls `first` and then forwards the message as `style`, its tap reading
-/// `originals`; the conversation once the round is done.
 fn scene(
     tag: &str,
     style: Style,
@@ -165,7 +153,7 @@ fn scene(
                 r#"{"say": "Proposed."}"#.to_owned(),
             ])),
     );
-    let running = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
+    let running = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .reveal(Arc::new(Originals(originals)))
         .start();
     let payload = exchange(&running.base);

@@ -19,7 +19,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use suzatary_connect::settings::Settables;
 use suzatary_inbox::secretary::acts::Act;
 
-/// How many proposals the Inbox holds: the live one's size.
 const PROPOSALS: usize = 760;
 
 /// A secret store that decrypts one file with `gpg` for every question, as `pass` decrypts the
@@ -31,7 +30,6 @@ struct Decrypting {
 }
 
 impl Decrypting {
-    /// A key with no passphrase under `dir`, and one value encrypted to it.
     fn under(dir: &Path) -> Self {
         let home = dir.join("gnupg");
         std::fs::create_dir_all(&home).expect("a GNUPGHOME");
@@ -116,7 +114,6 @@ impl suzatary_connect::secrets::Secrets for Decrypting {
     }
 }
 
-/// Every part's time, as the route's phases log them, in milliseconds.
 #[derive(Default, Clone)]
 struct Phases(Arc<std::sync::Mutex<Vec<(String, f64)>>>);
 
@@ -229,7 +226,6 @@ fn measure_the_overview_over_the_disk_stores_at_the_live_size() {
     }
 }
 
-/// Every name a deployment with each channel and a calendar of two links declares.
 fn declared() -> Settables {
     Settables::derive(
         suzatary_io_model::model::TOKEN,

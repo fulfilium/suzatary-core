@@ -35,7 +35,6 @@ fn deployment() -> suzatary_connect::deployment::Deployment {
     }
 }
 
-/// The routine's token, and nothing else, by its one name.
 struct Holding;
 
 impl suzatary_io_access::secrets::Resolves for Holding {
@@ -50,8 +49,6 @@ impl suzatary_io_access::secrets::Resolves for Holding {
     }
 }
 
-/// A loopback fake of the fire endpoint: answers one request with the
-/// documented body and hands back the request line, headers and body.
 fn fake_routine() -> (String, std::thread::JoinHandle<(Vec<String>, String)>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");
     let base = format!("http://{}", listener.local_addr().expect("an address"));
@@ -134,7 +131,6 @@ fn scene(tag: &str, firing: Firing) -> (String, Arc<Fakes>) {
     (running.base, fakes)
 }
 
-/// [`scene`] with `whois` naming its peers and `this_box` the box's own addresses.
 fn served(
     tag: &str,
     firing: Firing,
@@ -171,7 +167,6 @@ fn proposed(base: &str) -> (String, serde_json::Value) {
     proposed_in(base, "The CV")
 }
 
-/// [`proposed`] in a conversation opened under `title`.
 fn proposed_in(base: &str, title: &str) -> (String, serde_json::Value) {
     let id = common::opened(base, title);
     let payload = common::said(base, &id, "retitle my cv properly");
@@ -182,7 +177,6 @@ fn conversation(base: &str, id: &str) -> serde_json::Value {
     common::reading(base, id, &[])
 }
 
-/// The link the first proposal's fired session holds.
 fn link_of(base: &str, id: &str) -> String {
     let coding = &conversation(base, id)["proposals"][0]["coding"];
     coding["link"].as_str().expect("a link").to_owned()
@@ -243,7 +237,6 @@ fn a_round_that_read_mail_proposes_no_session() {
     );
 }
 
-/// The session the fire answers is the proposal's, as `fired`.
 #[test]
 fn a_tapped_session_fires_the_routine_with_its_link_and_the_task() {
     let (routine, served) = fake_routine();
@@ -291,7 +284,6 @@ fn a_tapped_session_fires_the_routine_with_its_link_and_the_task() {
     sent_task(&body, &coding);
 }
 
-/// The `[coding]` repository read as `visibility`, with `terms` the deployment's private terms.
 fn audience(visibility: Result<Visibility, String>, terms: &'static [&'static str]) -> Audience {
     Audience {
         repo: "bmabsout/cv".parse().expect("a repository"),
@@ -303,7 +295,6 @@ fn audience(visibility: Result<Visibility, String>, terms: &'static [&'static st
     }
 }
 
-/// A private repository: any task is sent, and the terms are never read.
 fn private() -> Audience {
     Audience {
         terms: Arc::new(|| panic!("a private repository's task is not scanned")),
@@ -439,8 +430,6 @@ fn git(dir: &std::path::Path, args: &[&str]) {
     );
 }
 
-/// The whole life: fired, reported by the branch whose name carries its link, then merged; a
-/// drop of a merged session is refused.
 #[test]
 fn a_session_is_reported_then_merged() {
     let (routine, served) = fake_routine();
@@ -610,7 +599,6 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
     git(&work, &["add", "."]);
     git(&work, &["commit", "-q", "-m", "Fix the changelog's typo"]);
     git(&work, &["push", "-q", remote, &ours]);
-    // Each other branch carries another session's link, a longer word holding ours, or none.
     for n in 0..24 {
         let branch = match n % 3 {
             0 => format!("claude/{n:012x}-other"),
@@ -652,7 +640,6 @@ fn a_new_conversations_session_is_reported_by_one_branch_among_many() {
     assert_eq!(coding["branch"], ours.as_str());
 }
 
-/// A drop needs a reason, and the reason is what the session ends on.
 #[test]
 fn a_fired_session_is_dropped_with_a_reason() {
     let (routine, served) = fake_routine();
@@ -686,7 +673,6 @@ fn a_fired_session_is_dropped_with_a_reason() {
 /// The chain a pull request's `Completes:` closes: the mount beside whose store the plan is.
 const PLANNED: &str = "roadmap";
 
-/// A deployment whose one chain is the plan store, and which declares the routine.
 fn building() -> suzatary_connect::deployment::Deployment {
     suzatary_connect::deployment::Deployment {
         chains: suzatary_base::chains::Chains::of(vec![suzatary_base::chains::ChainPolicy {
@@ -698,7 +684,6 @@ fn building() -> suzatary_connect::deployment::Deployment {
     }
 }
 
-/// The mount table that finds the plan beside the store `PLANNED` names.
 fn planned(tag: &str) -> suzatary_cli::instance::Mounts {
     let root = common::scratch(tag);
     suzatary_cli::instance::Mounts(vec![(
@@ -707,7 +692,6 @@ fn planned(tag: &str) -> suzatary_cli::instance::Mounts {
     )])
 }
 
-/// "Build it" on `todo`: the status and the answer.
 fn build(base: &str, todo: &str) -> (u16, serde_json::Value) {
     let mut response = common::act(
         &format!("{base}/api/todo/{todo}/build"),
@@ -832,8 +816,6 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
     );
 }
 
-/// Only the chain a pull request's `Completes:` closes is built, and only where `[coding]` names
-/// a routine: a personal todo never becomes a session's task.
 #[test]
 fn a_todo_of_another_chain_is_not_built() {
     let fakes = Arc::new(

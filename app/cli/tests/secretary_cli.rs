@@ -14,7 +14,6 @@ use suzatary_inbox::secretary::responded::Responded;
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::transcript;
 
-/// Builds [`init::Args`] through `clap`'s own parser, as `tests/init.rs` does.
 #[derive(Debug, Parser)]
 struct Wrapper {
     #[command(flatten)]
@@ -33,7 +32,6 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
     dir
 }
 
-/// A fresh `Instance` over a temp directory: `ada` and the agents on every roster.
 pub(crate) fn fresh_instance(name: &str) -> Instance {
     let dir = temp_dir(name);
     let instance_path = dir.join("instance.toml");
@@ -63,7 +61,6 @@ pub(crate) fn fresh_instance(name: &str) -> Instance {
     Instance::read(&instance_path, &env_beside(&instance_path)).expect("it reads back")
 }
 
-/// A round of the scripted model over the served app proposing one email in `instance`'s stores.
 fn proposed(instance: &Instance) -> ConversationId {
     let first = instance.chains.first();
     let chain = suzatary_io_chains::objects::Objects::chain(suzatary_record::record::open(
@@ -418,14 +415,12 @@ fn a_door_the_watch_missed_heals_at_the_next_push() {
     assert!(verify(&instance).status.success());
 }
 
-/// A data push run dry or for real.
 #[derive(Clone, Copy)]
 enum Push {
     Dry,
     Real,
 }
 
-/// `scripts/safe-push.sh` over the instance at `instance_file`, `code` its code repository.
 fn data_push(
     instance_file: &std::path::Path,
     code: &std::path::Path,
@@ -448,7 +443,6 @@ fn data_push(
         .expect("the push runs")
 }
 
-/// `git` in `dir` as Ada, failing the test where it fails: its standard output.
 fn git_as_ada(dir: &std::path::Path, args: &[&str]) -> String {
     let ran = std::process::Command::new("git")
         .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.test"])
@@ -466,7 +460,6 @@ fn git_as_ada(dir: &std::path::Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
-/// The file names in the store at `root`'s `objects/`.
 fn object_files(root: &std::path::Path) -> std::collections::BTreeSet<String> {
     std::fs::read_dir(root.join("objects"))
         .expect("lists")
@@ -485,7 +478,6 @@ fn env_beside(path: &std::path::Path) -> suzatary_cli::paths::Env {
     suzatary_cli::paths::Env::under(path.with_file_name("home"), path.with_file_name("run"))
 }
 
-/// One conversation of `kind` opened under `title`, its turns said in order, a minute apart.
 fn conversation(
     instance: &Instance,
     id: &str,
@@ -624,9 +616,6 @@ pub(crate) fn migrated(
     (done, String::from_utf8(said).expect("utf-8"))
 }
 
-/// A conversation of lines locked before lines recorded their rules, scrubbed under rules that
-/// missed a link's token and an SSN in them, the last of its words erased, then one line written
-/// under the current rules.
 pub(crate) fn written_before_the_rules(instance: &Instance) -> ConversationId {
     use prodrome_data::event::Actor;
     use suzatary_conversations::secretary::store::Entry;

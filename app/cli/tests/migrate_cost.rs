@@ -61,7 +61,6 @@ pub(crate) fn stale_store(
     instance
 }
 
-/// How long the file lock at `path` is held by anyone else while `run` runs.
 fn held_while(path: &std::path::Path, run: impl FnOnce()) -> Duration {
     let done = Arc::new(AtomicBool::new(false));
     let probe = {
@@ -142,7 +141,6 @@ fn migrate_cost() {
     );
 }
 
-/// Where a run is stopped, as a crash stops it.
 #[derive(Debug, Clone, Copy)]
 enum Stop {
     /// In batch `batch`, after `written` of its keys reached the disk, before any is durable.
@@ -159,7 +157,6 @@ fn stopped() -> StoreError {
     StoreError::unwritable("a stopped run", "stopped")
 }
 
-/// A key store that stops where `stop` says, counting the batches it is asked to write.
 struct StoppingKeys<'a> {
     keys: &'a dyn Doc<KeyName, TextKey>,
     stop: Stop,
@@ -294,8 +291,6 @@ impl Prodrome<LineEvent> for Interrupted<'_> {
     }
 }
 
-/// Every step of every batch of a run over the store's three stale slots, in batches of one, two
-/// and a thousand, each beside its batches' size; then every step of the sweep.
 fn stops() -> Vec<(usize, Stop)> {
     let mut stops = Vec::new();
     for size in [1, 2, 1000] {
@@ -371,7 +366,6 @@ fn migrate_scrub_stopped_at_any_step_of_a_batch_and_run_again_reads_the_same() {
             before,
             "stopped at {stop:?} in batches of {size}, every slot reads the same"
         );
-        // What a batch stopped between its staging and its renames leaves.
         let staged = instance.secretary.line_keys().join(".stopped.writing");
         std::fs::write(&staged, b"half a key").expect("staged");
 
@@ -451,7 +445,6 @@ fn migrate_scrub_destroys_the_key_of_a_reseal_kept_without_its_parent() {
             .collect()
     };
     assert_eq!(reseals.len(), 3, "placed, parents first");
-    // The first reseal's rename lost: the two placed after it rest on it, and wait.
     let objects = instance.secretary.line_store().join("objects");
     std::fs::remove_file(objects.join(format!("{}.py", reseals[0].0.as_str())))
         .expect("the parent's rename undone");
@@ -681,7 +674,6 @@ fn migrate_scrub_keeps_every_slot_through_a_file_that_does_not_read() {
     }
 }
 
-/// A render cache that forwards every forgetting and keeps a note of it.
 struct Recording<'a> {
     renders: &'a dyn suzatary_memory::secretary::render_cache::RenderCache,
     forgot: std::sync::Mutex<Vec<KeyName>>,
@@ -697,8 +689,6 @@ impl suzatary_memory::secretary::render_cache::RenderCache for Recording<'_> {
     }
 }
 
-/// Erasing a slot whose reseal waits outside the history destroys the reseal's key and the slot's
-/// and forgets the slot's renders, so no key on disk opens a seal of it.
 #[test]
 fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
     use suzatary_lines::secretary::line_shape::LineShape;

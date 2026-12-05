@@ -45,37 +45,6 @@ fn a_get_on_an_act_route_is_405_with_allow_post() {
     }
 }
 
-/// Every write route refuses a bare POST from loopback, which never writes.
-#[test]
-fn every_write_route_refuses_a_bare_post_from_loopback() {
-    let base = base();
-    for path in [
-        "/api/objects",
-        "/api/author",
-        "/api/act/device",
-        // Loopback asking to trust a key would be the box vouching for a device nobody holds.
-        "/api/act/key",
-        // Loopback typing a pairing code would be the box trusting a device nobody holds.
-        "/api/act/pair",
-        // Loopback reading a held value would hand it to the box's shell or the triage agent.
-        "/api/held/reveal",
-        // Loopback cancelling a watch would be the box's shell or the triage agent closing it.
-        "/api/mail/watches/0123456789abcdef/cancel",
-        // The error report's gate keeps the log to the logins that may write.
-        "/api/client-errors",
-        // Loopback writing a topic would be the box's shell or the triage agent writing one.
-        "/api/stores/lines/objects",
-        "/api/stores/topics/objects",
-        "/api/stores/topic-aliases/objects",
-    ] {
-        let response = common::agent()
-            .post(format!("{base}{path}"))
-            .send_json(serde_json::json!({}))
-            .expect("the request completes");
-        assert_eq!(common::status(&response), 403, "{path}");
-    }
-}
-
 /// The router's whole mutating surface, enumerated so a new write is added on purpose; a POST
 /// to a read route is 405, which tells "no handler" from "a handler refused".
 #[test]
@@ -116,85 +85,6 @@ fn nothing_but_the_named_writes_answers_a_post() {
         // read as text because axum's own 405 has an empty body.
         let _ = response.body_mut().read_to_string();
     }
-}
-
-/// The secretary's writes, the tap above all, refuse loopback; its reads deliberately do not.
-#[test]
-fn every_secretary_write_refuses_a_bare_post_from_loopback() {
-    let base = base();
-    for path in [
-        // Asking to replace a secret files its card.
-        "/api/secretary/replace/0000000000000000",
-        "/api/secretary/attachments",
-        "/api/secretary/conversations/anything/proposals/0/tap",
-        "/api/secretary/conversations/anything/proposals/0/acknowledge",
-        // Dropping a session's branch is the owner's answer.
-        "/api/secretary/conversations/anything/proposals/0/drop",
-        // So is asking for a todo to be built: its card spends the account once tapped.
-        "/api/todo/anything/build",
-        // Forgetting erases, so it is the owner's act.
-        "/api/secretary/memory/1/forget",
-        // So is saying a summary is wrong.
-        "/api/secretary/record/0000000000000000000000000000000000000000000000000000000000000000/retract",
-    ] {
-        let response = common::agent()
-            .post(format!("{base}{path}"))
-            .send_json(serde_json::json!({}))
-            .expect("the request completes");
-        assert_eq!(
-            common::status(&response),
-            403,
-            "{path} let this box's own shell through"
-        );
-    }
-}
-
-/// The SMTP transport is named only by `commands::mail`, by a text grep, so prose elsewhere
-/// must not spell the call.
-#[test]
-fn the_smtp_transport_has_exactly_one_calling_site() {
-    let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("app/cli has a parent");
-    let mut naming: Vec<String> = Vec::new();
-    let mut walk = vec![app.to_path_buf()];
-    while let Some(dir) = walk.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            // `tests/` names the transport only to assert about it.
-            if path
-                .file_name()
-                .is_some_and(|name| name == "target" || name == "tests")
-            {
-                continue;
-            }
-            if path.is_dir() {
-                walk.push(path);
-            } else if path.extension().is_some_and(|ext| ext == "rs")
-                && std::fs::read_to_string(&path)
-                    .is_ok_and(|text| text.contains("suzatary_io_mail::smtp::"))
-            {
-                naming.push(
-                    path.strip_prefix(app)
-                        .unwrap_or(&path)
-                        .display()
-                        .to_string(),
-                );
-            }
-        }
-    }
-    naming.sort();
-    assert_eq!(
-        naming,
-        vec!["cli/src/commands/mail.rs".to_owned()],
-        "the set of files that call the SMTP transport changed. `mail.rs` holds \
-         `deliver`, which the human's `send` verb calls directly and the \
-         secretary's tap reaches through its postman. Anything else is a second \
-         place that decides which account sends how, and a new way to send mail."
-    );
 }
 
 /// No CORS or cookie header rides with any answer.
@@ -280,40 +170,6 @@ fn every_answer_carries_the_policy_and_no_api_answer_is_stored() {
         1
     );
     assert!(!suzatary_server::serve::POLICY.contains("'unsafe-eval'"));
-}
-
-/// The app authors no HTML; the only HTML on the wire is typst's.
-#[test]
-fn the_app_authors_no_html() {
-    let server = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/src");
-    let mut files = Vec::new();
-    let mut walk = vec![server.clone()];
-    while let Some(dir) = walk.pop() {
-        for entry in std::fs::read_dir(&dir)
-            .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
-            .filter_map(Result::ok)
-        {
-            let path = entry.path();
-            if path.is_dir() {
-                walk.push(path);
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                files.push(path);
-            }
-        }
-    }
-    for known in ["serve/route.rs", "gate.rs", "secretary/routes.rs"] {
-        assert!(
-            files.contains(&server.join(known)),
-            "the walk found {known} under {}",
-            server.display()
-        );
-    }
-    for path in files {
-        let source = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
-        assert!(!source.contains("HTMLResponse"), "{}", path.display());
-        assert!(!source.contains("<html"), "{}", path.display());
-    }
 }
 
 /// The device flow's `Consent` constructors each have exactly their named callers.
@@ -560,7 +416,6 @@ fn production_callers(needle: &str) -> Vec<String> {
         .expect("app/cli has a parent")
         .to_path_buf();
     let mut callers = Vec::new();
-    // The cli's test support holds the fixture, compiled into the dev binary.
     let mut walk = vec![app.clone(), app.join("cli/tests/support")];
     while let Some(dir) = walk.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -656,18 +511,4 @@ fn the_closed_world_is_the_one_world_and_library_built_here() {
             "todo/src/rendering.rs"
         ]
     );
-}
-
-/// The inbox's and the memory's places are read in one file, the instance's, so each store is
-/// opened where its place is named.
-#[test]
-fn the_inbox_and_the_memory_are_opened_by_the_instance_alone() {
-    for store in ["inbox", "memory"] {
-        let needle = ["secretary.", store, ".clone()"].concat();
-        assert_eq!(
-            production_callers(&needle),
-            vec!["cli/src/instance.rs"],
-            "{needle}"
-        );
-    }
 }

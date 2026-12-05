@@ -9,7 +9,6 @@ use suzatary_base::conversation_id::SETUP;
 use suzatary_connect::connect::Connection;
 use suzatary_inbox::secretary::acts::Act;
 
-/// The scratch instance: every required table, one account and nothing connected beside it.
 const INSTANCE: &str = r#"# Ada's box, a scratch copy.
 repo = "/tmp/suzatary-connections-tap"
 data = "/tmp/suzatary-connections-tap"
@@ -55,7 +54,6 @@ subdir = "ada-at-example-test"
 sync = "gmail"
 "#;
 
-/// A link served from an origin the calendar's template does not allow, with a secret path.
 const LINK: &str = "https://cal.example.test/private-7f3a9c/basic.ics";
 
 struct Box {
@@ -65,7 +63,6 @@ struct Box {
     secrets: Arc<SecretRecorder>,
 }
 
-/// A server writing as `ada` over a scratch instance file, with `act` filed as the box's card.
 fn serving(tag: &str, act: Act) -> Box {
     serving_with(tag, act, |server, _| server)
 }
@@ -131,12 +128,10 @@ fn serving_answering(
     }
 }
 
-/// The scratch instance file the scene `tag` is served over, the same for each call in a test.
 fn scratch(tag: &str) -> std::path::PathBuf {
     suzatary_testkit::this_test().join(format!("connections-{tag}.toml"))
 }
 
-/// A store holding the GitHub tokens and nothing else.
 struct GitHubHeld;
 
 impl suzatary_connect::secrets::Secrets for GitHubHeld {
@@ -194,7 +189,6 @@ fn file(served: &Box) -> String {
 
 const CONNECT: &str = "connect";
 
-/// `act` filed as the secretary's in the `connect` conversation, as the setup agent files it.
 fn asked(fakes: &Fakes, act: Act) {
     common::asked(fakes, CONNECT, act);
 }
@@ -273,7 +267,6 @@ fn a_calendar_is_connected_granted_and_removed_by_its_cards() {
         "its link goes too"
     );
 
-    // Connected again, its link is asked for anew, since the one stored went with it.
     asked_of(
         &served,
         Act::Connect {
@@ -291,8 +284,6 @@ fn a_calendar_is_connected_granted_and_removed_by_its_cards() {
     assert_eq!(again["state"], "standing", "{asked}");
 }
 
-/// Over a store that refuses, as `secretspec` does, an undeclared name, the link is declared
-/// before its card is filed and cleared while still declared, and only then is the name dropped.
 #[test]
 fn a_calendar_s_link_is_declared_before_its_card_and_cleared_before_it_is_dropped() {
     let store = Arc::new(DeclaredStore::new());
@@ -388,7 +379,6 @@ fn a_stored_link_is_checked_at_its_tap() {
     assert_eq!(checks.checked(), ["ics"], "synced once, at the tap");
 }
 
-/// Reading the same unmoved file again files nothing more.
 #[test]
 fn a_calendar_added_by_hand_is_seen_without_a_restart() {
     let served = serving_with(
@@ -449,7 +439,6 @@ fn asked_of(served: &Box, act: Act) {
     asked(&served.fakes, act);
 }
 
-/// The secretary proposes against the names the instance declares now, with no restart.
 #[test]
 fn a_connect_tap_lets_the_secretary_ask_for_the_new_calendar_link() {
     let propose = r#"{"say": "I will ask for the link.",
@@ -545,7 +534,6 @@ fn a_connect_in_the_owners_words_is_filed_on_the_first_try() {
     );
 }
 
-/// A connection added and removed leaves the file byte for byte but for the calendar's plugin.
 #[test]
 fn connecting_twice_writes_once_and_removing_takes_out_what_it_wrote() {
     let served = serving(
@@ -624,7 +612,6 @@ fn only_a_mail_account_s_removal_may_delete_its_mail() {
     assert_eq!(status, 400);
 }
 
-/// A tap carries at most one answer beside its note.
 #[test]
 fn a_tap_naming_two_answers_is_refused_and_the_card_stands() {
     let account = Connection::parse("lieer", &["ada@example.test".to_owned()]).expect("an account");
@@ -690,7 +677,6 @@ fn a_dismissed_grant_is_asked_again_when_the_link_is_pasted_again() {
     assert_eq!(again["state"], "standing", "{after}");
 }
 
-/// A dismissed sign-in card stays dismissed while the account stays; a reconnect is a new episode.
 #[test]
 fn an_account_connected_again_is_asked_for_its_sign_in_again() {
     let account = || {
@@ -741,8 +727,6 @@ fn an_account_connected_again_is_asked_for_its_sign_in_again() {
     assert_eq!(proposals[1]["state"], "standing", "{asked}");
 }
 
-/// The plugin's fetch never sends a secret link over plain http, so allowing its origin would
-/// allow nothing.
 #[test]
 fn a_link_in_the_clear_is_refused_before_any_grant() {
     let served = serving(
@@ -770,8 +754,6 @@ fn a_link_in_the_clear_is_refused_before_any_grant() {
     assert!(served.secrets.calls().is_empty(), "nothing was stored");
 }
 
-/// A Google calendar's link is stored nowhere, since the box reads it through the account's
-/// sign-in with Google, and never asks for a grant of Google's origin.
 #[test]
 fn a_google_calendar_s_link_asks_for_its_google_account() {
     let served = serving(
@@ -828,7 +810,6 @@ fn a_google_calendar_s_link_asks_for_its_google_account() {
     assert_eq!(file(&served), before, "the instance file is as it was");
 }
 
-/// The template's origins for a first calendar, and the declared plugin's once there is one.
 #[test]
 fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
     let served = serving(
@@ -865,7 +846,6 @@ fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
     );
 }
 
-/// Removing the account deletes both its sign-ins, reading and sending, whatever the card's yes.
 #[test]
 fn removing_a_microsoft_account_forgets_its_sign_in() {
     let account = || {
@@ -910,7 +890,6 @@ fn removing_a_microsoft_account_forgets_its_sign_in() {
     assert!(other.exists(), "another account's are not");
 }
 
-/// A link is never stored unchecked: whether it may be fetched is the file's to say.
 #[test]
 fn a_link_is_refused_while_the_instance_file_does_not_read() {
     let served = serving(
@@ -929,8 +908,6 @@ fn a_link_is_refused_while_the_instance_file_does_not_read() {
     assert!(served.secrets.calls().is_empty(), "nothing was stored");
 }
 
-/// A server whose data repository pushes to `origin`, if any, holding every name the deployment
-/// declares, with the calendar's Connect filed.
 fn serving_pushing(tag: &str, origin: Option<&'static str>) -> Box {
     serving_with(
         tag,
@@ -959,7 +936,6 @@ fn serving_pushing(tag: &str, origin: Option<&'static str>) -> Box {
     )
 }
 
-/// The setup conversation's card asking for the data repository's push token, if one stands.
 fn push_token_card(served: &Box) -> Option<serde_json::Value> {
     let label = suzatary_connect::settings::Help::label(
         suzatary_connect::settings::DATA_PUSH_TOKEN,
@@ -984,7 +960,6 @@ fn a_connect_tap_leaves_the_push_token_settable_and_owed() {
     assert_eq!(owed["state"], "standing", "{owed}");
 }
 
-/// A repository pushing nowhere or not to GitHub is asked for no push token, as no push happens.
 #[test]
 fn a_repository_pushing_nowhere_is_asked_for_no_push_token() {
     for (tag, origin) in [
@@ -1007,7 +982,6 @@ fn a_new_microsoft_account_is_asked_for_its_sign_in() {
         &["bo@example.test".to_owned(), "consumers".to_owned()],
     )
     .expect("an account");
-    // A pending poll before the grant, so the tap's answer is read while the flow still runs.
     let oauth = common::ScriptedOauth::new(vec![
         Ok(common::answered(common::ScriptedOauth::device_code(
             "WXYZ-1234",
@@ -1056,8 +1030,6 @@ fn a_new_microsoft_account_is_asked_for_its_sign_in() {
         .expect("the flow's announced turn");
     assert!(announced.contains("WXYZ-1234"), "{announced}");
     assert!(announced.contains("bo@example.test"), "{announced}");
-    // The card that was tapped carries the link and the code while the flow waits, so a person
-    // who tapped it in Settings reads them there.
     let card = &signing["proposals"][0]["announced"];
     assert_eq!(card.as_str(), Some(announced), "{signing}");
     let granted = common::poll_conversation(&served.base, SETUP.as_str(), |body| {
@@ -1070,7 +1042,6 @@ fn a_new_microsoft_account_is_asked_for_its_sign_in() {
     );
 }
 
-/// The Notifications lines, as `GET /api/overview` reads them now.
 fn notifications(base: &str) -> Vec<serde_json::Value> {
     let mut page = common::get(&format!("{base}/api/overview"));
     assert_eq!(common::status(&page), 200);
@@ -1084,7 +1055,6 @@ fn notifications(base: &str) -> Vec<serde_json::Value> {
         .unwrap_or_default()
 }
 
-/// The overview reads the channels under the lock the tap swaps, not as the server started.
 #[test]
 fn a_connected_channel_is_on_the_overview_with_no_restart() {
     let ntfy = Connection::parse("ntfy", &[]).expect("a channel");
@@ -1106,7 +1076,6 @@ fn topic(served: &Box) -> String {
     common::opened(&served.base, "Setup")
 }
 
-/// The secretary's `propose_act` that files a Connect card for the Work calendar.
 const PROPOSE_WORK: &str = r#"{"say": "I will ask.",
     "calls": [{"verb": "propose_act", "args": {
       "act": "connect",
@@ -1116,7 +1085,6 @@ const PROPOSE_WORK: &str = r#"{"say": "I will ask.",
       "sources": "briefing:2026-09-02"
     }}]}"#;
 
-/// The secretary's verb turn in `payload` for `propose_act`, the last one.
 fn proposing(payload: &serde_json::Value) -> serde_json::Value {
     payload["turns"]
         .as_array()
