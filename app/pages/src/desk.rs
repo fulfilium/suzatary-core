@@ -11,7 +11,7 @@ use tiles::{
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
-use crate::destination::{self, Tab};
+use crate::destination::{self, Bar};
 use crate::measure;
 use crate::route::{Fold, Kind, Route};
 use crate::runtime::{Never, Opens};
@@ -221,7 +221,7 @@ pub struct Drawing {
     pub rows: Vec<Crumbs>,
     pub dividers: Vec<Line>,
     pub pinned: Pinned,
-    pub bar: Vec<Tab>,
+    pub bar: Bar,
     pub here: Here,
 }
 
@@ -378,15 +378,16 @@ pub enum Along {
 /// The arrangement's lengths, from the tokens.
 #[must_use]
 pub fn measures() -> Measures {
-    // A crumb row below the root shows every crumb. The bar's band stands at the top on every
-    // viewport (`RootRow::Top`), a phone's too: the chrome places the bar, and the band is cut off
-    // before the host sees a rectangle. Every page's least height is zero, so a short window takes
+    // The root's row is the bar: it shows as many destinations as the room holds crumbs, and More
+    // holds the rest. A row below the root is drawn whole, whatever it shows. The bar's band stands at
+    // the top on every viewport (`RootRow::Top`), a phone's too: the chrome places the bar, and the
+    // band is cut off before the host sees a rectangle. Every page's least height is zero, so a short window takes
     // no tile away: every tile scrolls, and a tablet's keyboard must not unmount the list beside a
     // todo. A node down (`Below`) brings a least height back.
     Measures {
         divider: Px(measure::DIVIDER),
         row: Px(measure::TAP),
-        crumb: Px(0),
+        crumb: Px(measure::CRUMB),
         tall: Px(0),
         root_row: RootRow::Top,
     }
@@ -549,14 +550,18 @@ impl Model {
         })
     }
 
+    /// The address of the tree focused on the leaf `id`.
+    fn focused_on(&self, id: Id) -> String {
+        address(&tiles::act(self.tiles.clone(), Act::Focus(id)))
+    }
+
     /// A crumb of a row: its leaf's route, and the address of the tree focused on that leaf.
     fn crumb(&self, c: &tiles::Crumb<Route>, last: bool) -> Crumb {
-        let focused = tiles::act(self.tiles.clone(), Act::Focus(c.to));
         let back = last && self.behind.as_ref().is_none_or(|b| *b == c.page);
         Crumb {
             href: c.page.href(),
             label: destination::word(&c.page).to_owned(),
-            to: address(&focused),
+            to: self.focused_on(c.to),
             at: match (c.at, back) {
                 (At::Before, true) => Stands::Back,
                 (At::Before, false) => Stands::Before,
@@ -564,6 +569,21 @@ impl Model {
                 (At::After, _) => Stands::After,
             },
         }
+    }
+
+    /// The root's crumb row as the bar draws it. A tap on a destination goes to the tree focused on
+    /// its workspace, so what was opened there is still open.
+    fn bar(&self, rows: &[tiles::Row<Route>]) -> Bar {
+        let tab = |c: &tiles::Crumb<Route>| {
+            destination::tab(&c.page, self.focused_on(c.to), c.at == At::Drawn)
+        };
+        rows.iter()
+            .find(|r| r.node.is_empty())
+            .map(|r| Bar {
+                shown: r.shown.iter().map(tab).collect(),
+                more: r.more.iter().map(tab).collect(),
+            })
+            .unwrap_or_default()
     }
 
     /// Where the focused workspace's pinned leaf stands in a drawing of `drawn` leaves.
@@ -641,7 +661,7 @@ impl Model {
             behind,
             keep: Route::destinations().len() - 1 + usize::from(shown.policy().most().get()),
             pinned: self.pinned(&drawn),
-            bar: destination::bar(&self.tiles.workspace()),
+            bar: self.bar(&rows),
             here: Here::of(self.tiles.focused().page()),
             tiles: tiles
                 .into_iter()

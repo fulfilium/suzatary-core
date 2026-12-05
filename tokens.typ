@@ -82,7 +82,8 @@
   // The lengths the layout reads (docs/TILEDLAYOUT-PLAN-2026-11-22.md §2, §8.1): a thumb's
   // target, the divider, the body's gutter on each side, the window's edge (the bar across the
   // top from it, at the foot below it), the least width a list and a page read as a column each
-  // read well at, the secretary beside a page, and the reading column's measure. The tiles ask
+  // read well at, the secretary beside a page, a crumb's width (the bar shows as many
+  // destinations as the room holds of them), and the reading column's measure. The tiles ask
   // the room they stand in and the chrome asks the window: two questions, no length ties them.
   space: space,
   measure: (
@@ -93,6 +94,7 @@
     list: 20em,
     column: 30em,
     beside: 22em,
+    crumb: 4em,
     reading: 50em,
   ),
 )

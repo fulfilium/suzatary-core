@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::destination::{Part, Tab};
+use crate::destination::{Bar, Part, Tab};
 
 /// Light, dark, or the machine's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -61,9 +61,9 @@ pub(crate) struct Standing {
 }
 
 impl Nav {
-    /// The inbox's place carries the count of what waits; the picks are offered only where more
-    /// than one chain is served.
-    pub(crate) fn of(bar: &[Tab], standing: Standing) -> Nav {
+    /// The inbox's place carries the count of what waits, and More holds the destinations the bar
+    /// has no room for. The picks are offered only where more than one chain is served.
+    pub(crate) fn of(bar: &Bar, standing: Standing) -> Nav {
         let item = |tab: &Tab| Item {
             label: tab.label.clone(),
             href: tab.href.clone(),
@@ -75,15 +75,16 @@ impl Nav {
             },
         };
         let part = |p: Part| {
-            bar.iter()
+            bar.more
+                .iter()
                 .filter(|t| t.part == p)
                 .map(item)
                 .collect::<Vec<_>>()
         };
         Nav {
-            tabs: part(Part::Bar),
+            tabs: bar.shown.iter().map(item).collect(),
             more: More {
-                on: bar.iter().any(|t| t.part != Part::Bar && t.active),
+                on: bar.more.iter().any(|t| t.active),
                 open: standing.open,
                 picks: standing.picks,
                 places: part(Part::Places),

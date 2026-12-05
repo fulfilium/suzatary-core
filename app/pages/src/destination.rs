@@ -18,18 +18,17 @@ pub(crate) struct Destination {
     pub(crate) key: Option<char>,
 }
 
-/// Where a destination is offered: the bar, the More sheet's places, or the sheet's part about
-/// this app itself.
+/// Where the More sheet offers a destination the bar has no room for: with the places, or in the
+/// sheet's part about this app itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "BarPart")]
 pub(crate) enum Part {
-    Bar,
     Places,
     App,
 }
 
-/// The bar's four, then the sheet's. Briefing is today's briefing; the list of earlier days is
-/// one tap back from it.
+/// In the bar's order, which the root's children keep. Briefing is today's briefing; the list of
+/// earlier days is one tap back from it.
 #[must_use]
 pub(crate) fn all() -> [Destination; 8] {
     let at = |route, (name, label), part, key| Destination {
@@ -40,11 +39,11 @@ pub(crate) fn all() -> [Destination; 8] {
         key,
     };
     [
-        at(Route::Todos, ("todos", "Todos"), Part::Bar, Some('t')),
+        at(Route::Todos, ("todos", "Todos"), Part::Places, Some('t')),
         at(
             Route::Inbox { open: None },
             ("inbox", "Inbox"),
-            Part::Bar,
+            Part::Places,
             Some('i'),
         ),
         at(
@@ -54,7 +53,7 @@ pub(crate) fn all() -> [Destination; 8] {
                 focus: false,
             },
             ("secretary", "Secretary"),
-            Part::Bar,
+            Part::Places,
             Some('s'),
         ),
         at(
@@ -62,7 +61,7 @@ pub(crate) fn all() -> [Destination; 8] {
                 date: "today".to_owned(),
             },
             ("briefings", "Briefing"),
-            Part::Bar,
+            Part::Places,
             Some('b'),
         ),
         at(
@@ -87,30 +86,38 @@ pub(crate) fn all() -> [Destination; 8] {
     ]
 }
 
+/// The root's crumb row as the bar draws it: the destinations that fit its width, in order, then
+/// the ones More holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub(crate) struct Bar {
+    pub(crate) shown: Vec<Tab>,
+    pub(crate) more: Vec<Tab>,
+}
+
 /// A destination as the bar draws it: lit where it is the focused workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Tab {
     pub(crate) label: String,
-    /// `#` first.
+    /// The address of the tree focused on this workspace, `#` first: a tap returns to the pages
+    /// opened there.
     pub(crate) href: String,
     pub(crate) route: Route,
     pub(crate) part: Part,
     pub(crate) active: bool,
 }
 
-/// Every destination, the one equal to `workspace` lit.
+/// The destination whose workspace `page` stands in, as the bar draws it: at `href`, and lit where
+/// the workspace is drawn.
 #[must_use]
-pub(crate) fn bar(workspace: &Route) -> Vec<Tab> {
-    all()
-        .into_iter()
-        .map(|d| Tab {
-            label: d.label.to_owned(),
-            href: d.route.href(),
-            active: d.route == *workspace,
-            route: d.route,
-            part: d.part,
-        })
-        .collect()
+pub(crate) fn tab(page: &Route, href: String, active: bool) -> Tab {
+    let d = of(page);
+    Tab {
+        label: d.label.to_owned(),
+        href,
+        route: d.route,
+        part: d.part,
+        active,
+    }
 }
 
 /// The word a crumb names a page by: a page of its own kind by what it is, a workspace's home by
@@ -186,15 +193,11 @@ mod tests {
             assert_eq!(Route::parse(&d.route.href()), d.route, "{}", d.label);
         }
         let rank = |p: &Part| match p {
-            Part::Bar => 0,
-            Part::Places => 1,
-            Part::App => 2,
+            Part::Places => 0,
+            Part::App => 1,
         };
         let parts: Vec<u8> = all().iter().map(|d| rank(&d.part)).collect();
-        assert!(
-            parts.is_sorted(),
-            "the bar's first, then the sheet's places, then the app's"
-        );
+        assert!(parts.is_sorted(), "the places first, then the app's");
     }
 
     #[derive(serde::Deserialize)]
@@ -213,20 +216,23 @@ mod tests {
                 let (Navigate::Push { url } | Navigate::Replace { url }) = m;
                 moves.extend(Desk::update(&mut desk, Msg::Changed(url)));
             }
-            let bar = desk
-                .drawing(Viewport {
-                    w: Px(412),
-                    h: Px(800),
-                })
-                .bar;
-            let routes: Vec<Route> = bar.iter().map(|t| t.route.clone()).collect();
-            assert_eq!(routes, Route::destinations().to_vec(), "{link}");
-            let lit: Vec<Route> = bar
-                .into_iter()
-                .filter(|t| t.active)
-                .map(|t| t.route)
-                .collect();
-            assert_eq!(lit, vec![of(desk.tiles().focused().page()).route], "{link}");
+            for w in [412, 1200] {
+                let bar = desk
+                    .drawing(Viewport {
+                        w: Px(w),
+                        h: Px(800),
+                    })
+                    .bar;
+                let all_tabs: Vec<_> = bar.shown.into_iter().chain(bar.more).collect();
+                let routes: Vec<Route> = all_tabs.iter().map(|t| t.route.clone()).collect();
+                assert_eq!(routes, Route::destinations().to_vec(), "{link} at {w}");
+                let lit: Vec<Route> = all_tabs
+                    .into_iter()
+                    .filter(|t| t.active)
+                    .map(|t| t.route)
+                    .collect();
+                assert_eq!(lit, vec![of(desk.tiles().focused().page()).route], "{link}");
+            }
         }
     }
 }
