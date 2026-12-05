@@ -847,24 +847,26 @@ fn skipped_side(d: &Box_) -> String {
     d.side.clone()
 }
 
-/// A rev the deploy cannot pin: the rev to deploy, and what is said.
-const UNPINNABLE: [(&str, fn(&Box_) -> String, &[&str]); 4] = [
-    (
+/// A rev the deploy cannot pin: how to make it, and what is said.
+struct Unpinnable(&'static str, fn(&Box_) -> String, &'static [&'static str]);
+
+const UNPINNABLE: [Unpinnable; 4] = [
+    Unpinnable(
         "a pull request's middle commit",
         |d| d.side.clone(),
         &["is neither a commit of the first-parent chain"],
     ),
-    (
+    Unpinnable(
         "a rev before the lock interface",
         |d| d.pre.clone(),
         &["predates deploys by lock"],
     ),
-    (
+    Unpinnable(
         "a rev publish passed over",
         skipped_side,
         &["was skipped by publish"],
     ),
-    (
+    Unpinnable(
         "a fix not yet landed, without --ref",
         unlanded_fix,
         &[
@@ -888,7 +890,7 @@ fn deploy_refuses_a_rev_it_may_not_pin_before_moving_anything() {
         let out = deployed.deploy(args, &[]);
         assert_eq!(out.status.code(), Some(64), "{args:?}");
     }
-    for (name, rev, says) in UNPINNABLE {
+    for Unpinnable(name, rev, says) in UNPINNABLE {
         let deployed = Box_::new("unpinnable");
         deployed.set("next-result", "success");
         let rev = rev(&deployed);
@@ -1683,36 +1685,62 @@ fn deploy_reads_its_carried_file_once_and_leaves_no_copy_on_a_signal() {
     assert_eq!(stopped.lock(), stopped.old);
 }
 
-/// Once the web restarts the units run the new app, so a stop after it is said, not reverted:
-/// the deploy commit is kept and pushed, and the message says how to finish; when this deploy
-/// carried the instance, the way back carries the instance the previous rev read, so it runs as
-/// printed.
+/// Once the web restarts the units run the new app, so a failure or a stop after it is said, not
+/// reverted: the deploy commit is kept and pushed, and the message says how to finish. When the
+/// web runs another app the log names what runs; when this deploy carried the instance, the way
+/// back carries the instance the previous rev read, so it runs as printed.
 #[test]
-fn deploy_terminated_after_the_restart_pushes_the_deploy_and_says_how_to_go_back() {
-    for carried in [false, true] {
-        let deployed = Box_::new(&format!("term-live-{carried}"));
+fn deploy_failing_after_the_restart_keeps_and_pushes_the_deploy_and_says_how_to_finish() {
+    for case in [
+        "web-runs-another-app",
+        "terminated",
+        "terminated-carrying-the-instance",
+    ] {
+        let deployed = Box_::new(&format!("after-{case}"));
         deployed.set("next-result", "success");
-        deployed.set("term-at-restart", "");
-        let out = if carried {
-            let file = deployed.carry("next-instance.toml", WORLD_CURRENT);
-            deployed.deploy_carrying("--instance", &file, &[])
+        let carrying = case.ends_with("instance");
+        let out = if case == "web-runs-another-app" {
+            deployed.set(
+                "web-app",
+                &deployed.store_of(&deployed.old).display().to_string(),
+            );
+            deployed.deploy(&[&deployed.new], &[("SUZATARY_DEPLOY_UNITS_TIMEOUT", "1")])
         } else {
-            deployed.deploy(&[&deployed.new], &[])
+            deployed.set("term-at-restart", "");
+            let carried = deployed.carry("next-instance.toml", WORLD_CURRENT);
+            if carrying {
+                deployed.deploy_carrying("--instance", &carried, &[])
+            } else {
+                deployed.deploy(&[&deployed.new], &[])
+            }
         };
         let stderr = text(&out.stderr);
-        assert_eq!(out.status.code(), Some(143), "{carried}: {stderr}");
-        assert!(deployed.restarted(), "{carried}");
+        if case == "web-runs-another-app" {
+            assert!(!out.status.success(), "{case}: {stderr}");
+        } else {
+            assert_eq!(out.status.code(), Some(143), "{case}: {stderr}");
+        }
+        assert!(deployed.restarted(), "{case}");
         assert!(
             stderr.contains(&format!("re-run scripts/deploy.sh {}", deployed.new)),
-            "{carried}: {stderr}"
+            "{case}: {stderr}"
+        );
+        assert!(
+            case != "web-runs-another-app" || stderr.contains("the app the lock names"),
+            "{case}: {stderr}"
+        );
+        assert_eq!(
+            subject(&deployed.user()),
+            deployed.deploy_subject(),
+            "{case}"
         );
         assert_eq!(
             deployed.origin_subject(),
             deployed.deploy_subject(),
-            "{carried}"
+            "{case}"
         );
-        assert_eq!(deployed.lock(), deployed.new, "{carried}");
-        if carried {
+        assert_eq!(deployed.lock(), deployed.new, "{case}");
+        if carrying {
             let head = run_git(&deployed.user(), &["rev-parse", "HEAD"]);
             assert!(
                 stderr.contains(&format!(
@@ -1721,36 +1749,10 @@ fn deploy_terminated_after_the_restart_pushes_the_deploy_and_says_how_to_go_back
                     &head[..12],
                     deployed.core(&deployed.old)
                 )),
-                "{stderr}"
+                "{case}: {stderr}"
             );
         }
     }
-}
-
-/// Once the web restarts the units run the new app, so a failure after it is said, not
-/// reverted: the log names what runs.
-#[test]
-fn deploy_fails_when_the_web_runs_another_app() {
-    let deployed = Box_::new("other-app");
-    deployed.set("next-result", "success");
-    deployed.set(
-        "web-app",
-        &deployed.store_of(&deployed.old).display().to_string(),
-    );
-    let out = deployed.deploy(&[&deployed.new], &[("SUZATARY_DEPLOY_UNITS_TIMEOUT", "1")]);
-    let stderr = text(&out.stderr);
-    assert!(!out.status.success());
-    assert!(stderr.contains("the app the lock names"), "{stderr}");
-    assert!(
-        stderr.contains(&format!("re-run scripts/deploy.sh {}", deployed.new)),
-        "{stderr}"
-    );
-    assert_eq!(subject(&deployed.user()), deployed.deploy_subject());
-    assert_eq!(
-        deployed.origin_subject(),
-        deployed.deploy_subject(),
-        "the units run it, so the record is pushed"
-    );
 }
 
 /// A deploy of `new` whose binary cache holds none of its builds until a publication run succeeds,

@@ -697,6 +697,7 @@ fn tree_heavy_order() -> Vec<String> {
 /// they are named, and a light step runs beside a heavy one. The order holds when it is not the
 /// order the steps reach the lock in: the lanes start build, web-inputs and public-tree
 /// together, in that order, and named the other way round they still run the other way round.
+/// `SUZATARY_GATE_SERIAL=1`, the fallback, runs one step at a time.
 #[test]
 fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
     let heavy = heavies();
@@ -706,8 +707,9 @@ fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
     let first = ["build", "web-inputs", "public-tree"];
     assert_eq!(reversed[..3], first, "the order this test reverses");
     reversed[..3].reverse();
+    let mut named_run = None;
     for order in [&named, &reversed] {
-        let (_, _, started) = take_turns(&[("GATE_WAIT", "50")], order);
+        let (beside, seen, started) = take_turns(&[("GATE_WAIT", "50")], order);
         let ran: Vec<&str> = started
             .iter()
             .map(String::as_str)
@@ -717,8 +719,9 @@ fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
             &ran, order,
             "the heavy steps take turns in the order they are named"
         );
+        named_run.get_or_insert((beside, seen));
     }
-    let (beside, seen, _) = take_turns(&[("GATE_WAIT", "50")], &named);
+    let (beside, seen) = named_run.expect("the named order ran");
     let both: Vec<&Pair> = beside
         .iter()
         .filter(|(a, b)| heavy.contains(a) && heavy.contains(b))
@@ -735,15 +738,9 @@ fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
         seen.iter()
             .all(|(light, heavy_step)| !heavy.contains(light) && heavy.contains(heavy_step))
     );
-}
 
-/// `SUZATARY_GATE_SERIAL=1`, the fallback: one step at a time.
-#[test]
-fn merge_gate_serial_runs_one_step_at_a_time() {
-    let named = tree_heavy_order();
-    let named: Vec<&str> = named.iter().map(String::as_str).collect();
-    let (beside, seen, _) =
-        take_turns(&[("GATE_WAIT", "0"), ("SUZATARY_GATE_SERIAL", "1")], &named);
+    let serial = [("GATE_WAIT", "0"), ("SUZATARY_GATE_SERIAL", "1")];
+    let (beside, seen, _) = take_turns(&serial, &named);
     assert!(beside.is_empty(), "steps ran side by side: {beside:?}");
     assert!(seen.is_empty(), "{seen:?}");
 }
