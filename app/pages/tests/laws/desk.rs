@@ -109,8 +109,9 @@ fn step() -> impl Strategy<Value = Step> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// A request changes nothing: the desk answers one move, of the entry asked for, and draws
-    /// and prints what it did before. Only that move, told back as a move of the address, changes
+    /// A request changes nothing: the desk answers one move and draws and prints what it did before.
+    /// A request to replace is answered in place; one to push, as a new entry exactly where the tree
+    /// it leads to differs by more than a focus inside a `Fits` node (`tiles::entry`). Only that move, told back as a move of the address, changes
     /// the tree; and after every step the desk's address is the host's, so every address the host
     /// holds reached the desk, the desk's own pushes included.
     #[test]
@@ -123,6 +124,7 @@ proptest! {
         performed(&mut desk, &mut at, moved);
         prop_assert_eq!(desk.address(), at.clone());
         for s in steps {
+            let mut asked = None;
             let answered = match s {
                 Step::Moved(to) => {
                     at.clone_from(&to);
@@ -134,17 +136,22 @@ proptest! {
                         Origin::Tile { key: keys[i.index(keys.len())] }
                     });
                     let to = if entry { Navigate::Push { url: href } } else { Navigate::Replace { url: href } };
-                    let (was, drawn) = (desk.address(), desk.drawing(room));
+                    let (was, drawn, tiles) = (desk.address(), desk.drawing(room), desk.tiles().clone());
                     let answer = Desk::update(&mut desk, Msg::Requested(Requested { from, to: to.clone() }));
                     prop_assert_eq!(desk.address(), was);
                     prop_assert_eq!(desk.drawing(room), drawn);
                     prop_assert_eq!(answer.len(), 1);
-                    prop_assert_eq!(matches!(answer[0], Navigate::Push { .. }), entry);
+                    let pushed = matches!(answer[0], Navigate::Push { .. });
+                    prop_assert!(entry || !pushed);
+                    asked = entry.then_some((tiles, pushed));
                     answer
                 }
             };
             performed(&mut desk, &mut at, answered);
             prop_assert_eq!(desk.address(), at.clone());
+            if let Some((before, pushed)) = asked {
+                prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles()) == tiles::Entry::Push);
+            }
         }
     }
 }

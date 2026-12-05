@@ -5,8 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 use tiles::{
-    Act, Arranged, At, Axis, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy, Px,
-    Rect, RootRow, Share, Tiles, Tree, Unfit, Viewport,
+    Act, Arranged, At, Axis, Entry, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy,
+    Px, Rect, RootRow, Share, Tiles, Tree, Unfit, Viewport,
 };
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
@@ -442,28 +442,37 @@ impl Model {
         settled(tiles, &self.dock)
     }
 
-    /// The address a request names, as the entry it asked for: a page opened from its drawn tile
-    /// by the layout's one rule. A workspace's home is that workspace, and so is a page opened
-    /// from a tile no longer drawn and the secretary, which stands beside its page and no other.
+    /// The address a request names: a page opened from its drawn tile by the layout's one rule. A
+    /// workspace's home is that workspace, and so is a page opened from a tile no longer drawn and
+    /// the secretary, which stands beside its page and no other. A request to push is a new entry
+    /// where the tree differs by more than a focus inside a `Fits` node (`tiles::entry`), and
+    /// the reader's entry again where it does not.
     fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
-        to.map(|href| {
-            let page = Route::parse(&href).forwarded();
-            let leaf = match from {
-                Origin::Tile { key } => self.leaf(key),
-                Origin::Outside => None,
-            };
-            match (from, leaf) {
-                (Origin::Tile { .. }, Some(id))
-                    if page.home() != page && page.kind() != Kind::Aside =>
-                {
-                    let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
-                    address(&settled(tiles::follow(focused, page), &self.dock))
-                }
-                (Origin::Tile { .. }, Some(_) | None) => address(&self.read(&page.href())),
-                (Origin::Outside, _) => address(&self.read(&href)),
+        let (push, href) = match to {
+            Navigate::Push { url } => (true, url),
+            Navigate::Replace { url } => (false, url),
+        };
+        let page = Route::parse(&href).forwarded();
+        let leaf = match from {
+            Origin::Tile { key } => self.leaf(key),
+            Origin::Outside => None,
+        };
+        let target = match (from, leaf) {
+            (Origin::Tile { .. }, Some(id))
+                if page.home() != page && page.kind() != Kind::Aside =>
+            {
+                let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
+                settled(tiles::follow(focused, page), &self.dock)
             }
-        })
+            (Origin::Tile { .. }, Some(_) | None) => self.read(&page.href()),
+            (Origin::Outside, _) => self.read(&href),
+        };
+        let url = address(&target);
+        match (push, tiles::entry(&self.tiles, &target)) {
+            (true, Entry::Push) => Navigate::Push { url },
+            (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
+        }
     }
 
     fn settle(&mut self) {
