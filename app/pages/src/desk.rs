@@ -378,12 +378,9 @@ pub enum Along {
 /// The arrangement's lengths, from the tokens.
 #[must_use]
 pub fn measures() -> Measures {
-    // The root's row is the bar: it shows as many destinations as the room holds crumbs, and More
-    // holds the rest. A row below the root is drawn whole, whatever it shows. The bar's band stands at
-    // the top on every viewport (`RootRow::Top`), a phone's too: the chrome places the bar, and the
-    // band is cut off before the host sees a rectangle. Every page's least height is zero, so a short window takes
-    // no tile away: every tile scrolls, and a tablet's keyboard must not unmount the list beside a
-    // todo. A node down (`Below`) brings a least height back.
+    // `crumb` bounds the destinations the bar shows; a row below the root is drawn whole. The bar's
+    // band stands at the top on every viewport and is cut off before the host sees a rectangle.
+    // A page's least height is zero, so a short window takes no tile away.
     Measures {
         divider: Px(measure::DIVIDER),
         row: Px(measure::TAP),

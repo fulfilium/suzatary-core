@@ -1,9 +1,7 @@
-// The host of the tiles (`app/pages/src/desk.rs`). `draw` makes the DOM equal to the desk's drawing: one element per
-// tile, crumb row and divider, each placed by its rectangle's share of the room, and a style or a row's crumbs written
-// only where they differ, so the same drawing changes nothing. Where a page stands is the desk's; the host reads only the
-// room the tiles stand in. Every act on the tree goes through the desk, the app's one application (`desk.ts`): a link
-// followed in a tile and its page's `Go` are requests from that tile, a divider's drag, tap and keys resize it, and the
-// desk answers each request with the move of the address it makes; the tree moves only when the address does (`go`).
+// The host of the tiles (`app/pages/src/desk.rs`). `draw` makes the DOM equal to the desk's drawing, writing a style or a
+// row's crumbs only where they differ. The host reads only the room the tiles stand in. Every act on the tree goes
+// through the desk (`desk.ts`): a link followed in a tile and its page's `Go` are requests from that tile, a divider's
+// drag, tap and keys resize it, and the tree moves only when the address does (`go`).
 // A pinned leaf, docked or let go, is the desk's answer to the rule's say on the focused leaf (`Around.say`).
 //
 // A page keeps running while the desk's tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element
