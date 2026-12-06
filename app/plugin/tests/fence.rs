@@ -603,7 +603,7 @@ fn a_trial_over_a_tape_names_the_first_law_a_run_breaks() {
 }
 
 /// The message the servers send.
-const SENT: &str = "From: Ada <ada@example.test>\r\nSubject: sent\r\n\r\nhello\r\n";
+const SENT: &str = "From: Ada <ada@example.test>\r\nSubject: sent\r\nDate: Fri, 25 Sep 2026 10:00:00 +0000\r\n\r\nhello\r\n";
 
 fn sent(subject: &str) -> Vec<u8> {
     SENT.replace("sent", subject).into_bytes()

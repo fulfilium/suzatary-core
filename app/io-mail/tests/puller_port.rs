@@ -405,7 +405,10 @@ fn the_microsoft_pull_keeps_every_law_behind_a_fake_imap_server() {
 fn every_declared_folder_syncs_and_one_the_server_does_not_list_fails_by_name() {
     let dir = suzatary_testkit::scratch("puller-port");
     let message = |id: &str| {
-        format!("Message-ID: <{id}@example.test>\r\nSubject: {id}\r\n\r\n{id}\r\n").into_bytes()
+        format!(
+            "Message-ID: <{id}@example.test>\r\nSubject: {id}\r\nDate: Mon, 05 Oct 2026 10:00:00 +0000\r\n\r\n{id}\r\n"
+        )
+        .into_bytes()
     };
     let (inbox, junk, sent) = (message("inbox"), message("junk"), message("sent"));
     let leaf = |name: &str, half: &str| {
