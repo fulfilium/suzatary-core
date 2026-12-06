@@ -1,13 +1,16 @@
 //! How an account submits mail for delivery, as it declares it: a [`Submission`] holds the
 //! server, the way its connection is secured, and the grant that admitted a send there.
 //!
-//! [`Submission::smtp`] is the only door in. It asks the grant for a send at the endpoint before
-//! anything is resolved, so a grant that is not for sending, or does not reach that server, never
-//! becomes a submission. The conversation over the connection is the caller's.
+//! [`Submission::smtp`] and [`Submission::raw_post`] are the only doors in. Each asks the grant for
+//! a send at its place before anything is resolved or sent, so a grant that is not for sending, or
+//! does not reach that server or url, never becomes a submission. The conversation over the
+//! connection, or the post, is the caller's.
 
 use std::net::TcpStream;
 
-use suzatary_services::plugin::{Admitted, Grant, Sends};
+use suzatary_health::health::plugin::PluginUrl;
+use suzatary_services::plugin::{Admitted, Grant, Place, Sends, Unadmitted};
+pub use suzatary_services::plugin::{Encoding, Security};
 
 use crate::imap::{Endpoint, SessionError, TlsStream};
 
@@ -15,6 +18,17 @@ use crate::imap::{Endpoint, SessionError, TlsStream};
 #[derive(Debug)]
 pub enum Submission {
     Smtp(Smtp),
+    RawPost(RawPost),
+}
+
+/// A url the message is posted to as the one field of a JSON body, and the grant admitted to send
+/// there.
+#[derive(Debug)]
+pub struct RawPost {
+    url: PluginUrl,
+    field: String,
+    encoding: Encoding,
+    grant: Admitted<Sends>,
 }
 
 /// One SMTP server, the way it is secured, and the grant admitted to send to it.
@@ -34,16 +48,6 @@ pub struct Smtp {
     grant: Admitted<Sends>,
 }
 
-/// How a connection to a mail server becomes private. The endpoint's [`crate::imap::Trust`] says
-/// which certificate it must present.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Security {
-    /// Plain at first, then upgraded by the server's `STARTTLS` (RFC 3207), as on port 587.
-    Starttls,
-    /// TLS from the first byte, as on port 465.
-    Tls,
-}
-
 impl Submission {
     /// `grant`'s send at `endpoint`.
     ///
@@ -61,6 +65,49 @@ impl Submission {
             security,
             grant,
         }))
+    }
+
+    /// `grant`'s send to `url`.
+    ///
+    /// # Errors
+    /// [`Unadmitted`] when the grant's purpose leaves out sending, or it does not reach the url.
+    /// Nothing has been sent.
+    pub fn raw_post(
+        url: PluginUrl,
+        field: &str,
+        encoding: Encoding,
+        grant: &Grant,
+    ) -> Result<Self, Unadmitted> {
+        let grant = grant.admit::<Sends>(Place::Url(&url))?;
+        Ok(Submission::RawPost(RawPost {
+            url,
+            field: field.to_owned(),
+            encoding,
+            grant,
+        }))
+    }
+}
+
+impl RawPost {
+    #[must_use]
+    pub fn url(&self) -> &PluginUrl {
+        &self.url
+    }
+
+    /// The name of the body's one field.
+    #[must_use]
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    #[must_use]
+    pub fn encoding(&self) -> Encoding {
+        self.encoding
+    }
+
+    #[must_use]
+    pub fn grant(&self) -> &Admitted<Sends> {
+        &self.grant
     }
 }
 

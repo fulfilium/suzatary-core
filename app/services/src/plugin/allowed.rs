@@ -10,7 +10,7 @@ use suzatary_health::health::plugin::{
 
 use suzatary_grant::Flow;
 
-use super::{Grant, Places, Prefixes, Reach};
+use super::{Grant, Places, Prefixes, RawSubmission, Reach, Submitting};
 
 /// The one thing the host checks a plugin's requests against. A [`super::Manifest`] holds one
 /// beside its pin, and `plugin check` makes one from a tape.
@@ -22,6 +22,7 @@ pub struct Allowed {
     servers: BTreeSet<Server>,
     credentials: BTreeSet<CredentialName>,
     grants: BTreeMap<CredentialName, Grant>,
+    submission: Option<Submitting>,
 }
 
 impl Allowed {
@@ -37,6 +38,7 @@ impl Allowed {
             servers: BTreeSet::new(),
             credentials: BTreeSet::new(),
             grants: BTreeMap::new(),
+            submission: None,
         };
         for text in origins {
             allowed = allowed.with_reach(text, None)?;
@@ -144,6 +146,17 @@ impl Allowed {
         })
     }
 
+    /// This plugin with the submission `raw` declares, through the grants it already holds.
+    ///
+    /// # Errors
+    /// The [`ManifestError`] [`Submitting::declare`] refuses it with.
+    pub fn with_submission(&self, raw: RawSubmission) -> Result<Self, ManifestError> {
+        Ok(Self {
+            submission: Some(Submitting::declare(self, raw)?),
+            ..self.clone()
+        })
+    }
+
     /// This plugin with one more link, refused as the file would refuse it.
     ///
     /// # Errors
@@ -241,6 +254,12 @@ impl Allowed {
     /// Every credential it declares.
     pub fn credentials(&self) -> impl Iterator<Item = &CredentialName> {
         self.credentials.iter()
+    }
+
+    /// How its account submits mail, if it declares that.
+    #[must_use]
+    pub fn submission(&self) -> Option<&Submitting> {
+        self.submission.as_ref()
     }
 
     /// Every grant it declares, by name.
