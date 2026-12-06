@@ -17,7 +17,6 @@ mod edits;
 mod file;
 mod followed;
 mod local;
-mod plugins;
 pub(crate) mod project;
 pub(crate) mod repin;
 mod roots;
@@ -29,7 +28,6 @@ pub(crate) use file::{Chain, File, Upkeep, Web};
 pub use file::{Mail, Secretary, Serving, Triage};
 pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
-use plugins::plugins_of;
 pub use project::{Mounts, Project};
 use roots::resolve_under;
 pub use roots::{CodeRoot, DataRoot, Roots};
@@ -524,7 +522,10 @@ impl Instance {
             (NonEmpty::of(section.channels), section.fcm_sender)
         });
         let portal = Portal::of(notify.as_ref(), sender);
-        let plugins = plugins_of(path, &data, file.cache.as_deref(), file.plugins)?;
+        let plugins = Plugins {
+            manifests: file.plugins,
+            cache: data.under(file.cache.as_deref().unwrap_or_else(|| Path::new("cache"))),
+        };
         let follows = Followed::of(path, &plugins.cache, file.follows, &chains)?;
         let secretary = file.secretary.rooted(&code, &data);
         let repos = match &coding {

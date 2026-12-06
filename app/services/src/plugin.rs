@@ -34,7 +34,7 @@ pub use fetch::{MAX_RESPONSE, Outgoing, Request, Target};
 pub use grant::{Admitted, Grant, Unadmitted};
 pub use headers::Headers;
 pub use item::admit;
-pub use manifest::{Manifest, Pin};
+pub use manifest::{Manifest, Pin, manifests};
 pub use places::{Place, Places};
 pub use plugins::Plugins;
 pub use prefixes::{PathPrefix, Prefixes};

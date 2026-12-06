@@ -121,6 +121,21 @@ impl Allowed {
         )?)
     }
 
+    /// This plugin with a use of `declared`, another plugin's grant, for its own purpose, parts
+    /// and places.
+    ///
+    /// # Errors
+    /// What [`Self::with_grant`] refuses, but the namespace: the name is the other plugin's.
+    pub(crate) fn with_shared(
+        &self,
+        declared: &Grant,
+        purpose: &[String],
+        parts: &[String],
+        places: Places,
+    ) -> Result<Self, ManifestError> {
+        self.holding(declared.share(purpose, parts, places)?)
+    }
+
     fn holding(&self, grant: Grant) -> Result<Self, ManifestError> {
         let name = grant.name().as_str();
         let declared = match grant.places() {
@@ -217,7 +232,6 @@ impl Allowed {
         self.origins.contains_key(origin)
     }
 
-    /// Every origin it may reach.
     pub fn origins(&self) -> impl Iterator<Item = &Origin> {
         self.origins.keys()
     }
@@ -235,7 +249,6 @@ impl Allowed {
         }
     }
 
-    /// Whether it may send the header `name`.
     #[must_use]
     pub(crate) fn sends(&self, name: &HeaderName) -> bool {
         self.headers.contains(name)
@@ -258,7 +271,6 @@ impl Allowed {
             .find(|declared| declared.as_str() == name)
     }
 
-    /// Every credential it declares.
     pub fn credentials(&self) -> impl Iterator<Item = &CredentialName> {
         self.credentials.iter()
     }
@@ -269,7 +281,6 @@ impl Allowed {
         self.submission.as_ref()
     }
 
-    /// Every grant it declares, by name.
     pub fn grants(&self) -> impl Iterator<Item = &Grant> {
         self.grants.values()
     }

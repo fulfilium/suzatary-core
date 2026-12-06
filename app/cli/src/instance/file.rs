@@ -64,7 +64,11 @@ pub(crate) struct File {
     pub(crate) cache: Option<PathBuf>,
     /// Every plugin this box runs. Never serialised: a tap writes its table through `toml_edit`
     /// (`connections.rs`).
-    #[serde(default, skip_serializing)]
+    #[serde(
+        default,
+        skip_serializing,
+        deserialize_with = "suzatary_services::plugin::manifests"
+    )]
     pub(crate) plugins: Vec<Manifest>,
     /// The deployment's root (SPEC law 42), required; `suzatary init` writes it.
     pub(crate) signatures: Signatures,

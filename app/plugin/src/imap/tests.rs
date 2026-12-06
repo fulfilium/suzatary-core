@@ -44,6 +44,7 @@ const DEVICE: &str = r#"{ kind = "device-code", token = "https://login.example.t
 fn manifest(servers: &[String], grants: &[(&str, &str, &str, &str)]) -> Manifest {
     #[derive(serde::Deserialize)]
     struct Instance {
+        #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
         plugins: Vec<Manifest>,
     }
     let quoted: Vec<String> = servers.iter().map(|server| format!("{server:?}")).collect();

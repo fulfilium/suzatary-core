@@ -10,8 +10,10 @@ use suzatary_grant::{Flow, Needs, UnknownPart};
 
 use super::{Place, Places, Purpose, Use};
 
-/// A grant, as a `[[plugins.grants]]` table declares it. Its name is a credential in its
-/// plugin's namespace, under which the host keeps its value; a plugin never sees the value.
+/// One plugin's use of an account's grant. The account's grant is the credential `name`, kept by
+/// the host and signed in by `flow`; the plugin whose namespace holds the name declares both. A
+/// plugin that names another's grant shares that name and flow, and holds its own purpose,
+/// parts and places, so it is admitted for nothing the other declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grant {
     name: CredentialName,
@@ -72,6 +74,26 @@ impl Grant {
             purpose: Purpose::parse(name, purpose)?,
             needs: needs(name, &flow, parts)?,
             flow,
+            places,
+        })
+    }
+
+    /// The same account's grant, used by another plugin for its own purpose, parts and places.
+    ///
+    /// # Errors
+    /// An empty purpose, or parts this grant's flow cannot hold.
+    pub(crate) fn share(
+        &self,
+        purpose: &[String],
+        parts: &[String],
+        places: Places,
+    ) -> Result<Self, ManifestError> {
+        let name = self.name.as_str();
+        Ok(Self {
+            name: self.name.clone(),
+            flow: self.flow.clone(),
+            purpose: Purpose::parse(name, purpose)?,
+            needs: needs(name, &self.flow, parts)?,
             places,
         })
     }
