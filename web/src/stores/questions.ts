@@ -244,6 +244,21 @@ export namespace questions {
     const sync = stores.lines
     admit = sync.admit
     const proposals = stores.proposals
+    // A reading of the inbox is made at once; one that failed for want of literals the core does not hold waits for them
+    // (fetched at each landing, so they are usually held) and is made again. Where the box cannot be asked, it says what it
+    // lacks.
+    const whole = async <A>(read: () => Promise<A>): Promise<A> => {
+      for (;;) {
+        try {
+          return await read()
+        } catch (e: unknown) {
+          if (stores.inbox.lacking() === 0) throw e
+          await stores.inbox.whole().catch((x: unknown) => {
+            throw new Error(`${stores.inbox.lacking()} objects of the inbox are not on this device yet (${lo.reason(x)})`)
+          })
+        }
+      }
+    }
     // A reading that failed while some of its lines are not on this device failed for want of them.
     const notHere = (scope: SkeletonScope, e: unknown): NotHere => {
       const lacked = sync.lacking(scope)
@@ -363,18 +378,20 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return Promise.all([ready("Inbox", turn), allReady()]).then(() => {
-            const of = proposals()
-            const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))
-            told("inbox", excluded.told(excluded.NONE, read.said))
-            return text.object({ payload: read.text, held: text.printed(heldNames()) })
-          })
+          return Promise.all([ready("Inbox", turn), allReady()]).then(() =>
+            whole(async () => {
+              const of = proposals()
+              const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))
+              told("inbox", excluded.told(excluded.NONE, read.said))
+              return text.object({ payload: read.text, held: text.printed(heldNames()) })
+            }),
+          )
         case "Conversations":
           // A row once drawn with its words keeps them: where a line it reads is not here yet, the answer waits for that
           // row's own lines (or for their fetch to fail), and for no other row's.
           return local(turn, TITLES_SCOPE, () => new core.Relist()).then(relist => {
             const listing = async (): Promise<ConversationsPayload> => {
-              const read = listingOf(held, proposals(), drawnIn(session))
+              const read = await whole(async () => listingOf(held, proposals(), drawnIn(session)))
               const next = listedIn(relist, read.need.map(n => n.hash))
               if (next.type === "Answer") {
                 session.drew(JSON.stringify(read.words))
@@ -392,7 +409,7 @@ export namespace questions {
           })
         case "Conversation": {
           const { id, window, memory } = q
-          return conversation(id, turn, () => sync.over(() => conversationScope(id), (): One => ({ type: "Held", payload: conversationOf(held, proposals(), id, window, memory) })))
+          return conversation(id, turn, () => whole(() => sync.over(() => conversationScope(id), (): One => ({ type: "Held", payload: conversationOf(held, proposals(), id, window, memory) }))))
             .catch((e: unknown): One => notHere(conversationScope(id), e))
         }
         case "Talk": {
@@ -408,7 +425,7 @@ export namespace questions {
           const { id, window, memory, drawn, offsets } = q
           // A window about a reference no round held touches is the whole conversation, and says whether a pull has
           // ended whole since: a reading of the lines held now, asked again as they move.
-          return conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole(), drawn)))
+          return conversation(id, turn, () => whole(() => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole(), drawn))))
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
               const { about, blocks, drawn: given, drawing, receipts } = w.said
@@ -427,7 +444,7 @@ export namespace questions {
           return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
         // Asked after a reading, so it says at least what that reading left out.
         case "Left":
-          told("stores", excluded.told([...excludedOf(proposals()), ...linesLeft(held)]))
+          told("stores", excluded.told([...(stores.inbox.lacking() === 0 ? excludedOf(proposals()) : []), ...linesLeft(held)]))
           return null
         case "Told":
           told(q.reader, q.left)

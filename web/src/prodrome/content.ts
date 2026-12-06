@@ -283,11 +283,25 @@ export namespace content {
     await idb.within(at, "readwrite", s => Promise.all(rows.map(r => idb.done(s.put(r.literal, r.hash)))))
   }
 
-  // Every row no name in `named` holds dropped, on the device and by the reader, of those it holds (`held`, let go by
-  // `letGo`): content of an object the skeleton no longer names is read by nothing.
-  export const keepOnly = async (at: idb.Db, named: ReadonlySet<string>, held: readonly string[], letGo: (names: readonly string[]) => Promise<void>): Promise<lo.Settled<null>> => {
-    const gone = held.filter(n => !named.has(n))
-    if (gone.length > 0) await letGo(gone)
+  // A store's claim on the device's content rows: the names it keeps, and the prints its reader holds.
+  export type Owner = {
+    // Whether the store's skeleton is heard, so that the names it keeps are the whole of what it keeps.
+    readonly heard: () => boolean
+    readonly names: () => Promise<ReadonlySet<string>>
+    readonly held: () => readonly string[]
+    readonly letGo: (names: readonly string[]) => Promise<void>
+  }
+
+  // Every row no owner keeps dropped, on the device and from each reader: content of an object no skeleton names is read
+  // by nothing. Nothing is dropped until every owner has heard the box, since one that has not names nothing and its
+  // rows are not garbage.
+  export const keepOnly = async (at: idb.Db, owners: readonly Owner[]): Promise<lo.Settled<null>> => {
+    if (!owners.every(o => o.heard())) return lo.val(null)
+    const named = new Set((await Promise.all(owners.map(o => o.names()))).flatMap(n => [...n]))
+    for (const o of owners) {
+      const gone = o.held().filter(n => !named.has(n))
+      if (gone.length > 0) await o.letGo(gone)
+    }
     if (!idb.available()) return lo.val(null)
     return idb
       .within(at, "readwrite", async s => {

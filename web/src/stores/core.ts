@@ -56,6 +56,7 @@ export interface Core {
   /** `"This"`, `"Other"` or `"None"`: the form of a snapshot's or a frame's bytes, of a store of objects or of the lines. */
   objects_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
+  inbox_form: (bytes: Uint8Array) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
@@ -174,6 +175,7 @@ export interface Replicated extends Posted, Pulls {
 
 export interface ObjectStore extends Replicated {
   readings: (at: string | null, untrusted: string) => string;
+  since: () => string;
 }
 
 /** A todo chain the core holds (`chain::Chain`), under the policy the box serves it with. */
@@ -200,8 +202,25 @@ export interface ChainStore extends Replicated, Written {
   elsewhere: (was: string, now: string, made: string) => string;
 }
 
-export interface Proposals extends ObjectStore {
+/** The inbox the core holds (`inbox_rows::Proposals`): the box's skeleton of it, and the literals fetched by name. A
+ * reading is of every object a fold reads, or it throws for want of the content `lacking` names. */
+export interface Proposals extends Pulls {
+  piece: (answer: string, fetchedAt: number) => Uint8Array;
+  land: () => Stepped;
+  version: () => number;
+  tips: () => string;
+  readings: (at: string | null, untrusted: string) => string;
+  since: () => string;
+  /** `add` (`[{hash, text}]`, each admitted against its name) held and `drop` (`[<name>]`) let go: what it moved. */
+  hold: (add: string, drop: string) => string;
+  /** `[<name>]`: every literal held. */
+  held: () => string;
+  /** `[<name>]`: every object the skeleton names. */
+  named: () => string;
+  /** `{first, rest}`, each `[{hash, size}]`: the objects a reading reads that are not held, the open proposals' first. */
+  lacking: () => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
+  free: () => void;
 }
 
 export interface Chains {
@@ -823,3 +842,18 @@ export const wholeOf = (lines: Lines, ids: readonly string[]): readonly string[]
 
 export const holdAdmitted = (lines: Lines, rows: readonly content.Admitted[]): readonly string[] =>
   checked("held", lines.hold_admitted(objectsOf(rows.map(content.rowOf)), "[]"), arr(str));
+
+/** Literals the content's admission checked, held by the inbox: the one caller of the inbox's `hold`. What it moved. */
+export const holdInbox = (inbox: Proposals, rows: readonly content.Admitted[]): "All" | readonly string[] =>
+  movedOf(inbox.hold(JSON.stringify(rows.map(content.rowOf).map((r) => ({ hash: r.hash, text: r.literal }))), "[]"));
+
+/** The literals the inbox's core holds of `names` let go. */
+export const letGoInbox = (inbox: Proposals, names: readonly string[]): void => void inbox.hold("[]", JSON.stringify(names));
+
+export const inboxHeld = (inbox: Proposals): readonly string[] => checked("held", inbox.held(), arr(str));
+export const inboxNamed = (inbox: Proposals): readonly string[] => checked("named", inbox.named(), arr(str));
+
+const Needed = obj<content.Named>({ hash: str, size: num });
+/** The objects an inbox reading reads that the core does not hold: those of the proposals waiting on the owner, then the rest. */
+export const inboxLacking = (inbox: Proposals): { readonly first: readonly content.Named[]; readonly rest: readonly content.Named[] } =>
+  checked("lacking", inbox.lacking(), obj<{ first: content.Named[]; rest: content.Named[] }>({ first: arr(Needed), rest: arr(Needed) }));

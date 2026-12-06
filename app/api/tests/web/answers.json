@@ -4337,6 +4337,300 @@
       "maps": []
     }
   ],
+  "InboxSkeleton": [
+    {
+      "value": {
+        "epoch": 1788350800,
+        "frontier": {
+          "count": 20,
+          "digest": "83a42a37067af12a3ddee63ba2a34817247e9950a493e426b8d082a217ea95f3"
+        },
+        "geneses": [
+          "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+        ],
+        "heads": {
+          "are": "these",
+          "heads": [
+            "1b488851e0b720996525f673d2145b79b61322d31aec021f4502e88257ceeb71",
+            "21cf52c6830dcc0b81e0072d25f17b66805b49c4407233eaff79cc8a625bb8ae",
+            "409a49aea69b410a161175a9376b62b6ed13240a7073b05d74f5dcbcab6c1567",
+            "601fa8bb014187c0abb76a70d4a53cb151dbe62da13fd99d16d314a074ff29bc",
+            "71d6a1c09baf276b869d0bf704ad17a8452e36548be428855d28ab2bf2cbd163",
+            "93d4a0f29a24d10077a1afce17f0f851516891ddd166de80ba22aa1fc3520070",
+            "9b27e776256e7a99cb88095b74497a7c38ad76217f38155a22a91c8f0f4ac03c",
+            "9d8a62c739906fb30bc23369f9eb6a3ad0c3e6afb614d1d294e9fc8865554827",
+            "aa652f705ae665ab42c4871a983d96b39ca34b894e1426e5a5054a499dc2221c",
+            "bfdd07b9b87d2f1e571fcfd822c7c5fd7a649867eba3b77b51bc2f478623c1b5"
+          ]
+        },
+        "nodes": [
+          {
+            "hash": "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38",
+            "header": {
+              "kind": "Genesis",
+              "node": "structure"
+            },
+            "parents": [],
+            "size": 65
+          },
+          {
+            "hash": "0138d41ecc3608fef8146eea9fe1d7320fb98257e01536ba3a0362f5ebd7f0b4",
+            "header": {
+              "node": "asked",
+              "proposal": "p44b0ea0991617eca60209b906c905cc9"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "028fa21be5da2ba3dcb214db97f0185e17ef4f5c466c2642568e7008e8ec3ad8",
+            "header": {
+              "node": "asked",
+              "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "2d0825474e02cd31c83b55c7cbe397fa98eac1563c20bf14b38fd8e840bd0184",
+            "header": {
+              "node": "asked",
+              "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "25cf490ddc643490da2b0e92b2c987d8d5f2072b81517e645af7e01852a21a9f",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "mayHaveGone"
+              },
+              "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31"
+            },
+            "parents": [
+              "2d0825474e02cd31c83b55c7cbe397fa98eac1563c20bf14b38fd8e840bd0184",
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 335
+          },
+          {
+            "hash": "363dcecf7a764193ecaa171f35c40b749a4b497801a8d36845c1095301bccd47",
+            "header": {
+              "node": "asked",
+              "proposal": "p792da8264bc159c4fbbb93d333866e6a"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "409a49aea69b410a161175a9376b62b6ed13240a7073b05d74f5dcbcab6c1567",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "attempt": 1,
+                "phase": "trying",
+                "running": true
+              },
+              "proposal": "p44b0ea0991617eca60209b906c905cc9"
+            },
+            "parents": [
+              "0138d41ecc3608fef8146eea9fe1d7320fb98257e01536ba3a0362f5ebd7f0b4",
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 341
+          },
+          {
+            "hash": "44181035b56f4de9ba9754f7c9fcc34a92ee7472e9c6f542111986e8b795e242",
+            "header": {
+              "node": "asked",
+              "proposal": "pa2ac208eeba032952a041b43717e7cc1"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "601fa8bb014187c0abb76a70d4a53cb151dbe62da13fd99d16d314a074ff29bc",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "dismissed"
+              },
+              "proposal": "p792da8264bc159c4fbbb93d333866e6a"
+            },
+            "parents": [
+              "363dcecf7a764193ecaa171f35c40b749a4b497801a8d36845c1095301bccd47",
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 292
+          },
+          {
+            "hash": "71d6a1c09baf276b869d0bf704ad17a8452e36548be428855d28ab2bf2cbd163",
+            "header": {
+              "node": "asked",
+              "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "93d4a0f29a24d10077a1afce17f0f851516891ddd166de80ba22aa1fc3520070",
+            "header": {
+              "node": "asked",
+              "proposal": "p86f99cf7e3106689524da6e1f3bff7c5"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 589
+          },
+          {
+            "hash": "9b27e776256e7a99cb88095b74497a7c38ad76217f38155a22a91c8f0f4ac03c",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "checked"
+              },
+              "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31"
+            },
+            "parents": [
+              "25cf490ddc643490da2b0e92b2c987d8d5f2072b81517e645af7e01852a21a9f",
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 267
+          },
+          {
+            "hash": "9d8a62c739906fb30bc23369f9eb6a3ad0c3e6afb614d1d294e9fc8865554827",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "applied"
+              },
+              "proposal": "pa2ac208eeba032952a041b43717e7cc1"
+            },
+            "parents": [
+              "44181035b56f4de9ba9754f7c9fcc34a92ee7472e9c6f542111986e8b795e242",
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 302
+          },
+          {
+            "hash": "bfdd07b9b87d2f1e571fcfd822c7c5fd7a649867eba3b77b51bc2f478623c1b5",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "sent"
+              },
+              "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1"
+            },
+            "parents": [
+              "028fa21be5da2ba3dcb214db97f0185e17ef4f5c466c2642568e7008e8ec3ad8",
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 338
+          },
+          {
+            "hash": "d0f1e9eb2727bfe0329aaea7b961523341245ecf6372701da90455bcc45a6d20",
+            "header": {
+              "node": "asked",
+              "proposal": "p18602ce05b8a2240ef3b2981a1387195"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "21cf52c6830dcc0b81e0072d25f17b66805b49c4407233eaff79cc8a625bb8ae",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "attempt": 1,
+                "phase": "trying",
+                "running": false
+              },
+              "proposal": "p18602ce05b8a2240ef3b2981a1387195"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38",
+              "d0f1e9eb2727bfe0329aaea7b961523341245ecf6372701da90455bcc45a6d20"
+            ],
+            "size": 326
+          },
+          {
+            "hash": "d3e2918def1753b996ce12cafd6dc6ffe167380be086b7695ee352c73c3a2b6c",
+            "header": {
+              "node": "asked",
+              "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "1b488851e0b720996525f673d2145b79b61322d31aec021f4502e88257ceeb71",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "acted"
+              },
+              "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38",
+              "d3e2918def1753b996ce12cafd6dc6ffe167380be086b7695ee352c73c3a2b6c"
+            ],
+            "size": 293
+          },
+          {
+            "hash": "eafc68ad9cfa629b03b0e36a74c0a566b0ebab5100dfebf9b02e2e473e49471a",
+            "header": {
+              "node": "asked",
+              "proposal": "pf90805efc793c48ccc402e5231a26a38"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38"
+            ],
+            "size": 471
+          },
+          {
+            "hash": "aa652f705ae665ab42c4871a983d96b39ca34b894e1426e5a5054a499dc2221c",
+            "header": {
+              "node": "responded",
+              "phase": {
+                "phase": "mayHaveGone"
+              },
+              "proposal": "pf90805efc793c48ccc402e5231a26a38"
+            },
+            "parents": [
+              "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38",
+              "eafc68ad9cfa629b03b0e36a74c0a566b0ebab5100dfebf9b02e2e473e49471a"
+            ],
+            "size": 335
+          }
+        ],
+        "rest": 0,
+        "since": "Known",
+        "size": 5926,
+        "weight": 5926
+      },
+      "maps": []
+    }
+  ],
   "MailSearchPayload": [
     {
       "value": {

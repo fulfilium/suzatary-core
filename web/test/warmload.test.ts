@@ -18,10 +18,10 @@ import content from "../src/prodrome/content"
 import replicalog from "../src/prodrome/replicalog"
 import { CONTENT } from "../src/stores/objects"
 import questions from "../src/stores/questions"
-import type { ContentPayload, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ContentPayload, InboxSkeleton, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
-import { headsOf as objectHeads, held as prodromes, storeOf } from "./held"
+import { headsOf as objectHeads, held as prodromes, BOX_INBOX_NODES, inboxStoreOf, storeOf } from "./held"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
@@ -77,6 +77,16 @@ const objectsAnswer = (objects: readonly StoredObject[], since: string): StorePa
   return { objects: sent, heads: objectHeads(objects), untrusted: [], root: null, geneses: prodromes(objects), epoch: 1, since: "Known", frontier, keys: {}, rest: 0, size: 0, weight: 0, erased: [] }
 }
 
+// The inbox's skeleton as the box serves it: the nodes of its first objects, none to a replica at its frontier.
+const inboxAnswer = (objects: readonly StoredObject[], since: string): InboxSkeleton => {
+  const frontier = { digest: String(objects.length).padStart(64, "9"), count: objects.length }
+  const given = new Set(objects.map(o => o.hash))
+  const here = BOX_INBOX_NODES.filter(n => given.has(n.hash))
+  const named = new Set(here.flatMap(n => n.parents))
+  const nodes = since === frontier.digest ? [] : here
+  return { heads: { are: "these", heads: here.map(n => n.hash).filter(h => !named.has(h)) }, geneses: prodromes(objects), epoch: 1, nodes, since: "Known", frontier, rest: 0, size: 0, weight: 0 }
+}
+
 // A store's first object, as the box begins one.
 const begun = (label: string): StoredObject => {
   const literal = `Genesis(label='${label}', nonce='${"0".repeat(32)}')`
@@ -105,17 +115,24 @@ Object.assign(globalThis, {
       asked.push("skeleton answered")
       return json(answer(holds, since))
     }
-    if (url.pathname === "/api/stores/inbox/objects" && method === "GET") asked.push("inbox sent")
+    if (url.pathname === "/api/stores/inbox/skeleton") {
+      asked.push("inbox sent")
+      return json(inboxAnswer(inbox.slice(0, proposals), since))
+    }
+    if (url.pathname === "/api/stores/inbox/content") {
+      const hashes = (url.searchParams.get("hashes") ?? "").split(",")
+      return json({ objects: hashes.flatMap(hash => inbox.filter(o => o.hash === hash).map(o => ({ held: "literal" as const, hash, literal: o.literal }))) } satisfies ContentPayload)
+    }
     if (url.pathname === "/api/stores/asks/objects") return json(objectsAnswer([], since))
-    const store = /^\/api\/stores\/(inbox|topics|topic-aliases)\/objects$/.exec(url.pathname)?.[1] as "inbox" | "topics" | "topic-aliases" | undefined
-    if (store !== undefined && method === "POST" && store !== "inbox") {
+    const store = /^\/api\/stores\/(topics|topic-aliases)\/objects$/.exec(url.pathname)?.[1] as "topics" | "topic-aliases" | undefined
+    if (store !== undefined && method === "POST") {
       const posted = JSON.parse(String(init?.body)) as PostedObjects
       const held = topicStores[store]
       const adopted = posted.objects.map(literal => ({ hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal })).filter(o => !held.some(h => h.hash === o.hash))
       held.push(...adopted)
       return json({ heads: objectHeads(held), adopted: adopted.map(o => o.hash), already: [], refused: [], since: "Known", frontier: { digest: "8".repeat(64), count: held.length } } satisfies ReceiptPayload)
     }
-    if (store !== undefined) return json(objectsAnswer(store === "inbox" ? inbox.slice(0, proposals) : topicStores[store], since))
+    if (store !== undefined) return json(objectsAnswer(topicStores[store], since))
     if (url.pathname === "/api/stores/lines/content") {
       const hashes = (url.searchParams.get("hashes") ?? "").split(",")
       return json({ objects: hashes.flatMap(hash => (literals.has(hash) ? [{ held: "literal" as const, hash, literal: literals.get(hash)! }] : [])) } satisfies ContentPayload)
@@ -169,7 +186,7 @@ const offline = <A>(read: Promise<A>): Promise<A> =>
 // The conversations as a core handed the box's whole store, cold, lists them.
 const cold = async (): Promise<string> => {
   const held = new core.Lines()
-  const proposals = storeOf(new core.Proposals(), inbox)
+  const proposals = inboxStoreOf(new core.Proposals(), inbox)
   try {
     const whole = answer(holds, "")
     held.piece(JSON.stringify(whole), JSON.stringify(whole.keys), 0)
@@ -316,7 +333,9 @@ test("law: a fetch hands the core exactly the prints it lacks, and asks the box 
           case "Evict": {
             const kept = new Set(names(lines.filter(() => r.bool())))
             const was = heldOf(held)
-            const done = await content.keepOnly(CONTENT, kept, was, drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))))
+            const done = await content.keepOnly(CONTENT, [
+              { heard: () => true, names: () => Promise.resolve(kept), held: () => was, letGo: drop => Promise.resolve(held.hold("[]", JSON.stringify(drop))) },
+            ])
             assert.equal(done.type, "Val")
             assert.deepEqual([...lackingOf(held, was)].sort(), was.filter(n => !kept.has(n)).sort(), "an eviction lets go exactly what it does not keep")
             break
@@ -346,6 +365,8 @@ test("a husk one tab's purge kept stands through another tab's compaction, and a
   // purge husks that line and deletes its print. The quiet tab read nothing, so it holds no husk of its own.
   await quiet.ask({ type: "Shown", on: false })
   await searchedAll(reading)
+  // The inbox is read too, so its content is on the device when the box goes: a device holds what it read.
+  await reading.ask({ type: "Proposals", at: AT, memory: null })
   const husked = (): string[] => {
     const rows = [...device.rows("suzatary", "replica").entries()]
     const probe = new core.Lines()
@@ -386,7 +407,7 @@ const storesRead = async (t: Tab): Promise<string> => {
 }
 // The same, as cores handed the box's whole stores, cold, read them.
 const storesCold = (): string => {
-  const [i, m, a] = [storeOf(new core.Proposals(), inbox.slice(0, proposals)), storeOf(new core.Memberships(), topicStores.topics), storeOf(new core.TopicAliases(), topicStores["topic-aliases"])]
+  const [i, m, a] = [inboxStoreOf(new core.Proposals(), inbox.slice(0, proposals)), storeOf(new core.Memberships(), topicStores.topics), storeOf(new core.TopicAliases(), topicStores["topic-aliases"])]
   const chains = new core.Chains()
   const reading = new core.TopicReading(m, a)
   try {

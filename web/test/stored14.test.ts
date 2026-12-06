@@ -31,11 +31,19 @@ const AT = 1_798_000_000_000
 type Rows = { readonly keyPath: string | null; readonly rows: readonly (readonly [IDBValidKey, unknown])[] }
 type Device = { readonly version: number; readonly stores: Record<string, Rows> }
 const read = <A>(file: string): A => JSON.parse(readFileSync(`web/test/v14/${file}`, "utf8")) as A
-const device = read<Device>("device.json")
-const after = read<Device>("after.json")
+// The inbox's form is this build's own (a skeleton, its content by name): the engine before the pull machine kept it whole,
+// so the recording says nothing of what this build asks and writes for it. `inboxupgrade.test.ts` holds what this build
+// does with the copy that engine kept.
+const INBOX = "inbox/"
+const withoutInbox = (d: Device): Device => ({
+  ...d,
+  stores: Object.fromEntries(Object.entries(d.stores).map(([name, rows]) => [name, { ...rows, rows: rows.rows.filter(([k]) => !String(k).startsWith(INBOX)) }])),
+})
+const device = withoutInbox(read<Device>("device.json"))
+const after = withoutInbox(read<Device>("after.json"))
 const box = read<Record<string, string>>("box.json")
-const stood = read<Record<string, { since: string; heads: string[] }>>("heads.json")
-const earlier = read<string[]>("asked.json")
+const { inbox: _inbox, ...stood } = read<Record<string, { since: string; heads: string[] }>>("heads.json")
+const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/"))
 
 const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16))
 const hex = (b: Uint8Array): string => Array.from(b, x => x.toString(16).padStart(2, "0")).join("")
@@ -56,6 +64,19 @@ const encoded = (v: unknown): unknown =>
         ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encoded(x)]))
         : v
 
+// The inbox the box serves as an empty store: the recording has no answer for the skeleton, which it never asked.
+const EMPTY_INBOX = JSON.stringify({
+  heads: { are: "these", heads: [] },
+  geneses: [],
+  epoch: 1796081918,
+  nodes: [],
+  since: "Known",
+  frontier: { digest: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", count: 0 },
+  rest: 0,
+  size: 0,
+  weight: 0,
+})
+
 // The asks the worker made of the box, by path; the box answers those it was recorded answering.
 const asked: string[] = []
 Object.assign(globalThis, {
@@ -63,6 +84,7 @@ Object.assign(globalThis, {
     const url = new URL(String(input), "http://box")
     const path = `${url.pathname}${url.search}`
     if ((init?.method ?? "GET") !== "GET") return new Response("", { status: 503 })
+    if (url.pathname === "/api/stores/inbox/skeleton") return new Response(EMPTY_INBOX, { status: 200, headers: { "content-type": "application/json" } })
     asked.push(path)
     const answer = box[path]
     return answer === undefined ? new Response("", { status: 503 }) : new Response(answer, { status: 200, headers: { "content-type": "application/json" } })
@@ -74,7 +96,7 @@ const rowsNow = async (): Promise<Record<string, unknown>> => {
   const out: Record<string, unknown> = {}
   for (const name of Object.keys(device.stores))
     out[name] = await idb.within({ ...REPLICA, store: name }, "readonly", async s => {
-      const keys = await idb.done(s.getAllKeys())
+      const keys = (await idb.done(s.getAllKeys())).filter(k => !String(k).startsWith(INBOX))
       return Promise.all(keys.map(async k => [k, encoded(await idb.done(s.get(k)))]))
     })
   return out
@@ -89,7 +111,7 @@ const heldNow = async (name: string): Promise<{ readonly heads: string[]; readon
   const snapshot = rows.find(([k]) => k === `${name}/snapshot`)?.[1] as { bytes: Uint8Array } | undefined
   const frames = rows.filter(([k]) => k.startsWith(`${name}/log/`)).map(([, v]) => v as Uint8Array)
   const held =
-    name === "lines" ? new core.Lines() : name.startsWith("chain/") ? new core.Chain() : name === "inbox" ? new core.Proposals() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
+    name === "lines" ? new core.Lines() : name.startsWith("chain/") ? new core.Chain() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
   held.load(snapshot?.bytes, replicalog.framed(frames))
   const reading = { heads: JSON.parse(held.heads()) as string[], since: held.since() }
   held.free()
@@ -121,9 +143,9 @@ test("a device the engine before the pull machine kept is pulled as that engine 
     const now = await rowsNow()
     for (const [name, store] of Object.entries(after.stores)) assert.deepEqual(now[name], store.rows, `${name}: the same rows, byte for byte`)
     for (const [name, was] of Object.entries(stood)) assert.deepEqual(await heldNow(name), { heads: was.heads, since: was.since }, `${name}: the same heads`)
-    const aside = [...fake.rows("suzatary", "replica").keys()].filter(k => k.startsWith("aside/"))
+    const aside = [...fake.rows("suzatary", "replica").keys()].filter(k => k.startsWith("aside/") && !k.startsWith(`aside/${INBOX}`))
     assert.deepEqual(aside, [], "nothing set aside")
-    assert.deepEqual(said.filter(s => /does not read|not kept|set aside|kept aside/.test(s)), [], "nothing said unread")
+    assert.deepEqual(said.filter(s => /does not read|not kept|set aside|kept aside/.test(s) && !s.includes("store/inbox")), [], "nothing said unread")
   } finally {
     Date.now = clock
   }

@@ -110,7 +110,10 @@ app.scene("a conversation is read from the lines, its keys held beside its objec
   await app.page.waitFor(`${replicaHolds(Object.values(lines.keys))}.then((s) => s.holds.length === ${Object.keys(lines.keys).length})`, { timeout: 15000 })
   // The content the page read is kept by name beside the skeleton, each literal its words sealed.
   const kept = await app.page.evaluate<[string, string][]>(rowsOf("suzatary", "content"))
-  assert.ok(kept.length > 0 && kept.every(([name]) => lines.names.includes(name)), "the content of nodes the skeleton names")
+  // The inbox's content is kept in the same rows, by the names of its own skeleton.
+  const inbox = await app.page.evaluate<string[]>(`fetch("/api/stores/inbox/skeleton").then((r) => r.json()).then((a) => a.nodes.map((n) => n.hash))`)
+  assert.ok(kept.length > 0 && kept.every(([name]) => lines.names.includes(name) || inbox.includes(name)), "the content of nodes a skeleton names")
+  assert.ok(kept.some(([name]) => lines.names.includes(name)), "the lines' content is among it")
   // Rendered blocks are the words by design; every other store holds them sealed.
   const device = await app.page.evaluate<string>(held("suzatary", ["blocks"]))
   assert.ok(!device.includes("compiled to HTML"), "nothing the device keeps but the rendered blocks holds the words in the clear")
