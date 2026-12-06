@@ -373,20 +373,12 @@ pub fn end(
 mod tests {
     use super::*;
     use suzatary_grant::{ClientId, ClientSecret};
+    use suzatary_testkit::world::Fixed;
 
     fn at(minute: u32) -> NaiveDateTime {
         chrono::NaiveDate::from_ymd_opt(2026, 10, 17)
             .and_then(|day| day.and_hms_opt(9, minute, 0))
             .expect("an instant")
-    }
-
-    struct Fixed(u8);
-
-    impl suzatary_base::capability::Entropy for Fixed {
-        fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-            bytes.fill(self.0);
-            Ok(())
-        }
     }
 
     fn card(n: u8) -> ProposalId {

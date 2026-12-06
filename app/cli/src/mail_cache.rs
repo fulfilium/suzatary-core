@@ -147,19 +147,10 @@ impl suzatary_mail::mail::cache::Forget for Unkept {
 
 #[cfg(test)]
 mod tests {
-    use suzatary_mail::mail::account::Sync;
     use suzatary_mail::mail::cache::Forget as _;
+    use suzatary_testkit::world::mail::gmail;
 
     use super::*;
-
-    fn account(subdir: &str) -> MailAccount {
-        MailAccount {
-            email: suzatary_mail::mail::account_email::AccountEmail::new("ada@example.test")
-                .expect("a lower-case address"),
-            subdir: subdir.to_owned(),
-            sync: Sync::Gmail,
-        }
-    }
 
     #[test]
     fn forgetting_deletes_one_account_s_folder_and_nothing_else() {
@@ -180,11 +171,13 @@ mod tests {
             lock.clone(),
             tokens(),
         );
-        let gone =
-            |cache: &MailCache, subdir: &str| match cache.forget(&account(subdir), Removal::Mail) {
+        let gone = |cache: &MailCache, subdir: &str| {
+            let account = gmail("ada@example.test", subdir);
+            match cache.forget(&account, Removal::Mail) {
                 Forgotten::Mail(forgot) => forgot,
                 other => panic!("its mail alone was asked for: {other:?}"),
-            };
+            }
+        };
         assert_eq!(
             gone(&cache, "ada-at-example-test"),
             Forgot::Deleted {

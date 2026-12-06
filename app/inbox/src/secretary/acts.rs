@@ -343,6 +343,12 @@ pub const RESTORE: Constructor = ("Restore", &["card"]);
 pub const GOOGLE_CLIENT: Constructor = ("GoogleClient", &["redirect"]);
 pub const GOOGLE_SIGN_IN: Constructor = ("GoogleSignIn", &["account", "scopes"]);
 pub const CALENDAR_EVENT: Constructor = ("CalendarEvent", &["account", "title", "when", "place"]);
+/// A Google event that invites people. A shipped kind's fields are frozen, so an event with
+/// attendees is a kind of its own, and an event without keeps printing as `CalendarEvent`.
+pub const CALENDAR_INVITE: Constructor = (
+    "CalendarInvite",
+    &["account", "title", "when", "place", "attendees"],
+);
 pub const MICROSOFT_CALENDAR_EVENT: Constructor = (
     "MicrosoftCalendarEvent",
     &["account", "title", "when", "place"],
@@ -414,18 +420,30 @@ impl Literal for Act {
                 account,
                 provider,
                 event,
-            } => record(
-                match provider {
-                    Provider::Google => CALENDAR_EVENT,
-                    Provider::Microsoft => MICROSOFT_CALENDAR_EVENT,
-                },
-                vec![
+            } => {
+                let mut fields = vec![
                     account.to_value(),
                     Value::str(event.title.as_str()),
                     Value::str(event.when.print()),
                     Value::str(&event.place),
-                ],
-            ),
+                ];
+                let constructor = match (provider, event.attendees.is_empty()) {
+                    (Provider::Microsoft, _) => MICROSOFT_CALENDAR_EVENT,
+                    (Provider::Google, true) => CALENDAR_EVENT,
+                    (Provider::Google, false) => {
+                        fields.push(
+                            event
+                                .attendees
+                                .iter()
+                                .map(|attendee| attendee.as_str().to_owned())
+                                .collect::<Vec<_>>()
+                                .to_value(),
+                        );
+                        CALENDAR_INVITE
+                    }
+                };
+                record(constructor, fields)
+            }
             Act::Erase { fact, keys } => record(
                 ERASE,
                 vec![
@@ -516,10 +534,11 @@ impl Literal for Act {
                     origin: fields.get("origin")?,
                 }
             }
-            arm
-            @ ("GoogleClient" | "GoogleSignIn" | "CalendarEvent" | "MicrosoftCalendarEvent") => {
-                google(value, arm)?
-            }
+            arm @ ("GoogleClient"
+            | "GoogleSignIn"
+            | "CalendarEvent"
+            | "CalendarInvite"
+            | "MicrosoftCalendarEvent") => google(value, arm)?,
             "Erase" => {
                 let fields = Fields::of(value, ERASE)?;
                 Act::Erase {
@@ -534,13 +553,7 @@ impl Literal for Act {
                         .collect::<Result<_, _>>()?,
                 }
             }
-            "Afresh" => {
-                let fields = Fields::of(value, AFRESH)?;
-                Act::Afresh {
-                    conversation: fields.get("conversation")?,
-                    turn: fields.get("turn")?,
-                }
-            }
+            "Afresh" => afresh(value)?,
             "Noise" => noise(value)?,
             "Restore" => restore(value)?,
             "Retract" => Act::Retract {
@@ -549,6 +562,14 @@ impl Literal for Act {
             other => return Err(no_arm("Act", other)),
         })
     }
+}
+
+fn afresh(value: &Value) -> Result<Act, ProdromeError> {
+    let fields = Fields::of(value, AFRESH)?;
+    Ok(Act::Afresh {
+        conversation: fields.get("conversation")?,
+        turn: fields.get("turn")?,
+    })
 }
 
 fn restore(value: &Value) -> Result<Act, ProdromeError> {
@@ -594,15 +615,20 @@ fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
                 scopes: fields.get("scopes")?,
             }
         }
-        "CalendarEvent" | "MicrosoftCalendarEvent" => {
-            let (provider, constructor) = if arm == "CalendarEvent" {
-                (Provider::Google, CALENDAR_EVENT)
-            } else {
-                (Provider::Microsoft, MICROSOFT_CALENDAR_EVENT)
+        "CalendarEvent" | "CalendarInvite" | "MicrosoftCalendarEvent" => {
+            let (provider, constructor) = match arm {
+                "CalendarEvent" => (Provider::Google, CALENDAR_EVENT),
+                "CalendarInvite" => (Provider::Google, CALENDAR_INVITE),
+                _ => (Provider::Microsoft, MICROSOFT_CALENDAR_EVENT),
             };
             let fields = Fields::of(value, constructor)?;
             let when = suzatary_google::calendar::When::parse(&fields.get::<String>("when")?)
                 .map_err(|refused| ProdromeError::invalid(refused.to_string()))?;
+            let attendees = if constructor == CALENDAR_INVITE {
+                fields.get::<Vec<EmailAddress>>("attendees")?
+            } else {
+                Vec::new()
+            };
             Act::CalendarEvent {
                 account: fields.get("account")?,
                 provider,
@@ -611,7 +637,8 @@ fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
                     when,
                     &fields.get::<String>("place")?,
                 )
-                .map_err(ProdromeError::invalid)?,
+                .map_err(ProdromeError::invalid)?
+                .inviting(attendees),
             }
         }
         other => return Err(no_arm("Act", other)),
@@ -805,5 +832,22 @@ mod tests {
         let read: Act = serde_json::from_str(json).expect("reads");
         assert_eq!(read, act);
         assert_eq!(serde_json::to_string(&read).expect("prints"), json);
+    }
+
+    /// An event with attendees is stored as `CalendarInvite`, as a literal and as JSON; one
+    /// without keeps its old bytes (the test above).
+    #[test]
+    fn a_calendar_event_with_attendees_is_stored_as_an_invite_and_reads_back() {
+        let stored = "CalendarInvite(account='ada@example.com', title='Dentist', \
+                      when='2026-10-20T14:00:00Z/2026-10-20T14:45:00Z', place='', \
+                      attendees=('bea@example.test', 'cy@example.test'))";
+        let json = r#"{"kind":"calendar_event","account":"ada@example.com","event":{"title":"Dentist","when":"2026-10-20T14:00:00Z/2026-10-20T14:45:00Z","place":"","attendees":["bea@example.test","cy@example.test"]}}"#;
+        let act: Act = serde_json::from_str(json).expect("reads");
+        assert_eq!(
+            prodrome_data::literal::print_literal(&act.to_value()),
+            stored
+        );
+        assert_eq!(Act::from_value(&act.to_value()).expect("reads"), act);
+        assert_eq!(serde_json::to_string(&act).expect("prints"), json);
     }
 }

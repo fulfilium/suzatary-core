@@ -26,6 +26,7 @@ nothing = ["suzatary-base/nothing", "suzatary-health/nothing", "suzatary-mail/no
 
 [dev-dependencies]
 suzatary-grant = { path = ".", features = ["nothing"] }
+suzatary-testkit = { path = "../testkit" }
 
 [lints]
 workspace = true

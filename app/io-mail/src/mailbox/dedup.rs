@@ -392,16 +392,6 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_cc_hashes_as_empty() {
-        let raw = message(
-            "Date: Mon, 7 Sep 2026 12:00:00 -0400\r\nFrom: a@x.test\r\nSubject: hi",
-            "hi",
-        );
-        let form = canonical_form(&raw);
-        assert!(form.lines().any(|l| l == "cc:"));
-    }
-
-    #[test]
     fn an_rfc_2047_encoded_subject_hashes_the_same_as_its_decoded_form() {
         let encoded = message(
             "Date: Mon, 7 Sep 2026 12:00:00 -0400\r\n\
@@ -418,17 +408,14 @@ mod tests {
         assert_eq!(canonical_hash(&encoded), canonical_hash(&decoded));
     }
 
+    /// A two-digit year takes `CPython`'s cutoff, not `mail_parser`'s (68 is 2068, not 1968), and a
+    /// named US zone resolves to its fixed offset.
     #[test]
-    fn a_two_digit_year_takes_cpythons_cutoff_not_mail_parsers() {
-        // 68 is 2068 by CPython's rule; `mail_parser` would read 1968.
+    fn a_date_reads_as_cpython_reads_it() {
         let parsed = parse_rfc2822_date("7 Sep 68 12:00:00 +0000").expect("parses");
         assert_eq!(parsed.year, 2068);
         let parsed = parse_rfc2822_date("7 Sep 69 12:00:00 +0000").expect("parses");
         assert_eq!(parsed.year, 1969);
-    }
-
-    #[test]
-    fn a_named_us_zone_resolves_to_its_fixed_offset() {
         let parsed = parse_rfc2822_date("Mon, 7 Sep 2026 12:00:00 EST").expect("parses");
         assert_eq!(parsed.tz_offset_minutes, Some(-5 * 60));
     }

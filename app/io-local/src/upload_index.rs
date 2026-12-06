@@ -146,24 +146,8 @@ impl UploadIndex for UploadIndexFiles {
 mod tests {
     use super::*;
     use crate::pdftotext::Pdftotext;
-    use suzatary_base::drive_path::DriveFailure;
-    use suzatary_held::vault::Vault;
     use suzatary_testkit::pdf::minimal_pdf;
-
-    /// A Drive that keeps nothing and answers where it would have.
-    struct Kept;
-
-    impl Vault for Kept {
-        fn keep(
-            &self,
-            name: &str,
-            _bytes: &[u8],
-        ) -> Result<suzatary_base::drive_path::DrivePath, DriveFailure> {
-            suzatary_held::vault::folder()
-                .join(name)
-                .map_err(|failed| DriveFailure::Refused(failed.to_string()))
-        }
-    }
+    use suzatary_testkit::world::vault::FakeVault;
 
     /// An index over a scratch upload store, or `None` where `pdftotext` is missing.
     fn index() -> Option<(tempfile::TempDir, AttachmentStore, UploadIndexFiles)> {
@@ -234,7 +218,7 @@ mod tests {
         );
 
         store
-            .keep_private(&w2, "w2.pdf", &Kept)
+            .keep_private(&w2, "w2.pdf", &FakeVault::default())
             .expect("kept private");
         let released = index.refresh(&one(&id)).expect("refreshed");
         let words = text(released.get(&id));

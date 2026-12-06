@@ -258,7 +258,7 @@ impl Corpus for Operator {
 mod tests {
     use super::*;
     use std::path::Path;
-    use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
+    use suzatary_mail::mail::account::Roster;
 
     fn operator(root: &Path) -> Operator {
         let mail = Notmuch::new(
@@ -272,12 +272,10 @@ mod tests {
     }
 
     fn roster() -> Roster {
-        Roster::new(vec![MailAccount {
-            email: suzatary_mail::mail::account_email::AccountEmail::new("her@example.test")
-                .expect("a lower-case address"),
-            subdir: "her".to_owned(),
-            sync: Sync::Gmail,
-        }])
+        Roster::new(vec![suzatary_testkit::world::mail::gmail(
+            "her@example.test",
+            "her",
+        )])
         .expect("a roster")
     }
 

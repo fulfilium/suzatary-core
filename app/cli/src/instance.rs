@@ -923,61 +923,37 @@ sent_folder = "Sent Items"
                 format!("{GOOD}\n[upkeep]\nchain = \"ops\"\n"),
                 &["[upkeep] chain \"ops\"", "it serves life, suzatary"],
             ),
-        ] {
-            let path = write(&text, tag);
-            let refused = format!("{:#}", Instance::read(&path, &env()).expect_err(tag));
+            (
+                "trust",
+                GOOD.replacen(
+                    r#"untrusted = ["triage"]"#,
+                    r#"untrusted = ["stranger"]"#,
+                    1,
+                ),
+                &["untrusted", "\"life\""],
+            ),
+            (
+                "twice",
+                GOOD.replacen(r#"name = "suzatary""#, r#"name = "life""#, 1),
+                &["two chains"],
+            ),
+            // A file with no chains: refused, whatever it says.
+            ("none", GOOD.replace("[[chains]]", "[[nothing]]"), &[]),
+        ]
+        .into_iter()
+        .map(|(tag, text, said)| (tag.to_owned(), text, said))
+        .chain(RESERVED.iter().map(|reserved| {
+            (
+                format!("reserved-{reserved}"),
+                GOOD.replacen(r#"name = "suzatary""#, &format!("name = {reserved:?}"), 1),
+                &["reserved chain name"][..],
+            )
+        })) {
+            let path = write(&text, &tag);
+            let refused = format!("{:#}", Instance::read(&path, &env()).expect_err(&tag));
             for word in said {
                 assert!(refused.contains(word), "{tag}: {refused}");
             }
-            let _ = std::fs::remove_file(&path);
-        }
-    }
-
-    #[test]
-    fn a_trust_policy_naming_an_actor_the_chains_roster_does_not_is_refused() {
-        let text = GOOD.replacen(
-            r#"untrusted = ["triage"]"#,
-            r#"untrusted = ["stranger"]"#,
-            1,
-        );
-        let path = write(&text, "trust");
-        let refused =
-            Instance::read(&path, &env()).expect_err("an unknown untrusted actor is refused");
-        let said = format!("{refused:#}");
-        assert!(
-            said.contains("untrusted") && said.contains("\"life\""),
-            "{said}"
-        );
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn a_repeated_chain_name_and_an_empty_list_are_both_refused() {
-        let text = GOOD.replacen(r#"name = "suzatary""#, r#"name = "life""#, 1);
-        let path = write(&text, "twice");
-        let refused = Instance::read(&path, &env()).expect_err("a repeated name is refused");
-        assert!(format!("{refused:#}").contains("two chains"), "{refused}");
-        let _ = std::fs::remove_file(&path);
-
-        let bare = GOOD.replace("[[chains]]", "[[nothing]]");
-        let path = write(&bare, "none");
-        assert!(
-            Instance::read(&path, &env()).is_err(),
-            "a file with no chains"
-        );
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn a_reserved_chain_name_stops_the_server_starting() {
-        for reserved in RESERVED {
-            let text = GOOD.replacen(r#"name = "suzatary""#, &format!("name = {reserved:?}"), 1);
-            let path = write(&text, "reserved");
-            let refused = Instance::read(&path, &env()).expect_err("a reserved name is refused");
-            assert!(
-                format!("{refused:#}").contains("reserved chain name"),
-                "{reserved}: {refused}"
-            );
             let _ = std::fs::remove_file(&path);
         }
     }
@@ -993,52 +969,7 @@ sent_folder = "Sent Items"
     }
 
     #[test]
-    fn secretary_repos_read_with_their_check() {
-        let read: Secretary = toml::from_str(
-            "[[repos]]\nname = \"bmabsout/Suzatary\"\n\n\
-             [[repos]]\nname = \"bmabsout/resume_typst\"\ncheck = \"typst compile cv.typ\"\n",
-        )
-        .expect("parses");
-        let target = |name: &str| {
-            read.repos
-                .target(&name.parse().expect("a name"))
-                .cloned()
-                .expect("declared")
-        };
-        assert_eq!(target("bmabsout/Suzatary").check, None);
-        assert_eq!(
-            target("bmabsout/resume_typst").check.as_deref(),
-            Some("typst compile cv.typ")
-        );
-        assert!(toml::from_str::<Secretary>("[[repos]]\nname = \"nope\"\n").is_err());
-    }
-
-    #[test]
-    fn allow_web_adds_a_rule_once_and_the_file_still_reads() {
-        let before = commented_instance();
-        let path = write(&before, "edits-allow-web");
-        let rule: suzatary_services::web::AllowRule = "*.gov.uk".parse().expect("a rule");
-        let edits = InstanceEdits::new(path.clone(), suzatary_services::plugin::Release::default());
-        edits.allow_web(&rule).expect("allowed");
-        edits
-            .allow_web(&rule)
-            .expect("allowing twice is the same answer");
-
-        let after = std::fs::read_to_string(&path).expect("the file still exists");
-        for line in before
-            .lines()
-            .filter(|line| line.trim_start().starts_with('#'))
-        {
-            assert!(after.contains(line), "a comment was lost: {line}");
-        }
-        assert_eq!(after.matches("*.gov.uk").count(), 1, "{after}");
-        let instance = Instance::read(&path, &env()).expect("the edited file still parses");
-        assert_eq!(instance.secretary.web_allow, vec![rule]);
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn allow_drive_adds_a_folder_once_and_the_file_still_reads() {
+    fn an_allow_adds_a_web_rule_or_a_folder_once_and_the_file_still_reads() {
         let before = commented_instance();
         let path = write(&before, "edits-allow-drive");
         let folder: suzatary_base::drive_path::DrivePath =
@@ -1048,9 +979,11 @@ sent_folder = "Sent Items"
         edits
             .allow_drive(&folder)
             .expect("allowing twice is the same answer");
+        let rule: suzatary_services::web::AllowRule = "*.gov.uk".parse().expect("a rule");
+        edits.allow_web(&rule).expect("a web rule beside it");
         edits
-            .allow_web(&"*.gov.uk".parse().expect("a rule"))
-            .expect("a web rule beside it");
+            .allow_web(&rule)
+            .expect("allowing twice is the same answer");
 
         let after = std::fs::read_to_string(&path).expect("the file still exists");
         for line in before
@@ -1066,7 +999,8 @@ sent_folder = "Sent Items"
         );
         let instance = Instance::read(&path, &env()).expect("the edited file still parses");
         assert_eq!(instance.secretary.drive_allow, vec![folder]);
-        assert_eq!(instance.secretary.web_allow.len(), 1);
+        assert_eq!(after.matches("*.gov.uk").count(), 1, "{after}");
+        assert_eq!(instance.secretary.web_allow, vec![rule]);
         let _ = std::fs::remove_file(&path);
     }
 

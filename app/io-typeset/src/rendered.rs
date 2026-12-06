@@ -188,12 +188,6 @@ mod tests {
     use super::*;
     use prodrome_memo as memo;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = suzatary_testkit::this_test().join(format!("rendered-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
-
     fn function() -> Hash {
         memo::name(b"a renderer under test", [])
     }
@@ -207,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_value_remembered_is_recalled_from_memory_and_from_a_cold_process_on_the_same_disk() {
-        let dir = scratch("cold");
+        let dir = suzatary_testkit::this_test().join("cold");
         let key = key(&function(), "= A heading");
         Rendered::on_disk(&dir, 8, &[&function()])
             .remember(key.clone(), "<h2>A heading</h2>")
@@ -227,7 +221,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_file_is_an_error_never_a_miss() {
-        let dir = scratch("unreadable");
+        let dir = suzatary_testkit::this_test().join("unreadable");
         let key = key(&function(), "= Unreadable");
         let rendered = Rendered::on_disk(&dir, 8, &[&function()]);
         std::fs::create_dir_all(rendered.file(&key).expect("on disk")).expect("a directory");
@@ -236,7 +230,7 @@ mod tests {
 
     #[test]
     fn a_suspicious_file_is_no_value() {
-        let dir = scratch("suspicious");
+        let dir = suzatary_testkit::this_test().join("suspicious");
         let key = key(&function(), "= Suspicious");
         let rendered = Rendered::on_disk(&dir, 8, &[&function()]);
         write(
@@ -261,7 +255,7 @@ mod tests {
 
     #[test]
     fn a_value_another_process_left_that_disagrees_is_a_finding_and_the_file_goes() {
-        let dir = scratch("disagrees");
+        let dir = suzatary_testkit::this_test().join("disagrees");
         let key = key(&function(), "z");
         Rendered::on_disk(&dir, 8, &[&function()])
             .remember(key.clone(), "<p>theirs</p>")
@@ -277,7 +271,7 @@ mod tests {
 
     #[test]
     fn the_flat_layout_goes_and_the_directory_is_bounded() {
-        let dir = scratch("flat");
+        let dir = suzatary_testkit::this_test().join("flat");
         std::fs::create_dir_all(&dir).expect("dir");
         std::fs::write(dir.join(format!("{}.html", "a".repeat(64))), "<p>old</p>")
             .expect("old file");
@@ -299,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_function_no_longer_current_has_its_folder_removed() {
-        let dir = scratch("renamed");
+        let dir = suzatary_testkit::this_test().join("renamed");
         let old = memo::name(b"a renderer of an older build", []);
         Rendered::on_disk(&dir, 8, &[&old])
             .remember(key(&old, "x"), "<p>old</p>")
@@ -318,7 +312,7 @@ mod tests {
 
     #[test]
     fn a_forget_takes_what_an_older_build_wrote_since_the_start() {
-        let dir = scratch("older-since");
+        let dir = suzatary_testkit::this_test().join("older-since");
         let old = memo::name(b"a renderer of an older build", []);
         let here = Rendered::on_disk(&dir, 8, &[&function()]);
         Rendered::on_disk(&dir, 8, &[&old])
@@ -353,7 +347,7 @@ mod tests {
 
     #[test]
     fn a_bounded_table_forgets_and_answers_the_same_from_disk() {
-        let dir = scratch("bounded");
+        let dir = suzatary_testkit::this_test().join("bounded");
         let rendered = Rendered::on_disk(&dir, 1, &[&function()]);
         let keys: Vec<Key> = ["a", "b", "c"]
             .iter()

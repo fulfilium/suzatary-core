@@ -133,7 +133,7 @@ impl Tape {
         let links = raw
             .credentials
             .keys()
-            .filter(|name| raw.grants.iter().all(|grant| !grant.is_named(name)))
+            .filter(|name| raw.grants.iter().all(|grant| !grant.owns(name)))
             .cloned()
             .collect();
         let allowed = Declared {
@@ -394,5 +394,33 @@ mod tests {
             "[[steps]]\nask = \"junk\"\nitems = 1\n\n[[answers]]",
         ));
         assert_eq!(asks, Err(TapeError::Asks(1)));
+    }
+
+    #[test]
+    fn a_client_flow_grant_lends_no_client_name_as_a_link() {
+        let text = r#"
+            at = "2026-11-30T09:00:00Z"
+            origins = ["https://api.example.test"]
+            credentials = { PLUGIN_ICS_CODE = "code", PLUGIN_ICS_CLIENT_ID = "id", PLUGIN_ICS_CLIENT_SECRET = "secret" }
+
+            [[grants]]
+            name = "PLUGIN_ICS_CODE"
+            purpose = ["read"]
+            origin = "https://api.example.test"
+            paths = ["/v1/"]
+            [grants.flow]
+            kind = "auth-code"
+            authorize = "https://auth.example.test/authorize"
+            token = "https://auth.example.test/token"
+            client-id = "PLUGIN_ICS_CLIENT_ID"
+            client-secret = "PLUGIN_ICS_CLIENT_SECRET"
+            [[grants.flow.parts]]
+            name = "events"
+            sentence = "its events"
+            scopes = ["https://api.example.test/events"]
+        "#;
+        let tape = parse(text).expect("a client-flow tape");
+        assert!(tape.allowed().granted("PLUGIN_ICS_CODE").is_some());
+        assert_eq!(tape.allowed().credentials().count(), 0);
     }
 }

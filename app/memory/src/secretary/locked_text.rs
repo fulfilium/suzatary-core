@@ -367,6 +367,7 @@ pub use in_memory_keys::InMemoryKeys;
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
+    use suzatary_testkit::world::Fixed;
 
     use super::*;
 
@@ -401,15 +402,6 @@ mod tests {
         const DOMAIN: &'static [u8] = b"suzatary test cards v1";
         fn print(&self) -> Vec<u8> {
             self.0.to_be_bytes().to_vec()
-        }
-    }
-
-    struct Fixed(u8);
-
-    impl Entropy for Fixed {
-        fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-            bytes.fill(self.0);
-            Ok(())
         }
     }
 

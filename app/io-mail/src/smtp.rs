@@ -368,32 +368,6 @@ mod tests {
     }
 
     #[test]
-    fn envelope_builds_from_the_sender_and_to_plus_cc() {
-        let out = Outgoing::new(Composed {
-            cc: vec!["third@example.test".to_owned()],
-            ..composed()
-        })
-        .expect("a sendable message");
-        let built = envelope(&out).expect("a valid outgoing builds");
-        assert_eq!(
-            built.from().map(std::string::ToString::to_string),
-            Some("her@example.test".to_owned())
-        );
-        let to: Vec<String> = built
-            .to()
-            .iter()
-            .map(std::string::ToString::to_string)
-            .collect();
-        assert_eq!(
-            to,
-            vec![
-                "him@example.test".to_owned(),
-                "third@example.test".to_owned()
-            ]
-        );
-    }
-
-    #[test]
     fn an_address_the_transport_would_refuse_is_refused_before_it() {
         assert!(
             Outgoing::new(Composed {

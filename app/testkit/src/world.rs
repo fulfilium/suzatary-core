@@ -1,11 +1,16 @@
 //! The test world several suites write the same way: a clock stopped at one instant, an entropy
-//! that never repeats a key, one owner, and instants counted in minutes.
+//! that never repeats a key or one that never changes, one owner, and instants counted in minutes.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use prodrome_data::event::Actor;
 use prodrome_data::literal::Datetime;
 use suzatary_base::capability::{Clock, Entropy};
+
+#[cfg(feature = "deployment")]
+pub mod deployment;
+pub mod mail;
+pub mod vault;
 
 /// Each draw is the next number, so no two keys of one test are alike.
 #[derive(Default)]
@@ -63,5 +68,15 @@ pub fn rand_order(seed: u64) -> impl FnMut(usize) -> usize {
 pub fn shuffle<T>(items: &mut [T], pick: &mut impl FnMut(usize) -> usize) {
     for at in (1..items.len()).rev() {
         items.swap(at, pick(at + 1));
+    }
+}
+
+/// Every draw is the byte `self.0`, so a key or state of one test is known.
+pub struct Fixed(pub u8);
+
+impl Entropy for Fixed {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
+        bytes.fill(self.0);
+        Ok(())
     }
 }

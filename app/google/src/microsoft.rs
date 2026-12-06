@@ -167,12 +167,11 @@ pub fn insert_body(event: &NewEvent, effect: &EffectName) -> serde_json::Value {
 mod tests {
     use super::*;
     use crate::calendar::Provider;
-    use suzatary_mail::mail::address::EmailAddress;
 
     fn primary() -> CalendarName {
         CalendarName::of(
             Provider::Microsoft,
-            &EmailAddress::new("ada@example.test").expect("an address"),
+            &suzatary_testkit::world::mail::ada_address(),
             &Listed::new("AAMk-primary=", true).expect("a calendar"),
         )
         .expect("a name")

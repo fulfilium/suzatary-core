@@ -403,7 +403,7 @@ fn wiring_no_settings_file_denies_toolsearch() {
 
 /// Containment is aimed at the agent, not at the directory: `.claude/settings.json` is loaded
 /// by every interactive session, so it may exist for other settings but never carry
-/// containment.
+/// containment. It may carry hooks that gate nothing, such as `SessionStart`.
 #[test]
 fn wiring_the_project_settings_file_does_not_contain_humans() {
     let path = repo().join(".claude").join("settings.json");
@@ -419,10 +419,12 @@ fn wiring_the_project_settings_file_does_not_contain_humans() {
         deny.is_empty(),
         "deny list here hits humans; put it in triage-settings.json"
     );
-    assert!(
-        cfg.get("hooks").is_none(),
-        "a PreToolUse hook here gates every interactive session"
-    );
+    for gate in ["PreToolUse", "PermissionRequest"] {
+        assert!(
+            cfg["hooks"].get(gate).is_none(),
+            "a {gate} hook here gates every interactive session"
+        );
+    }
 }
 
 /// Belt to the hook's braces: these are removed from context entirely, so an
