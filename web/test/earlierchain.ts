@@ -1,6 +1,6 @@
 // A snapshot of a chain in the form before the skeleton (form 2), as a build kept it: its genesis landed, one write the
 // box has not taken (`act 1`) and one it refused for good in its words ("no", `act 2`). That form is fixed, so these bytes
-// are too; `app/wasm/src/chain.rs` holds the same bytes.
+// are too; `app/wasm/src/chain.rs` makes the same copy with the earlier writer.
 export const EARLIER_CHAIN: Uint8Array = Uint8Array.from([
   2, 0, 0, 0, 0, 1, 208, 111, 42, 77, 108, 249, 174, 172, 191, 144, 241, 143, 176, 46, 43, 247, 113, 96,
   90, 167, 172, 60, 95, 204, 56, 190, 161, 243, 186, 60, 38, 0, 0, 1, 208, 111, 42, 77, 108, 249, 174, 172,
