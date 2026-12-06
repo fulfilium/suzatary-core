@@ -23,6 +23,7 @@ mod prodrome;
 mod recording;
 mod reentrant;
 mod signing;
+mod version;
 
 #[cfg(any(test, feature = "nothing"))]
 pub use counted::Counted;
@@ -45,3 +46,4 @@ pub use prodrome::{Prodrome, Reads, WriteLock, append_to, begun, left_out, linea
 pub use recording::{recording, wrote};
 pub use reentrant::Reentrant;
 pub use signing::{Signer, Signing, sign};
+pub use version::Version;

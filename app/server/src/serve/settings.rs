@@ -18,7 +18,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::repository::{Checkout, GitDirs};
 use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_lines::timings::{Part, Phase, timed};
-use suzatary_store::store::StoreError;
+use suzatary_store::store::{StoreError, Version};
 
 use super::State;
 use super::call::Call;
@@ -58,11 +58,12 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     })?;
     let storage = timed(part(Part::Storage), || storage(state));
     let asking = timed(part(Part::Inbox), || {
+        let inbox = caps.secretary.inbox;
         suzatary_store::store::memoised(
             &state.asking,
             b"settings::overview::Asking::open of the inbox's fold",
-            caps.secretary.inbox,
-            |inbox| {
+            &Version::new().store("inbox", inbox)?,
+            || {
                 Ok(Asking::open(
                     &suzatary_inbox::secretary::inbox::Fold::of(&inbox.nodes()?),
                     &release,
@@ -121,11 +122,12 @@ fn build(state: &State, now: suzatary_base::capability::Datetime) -> Result<Buil
         "settings::overview::Build::of GET /api/about, built {}",
         state.stamp.build()
     );
+    let version = Version::new().store("chain", project.caps.secretary.chain)?;
     Ok(suzatary_store::store::memoised(
         &state.built,
         function.as_bytes(),
-        project.caps.secretary.chain,
-        |_| about().map_err(|refused| StoreError::unreadable("chain", refused.message())),
+        &version,
+        || about().map_err(|refused| StoreError::unreadable("chain", refused.message())),
     )?)
 }
 
