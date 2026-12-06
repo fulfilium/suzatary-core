@@ -7,8 +7,12 @@ use prodrome_data::event::{Envelope, Hash, parse_envelope};
 use prodrome_data::schema::Schema;
 use prodrome_wasm_exports::Replica;
 use suzatary_lines::secretary::object_stores;
-use suzatary_lines::wire::lines::{ObjectsPayload, ReceiptPayload};
+use suzatary_lines::wire::lines::ReceiptPayload;
+use suzatary_signatures::chain_skeleton::ChainHeader;
+use suzatary_skeleton::prints::Prints;
+use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
+use suzatary_store::replica::objects::Printed;
 use suzatary_store::replica::objects::{self, Move, Object, Objects, Policy};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use suzatary_store::{receipt, snapshot};
@@ -16,11 +20,12 @@ use suzatary_stores::asks::{AskEvent, AskVocabulary};
 use wasm_bindgen::JsError;
 
 use suzatary_store::replica::pull::{Settles, Shape};
-use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulled::{Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
 
 use crate::line_rows::{Step, hashes, whole};
 use crate::pulls::{Puller, Stepped};
+use crate::rows::{Lack, Rows};
 use crate::{json, parsed, refused};
 
 /// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
@@ -28,10 +33,12 @@ pub trait Opened: Schema {
     fn vocabulary() -> Self::Vocabulary;
 }
 
-/// `SIGNATURES`: whether a signature is read with what it signs. A todo chain's are, since who
-/// is trusted is read off them; a store's are not, so a signing keeps its reading.
-pub struct Store<E: Schema, const SIGNATURES: bool = false> {
-    replica: Objects,
+/// `N` is the node of the rows of its pull: a whole object, or a skeleton node whose literal is
+/// held in `prints`. `SIGNATURES`: whether a signature is read with what it signs. A todo chain's
+/// are, since who is trusted is read off them; a store's are not, so a signing keeps its reading.
+pub struct Store<E: Schema, N = Object, const SIGNATURES: bool = false> {
+    replica: Objects<N>,
+    prints: Prints,
     read: OnceCell<Result<Replica<E>, String>>,
     version: u32,
     /// The version a move last said moved: a piece that moves the policy alone is said by the
@@ -46,10 +53,11 @@ const SHAPE: Shape = Shape {
     settles: Settles::Never,
 };
 
-impl<E: Opened, const SIGNATURES: bool> Default for Store<E, SIGNATURES> {
+impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Default for Store<E, N, SIGNATURES> {
     fn default() -> Self {
         Store {
             replica: Objects::default(),
+            prints: Prints::default(),
             read: OnceCell::new(),
             version: 0,
             told: 0,
@@ -62,7 +70,7 @@ fn said_of(moved: bool) -> &'static str {
     if moved { "\"All\"" } else { "[]" }
 }
 
-impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
+impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// The frontier a pull names as `since`, `""` for none.
     pub fn since(&self) -> String {
         self.replica
@@ -94,18 +102,11 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
             .behind(&heads))
     }
 
-    /// The box's answer kept as a piece beside the landed row: the frame. A store's answer and a
-    /// chain's both hold its `ObjectsPayload`, which is all a piece reads.
+    /// The box's answer kept as a piece beside the landed row: the frame.
     pub fn piece(&mut self, answer: &str, fetched_at: f64) -> Result<Vec<u8>, JsError> {
-        let answer: ObjectsPayload = parsed("answer", answer)?;
-        let policy = Policy {
-            untrusted: answer.untrusted.iter().cloned().collect(),
-            root: answer.root.clone(),
-        };
-        let said = object_stores::said::<E>(&E::vocabulary(), answer)
-            .map_err(|e| refused(e.to_string()))?;
+        let answer: N::Answer = parsed("answer", answer)?;
         let fetched_at = whole(fetched_at, "fetched_at")?;
-        let m = self.moved(|r| r.piece(said, policy, fetched_at));
+        let m = self.took(answer, fetched_at).map_err(refused)?;
         framed(&m)
     }
 
@@ -113,9 +114,8 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
         let mut puller = std::mem::replace(&mut self.pull, Puller::new(SHAPE));
         // One machine for every schema: a store's step is the same code whatever it holds.
-        let replica: &mut dyn Pulled<Answer = ObjectsPayload, Step = Stepped, Refused = String> =
-            self;
-        let stepped = crate::pulls::step(&mut puller, replica, (kind, arg, text), at, answer);
+        let replica: &mut dyn Pulled<Answer = N::Answer, Step = Stepped, Refused = String> = self;
+        let stepped = crate::pulls::step(&mut puller, replica, (kind, arg, text), at, N::piece);
         self.pull = puller;
         stepped
     }
@@ -165,7 +165,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
             .map(|l| Object::read::<E>(&schema, l))
             .filter(|o| !own.contains(o.name()))
             .collect();
-        framed(&Objects::writing(objects))
+        framed(&Objects::<N>::writing(objects))
     }
 
     /// Whether the landed rows hold all they say they hold: a log that lost its early frames does
@@ -195,25 +195,25 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
         )
     }
 
-    /// Every standing object, less each signature where a signature asserts nothing read here.
-    fn read_objects(replica: &Objects) -> impl Iterator<Item = &Object> {
-        replica
-            .standing()
-            .into_iter()
-            .filter(|o| SIGNATURES || !o.is_signature())
+    /// The answer kept as a piece beside the landed row, with the policy it was read under.
+    fn took(&mut self, answer: N::Answer, fetched_at: u64) -> Result<Move<N>, String> {
+        let (said, policy) = N::said(&E::vocabulary(), answer, || {
+            self.replica.rows().holding().replica().read().heads()
+        })?;
+        Ok(self.moved(|r| r.piece(said, policy, fetched_at)))
     }
 
-    pub(crate) fn replica(&self) -> &Objects {
+    pub(crate) fn replica(&self) -> &Objects<N> {
         &self.replica
     }
 
     pub fn land(&mut self) -> Result<Step, JsError> {
-        self.step(Objects::land)
+        self.step(Objects::<N>::land)
     }
 
     /// Every row reset; what the tab wrote stays.
     pub fn start_over(&mut self) -> Result<Step, JsError> {
-        self.step(Objects::start_over)
+        self.step(Objects::<N>::start_over)
     }
 
     /// `[{hash, literal}]`: `events`, a JSON array of prints, each sealed as a `Change` over the
@@ -321,7 +321,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
 
     /// A frame another tab appended taken: whether a reading moved.
     pub fn apply(&mut self, frame: &[u8]) -> Result<String, JsError> {
-        let m = objects::unframe(frame).map_err(|e| refused(e.to_string()))?;
+        let m = objects::unframe::<N>(frame).map_err(|e| refused(e.to_string()))?;
         self.moved(|r| r.apply(&m));
         Ok(self.said().to_owned())
     }
@@ -336,12 +336,12 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     /// meanwhile stays: whether a reading moved. Refused, holding what it held, where one does not
     /// read.
     pub fn load(&mut self, bytes: Option<Vec<u8>>, frames: &[u8]) -> Result<String, JsError> {
-        let mut kept: Objects = match bytes {
+        let mut kept: Objects<N> = match bytes {
             None => Objects::default(),
             Some(bytes) => snapshot::from_snapshot(&bytes).map_err(|e| refused(e.to_string()))?,
         };
         for frame in snapshot::frames(frames).map_err(|e| refused(e.to_string()))? {
-            kept.apply(&objects::unframe(frame).map_err(|e| refused(e.to_string()))?);
+            kept.apply(&objects::unframe::<N>(frame).map_err(|e| refused(e.to_string()))?);
         }
         self.moved(|r| r.join(&kept));
         Ok(self.said().to_owned())
@@ -371,17 +371,34 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
         prodrome_wasm_exports::tips(self.reading()?).map_err(refused)
     }
 
-    /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`.
+    /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`: each read node of
+    /// the landed row with its literal, and what this replica wrote. A reading never reads part of
+    /// the rows, so one that lacks a literal is refused.
     pub(crate) fn standing(&self) -> Result<String, String> {
+        let landed = self.replica.rows().landed().replica().read();
+        let theirs =
+            N::reading(landed.nodes().collect(), &self.prints, SIGNATURES).map_err(|lacking| {
+                format!(
+                    "this store waits for {} objects not on this device yet",
+                    lacking.len()
+                )
+            })?;
+        let mine = self
+            .replica
+            .standing_own()
+            .into_iter()
+            .map(|o| (o.name(), o.literal()));
         serde_json::to_string(
-            &Self::read_objects(&self.replica)
-                .map(|o| serde_json::json!({ "hash": o.name().as_str(), "text": o.literal() }))
+            &theirs
+                .into_iter()
+                .chain(mine)
+                .map(|(name, text)| serde_json::json!({ "hash": name.as_str(), "text": text }))
                 .collect::<Vec<_>>(),
         )
         .map_err(|e| format!("could not print the objects: {e}"))
     }
 
-    fn moved_step(&mut self, f: impl FnOnce(&mut Objects) -> Move) -> Stepped {
+    fn moved_step(&mut self, f: impl FnOnce(&mut Objects<N>) -> Move<N>) -> Stepped {
         let m = self.moved(f);
         Stepped {
             frame: objects::frame(&m).map_err(|e| e.to_string()),
@@ -389,7 +406,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
         }
     }
 
-    fn step(&mut self, f: impl FnOnce(&mut Objects) -> Move) -> Result<Step, JsError> {
+    fn step(&mut self, f: impl FnOnce(&mut Objects<N>) -> Move<N>) -> Result<Step, JsError> {
         let m = self.moved(f);
         Ok(Step::of(framed(&m)?, self.said().to_owned()))
     }
@@ -402,55 +419,95 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     }
 
     /// `f` done to the replica; a move of the standing objects or of the policy is a new version.
-    fn moved<T>(&mut self, f: impl FnOnce(&mut Objects) -> T) -> T {
-        let read = |r: &Objects| -> (Vec<Hash>, Option<Policy>) {
-            (
-                Self::read_objects(r).map(|o| o.name().clone()).collect(),
-                r.policy().cloned(),
-            )
+    fn moved<T>(&mut self, f: impl FnOnce(&mut Objects<N>) -> T) -> T {
+        self.changing(|this| f(&mut this.replica))
+    }
+
+    /// `f` done to the store; a move of the standing objects, of the literals held or of the
+    /// policy is a new version.
+    fn changing<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let read = |this: &Self| -> (Vec<Hash>, Option<Policy>, u32) {
+            let landed = this.replica.rows().landed().replica().read();
+            let names = landed
+                .nodes()
+                .filter(|n| n.reads(SIGNATURES))
+                .map(|n| n.name().clone())
+                .chain(
+                    this.replica
+                        .standing_own()
+                        .into_iter()
+                        .map(|o| o.name().clone()),
+                )
+                .collect();
+            (names, this.replica.policy().cloned(), this.prints.moves())
         };
-        let was = read(&self.replica);
-        let done = f(&mut self.replica);
-        if read(&self.replica) != was {
+        let was = read(self);
+        let done = f(self);
+        if read(self) != was {
             self.read = OnceCell::new();
             self.version = self.version.wrapping_add(1);
         }
         done
     }
+
+    /// `add`, `[{hash, text}]`, each a literal the tab's content admission checked against its
+    /// name, held, and `drop`, `[<name>, …]`, let go: whether a reading moved.
+    pub fn hold(&mut self, add: &str, drop: &str) -> Result<String, JsError> {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            hash: String,
+            text: String,
+        }
+        let add: Vec<Row> = parsed("add", add)?;
+        let add = add
+            .into_iter()
+            .map(|r| {
+                Hash::new(r.hash.clone())
+                    .map(|name| (name, r.text))
+                    .map_err(|_| refused(format!("add: {} is no name", r.hash)))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let drop = hashes(drop, "drop")?;
+        self.changing(|this| this.prints.hold(add, &drop));
+        Ok(self.said().to_owned())
+    }
+
+    /// `[<name>, …]`: every literal held.
+    pub fn held(&self) -> Result<String, JsError> {
+        json(&self.prints.names().map(Hash::as_str).collect::<Vec<_>>())
+    }
+
+    /// `[<name>, …]`: every object the skeleton names, landed or not.
+    pub fn named(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .replica
+                .rows()
+                .holding()
+                .replica()
+                .nodes()
+                .map(|node| node.name().as_str())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// `{first, rest}`, each `[{hash, size}, …]`: the nodes a reading reads whose literals are not
+    /// held, the registers' frontiers first.
+    pub fn lacking(&self) -> Result<String, JsError> {
+        let landed = self.replica.rows().landed().replica().read();
+        let (first, rest) = N::lacking(landed.nodes().collect(), &self.prints);
+        let named = |lacks: Vec<Lack<'_>>| {
+            lacks
+                .into_iter()
+                .map(|l| serde_json::json!({ "hash": l.hash.as_str(), "size": l.size }))
+                .collect::<Vec<_>>()
+        };
+        json(&serde_json::json!({ "first": named(first), "rest": named(rest) }))
+    }
 }
 
-/// What a store's answer says of the pull beside its objects; a chain's answer is whole, with
-/// nothing behind it.
-#[derive(serde::Deserialize)]
-struct Behind {
-    #[serde(default)]
-    rest: u64,
-    #[serde(default)]
-    size: u64,
-    #[serde(default)]
-    weight: u64,
-}
-
-fn answer(text: &str) -> Result<Piece<ObjectsPayload>, String> {
-    let objects: ObjectsPayload = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let behind: Behind = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let heads = objects
-        .heads
-        .iter()
-        .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
-        .collect::<Result<_, _>>()?;
-    Ok(Piece {
-        epoch: objects.epoch,
-        rest: behind.rest,
-        size: behind.size,
-        weight: behind.weight,
-        heads,
-        answer: objects,
-    })
-}
-
-impl<E: Opened, const SIGNATURES: bool> Pulled for Store<E, SIGNATURES> {
-    type Answer = ObjectsPayload;
+impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Pulled for Store<E, N, SIGNATURES> {
+    type Answer = N::Answer;
     type Step = Stepped;
     type Refused = String;
 
@@ -483,13 +540,8 @@ impl<E: Opened, const SIGNATURES: bool> Pulled for Store<E, SIGNATURES> {
         self.replica.closed()
     }
 
-    fn piece(&mut self, answer: ObjectsPayload, fetched_at: u64) -> Result<Stepped, String> {
-        let policy = Policy {
-            untrusted: answer.untrusted.iter().cloned().collect(),
-            root: answer.root.clone(),
-        };
-        let said = object_stores::said::<E>(&E::vocabulary(), answer).map_err(|e| e.to_string())?;
-        let m = self.moved(|r| r.piece(said, policy, fetched_at));
+    fn piece(&mut self, answer: N::Answer, fetched_at: u64) -> Result<Stepped, String> {
+        let m = self.took(answer, fetched_at)?;
         Ok(Stepped {
             frame: objects::frame(&m).map_err(|e| e.to_string()),
             moved: said_of(false).to_owned(),
@@ -497,11 +549,11 @@ impl<E: Opened, const SIGNATURES: bool> Pulled for Store<E, SIGNATURES> {
     }
 
     fn land(&mut self) -> Stepped {
-        self.moved_step(Objects::land)
+        self.moved_step(Objects::<N>::land)
     }
 
     fn start_over(&mut self) -> Stepped {
-        self.moved_step(Objects::start_over)
+        self.moved_step(Objects::<N>::start_over)
     }
 }
 
@@ -531,7 +583,7 @@ impl<E: suzatary_stores::stores::Store + Opened> Store<E> {
     }
 }
 
-impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
+impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// `[{hash, reason, literal, words, at, signature}]`: what the box has not taken yet, in the
     /// rule's words; `literal`, `words` and `at` are the lines' alone, and null here; a signature
     /// tells nothing of its own, and is marked so.
@@ -547,7 +599,7 @@ impl<E: Opened, const SIGNATURES: bool> Store<E, SIGNATURES> {
     }
 }
 
-fn framed(m: &Move) -> Result<Vec<u8>, JsError> {
+pub(crate) fn framed<N: Printed>(m: &Move<N>) -> Result<Vec<u8>, JsError> {
     objects::frame(m).map_err(|e| refused(e.to_string()))
 }
 
@@ -569,7 +621,7 @@ struct Text {
 /// `waiting`; a store not named so is asserted the box's alone.
 macro_rules! objects_store {
     ($name:ident = $schema:ty, written) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, false, Default::default());
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
         $crate::object_rows::objects_store!(@readings $name);
         $crate::object_rows::objects_store!(@waiting $name);
@@ -577,11 +629,24 @@ macro_rules! objects_store {
     // A todo chain: a tab writes it, under the policy the box serves it with; the asks name none
     // of its refusals, which its own receipts carry.
     ($name:ident = $schema:ty, chain) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, true, suzatary_record::record::chain_vocabulary());
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>, true, suzatary_record::record::chain_vocabulary());
         $crate::object_rows::objects_store!(@waiting $name);
 
         #[wasm_bindgen::prelude::wasm_bindgen]
         impl $name {
+            /// The literals fetched by name held and let go (`Store::hold`).
+            pub fn hold(&mut self, add: &str, drop: &str) -> Result<String, wasm_bindgen::JsError> {
+                self.0.hold(add, drop)
+            }
+            pub fn held(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.held()
+            }
+            pub fn named(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.named()
+            }
+            pub fn lacking(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.lacking()
+            }
             pub fn policy(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.policy()
             }
@@ -626,7 +691,7 @@ macro_rules! objects_store {
         $crate::object_rows::objects_store!(@readings $name);
     };
     ($name:ident = $schema:ty, unread) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, false, Default::default());
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
         const _: () = assert!(
             matches!(
@@ -653,7 +718,7 @@ macro_rules! objects_store {
             }
         }
     };
-    (@base $name:ident = $schema:ty, $signatures:literal, $vocabulary:expr) => {
+    (@base $name:ident = $schema:ty, $rows:ty, $signatures:literal, $vocabulary:expr) => {
         impl $crate::object_rows::Opened for $schema {
             fn vocabulary() -> Self::Vocabulary {
                 $vocabulary
@@ -663,7 +728,7 @@ macro_rules! objects_store {
         #[doc = concat!("The store of objects at `", stringify!($schema), "` the tab holds.")]
         #[wasm_bindgen::prelude::wasm_bindgen]
         #[derive(Default)]
-        pub struct $name(pub(crate) $crate::object_rows::Store<$schema, $signatures>);
+        pub struct $name(pub(crate) $crate::object_rows::Store<$schema, $rows, $signatures>);
 
         #[wasm_bindgen::prelude::wasm_bindgen]
         impl $name {
@@ -796,11 +861,21 @@ pub(crate) fn form_of(form: u32, bytes: &[u8]) -> &'static str {
     }
 }
 
-/// `"This"`, `"Other"` or `"None"`: whether `bytes`, a snapshot or a frame of a store of objects (a
-/// chain's among them), are of the form this build reads, of an earlier build's, or too short to
-/// name one.
+/// `"This"`, `"Other"` or `"None"`: whether `bytes`, a snapshot or a frame of a store of whole
+/// objects, are of the form this build reads, of an earlier build's, or too short to name one.
 #[wasm_bindgen::prelude::wasm_bindgen]
 #[must_use]
 pub fn objects_form(bytes: &[u8]) -> String {
     form_of(<Objects as snapshot::Held>::FORM, bytes).to_owned()
+}
+
+/// [`objects_form`] of a chain, whose rows are a skeleton.
+#[wasm_bindgen::prelude::wasm_bindgen]
+#[must_use]
+pub fn chain_form(bytes: &[u8]) -> String {
+    form_of(
+        <Objects<Skeletal<ChainHeader>> as snapshot::Held>::FORM,
+        bytes,
+    )
+    .to_owned()
 }

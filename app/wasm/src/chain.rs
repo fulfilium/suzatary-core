@@ -112,6 +112,65 @@ impl Chain {
     }
 }
 
+#[wasm_bindgen]
+impl Chain {
+    /// The frame of the writes `own`, `[{literal, answer}]` as [`EarlierChain::own_writes`] gives
+    /// them, made and not taken: the replica takes it through [`Chain::apply`], once the caller
+    /// kept the frame. A write this replica already holds is held once, with the furthest answer.
+    pub fn carry(&self, own: &str) -> Result<Vec<u8>, JsError> {
+        #[derive(serde::Deserialize)]
+        struct Carried {
+            literal: String,
+            answer: suzatary_store::replica::writes::Answer,
+        }
+        let carried: Vec<Carried> = crate::parsed("own", own)?;
+        let schema = suzatary_record::record::chain_vocabulary();
+        let owned = carried
+            .into_iter()
+            .map(|c| suzatary_store::replica::writes::Own {
+                node: Object::read::<Event>(&schema, c.literal),
+                answer: c.answer,
+            })
+            .collect();
+        crate::object_rows::framed(&suzatary_store::replica::objects::Move::<
+            suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>,
+        >::Own(owned))
+    }
+}
+
+/// A chain as an earlier build kept it, as whole objects: read only for what this tab wrote and
+/// the box has not taken, which the chain it is carried into holds in its place.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct EarlierChain(crate::object_rows::Store<Event, Object, true>);
+
+#[wasm_bindgen]
+impl EarlierChain {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> EarlierChain {
+        EarlierChain::default()
+    }
+
+    /// The snapshot `bytes` (none for the empty one) and then `frames`, read as the earlier build
+    /// wrote them. Refused where they do not read.
+    pub fn load(&mut self, bytes: Option<Vec<u8>>, frames: &[u8]) -> Result<(), JsError> {
+        self.0.load(bytes, frames).map(|_| ())
+    }
+
+    /// `[{literal, answer}]`: every write this tab made, with the box's answer to it.
+    pub fn own_writes(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .0
+                .replica()
+                .own()
+                .map(|own| serde_json::json!({ "literal": own.node.literal(), "answer": own.answer }))
+                .collect::<Vec<_>>(),
+        )
+    }
+}
+
 /// Whether an act may be sealed onto a chain, as the box would decide its signature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sealing {
@@ -213,8 +272,18 @@ impl Chain {
     /// to every set but itself.
     pub fn order(&self, a: &str, b: &str) -> Result<String, JsError> {
         let (a, b) = (hashes(a, "a")?, hashes(b, "b")?);
-        let standing = self.0.replica().standing();
-        let by: BTreeMap<&Hash, &Object> = standing.iter().map(|o| (o.name(), *o)).collect();
+        let replica = self.0.replica();
+        let landed = replica.rows().landed().replica().read();
+        let by: BTreeMap<&Hash, &[Hash]> = landed
+            .nodes()
+            .map(|n| (n.name(), n.rests_on()))
+            .chain(
+                replica
+                    .standing_own()
+                    .into_iter()
+                    .map(|o| (o.name(), o.rests_on())),
+            )
+            .collect();
         let under = |names: &BTreeSet<Hash>| -> Option<BTreeSet<Hash>> {
             let mut seen = BTreeSet::new();
             let mut left: Vec<Hash> = names.iter().cloned().collect();
@@ -222,7 +291,7 @@ impl Chain {
                 if seen.contains(&name) {
                     continue;
                 }
-                left.extend(by.get(&name)?.rests_on().iter().cloned());
+                left.extend(by.get(&name)?.iter().cloned());
                 seen.insert(name);
             }
             Some(seen)
@@ -278,13 +347,17 @@ mod tests {
             .as_str()
             .to_owned();
         let answer = serde_json::json!({
-            "objects": [{ "hash": hash, "literal": genesis }], "heads": [hash], "untrusted": [],
-            "root": null, "geneses": [hash], "epoch": 1, "since": "Known",
+            "nodes": [{ "hash": hash, "parents": [], "size": genesis.len(), "header": { "node": "structure", "kind": "Genesis" } }],
+            "heads": { "are": "these", "heads": [hash] }, "untrusted": [], "root": null,
+            "geneses": [hash], "epoch": 1, "since": "Known",
             "frontier": { "digest": "9".repeat(64), "count": 1 },
+            "rest": 0, "size": 0, "weight": 0,
         });
         let mut chain = Chain::new();
         chain.piece(&answer.to_string(), 1.0).expect("a piece");
         chain.land().expect("landed");
+        let held = serde_json::json!([{ "hash": hash, "text": genesis }]);
+        chain.hold(&held.to_string(), "[]").expect("held");
         chain
     }
 
