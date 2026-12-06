@@ -616,21 +616,41 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   `suzatary plugin sync` skips such a table. A server on this box is refused by its reach until
   stage 3 declares a certificate pin.
 - Later pieces of this stage, each one pull request that merges whole:
-  - **b. The switch and the migration.** A plugin account sends through its table's
-    `[submission]` (`Sender::Plugin`), `mail idle` waits on every plugin account through the
-    host's `Session::idle`, the junk sweep asks `Ask::Junk` and `search_older` asks
-    `Ask::Older`. A one-time step the deploy runs, `suzatary mail move-grants`, reads each
-    `<tokens>/<account>.json` of an account that has moved to `sync = "plugin"`, and writes its
-    `imap` and `smtp` refresh tokens under the device-code grants its table declares for read
-    and for send, and its `calendar` token under the grant of the `microsoft` table. It takes
-    `Moves`, one `Move { account, slot, to: CredentialName }` for each slot it found, and gives
-    `Moved` per move: `Written`, `AlreadyThere` (the new name was set, so nothing is written)
-    or `Unmatched` (no declared grant takes the slot, so the slot is said and stays). It prints
-    names and counts, never a value. A test on a scratch instance holds that the three grants
-    are under the new names with the same values and that nothing else in the store changed.
-    The device-code sign-in (`suzatary auth` and the tapped `Auth` acts) writes a plugin
-    account's grant under its table's name. The `authority` setup parameter is a `choice`
-    (`organizations` or `consumers`) that the bundle's device-code `token` URL names.
+  - **b. The switch and the migration**, in four pull requests, because the host's `[setup]`
+    hosts only the `secret` step today (`services/src/plugin/setup.rs` refuses `consent`,
+    `oauth-client`, `auth-code` and `choice`), so the `authority` choice and the device-code
+    sign-in need that hosting first. A table's grant takes an account's slot when its name ends
+    in the slot's word: `PLUGIN_MICROSOFT_IMAP` takes `imap`, `_SMTP` takes `smtp` and
+    `_CALENDAR` takes `calendar`. The migration reads the same convention.
+    - **b1, done: the grants of the table answer for the account.** A plugin account sends
+      through its table's `[submission]` (`Sender::Plugin`, `Submission::declared`). Its sign-in
+      state is its table's grant state (`MailGrants` of `Declared`, so `signed_in` and the cards
+      read the grants of the table, and no longer a token file). Its calendar is the provider its
+      table is named for (`Provider::of_table`, `Provider::is_microsoft`), read and written under
+      the table's `calendar` grant (`Tables::calendar_access`), and `calendar_account` asks the
+      same. A table that names no provider keeps its calendar at Google, as a Gmail account does.
+      Left for b3: a sign-in that fails for an administrator's approval reads as a failure, not
+      as the administrator class.
+    - **b2: the host's session for the rest.** `mail idle` waits on every plugin account through
+      `Session::idle`; the junk sweep asks `Ask::Junk`, and `search_older` asks `Ask::Older`. Both
+      answers need a decision that the contract does not give yet: a junk header and an older
+      message arrive as `Message { leaf, seen, raw }` with no UID, and the lander admits only
+      declared leaves, so b2 starts by naming where an older answer lands (a kept folder, never
+      an inbox leaf).
+    - **b3: the setup hosts `choice` and `consent`.** The `authority` parameter is a `choice`
+      (`organizations` or `consumers`) that the bundle's device-code `token` URL names, and the
+      device-code sign-in (`suzatary auth` and the tapped `Auth` acts) writes under the grant's
+      name for a plugin account.
+    - **b4: `suzatary mail move-grants`.** The step the deploy runs reads each
+      `<tokens>/<account>.json` of an account that has moved to `sync = "plugin"`, and writes its
+      `imap` and `smtp` refresh tokens under the device-code grants its table declares for read
+      and for send, and its `calendar` token under the grant of the `microsoft` table. It takes
+      `Moves`, one `Move { account, slot, to: CredentialName }` for each slot it found, and gives
+      `Moved` per move: `Written`, `AlreadyThere` (the new name was set, so nothing is written)
+      or `Unmatched` (no declared grant takes the slot, so the slot is said and stays). It prints
+      names and counts, never a value. A test on a scratch instance holds that the three grants
+      are under the new names with the same values, that nothing else in the store changed, and
+      that a second run writes nothing.
   - **c. The deletions.** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
     `app/google/src/microsoft.rs`, the read half of `app/io-mail/src/graph.rs`, the Microsoft
     half of `older.rs`, `junk.rs`, `dial.rs`, the token store's file, the `MS_IMAP` template
