@@ -37,6 +37,18 @@ impl Tap {
         })
     }
 
+    /// The witness for a tap the store holds, which the executor performs: the store's door took
+    /// it under a key the history trusts for `who` and refused the root key's perform of a card that
+    /// sends, and the route that wrote one itself had asked the same of its request. It names the
+    /// device seat, because those checks have already judged the seat.
+    #[must_use]
+    pub fn of_stored(who: Actor) -> Self {
+        Self {
+            who,
+            seat: Seat::Device,
+        }
+    }
+
     #[must_use]
     pub fn seat(&self) -> Seat {
         self.seat
