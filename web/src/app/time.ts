@@ -42,9 +42,6 @@ export namespace time {
 
   const naive = (t: number): string => new Date(t).toISOString().slice(0, 23)
 
-  /** Naive and UTC, to the second: the shape `fpl::parse_iso` reads. */
-  export const instant = (seconds: number): string => naive(seconds * 1000).slice(0, 19)
-
   // To the millisecond, what a replica folds and seals at: truncated to the second, "now" would be up to a second
   // in the past, and an event the box authored a moment ago (it carries microseconds) would not yet be believed.
   export const moment = (t: number = now()): string => naive(Math.floor(t))
@@ -115,11 +112,5 @@ export namespace time {
 
   /** `t` on the owner's clock, to the minute: `2026-09-04 11:32`. */
   export const minute = (z: Zone, t: number): string => naive(wall(z, t)).slice(0, 16).replace("T", " ")
-
-  /** Whole days from the owner's day `from` to `to`, both `YYYY-MM-DD`; null where either is no day. */
-  export const daysBetween = (from: string, to: string): number | null => {
-    const [a, b] = [ms(from), ms(to)]
-    return a === null || b === null ? null : Math.round((b - a) / DAY_MS)
-  }
 }
 export default time

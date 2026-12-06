@@ -75,7 +75,7 @@ const channel = async (c: Core, check: (r: remote.Remote) => Promise<void>): Pro
   }
 }
 
-const instant = (n: number): string => time.instant(time.parse("2026-08-20T00:00:00") + n * 3600)
+const instant = (n: number): string => time.moment((time.parse("2026-08-20T00:00:00") + n * 3600) * 1000).slice(0, 19)
 
 test("law: an answer by message is the in-thread core's answer, as the box's chains grow and the tab reads more of them", () =>
   channel(core, r => {
