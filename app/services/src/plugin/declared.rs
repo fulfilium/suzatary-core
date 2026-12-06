@@ -1,10 +1,12 @@
 //! What a plugin is allowed, as the tables of an instance's `[[plugins]]` and of a tape spell it.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
-use super::{Allowed, Places, RawSubmission};
+use super::{Allowed, Grant, Places, RawSubmission};
 use suzatary_grant::RawFlow;
-use suzatary_health::health::plugin::ManifestError;
+use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 /// The tables that declare a plugin's reach, in the order [`Declared::allowed`] applies them.
 #[derive(Debug, Default)]
@@ -27,26 +29,47 @@ pub struct RawReach {
     paths: Vec<String>,
 }
 
-/// One `[[plugins.grants]]` table as the file spells it.
+/// One `[[plugins.grants]]` table as the file spells it. With a `flow` it declares a grant in
+/// its plugin's namespace; without one it names a grant another plugin of the instance declares.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawGrant {
     name: String,
-    flow: RawFlow,
+    flow: Option<RawFlow>,
     purpose: Vec<String>,
+    #[serde(default)]
+    parts: Vec<String>,
     server: Option<String>,
     origin: Option<String>,
     #[serde(default)]
     paths: Vec<String>,
 }
 
+/// A plugin with every table applied but the grants it names and does not declare, and the
+/// submission, which may send through one of those.
+#[derive(Debug)]
+pub(crate) struct Unshared {
+    allowed: Allowed,
+    named: Vec<RawGrant>,
+    submission: Option<RawSubmission>,
+}
+
+/// Every grant the plugins of an instance declare, by name: what a table without a flow names.
+#[derive(Debug, Default)]
+pub(crate) struct Shared(BTreeMap<String, Grant>);
+
 impl Declared {
-    /// The plugin `name` with everything declared, through the checks the instance file's tables
-    /// go through.
+    /// The plugin `name` alone, with everything declared, through the checks the instance file's
+    /// tables go through: a table without a flow names a grant of no plugin here.
     ///
     /// # Errors
     /// The first [`ManifestError`] a table is refused with.
     pub fn allowed(self, name: &str) -> Result<Allowed, ManifestError> {
+        self.unshared(name)?.sharing(&Shared::default())
+    }
+
+    /// The plugin `name` with every table applied but those naming another plugin's grant.
+    pub(crate) fn unshared(self, name: &str) -> Result<Unshared, ManifestError> {
         let origins: Vec<&str> = self.origins.iter().map(String::as_str).collect();
         let allowed = Allowed::new(name, &origins)?;
         let allowed = self.reach.iter().try_fold(allowed, |allowed, reach| {
@@ -64,23 +87,72 @@ impl Declared {
             .credentials
             .iter()
             .try_fold(allowed, |allowed, credential| allowed.with_link(credential))?;
+        let mut allowed = allowed;
+        let mut named = Vec::new();
+        for mut grant in self.grants {
+            match grant.flow.take() {
+                Some(flow) => {
+                    let flow = flow.declare(allowed.name(), &grant.name)?;
+                    let places = grant.places()?;
+                    allowed = allowed.with_grant(
+                        &grant.name,
+                        flow,
+                        &grant.purpose,
+                        &grant.parts,
+                        places,
+                    )?;
+                }
+                None => named.push(grant),
+            }
+        }
+        Ok(Unshared {
+            allowed,
+            named,
+            submission: self.submission,
+        })
+    }
+}
+
+impl Unshared {
+    pub(crate) fn name(&self) -> &PluginName {
+        self.allowed.name()
+    }
+
+    /// The plugin with each grant it names taken from `shared`, then its submission.
+    ///
+    /// # Errors
+    /// [`ManifestError::NoSuchGrant`] for a name `shared` does not hold;
+    /// [`ManifestError::DuplicateCredential`] for one this plugin declares itself; the
+    /// [`ManifestError`] a use or the submission is refused with.
+    pub(crate) fn sharing(self, shared: &Shared) -> Result<Allowed, ManifestError> {
         let allowed = self
-            .grants
+            .named
             .into_iter()
-            .try_fold(allowed, |allowed, grant| {
-                let places = Places::parse(
-                    &grant.name,
-                    grant.server.as_deref(),
-                    grant.origin.as_deref(),
-                    &grant.paths,
-                )?;
-                let flow = grant.flow.declare(allowed.name(), &grant.name)?;
-                allowed.with_grant(&grant.name, flow, &grant.purpose, places)
+            .try_fold(self.allowed, |allowed, grant| {
+                let declared = shared
+                    .0
+                    .get(&grant.name)
+                    .ok_or_else(|| ManifestError::NoSuchGrant(grant.name.clone()))?;
+                allowed.with_shared(declared, &grant.purpose, &grant.parts, grant.places()?)
             })?;
         match self.submission {
             Some(raw) => allowed.with_submission(raw),
             None => Ok(allowed),
         }
+    }
+}
+
+impl Shared {
+    /// The grants `plugins` declare. Each name is in one plugin's namespace, so plugins of
+    /// distinct names declare distinct grants.
+    pub(crate) fn of<'a>(plugins: impl IntoIterator<Item = &'a Unshared>) -> Self {
+        Self(
+            plugins
+                .into_iter()
+                .flat_map(|plugin| plugin.allowed.grants())
+                .map(|grant| (grant.name().to_string(), grant.clone()))
+                .collect(),
+        )
     }
 }
 
@@ -90,6 +162,19 @@ impl RawGrant {
     /// does not either.
     #[must_use]
     pub fn owns(&self, name: &str) -> bool {
-        self.name == name || self.flow.names_client(name)
+        self.name == name
+            || self
+                .flow
+                .as_ref()
+                .is_some_and(|flow| flow.names_client(name))
+    }
+
+    fn places(&self) -> Result<Places, ManifestError> {
+        Places::parse(
+            &self.name,
+            self.server.as_deref(),
+            self.origin.as_deref(),
+            &self.paths,
+        )
     }
 }

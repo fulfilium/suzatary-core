@@ -92,6 +92,21 @@ pub enum ManifestError {
     /// A purpose word other than `read` and `send`, or one of them twice.
     #[error("{0:?} is not a purpose (read or send, each at most once)")]
     BadPurpose(String),
+    /// A grant whose `parts` its flow cannot hold: none for an authorization code, any for a
+    /// flow that declares no parts, or a part its flow does not declare.
+    #[error("the parts of {grant} are refused: {why}")]
+    GrantParts {
+        /// The grant's name.
+        grant: String,
+        /// What is wrong.
+        why: String,
+    },
+    /// A grant table with no flow, which names a grant no other plugin of the instance declares.
+    #[error("{0} declares no flow, and no other plugin of this instance declares it")]
+    NoSuchGrant(String),
+    /// Two `[[plugins]]` tables of one name, which is a store's directory and a namespace.
+    #[error("the plugin {0:?} is declared twice")]
+    DuplicatePlugin(String),
     /// A grant that names no place, or a server and an origin both.
     #[error("{0} must name one server, or one origin with its paths")]
     GrantPlaces(String),

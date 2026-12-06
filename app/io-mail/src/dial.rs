@@ -68,7 +68,7 @@ pub fn outlook() -> Result<(Endpoint, Grant), ImapError> {
             let read = ["read".to_owned()];
             let microsoft = PluginName::known("microsoft");
             let flow = Flow::DeviceCode(device_code::<Imap>(OUTLOOK_GRANT)?);
-            Grant::declare(&microsoft, OUTLOOK_GRANT, flow, &read, places)
+            Grant::declare(&microsoft, OUTLOOK_GRANT, flow, &read, &[], places)
         })
         .map_err(|error| ImapError::Unopened(error.to_string()))?;
     let endpoint = Endpoint::new(OUTLOOK_HOST, OUTLOOK_PORT, Reach::Public, Trust::Roots)?;

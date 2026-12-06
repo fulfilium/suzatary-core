@@ -25,7 +25,8 @@ use suzatary_health::health::plugin::PluginUrl;
 use crate::declared::endpoint;
 use crate::tokens::refusal;
 use crate::{
-    Challenge, Client, ClientId, Code, Flow, Parts, RefreshToken, State, UnknownPart, Verifier,
+    Challenge, Client, ClientId, Code, Flow, Needs, Parts, RefreshToken, State, UnknownPart,
+    Verifier,
 };
 
 /// Parameters of the consent URL that the flow itself sets, so a declaration cannot.
@@ -225,17 +226,24 @@ impl AuthCode {
         }
     }
 
-    /// The token request that trades a refresh token for an access token.
+    /// The token request that trades a refresh token for an access token limited to the scopes
+    /// of `needs`, so a token minted for one bundle carries none of another's parts of the same
+    /// grant (RFC 9700 §2.3). Needs of no part send no `scope`, which asks for every scope the
+    /// grant holds (RFC 6749 §6): the built-in Google path does this until stage 6 deletes it.
     #[must_use]
-    pub fn refresh(&self, client: &Client, token: &RefreshToken) -> FormPost {
+    pub fn refresh(&self, client: &Client, token: &RefreshToken, needs: &Needs) -> FormPost {
+        let mut form = owned(&[
+            ("grant_type", "refresh_token"),
+            ("client_id", client.id.as_str()),
+            ("client_secret", client.secret.expose()),
+            ("refresh_token", token.expose()),
+        ]);
+        if !needs.parts().is_empty() {
+            form.push(("scope".to_owned(), needs.scope().to_owned()));
+        }
         FormPost {
             url: self.token.to_string(),
-            form: owned(&[
-                ("grant_type", "refresh_token"),
-                ("client_id", client.id.as_str()),
-                ("client_secret", client.secret.expose()),
-                ("refresh_token", token.expose()),
-            ]),
+            form,
         }
     }
 
@@ -442,8 +450,20 @@ mod tests {
         assert_eq!(field(&post, "code_verifier"), verifier.expose());
         assert_eq!(field(&post, "redirect_uri"), "https://box.example.test/cb");
         assert_eq!(field(&post, "client_secret"), "client-secret-1");
-        let refresh = flow().refresh(&client(), &RefreshToken::parse("1//r").expect("a token"));
+        let table = flow();
+        let needs = (table.parts())
+            .needs(&BTreeSet::from(["statements".to_owned()]))
+            .expect("a declared part");
+        let refresh = table.refresh(
+            &client(),
+            &RefreshToken::parse("1//r").expect("a token"),
+            &needs,
+        );
         assert_eq!(field(&refresh, "grant_type"), "refresh_token");
+        assert_eq!(
+            field(&refresh, "scope"),
+            "https://api.example.test/statements"
+        );
     }
 
     #[test]

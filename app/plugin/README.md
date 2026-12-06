@@ -22,6 +22,8 @@ world with its grant, and lands the mail a `mailbox` returns.
   as `Authorization` to a URL the grant reaches. When the token endpoint returns a new refresh
   token, the host writes it back under the grant's own name (`Keeps`, `Rotated`); a plugin never
   sees it.
+  An authorization-code sign-in asks for only the parts its plugin's use needs, and is refused
+  (`GrantLacksParts`) when the kept grant does not hold one of them.
 - `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
   source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.

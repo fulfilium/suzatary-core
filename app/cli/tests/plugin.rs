@@ -167,11 +167,17 @@ fn components() -> PathBuf {
 }
 
 fn manifest(origin: &str) -> Manifest {
+    #[derive(serde::Deserialize)]
+    struct Instance {
+        #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
+        plugins: Vec<Manifest>,
+    }
     let pin = (plugin::bundled::Files::read(&components().join("calendar")))
         .unwrap_or_else(|failed| panic!("the fence's calendar bundle: {failed}"))
         .pin(Whence::Release(PluginName::known("calendar")));
-    toml::from_str(&format!(
+    toml::from_str::<Instance>(&format!(
         r#"
+        [[plugins]]
         name = "ics"
         from = "{}"
         component = "{}"
@@ -182,6 +188,8 @@ fn manifest(origin: &str) -> Manifest {
         pin.from, pin.component, pin.schema
     ))
     .expect("the calendar's manifest")
+    .plugins
+    .remove(0)
 }
 
 /// Where the test's bundles are read: the fence output is the release.

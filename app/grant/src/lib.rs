@@ -22,6 +22,6 @@ pub use client::{Client, ClientId, ClientSecret};
 pub use device_code::DeviceCode;
 pub use flow::{Flow, RawFlow};
 pub use jwt_bearer::{Claims, JwtBearer, ServiceKey};
-pub use parts::{PartDef, Parts, UnknownPart};
+pub use parts::{Needs, PartDef, Parts, UnknownPart};
 pub use pkce::{Challenge, State, Verifier};
 pub use tokens::{AccessToken, KeptGrant, RefreshToken, Refreshed};

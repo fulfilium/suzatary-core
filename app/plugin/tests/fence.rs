@@ -642,6 +642,7 @@ fn mail_allowed(origin: &str, purpose: &str) -> Allowed {
                 MAIL,
                 Flow::Password,
                 &[purpose.to_owned()],
+                &[],
                 Places::Server(suzatary_health::health::plugin::Server::parse(server)?),
             )
         })
@@ -865,7 +866,9 @@ fn reaching(origin: &str, flow: Flow) -> Allowed {
     Allowed::new("fence", &[])
         .and_then(|allowed| allowed.with_reach(origin, Some(&reach)))
         .and_then(|allowed| allowed.with_header("Accept"))
-        .and_then(|allowed| allowed.with_grant("PLUGIN_FENCE_API", flow, &["read".to_owned()], api))
+        .and_then(|allowed| {
+            allowed.with_grant("PLUGIN_FENCE_API", flow, &["read".to_owned()], &[], api)
+        })
         .expect("a manifest of headers and a reach")
 }
 

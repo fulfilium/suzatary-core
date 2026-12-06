@@ -151,6 +151,7 @@ mod tests {
             "PLUGIN_MAIL_G",
             Flow::Password,
             &purpose,
+            &[],
             places,
         )
         .expect("a grant")

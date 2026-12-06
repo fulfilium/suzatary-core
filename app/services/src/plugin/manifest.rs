@@ -1,10 +1,12 @@
 //! A plugin as an instance declares it: what it is allowed, and the bundle it runs, pinned by
 //! digest.
 
-use serde::Deserialize;
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Deserializer};
 
 use super::RawSubmission;
-use super::declared::{Declared, RawGrant, RawReach};
+use super::declared::{Declared, RawGrant, RawReach, Shared, Unshared};
 use super::{Allowed, Digest, Whence};
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
@@ -12,10 +14,9 @@ use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, Plu
 /// One `[[plugins]]` table, parsed: what the plugin is allowed, and where its bundle comes from
 /// with the digest of each file the box loads of it.
 ///
-/// Deserialising is the one way to build one from text, through `Raw`'s `TryFrom`, so a value of
-/// this type cannot hold a place, a credential or a grant the file did not declare.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "Raw")]
+/// [`manifests`] is the one way to build one from text, so a value of this type cannot hold a
+/// place, a credential or a grant the instance's tables did not declare.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     allowed: Allowed,
     pin: Pin,
@@ -52,26 +53,60 @@ struct Raw {
     submission: Option<RawSubmission>,
 }
 
-impl TryFrom<Raw> for Manifest {
-    type Error = ManifestError;
+/// An instance's `[[plugins]]`, as `#[serde(deserialize_with)]` reads them: each name once, and
+/// each grant a table names without a flow taken from the plugin that declares it.
+///
+/// # Errors
+/// The first [`ManifestError`] a table is refused with.
+pub fn manifests<'de, D: Deserializer<'de>>(tables: D) -> Result<Vec<Manifest>, D::Error> {
+    let raws = Vec::<Raw>::deserialize(tables)?;
+    Manifest::all(raws).map_err(serde::de::Error::custom)
+}
 
-    fn try_from(raw: Raw) -> Result<Self, Self::Error> {
-        let allowed = Declared {
-            origins: raw.origins,
-            reach: raw.reach,
-            headers: raw.headers,
-            servers: raw.servers,
-            credentials: raw.credentials,
-            grants: raw.grants,
-            submission: raw.submission,
+impl Manifest {
+    fn all(raws: Vec<Raw>) -> Result<Vec<Self>, ManifestError> {
+        let unshared = raws
+            .into_iter()
+            .map(Raw::unshared)
+            .collect::<Result<Vec<(Unshared, Pin)>, ManifestError>>()?;
+        let mut names = BTreeSet::new();
+        if let Some((twice, _)) = unshared
+            .iter()
+            .find(|(plugin, _)| !names.insert(plugin.name().clone()))
+        {
+            return Err(ManifestError::DuplicatePlugin(twice.name().to_string()));
         }
-        .allowed(&raw.name)?;
+        let shared = Shared::of(unshared.iter().map(|(plugin, _)| plugin));
+        unshared
+            .into_iter()
+            .map(|(plugin, pin)| {
+                Ok(Self {
+                    allowed: plugin.sharing(&shared)?,
+                    pin,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Raw {
+    fn unshared(self) -> Result<(Unshared, Pin), ManifestError> {
+        let unshared = Declared {
+            origins: self.origins,
+            reach: self.reach,
+            headers: self.headers,
+            servers: self.servers,
+            credentials: self.credentials,
+            grants: self.grants,
+            submission: self.submission,
+        }
+        .unshared(&self.name)?;
         let pin = Pin {
-            from: Whence::parse(&raw.from)?,
-            component: Digest::parse(&raw.component)?,
-            schema: Digest::parse(&raw.schema)?,
+            from: Whence::parse(&self.from)?,
+            component: Digest::parse(&self.component)?,
+            schema: Digest::parse(&self.schema)?,
         };
-        Ok(Self { allowed, pin })
+        Ok((unshared, pin))
     }
 }
 
@@ -192,7 +227,7 @@ impl Manifest {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::Submitting;
     use super::*;
     use suzatary_grant::Flow;
@@ -200,13 +235,18 @@ mod tests {
 
     #[derive(Debug, Deserialize)]
     struct Instance {
+        #[serde(deserialize_with = "manifests")]
         plugins: Vec<Manifest>,
     }
 
-    fn parse(toml: &str) -> Result<Manifest, String> {
+    pub(in super::super) fn parse_all(toml: &str) -> Result<Vec<Manifest>, String> {
         toml::from_str::<Instance>(toml)
-            .map(|mut instance| instance.plugins.remove(0))
+            .map(|instance| instance.plugins)
             .map_err(|failed| failed.message().to_owned())
+    }
+
+    fn parse(toml: &str) -> Result<Manifest, String> {
+        parse_all(toml).map(|mut plugins| plugins.remove(0))
     }
 
     const CALENDAR: &str = r#"
@@ -517,6 +557,7 @@ mod tests {
         [[plugins.grants]]
         name = "PLUGIN_BANK_CODE"
         purpose = ["read"]
+        parts = ["statements"]
         origin = "https://api.example.test"
         paths = ["/v1/"]
         [plugins.grants.flow]
@@ -637,5 +678,148 @@ mod tests {
             let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
             assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
         }
+    }
+
+    /// Two bundles that read one account: `mail` declares the grant, `calendar` names it.
+    pub(in super::super) const ACCOUNT: &str = r#"
+        [[plugins]]
+        name = "mail"
+        from = "data:plugins/mail"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://api.example.test"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_MAIL_ACCOUNT"
+        purpose = ["read", "send"]
+        parts = ["mail"]
+        origin = "https://api.example.test"
+        paths = ["/mail/v1/"]
+        [plugins.grants.flow]
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "https://auth.example.test/token"
+        client-id = "PLUGIN_MAIL_CLIENT_ID"
+        client-secret = "PLUGIN_MAIL_CLIENT_SECRET"
+        [[plugins.grants.flow.parts]]
+        name = "mail"
+        sentence = "its mail"
+        scopes = ["https://api.example.test/mail"]
+        [[plugins.grants.flow.parts]]
+        name = "calendar"
+        sentence = "its calendars"
+        scopes = ["https://api.example.test/calendar"]
+
+        [[plugins]]
+        name = "calendar"
+        from = "data:plugins/calendar"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://api.example.test"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_MAIL_ACCOUNT"
+        purpose = ["read"]
+        parts = ["calendar"]
+        origin = "https://api.example.test"
+        paths = ["/calendar/v3/"]
+    "#;
+
+    /// A security boundary: a bundle that names another's grant signs in by that grant's flow
+    /// and is admitted only for its own purpose, places and parts, never for those the other
+    /// declares; each way its table could reach past them is refused when the file is read.
+    #[test]
+    fn a_shared_grant_admits_each_bundle_only_for_its_own_use() {
+        use super::super::{Place, Reads, Sends, Unadmitted};
+        let plugins = parse_all(ACCOUNT).expect("two bundles of one account");
+        let grant = |plugin: usize| {
+            plugins[plugin]
+                .allowed()
+                .granted("PLUGIN_MAIL_ACCOUNT")
+                .expect("the account's grant")
+        };
+        let (mail, calendar) = (grant(0), grant(1));
+        assert_eq!(calendar.flow(), mail.flow());
+        let url = |text: &str| PluginUrl::parse(text).expect("a url");
+        let (events, inbox) = (
+            url("https://api.example.test/calendar/v3/events"),
+            url("https://api.example.test/mail/v1/send"),
+        );
+        let place = |refused: Unadmitted| matches!(refused, Unadmitted::Place { .. });
+        let purpose = |refused: Unadmitted| matches!(refused, Unadmitted::Purpose { .. });
+        let read = calendar
+            .admit::<Reads>(Place::Url(&events))
+            .expect("its own place");
+        assert_eq!(
+            read.needs().parts().iter().collect::<Vec<_>>(),
+            ["calendar"]
+        );
+        assert!(
+            calendar
+                .admit::<Sends>(Place::Url(&events))
+                .is_err_and(purpose)
+        );
+        assert!(
+            calendar
+                .admit::<Reads>(Place::Url(&inbox))
+                .is_err_and(place)
+        );
+        assert!(mail.admit::<Reads>(Place::Url(&events)).is_err_and(place));
+        let named = "name = \"PLUGIN_MAIL_ACCOUNT\"\n        purpose = [\"read\"]";
+        for (from, to, said) in [
+            (
+                named,
+                "name = \"PLUGIN_MAIL_OTHER\"\n        purpose = [\"read\"]",
+                "no other plugin",
+            ),
+            (
+                named,
+                "name = \"PLUGIN_MAIL_CLIENT_ID\"\n        purpose = [\"read\"]",
+                "no other plugin",
+            ),
+            (
+                named,
+                "name = \"PLUGIN_CALENDAR_ACCOUNT\"\n        purpose = [\"read\"]",
+                "no other plugin",
+            ),
+            (
+                "parts = [\"calendar\"]",
+                "parts = [\"photos\"]",
+                "declares no part",
+            ),
+            ("parts = [\"calendar\"]", "parts = []", "names no part"),
+            (
+                "parts = [\"calendar\"]",
+                "parts = [\"calendar\", \"calendar\"]",
+                "named twice",
+            ),
+            ("parts = [\"mail\"]", "parts = []", "names no part"),
+            (
+                "paths = [\"/calendar/v3/\"]",
+                "paths = [\"/calendar/v3/\"]\n        flow = \"password\"",
+                "must start with PLUGIN_CALENDAR_",
+            ),
+            (
+                "origins = [\"https://api.example.test\"]\n\n        [[plugins.grants]]\n        name = \"PLUGIN_MAIL_ACCOUNT\"\n        purpose = [\"read\"]",
+                "origins = [\"https://www.example.test\"]\n\n        [[plugins.grants]]\n        name = \"PLUGIN_MAIL_ACCOUNT\"\n        purpose = [\"read\"]",
+                "which the plugin does not declare",
+            ),
+            (
+                "name = \"calendar\"\n        from",
+                "name = \"mail\"\n        from",
+                "declared twice",
+            ),
+        ] {
+            let toml = ACCOUNT.replacen(from, to, 1);
+            assert_ne!(toml, ACCOUNT, "{from:?} is not in the fixture");
+            let refused = parse_all(&toml).expect_err(&format!("{from:?} -> {to:?}"));
+            assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
+        }
+        let twice = ACCOUNT.to_owned()
+            + "\n        [[plugins.grants]]\n        name = \"PLUGIN_MAIL_ACCOUNT\"\n        \
+               purpose = [\"read\"]\n        parts = [\"mail\"]\n        origin = \
+               \"https://api.example.test\"\n        paths = [\"/mail/v1/\"]\n";
+        let refused = parse_all(&twice).expect_err("one grant named twice");
+        assert!(refused.contains("declared twice"), "{refused}");
     }
 }

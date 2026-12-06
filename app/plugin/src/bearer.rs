@@ -84,7 +84,17 @@ pub(crate) fn mint<U: Use>(
             let value = fetched(name)?;
             let kept = KeptGrant::parse(value.expose(), flow.parts())
                 .ok_or_else(|| failed("its value is not a grant this box kept".to_owned()))?;
-            let post = flow.refresh(&client(flow, &fetched)?, &kept.refresh);
+            let lacks: Vec<&str> = (grant.needs().parts().iter())
+                .filter(|part| !kept.parts.contains(part))
+                .map(String::as_str)
+                .collect();
+            if !lacks.is_empty() {
+                return Err(Refusal::GrantLacksParts {
+                    grant: name.clone(),
+                    parts: lacks.join(","),
+                });
+            }
+            let post = flow.refresh(&client(flow, &fetched)?, &kept.refresh, grant.needs());
             (post, Stored::Grant(kept))
         }
         Flow::JwtBearer(flow) => {
@@ -217,6 +227,10 @@ mod tests {
         name = "statements"
         sentence = "its statements"
         scopes = ["https://api.example.test/statements"]
+        [[parts]]
+        name = "payments"
+        sentence = "its payments"
+        scopes = ["https://api.example.test/payments"]
     "#;
 
     const JWT_BEARER: &str = r#"
@@ -263,11 +277,16 @@ mod tests {
         )
         .expect("places");
         let url = PluginUrl::parse("https://api.example.test/v1/statements").expect("a url");
+        let parts = match flow {
+            Flow::AuthCode(_) => vec!["statements".to_owned()],
+            Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => Vec::new(),
+        };
         Grant::declare(
             &plugin,
             "PLUGIN_BANK_GRANT",
             flow,
             &["read".to_owned()],
+            &parts,
             places,
         )
         .expect("a grant")
@@ -315,14 +334,15 @@ mod tests {
     }
 
     const CODE_HELD: [(&str, &str); 3] = [
-        ("PLUGIN_BANK_GRANT", "statements 1//refresh"),
+        ("PLUGIN_BANK_GRANT", "statements,payments 1//refresh"),
         ("PLUGIN_BANK_CLIENT_ID", "client-1"),
         ("PLUGIN_BANK_CLIENT_SECRET", "client-secret-1"),
     ];
 
     /// A refresh flow against a scripted token endpoint: the grant's value and the declared
     /// client go to the declared endpoint and nowhere else, and the access token that comes back
-    /// is the bearer. Authorization code sends its client's secret; device code its scope.
+    /// is the bearer. Authorization code sends its client's secret and asks for only the parts its
+    /// use needs, though the grant holds more; device code sends its scope.
     #[test]
     fn a_refresh_flow_trades_its_refresh_token_for_a_bearer() {
         for (table, held, minted, url, fields) in [
@@ -336,6 +356,7 @@ mod tests {
                     ("refresh_token", "1%2F%2Frefresh"),
                     ("client_id", "client-1"),
                     ("client_secret", "client-secret-1"),
+                    ("scope", "https%3A%2F%2Fapi.example.test%2Fstatements"),
                 ],
             ),
             (
@@ -406,6 +427,14 @@ mod tests {
         );
         assert!(
             matches!(said(&silent, &CODE_HELD[..2]), Refusal::CredentialUnset(name) if name.as_str() == "PLUGIN_BANK_CLIENT_SECRET")
+        );
+        let lacking = [
+            ("PLUGIN_BANK_GRANT", "payments 1//refresh"),
+            CODE_HELD[1],
+            CODE_HELD[2],
+        ];
+        assert!(
+            matches!(said(&silent, &lacking), Refusal::GrantLacksParts { parts, .. } if parts == "statements")
         );
         assert!(silent.sent().is_empty());
     }
@@ -486,7 +515,8 @@ mod tests {
     }
 
     /// Each flow writes a rotation back in the shape it stores: an authorization-code grant keeps
-    /// its parts, and a service account's key is never replaced.
+    /// every part it holds, those this use did not ask for too, and a service account's key is
+    /// never replaced.
     #[test]
     fn a_rotation_is_kept_in_the_shape_its_flow_stores() {
         let rotating = || {
@@ -497,7 +527,7 @@ mod tests {
         };
         let code = effects(&rotating(), &CODE_HELD);
         mint(&grant(AUTH_CODE), &code, Duration::from_secs(5)).expect("a bearer");
-        assert_eq!(held(&code), "statements 1//rotated");
+        assert_eq!(held(&code), "statements,payments 1//rotated");
 
         let (private, _) = keypair();
         let key = serde_json::json!({"client_email": "bot@example.test", "private_key": private})
@@ -553,6 +583,7 @@ mod tests {
             "PLUGIN_BANK_GRANT",
             flow,
             &["read".to_owned()],
+            &[],
             places,
         )
         .expect("a grant");
@@ -657,6 +688,7 @@ mod tests {
             "PLUGIN_BANK_PASSWORD",
             Flow::Password,
             &["read".to_owned()],
+            &[],
             places,
         )
         .expect("a grant")
