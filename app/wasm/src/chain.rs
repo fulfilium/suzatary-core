@@ -7,8 +7,10 @@ use prodrome_data::event::{Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
 use suzatary_api::wire::Order;
 use suzatary_record::record::todo_event;
+use suzatary_signatures::chain_skeleton::ChainHeader;
+use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::objects::Object;
+use suzatary_store::replica::objects::{Move, Object};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use wasm_bindgen::prelude::*;
 
@@ -132,9 +134,7 @@ impl Chain {
                 answer: c.answer,
             })
             .collect();
-        crate::object_rows::framed(&suzatary_store::replica::objects::Move::<
-            suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>,
-        >::Own(owned))
+        crate::object_rows::framed(&Move::<Skeletal<ChainHeader>>::Own(owned))
     }
 }
 
@@ -335,6 +335,7 @@ mod tests {
     use super::Chain;
     use crate::Event;
     use crate::lifecycle::lifecycle;
+    use std::fmt::Write as _;
     use suzatary_store::replica::held::Node as _;
     use suzatary_store::replica::objects::Object;
 
@@ -522,10 +523,11 @@ mod tests {
     fn pinned(bytes: &[u8]) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../web/test/earlier-chain.hex");
-        let printed = format!(
-            "{}\n",
-            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        );
+        let mut printed = bytes.iter().fold(String::new(), |mut hex, b| {
+            write!(hex, "{b:02x}").expect("a string takes a write");
+            hex
+        });
+        printed.push('\n');
         if std::env::var_os("SUZATARY_WRITE_VECTORS").is_some() {
             std::fs::write(&path, &printed).expect("the test directory is writable");
         } else {

@@ -64,7 +64,7 @@ fn event(todo: &str, act: &Act, minute: u32) -> TodoEvent {
             actor,
             "todo",
             at,
-            MarkupSource::from_chain(&format!("{todo} at {minute}")),
+            MarkupSource::from_chain(format!("{todo} at {minute}")),
             spec.map_or_else(prodrome_term::fpl::mk_absent, term),
             Vec::new(),
             "",
