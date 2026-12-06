@@ -727,6 +727,9 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                     granted(held)
                 ),
                 MailCredential::Bridge => "Proton, through the local Bridge.".to_owned(),
+                MailCredential::Plugin => {
+                    "Read by its mail plugin, under the grants its table declares.".to_owned()
+                }
             };
             let sources = connected
                 .connection(Group::Mail, account.email.as_str())

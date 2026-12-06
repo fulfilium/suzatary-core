@@ -126,16 +126,23 @@ impl Mailbox {
         }
     }
 
-    /// An account of the roster, as its puller declares it to the lander: its inbox leaves. A
-    /// Gmail account has none, since lieer tags its own mail.
+    /// An account of the roster, as its puller declares it to the lander: its inbox leaves, then
+    /// those it keeps. A Gmail account has none, since lieer tags its own mail.
     #[must_use]
     pub fn of(mail_root: &Path, account: &MailAccount) -> Self {
-        let inbox = account.inbox_folders().iter();
+        let inbox = account
+            .inbox_folders()
+            .iter()
+            .map(|leaf| (leaf, Role::Inbox));
+        let kept = account.kept_folders().iter().map(|leaf| (leaf, Role::Kept));
         Self::new(
             mail_root,
             account.email.to_string(),
             account.subdir.clone(),
-            inbox.map(|leaf| (leaf.clone(), Role::Inbox)).collect(),
+            inbox
+                .chain(kept)
+                .map(|(leaf, role)| (leaf.clone(), role))
+                .collect(),
         )
     }
 

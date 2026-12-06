@@ -152,7 +152,7 @@ parsing the instance file <file>: TOML parse error at line 49, column 1
    |
 49 | [[mail.accounts]]
    | ^^^^^^^^^^^^^^^^^
-unknown variant `pigeon`, expected one of `gmail`, `google`, `ms-imap`, `proton`
+unknown variant `pigeon`, expected one of `gmail`, `google`, `ms-imap`, `proton`, `plugin`
 
 
 ## a gmail account with folders

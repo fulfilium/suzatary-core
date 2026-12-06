@@ -14,7 +14,7 @@ pub(crate) fn triage() -> Untrusted {
 
 /// The digests' owners, whose retractions alone bind.
 pub(crate) fn owners() -> BTreeSet<Actor> {
-    [Actor::new("ada").expect("an actor")].into()
+    [suzatary_testkit::world::ada()].into()
 }
 
 /// Every file under `root`, by its path relative to it, but a store's record of its heads and

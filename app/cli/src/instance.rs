@@ -493,6 +493,18 @@ impl Instance {
         Self::of(path, File::read(path)?, env)
     }
 
+    /// Refuse a mail account read by a plugin that no `[[plugins]]` table declares.
+    fn mail_plugins_declared(path: &Path, mail: &Mail, plugins: &Plugins) -> anyhow::Result<()> {
+        match (mail.accounts.plugins()).find(|table| plugins.named(table).is_none()) {
+            None => Ok(()),
+            Some(unnamed) => bail!(
+                "{}: a mail account is read by the plugin {unnamed:?}, and no [[plugins]] table \
+                 is named so",
+                path.display()
+            ),
+        }
+    }
+
     /// The file's sections checked against each other and rooted.
     pub(crate) fn of(path: &Path, file: File, env: &Env) -> anyhow::Result<Instance> {
         let code = CodeRoot(Self::code_root_in(
@@ -543,6 +555,7 @@ impl Instance {
             ..file.persona
         };
         let mail = file.mail.rooted(&data);
+        Self::mail_plugins_declared(path, &mail, &plugins)?;
         let settables = Settables::of_deployment(
             suzatary_io_model::model::TOKEN,
             NonEmpty::listed(notify.as_ref()).iter().copied(),

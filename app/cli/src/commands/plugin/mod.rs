@@ -5,6 +5,7 @@
 mod admit;
 pub mod bundled;
 pub mod check;
+pub mod mailboxes;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -111,12 +112,18 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
 fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
     let instance = Instance::open(path)?;
     let plugins = &instance.plugins;
+    let read_by_mail: Vec<&str> = instance.mail.accounts.plugins().collect();
     let chosen: Vec<&Manifest> = if args.names.is_empty() {
-        plugins.manifests.iter().collect()
+        (plugins.manifests.iter())
+            .filter(|manifest| !read_by_mail.contains(&manifest.name().as_str()))
+            .collect()
     } else {
         args.names
             .iter()
             .map(|name| {
+                if read_by_mail.contains(&name.as_str()) {
+                    bail!("plugin {name:?} reads a mail account, so `suzatary sync` runs it");
+                }
                 plugins.named(name).with_context(|| {
                     format!("no plugin named {name:?} in {}", instance.path.display())
                 })

@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync, folder_slug};
+use suzatary_mail::mail::fault::Fault;
 use suzatary_mail::mail::imap::{ImapError, Pull, SyncState, window_start};
 use suzatary_mail::mail::puller::{Puller, Unpulled};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
@@ -15,10 +16,12 @@ use suzatary_triage::mail::verbs::Backfilled;
 use crate::dial::{Dial as _, Granted};
 use crate::mailbox::dedup::canonical_hash;
 use crate::oauth::TokenStore;
+use crate::plugged::{Mailboxes, Plugged, keep_cursor};
 use crate::pullers::{Google, LIEER, Lieer, MBSYNC, Mbsync, Microsoft, pull_into};
 use suzatary_io_access::run::{Cmd, succeed};
 use suzatary_os::present::Present as _;
-use suzatary_plugin::land::{Batch, Index, Mailbox, land};
+use suzatary_plugin::Admitted;
+use suzatary_plugin::land::{Batch, Index, Mailbox, Wrote, land};
 
 /// The file whose hold a sync and a removed account's mail delete both take, in the sync's own
 /// state directory.
@@ -38,6 +41,75 @@ pub struct Syncer {
     state_dir: PathBuf,
     tokens: TokenStore,
     grants: crate::google::Grants,
+    mailboxes: std::sync::Arc<dyn Mailboxes>,
+}
+
+/// One account after its pull.
+enum Pulling {
+    /// Its puller wrote its files and said how it went.
+    Wrote(AccountSync),
+    /// A plugin answered, and nothing is written yet.
+    Answered(Plugged),
+}
+
+/// One account after the provenance law was asked about a plugin's answer.
+enum Admitting<'m> {
+    Wrote(AccountSync),
+    Admitted(Admitted<'m>, PathBuf),
+    Refused(String),
+}
+
+/// What is left to do for one account once its batch is landed.
+enum Owed {
+    Done(AccountSync),
+    Refused(String),
+    /// Keep the cursor if the batch was written.
+    Cursor {
+        path: PathBuf,
+        cursor: Vec<u8>,
+        searched: Vec<String>,
+    },
+}
+
+impl Owed {
+    fn settle(self, account: &MailAccount, wrote: Result<Wrote, ImapError>) -> AccountSync {
+        let unpulled = |class, said: String| {
+            let said = tail(&said);
+            failed(account, Unpulled { class, said })
+        };
+        match (self, wrote) {
+            (Owed::Done(synced), _) => synced,
+            (Owed::Refused(why), _) => unpulled(Fault::Unclassified, why),
+            (Owed::Cursor { .. }, Err(failed)) => unpulled(failed.class(), failed.to_string()),
+            (
+                Owed::Cursor {
+                    path,
+                    cursor,
+                    searched,
+                },
+                Ok(Wrote { written, held }),
+            ) => match keep_cursor(&path, &cursor) {
+                Ok(()) => AccountSync {
+                    account: account.email.clone(),
+                    outcome: Outcome::Succeeded,
+                    tail: tail(&format!(
+                        "{written} new, {held} already held; searched {}",
+                        searched.join(", ")
+                    )),
+                },
+                Err(why) => unpulled(Fault::Unclassified, why),
+            },
+        }
+    }
+}
+
+/// An account whose pull failed as `unpulled` says.
+fn failed(account: &MailAccount, Unpulled { class, said }: Unpulled) -> AccountSync {
+    AccountSync {
+        account: account.email.clone(),
+        outcome: Outcome::Failed(class),
+        tail: said,
+    }
 }
 
 impl Index for Syncer {
@@ -64,6 +136,7 @@ impl Syncer {
         mbsyncrc: impl Into<PathBuf>,
         state_dir: impl Into<PathBuf>,
         (tokens, grants): (TokenStore, crate::google::Grants),
+        mailboxes: std::sync::Arc<dyn Mailboxes>,
     ) -> Self {
         Self {
             accounts,
@@ -74,6 +147,7 @@ impl Syncer {
             state_dir: state_dir.into(),
             tokens,
             grants,
+            mailboxes,
         }
     }
 
@@ -99,21 +173,41 @@ impl Syncer {
             .err()
             .map(|failed| format!("the sync's hold could not be taken: {failed}"));
         let since = window_start(today);
-        let synced: Vec<AccountSync> = self
-            .accounts
-            .accounts()
-            .iter()
-            .map(|account| self.one(account, since))
+        let accounts = self.accounts.accounts();
+        let pulled: Vec<Pulling> = (accounts.iter())
+            .map(|account| self.pull(account, since))
             .collect();
 
-        let mailboxes: Vec<Mailbox> = self
-            .accounts
-            .accounts()
-            .iter()
+        let mailboxes: Vec<Mailbox> = (accounts.iter())
             .map(|account| Mailbox::of(&self.mail_root, account))
             .collect();
-        let batches: Vec<Batch<'_>> = mailboxes.iter().map(Batch::empty).collect();
+        let admitted: Vec<Admitting<'_>> = (pulled.into_iter().zip(&mailboxes))
+            .map(|(pulling, mailbox)| match pulling {
+                Pulling::Wrote(synced) => Admitting::Wrote(synced),
+                Pulling::Answered(Plugged { pulled, cursor }) => match pulled.admit(mailbox) {
+                    Ok(admitted) => Admitting::Admitted(admitted, cursor),
+                    Err(refused) => Admitting::Refused(refused.to_string()),
+                },
+            })
+            .collect();
+        let (batches, owed): (Vec<Batch<'_>>, Vec<Owed>) = (admitted.into_iter().zip(&mailboxes))
+            .map(|(admitting, mailbox)| match admitting {
+                Admitting::Wrote(synced) => (Batch::empty(mailbox), Owed::Done(synced)),
+                Admitting::Refused(why) => (Batch::empty(mailbox), Owed::Refused(why)),
+                Admitting::Admitted(admitted, path) => (
+                    admitted.batch,
+                    Owed::Cursor {
+                        path,
+                        cursor: admitted.cursor,
+                        searched: admitted.searched,
+                    },
+                ),
+            })
+            .unzip();
         let landed = land(self, canonical_hash, &batches);
+        let synced = (accounts.iter().zip(owed).zip(landed.wrote))
+            .map(|((account, owed), wrote)| owed.settle(account, wrote))
+            .collect();
         SyncReport {
             synced,
             notmuch: landed.notmuch,
@@ -125,25 +219,15 @@ impl Syncer {
         crate::mailbox::indexed_by(Cmd::new(&self.notmuch).args(args), self.config.as_deref())
     }
 
-    fn one(&self, account: &MailAccount, since: chrono::NaiveDate) -> AccountSync {
-        let (outcome, tail) = match self.puller(account).pull(since) {
-            Ok(said) => (Outcome::Succeeded, said),
-            Err(Unpulled { class, said }) => (Outcome::Failed(class), said),
-        };
-        AccountSync {
-            account: account.email.clone(),
-            outcome,
-            tail,
-        }
-    }
-
-    fn puller(&self, account: &MailAccount) -> Box<dyn Puller> {
+    /// Pull one account: a built-in puller writes its own files, and a plugin's answer waits for
+    /// the landing.
+    fn pull(&self, account: &MailAccount, since: chrono::NaiveDate) -> Pulling {
         let maildir = self.mail_root.join(&account.subdir);
         let lieer = |maildir: PathBuf| Lieer {
             program: PathBuf::from(LIEER),
             maildir,
         };
-        match &account.sync {
+        let puller: Box<dyn Puller> = match &account.sync {
             Sync::Gmail => Box::new(lieer(maildir)),
             Sync::Google => Box::new(Google {
                 account: account.email.address().clone(),
@@ -162,7 +246,27 @@ impl Syncer {
                 state_dir: self.state_dir.clone(),
                 dial: Granted::new(self.tokens.clone()),
             }),
-        }
+            Sync::Plugin(by) => {
+                let pulled = Plugged::pull(
+                    self.mailboxes.as_ref(),
+                    &self.state_dir,
+                    (account, by),
+                    since,
+                );
+                return pulled.map_or_else(
+                    |unpulled| Pulling::Wrote(failed(account, unpulled)),
+                    Pulling::Answered,
+                );
+            }
+        };
+        Pulling::Wrote(match puller.pull(since) {
+            Ok(tail) => AccountSync {
+                account: account.email.clone(),
+                outcome: Outcome::Succeeded,
+                tail,
+            },
+            Err(unpulled) => failed(account, unpulled),
+        })
     }
 
     /// `notmuch new`, as a sync runs it, for files written outside a sync.
@@ -260,6 +364,38 @@ pub(crate) use suzatary_plugin::land::tail;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A plugin's cursor is kept only once its batch is written, so a failed landing is asked
+    /// again from the cursor before it.
+    #[test]
+    fn a_cursor_is_kept_only_when_its_batch_was_written() {
+        let dir = suzatary_testkit::scratch("plugged-cursor");
+        let account = suzatary_testkit::world::mail::gmail("her@example.test", "her");
+        let owed = |name: &str| Owed::Cursor {
+            path: dir.path().join(name),
+            cursor: b"after".to_vec(),
+            searched: vec!["INBOX".to_owned()],
+        };
+        let unwritten = ImapError::Maildir {
+            what: "written",
+            why: "the disk is full".to_owned(),
+        };
+        let lost = owed("lost").settle(&account, Err(unwritten));
+        assert!(matches!(lost.outcome, Outcome::Failed(_)));
+        assert!(!dir.path().join("lost").exists());
+
+        let wrote = Wrote {
+            written: 2,
+            held: 1,
+        };
+        let kept = owed("kept").settle(&account, Ok(wrote));
+        assert_eq!(kept.outcome, Outcome::Succeeded);
+        assert_eq!(kept.tail, "2 new, 1 already held; searched INBOX");
+        assert_eq!(
+            std::fs::read(dir.path().join("kept")).ok(),
+            Some(b"after".to_vec())
+        );
+    }
 
     /// A sync state round-trips, and only a missing one is a first sync: an unreadable state
     /// must not read as one, which would refetch the whole folder.

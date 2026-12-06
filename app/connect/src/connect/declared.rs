@@ -61,12 +61,10 @@ impl Declared {
                 Params::Folder(folder.clone()),
             )
         }));
-        connections.extend(self.accounts.iter().map(|account| {
-            made(
-                AccountKind::of(&account.sync).template().template(),
-                AccountKind::params(account),
-            )
-        }));
+        connections.extend(
+            (self.accounts.iter().filter_map(AccountKind::connection))
+                .map(|(kind, params)| made(kind.template().template(), params)),
+        );
         for manifest in &self.plugins {
             let bundle = TemplateId::Bundle(manifest.name().clone());
             if let Ok(template) = super::template(&self.release, &bundle) {

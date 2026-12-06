@@ -8,6 +8,30 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.362] - 2026-12-06
+
+- Completes `testweight`: We hold the existing tests to the rule AGENTS.md section 8 already states, one crate per pull request, largest first (the CLI's tests, then api, stores, the script guards, server). We keep a standing test only for what is complicated or costly to get wrong: merge and fold laws, orders and concurrency, migrations and stored formats, security and privacy boundaries. We delete a test of a simple transform, a test of what a type proves, a test another test covers, and a test that only reads a script's text. We fold a test copied per case into one test that loops over its cases. We keep one test world in the shared test kit. Each pull request lists what it deleted by class and what it kept, with the line count before and after.
+
+### Added
+- **A mail account can be read by a `mailbox` plugin.** An account with `sync = "plugin"` names a
+  `[[plugins]]` table (`plugin`), its `inbox_folders` and its `kept_folders`. `suzatary sync`
+  loads the table's component, runs it over the server its grant names (the public internet,
+  checked against the web's roots, signed in as the account's address), and lands its answer
+  through the provenance law into the account's maildir in the same landing as every other
+  account. The plugin's cursor is kept only when its batch was written. `suzatary plugin sync`
+  does not run such a table, and an account that names no declared table stops the instance
+  from opening.
+
+### Changed
+- **The lines' skeleton is placed without a set of names when it is filled whole.** A warm load of
+  the lines into an empty replica no longer collects every touched name before it places each
+  line's heads and what it lacks. The hold's loop fell from a median of 183 ms to 98 ms per load of
+  13,000 lines.
+- **Fewer tests in the api, server and io-chains crates, and two unread vectors gone.** The
+  `standings.json` and `blocks.json` web vectors and their tests are deleted: no web test read them.
+  Three tests that another test already covers are deleted, and io-chains uses the test kit's
+  `Fixed`, `At` and `ada()`.
+
 ## [2.1.361] - 2026-12-06
 
 - Completes `lazysync`: Lazy sync by hash: a small eager skeleton (the DAG of hashes and headers, each with its size), content fetched on demand by hash, cached as immutable on the box and in IndexedDB, prefetched by recency, folds memoised per node; the tab sums the sizes it lacks and shows the pull as a progress bar (bytes done of bytes needed, per store), and today's whole-store pulls report their total size with the first piece so the bar works before the later stages.

@@ -155,6 +155,8 @@ impl suzatary_connect::secrets::Secrets for Declared {
                 smtp: false,
                 calendar: false,
             },
+            // Its grants are its plugin table's, which the plugin's health reports.
+            Sync::Plugin(_) => MailGrants::default(),
             Sync::MsImap(_) | Sync::Gmail | Sync::Proton(_) => {
                 let held = self
                     .tokens

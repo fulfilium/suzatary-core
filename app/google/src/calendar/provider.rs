@@ -66,7 +66,7 @@ impl Provider {
     pub const fn home(sync: &Sync) -> Self {
         match sync {
             Sync::MsImap(_) => Provider::Microsoft,
-            Sync::Google | Sync::Gmail | Sync::Proton(_) => Provider::Google,
+            Sync::Google | Sync::Gmail | Sync::Proton(_) | Sync::Plugin(_) => Provider::Google,
         }
     }
 
