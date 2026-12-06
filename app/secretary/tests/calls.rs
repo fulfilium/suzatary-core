@@ -29,7 +29,7 @@ use suzatary_services::repos::{Patch, RepoRow, Visibility};
 use suzatary_services::repositories::{RepoFailure, Repositories};
 use suzatary_signatures::signatures::findings_of;
 use suzatary_store::store::{Prodrome, Reads, StoreError, WriteLock, append_to, linearised};
-use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkMessage, Uid};
+use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, JunkMessage};
 use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 
 fn chain() -> ChainPolicy {
@@ -239,10 +239,10 @@ impl Junk for Fixed {
     ) -> Result<Vec<JunkHeader>, JunkFailure> {
         Ok(Vec::new())
     }
-    fn junk_message(&self, account: &str, uid: Uid) -> Result<JunkMessage, JunkFailure> {
+    fn junk_message(&self, account: &str, id: JunkId) -> Result<JunkMessage, JunkFailure> {
         Err(JunkFailure::Missing {
             account: account.to_owned(),
-            uid: uid.0,
+            id,
         })
     }
 }
@@ -388,6 +388,7 @@ fn valid(verb: &str, name: &str) -> Value {
         ("propose_act", "act") => json!("auth"),
         ("propose_forward", "as") => json!("attached"),
         ("search_older", "query") => json!("subject:invite"),
+        ("junk_show", "id") => json!("uid:3"),
         ("search_older", "since") => json!("2023-01-01"),
         ("drive_read", "path") => json!("/my-files/a.pdf"),
         ("drive_list", "path") => json!("/my-files"),

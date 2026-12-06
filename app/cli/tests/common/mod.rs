@@ -3840,11 +3840,11 @@ impl Junk for FakeJunk {
     fn junk_message(
         &self,
         account: &str,
-        uid: junk::Uid,
+        id: junk::JunkId,
     ) -> Result<junk::JunkMessage, JunkFailure> {
         self.folder(account)?
             .iter()
-            .find(|(header, _)| header.uid() == uid)
+            .find(|(header, _)| header.id() == id)
             .map(|(header, body)| junk::JunkMessage {
                 account: account.to_owned(),
                 header: header.clone(),
@@ -3853,7 +3853,7 @@ impl Junk for FakeJunk {
             })
             .ok_or(JunkFailure::Missing {
                 account: account.to_owned(),
-                uid: uid.0,
+                id,
             })
     }
 }

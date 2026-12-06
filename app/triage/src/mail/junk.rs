@@ -249,10 +249,58 @@ pub fn normalize_seed_file(text: &str) -> BTreeSet<Domain> {
         .collect()
 }
 
-/// The handle `junk_show` takes back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(transparent)]
-pub struct Uid(pub u32);
+/// The handle `junk_show` takes back: what finds one message of an account's Junk again. Its one
+/// text form is `uid:<n>` or `sha256:<16 hex digits>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JunkId {
+    /// The server's UID, for an account the box reads over its own session.
+    Uid(u32),
+    /// The first 64 bits of the sha256 of the message's bytes, for an account a plugin reads: its
+    /// answer carries no UID, and the same message has the same bytes in every answer.
+    Digest(u64),
+}
+
+impl std::fmt::Display for JunkId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Uid(uid) => write!(f, "uid:{uid}"),
+            Self::Digest(digest) => write!(f, "sha256:{digest:016x}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is no junk id: it is uid:<n> or sha256:<16 hex digits>, as a digest row gives it")]
+pub struct NotAJunkId(pub String);
+
+impl std::str::FromStr for JunkId {
+    type Err = NotAJunkId;
+
+    fn from_str(text: &str) -> Result<Self, NotAJunkId> {
+        let hex = |digits: &str| {
+            (digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| u64::from_str_radix(digits, 16).ok())
+                .flatten()
+        };
+        let digits = |digits: &str| {
+            (digits.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| digits.parse().ok())
+                .flatten()
+        };
+        match text.split_once(':') {
+            Some(("uid", uid)) => digits(uid).map(Self::Uid),
+            Some(("sha256", digest)) => hex(digest).map(Self::Digest),
+            _ => None,
+        }
+        .ok_or_else(|| NotAJunkId(text.to_owned()))
+    }
+}
+
+impl Serialize for JunkId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
 
 /// Spam writes subjects of any length.
 const HEADER_CHARS: usize = 200;
@@ -267,7 +315,7 @@ pub(crate) const MAX_DOMAINS: usize = 50;
 /// address it shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JunkHeader {
-    uid: Uid,
+    id: JunkId,
     from: String,
     #[serde(skip)]
     sender: Sender,
@@ -279,7 +327,7 @@ impl JunkHeader {
     /// `name` and `address` of `From` may each be absent; `date` is raw.
     #[must_use]
     pub fn new(
-        uid: Uid,
+        id: JunkId,
         name: Option<&str>,
         address: Option<&str>,
         subject: &str,
@@ -294,7 +342,7 @@ impl JunkHeader {
             (None, None) => String::new(),
         };
         Self {
-            uid,
+            id,
             from: suzatary_base::spelling::shorten(&from, HEADER_CHARS).to_owned(),
             sender: address
                 .and_then(Domain::of_address)
@@ -305,8 +353,8 @@ impl JunkHeader {
     }
 
     #[must_use]
-    pub fn uid(&self) -> Uid {
-        self.uid
+    pub fn id(&self) -> JunkId {
+        self.id
     }
 
     #[must_use]
@@ -354,12 +402,13 @@ pub struct JunkDigest {
     pub(crate) by_domain: Vec<(Sender, usize, Option<Origin>)>,
     /// How many sender domains are not in `by_domain`.
     pub domains_left_out: usize,
-    /// Newest UID first.
+    /// Newest first.
     pub(crate) outside_churn: Vec<JunkHeader>,
     /// How many headers outside churn are not in `outside_churn`.
     pub listed_left_out: usize,
 }
 
+/// `headers` are in the order the folder received them, oldest first.
 #[must_use]
 pub fn digest(
     account: &str,
@@ -382,9 +431,9 @@ pub fn digest(
     by_domain.sort_by(|(a, m, _), (b, n, _)| n.cmp(m).then_with(|| a.cmp(b)));
     let mut outside_churn: Vec<JunkHeader> = headers
         .into_iter()
+        .rev()
         .filter(|header| !churn.covers(&header.sender))
         .collect();
-    outside_churn.sort_by_key(|header| std::cmp::Reverse(header.uid));
     let domains_left_out = by_domain.len().saturating_sub(MAX_DOMAINS);
     by_domain.truncate(MAX_DOMAINS);
     let listed_left_out = outside_churn.len().saturating_sub(MAX_LISTED);
@@ -489,7 +538,7 @@ mod tests {
         let headers: Vec<JunkHeader> = (0..5000)
             .map(|n| {
                 JunkHeader::new(
-                    Uid(n),
+                    JunkId::Uid(n),
                     Some(&"N".repeat(1000)),
                     Some(&format!("a@sender-{}.example.net", n % 300)),
                     &"S".repeat(10_000),
@@ -511,7 +560,11 @@ mod tests {
         assert_eq!(swept.total, 5000);
         assert_eq!(swept.outside_churn.len(), MAX_LISTED);
         assert_eq!(swept.listed_left_out, 5000 - MAX_LISTED);
-        assert_eq!(swept.outside_churn[0].uid(), Uid(4999), "newest first");
+        assert_eq!(
+            swept.outside_churn[0].id(),
+            JunkId::Uid(4999),
+            "newest first"
+        );
         assert_eq!(swept.by_domain.len(), MAX_DOMAINS);
         assert_eq!(swept.domains_left_out, 300 - MAX_DOMAINS);
         let printed = serde_json::json!({"churn": churn.summary(), "account": swept}).to_string();
@@ -559,7 +612,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(at, sender)| JunkHeader::new(
-                    Uid(u32::try_from(at).expect("small")), None, sender.as_deref(), "", "",
+                    JunkId::Uid(u32::try_from(at).expect("small")), None, sender.as_deref(), "", "",
                 ))
                 .collect();
             let swept = digest("x@example.test", headers, &churn, window());
@@ -582,7 +635,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(at, sender)| JunkHeader::new(
-                    Uid(u32::try_from(at).expect("small")), None, sender.as_deref(), "", "",
+                    JunkId::Uid(u32::try_from(at).expect("small")), None, sender.as_deref(), "", "",
                 ))
                 .collect();
             let kept = headers.iter().filter(|h| !churn.covers(h.sender())).count();
