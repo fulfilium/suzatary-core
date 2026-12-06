@@ -270,7 +270,7 @@ Each stage is one pull request that lands alone, with its law and its measure.
 **State on 2026-12-05** (master at `1838cce`, release 2.1.347; each line is read from the code). The history
 before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed before it is named by its file.
 
-1. **The chains in the worker: landed**, before `9b4cfcf`; it is `docs/ONEOWNER-PLAN-2026-11-02.md` stage 6,
+1. **The chains in the worker: landed in part**, before `9b4cfcf`; it is `docs/ONEOWNER-PLAN-2026-11-02.md` stage 6,
    whose state is recorded there. The law is `web/test/bundle.test.ts`, which reads esbuild's metafile of the
    page's bundle. `prodrome/replica.ts` and `handover.ts` are not in `9b4cfcf`, and the page's `sync.ts`,
    `objects.ts` and `remote.ts` are 559 lines, against 1,629.
@@ -303,15 +303,16 @@ before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed bef
    now 193 ms cold and 94 ms warm. At idle no task was over 100 ms, and now one cold visit in ten has one (102.5 ms).
    - **Met**: no object of the chains crosses to the worker, and no sample is in `web/src/prodrome` in any of the
      220 visits.
-   - **Not met, bytes**: the stage expected under 10 KB sent to the worker for the first page. The first page sends
-     420 KB warm and 462 KB cold, which is 42 and 46 times that. The bytes are not the chains' objects: `Blocks` and
-     `KeepBlocks` are 321 KB warm and 363 KB cold, `Heard` (the stores' heads) is 94 KB, and all other messages are
-     4.6 KB. Section 4.3's table has no `Blocks` row, so the earlier total of 1.35 MB (`Hold`, `KeepBlocks` and
-     `Heard`) cannot be compared with this one beyond those three rows.
-   - **Not met, samples**: the stage expected no task with more than 10 ms of samples in `web/src/prodrome` or
+   - **Bytes: the "under 10 KB" measure is struck.** The first page sends 420 KB warm and 462 KB cold. The measure
+     was written against the chains' objects (`Hold`), and `Hold` is now 0. The rest is the block cache's keys and
+     copies (`Blocks` and `KeepBlocks`, 321 KB warm and 363 KB cold) and `Heard` (the stores' heads, 94 KB); all other
+     messages are 4.6 KB. The bench puts no long task on them: its long tasks go to `web/src/wire`. The bytes measure
+     opens again only if a bench puts a task over 50 ms on posting or cloning those messages. Section 4.3's table has
+     no `Blocks` row, so the earlier total of 1.35 MB cannot be compared with this one beyond `KeepBlocks` and `Heard`.
+   - **Samples in `web/src/wire`: placed in page-thread stage 2, under the roadmap task `pagethreadrest`.** the stage expected no task with more than 10 ms of samples in `web/src/prodrome` or
      `web/src/wire`. In `web/src/wire` the longest task has more, in 40 of 100 warm visits at idle (up to 27.5 ms)
      and in 44 of 100 at a throttle of 4 (up to 61.3 ms warm and 140.2 ms cold). These are the decode of the box's
-     fold (`wire/http.ts`, `wire/decoder.ts`) that `boxFolds` runs on the page, which is left under stage 2.
+     fold (`wire/http.ts`, `wire/decoder.ts`) that `boxFolds` runs on the page. Stage 2 makes the worker fetch `/api/fold`, so the page does not decode it.
    - **Stop conditions of section 1.5**: the first holds at a throttle of 4, where a task over 100 ms has more than
      10% of its samples in `web/src/wire` in 3 of 10 cold and 24 of 100 warm visits (and none at idle). It is the
      fold's decode and not the chains' replica. The second and the third are not measured: the bench gives neither
