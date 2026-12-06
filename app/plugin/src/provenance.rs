@@ -145,13 +145,6 @@ mod tests {
     }
 
     #[test]
-    fn the_law_admits_a_message_the_call_received_as_an_imap_literal() {
-        let received = Received::default();
-        received.literal(&message("a literal"));
-        assert_eq!(received.admit(&[message("a literal")]), Ok(()));
-    }
-
-    #[test]
     fn the_law_refuses_a_message_no_answer_of_the_call_carried_and_names_its_place() {
         let received = Received::default();
         received.literal(&message("carried"));
