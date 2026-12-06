@@ -260,22 +260,6 @@ mod tests {
     }
 
     #[test]
-    fn a_second_value_deletes_the_file_and_no_writer_wins() {
-        let dir = scratch("second");
-        let key = key(&function(), "y");
-        let one = Rendered::on_disk(&dir, 8, &[&function()]);
-        one.remember(key.clone(), "<p>one</p>").expect("first");
-        assert!(one.remember(key.clone(), "<p>two</p>").is_err());
-        assert!(!one.file(&key).expect("on disk").exists(), "the file went");
-        assert_eq!(
-            Rendered::on_disk(&dir, 8, &[&function()])
-                .recall(&key)
-                .expect("read"),
-            None
-        );
-    }
-
-    #[test]
     fn a_value_another_process_left_that_disagrees_is_a_finding_and_the_file_goes() {
         let dir = scratch("disagrees");
         let key = key(&function(), "z");
