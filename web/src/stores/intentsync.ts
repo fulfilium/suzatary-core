@@ -55,20 +55,26 @@ export namespace intentsync {
     if (!intents.wants(source.state(), key)) return { type: "Already" }
     source.dispatch({ type: "Asked", key, act: a })
     const asked = source.state().asked.get(key)?.asks ?? 0
-    const taking = a.type === "Answer" ? asks.taking(a.answer, secret) : null
-    const sealed = taking !== null && taking.type === "Seal"
-    const answer = await (a.type === "Seal"
-      ? appendAct(a.event)
-      : a.type === "Topic"
-        ? storesync.write(a.write, a.at)
-        : a.type === "Rename"
-          ? storesync.seal({ type: "Rename", conversation: a.conversation, title: a.title }, time.moment())
-          : a.type === "Answer"
-            ? sealed
-              ? storesync.tap(a.at.proposal, taking.tap, time.moment())
-              : asks.route(a.at, taking.answer, secret)
-            : asks.send(a)
-    ).then(() => TAKEN, answerOf(a, sealed))
+    const sealed = a.type === "Answer" && asks.taking(a.answer, secret).type === "Seal"
+    const delivered = (): Promise<unknown> => {
+      switch (a.type) {
+        case "Seal":
+          return appendAct(a.event)
+        case "Topic":
+          return storesync.write(a.write, a.at)
+        case "Rename":
+          return storesync.seal({ type: "Rename", conversation: a.conversation, title: a.title }, time.moment())
+        case "Answer": {
+          const taking = asks.taking(a.answer, secret)
+          return taking.type === "Seal" ? storesync.tap(a.at.proposal, taking.tap, time.moment()) : asks.route(a.at, taking.answer, secret)
+        }
+        case "Erase":
+        case "Retract":
+        case "Forget":
+          return asks.send(a)
+      }
+    }
+    const answer = await delivered().then(() => TAKEN, answerOf(a, sealed))
     source.dispatch({ type: "Answered", key, asks: asked, answer })
     heard(answer)
     if (answer.type === "Taken" && (a.type === "Seal" || a.type === "Topic" || a.type === "Rename" || a.type === "Forget" || a.type === "Retract" || sealed)) source.dispatch({ type: "Subsumed", key })
