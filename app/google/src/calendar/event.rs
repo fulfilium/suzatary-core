@@ -1,5 +1,7 @@
 //! An event the owner's tap writes to an account's own calendar, whichever provider keeps it.
 
+use suzatary_mail::mail::address::EmailAddress;
+
 use super::When;
 
 /// An event's title, as a card shows it and the tap writes it: one line, at most 200
@@ -32,6 +34,9 @@ pub struct NewEvent {
     pub when: When,
     /// Where, `""` for nowhere in particular.
     pub place: String,
+    /// Whom a Google calendar invites, each once, in the order given. Empty: nobody, and no
+    /// video link.
+    pub attendees: Vec<EmailAddress>,
 }
 
 impl NewEvent {
@@ -45,7 +50,19 @@ impl NewEvent {
             title: EventTitle::parse(title)?,
             when,
             place: place.to_owned(),
+            attendees: Vec::new(),
         })
+    }
+
+    /// This event with `attendees` invited, a repeated address kept once.
+    #[must_use]
+    pub fn inviting(mut self, attendees: impl IntoIterator<Item = EmailAddress>) -> Self {
+        for attendee in attendees {
+            if !self.attendees.contains(&attendee) {
+                self.attendees.push(attendee);
+            }
+        }
+        self
     }
 
     #[must_use]
@@ -63,11 +80,18 @@ impl NewEvent {
                 format!("all day from {start} to {}", end.pred_opt().unwrap_or(end))
             }
         };
-        if self.place.is_empty() {
-            format!("“{}”, {when}", self.title.as_str())
+        let place = if self.place.is_empty() {
+            String::new()
         } else {
-            format!("“{}”, {when}, at {}", self.title.as_str(), self.place)
-        }
+            format!(", at {}", self.place)
+        };
+        let invited = if self.attendees.is_empty() {
+            String::new()
+        } else {
+            let who: Vec<&str> = self.attendees.iter().map(EmailAddress::as_str).collect();
+            format!(", inviting {} with a Google Meet link", who.join(", "))
+        };
+        format!("“{}”, {when}{place}{invited}", self.title.as_str())
     }
 }
 
@@ -78,6 +102,9 @@ struct Spelled {
     title: String,
     when: String,
     place: String,
+    /// An act stored before invitations has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attendees: Vec<EmailAddress>,
 }
 
 impl serde::Serialize for NewEvent {
@@ -86,6 +113,7 @@ impl serde::Serialize for NewEvent {
             title: self.title.as_str().to_owned(),
             when: self.when.print(),
             place: self.place.clone(),
+            attendees: self.attendees.clone(),
         }
         .serialize(serializer)
     }
@@ -96,6 +124,8 @@ impl<'de> serde::Deserialize<'de> for NewEvent {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let spelled = Spelled::deserialize(deserializer)?;
         let when = When::parse(&spelled.when).map_err(serde::de::Error::custom)?;
-        Self::new(&spelled.title, when, &spelled.place).map_err(serde::de::Error::custom)
+        Self::new(&spelled.title, when, &spelled.place)
+            .map(|event| event.inviting(spelled.attendees))
+            .map_err(serde::de::Error::custom)
     }
 }

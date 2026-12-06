@@ -124,9 +124,16 @@ fn occurrence(item: &serde_json::Value, name: &CalendarName) -> Option<Occurrenc
     )
 }
 
+/// Where `event` is written. An event with attendees asks Google to make its Meet link and to
+/// send the invitations.
 #[must_use]
-pub fn insert_url(endpoints: &Endpoints) -> String {
-    format!("{}/calendars/primary/events", endpoints.calendar())
+pub fn insert_url(endpoints: &Endpoints, event: &NewEvent) -> String {
+    let url = format!("{}/calendars/primary/events", endpoints.calendar());
+    if event.attendees.is_empty() {
+        url
+    } else {
+        format!("{url}?conferenceDataVersion=1&sendUpdates=all")
+    }
 }
 
 /// `event` under the id `effect`, the box's own, so an insert of an id the calendar already
@@ -152,6 +159,17 @@ pub fn insert_body(event: &NewEvent, effect: &EffectName) -> serde_json::Value {
     });
     if !event.place.is_empty() {
         body["location"] = serde_json::Value::String(event.place.clone());
+    }
+    if !event.attendees.is_empty() {
+        body["attendees"] = event
+            .attendees
+            .iter()
+            .map(|attendee| serde_json::json!({"email": attendee.as_str()}))
+            .collect();
+        body["conferenceData"] = serde_json::json!({"createRequest": {
+            "requestId": effect.as_str(),
+            "conferenceSolutionKey": {"type": "hangoutsMeet"},
+        }});
     }
     body
 }
@@ -283,7 +301,7 @@ mod tests {
         )
         .expect("an event");
         assert_eq!(
-            insert_url(&Endpoints::google()),
+            insert_url(&Endpoints::google(), &event),
             "https://www.googleapis.com/calendar/v3/calendars/primary/events"
         );
         let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");

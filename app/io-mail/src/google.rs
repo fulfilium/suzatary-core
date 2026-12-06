@@ -155,7 +155,7 @@ impl Google {
         };
         match self.http.send(crate::calendar::bounded(
             Req::json(
-                suzatary_google::google::insert_url(&self.endpoints),
+                suzatary_google::google::insert_url(&self.endpoints, event),
                 &suzatary_google::google::insert_body(event, effect),
             ),
             &token.token,
