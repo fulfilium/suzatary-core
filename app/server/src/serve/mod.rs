@@ -33,6 +33,7 @@ mod chain;
 pub mod checks;
 pub mod compaction;
 mod conversation_worker;
+mod executor;
 mod fresh;
 pub mod google;
 mod guard;
@@ -198,6 +199,10 @@ pub struct Inner {
     pub consenting: Arc<google::Consenting>,
     /// Held across a filing, so none files a card twice.
     pub noticing: Arc<Mutex<Option<Heard>>>,
+    /// Rung when a tap is written, so the executor reads the inbox.
+    pub executing: Arc<tokio::sync::Notify>,
+    /// The executor's run, begun by the first read of the inbox, whoever makes it.
+    pub(crate) run: Arc<std::sync::OnceLock<executor::Run>>,
     /// Secret store answers since the last filing.
     pub secrets_answered: Arc<Mutex<suzatary_connect::secrets::SecretAnswers>>,
     pub epochs: Arc<Epochs>,
@@ -434,6 +439,8 @@ impl State {
             verify: Arc::new(Unverified),
             consenting,
             noticing: Arc::default(),
+            executing: Arc::default(),
+            run: Arc::default(),
             secrets_answered: Arc::default(),
             epochs: Arc::new(Epochs::remembered()),
             frontiers: Arc::new(Frontiers::remembered(prodrome_store::store::frontier::KEPT)),
@@ -1114,6 +1121,7 @@ pub fn after_started(state: &State, moved: Arc<tokio::sync::Notify>) {
         after_start("waiting", move || resume_waiting(&waiting)).await;
         erase_after_start(caps);
         notice_from_now_on(&after, moved);
+        tokio::spawn(executor::executing(after));
     });
 }
 

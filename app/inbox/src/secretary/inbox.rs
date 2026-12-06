@@ -20,10 +20,13 @@ use suzatary_todo::wire::todo::Fulfillment;
 use crate::content_id::ContentId;
 use crate::secretary::inbox_event::{InboxEvent, Said};
 use crate::secretary::inbox_reading::{Answer, Conflict, Reading};
-use crate::secretary::inbox_registers::{ContentRegister, StateRegister};
+use crate::secretary::inbox_registers::{
+    ContentRegister, InboxRegisters, StateRegister, TapRegister,
+};
 use crate::secretary::proposal::{Proposal, Reasons};
 use crate::secretary::proposer::Proposer;
 use crate::secretary::responded::{CheckFields, Done, Performed, Responded, Tried, Withdrawal};
+use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal};
 use suzatary_base::reference::{ProposalRef, TodoRef};
@@ -318,6 +321,8 @@ pub struct Object {
     /// Every response, each after every one it descends from.
     pub responses: Vec<Responded>,
     pub reading: Reading,
+    /// The taps of its tap register that no response answers: what the executor performs.
+    pub taps: Vec<TapHeld>,
     /// Its askings' price (`Least` of each), unlinked; an error costs only this proposal.
     pub price: Result<Term, FplError>,
 }
@@ -456,8 +461,33 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
         asked,
         responses: stream.iter().filter_map(responded).cloned().collect(),
         reading,
+        taps: unanswered_taps(stream, &registers),
         price,
     })
+}
+
+/// The taps no response descends from: a response written after a tap answers it, one written
+/// beside it does not.
+fn unanswered_taps(stream: &[Stamp<InboxEvent>], registers: &InboxRegisters<'_>) -> Vec<TapHeld> {
+    registers
+        .tap
+        .reading::<TapRegister>()
+        .into_iter()
+        .filter(|tap| {
+            !stream
+                .iter()
+                .any(|later| responded(later).is_some() && later.descends(tap))
+        })
+        .filter_map(|tap| match &tap.event.said {
+            Said::Tapped(answer) => Some(TapHeld {
+                name: tap.name.clone(),
+                at: tap.event.at,
+                actor: tap.event.actor.clone(),
+                answer: answer.clone(),
+            }),
+            Said::Asked(_) | Said::Responded(_) => None,
+        })
+        .collect()
 }
 
 impl Fold {
@@ -855,7 +885,9 @@ fn checking(object: &Object) -> Result<Step, Refusal> {
         None
         | Some(
             Responded::Tried { .. }
-            | Responded::Done(Done::Sent { .. } | Done::Applied { .. } | Done::Acted { .. })
+            | Responded::Done(
+                Done::Sent { .. } | Done::Found { .. } | Done::Applied { .. } | Done::Acted { .. },
+            )
             | Responded::Dismissed { .. }
             | Responded::Withdrawn(_),
         ) => Err(Refusal::conflict(format!(

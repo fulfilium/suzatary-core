@@ -1,14 +1,21 @@
 //! Proposals: the inbox, and the owner's answers to one proposal.
 
-use crate::secretary::routes::{self as secretary_routes, Effectors, TapAnswer};
+use super::executor::{Gate, Order};
+use crate::secretary::routes::{self as secretary_routes, TapAnswer};
 use axum::Json;
 use suzatary_api::wire::Reasoning;
 use suzatary_api::wire::Tapping;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::ProposalRef;
 use suzatary_base::refusal::Refusal;
+use suzatary_inbox::secretary::executor::Sink;
+use suzatary_inbox::secretary::inbox::{self, ProposalId};
+use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_inbox::secretary::sending::performs;
+use suzatary_inbox::secretary::tap_answer::TapAnswer as Stored;
+use suzatary_lines::secretary::conversations;
+use suzatary_signatures::signatures::Endorsement;
 use suzatary_signatures::signatures::Tap;
-use suzatary_signatures::signatures::{Endorsement, Keeping};
 use suzatary_topics::wire::topics as wire;
 
 use super::body::{Body, MAX_ACT_BYTES};
@@ -140,97 +147,109 @@ impl Body for Reasoning {
     }
 }
 
-/// `POST …/proposals/<n>/tap`: perform one proposal, the one irreversible route.
+/// The card's id and what it proposes, read as the tap route reads them: a card that no longer
+/// stands is refused here, before any tap of it is written.
+fn standing(state: &State, card: &ProposalRef) -> Result<(ProposalId, Proposal), Refusal> {
+    state.with_cards(|caps, _| {
+        let stored = conversations::read(caps.secretary.conversations, &card.conversation)?;
+        let fold = inbox::fold(caps.secretary.inbox)?;
+        let standing = stored.standing(card.index, &fold)?;
+        Ok((
+            standing.object.id.clone(),
+            standing.object.asked.proposal.clone(),
+        ))
+    })
+}
+
+/// The owner's tap, written as the inbox's object and performed by the executor's one function
+/// where the run's own decision allows it. A card the run still has to look at, or has not yet
+/// read, is answered as it stands, and the loop performs the tap once it has looked.
+fn tapped(
+    state: &State,
+    tap: &Tap,
+    card: &ProposalRef,
+    answer: Stored,
+    order: &Order<'_>,
+) -> Result<wire::ConversationPayload, Refusal> {
+    let (id, proposal) = standing(state, card)?;
+    let performing = matches!(answer, Stored::Perform { .. });
+    if performing {
+        performs(tap, &proposal)?;
+    }
+    state.started()?;
+    state.file_tap(tap, &id, answer)?;
+    if performing && matches!(state.gate(&id)?, Gate::Held) {
+        return state
+            .with_cards(|caps, cards| secretary_routes::newest(caps, cards, &card.conversation));
+    }
+    state
+        .perform(tap, card, order)
+        .map(|after| after.conversation)
+}
+
+/// A value or an endorsement writes no tap, so it may not reach a mail card the executor still
+/// has to look at.
+fn untapped(
+    state: &State,
+    tap: &Tap,
+    card: &ProposalRef,
+    order: &Order<'_>,
+) -> Result<wire::ConversationPayload, Refusal> {
+    let (_, proposal) = standing(state, card)?;
+    if let Sink::Filed { .. } = Sink::of(&proposal) {
+        return Err(Refusal::conflict(
+            "a mail card is answered by a plain tap, which the box checks Sent for before it sends",
+        ));
+    }
+    state
+        .perform(tap, card, order)
+        .map(|after| after.conversation)
+}
+
+/// `POST …/proposals/<n>/tap`: perform one proposal, the one irreversible route. A plain tap or an
+/// `always` is written as a `Tapped` first; a value, an endorsement and a fix still carry what
+/// no stored tap holds, so they are performed without one.
 pub(crate) fn tap(
     call: &Call<Tap, ProposalRef, Answer>,
 ) -> Result<Json<wire::ConversationPayload>, Refusal> {
-    let state = &call.state;
-    let card = &call.params;
-    let (id, index) = (&card.conversation, &card.index);
-    // The door admits no tap where no chain keeps keys.
-    let keyed = match state.keeping() {
-        Keeping::Keyed(keyed) => Some(keyed.map(|chain| chain.store)),
-        Keeping::Keyless => None,
-    };
-    let enrolling = state
-        .keys
-        .as_deref()
-        .zip(keyed.as_ref())
-        .map(
-            |(keys, chains)| suzatary_signatures::signatures::Enrolling {
-                chains,
-                root: keys.root(),
-            },
-        );
-    let started = std::time::Instant::now();
-    let answered = state
-        .editing(call.guard.who().as_str(), |edits| {
-            state.with_cards(|caps, cards| {
-                let effectors = Effectors {
-                    post: state.postman.as_ref(),
-                    reveal: state.reveal.as_ref(),
-                    performer: state.acting.as_ref(),
-                    secrets: state.secrets.as_ref(),
-                    verify: state.verify.as_ref(),
-                    checks: state.checks.as_ref(),
-                    signing: state.signing.as_ref(),
-                    edits,
-                    forget: state.forget.as_ref(),
-                    enrolling,
-                    consents: state.consenting.as_ref(),
-                };
-                match &call.body {
-                    Answer::Tap { note, answer } => secretary_routes::tap(
-                        caps,
-                        &effectors,
-                        &call.guard,
-                        cards,
-                        card,
-                        note,
-                        answer,
-                    ),
-                    Answer::Fix => {
-                        secretary_routes::fix(caps, &effectors, &call.guard, cards, card)
-                    }
-                }
-            })
-        })
-        .inspect(|after| {
-            state.heard(id);
-            if let Some(opened) = &after.opened {
-                state.heard(opened);
-            }
-            state.notice();
-        });
-    // A tap whose answer never reached the page is diagnosed from this line.
-    let ms = started.elapsed().as_millis();
-    match &answered {
-        Ok(after) => {
-            let now = after
-                .conversation
-                .proposals
-                .iter()
-                .find(|p| p.index == *index)
-                .map(|p| p.state);
-            tracing::info!(conversation = %id, index, state = ?now, ms, "tap");
+    let (state, card, tap) = (&call.state, &call.params, &call.guard);
+    match &call.body {
+        Answer::Tap {
+            note,
+            answer: answer @ (TapAnswer::Plain | TapAnswer::Always),
+        } => {
+            let always = matches!(answer, TapAnswer::Always);
+            let stored = Stored::Perform {
+                note: note.clone(),
+                always,
+            };
+            tapped(state, tap, card, stored, &Order::Tap { note, answer })
         }
-        Err(refusal) => tracing::warn!(conversation = %id, index, ms, refused = %refusal, "tap"),
+        Answer::Tap { note, answer } => untapped(state, tap, card, &Order::Tap { note, answer }),
+        // A fix performs the card that connects, never the mail card it unblocks.
+        Answer::Fix => state
+            .perform(tap, card, &Order::Fix)
+            .map(|after| after.conversation),
     }
-    answered.map(|after| Json(after.conversation))
+    .map(Json)
 }
 
 /// `POST …/proposals/<n>/dismiss`: say no, and say why.
 pub(crate) fn dismiss(
     call: &Call<Tap, ProposalRef, Reasoning>,
 ) -> Result<Json<wire::ConversationPayload>, Refusal> {
-    let card = &call.params;
-    let id = &card.conversation;
-    call.state
-        .with_cards(|caps, cards| {
-            secretary_routes::dismiss(caps, &call.guard, cards, card, &call.body.reason)
-        })
-        .inspect(|_| call.state.heard(id))
-        .map(Json)
+    let reason = call.body.reason.as_str();
+    let stored = Stored::Dismiss {
+        reason: reason.to_owned(),
+    };
+    tapped(
+        &call.state,
+        &call.guard,
+        &call.params,
+        stored,
+        &Order::Dismiss { reason },
+    )
+    .map(Json)
 }
 
 /// `POST …/proposals/<n>/acknowledge`: the owner checked Sent for a send that may have gone.
@@ -247,12 +266,16 @@ pub(crate) fn acknowledge(
 pub(crate) fn drop_session(
     call: &Call<Tap, ProposalRef, Reasoning>,
 ) -> Result<Json<wire::ConversationPayload>, Refusal> {
-    let card = &call.params;
-    let id = &card.conversation;
-    call.state
-        .with_cards(|caps, cards| {
-            secretary_routes::drop_session(caps, &call.guard, cards, card, &call.body.reason)
-        })
-        .inspect(|_| call.state.heard(id))
-        .map(Json)
+    let reason = call.body.reason.as_str();
+    let stored = Stored::Drop {
+        reason: reason.to_owned(),
+    };
+    tapped(
+        &call.state,
+        &call.guard,
+        &call.params,
+        stored,
+        &Order::Drop { reason },
+    )
+    .map(Json)
 }
