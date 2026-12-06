@@ -79,7 +79,9 @@ impl Replica {
             }
             Op::Take => self.taken.extend(self.unsent.drain(..).map(Box_::Tap)),
             Op::Refuse => self.refused.extend(self.unsent.pop()),
-            Op::Respond(reply) => self.taken.push(Box_::Reply(reply)),
+            // The box's state register only climbs: nothing is written over a settled card.
+            Op::Respond(reply) if !self.settled() => self.taken.push(Box_::Reply(reply)),
+            Op::Respond(_) => {}
         }
     }
 
@@ -113,13 +115,15 @@ impl Replica {
                 }),
             )
         };
+        let mut tries = 0;
         for (at, event) in self.taken.iter().enumerate() {
             match event {
                 Box_::Tap(n) => {
                     tap(*n);
                 }
                 Box_::Reply(reply) => {
-                    append(40 + at, Said::Responded(responded(*reply)));
+                    tries += 1;
+                    append(40 + at, Said::Responded(responded(*reply, tries)));
                 }
             }
         }
@@ -168,10 +172,10 @@ impl Replica {
     }
 }
 
-fn responded(reply: Reply) -> Responded {
+fn responded(reply: Reply, attempt: u32) -> Responded {
     match reply {
         Reply::NotSent => Responded::Tried {
-            attempt: 1,
+            attempt,
             tried: Tried::NotSent {
                 reason: "no network".to_owned(),
             },

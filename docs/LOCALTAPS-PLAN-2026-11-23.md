@@ -254,10 +254,27 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      the device seat: the door and the route have judged the seat already, and a stored tap
      does not say which key signed it. The `found` response is `Done::Found { reference }`; it
      reads as `Phase::Sent`, so the order of phases and the wire do not change. Laws 1 and 2.
-  3. **The tab taps.** The wasm module seals a `Tapped` over the proposal's heads, signed in the
-     device's row and drawn at once; the exchange posts it; the card is the fold of §3. Goes:
-     `…/tap`, `…/dismiss`, `…/drop`, `…/acknowledge`, `Tapping`, `Reasoning`, the tap half of
-     `intents.ts`, `Tap::performs` and `Tap::of` for these routes. Laws 4 and 5.
+  3. **The tab taps** (built). The inbox is one `object_rows::Store` over the inbox's skeleton,
+     the generic store the topic stores and the chains are, so the tab's own writes, their
+     signing, hand-over, refusals and let-go are that store's, not a second path. The wasm module
+     spells a `Tapped` (`tap_event`), `Store::append` seals it over the proposal's heads,
+     `written.own` signs and keeps it, and the exchange posts it as it posts every store's
+     writes. The card is `tap_drawn::drawn`, a function of the card's reading and of what the
+     device holds of its own taps (`Here`): "not at the box yet" for a tap the box's frontier
+     lacks, "at the box" for a tap held and unanswered, the box's words for a tap refused at the
+     door; a response, never the tap, says "sent". A refusal stands until the person taps the
+     card again or a response settles it, so the plan's "until the person dismisses the notice"
+     is no control of its own. Goes: `…/dismiss`, `…/drop`, `…/acknowledge`, `Reasoning`, the
+     `always` field of `Tapping`, the plain branch of `…/tap`, `State::file_tap` and
+     `State::gate`. The page's wire changed, so `CLIENT_MIN` rose to 19. Laws 4 and 5.
+
+     Revised by the code: `…/tap` stays for a value, an endorsement and a fix until (4), so
+     `Tapping`, `Tap::of` and `sending::performs` stay with it; the door makes the route's other
+     checks (the sending seat, a card the store holds, the signer, the actor). `acknowledge` goes
+     with no replacement here: a card that reads `MayHaveGone` has no control until (5) stops
+     writing it and the look settles the mail ones. The tab does not re-plan a refused tap over a
+     later epoch of the inbox (the topic stores' `rebase`): a tap rests on a card, and a card of an
+     earlier epoch is refused in the box's words.
   4. **Secrets and endorsements as taps.** The value sealed to the card's one-time key, a
      Device card's endorsement, and the card's fix as constructors of the tap. Goes: `Endorsing`,
      the value in `Tapping`, the settings page's last write. Law 7.
