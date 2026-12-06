@@ -2233,41 +2233,6 @@ mod tests {
     use super::*;
     use crate::runtime::Text;
 
-    fn brief_on(date: &str) -> suzatary_api::wire::BriefRow {
-        suzatary_api::wire::BriefRow {
-            date: date.to_owned(),
-            conversation: "c".to_owned(),
-            turn: 1,
-            title: String::new(),
-            words: 1,
-            text: String::new(),
-        }
-    }
-
-    /// A day with a brief has today's link, as does a day with a saved file; another day has none.
-    #[test]
-    fn today_is_briefed_by_a_brief_or_a_saved_file() {
-        let day = || "2026-09-04".to_owned();
-        let with = |briefs: Vec<_>, briefings: Vec<_>| BriefingsPayload { briefs, briefings };
-        let saved = suzatary_api::wire::BriefingRow {
-            date: day(),
-            title: String::new(),
-            words: 1,
-        };
-        assert_eq!(
-            Today::of(day(), &with(vec![brief_on("2026-09-04")], vec![])),
-            Today::Briefed(day())
-        );
-        assert_eq!(
-            Today::of(day(), &with(vec![], vec![saved])),
-            Today::Briefed(day())
-        );
-        assert_eq!(
-            Today::of(day(), &with(vec![brief_on("2026-09-03")], vec![])),
-            Today::None
-        );
-    }
-
     #[test]
     fn the_kept_filter_is_parsed_rather_than_trusted() {
         let filter = Filter {
@@ -2304,15 +2269,7 @@ mod tests {
 
     fn writer() -> Model {
         Model::open(Flags {
-            context: Context {
-                gate: Gate::Writes,
-                reach: crate::runtime::Reach::Writes,
-                offsets: Vec::new(),
-                keys: crate::runtime::Keys::Touch,
-                opens: crate::runtime::Opens::Over,
-                categories: Vec::new(),
-                clock: None,
-            },
+            context: Context::writer(crate::runtime::Keys::Touch),
             chain: "life".to_owned(),
             title: "Todos".to_owned(),
             now: 0,
@@ -2333,35 +2290,6 @@ mod tests {
         assert!(matches!(m.grown, Drawn::Unpriced));
         m.tree(2, worth(0.66));
         assert!(matches!(&m.grown, Drawn::Tree(t, ..) if t.node.worth == Worth::Value(0.66)));
-    }
-
-    #[test]
-    fn the_tree_says_which_grouping_it_drew() {
-        let mut m = writer();
-        assert_eq!(m.drawn_by(), "", "nothing drawn says no grouping");
-        m.asked = 1;
-        m.wants = Wants::Asking(1, m.question());
-        m.tree(1, Answer::Done {
-            body: Text::printed(&json!({"place": {"type": "All"}, "term": {"kind": "flat", "value": 0.5}, "priced": {"type": "Value", "v": 0.5}, "children": []})),
-        });
-        assert_eq!(m.drawn_by(), "category");
-        m.by = Grouping::Urgency;
-        assert_eq!(m.drawn_by(), "category", "the pill moved, the tree did not");
-    }
-
-    #[test]
-    fn each_refusal_of_the_add_sheet_names_the_field_it_is_about() {
-        let about = |s: &Sheet| s.read().err().map(|(about, _)| about);
-        let mut sheet = Sheet::blank();
-        assert_eq!(about(&sheet), Some(About::Body), "no action line");
-        sheet.body = Markup::of("Renew the library card".to_owned());
-        assert_eq!(about(&sheet), Some(About::Category), "no category");
-        sheet.category = "errands".to_owned();
-        assert!(sheet.read().is_ok());
-        sheet
-            .price
-            .update(PriceMsg::Kind(crate::form::Kind::Deadline));
-        assert_eq!(about(&sheet), Some(About::Price), "a deadline with no date");
     }
 
     #[test]

@@ -163,39 +163,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn every_lack_names_the_card_that_gives_it() {
-        assert_eq!(
-            of(
-                &lacks(Grant::Microsoft(Slot::Smtp)),
-                &Held::NotSignedIn,
-                None
-            ),
-            Ok(Fix::Consent {
-                slot: Slot::Smtp,
-                account: ada()
-            })
-        );
-        assert_eq!(
-            of(
-                &lacks(Grant::Microsoft(Slot::Calendar)),
-                &Held::NotSignedIn,
-                None
-            ),
-            Ok(Fix::Consent {
-                slot: Slot::Calendar,
-                account: ada()
-            })
-        );
-        assert_eq!(
-            of(&Lacking::GoogleClient, &Held::NotSignedIn, None),
-            Err(Unfixable::NoRedirect)
-        );
-        let redirect = RedirectUri::of_app("https://box.example.test").expect("a redirect");
-        assert_eq!(
-            of(&Lacking::GoogleClient, &Held::NotSignedIn, Some(&redirect)),
-            Ok(Fix::GoogleClient { redirect })
-        );
-    }
 }

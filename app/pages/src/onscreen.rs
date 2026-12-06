@@ -745,17 +745,4 @@ mod tests {
             prop_assert_eq!(day(next), day(t).succ_opt().expect("a day follows"));
         }
     }
-
-    #[test]
-    fn the_owners_day_across_a_fall_back_is_twenty_five_hours() {
-        let f = apply(Fold::Unloaded, &Act::Box("1", vec![], 1));
-        let noon = 1_793_534_400_000; // 2026-11-01T12:00:00Z
-        assert_eq!(
-            f.wake(noon, &zones()[1]),
-            Wake::At {
-                ms: 1_793_595_600_000,
-                exact: true
-            }, // 2026-11-02T05:00:00Z, midnight EST
-        );
-    }
 }

@@ -994,20 +994,12 @@ fn escape(Key { name, .. }: Key) -> Option<Msg> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::{Gate, Keys, Opens, Text};
+    use crate::runtime::{Keys, Text};
     use serde_json::json;
     use viewtree::Runtime;
 
     fn page(topics: &[&str]) -> Runtime<Secretary> {
-        let context = Context {
-            gate: Gate::Writes,
-            reach: Reach::Writes,
-            offsets: Vec::new(),
-            keys: Keys::Touch,
-            opens: Opens::Over,
-            categories: Vec::new(),
-            clock: None,
-        };
+        let context = Context::writer(Keys::Touch);
         let topics = topics.iter().map(|t| (*t).to_owned()).collect();
         Runtime::<Secretary>::start(Flags {
             context,

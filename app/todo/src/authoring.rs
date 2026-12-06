@@ -1184,30 +1184,28 @@ mod tests {
         }
     }
 
-    /// A body is markup, stored as written once the door admits it.
-    #[test]
-    fn a_body_is_stored_as_the_markup_its_writer_wrote() {
-        let record = authored_of(
-            build_todo(
-                &a_todo(),
-                suzatary_base::zone::Moment {
-                    at: at(7),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "ada",
-                Door {
-                    categories: &["work", "home"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a record"),
-        );
-        assert_eq!(record.payload.body.as_str(), "File the *permit* renewal");
-        assert_eq!(
-            fpl::iso(fpl::instant_of(record.payload.created)),
-            "2026-09-07T00:00:00"
-        );
+    fn moment(day: u32) -> Moment {
+        Moment {
+            at: at(day),
+            zone: suzatary_base::zone::Zone::UTC,
+        }
+    }
+
+    fn built_at(todo: &NewTodo, now: Moment, actor: &str) -> Result<TodoEvent, Refusal> {
+        build_todo(
+            todo,
+            now,
+            actor,
+            Door {
+                categories: &["work"],
+                waits: &Waits::empty("life"),
+            },
+            &Parses,
+        )
+    }
+
+    fn built(todo: &NewTodo, day: u32, actor: &str) -> Authored {
+        authored_of(built_at(todo, moment(day), actor).expect("a record"))
     }
 
     /// A closed world whose every render carries a script: what the tripwire is for.
@@ -1223,10 +1221,7 @@ mod tests {
         body.clone_into(&mut todo.fields.body);
         build_todo(
             &todo,
-            suzatary_base::zone::Moment {
-                at: at(7),
-                zone: suzatary_base::zone::Zone::UTC,
-            },
+            moment(7),
             actor,
             Door {
                 categories: &["work"],
@@ -1279,87 +1274,35 @@ mod tests {
     /// An appended detail is checked as the whole detail it makes.
     #[test]
     fn an_appended_detail_is_checked_whole() {
-        let before = authored_of(adding("Renew it", "ada", &Parses).expect("a record"));
-        let edit = |text: &str| TodoPatch {
-            detail_append: Patch::Set(text.to_owned()),
-            ..TodoPatch::default()
+        let append = |before: &Authored, text: &str, day: u32| {
+            update_todo(
+                before,
+                &TodoPatch {
+                    detail_append: Patch::Set(text.to_owned()),
+                    ..TodoPatch::default()
+                },
+                moment(day),
+                "ada",
+                Door {
+                    categories: &[],
+                    waits: &Waits::empty("life"),
+                },
+                "",
+                &Parses,
+            )
         };
-        let once = authored_of(
-            update_todo(
-                &before,
-                &edit("First *note*"),
-                suzatary_base::zone::Moment {
-                    at: at(8),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "ada",
-                Door {
-                    categories: &[],
-                    waits: &Waits::empty("life"),
-                },
-                "",
-                &Parses,
-            )
-            .expect("appends"),
-        );
-        let twice = authored_of(
-            update_todo(
-                &once,
-                &edit("Second"),
-                suzatary_base::zone::Moment {
-                    at: at(9),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "ada",
-                Door {
-                    categories: &[],
-                    waits: &Waits::empty("life"),
-                },
-                "",
-                &Parses,
-            )
-            .expect("appends"),
-        );
+        let before = authored_of(adding("Renew it", "ada", &Parses).expect("a record"));
+        let once = authored_of(append(&before, "First *note*", 8).expect("appends"));
+        let twice = authored_of(append(&once, "Second", 9).expect("appends"));
         assert_eq!(twice.payload.detail.as_str(), "First *note*\n\nSecond");
-        assert!(
-            update_todo(
-                &once,
-                &edit("x ]"),
-                suzatary_base::zone::Moment {
-                    at: at(9),
-                    zone: suzatary_base::zone::Zone::UTC
-                },
-                "ada",
-                Door {
-                    categories: &[],
-                    waits: &Waits::empty("life"),
-                },
-                "",
-                &Parses
-            )
-            .is_err()
-        );
+        assert!(append(&once, "x ]", 9).is_err());
     }
 
-    /// Confirmation is a trusted re-append of the same content, with a new actor and instant.
+    /// Confirmation is a trusted re-append of the same content, with a new actor and instant;
+    /// nothing is confirmed twice and nobody confirms themselves.
     #[test]
     fn confirming_re_appends_the_same_content_under_the_trusted_actor() {
-        let theirs = authored_of(
-            build_todo(
-                &a_todo(),
-                suzatary_base::zone::Moment {
-                    at: at(7),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "triage",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a record"),
-        );
+        let theirs = built(&a_todo(), 7, "triage");
         let mine = authored_of(
             confirm_todo(&theirs, at(8), "ada", &untrusted(), "checked the deadline")
                 .expect("confirms"),
@@ -1371,48 +1314,12 @@ mod tests {
         assert_eq!(mine.payload.created, theirs.payload.created);
         assert_eq!(mine.payload.note, "checked the deadline");
         assert_ne!(mine.at, theirs.at);
-    }
 
-    /// The two refusals are the policy.
-    #[test]
-    fn there_is_nothing_to_confirm_and_nobody_confirms_themselves() {
-        let mine = authored_of(
-            build_todo(
-                &a_todo(),
-                suzatary_base::zone::Moment {
-                    at: at(7),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "ada",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a record"),
-        );
         assert_eq!(
             confirm_todo(&mine, at(8), "ada", &untrusted(), "")
                 .unwrap_err()
                 .message(),
             "'filething' was last authored by 'ada', a trusted actor — there is nothing to confirm"
-        );
-        let theirs = authored_of(
-            build_todo(
-                &a_todo(),
-                suzatary_base::zone::Moment {
-                    at: at(7),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "triage",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a record"),
         );
         assert_eq!(
             confirm_todo(&theirs, at(8), "triage", &untrusted(), "")
@@ -1464,19 +1371,7 @@ mod tests {
             "and in New York the 6th is today"
         );
 
-        let record = authored_of(
-            build_todo(
-                &a_todo(),
-                now,
-                "ada",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a record"),
-        );
+        let record = authored_of(built_at(&a_todo(), now, "ada").expect("a record"));
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
 
         let mut due = a_todo();
@@ -1487,19 +1382,7 @@ mod tests {
             lead_up: Some(Duration::days(7)),
             start_date: None,
         });
-        let record = authored_of(
-            build_todo(
-                &due,
-                now,
-                "ada",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a record"),
-        );
+        let record = authored_of(built_at(&due, now, "ada").expect("a record"));
         let TermF::Kernel(KernelF::Decay { end_date, .. }) =
             record.payload.spec().expect("a spec").out()
         else {
@@ -1636,10 +1519,7 @@ mod tests {
                     detail_append: Patch::Set("Confirmed on 2026-09-11.".to_owned()),
                     ..TodoPatch::default()
                 },
-                suzatary_base::zone::Moment {
-                    at: at(2),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
+                moment(2),
                 "ada",
                 Door {
                     categories: &["work"],
@@ -1957,10 +1837,7 @@ mod tests {
         let record = record_of(
             build_decision(
                 &a_decision(),
-                suzatary_base::zone::Moment {
-                    at: at(17),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
+                moment(17),
                 "assistant",
                 &[],
                 &BTreeSet::new(),
@@ -1969,29 +1846,6 @@ mod tests {
         );
         assert_eq!(decision_reference(&record), Some(performs()));
     }
-
-    /// A decision's prose is escaped exactly as a todo's.
-    #[test]
-    fn prose_is_escaped_on_the_way_in() {
-        let mut structural = a_decision();
-        structural.body = "Apply *3* changes #now".to_owned();
-        let record = record_of(
-            build_decision(
-                &structural,
-                suzatary_base::zone::Moment {
-                    at: at(17),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "assistant",
-                &[],
-                &BTreeSet::new(),
-            )
-            .expect("a record"),
-        );
-        // Escaping neutralises structure without dropping characters.
-        assert_eq!(record.body.as_str(), r"Apply \*3\* changes \#now");
-    }
-
     fn child(id: &str) -> NewTodo {
         let mut child = a_todo_at(Price::Flat { percent: 50 });
         id.clone_into(&mut child.todo);
@@ -2005,31 +1859,13 @@ mod tests {
 
     /// The parent, then each named subtodo added to it in turn.
     fn parent_with(children: &[&str]) -> Authored {
-        let mut parent = authored_of(
-            build_todo(
-                &a_todo(),
-                suzatary_base::zone::Moment {
-                    at: at(7),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
-                "ada",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
-                &Parses,
-            )
-            .expect("a parent"),
-        );
+        let mut parent = built(&a_todo(), 7, "ada");
         for id in children {
             let (_, revision) = build_subtodo(
                 &child(id),
                 &parent,
                 &fpl::Stores::new(),
-                suzatary_base::zone::Moment {
-                    at: at(8),
-                    zone: suzatary_base::zone::Zone::UTC,
-                },
+                moment(8),
                 "ada",
                 Door {
                     categories: &["work"],

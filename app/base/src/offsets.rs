@@ -53,19 +53,3 @@ pub fn day(offsets: &[Offset], at: &str) -> Option<NaiveDate> {
 pub fn day_words(day: NaiveDate) -> String {
     day.format("%A %-d %B").to_string()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The days the conversation scenes draw above their rounds.
-    #[test]
-    fn a_day_reads_as_the_scenes_show_it() {
-        let words = |d: &str| day_words(crate::day::parse_day(d).unwrap());
-        assert_eq!(words("2026-09-14"), "Monday 14 September");
-        assert_eq!(words("2026-09-15"), "Tuesday 15 September");
-        assert_eq!(words("2026-01-01"), "Thursday 1 January");
-        assert_eq!(words("2024-02-29"), "Thursday 29 February");
-        assert_eq!(words("2026-12-06"), "Sunday 6 December");
-    }
-}

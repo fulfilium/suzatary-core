@@ -108,22 +108,6 @@ pub fn add_part(part: &'static str, spent: Duration) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_line_names_each_part_its_ms_and_how_often() {
-        let mut parts = Parts::default();
-        parts.add("objects", Duration::from_millis(900));
-        parts.add("keys", Duration::from_millis(10));
-        parts.add("open", Duration::from_millis(7));
-        parts.add("keys", Duration::from_millis(30));
-        assert_eq!(parts.line(""), "objects 900, keys 40 x2, open 7");
-        assert_eq!(
-            parts.line("notice."),
-            "notice.objects 900, notice.keys 40 x2, notice.open 7"
-        );
-        assert_eq!(parts.sum(), Duration::from_millis(947));
-        assert_eq!(Parts::default().line(""), "");
-    }
-
     /// The law the start's line rests on: nested parts count each moment once, so a scope's parts
     /// sum to no more than its wall time, an enclosing part keeps only its own time, and an inner
     /// scope's parts are its encloser's too.

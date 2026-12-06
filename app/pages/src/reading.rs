@@ -215,7 +215,7 @@ pub(crate) fn json<T: prodrome_json::FromJson>(a: Answer) -> Result<T, String> {
 mod tests {
     use super::*;
     use crate::briefing::{At, Briefing, TODAY};
-    use crate::runtime::{Answer, Gate, Keys, Local, Opens, Reach, Text};
+    use crate::runtime::{Answer, Keys, Local, Text};
     use viewtree::Runtime;
 
     fn held(ask: Hold, body: &serde_json::Value) -> Msg {
@@ -234,15 +234,7 @@ mod tests {
     /// the tab has it.
     #[test]
     fn a_brief_asks_for_the_subject_of_the_mail_it_names_and_reads_as_it() {
-        let context = Context {
-            gate: Gate::Writes,
-            reach: Reach::Writes,
-            offsets: Vec::new(),
-            keys: Keys::Touch,
-            opens: Opens::Over,
-            categories: Vec::new(),
-            clock: None,
-        };
+        let context = Context::writer(Keys::Touch);
         let (mut rt, _) = Runtime::<One<Briefing>>::start(Opened {
             context,
             at: At {

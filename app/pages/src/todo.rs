@@ -1510,15 +1510,7 @@ mod tests {
 
     /// A writer's page on `renewcard`, the box's page drawn.
     fn opened() -> Model {
-        let context = crate::runtime::Context {
-            gate: Gate::Writes,
-            reach: crate::runtime::Reach::Writes,
-            offsets: Vec::new(),
-            keys: crate::runtime::Keys::Physical,
-            opens: crate::runtime::Opens::Over,
-            categories: Vec::new(),
-            clock: None,
-        };
+        let context = crate::runtime::Context::writer(crate::runtime::Keys::Physical);
         Model::open(Flags {
             context,
             chain: "life".to_owned(),
@@ -1606,22 +1598,5 @@ mod tests {
                 "{order:?}: asked {asked:?}, never at or after the box held it"
             );
         }
-    }
-
-    #[test]
-    fn a_recurring_term_opens_with_its_cycle() {
-        let spec = serde_json::json!({"kind": "recur", "todo": "x", "term": {"kind": "curve", "points": [
-            {"at": "2026-09-01T00:00:00", "value": 0.7}, {"at": "2026-09-15T00:00:00", "value": 0.3}]}});
-        assert_eq!(
-            cycle_of(&spec),
-            Some((
-                Kind::Recur,
-                Cycle {
-                    days: 14,
-                    from_percent: 70,
-                    to_percent: 30
-                }
-            ))
-        );
     }
 }

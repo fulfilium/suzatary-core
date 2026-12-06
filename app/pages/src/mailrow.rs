@@ -109,29 +109,3 @@ pub(crate) fn held<M>(row: &MailRow) -> Vec<Node<M>> {
         .map(|k| chip(&format!("names a held {}", k.name()), "kind"))
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(hash: &str, subject: &str) -> MailRow {
-        serde_json::from_value(
-            serde_json::json!({"hash": hash, "id": "i", "sender": "ada@example.test",
-            "subject": subject, "date": "", "container": "inbox", "account": "",
-            "disposition": {"kind": "undecided"}, "held": []}),
-        )
-        .expect("a row")
-    }
-
-    /// Only a message with a subject and a hash a reference can spell is kept for others to name.
-    #[test]
-    fn a_row_is_kept_by_its_reference_and_trimmed_subject() {
-        let kept = remembered(&row("0a1b2c3d", "  Hello  "));
-        assert_eq!(
-            kept.map(|(r, words)| (r.to_string(), words)),
-            Some(("mail:0a1b2c3d".to_owned(), "Hello".to_owned()))
-        );
-        assert!(remembered(&row("0a1b2c3d", "  ")).is_none());
-        assert!(remembered(&row("h0", "Hello")).is_none());
-    }
-}

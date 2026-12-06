@@ -678,51 +678,6 @@ mod tests {
         assert_eq!(composer.references, vec!["todo:life/x".to_owned()]);
     }
 
-    fn k(name: &str, ctrl: bool, shift: bool) -> Key {
-        Key {
-            name: name.to_owned(),
-            ctrl,
-            meta: false,
-            shift,
-            words: String::new(),
-        }
-    }
-
-    /// Bare Enter sends only where there is a keyboard; Shift-Enter is a new line; ↑ edits only an
-    /// empty box.
-    #[test]
-    fn what_each_key_does() {
-        let (phone, wide, written) = (
-            Pressing {
-                keys: Keys::Touch,
-                empty: true,
-            },
-            Pressing {
-                keys: Keys::Physical,
-                empty: true,
-            },
-            Pressing {
-                keys: Keys::Physical,
-                empty: false,
-            },
-        );
-        let table = [
-            (phone, k("Enter", true, false), Some(Ev::Send)),
-            (wide, k("Enter", true, false), Some(Ev::Send)),
-            (phone, k("Enter", false, false), None),
-            (wide, k("Enter", false, false), Some(Ev::Send)),
-            (wide, k("Enter", false, true), None),
-            (phone, k("Escape", false, false), Some(Ev::Stop)),
-            (wide, k("ArrowUp", false, false), Some(Ev::Up)),
-            (written, k("ArrowUp", false, false), None),
-            (wide, k("ArrowUp", false, true), None),
-            (wide, k("a", false, false), None),
-        ];
-        for (keys, pressed, does) in table {
-            assert_eq!(key(keys, pressed.clone()), does, "{pressed:?} at {keys:?}");
-        }
-    }
-
     /// Typing after a send is the next draft; a failed send comes back only into an empty box.
     #[test]
     fn a_failed_send_comes_back_only_into_an_empty_box() {

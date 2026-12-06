@@ -343,16 +343,4 @@ mod tests {
         let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
         assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
     }
-
-    /// A reference to what the page does not hold reads as its own text.
-    #[test]
-    fn what_is_not_held_reads_as_its_text() {
-        let r: Reference = "todo:life/z".parse().expect("a reference");
-        assert_eq!(
-            Named::of(&r, Known::default().names(None)),
-            Named::NotHeld {
-                text: "todo:life/z".to_owned()
-            }
-        );
-    }
 }

@@ -238,6 +238,7 @@ pub fn pending(stored: &Stored) -> usize {
 mod tests {
     use super::*;
     use crate::secretary::store::Entry;
+    use crate::secretary::store::world::{calling, person, reply};
     use suzatary_base::conversation_id::ConversationId;
 
     fn id() -> ConversationId {
@@ -259,31 +260,6 @@ mod tests {
             at: crate::secretary::store::instant(at),
             turn,
             by: None,
-        }
-    }
-
-    fn person(text: &str) -> Turn {
-        Turn::Person {
-            text: text.to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        }
-    }
-
-    fn finished_model(text: &str) -> Turn {
-        Turn::Model {
-            text: text.to_owned(),
-            calls: Vec::new(),
-        }
-    }
-
-    fn calling_model(text: &str, verb: &str) -> Turn {
-        Turn::Model {
-            text: text.to_owned(),
-            calls: vec![crate::secretary::model::ToolCall {
-                verb: verb.into(),
-                args: std::collections::BTreeMap::new(),
-            }],
         }
     }
 
@@ -354,12 +330,12 @@ mod tests {
         let lines = [
             opened(),
             said("t1", person("p1")),
-            said("t2", finished_model("one")),
+            said("t2", reply("one")),
             said("t3", person("p2")),
             stop("t4"),
-            said("t4", finished_model("")),
+            said("t4", reply("")),
             said("t5", person("p3")),
-            said("t6", finished_model("three")),
+            said("t6", reply("three")),
         ];
         let stored = stored(&lines);
         assert!(delta(&stored).is_empty());
@@ -367,7 +343,7 @@ mod tests {
         let window = window(&stored, &BTreeSet::new());
         assert_eq!(
             turns(&window.round),
-            vec![&person("p3"), &finished_model("three")],
+            vec![&person("p3"), &reply("three")],
             "the empty end belongs to its stop, so the last round starts after it"
         );
         assert_eq!(window.earlier.len(), 5, "two whole rounds before it");
@@ -385,7 +361,7 @@ mod tests {
         let mut lines = vec![
             opened(),
             said("t1", person("p1")),
-            said("t2", finished_model("one")),
+            said("t2", reply("one")),
             said("t3", huge.clone()),
         ];
         let asked = stored(&lines);
@@ -395,10 +371,7 @@ mod tests {
             "the round being answered is sent whole"
         );
         lines.extend([
-            said(
-                "t4",
-                finished_model("I could not finish: this message is too long."),
-            ),
+            said("t4", reply("I could not finish: this message is too long.")),
             said("t5", person("p2")),
         ]);
         let next = stored(&lines);
@@ -419,7 +392,7 @@ mod tests {
         for k in 0..80 {
             lines.push(said(&format!("t{}", 2 * k), person(&format!("q{k}"))));
             starts.push(window(&stored(&lines), &BTreeSet::new()).first());
-            lines.push(said(&format!("t{}", 2 * k + 1), finished_model("a")));
+            lines.push(said(&format!("t{}", 2 * k + 1), reply("a")));
         }
         // Two turns a round: the start moves once in every half window, sixteen rounds.
         let moves = starts.windows(2).filter(|pair| pair[0] != pair[1]).count();
@@ -435,7 +408,7 @@ mod tests {
         let lines = vec![
             opened(),
             said("t1", person("read me the mail")),
-            said("t2", calling_model("", "show")),
+            said("t2", calling("show")),
             said(
                 "t3",
                 Turn::Tool {
@@ -445,7 +418,7 @@ mod tests {
                     files: Vec::new(),
                 },
             ),
-            said("t4", finished_model("she asks whether we agree")),
+            said("t4", reply("she asks whether we agree")),
             said("t5", person("reply yes to her")),
         ];
         let stored = stored(&lines);
@@ -500,15 +473,15 @@ mod tests {
                         references: Vec::new(),
                     },
                 )),
-                Step::Call => entries.push(said(&stamp, calling_model("", "todo_show"))),
-                Step::Complete => entries.push(said(&stamp, finished_model("ok"))),
+                Step::Call => entries.push(said(&stamp, calling("todo_show"))),
+                Step::Complete => entries.push(said(&stamp, reply("ok"))),
                 Step::Stop { stored_shape } => {
                     entries.push(Entry::Stopped {
                         at: crate::secretary::store::instant(&stamp),
                         by: "ada".to_owned(),
                     });
                     if *stored_shape {
-                        entries.push(said(&stamp, finished_model("")));
+                        entries.push(said(&stamp, reply("")));
                     }
                 }
             }

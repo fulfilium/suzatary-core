@@ -168,31 +168,32 @@ mod tests {
         assert_eq!(read.calls[0].args.get("limit"), Some(&Value::from(15)));
     }
 
+    /// Prose after the envelope is dropped, the last of two fenced envelopes is read, and a fence
+    /// may carry a language tag.
     #[test]
-    fn prose_after_the_envelope_is_dropped() {
-        let read = envelope(Said::parse(
-            "{\"say\": \"Done.\", \"calls\": []}\n\nLet me know if you need more.",
-        ));
-        assert_eq!(read.say, "Done.");
-        assert!(read.calls.is_empty());
-    }
-
-    #[test]
-    fn of_two_fenced_envelopes_the_last_is_read() {
-        let read = envelope(Said::parse(
-            "First:\n```\n{\"say\": \"one\"}\n```\nThen:\n```\n{\"say\": \"two\"}\n```\n",
-        ));
-        assert_eq!(read.say, "two");
-    }
-
-    #[test]
-    fn a_fence_with_a_language_tag_is_read() {
-        let read = envelope(Said::parse(
-            "```json\n{\"say\": \"x\", \"calls\": [{\"verb\": \"weather\"}]}\n```",
-        ));
-        assert_eq!(read.say, "x");
-        assert_eq!(read.calls[0].verb.as_str(), "weather");
-        assert!(read.calls[0].args.is_empty());
+    fn the_envelope_is_found_among_prose_and_fences() {
+        for (reply, say, verbs) in [
+            (
+                "{\"say\": \"Done.\", \"calls\": []}\n\nLet me know if you need more.",
+                "Done.",
+                vec![],
+            ),
+            (
+                "First:\n```\n{\"say\": \"one\"}\n```\nThen:\n```\n{\"say\": \"two\"}\n```\n",
+                "two",
+                vec![],
+            ),
+            (
+                "```json\n{\"say\": \"x\", \"calls\": [{\"verb\": \"weather\"}]}\n```",
+                "x",
+                vec!["weather"],
+            ),
+        ] {
+            let read = envelope(Said::parse(reply));
+            assert_eq!(read.say, say, "{reply}");
+            let called: Vec<&str> = read.calls.iter().map(|call| call.verb.as_str()).collect();
+            assert_eq!(called, verbs, "{reply}");
+        }
     }
 
     /// A call with no `verb` fails the whole envelope: no call of it is half read.
