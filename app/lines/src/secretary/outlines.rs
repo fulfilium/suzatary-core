@@ -21,7 +21,7 @@ pub struct Outlines {
     nodes: BTreeMap<Hash, Node>,
     conversations: BTreeMap<ConversationId, Conversation>,
     given: BTreeMap<Hash, wire::SkeletonNode>,
-    /// What each node held rests on, a structure node's included.
+    /// What each structure node held rests on; a line's parents are its node's.
     parents: BTreeMap<Hash, Vec<Hash>>,
     /// The lines held resting on each name.
     children: BTreeMap<Hash, BTreeSet<Hash>>,
@@ -266,7 +266,6 @@ impl Outlines {
                 continue;
             }
             self.given.insert(node.name.clone(), given);
-            self.parents.insert(node.name.clone(), node.parents.clone());
             self.conversations
                 .entry(node.conversation.clone())
                 .or_default()
@@ -401,9 +400,13 @@ impl Outlines {
                 .map(|line| &line.name)
                 .collect();
             while let Some(name) = walk.pop() {
-                let parents = match self.parents.get_key_value(name) {
-                    Some((name, parents)) => Some((name, parents.as_slice())),
-                    None => beside
+                let parents = match (
+                    self.nodes.get_key_value(name),
+                    self.parents.get_key_value(name),
+                ) {
+                    (Some((name, node)), _) => Some((name, node.parents.as_slice())),
+                    (None, Some((name, parents))) => Some((name, parents.as_slice())),
+                    (None, None) => beside
                         .get_key_value(name)
                         .map(|(name, node)| (*name, node.parents())),
                 };
