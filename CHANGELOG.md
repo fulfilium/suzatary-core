@@ -8,6 +8,33 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.358] - 2026-12-06
+
+- Completes `inheritedprice`: A todo can name the todos it needs, and a needed todo is never shown as less urgent than a todo that waits on it: its price in the list is the lowest of its own and of every todo that needs it, through any number of steps. A todo whose needs are open is shown as waiting, and its urgency goes to what it waits on. The total fulfillment still counts each todo at its own price. A cycle of needs is refused when it is written.
+
+### Changed
+- **The todo pages show a todo's shown price.** A todo is shown at the lowest of its own price
+  and the price of every open todo that waits on it, through any number of steps, and the list
+  orders by that price, as `todos open` does. A raised row and the todo page name the todo that
+  raised it and keep the own price on hand; a todo with an open need carries a "waiting" mark.
+  The total fulfillment still counts each todo at its own price. A todo named by its genesis in
+  `waitingOn` is not followed on the device, which holds no store's genesis.
+- **A todo chain is pulled as a skeleton, and its objects' words are fetched by name.** The box
+  serves `GET /api/<chain>/skeleton`: each object's name, parents, size and header (the todo, the
+  instant, the actor, and which register the event writes). The tab fetches the literals from
+  `…/content` into the device's content rows, the structure and each register's frontier first,
+  and a reading of a chain answers only when the core holds every literal a fold reads, never a
+  reading of part. A chain the box cannot be asked the rest of is read as a failure; the others
+  still read.
+- **The lines, the inbox and the chains share one fetch loop and one claim on the content rows.**
+  The chains join the one sweep of the device's content, which waits until the chains served are
+  named and every store has heard the box.
+- **A device holding a chain in the earlier form loses no act.** The earlier copy is kept aside
+  whole. Every write it holds that the box has not taken, and every one the box refused, is
+  carried with its answer into the new form and kept on the device first. The exchange posts them;
+  the earlier copy is let go once none of them waits to be posted. Its rows are pulled again as a
+  skeleton. `GET /api/<chain>/objects` stays, with the inbox's and the stores', until stage 6.
+
 ## [2.1.357] - 2026-12-06
 
 ### Added
