@@ -206,7 +206,7 @@ scripts = []
 name = "signatures"
 path = "app/signatures"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-memo", "prodrome-reading", "prodrome-term", "record", "store"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "record", "skeleton", "store"]
 scripts = []
 
 [[unit]]

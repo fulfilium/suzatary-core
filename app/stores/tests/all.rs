@@ -12,6 +12,8 @@ mod calendar_reading;
 mod card_words;
 #[path = "chain_set.rs"]
 mod chain_set;
+#[path = "chain_skeleton.rs"]
+mod chain_skeleton;
 #[path = "conversational_rules.rs"]
 mod conversational_rules;
 #[path = "decision_brief.rs"]

@@ -48,6 +48,7 @@ suzatary-stores = { path = ".", features = ["nothing"] }
 suzatary-mail = { workspace = true, features = ["nothing"] }
 suzatary-google = { workspace = true, features = ["nothing"] }
 suzatary-testkit = { path = "../testkit" }
+suzatary-skeleton.workspace = true
 proptest.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
