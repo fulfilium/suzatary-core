@@ -8,6 +8,24 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.364] - 2026-12-06
+
+### Added
+- **A plugin account sends, shows its sign-in and keeps its calendar through its table.** An
+  account with `sync = "plugin"` sends through the `[submission]` of its `[[plugins]]` table,
+  signed in by the grant that table declares for sending. Its sign-in state is the state of the
+  table's grants, which a grant takes by the last word of its name (`PLUGIN_MICROSOFT_IMAP` is the
+  account's `imap`), so the card that asks for a sign-in no longer reads a token file for it. A
+  table named for a calendar provider keeps that provider's calendars: a table named `microsoft`
+  reads the account's Graph calendars under its `calendar` grant and writes a tapped event under it too, which then must be declared for sending as well as reading. A
+  table that names no provider keeps its calendars at Google.
+
+### Changed
+- **A load of the lines' snapshot clones fewer names.** A replica holds its nodes in a vector sorted
+  by name, so building one clones no name, and each distinct name and key of the lines' snapshot is
+  parsed once and cloned after. A native load of 20,000 lines fell from 56.9 to 46.4 ms; the
+  browser scene's `row_of` did not change within its spread.
+
 ## [2.1.363] - 2026-12-06
 
 ### Added
