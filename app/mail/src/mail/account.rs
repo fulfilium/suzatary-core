@@ -84,6 +84,19 @@ pub struct Proton {
     pub inbox_folders: Folders,
 }
 
+/// An account a `mailbox` plugin reads: the `[[plugins]]` table `plugin` pulls it, and the host
+/// lands what it answers in the leaves declared here, refusing a message for any other leaf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ByPlugin {
+    /// The name of a `[[plugins]]` table of the instance; no two accounts name one.
+    pub plugin: String,
+    pub inbox_folders: Folders,
+    /// Searchable and never queued, such as the sent mail.
+    #[serde(default)]
+    pub kept_folders: Vec<String>,
+}
+
 /// Tagged on `sync`, so one strategy's fields are refused under another.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "sync", rename_all = "kebab-case", deny_unknown_fields)]
@@ -96,6 +109,7 @@ pub enum Sync {
     Google,
     MsImap(MsImap),
     Proton(Proton),
+    Plugin(ByPlugin),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +137,17 @@ impl MailAccount {
             Sync::Gmail | Sync::Google => &[],
             Sync::MsImap(ms) => ms.inbox_folders.as_slice(),
             Sync::Proton(proton) => proton.inbox_folders.as_slice(),
+            Sync::Plugin(plugged) => plugged.inbox_folders.as_slice(),
+        }
+    }
+
+    /// The leaves the syncer lands mail in and never tags `+inbox`, empty for a strategy that
+    /// writes its own files.
+    #[must_use]
+    pub fn kept_folders(&self) -> &[String] {
+        match &self.sync {
+            Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => &[],
+            Sync::Plugin(plugged) => &plugged.kept_folders,
         }
     }
 
@@ -132,7 +157,8 @@ impl MailAccount {
         match &self.sync {
             Sync::Gmail | Sync::Google => self.query(),
             Sync::MsImap(MsImap { inbox_folders, .. })
-            | Sync::Proton(Proton { inbox_folders, .. }) => {
+            | Sync::Proton(Proton { inbox_folders, .. })
+            | Sync::Plugin(ByPlugin { inbox_folders, .. }) => {
                 leaves_query(&self.subdir, inbox_folders.as_slice())
             }
         }
@@ -265,6 +291,11 @@ pub enum RosterError {
         given: String,
         folded: String,
     },
+    /// Two accounts name one plugin table, whose cursor would then serve two mailboxes.
+    #[error("two accounts are read by the plugin {0:?}")]
+    DuplicatePlugin(String),
+    #[error("the account {0:?} keeps a blank folder or one of its inbox folders")]
+    KeptFolder(String),
     #[error("an account's inbox_folders names no folder")]
     NoFolders,
     #[error("an account's inbox_folders names a blank folder")]
@@ -308,6 +339,7 @@ impl Roster {
     pub fn new(accounts: Vec<MailAccount>) -> Result<Self, RosterError> {
         let mut emails: BTreeSet<&str> = BTreeSet::new();
         let mut subdirs: BTreeSet<&str> = BTreeSet::new();
+        let mut plugins: BTreeSet<&str> = BTreeSet::new();
         for account in &accounts {
             if !emails.insert(account.email.as_str()) {
                 return Err(RosterError::DuplicateEmail(account.email.to_string()));
@@ -323,7 +355,21 @@ impl Roster {
                 Sync::Proton(proton) if proton.send_addresses.is_empty() => {
                     return Err(RosterError::NoSendAddresses(account.email.to_string()));
                 }
-                Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => {}
+                Sync::Plugin(plugged) if !plugins.insert(plugged.plugin.as_str()) => {
+                    return Err(RosterError::DuplicatePlugin(plugged.plugin.clone()));
+                }
+                Sync::Plugin(plugged)
+                    if plugged.kept_folders.iter().any(|kept| {
+                        kept.trim().is_empty() || plugged.inbox_folders.as_slice().contains(kept)
+                    }) =>
+                {
+                    return Err(RosterError::KeptFolder(account.email.to_string()));
+                }
+                Sync::Gmail
+                | Sync::Google
+                | Sync::MsImap(_)
+                | Sync::Proton(_)
+                | Sync::Plugin(_) => {}
             }
         }
         Ok(Self(accounts))
@@ -344,6 +390,7 @@ impl Roster {
                 Sync::Google => "google",
                 Sync::MsImap(_) => "microsoft",
                 Sync::Proton(_) => "proton",
+                Sync::Plugin(_) => "plugin",
             };
             (
                 AccountName {
@@ -352,6 +399,14 @@ impl Roster {
                 },
                 account,
             )
+        })
+    }
+
+    /// The `[[plugins]]` tables that read accounts: mailboxes, which the mail sync runs.
+    pub fn plugins(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().filter_map(|account| match &account.sync {
+            Sync::Plugin(by) => Some(by.plugin.as_str()),
+            Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => None,
         })
     }
 
@@ -410,7 +465,7 @@ impl Roster {
                 Sync::Google => Some(Sender::Google {
                     from: account.email.to_string(),
                 }),
-                Sync::Proton(_) => None,
+                Sync::Proton(_) | Sync::Plugin(_) => None,
             };
         }
         None
@@ -429,6 +484,7 @@ impl Roster {
                 Sync::Proton(proton) => {
                     out.extend(proton.send_addresses.iter().cloned());
                 }
+                Sync::Plugin(_) => {}
             }
         }
         out.into_iter().collect()

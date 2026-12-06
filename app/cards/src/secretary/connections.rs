@@ -58,7 +58,9 @@ pub fn owed(
                     secrets.google_grant(email),
                     Held::Signed(parts) if parts.contains(Scope::Mail)
                 ),
-                Sync::MsImap(_) | Sync::Proton(_) => secrets.mail_grants(account).imap,
+                Sync::MsImap(_) | Sync::Proton(_) | Sync::Plugin(_) => {
+                    secrets.mail_grants(account).imap
+                }
             })
     };
     let held = |slot: Slot, email: &EmailAddress| {

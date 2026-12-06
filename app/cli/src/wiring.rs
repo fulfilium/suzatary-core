@@ -64,6 +64,7 @@ pub struct Ground {
     imap_state: PathBuf,
     tokens: suzatary_io_mail::oauth::TokenStore,
     grants: suzatary_io_mail::google::Grants,
+    mailboxes: Arc<crate::commands::plugin::mailboxes::Deployed>,
     heartbeat: PathBuf,
     last_sync: PathBuf,
     watches: PathBuf,
@@ -85,6 +86,7 @@ impl Ground {
             imap_state: instance.paths.imap_state.clone(),
             tokens: crate::commands::mail::tokens(instance),
             grants: crate::commands::mail::google_grants(instance),
+            mailboxes: Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
             heartbeat: instance.mail.heartbeat.clone(),
             last_sync: instance.paths.last_sync.clone(),
             watches: instance.local.watches(),
@@ -142,6 +144,7 @@ impl Ground {
             self.mbsyncrc.clone(),
             self.imap_state.clone(),
             (self.tokens.clone(), self.grants.clone()),
+            self.mailboxes.clone(),
         );
         match &self.notmuch_config {
             Some(config) => syncer.with_config(config.clone()),

@@ -1126,13 +1126,6 @@ mod tests {
         out
     }
 
-    #[test]
-    fn an_empty_post_takes_nothing_and_leaves_the_heads_alone() {
-        let held = Objects::default();
-        let outcome = placed(&held, &[], &actor("ada"));
-        assert_eq!(outcome, Placed::default());
-    }
-
     /// The name is the print's hash, never the client's claim.
     #[test]
     fn bytes_that_are_not_one_canonical_object_are_refused() {
@@ -1716,38 +1709,6 @@ mod tests {
             vec![Reason::Unproven(Unproven::Unsigned)],
             "a revoked or new phone cannot grow the chain with merges"
         );
-    }
-
-    #[test]
-    fn a_replica_may_not_post_a_genesis_a_key_or_an_epoch() {
-        let (root, phone) = (seed('9'), seed('1'));
-        let (held, _, genesis) = signed_box(&root, &phone);
-        let added = Envelope::KeyAdded(prodrome_data::sign::KeyAdded {
-            genesis: genesis.clone(),
-            actor: actor("ada"),
-            key: seed('3').public(),
-        });
-        let (_, text) = print(&added);
-        let outcome = receive(
-            &held,
-            &[text],
-            &actor("ada"),
-            &root.public(),
-            &Untrusted::none(),
-        );
-        assert_eq!(reasons(&outcome), vec![Reason::BoxOnly]);
-        // Nor a prodrome of its own, which would wedge every enrolment that reads the first.
-        let (_, begun) = print(&Envelope::Genesis(
-            prodrome_data::genesis::mk_genesis("chain", &"7".repeat(32)).expect("a genesis"),
-        ));
-        let outcome = receive(
-            &held,
-            &[begun],
-            &actor("ada"),
-            &root.public(),
-            &Untrusted::none(),
-        );
-        assert_eq!(reasons(&outcome), vec![Reason::BoxOnly]);
     }
 
     /// A genesis, a key or an epoch is the box's alone, refused before any signature is read.

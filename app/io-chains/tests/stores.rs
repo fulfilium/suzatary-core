@@ -34,6 +34,7 @@ use suzatary_memory::secretary::memory::{Fact, Kind, Origin};
 use suzatary_record::record::{ChainEvent, mk_authored};
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
+use suzatary_testkit::world::{At, Fixed};
 use suzatary_triage::mail::known::Known;
 use suzatary_triage::mail::local_state::Kept;
 use suzatary_triage::mail::state::Decision;
@@ -96,16 +97,6 @@ fn ledger(root: &Path) -> suzatary_io_local::state::Ledger {
         root.join("local/mail.json"),
         || Ok(dedup_key()),
     )
-}
-
-/// One salt for every text, so the texts' names can be pinned.
-struct Pinned;
-
-impl suzatary_base::capability::Entropy for Pinned {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        Ok(())
-    }
 }
 
 /// Each key one count past the last, so the keys, and the lines that name them, can be pinned.
@@ -381,11 +372,11 @@ fn memories(root: &Path) {
         history: &history,
         texts: &texts,
         cards: &cards,
-        entropy: &Pinned,
+        entropy: &Fixed(0),
         digests: Digests {
             history: &digests,
             texts: &digest_texts,
-            lines: conversations_over(&lines, &keys, &Pinned),
+            lines: conversations_over(&lines, &keys, &Fixed(0)),
             owners: &std::collections::BTreeSet::new(),
             compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
         },
@@ -484,12 +475,6 @@ fn calendar_schema() -> prodrome_declared::Declaration {
 
 /// Two actors' phones: registered, one re-registered, one forgotten.
 fn devices(root: &Path) {
-    struct At(Datetime);
-    impl suzatary_base::capability::Clock for At {
-        fn now(&self) -> Datetime {
-            self.0
-        }
-    }
     let store = suzatary_io_chains::devices::Devices::open(root.join("devices"));
     let register = |actor: &str, platform: &str, token: &str, minute: u32| {
         suzatary_signatures::devices::register_device(
@@ -723,7 +708,7 @@ fn records_are_the_derived_heads(root: &Path) {
 fn conversations_of<'a>(
     database: &suzatary_stores::stores::Database<'a>,
 ) -> suzatary_lines::secretary::conversations::Conversations<'a> {
-    conversations_over(database.conversations, database.line_keys, &Pinned)
+    conversations_over(database.conversations, database.line_keys, &Fixed(0))
 }
 
 /// How many conversations the store holds, each of them read whole and found not empty.
@@ -819,7 +804,7 @@ fn reading_a_copy_of_every_store_writes_nothing() {
         history: database.memory,
         texts: database.memory_texts,
         cards: database.inbox,
-        entropy: &Pinned,
+        entropy: &Fixed(0),
         digests: Digests {
             history: database.digests,
             texts: database.digest_texts,
@@ -933,7 +918,7 @@ fn lines_written_before_kinds_were_stored_read_whole() {
         &dir.path().join(LINE_KEYS),
     );
     let (lines, keys) = lines_at(dir.path());
-    let store = conversations_over(&lines, &keys, &Pinned);
+    let store = conversations_over(&lines, &keys, &Fixed(0));
     let names = transcript::keys(store).expect("lists");
     assert!(!names.is_empty());
     for name in &names {

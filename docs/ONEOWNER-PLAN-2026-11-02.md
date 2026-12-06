@@ -1,7 +1,8 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again inside the core's load at
-a6880fb: not met, the replacement and `of_given` in `app/lines` hold the take, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured inside `app/lines` at 90da803: not
+met; `Outlines::hold` is fixed and takes 91 ms less per load, and `row_of`'s median 315 ms is the next
+cause, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -312,6 +313,38 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    over every husk). The next measure is a mark inside each, in that crate: whether `moving`'s
    comparison of the old and new rows or `hold_husks` holds the 0.29 s of the replacement, and
    whether `row_of` or `husked` holds the 0.18 s of `of_given`. Not met on either target.
+
+   *Measured at 90da803 plus marks, inside app/lines* (master at `90da803`, then the fix at `ffd4994`;
+   the same scene, three runs of three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the wasm as
+   `build-web.sh` ships it, the debug fixture build, a 4-core cloud container with nothing else
+   running; `performance.mark` calls added through a wasm-bindgen import for the measure and removed
+   again, so no run-time cost stays). In this scene the husks are none (`hold_husks` and the
+   husks' `Husk::read` took 0 to 7 ms per load), so they are not it. Per load, in milliseconds, the
+   nine loads of the three runs in order, before the fix: `row_of` of the landed row (the part of
+   `of_given` that holds it) 312, 318, 387, 323, 393, 204, 231, 236, 399 (median 318), of which
+   `node_of` 28, 33, 162, 28, 108, 83, 95, 95, 26 (median 83) and `Parsed::of` 112, 180, 121, 191,
+   175, 32, 91, 49, 140 (median 121); in `moving`, the clone of the nodes that came 10 to 77
+   (median 11), `Outlines::hold`'s loop 183, 224, 129, 129, 279, 200, 179, 119, 217 (median 183)
+   and its `restand` 24, 21, 74, 81, 28, 24, 23, 19, 68 (median 24), the keys 12 to 80 (median 22).
+   So the replacement's 0.29 s is `Outlines::hold` (median 210 with `restand`), not the comparison
+   of old and new rows: a load into an empty replica compares nothing, but `hold` collected a set
+   of every name it touched (two clones and a set insert for each line and each parent) only for
+   `restand` to place them again. The fix is `Touched::Everything` in `Outlines::hold`, for a hold
+   into an empty skeleton, which places each line as a head unless a line rests on it and each
+   unheld parent as lacking, with no set (`app/lines/src/secretary/outlines.rs`, 73 lines added,
+   18 deleted; the frontier law covers the first move into an empty skeleton). After it, the same
+   nine loads: the loop 39, 44, 131, 115, 92, 159, 98, 100, 97 (median 98), `restand` 72, 67, 22,
+   76, 18, 19, 19, 23, 22 (median 22), the two together a median of 119 against 210: 91 ms less
+   per load. `row_of` is unchanged, 229, 414, 315, 414, 393, 325, 233, 276, 207 (median 315). The
+   first draw medians per run were 3.29, 3.80 and 3.39 s before and 3.50, 3.18 and 3.31 s after
+   (the spread of a run is wider than the 0.09 s the fix takes), so **the targets are not met**:
+   the first draw is still over 2.5 s, and the stream's answer is not measured again. The next cause
+   is `row_of`, a median of 315 ms of the 0.46 s left in `app/lines`: `node_of` (median 76) writes
+   each name, parent and key as a hex string, `Parsed::of` (median 114) parses each back into a
+   `Hash` and keeps both forms, and the remaining 125 or so is `form::row_of`'s `Held::of` in
+   `app/store`, which clones every name into a map. A direct `Parsed` from the form's bytes needs
+   a public `Hash` of 32 bytes in the Prodrome (`Hash::of_digest` is `doc(hidden)`), and
+   `Held::of` is outside the files this step may change.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
@@ -360,11 +393,32 @@ before it is named by its file.
   (`web/src/stores/ownlines.ts`) and the carry rows, so the schema is not yet fixed. The own lines' row
   is a tab's own write: **moved to `localwrites`** (§2.4). When it has gone from the store, the version
   that deletes `chain` is the one line left of this stage.
-- **Stage 8 (the local fold goes, if measured): left.** L1 (`web/src/app/cache.ts`, the key
-  `suzatary.fold.<chain>`, read by `restoreFold` in `stores/sync.ts`), `primed` (`app/primed.ts`, started
-  by `boot.ts`) and `boxFolds` (`stores/sync.ts:138`) all still exist. This plan records no measure of the
-  todo list's first draw from the core alone. Left: take that measure, then delete the three or record
-  the numbers here. `boxFolds` is also the page-thread plan's stage 2.
+- **Stage 8 (the local fold goes, if measured): measured 2026-12-06, the three stay.** L1
+  (`web/src/app/cache.ts`, the key `suzatary.fold.<chain>`, read by `restoreFold` in `stores/sync.ts`),
+  `primed` (`app/primed.ts`, started by `boot.ts`) and `boxFolds` (`stores/sync.ts:138`) still exist.
+  The plan names no budget in milliseconds for the todo list's first draw, so the measure is the draw
+  with the three in place against the draw without them.
+  Scene: `scripts/web-e2e.sh bootbench`, the first row of `#/` from the navigation's start, at a CPU
+  throttle of 4 over Fast 4G, three runs of three starts each per condition, on a 4-core cloud
+  container (Chromium 154, debug fixture server, nothing else running). Tree: `746e577` (release
+  2.1.361). "Off" is an uncommitted patch of three lines: `boot.ts` does not start `primed`,
+  `restoreFold` does nothing, and `refetchFold` returns at once, so the rows are the core's
+  `List` alone and the box's fold is never fetched.
+
+  | First row, ms, per run | In place | Off |
+  |---|---|---|
+  | Warm (worker holds the chain) | 704, 820, 761 | 1502, 1424, 1123 |
+  | Cold (nothing held) | 2380, 2251, 2347 | 2805, 2448, 2392 |
+  | Warm, first API request | 64, 66, 62 | 271, 224, 156 |
+
+  The core alone draws the warm list about 1.9 times later (median 761 ms against 1424 ms) and the cold
+  list no sooner (2347 ms against 2448 ms, inside the spread of the runs). The stage's condition fails,
+  so L1, `primed` and `boxFolds` stay. Not measured: the throttle at 1, and the bigstore chains (the
+  bench's fixture is the small `bootbench` chain). It reopens when the core's warm `List` answers the
+  first row in under 800 ms on this scene. Page-thread stage 2 is unchanged by this: `boxFolds`
+  stays, so the page still decodes the box's fold, and that stage keeps its place for moving the
+  fetch into the worker. Deleting `boxFolds` also needs the views module's `local_decisions` to read
+  the core's fold, which lives in `app/`.
 - **Stage 9 (the box's memo by version): done.** `store::Version` is the
   key of `store::memoised`: named stores at their heads and an optional argument; the two readings
   of `serve/settings.rs` used it, and the build's went: its rows are folded at `now`, so a version holding the instant never hits. The figures above strike every other reading, since the stores

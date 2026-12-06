@@ -223,16 +223,6 @@ pub enum AccountKind {
 
 impl AccountKind {
     #[must_use]
-    pub const fn of(sync: &Sync) -> Self {
-        match sync {
-            Sync::Gmail => AccountKind::Gmail,
-            Sync::Google => AccountKind::Google,
-            Sync::MsImap(_) => AccountKind::Microsoft,
-            Sync::Proton(_) => AccountKind::Proton,
-        }
-    }
-
-    #[must_use]
     pub const fn template(self) -> TemplateId {
         match self {
             AccountKind::Gmail => TemplateId::Gmail,
@@ -283,15 +273,23 @@ impl AccountKind {
         })
     }
 
+    /// The built-in template's connection `account` is, or `None` for an account a plugin reads,
+    /// whose connection is its plugin's table.
     #[must_use]
-    pub fn params(account: &MailAccount) -> Params {
+    pub fn connection(account: &MailAccount) -> Option<(Self, Params)> {
         let email = account.email.address().clone();
         match &account.sync {
-            Sync::Gmail | Sync::Google | Sync::Proton(_) => Params::Address(email),
-            Sync::MsImap(ms) => Params::Microsoft {
-                email,
-                tenant: ms.authority,
-            },
+            Sync::Gmail => Some((AccountKind::Gmail, Params::Address(email))),
+            Sync::Google => Some((AccountKind::Google, Params::Address(email))),
+            Sync::Proton(_) => Some((AccountKind::Proton, Params::Address(email))),
+            Sync::MsImap(ms) => Some((
+                AccountKind::Microsoft,
+                Params::Microsoft {
+                    email,
+                    tenant: ms.authority,
+                },
+            )),
+            Sync::Plugin(_) => None,
         }
     }
 }

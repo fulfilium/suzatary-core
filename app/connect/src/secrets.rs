@@ -53,6 +53,8 @@ pub enum MailCredential {
     },
     /// Proton through the local Bridge, which keeps its own credential.
     Bridge,
+    /// A mail plugin, whose grants its `[[plugins]]` table declares.
+    Plugin,
 }
 
 impl MailCredential {
@@ -69,6 +71,7 @@ impl MailCredential {
                 granted: grants.imap,
             },
             Sync::Proton(_) => MailCredential::Bridge,
+            Sync::Plugin(_) => MailCredential::Plugin,
         }
     }
 }
