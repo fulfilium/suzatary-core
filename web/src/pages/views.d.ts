@@ -29,6 +29,9 @@ export class Onscreen {
   free(): void;
 }
 
+/** `viewtree::stays` (`app/viewtree/src/paint.rs`): the places in `now` of the keys that stay put when `old` becomes `now`. */
+export function keyed_stays(old: string[], now: string[]): Uint32Array;
+
 /** Once per tab. */
 export default function init(init: { module_or_path: Response | BufferSource | WebAssembly.Module }): Promise<unknown>;
 

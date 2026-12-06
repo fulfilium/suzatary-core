@@ -34,7 +34,7 @@ pub use application::{Application, Navigate, Requested};
 #[cfg(feature = "host")]
 pub use asks::{Asks, Handle, Kinded};
 pub use node::{Attr, Key, Kids, Listener, Node, On, Picked, Printed, Rows, Tag};
-pub use paint::Painter;
+pub use paint::{Painter, stays};
 pub use patch::Patch;
 pub use program::{Frame, Program, Runtime, Stepped};
 #[cfg(feature = "host")]

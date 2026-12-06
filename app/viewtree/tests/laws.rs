@@ -170,6 +170,22 @@ fn reordering_keyed_rows_keeps_every_node() {
     assert_eq!(ps.len(), 3, "{ps:?}");
 }
 
+/// A host that places keyed nodes itself keeps exactly the rows the painter keeps: of the keys in
+/// both lists, those of a longest run in the same order, named by their places in the new list.
+#[test]
+fn stays_names_the_rows_the_painter_keeps() {
+    let keys = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(
+        viewtree::stays(&keys("a b c d e"), &keys("e a b c d")),
+        [1, 2, 3, 4]
+    );
+    assert_eq!(viewtree::stays(&keys("a b c"), &keys("a x c")), [0, 2]);
+    assert_eq!(
+        viewtree::stays(&keys("a b"), &keys("c d")),
+        Vec::<usize>::new()
+    );
+}
+
 /// One keystroke in a field of a page of 200 rows changes one attribute: the patch is a few
 /// bytes whatever the page's size.
 #[test]

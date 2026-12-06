@@ -205,3 +205,11 @@ pub fn ask(json: &str) -> Result<String, wasm_bindgen::JsError> {
         .and_then(|a| serde_json::to_string(&shell::answer(a)))
         .map_err(|e| wasm_bindgen::JsError::new(&format!("ask: {e}")))
 }
+
+/// `viewtree::stays` over keys, for the Typst part's keyed placement: the places in `new` of the
+/// keys that stay where they are when `old` becomes `new`.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn keyed_stays(old: Vec<String>, new: Vec<String>) -> Vec<usize> {
+    viewtree::stays(&old, &new)
+}

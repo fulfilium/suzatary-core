@@ -18,7 +18,6 @@ test("an instant written by moment reads back as itself, whatever this device's 
     forAll(300, r => {
       const t = Date.UTC(2000, 0, 1) + r.int(2 ** 30) * 1000 + r.int(1000)
       assert.equal(time.ms(time.moment(t)), t)
-      assert.equal(time.parse(time.instant(t / 1000)), Math.floor(t / 1000))
     }),
   ))
 

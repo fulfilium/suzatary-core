@@ -16,6 +16,7 @@ import draw from "./draw"
 import kit from "./kit"
 import place from "./place"
 import once from "../algebra/once"
+import loaded from "../pages/loaded"
 
 export namespace typstpage {
   export type Spec<S, A> = {
@@ -79,7 +80,7 @@ export namespace typstpage {
     compiled = 0
     const [d, r] = memo.fold(f.algebra, t, f.cache)
     const t2 = performance.now()
-    const placed = place.into(host, d)
+    const placed = place.into(host, d, (old, now) => loaded.views().keyed_stays(old, now))
     const t3 = performance.now()
     performance.measure("typst:draw", { start: t0, end: t3, detail: { page: v.page, tree: t1 - t0, fold: t2 - t1, place: t3 - t2, compiled, placed, ...report(t, r, v.part) } })
   }

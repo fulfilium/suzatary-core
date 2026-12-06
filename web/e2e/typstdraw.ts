@@ -26,12 +26,14 @@ export const bench = `(async () => {
     await g.default({ module_or_path: new URL("./b/dev/${TYPST_MODULE}", location.href).href });
     const c = await import(new URL("./b/dev/prodrome.js", location.href).href);
     await c.default({ module_or_path: new URL("./b/dev/prodrome_bg.wasm", location.href).href });
+    const v = await import(new URL("./b/dev/views.js", location.href).href);
+    await v.default({ module_or_path: new URL("./b/dev/views_bg.wasm", location.href).href });
     const read = (f) => fetch(new URL("./b/dev/typst/" + f, location.href).href).then((r) => r.text());
     const [kit, list, packages] = await Promise.all(["kit.typ", "list.typ", "packages.json"].map(read));
-    window.__glue = { g, c, files: { ...JSON.parse(packages), "/kit.typ": kit, "/list.typ": list } };
+    window.__glue = { g, c, v, files: { ...JSON.parse(packages), "/kit.typ": kit, "/list.typ": list } };
   }
   window.__bench?.done();
-  window.__bench = window.typstbench.drawer(window.__glue.g, window.__glue.c, window.__glue.files, "/list.typ");
+  window.__bench = window.typstbench.drawer(window.__glue.g, window.__glue.c, window.__glue.v, window.__glue.files, "/list.typ");
   return true;
 })()`;
 
