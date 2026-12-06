@@ -256,7 +256,6 @@ impl<N: Node> Objects<N> {
         Move::Own(Writes::writing(objects))
     }
 
-    /// The move of [`Objects::let_go`], made and not taken.
     #[must_use]
     pub fn letting_go(&self, names: &BTreeSet<Hash>) -> Move<N> {
         Move::Own(self.own.letting_go(names))
@@ -274,7 +273,6 @@ impl<N: Node> Objects<N> {
             .collect()
     }
 
-    /// The writes the box has not taken that rest in a prodrome it no longer serves.
     #[must_use]
     pub fn stranded(&self) -> Vec<&Object> {
         let reading = self.rows.landed().replica().read();
@@ -313,8 +311,7 @@ impl<N: Node> Objects<N> {
         }
     }
 
-    /// This replica's writes the landed row does not hold, less each refused for good, of a gone
-    /// prodrome, or resting on either.
+    /// The writes the landed row does not hold, less those refused, of a gone prodrome, or resting on either.
     #[must_use]
     pub fn standing_own(&self) -> Vec<&Object> {
         let reading = self.rows.landed().replica().read();
@@ -368,7 +365,6 @@ impl<N: Node> Objects<N> {
 }
 
 impl Objects {
-    /// The landed row's objects and [`Objects::standing_own`].
     #[must_use]
     pub fn standing(&self) -> Vec<&Object> {
         let reading = self.rows.landed().replica().read();

@@ -116,7 +116,7 @@ impl Chain {
 
 #[wasm_bindgen]
 impl Chain {
-    /// The frame of `own`, [`EarlierChain::own_writes`]'s answer, made and not taken: the replica
+    /// The frame of `own`, `EarlierChain.own_writes`'s answer, made and not taken: the replica
     /// takes it through [`Chain::apply`] once kept. A write already held keeps its furthest answer.
     pub fn carry(&self, own: &str) -> Result<Vec<u8>, JsError> {
         #[derive(serde::Deserialize)]
