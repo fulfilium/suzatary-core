@@ -48,6 +48,8 @@ import type heads from "../prodrome/heads"
 import lanes from "../prodrome/lanes"
 import phases from "../prodrome/phases"
 import storeset from "./storeset"
+import storeevents from "./storeevents"
+import stream from "../algebra/stream"
 import type stores from "./stores"
 import lo from "../algebra/lo"
 import last from "../algebra/last"
@@ -124,9 +126,8 @@ export namespace questions {
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
     Pull: { q: Record<never, never>; a: boolean }
-    Heard: { q: { readonly store: stores.Name; readonly heads: heads.Heads }; a: null }
-    // The box's stream reopened: pulls what a reading asked for.
-    Opened: { q: Record<never, never>; a: null }
+    // The box's stream of the stores' heads opened, or closed: each word of it is said as `Heard`, and each open pulls what a reading asked for.
+    Events: { q: { readonly on: boolean }; a: null }
     // A prefetch waits while no page is shown.
     Shown: { q: { readonly on: boolean }; a: null }
     // Answers with what the reset could not do.
@@ -175,11 +176,13 @@ export namespace questions {
   export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
   export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>> }
 
-  // Said unasked. `Left`: what every reading left out, once that moved; `Gone`: the box refused this device's key on a
-  // worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
+  // Said unasked. `Heard`: a word of the box's stream of the stores' heads, and whether it moved them; `Left`: what every
+  // reading left out, once that moved; `Gone`: the box refused this device's key on a worker read; `Stale`: refused this
+  // build's contract; `Unloaded`: the core did not load.
   export type Said =
     | storeset.Said
     | chainsync.Said
+    | { readonly type: "Heard"; readonly store: stores.Name; readonly box: storeevents.Frame["box"] }
     | { readonly type: "Left"; readonly left: excluded.Left }
     | { readonly type: "Gone" }
     | { readonly type: "Stale" }
@@ -249,6 +252,23 @@ export namespace questions {
     })
     const stores = storeset.of(core, held, say, told, blocks, chains.owners)
     const sync = stores.lines
+    const readFrame = storeevents.reader()
+    let closeEvents = (): void => {}
+    let wakeEvents = (): void => {}
+    const openEvents = (): (() => void) =>
+      stream.open(
+        stream.of(storeevents.PATH),
+        {
+          opened: () => stores.opened(),
+          frame: data => {
+            const f = readFrame(data)
+            if (f === null) return
+            stores.heard(f.store, f.heads)
+            say({ type: "Heard", store: f.store, box: f.box })
+          },
+        },
+        back => ((wakeEvents = back), stream.background(back)),
+      )
     admit = sync.admit
     const proposals = stores.proposals
     // A reading of the inbox is made at once; one that failed for want of literals the core does not hold waits for them
@@ -376,14 +396,15 @@ export namespace questions {
           return chains.standing(q.chain, q.actor, q.key)
         case "Pull":
           return stores.pull()
-        case "Heard":
-          stores.heard(q.store, q.heads)
-          return null
-        case "Opened":
-          stores.opened()
+        case "Events":
+          closeEvents()
+          closeEvents = q.on ? openEvents() : () => {}
           return null
         case "Shown":
-          return Promise.all([stores.shown(q.on), chains.shown(q.on)]).then(() => null)
+          return Promise.all([stores.shown(q.on), chains.shown(q.on)]).then(() => {
+            if (q.on) wakeEvents()
+            return null
+          })
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":

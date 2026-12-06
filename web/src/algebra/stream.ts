@@ -36,6 +36,13 @@ export namespace stream {
 
   export const TICK_MS = 30_000
 
+  // The worker's: it sees no page, so the page says when it is shown.
+  export const background: Wake = back => {
+    const tick = setInterval(back, TICK_MS)
+    self.addEventListener("online", back)
+    return () => (clearInterval(tick), self.removeEventListener("online", back))
+  }
+
   export const browser: Wake = back => {
     const shown = (): void => void (document.visibilityState === "visible" && back())
     const tick = setInterval(back, TICK_MS)
