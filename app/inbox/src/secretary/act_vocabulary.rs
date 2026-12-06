@@ -157,6 +157,7 @@ mod tests {
             Applied(proposal, at, actor, objects, chain)
             Acted(proposal, at, actor, what)
             MayHaveGone(proposal, at, actor, reason)
+            Found(proposal, at, actor, reference)
             Checked(proposal, at, actor)
             Dismissed(proposal, at, actor, reason)
             Superseded(proposal, at, actor)

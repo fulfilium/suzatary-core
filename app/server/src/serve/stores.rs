@@ -178,7 +178,10 @@ pub(crate) fn take(
                 world: &call.chain.policy.root,
             };
             let inbox = caps.secretary.inbox;
-            routes::receive_changes(inbox, posted, &seats, frontiers, writer, recording)
+            let receipt =
+                routes::receive_changes(inbox, posted, &seats, frontiers, writer, recording)?;
+            call.state.tapped();
+            Ok(receipt)
         }
         WrittenName::Lines => {
             let conversations = caps.secretary.conversations;

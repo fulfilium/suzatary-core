@@ -156,7 +156,10 @@ fn ended(inbox: &inbox::Fold, asks: impl Fn(&Proposal) -> bool) -> Option<&inbox
                     | Some(
                         Responded::Tried { .. }
                         | Responded::Done(
-                            Done::Sent { .. } | Done::Applied { .. } | Done::MayHaveGone { .. },
+                            Done::Sent { .. }
+                            | Done::Found { .. }
+                            | Done::Applied { .. }
+                            | Done::MayHaveGone { .. },
                         )
                         | Responded::Checked(_)
                         | Responded::Dismissed { .. },
