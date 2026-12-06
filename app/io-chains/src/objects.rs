@@ -497,9 +497,8 @@ mod tests {
     use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
     use suzatary_inbox::secretary::responded::{Done, Performed};
 
-    /// The deployment's writers in these tests: ada, who taps.
     fn owners() -> std::collections::BTreeSet<prodrome_data::event::Actor> {
-        [prodrome_data::event::Actor::new("ada").expect("an actor")].into()
+        [suzatary_testkit::world::ada()].into()
     }
 
     fn store(name: &str) -> (tempfile::TempDir, Objects<ChainEvent>) {
@@ -951,7 +950,7 @@ mod tests {
             )
             .expect("remembers");
         memories
-            .forget(gone.id, at(2), &Actor::new("ada").expect("an actor"))
+            .forget(gone.id, at(2), &suzatary_testkit::world::ada())
             .expect("forgets");
         let read = memories.reads().read().expect("reads");
         assert_eq!(read.facts, vec![kept]);
@@ -1097,7 +1096,7 @@ mod tests {
         let gone = memories
             .remember(&fact, Kind::Person, &said, at)
             .expect("remembers");
-        let ada = Actor::new("ada").expect("an actor");
+        let ada = suzatary_testkit::world::ada();
         let node = memories.digests.reads().read().expect("reads").pending()[0].clone();
         let (line, _) = lines
             .lines
@@ -1256,7 +1255,7 @@ mod tests {
         let assistant = Actor::new("assistant").expect("an actor");
         let id = inbox::ask(&caps, asked, &assistant, now()).expect("filed");
         let sends = std::sync::atomic::AtomicUsize::new(0);
-        let owner = Actor::new("ada").expect("an actor");
+        let owner = suzatary_testkit::world::ada();
         let responses: Vec<Response> = std::thread::scope(|scope| {
             let taps: Vec<_> = (0..2)
                 .map(|_| {

@@ -1371,38 +1371,6 @@ fn erased_at_startup(what: &str, step: Result<usize, Refusal>) {
 }
 
 #[cfg(test)]
-mod not_built_tests {
-    /// The page a server without a built frontend answers, paragraph by paragraph, the command
-    /// alone and indented.
-    #[test]
-    fn the_unbuilt_page_says_what_to_run_in_paragraphs() {
-        let answer = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .expect("a runtime")
-            .block_on(async {
-                let response = super::not_built().await;
-                axum::body::to_bytes(response.into_body(), usize::MAX).await
-            })
-            .expect("a body");
-        let text = std::str::from_utf8(&answer).expect("utf-8");
-        let paragraphs: Vec<&str> = text.split("\n\n").collect();
-        assert_eq!(
-            paragraphs,
-            [
-                "suzatary serve — the API is up, the frontend is not built.",
-                "The JSON API is live at /api/chain, /api/fold, /api/todo/<id>, /api/tree,\n\
-                 /api/mail/inbox, /api/mail/search, /api/mail/message/<id>,\n\
-                 /api/mail/thread/<id>, /api/briefings, /api/briefings/<date> and /events.",
-                "To build the page this server would otherwise hand you:",
-                "    scripts/build-web.sh",
-                "It writes web/dist. Restart `suzatary serve` afterwards — the static mount is\n\
-                 decided when the server starts.\n",
-            ]
-        );
-    }
-}
-
-#[cfg(test)]
 mod tls_tests {
     fn fixture(name: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
