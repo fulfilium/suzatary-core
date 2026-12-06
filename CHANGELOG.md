@@ -8,6 +8,22 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.354] - 2026-12-06
+
+- Completes `memorydigest`: Memory digest, the rest: the stage 7 decision (a fresh call per turn) from a week of measurements (docs/MEMORYDIGEST-PLAN-2026-10-06.md).
+
+### Changed
+- **The memory digest's last open item is closed without code.** A model's turn is already
+  written only with what it carried: `LineEvent::answered` takes an `Answer`, whose fields are
+  private and whose two constructors require a carry, and `LineEvent::write` takes `Plain`
+  lines, which hold no model turn. The note in `docs/APP.md` says so.
+- **A memoised reading is keyed by a version.** `store::Version` names the stores a reading reads, each at its heads, and an optional argument; `store::memoised` takes it in place of one store. The overview's inbox asks use it; its build is read each time, since it reads the instant.
+- **The dock erasure law keeps an older desk's counterexample as a fixed case.**
+- **The unit tests of nineteen crates are lighter.** Per-case tests are folded into one looped
+  test per law, and tests that only checked a pure transform, a fact a type proves, or what
+  another test already asserts are deleted. Every test of a stored format, a privacy or security
+  boundary, an order or a fold law stays.
+
 ## [2.1.353] - 2026-12-06
 
 ### Changed
