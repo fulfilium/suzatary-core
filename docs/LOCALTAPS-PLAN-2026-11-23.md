@@ -224,7 +224,9 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      `always`), `TappedDismiss` and `TappedDrop` (each with a reason); the inbox as a store the
      tab writes (`InboxRule`, `WrittenName::Inbox`); the rule's refusals: anything but a tap, a
      tap of a proposal the store does not hold, and a perform of a card that sends mail under the
-     root key. Laws 3 (a retry is the same request) and 6 (only the owner's device sends). Only a
+     root key. Law 6 (only the owner's device sends: `inbox_rule::only_the_owners_device_sends`).
+     Law 3 (a retry is the same request) is the shared door's: `lines_rule::a_tab_s_lines_sealed_as_the_box_seals_them_are_taken_once`
+     tests it, and `cli/tests/stores.rs` posts a tap twice. Only a
      perform is refused to the root key, as the route refuses it today: a dismissal sends nothing.
      No route, body or page changes; the web's `stores.Written` leaves the inbox out until the tab
      seals a tap (3). The outcome objects need nothing new here: the inbox already
