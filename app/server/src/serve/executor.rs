@@ -30,6 +30,7 @@ pub(crate) enum Order<'a> {
     Drop {
         reason: &'a str,
     },
+    Check,
 }
 
 /// How long the loop sleeps when nothing waits on the filing bound and nothing nudged it.
@@ -71,6 +72,14 @@ impl State {
                         Order::Fix => routes::fix(caps, &effectors, tap, cards, card),
                         Order::Dismiss { reason } => {
                             routes::dismiss(caps, tap, cards, card, reason).map(|conversation| {
+                                AfterTap {
+                                    conversation,
+                                    opened: None,
+                                }
+                            })
+                        }
+                        Order::Check => {
+                            routes::acknowledge(caps, tap, cards, card).map(|conversation| {
                                 AfterTap {
                                     conversation,
                                     opened: None,
@@ -158,6 +167,7 @@ fn order_of(answer: &Asked) -> OwnedOrder {
         },
         Asked::Dismiss { reason } => OwnedOrder::Dismiss(reason.clone()),
         Asked::Drop { reason } => OwnedOrder::Drop(reason.clone()),
+        Asked::Check => OwnedOrder::Check,
     }
 }
 
@@ -165,6 +175,7 @@ enum OwnedOrder {
     Tap { note: String, answer: TapAnswer },
     Dismiss(String),
     Drop(String),
+    Check,
 }
 
 impl OwnedOrder {
@@ -176,6 +187,7 @@ impl OwnedOrder {
                 OwnedOrder::Tap { note, answer } => Order::Tap { note, answer },
                 OwnedOrder::Dismiss(reason) => Order::Dismiss { reason },
                 OwnedOrder::Drop(reason) => Order::Drop { reason },
+                OwnedOrder::Check => Order::Check,
             },
         )
     }
@@ -226,29 +238,51 @@ fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
     }
 }
 
-/// Whether the card started a coding session that can still be dropped: a drop is answered by
-/// the session's end, which the conversation holds, and no response of the inbox's.
-fn session_open(state: &State, card: &ProposalRef) -> bool {
-    use suzatary_inbox::coding::Session;
+/// Where the card's coding session stands, for a drop of it.
+enum Session {
+    /// Fired or reported: it can be dropped.
+    Open,
+    /// Merged or dropped: the card's own reading already says so.
+    Ended,
+    /// The card started none.
+    None,
+}
+
+fn session_of(state: &State, card: &ProposalRef) -> Session {
+    use suzatary_inbox::coding::Session as Started;
     let caps = state.first.caps;
-    suzatary_topics::secretary::coding::started(
+    match suzatary_topics::secretary::coding::started(
         caps.secretary.conversations,
         &card.conversation,
         card.index,
-    )
-    .is_ok_and(|session| match session {
-        Session::Fired { .. } | Session::Reported { .. } => true,
-        Session::Merged { .. } | Session::Dropped { .. } => false,
-    })
+    ) {
+        Ok(Started::Fired { .. } | Started::Reported { .. }) => Session::Open,
+        Ok(Started::Merged { .. } | Started::Dropped { .. }) => Session::Ended,
+        Err(_) => Session::None,
+    }
 }
 
 /// Perform one held tap; a refusal that recorded nothing is recorded as the tap's outcome, so a
-/// tap is answered once, in words, and never read again.
+/// tap is answered once, in words, and never read again. A drop is answered by its session's end,
+/// which the conversation holds; one of a card with no session is refused in words; one of a card
+/// whose session already ended is answered by the card's settled reading.
 fn perform_held(state: &State, held: &Pending<'_>) {
-    if matches!(held.tap.answer, Asked::Drop { .. })
-        && !session_open(state, &held.object.asked.asked)
-    {
-        return;
+    if matches!(held.tap.answer, Asked::Drop { .. }) {
+        match session_of(state, &held.object.asked.asked) {
+            Session::Open => {}
+            Session::Ended => return,
+            Session::None => {
+                let reason = "this card started no coding session, so there is nothing to drop";
+                record(
+                    state,
+                    held,
+                    Performed::Tried(Tried::NotSent {
+                        reason: reason.to_owned(),
+                    }),
+                );
+                return;
+            }
+        }
     }
     let witness = Tap::of_stored(held.tap.actor.clone());
     let card = held.object.asked.asked.clone();

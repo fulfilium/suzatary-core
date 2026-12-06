@@ -13,6 +13,7 @@ use prodrome_data::literal::codec::Literal as _;
 pub(crate) const TAPPED: Constructor = ("Tapped", &["note", "always"]);
 pub(crate) const TAPPED_DISMISS: Constructor = ("TappedDismiss", &["reason"]);
 pub(crate) const TAPPED_DROP: Constructor = ("TappedDrop", &["reason"]);
+pub(crate) const TAPPED_CHECKED: Constructor = ("TappedChecked", &[]);
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
@@ -28,6 +29,8 @@ pub enum TapAnswer {
     Dismiss { reason: String },
     /// End the card's coding session, in the owner's words.
     Drop { reason: String },
+    /// Say that Sent was checked for a send that may have gone, which is never sent again.
+    Check,
 }
 
 impl TapAnswer {
@@ -38,6 +41,7 @@ impl TapAnswer {
             }
             TapAnswer::Dismiss { reason } => (TAPPED_DISMISS, vec![reason.to_value()]),
             TapAnswer::Drop { reason } => (TAPPED_DROP, vec![reason.to_value()]),
+            TapAnswer::Check => (TAPPED_CHECKED, Vec::new()),
         }
     }
 
@@ -51,6 +55,7 @@ impl TapAnswer {
             "TappedDismiss" => Ok(TapAnswer::Dismiss {
                 reason: fields.get("reason")?,
             }),
+            "TappedChecked" => Ok(TapAnswer::Check),
             "TappedDrop" => Ok(TapAnswer::Drop {
                 reason: fields.get("reason")?,
             }),

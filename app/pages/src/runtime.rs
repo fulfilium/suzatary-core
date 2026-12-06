@@ -810,6 +810,7 @@ pub(crate) enum Answering {
     Dismiss {
         reason: String,
     },
+    Acknowledge,
     Drop {
         reason: String,
     },

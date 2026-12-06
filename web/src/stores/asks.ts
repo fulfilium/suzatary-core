@@ -14,6 +14,7 @@ export namespace asks {
   export type Answer =
     | { readonly type: "Tap"; readonly note: string; readonly always: boolean; readonly endorsement?: vouch.Endorsement }
     | { readonly type: "Dismiss"; readonly reason: string }
+    | { readonly type: "Acknowledge" }
     | { readonly type: "Drop"; readonly reason: string }
     | { readonly type: "Fix" }
 
@@ -89,6 +90,7 @@ export namespace asks {
     a.type === "Fix" ? { type: "Route", answer: a }
     : a.type === "Tap" ? (secret === undefined && a.endorsement === undefined ? { type: "Seal", tap: { type: "Perform", note: a.note, always: a.always } } : { type: "Route", answer: a })
     : a.type === "Dismiss" ? { type: "Seal", tap: { type: "Dismiss", reason: a.reason } }
+    : a.type === "Acknowledge" ? { type: "Seal", tap: { type: "Check" } }
     : { type: "Seal", tap: { type: "Drop", reason: a.reason } }
 
   export const route = ({ conversation: c, index: i }: Proposal, a: Routed, secret?: string): Promise<unknown> =>

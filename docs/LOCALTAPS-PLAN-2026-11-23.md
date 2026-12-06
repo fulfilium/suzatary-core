@@ -264,17 +264,20 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      lacks, "at the box" for a tap held and unanswered, the box's words for a tap refused at the
      door; a response, never the tap, says "sent". A refusal stands until the person taps the
      card again or a response settles it, so the plan's "until the person dismisses the notice"
-     is no control of its own. Goes: `…/dismiss`, `…/drop`, `…/acknowledge`, `Reasoning`, the
+     is no control of its own. The check of a send that may have gone is a constructor of the
+     tap (`TappedChecked`), performed only on a card that reads `MayHaveGone`, and the executor
+     records it as `Checked`. Goes: `…/dismiss`, `…/drop`, `…/acknowledge`, `Reasoning`, the
      `always` field of `Tapping`, the plain branch of `…/tap`, `State::file_tap` and
      `State::gate`. The page's wire changed, so `CLIENT_MIN` rose to 19. Laws 4 and 5.
 
      Revised by the code: `…/tap` stays for a value, an endorsement and a fix until (4), so
      `Tapping`, `Tap::of` and `sending::performs` stay with it; the door makes the route's other
-     checks (the sending seat, a card the store holds, the signer, the actor). `acknowledge` goes
-     with no replacement here: a card that reads `MayHaveGone` has no control until (5) stops
-     writing it and the look settles the mail ones. The tab does not re-plan a refused tap over a
-     later epoch of the inbox (the topic stores' `rebase`): a tap rests on a card, and a card of an
-     earlier epoch is refused in the box's words.
+     checks (the sending seat, a card the store holds, the signer, the actor). A drop is performed
+     whatever its card reads, and answered by its session's end, which the conversation holds; one
+     of a card with no session is refused in words, and one of a card whose session already ended
+     is answered by the card's settled reading. The tab does not re-plan a refused tap over a
+     later epoch of the inbox (the topic stores' `rebase`): a tap rests on a card, and a card of
+     an earlier epoch is refused in the box's words.
   4. **Secrets and endorsements as taps.** The value sealed to the card's one-time key, a
      Device card's endorsement, and the card's fix as constructors of the tap. Goes: `Endorsing`,
      the value in `Tapping`, the settings page's last write. Law 7.

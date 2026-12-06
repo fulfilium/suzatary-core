@@ -17,7 +17,7 @@ use suzatary_base::reference::Reference;
 use crate::secretary::inbox::{Fold, Object, ProposalId};
 use crate::secretary::inbox_reading::Reading;
 use crate::secretary::proposal::Proposal;
-use crate::secretary::responded::Done;
+use crate::secretary::responded::{Done, Responded};
 use crate::secretary::tap_answer::TapAnswer;
 use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
@@ -94,6 +94,17 @@ pub fn verdict(object: &Object, tap: &TapHeld, now: Datetime) -> Verdict {
     match (&object.reading, &tap.answer) {
         (Reading::Conflict(_) | Reading::Unreadable(_), _) => Verdict::Wait,
         (Reading::Standing | Reading::One(_), TapAnswer::Drop { .. }) => Verdict::Perform,
+        // Only a send that may have gone is checked; on any other card the tap is moot.
+        (Reading::Standing | Reading::One(_), TapAnswer::Check) => {
+            if matches!(
+                object.reading.shown().map(|answer| &answer.response),
+                Some(Responded::Done(Done::MayHaveGone { .. }))
+            ) {
+                Verdict::Perform
+            } else {
+                Verdict::Moot
+            }
+        }
         (
             Reading::Standing | Reading::One(_),
             TapAnswer::Perform { .. } | TapAnswer::Dismiss { .. },
