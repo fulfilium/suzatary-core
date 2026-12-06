@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine as _;
+use chrono::{Datelike as _, NaiveDate};
+use suzatary_mail::mail::imap::{Criteria, Key};
 
 use super::{Connected, Endpoint, SessionError};
 use suzatary_services::plugin::Grant;
@@ -20,8 +22,14 @@ pub struct Mailbox {
     name: String,
     attributes: String,
     uidvalidity: u32,
-    messages: BTreeMap<u32, Vec<u8>>,
-    matching: Option<Vec<u32>>,
+    messages: BTreeMap<u32, Held>,
+}
+
+/// A message, with the day the server received it, which `SINCE` and `BEFORE` read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Held {
+    received: NaiveDate,
+    raw: Vec<u8>,
 }
 
 impl Mailbox {
@@ -31,14 +39,32 @@ impl Mailbox {
         Self::holding(name, (1..).zip(messages))
     }
 
+    /// Each message is received on the day its own `Date` header names, as a server that stamps
+    /// mail on delivery does; a message with no readable `Date` is received on 1970-01-01.
     #[must_use]
     pub fn holding(name: &str, messages: impl IntoIterator<Item = (u32, Vec<u8>)>) -> Self {
+        Self::dated(
+            name,
+            messages
+                .into_iter()
+                .map(|(uid, raw)| (uid, dated(&raw), raw)),
+        )
+    }
+
+    /// Each message with the day the server received it.
+    #[must_use]
+    pub fn dated(
+        name: &str,
+        messages: impl IntoIterator<Item = (u32, NaiveDate, Vec<u8>)>,
+    ) -> Self {
         Self {
             name: name.to_owned(),
             attributes: "\\HasNoChildren".to_owned(),
             uidvalidity: 7,
-            messages: messages.into_iter().collect(),
-            matching: None,
+            messages: messages
+                .into_iter()
+                .map(|(uid, received, raw)| (uid, Held { received, raw }))
+                .collect(),
         }
     }
 
@@ -47,15 +73,6 @@ impl Mailbox {
     pub fn marked(self, attributes: &str) -> Self {
         Self {
             attributes: attributes.to_owned(),
-            ..self
-        }
-    }
-
-    /// What every `UID SEARCH` answers, in place of every UID held.
-    #[must_use]
-    pub fn matching(self, uids: Vec<u32>) -> Self {
-        Self {
-            matching: Some(uids),
             ..self
         }
     }
@@ -226,13 +243,18 @@ impl Scripted {
             };
             self.say(answer.as_bytes());
         } else if let (Some(at), true) = (self.opened, command.starts_with("UID SEARCH ")) {
-            let held = &self.folders[at];
-            let uids: Vec<String> = held
-                .matching
-                .clone()
-                .unwrap_or_else(|| held.messages.keys().copied().collect())
+            let criteria = command
+                .strip_prefix("UID SEARCH ")
+                .and_then(Criteria::parse);
+            let Some(criteria) = criteria else {
+                self.say(format!("{tag} BAD not a search this server reads\r\n").as_bytes());
+                return;
+            };
+            let uids: Vec<String> = self.folders[at]
+                .messages
                 .iter()
-                .map(u32::to_string)
+                .filter(|(_, held)| held.matches(&criteria))
+                .map(|(uid, _)| uid.to_string())
                 .collect();
             self.say(format!("* SEARCH {}\r\n{ok}", uids.join(" ")).as_bytes());
         } else if let (Some(at), Some(rest)) = (self.opened, command.strip_prefix("UID FETCH ")) {
@@ -244,7 +266,7 @@ impl Scripted {
                 .filter_map(|uid| uid.parse::<u32>().ok())
                 .enumerate()
             {
-                let Some(raw) = held.messages.get(&uid) else {
+                let Some(Held { raw, .. }) = held.messages.get(&uid) else {
                     continue;
                 };
                 let (section, bytes) = if headers {
@@ -278,11 +300,77 @@ impl Scripted {
     }
 }
 
+/// The day a message's `Date` header writes, or 1970-01-01 when it has none a reader can use.
+fn dated(raw: &[u8]) -> NaiveDate {
+    let (head, _) = split(raw);
+    field(head, "Date")
+        .and_then(|date| chrono::DateTime::parse_from_rfc2822(&date).ok())
+        .and_then(|date| NaiveDate::from_ymd_opt(date.year(), date.month(), date.day()))
+        .unwrap_or_default()
+}
+
+/// A message's header and its body, split at the first blank line.
+fn split(raw: &[u8]) -> (&[u8], &[u8]) {
+    let text = raw.windows(4).position(|window| window == b"\r\n\r\n");
+    let line = raw.windows(2).position(|window| window == b"\n\n");
+    match (text, line) {
+        (Some(end), Some(other)) if other < end => raw.split_at(other + 2),
+        (Some(end), _) => raw.split_at(end + 4),
+        (None, Some(end)) => raw.split_at(end + 2),
+        (None, None) => (raw, &[]),
+    }
+}
+
+/// The value of the header field `name` in `head`, unfolded, when it has one.
+fn field(head: &[u8], name: &str) -> Option<String> {
+    let text = String::from_utf8_lossy(head);
+    let mut value: Option<String> = None;
+    for line in text.lines() {
+        if line.starts_with([' ', '\t']) {
+            if let Some(held) = &mut value {
+                held.push(' ');
+                held.push_str(line.trim());
+            }
+        } else if value.is_some() {
+            break;
+        } else if let Some((found, rest)) = line.split_once(':')
+            && found.eq_ignore_ascii_case(name)
+        {
+            value = Some(rest.trim().to_owned());
+        }
+    }
+    value
+}
+
+/// Whether `haystack` holds `needle` as RFC 9051 §6.4.4 reads a search string: a substring, with
+/// no regard to case.
+fn holds(haystack: &str, needle: &str) -> bool {
+    haystack
+        .to_ascii_lowercase()
+        .contains(&needle.to_ascii_lowercase())
+}
+
+impl Held {
+    /// Whether every key matches. A header key with an empty string matches a message that has
+    /// the field at all; `SINCE` takes the day itself and `BEFORE` does not (§6.4.4).
+    fn matches(&self, criteria: &Criteria) -> bool {
+        let (head, body) = split(&self.raw);
+        let in_field =
+            |name: &str, text: &str| field(head, name).is_some_and(|value| holds(&value, text));
+        criteria.keys().iter().all(|key| match key {
+            Key::Since(day) => self.received >= *day,
+            Key::Before(day) => self.received < *day,
+            Key::From(text) => in_field("From", text.as_str()),
+            Key::To(text) => in_field("To", text.as_str()),
+            Key::Subject(text) => in_field("Subject", text.as_str()),
+            Key::Body(text) => holds(&String::from_utf8_lossy(body), text.as_str()),
+        })
+    }
+}
+
 /// A message's header, through the blank line that ends it.
 fn header(raw: &[u8]) -> &[u8] {
-    raw.windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .map_or(raw, |end| &raw[..end + 4])
+    split(raw).0
 }
 
 impl Write for Scripted {

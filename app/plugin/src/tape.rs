@@ -7,30 +7,46 @@
 //! never sent. The grant is declared as an instance's `[[plugins]]` table declares it, by the same
 //! code ([`Declared`]); a grant's value, like a link's, is in `credentials` under its name, and its
 //! token endpoint is answered by an ordinary `[[answers]]` entry.
+//!
+//! The tape's own tables are a [`World`]. The trial runs its first run three times in that world;
+//! then each `[[steps]]` entry is a run in the world the steps up to it have made, so a run is a
+//! world, an ask and an outcome:
+//!
+//! - `[[steps.answers]]` replaces what the network answers to a URL, from the step on, and
+//!   `[[steps.folders]]` and `[[steps.arrivals]]` replace a folder under a new `uidvalidity` and
+//!   add mail to one. A step's world also answers the runs after it.
+//! - `items = N`, `window = N` (at most N) or `fails = "words"` says what the step's run does;
+//!   none says only that it answers. At most one. A plugin's window is its own constant and the
+//!   contract carries none, so `window` bounds what a run answers; it does not set the window.
+//! - The host refuses a grant when the sign-in fails, and the tape says so with the token
+//!   endpoint's answer (a status 400 with `{"error":"invalid_grant"}`): in the tape's own answers
+//!   for a first run that fails, or in a step's for a grant that lapses between two runs.
+//! - At the top, `fails = "words"` says the first run fails, which narrows the trial to the laws
+//!   that hold of a failure: the same failure twice, and no cursor to continue from. And
+//!   `fixpoint = "last"` says the first run stops part-way: the law that a run from its own
+//!   cursor learns nothing new is then asked after the last step, over everything the runs of the
+//!   tape learned, not after the first run.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::{Datelike as _, NaiveDate};
 use serde::Deserialize;
-use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::{ManifestError, PluginName, PluginUrl};
-use suzatary_io_access::http::{Http, HttpError, Req, Resp};
-use suzatary_io_access::secrets::{Resolves, SecretError};
 use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach, RawSubmission};
 
-use crate::account::{Account, AccountError, RawAccount, RawAsk};
-use crate::step::{Expect, Step};
-use crate::{Effects, Keeps, Rotated, Wall};
+use crate::account::{AccountError, RawAccount, RawArrival, RawAsk, RawChanges, RawReplaced};
+use crate::step::{Expect, Fixpoint, Opening, Step};
+use crate::world::World;
 
 /// A tape, parsed: every URL on it reprinted as the host sends it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tape {
-    at: Duration,
     allowed: Allowed,
-    credentials: BTreeMap<String, String>,
-    answers: BTreeMap<String, (u16, String)>,
-    mailbox: Option<Arc<Account>>,
+    world: Arc<World>,
+    opening: Opening,
     steps: Vec<Step>,
 }
 
@@ -59,12 +75,21 @@ pub enum TapeError {
     /// A body with a control character, which a scan cannot read as text.
     #[error("answer {0} has a body that is not plain text")]
     Binary(usize),
-    /// A step that declares neither `items` nor `fails`, or both.
-    #[error("step {0} must declare exactly one of `items` and `fails`")]
+    /// A step that declares more than one of `items`, `window` and `fails`.
+    #[error("step {0} must declare at most one of `items`, `window` and `fails`")]
     Expects(usize),
+    /// A first run that is said to fail and to reach a fixpoint.
+    #[error("the first run cannot fail and have a `fixpoint` too: a failure has no cursor")]
+    Opening,
     /// A step with an `ask`, on a tape that has no mailbox to ask.
     #[error("step {0} asks a mailbox, and the tape has none")]
     Asks(usize),
+    /// A step that changes a mailbox, on a tape that has none.
+    #[error("the step changes a mailbox, and the tape has none")]
+    NoMailbox,
+    /// What is wrong with one step's own tables.
+    #[error("in step {0}: {1}")]
+    InStep(usize, Box<TapeError>),
 }
 
 /// The tape as its file spells it.
@@ -86,10 +111,19 @@ struct Raw {
     grants: Vec<RawGrant>,
     submission: Option<RawSubmission>,
     mailbox: Option<RawAccount>,
+    fails: Option<String>,
+    fixpoint: Option<RawFixpoint>,
     #[serde(default)]
     answers: Vec<RawAnswer>,
     #[serde(default)]
     steps: Vec<RawStep>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RawFixpoint {
+    First,
+    Last,
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,13 +139,39 @@ struct RawAnswer {
 struct RawStep {
     ask: Option<RawAsk>,
     items: Option<usize>,
+    window: Option<NonZeroUsize>,
     fails: Option<String>,
+    #[serde(default)]
+    answers: Vec<RawAnswer>,
+    #[serde(default)]
+    folders: Vec<RawReplaced>,
+    #[serde(default)]
+    arrivals: Vec<RawArrival>,
 }
 
 /// Whether `text` is what a scan reads: no control character but a tab and a line end.
 pub(crate) fn plain(text: &str) -> bool {
     text.chars()
         .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+}
+
+/// What the network answers to each URL, as the host reprints it.
+fn answers(raw: Vec<RawAnswer>) -> Result<BTreeMap<String, (u16, String)>, TapeError> {
+    let mut answers = BTreeMap::new();
+    for (place, answer) in raw.into_iter().enumerate() {
+        let place = place + 1;
+        let url = PluginUrl::parse(&answer.url).ok_or(TapeError::Url(place))?;
+        if !plain(&answer.body) {
+            return Err(TapeError::Binary(place));
+        }
+        if answers
+            .insert(url.to_string(), (answer.status, answer.body))
+            .is_some()
+        {
+            return Err(TapeError::Twice(place));
+        }
+    }
+    Ok(answers)
 }
 
 impl Tape {
@@ -123,12 +183,12 @@ impl Tape {
     /// a binary body, a mailbox, a step.
     pub fn parse(plugin: &PluginName, text: &str) -> Result<Self, TapeError> {
         let raw: Raw = toml::from_str(text).map_err(|e| TapeError::Toml(e.message().to_owned()))?;
-        let at = chrono::DateTime::parse_from_rfc3339(&raw.at)
-            .ok()
-            .and_then(|at| {
-                let seconds = u64::try_from(at.timestamp()).ok()?;
-                Some(Duration::new(seconds, at.timestamp_subsec_nanos()))
-            })
+        let instant = chrono::DateTime::parse_from_rfc3339(&raw.at)
+            .map_err(|_| TapeError::At(raw.at.clone()))?;
+        let at = u64::try_from(instant.timestamp())
+            .map(|seconds| Duration::new(seconds, instant.timestamp_subsec_nanos()))
+            .map_err(|_| TapeError::At(raw.at.clone()))?;
+        let today = NaiveDate::from_ymd_opt(instant.year(), instant.month(), instant.day())
             .ok_or_else(|| TapeError::At(raw.at.clone()))?;
         let links = raw
             .credentials
@@ -146,46 +206,72 @@ impl Tape {
             submission: raw.submission,
         }
         .allowed(plugin.as_str())?;
-        let mut answers = BTreeMap::new();
-        for (place, answer) in raw.answers.into_iter().enumerate() {
-            let place = place + 1;
-            let url = PluginUrl::parse(&answer.url).ok_or(TapeError::Url(place))?;
-            if !plain(&answer.body) {
-                return Err(TapeError::Binary(place));
-            }
-            if answers
-                .insert(url.to_string(), (answer.status, answer.body))
-                .is_some()
-            {
-                return Err(TapeError::Twice(place));
-            }
-        }
         let mailbox = raw
             .mailbox
-            .map(RawAccount::parse)
+            .map(|account| account.parse(today))
             .transpose()?
             .map(Arc::new);
+        let opening = match (raw.fails, raw.fixpoint) {
+            (None, None | Some(RawFixpoint::First)) => Opening::Answers(Fixpoint::First),
+            (None, Some(RawFixpoint::Last)) => Opening::Answers(Fixpoint::Last),
+            (Some(words), None) => Opening::Fails(words),
+            (Some(_), Some(_)) => return Err(TapeError::Opening),
+        };
+        let mut world = Arc::new(World {
+            at,
+            credentials: Arc::new(raw.credentials),
+            answers: answers(raw.answers)?,
+            mailbox,
+        });
+        let base = Arc::clone(&world);
         let mut steps = Vec::new();
         for (place, step) in raw.steps.into_iter().enumerate() {
             let place = place + 1;
-            let expect = match (step.items, step.fails) {
-                (Some(items), None) => Expect::Items(items),
-                (None, Some(words)) => Expect::Fails(words),
-                (Some(_), Some(_)) | (None, None) => return Err(TapeError::Expects(place)),
+            let in_step = |error: TapeError| TapeError::InStep(place, Box::new(error));
+            let expect = match (step.items, step.window, step.fails) {
+                (None, None, None) => Expect::Answers,
+                (Some(items), None, None) => Expect::Items(items),
+                (None, Some(window), None) => Expect::Window(window),
+                (None, None, Some(words)) => Expect::Fails(words),
+                _ => return Err(TapeError::Expects(place)),
             };
-            let ask = match (step.ask, &mailbox) {
+            let ask = match (step.ask, &world.mailbox) {
                 (Some(ask), Some(_)) => Some(ask.parse()?),
                 (Some(_), None) => return Err(TapeError::Asks(place)),
                 (None, _) => None,
             };
-            steps.push(Step { ask, expect });
+            let changes = RawChanges {
+                folders: step.folders,
+                arrivals: step.arrivals,
+            };
+            let mailbox = match (&world.mailbox, changes.is_empty()) {
+                (Some(account), false) => {
+                    let amended = account
+                        .amended(changes, today)
+                        .map_err(|error| in_step(error.into()))?;
+                    Some(Arc::new(amended))
+                }
+                (Some(account), true) => Some(Arc::clone(account)),
+                (None, true) => None,
+                (None, false) => return Err(in_step(TapeError::NoMailbox)),
+            };
+            let mut answered = world.answers.clone();
+            answered.extend(answers(step.answers).map_err(in_step)?);
+            world = Arc::new(World {
+                answers: answered,
+                mailbox,
+                ..World::clone(&world)
+            });
+            steps.push(Step {
+                ask,
+                expect,
+                world: Arc::clone(&world),
+            });
         }
         Ok(Self {
-            at,
             allowed,
-            credentials: raw.credentials,
-            answers,
-            mailbox,
+            world: base,
+            opening,
             steps,
         })
     }
@@ -196,10 +282,16 @@ impl Tape {
         &self.allowed
     }
 
-    /// The account of a tape for a mailbox.
+    /// The world of the trial, before any step changes it.
     #[must_use]
-    pub fn mailbox(&self) -> Option<&Arc<Account>> {
-        self.mailbox.as_ref()
+    pub fn world(&self) -> &Arc<World> {
+        &self.world
+    }
+
+    /// What the tape says of its first run.
+    #[must_use]
+    pub fn opening(&self) -> &Opening {
+        &self.opening
     }
 
     /// The runs the tape scripts after its trial.
@@ -207,50 +299,13 @@ impl Tape {
     pub fn steps(&self) -> &[Step] {
         &self.steps
     }
-
-    /// What a run over this tape reaches: the tape for the network and the secret store, and a
-    /// wall clock stopped at its `at`.
-    #[must_use]
-    pub fn effects(self: &Arc<Self>) -> Effects {
-        Effects {
-            http: Arc::clone(self) as Arc<dyn Http>,
-            secrets: Arc::clone(self) as Arc<_>,
-            wall: Wall::At(self.at),
-        }
-    }
-}
-
-impl Http for Tape {
-    fn send(&self, req: Req) -> Result<Resp, HttpError> {
-        let (status, body) = self
-            .answers
-            .get(&req.url)
-            .ok_or_else(|| HttpError::NotSent("the request is not on the tape".to_owned()))?;
-        Ok(Resp {
-            status: *status,
-            headers: Vec::new(),
-            body: body.clone().into_bytes(),
-        })
-    }
-}
-
-impl Resolves for Tape {
-    fn get(&self, name: &str, _reason: &str) -> Result<Option<Secret>, SecretError> {
-        Ok(self.credentials.get(name).map(Secret::new))
-    }
-}
-
-/// A replay keeps nothing: every replay of a tape reads the credentials it was recorded with.
-impl Keeps for Tape {
-    fn keep(&self, _rotated: Rotated) -> Result<(), SecretError> {
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Ask;
+    use crate::{Ask, Wall};
+    use suzatary_io_access::http::{Http, HttpError, Req};
 
     const TAPE: &str = r#"
         at = "2026-11-30T09:00:00Z"
@@ -273,19 +328,23 @@ mod tests {
 
     #[test]
     fn a_tape_answers_only_what_it_holds_at_its_instant() {
-        let tape = Arc::new(parse(TAPE).expect("a tape"));
+        let tape = parse(TAPE).expect("a tape");
+        let world = tape.world();
         assert!(tape.allowed().declared("PLUGIN_ICS_HOME").is_some());
-        let answered = tape.send(Req::get("https://calendar.example.test/home.ics"));
+        let answered = world.send(Req::get("https://calendar.example.test/home.ics"));
         assert_eq!(
             answered.map(|resp| (resp.status, resp.body)),
             Ok((200, b"BEGIN:VCALENDAR\nEND:VCALENDAR\n".to_vec())),
             "a URL is matched as the host reprints it"
         );
         assert!(matches!(
-            tape.send(Req::get("https://calendar.example.test/work.ics")),
+            world.send(Req::get("https://calendar.example.test/work.ics")),
             Err(HttpError::NotSent(_))
         ));
-        assert_eq!(tape.effects().wall, Wall::At(Duration::from_hours(498_897)));
+        assert_eq!(
+            world.effects().wall,
+            Wall::At(Duration::from_hours(498_897))
+        );
     }
 
     #[test]
@@ -364,7 +423,7 @@ mod tests {
             "the grant is a grant, and its value is no link"
         );
         assert_eq!(tape.steps().len(), 2);
-        let account = tape.mailbox().expect("a mailbox");
+        let account = tape.world().mailbox().expect("a mailbox");
         assert_eq!(
             account.ask(),
             &Ask::Routine(chrono::NaiveDate::from_ymd_opt(2026, 11, 23).expect("a day"))
@@ -384,7 +443,6 @@ mod tests {
             ("role = \"inbox\"", "role = \"sent\"", "role"),
             ("hello\\r\\n", "hello\\u0000", "binary"),
             ("items = 1", "items = 1\n        fails = \"x\"", "both"),
-            ("fails = \"no folder\"", "", "neither"),
         ] {
             let text = MAIL.replace(from, to);
             assert!(parse(&text).is_err(), "{refused}");
@@ -423,5 +481,167 @@ mod tests {
         let tape = parse(text).expect("a client-flow tape");
         assert!(tape.allowed().granted("PLUGIN_ICS_CODE").is_some());
         assert_eq!(tape.allowed().credentials().count(), 0);
+    }
+
+    /// A step's answers replace the tape's from that step on and leave the trial's world as it
+    /// was, a step that changes nothing shares the world before it, and a world a run reads is
+    /// the one its step names.
+    #[test]
+    fn a_step_changes_what_the_network_answers_from_its_run_on() {
+        let text = format!(
+            "{TAPE}\n[[steps]]\nitems = 1\n\n[[steps]]\nfails = \"x\"\n\
+             [[steps.answers]]\nurl = \"https://calendar.example.test/home.ics\"\n\
+             status = 410\nbody = \"gone\"\n\n[[steps]]\n"
+        );
+        let tape = parse(&text).expect("a tape of three steps");
+        let status = |world: &Arc<World>| {
+            world
+                .send(Req::get("https://calendar.example.test/home.ics"))
+                .map(|resp| resp.status)
+        };
+        let [first, second, third] = tape.steps() else {
+            panic!("three steps")
+        };
+        assert_eq!(
+            status(tape.world()),
+            Ok(200),
+            "the trial's world is the tape's"
+        );
+        assert_eq!(status(&first.world), Ok(200));
+        assert_eq!(status(&second.world), Ok(410));
+        assert_eq!(
+            status(&third.world),
+            Ok(410),
+            "a change holds for the runs after it"
+        );
+        assert_eq!(
+            third.expect,
+            Expect::Answers,
+            "a step that says nothing only answers"
+        );
+    }
+
+    /// Each way the tables a step or the first run add can be wrong is refused by name and place.
+    #[test]
+    fn each_way_a_step_or_the_first_run_can_be_wrong_is_refused_by_name() {
+        let step = |tables: &str| format!("{MAIL}\n[[steps]]\n{tables}");
+        let refuses = |text: String| parse(&text).expect_err("a refused tape");
+        for (tables, refused) in [
+            (
+                "[[steps.answers]]\nurl = \"https://login.example.test/#t\"\nstatus = 200\nbody = \"\"\n",
+                TapeError::InStep(3, Box::new(TapeError::Url(1))),
+            ),
+            (
+                "[[steps.answers]]\nurl = \"https://login.example.test/t\"\nstatus = 200\nbody = \"\"\n\
+                 [[steps.answers]]\nurl = \"https://login.example.test/t\"\nstatus = 200\nbody = \"\"\n",
+                TapeError::InStep(3, Box::new(TapeError::Twice(2))),
+            ),
+            ("window = 2\nitems = 2\n", TapeError::Expects(3)),
+            (
+                "[[steps.folders]]\nname = \"Other\"\nuidvalidity = 2\n",
+                TapeError::InStep(3, Box::new(TapeError::Mailbox(AccountError::Replaced(1)))),
+            ),
+            (
+                "[[steps.arrivals]]\nfolder = \"Other\"\nraw = \"x\"\n",
+                TapeError::InStep(3, Box::new(TapeError::Mailbox(AccountError::Arrived(1)))),
+            ),
+        ] {
+            assert_eq!(refuses(step(tables)), refused, "{tables}");
+        }
+        let bare = |tables: &str| format!("{TAPE}\n[[steps]]\n{tables}");
+        assert_eq!(
+            refuses(bare(
+                "[[steps.arrivals]]\nfolder = \"INBOX\"\nraw = \"x\"\n"
+            )),
+            TapeError::InStep(1, Box::new(TapeError::NoMailbox))
+        );
+        assert!(matches!(refuses(bare("window = 0\n")), TapeError::Toml(_)));
+        let first = |words: &str| format!("{words}\n{TAPE}");
+        assert_eq!(
+            refuses(first("fails = \"x\"\nfixpoint = \"last\"")),
+            TapeError::Opening
+        );
+        assert!(matches!(
+            refuses(first("fixpoint = \"never\"")),
+            TapeError::Toml(_)
+        ));
+        assert_eq!(
+            parse(&first("fixpoint = \"last\"")).map(|tape| tape.opening().clone()),
+            Ok(Opening::Answers(Fixpoint::Last))
+        );
+        assert_eq!(
+            parse(&first("fails = \"lapsed\"")).map(|tape| tape.opening().clone()),
+            Ok(Opening::Fails("lapsed".to_owned()))
+        );
+    }
+
+    /// The tapes a bundle once needed a reader of its own for, in core's format: each parses, and
+    /// says what the reader it replaces said of its first run and of each step.
+    #[test]
+    fn the_tapes_a_bundle_needed_its_own_reader_for_are_core_tapes() {
+        let window = |n| Expect::Window(NonZeroUsize::new(n).expect("a window"));
+        let last = Opening::Answers(Fixpoint::Last);
+        let first = Opening::Answers(Fixpoint::First);
+        let lapsed = Opening::Fails("could not sign in: invalid_grant".to_owned());
+        let sweep = Expect::Fails("Google answered 401".to_owned());
+        for (plugin, text, opening, expects) in [
+            (
+                "gmail",
+                include_str!("../tests/tapes/gmail-backfill-pages.tape"),
+                last,
+                vec![Expect::Items(2), Expect::Items(1)],
+            ),
+            (
+                "gmail",
+                include_str!("../tests/tapes/gmail-history-window.tape"),
+                first.clone(),
+                vec![Expect::Items(0), window(50), Expect::Items(0)],
+            ),
+            (
+                "gmail",
+                include_str!("../tests/tapes/gmail-lapsed-grant.tape"),
+                lapsed.clone(),
+                vec![sweep.clone()],
+            ),
+            (
+                "google",
+                include_str!("../tests/tapes/google-calendar-gone.tape"),
+                first.clone(),
+                vec![Expect::Items(3), Expect::Items(1)],
+            ),
+            (
+                "google",
+                include_str!("../tests/tapes/google-calendar-lapsed-grant.tape"),
+                lapsed,
+                vec![sweep],
+            ),
+            (
+                "imapmailbox",
+                include_str!("../tests/tapes/imap-windows-and-arrivals.tape"),
+                first,
+                vec![
+                    Expect::Items(6),
+                    Expect::Items(1),
+                    Expect::Items(1),
+                    window(50),
+                    Expect::Items(1),
+                ],
+            ),
+        ] {
+            let name = PluginName::parse(plugin).expect("a plugin name");
+            let tape =
+                Tape::parse(&name, text).unwrap_or_else(|refused| panic!("{plugin}: {refused}"));
+            let said: Vec<Expect> = tape
+                .steps()
+                .iter()
+                .map(|step| step.expect.clone())
+                .collect();
+            assert_eq!((tape.opening(), said), (&opening, expects), "{plugin}");
+            let worlds: Vec<_> = tape.steps().iter().map(|step| &step.world).collect();
+            assert!(
+                worlds.iter().any(|world| **world != *tape.world()),
+                "{plugin}: no step changes the world"
+            );
+        }
     }
 }

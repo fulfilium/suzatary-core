@@ -215,7 +215,16 @@ mod tests {
         let scratch = suzatary_testkit::scratch("pull-payoff");
         let root = scratch.path().join("leaf");
         let held = [b"one".to_vec(), b"two".to_vec(), b"three".to_vec()];
-        let server = Scripted::new(Log::default(), vec![Mailbox::numbered(INBOX, held.clone())]);
+        let received = chrono::NaiveDate::from_ymd_opt(2026, 9, 2).expect("a date");
+        let server = Scripted::new(
+            Log::default(),
+            vec![Mailbox::dated(
+                INBOX,
+                (1..)
+                    .zip(&held)
+                    .map(|(uid, raw)| (uid, received, raw.clone())),
+            )],
+        );
         let (endpoint, grant) = outlook().expect("the box's grant");
         let ada = suzatary_testkit::world::mail::account_email("ada");
         let connected = server.connected(&endpoint, &grant).expect("a read grant");

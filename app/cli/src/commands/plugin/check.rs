@@ -2,7 +2,6 @@
 //! and the admission record they print. It reads no instance file, store or secret store.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use suzatary_plugin::{Budget, Host, Law, Tape, hold};
@@ -94,10 +93,10 @@ fn trial(
     let hosted = host
         .load_hosted(tape.allowed().clone(), &files.component, &files.schema)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: not loaded: {refused}"))?;
-    let held = hold(&hosted, &Arc::new(tape))
+    let held = hold(&hosted, &tape)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
     let laws = held.laws().map(Law::as_str).collect::<Vec<_>>().join(", ");
-    let line = format!("  tape {shown}: {laws} ({} items)", held.items);
+    let line = format!("  tape {shown}: {laws} ({} items)", held.items());
     Ok((hosted.contract(), line))
 }
 

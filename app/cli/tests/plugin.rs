@@ -411,3 +411,72 @@ fn a_mailbox_bundles_tape_is_held_to_the_laws_by_plugin_check() {
         "{broken:#}"
     );
 }
+
+/// A tape for the fence's mailbox over a device-code grant whose token endpoint answers `token`
+/// with status 200 unless it says another, followed by `rest`: more top-level words go before
+/// the tape's own, and steps after it.
+fn grant_tape(opening: &str, token: &str, rest: &str) -> String {
+    format!(
+        r#"{opening}
+at = "2026-11-30T09:00:00Z"
+servers = ["imap.example.test:993"]
+origins = ["https://login.example.test"]
+credentials = {{ PLUGIN_MAILBOX_LOGIN = "refresh-token" }}
+
+[[grants]]
+name = "PLUGIN_MAILBOX_LOGIN"
+flow = {{ kind = "device-code", token = "https://login.example.test/token", client-id = "client", scope = "imap" }}
+purpose = ["read"]
+server = "imap.example.test:993"
+
+[mailbox]
+user = "ada@example.test"
+ask = {{ routine = "2026-11-23" }}
+
+[[mailbox.folders]]
+name = "INBOX"
+role = "inbox"
+messages = ["From: Ada <ada@example.test>\r\nSubject: one\r\n\r\nhello\r\n"]
+
+[[answers]]
+url = "https://login.example.test/token"
+{token}
+{rest}"#
+    )
+}
+
+const SIGNS_IN: &str = "status = 200\nbody = '{\"access_token\":\"bearer\"}'";
+const LAPSED: &str = "status = 400\nbody = '{\"error\":\"invalid_grant\"}'";
+
+/// The host refuses a grant when its sign-in fails, and a tape says so with the token endpoint's
+/// answer: a first run that fails, held to the host's words and the same twice, or a grant that
+/// lapses between two runs.
+#[test]
+fn a_grant_the_host_refuses_is_a_run_that_fails_as_the_tape_says() {
+    let scratch = suzatary_testkit::scratch("mailbox-lapsed");
+    let check = |name: &str, tape: &str| {
+        let dir = mailbox_bundle(scratch.path(), name, tape);
+        let files = plugin::bundled::Files::read(&dir).expect("the bundle");
+        plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
+    };
+    let opening = "fails = \"could not sign in: invalid_grant\"\n";
+    let lapsed = check("lapsed", &grant_tape(opening, LAPSED, "")).expect("the tape holds");
+    assert_eq!(
+        lapsed,
+        ["  tape tapes/two.tape: replays, deterministic (0 items)"]
+    );
+    let lapses_later = format!(
+        "[[steps]]\nitems = 1\n\n[[steps]]\nfails = \"could not sign in\"\n\n[[steps.answers]]\n\
+         url = \"https://login.example.test/token\"\n{LAPSED}\n"
+    );
+    let later = check("later", &grant_tape("", SIGNS_IN, &lapses_later)).expect("the tape holds");
+    assert_eq!(
+        later,
+        ["  tape tapes/two.tape: replays, items, deterministic, idempotent, steps (1 items)"]
+    );
+    let broken = check("signs-in", &grant_tape(opening, SIGNS_IN, "")).expect_err("it answers");
+    assert!(
+        format!("{broken:#}").contains("the law `replays`: it answered, and should fail"),
+        "{broken:#}"
+    );
+}
