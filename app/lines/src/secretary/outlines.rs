@@ -191,12 +191,37 @@ struct Conversation {
     outline: OnceCell<Outline>,
 }
 
+/// What a hold places again: the names it touched, or every name of a replica it filled whole,
+/// which no name need be collected for.
+enum Touched {
+    Everything,
+    These(BTreeSet<(Hash, ConversationId)>),
+}
+
+impl Touched {
+    fn add(&mut self, pair: impl FnOnce() -> (Hash, ConversationId)) {
+        if let Self::These(touched) = self {
+            touched.insert(pair());
+        }
+    }
+
+    fn extend(&mut self, pairs: impl FnOnce() -> Vec<(Hash, ConversationId)>) {
+        if let Self::These(touched) = self {
+            touched.extend(pairs());
+        }
+    }
+}
+
 impl Outlines {
     /// The nodes `add` held and the names `drop` let go: each conversation a line of which came
     /// or went is folded again at its next reading, and named in the answer.
     pub fn hold(&mut self, add: Vec<Parsed>, drop: &[Hash]) -> BTreeSet<ConversationId> {
         let mut moved = BTreeSet::new();
-        let mut touched: BTreeSet<(Hash, ConversationId)> = BTreeSet::new();
+        let mut touched = if self.given.is_empty() && drop.is_empty() {
+            Touched::Everything
+        } else {
+            Touched::These(BTreeSet::new())
+        };
         for name in drop {
             self.given.remove(name);
             self.parents.remove(name);
@@ -211,19 +236,19 @@ impl Outlines {
                             self.children.remove(parent);
                         }
                     }
-                    touched.insert((parent.clone(), node.conversation.clone()));
+                    touched.add(|| (parent.clone(), node.conversation.clone()));
                 }
-                touched.insert((name.clone(), node.conversation.clone()));
+                touched.add(|| (name.clone(), node.conversation.clone()));
                 moved.insert(node.conversation);
             }
-            touched.extend(self.resting_on(name));
+            touched.extend(|| self.resting_on(name));
         }
         for Parsed { given, read } in add {
             let node = match read {
                 Read::Line(node) => node,
                 Read::Structure(name, parents) => {
                     if !self.given.contains_key(&name) {
-                        touched.extend(self.resting_on(&name));
+                        touched.extend(|| self.resting_on(&name));
                     }
                     self.parents.entry(name.clone()).or_insert(parents);
                     self.given.entry(name).or_insert(given);
@@ -245,10 +270,10 @@ impl Outlines {
                     .entry(parent.clone())
                     .or_default()
                     .insert(node.name.clone());
-                touched.insert((parent.clone(), node.conversation.clone()));
+                touched.add(|| (parent.clone(), node.conversation.clone()));
             }
-            touched.insert((node.name.clone(), node.conversation.clone()));
-            touched.extend(self.resting_on(&node.name));
+            touched.add(|| (node.name.clone(), node.conversation.clone()));
+            touched.extend(|| self.resting_on(&node.name));
             moved.insert(node.conversation.clone());
             self.nodes.insert(node.name.clone(), node);
         }
@@ -277,7 +302,7 @@ impl Outlines {
     }
 
     /// Each of `touched` placed again among its conversation's heads and what it lacks.
-    fn restand(&mut self, touched: BTreeSet<(Hash, ConversationId)>) {
+    fn restand(&mut self, touched: Touched) {
         let Outlines {
             nodes,
             conversations,
@@ -285,23 +310,53 @@ impl Outlines {
             children,
             ..
         } = self;
-        for (name, id) in touched {
-            let Some(conversation) = conversations.get_mut(&id) else {
-                continue;
+        let mut stand = |name: &Hash, id: &ConversationId| {
+            let Some(conversation) = conversations.get_mut(id) else {
+                return;
             };
-            let line = nodes.get(&name).is_some_and(|node| node.conversation == id);
-            let held = given.contains_key(&name);
+            let line = nodes.get(name).is_some_and(|node| node.conversation == *id);
+            let held = given.contains_key(name);
             // Never asked of the genesis, which every line rests on.
             let rested_on = (line || !held)
-                && children.get(&name).is_some_and(|children| {
+                && children.get(name).is_some_and(|children| {
                     children.iter().any(|child| {
                         nodes
                             .get(child)
-                            .is_some_and(|child| child.conversation == id)
+                            .is_some_and(|child| child.conversation == *id)
                     })
                 });
-            place(&mut conversation.heads, &name, line && !rested_on);
-            place(&mut conversation.lacking, &name, !held && rested_on);
+            place(&mut conversation.heads, name, line && !rested_on);
+            place(&mut conversation.lacking, name, !held && rested_on);
+        };
+        match touched {
+            Touched::These(touched) => {
+                for (name, id) in &touched {
+                    stand(name, id);
+                }
+            }
+            // Nothing was held, so a name is placed only where it is a head or is lacked.
+            Touched::Everything => {
+                for conversation in conversations.values_mut() {
+                    for node in conversation.lines.iter().filter_map(|name| nodes.get(name)) {
+                        let rested_on = children.get(&node.name).is_some_and(|children| {
+                            children.iter().any(|child| {
+                                nodes
+                                    .get(child)
+                                    .is_some_and(|child| child.conversation == node.conversation)
+                            })
+                        });
+                        if !rested_on {
+                            conversation.heads.insert(node.name.clone());
+                        }
+                        conversation.lacking.extend(
+                            node.parents
+                                .iter()
+                                .filter(|parent| !given.contains_key(*parent))
+                                .cloned(),
+                        );
+                    }
+                }
+            }
         }
     }
 
