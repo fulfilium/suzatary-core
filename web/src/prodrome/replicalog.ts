@@ -81,8 +81,11 @@ export namespace replicalog {
   export type Folded = "Done" | "Behind"
 
   export type T = {
-    // The snapshot and every frame after it, in one transaction: this tab's place is where they end.
+    // The snapshot and every frame after it, in one transaction: this tab's place is where they end. The read `ahead`
+    // began, if there is one, is the one it answers.
     readonly read: () => Promise<lo.Settled<Extract<Kept, { from: "Start" }>>>
+    // Begins the read that `read` answers next.
+    readonly ahead: () => void
     // What this tab lacks: the frames after its place that it did not append, or the whole log where a snapshot folded
     // some of them or the log began again.
     readonly since: () => Promise<lo.Settled<Kept>>
@@ -118,8 +121,26 @@ export namespace replicalog {
   const FloorRow = d.obj<{ at: number; id: string }>({ at: d.num, id: d.str })
   const fresh = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")
 
+  // The logs `prepare` made, each handed to the first `of` of its store.
+  const prepared = new Map<string, T>()
+
   // The replica of `store`, on `device`.
   export const of = (store: string, device: Device, holds: Holds): T => {
+    const log = prepared.get(store)
+    prepared.delete(store)
+    return log ?? make(store, device, holds)
+  }
+
+  // A store's log made and its first read begun, for the `of` that comes later: the read needs no core, which the log
+  // is read into, so it runs while the core loads.
+  export const prepare = (store: string, device: Device, holds: Holds): void => {
+    if (!idb.available()) return
+    const log = make(store, device, holds)
+    log.ahead()
+    prepared.set(store, log)
+  }
+
+  const make = (store: string, device: Device, holds: Holds): T => {
     const { log: REPLICA, prints, beside } = device
     const NAME = `replica/${store}`
     // A device that keeps nothing has no log to wake a tab for.
@@ -206,11 +227,16 @@ export namespace replicalog {
       return kept
     }
 
+    const readNow = (): Promise<lo.Settled<Extract<Kept, { from: "Start" }>>> => settled(idb.within(REPLICA, "readonly", async s => whole(s, await floorIn(s))))
+    let began: Promise<lo.Settled<Extract<Kept, { from: "Start" }>>> | null = null
+
     return {
-      read: () =>
-        settled(
-          idb.within(REPLICA, "readonly", async s => whole(s, await floorIn(s))),
-        ),
+      read: () => {
+        const read = began ?? readNow()
+        began = null
+        return read
+      },
+      ahead: () => void (began = readNow()),
       since: () =>
         settled(
           idb.within(REPLICA, "readonly", async (s): Promise<Kept> => {

@@ -156,22 +156,23 @@ export namespace rendered {
   }
 
   const indexed = (fx: Effects): Device => {
-    // The rows of `ks`, read and marked used in one transaction: a miss, or a store that does not answer, is null.
+    // The rows of `ks`: a miss, or a store that does not answer, is null.
     const read = (ks: readonly table.Key[]): Promise<(string | null)[]> =>
+      within("readonly", s => Promise.all(ks.map(async k => rowOf(await idb.done(s.get(k)))?.html ?? null)), ks.map(() => null))
+    // The rows of `ks` marked used: the stamp a join's plan reads, which no answer waits for.
+    const touch = (ks: readonly table.Key[]): Promise<void> =>
       within(
         "readwrite",
-        s => {
+        async s => {
           const at = fx.now()
-          return Promise.all(
+          await Promise.all(
             ks.map(async k => {
               const row = rowOf(await idb.done(s.get(k)))
-              if (row === null) return null
-              await idb.done(s.put({ ...row, used: at }))
-              return row.html
+              if (row !== null) await idb.done(s.put({ ...row, used: at }))
             }),
           )
         },
-        ks.map(() => null),
+        undefined,
       )
     // `cs` joined into the rows in one transaction with the replicas, so the core decides it against every frame on the
     // device; `Behind` where another tab wrote one this tab has not taken. A device that keeps nothing answers `null`.
@@ -206,6 +207,8 @@ export namespace rendered {
         const asked = askedOf(fx.blocks, ks)
         const gaps = asked.flatMap(a => (a.type === "Gap" ? [a.key] : []))
         const found = gaps.length === 0 ? [] : await read(gaps)
+        const seen = gaps.filter((_, i) => found[i] !== null)
+        if (seen.length > 0) void touch(seen)
         const byKey = new Map(gaps.map((k, i) => [k, found[i] ?? null]))
         loadedInto(fx.blocks, [...byKey].flatMap(([key, html]) => (html === null ? [] : [{ key, html }])))
         return asked.map(a => answerOf(a, byKey))

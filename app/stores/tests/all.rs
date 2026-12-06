@@ -22,6 +22,8 @@ mod decision_brief;
 mod digest;
 #[path = "digest_order.rs"]
 mod digest_order;
+#[path = "executor.rs"]
+mod executor;
 #[path = "held_lines_fold.rs"]
 mod held_lines_fold;
 #[path = "holder.rs"]

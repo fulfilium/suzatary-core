@@ -795,6 +795,14 @@ fn a_message_the_host_did_not_receive_in_the_call_is_refused() {
     for mode in ["forge", "truncate", "invent"] {
         let run = pull(&source, &secrets, &format!("{mode} {MAIL}"));
         assert_eq!(forged_at(admitted(run, scratch.path())), Some(0), "{mode}");
+        let junk = source.pull(
+            &effects(&secrets),
+            two_messages(),
+            &Ask::Junk,
+            Some(format!("{mode} {MAIL}").as_bytes()),
+        );
+        let read = junk.result.expect("the plugin answered").read();
+        assert_eq!(read.map_err(|forged| forged.at), Err(0), "{mode}");
     }
     assert!(!scratch.path().join("ada").exists());
 }

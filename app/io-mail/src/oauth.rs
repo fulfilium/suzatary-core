@@ -344,6 +344,18 @@ impl TokenStore {
         suzatary_os::durable::remove(&self.path(account)).map_err(unreadable)
     }
 
+    /// The refresh token of each slot this account's file holds, in [`Slot::ALL`] order.
+    pub fn kept(&self, account: &MailAccount) -> Result<Vec<(Slot, Secret)>, OauthError> {
+        let stored = self.read_grants(account)?;
+        Ok(Slot::ALL
+            .into_iter()
+            .filter_map(|slot| {
+                let grant = stored.as_ref()?.grants.get(slot.name())?;
+                Some((slot, Secret::new(grant.refresh_token.clone())))
+            })
+            .collect())
+    }
+
     /// Which protocols this account holds a grant for, sorted, read offline.
     pub fn granted(&self, account: &MailAccount) -> Result<Vec<&'static str>, OauthError> {
         let Some(stored) = self.read_grants(account)? else {

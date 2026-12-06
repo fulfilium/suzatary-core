@@ -536,9 +536,16 @@ export namespace questions {
   // shell's is chosen before the shell's next.
   const SLICE_MS = 8
 
+  // `f` in a task of its own, with no minimum wait.
+  const nextTask = (f: () => void): void => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => (port1.close(), f())
+    port2.postMessage(null)
+  }
+
   // A core that did not load fails every question. The queue is served in a later task, so what arrives in the tasks
   // between is chosen from.
-  export const listen = (port: Port<Asked, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = f => void setTimeout(f, 0)): void => {
+  export const listen = (port: Port<Asked, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = nextTask): void => {
     let queue = lanes.empty<Item>()
     let answering: { readonly type: "Loading" } | { readonly type: "Ready"; readonly answer: Answering } = { type: "Loading" }
     let serving: "Idle" | "Scheduled" = "Idle"
@@ -582,8 +589,13 @@ export namespace questions {
       const from = performance.now()
       for (let n = lanes.next(queue); n.type === "Serve"; n = lanes.next(queue)) {
         queue = n.q
-        if (n.a.type === "Turn") n.a.go()
-        else start(answer, n.a.asked)
+        // A question's first step ends in a task of its own, so the reads it began are issued before the next question's
+        // synchronous work (a fold's decode) holds the thread.
+        if (n.a.type === "Ask") {
+          start(answer, n.a.asked)
+          return schedule()
+        }
+        n.a.go()
         if (performance.now() - from > SLICE_MS) return schedule()
       }
     }

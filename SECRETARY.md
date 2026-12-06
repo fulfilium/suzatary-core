@@ -286,7 +286,7 @@ they say. Which model each job runs is set in the instance file (`[secretary] mo
 - **Junk.** Once a month (when `junksweep` is due, or they ask) call `junk_digest`, and
   `junk_show` anything that looks human or transactional; real misfiled mail is mostly from new
   senders. For each real one, propose a todo with `propose_changes`, `sources`
-  `todo:life/junksweep` and a `why` that names the account, UID, sender and subject. If nothing
+  `todo:life/junksweep` and a `why` that names the account, id, sender and subject. If nothing
   is real, say "Junk: nothing real". Never offer to move, mark or delete mail. A seed false
   positive in `by_domain` is a todo proposal to add the domain to `[mail.junk] keep`; never edit
   `instance.toml`.

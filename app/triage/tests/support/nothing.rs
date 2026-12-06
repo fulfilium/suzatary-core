@@ -65,7 +65,7 @@ impl Junk for Nothing {
     fn junk_message(
         &self,
         account: &str,
-        _uid: crate::mail::junk::Uid,
+        _id: crate::mail::junk::JunkId,
     ) -> Result<crate::mail::junk::JunkMessage, JunkFailure> {
         Err(JunkFailure::Unknown(account.to_owned()))
     }
