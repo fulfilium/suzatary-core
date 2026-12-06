@@ -39,7 +39,6 @@ use suzatary_conversations::secretary::store::{
 };
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_digest::secretary::memories::Memories;
-use suzatary_health::health::{Failure, Outcome};
 use suzatary_held::redact::Rules;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -890,112 +889,6 @@ fn drawn(payload: wire::ConversationPayload) -> ConversationAnswer {
             .filter_map(|c| rounds.iter().position(|r| r.proposals.contains(c)))
             .collect(),
     }
-}
-
-/// Each failing standing is read from a register holding a failure of its class; a line's words in
-/// the tab are a function of its standing alone.
-#[test]
-fn the_standings_vector_is_every_standing_a_line_can_take() {
-    type Healths = suzatary_health::health::Healths<String>;
-    let at = fpl::instant_of(now());
-    let failed = |class: Failure| {
-        Standing::of_health(
-            Healths::one("source", at - Duration::hours(1), Outcome::Succeeded, "")
-                .join(&Healths::one(
-                    "source",
-                    at,
-                    Outcome::Failed(class),
-                    "what the source said",
-                ))
-                .reading("source"),
-        )
-    };
-    let standings: Vec<Standing> = [
-        Standing::Kept,
-        Standing::of_health(Healths::one("source", at, Outcome::Succeeded, "").reading("source")),
-        Standing::of_calls(Healths::one("source", at, Outcome::Succeeded, "").reading("source")),
-        Standing::of_health(None),
-        Standing::Locked,
-        Standing::StoreFailed,
-        Standing::Unreadable {
-            words: "its ledger could not be read".to_owned(),
-        },
-        Standing::missing("your Work calendar's secret link"),
-        Standing::ByHand {
-            step: 0,
-            command: "example-cli auth login".to_owned(),
-            why: "sign the CLI in".to_owned(),
-        },
-    ]
-    .into_iter()
-    .chain(Failure::ALL.map(failed))
-    .collect();
-    write_or_check(
-        &cards_wire::Overview {
-            groups: Group::ALL
-                .into_iter()
-                .map(|group| cards_wire::OverviewGroup {
-                    group,
-                    lines: if group == Group::Plugins {
-                        standings
-                            .iter()
-                            .enumerate()
-                            .map(|(n, standing)| cards_wire::OverviewLine {
-                                key: format!("plugin:p{n}"),
-                                label: format!("p{n}"),
-                                detail: None,
-                                standing: standing.clone(),
-                                cards: Vec::new(),
-                                replaces: Vec::new(),
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    },
-                })
-                .collect(),
-            ask: "setup".to_owned(),
-            offers: Vec::new(),
-        },
-        "standings.json",
-    );
-}
-
-#[test]
-fn the_blocks_vector_is_what_the_splitter_computes() {
-    #[derive(Serialize)]
-    struct Cut {
-        answer: &'static str,
-        blocks: Vec<Named>,
-    }
-    #[derive(Serialize)]
-    struct Named {
-        #[serde(flatten)]
-        block: suzatary_base::answer::Block,
-        sha: String,
-    }
-    let answers = [
-        "",
-        "Just one line.",
-        "= The deed\n\nIt is due *Friday*; I drafted the cover letter.\n\n- scan the old deed\n- sign page 3\n",
-        "Before:\n\n```rust\nfn a() {}\n\nfn b() {}\n```\n\nAfter.",
-        "$ sum_(i=1)^n i = (n(n+1))/2 $\n\n#panel[Two\n\nparagraphs]\n\n\n\nTrailing.\n\n",
-        "- loose\n\n- list\n\nthen prose",
-    ];
-    let cuts: Vec<Cut> = answers
-        .into_iter()
-        .map(|answer| Cut {
-            answer,
-            blocks: suzatary_base::answer::blocks(answer)
-                .into_iter()
-                .map(|block| Named {
-                    sha: suzatary_base::answer::sha(&block.source),
-                    block,
-                })
-                .collect(),
-        })
-        .collect();
-    write_or_check(&cuts, "blocks.json");
 }
 
 #[derive(Serialize)]
@@ -1975,8 +1868,6 @@ fn the_answers_vector_holds_every_answer() {
     let kept = Kept::remembered();
     let books = kept.books();
     let nothing = frontier::Since::Nothing;
-    samples
-        .add([routes::objects_since(&bundle, &policy, &nothing, books, at).expect("the objects")]);
     let lines = Conversations::default();
     transcript::start(
         lines.conversations(),

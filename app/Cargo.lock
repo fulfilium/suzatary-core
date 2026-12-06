@@ -4730,7 +4730,6 @@ dependencies = [
  "prodrome-dag",
  "prodrome-data",
  "prodrome-declared",
- "prodrome-digest",
  "prodrome-memo",
  "prodrome-reading",
  "prodrome-store",

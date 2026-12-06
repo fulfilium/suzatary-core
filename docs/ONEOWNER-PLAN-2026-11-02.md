@@ -393,11 +393,32 @@ before it is named by its file.
   (`web/src/stores/ownlines.ts`) and the carry rows, so the schema is not yet fixed. The own lines' row
   is a tab's own write: **moved to `localwrites`** (§2.4). When it has gone from the store, the version
   that deletes `chain` is the one line left of this stage.
-- **Stage 8 (the local fold goes, if measured): left.** L1 (`web/src/app/cache.ts`, the key
-  `suzatary.fold.<chain>`, read by `restoreFold` in `stores/sync.ts`), `primed` (`app/primed.ts`, started
-  by `boot.ts`) and `boxFolds` (`stores/sync.ts:138`) all still exist. This plan records no measure of the
-  todo list's first draw from the core alone. Left: take that measure, then delete the three or record
-  the numbers here. `boxFolds` is also the page-thread plan's stage 2.
+- **Stage 8 (the local fold goes, if measured): measured 2026-12-06, the three stay.** L1
+  (`web/src/app/cache.ts`, the key `suzatary.fold.<chain>`, read by `restoreFold` in `stores/sync.ts`),
+  `primed` (`app/primed.ts`, started by `boot.ts`) and `boxFolds` (`stores/sync.ts:138`) still exist.
+  The plan names no budget in milliseconds for the todo list's first draw, so the measure is the draw
+  with the three in place against the draw without them.
+  Scene: `scripts/web-e2e.sh bootbench`, the first row of `#/` from the navigation's start, at a CPU
+  throttle of 4 over Fast 4G, three runs of three starts each per condition, on a 4-core cloud
+  container (Chromium 154, debug fixture server, nothing else running). Tree: `746e577` (release
+  2.1.361). "Off" is an uncommitted patch of three lines: `boot.ts` does not start `primed`,
+  `restoreFold` does nothing, and `refetchFold` returns at once, so the rows are the core's
+  `List` alone and the box's fold is never fetched.
+
+  | First row, ms, per run | In place | Off |
+  |---|---|---|
+  | Warm (worker holds the chain) | 704, 820, 761 | 1502, 1424, 1123 |
+  | Cold (nothing held) | 2380, 2251, 2347 | 2805, 2448, 2392 |
+  | Warm, first API request | 64, 66, 62 | 271, 224, 156 |
+
+  The core alone draws the warm list about 1.9 times later (median 761 ms against 1424 ms) and the cold
+  list no sooner (2347 ms against 2448 ms, inside the spread of the runs). The stage's condition fails,
+  so L1, `primed` and `boxFolds` stay. Not measured: the throttle at 1, and the bigstore chains (the
+  bench's fixture is the small `bootbench` chain). It reopens when the core's warm `List` answers the
+  first row in under 800 ms on this scene. Page-thread stage 2 is unchanged by this: `boxFolds`
+  stays, so the page still decodes the box's fold, and that stage keeps its place for moving the
+  fetch into the worker. Deleting `boxFolds` also needs the views module's `local_decisions` to read
+  the core's fold, which lives in `app/`.
 - **Stage 9 (the box's memo by version): done.** `store::Version` is the
   key of `store::memoised`: named stores at their heads and an optional argument; the two readings
   of `serve/settings.rs` used it, and the build's went: its rows are folded at `now`, so a version holding the instant never hits. The figures above strike every other reading, since the stores

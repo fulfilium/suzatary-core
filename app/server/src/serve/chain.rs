@@ -1,4 +1,4 @@
-//! A chain's routes: its objects, its folds, one todo, and who is reading it.
+//! A chain's routes: its skeleton and content, its folds, one todo, and who is reading it.
 
 use axum::Json;
 use prodrome_data::event::{Actor, TodoId};
@@ -246,20 +246,6 @@ pub(crate) fn me(call: &Call<Reader, (), ()>) -> Json<wire::MePayload> {
         &call.chain.policy,
         &call.admitted,
     ))
-}
-
-/// `GET …/objects?since=<frontier>`: what this replica does not hold.
-pub(crate) fn objects(
-    call: &Call<Reader, Since, ()>,
-) -> Result<Json<lines::ObjectsPayload>, Refusal> {
-    routes::objects_since(
-        call.chain.caps.secretary.chain,
-        &call.chain.policy,
-        &call.params.0,
-        call.state.books(),
-        call.state.first.caps.secretary.clock.now(),
-    )
-    .map(Json)
 }
 
 /// `GET …/skeleton?since=<frontier>`: what this replica does not hold, without literals.

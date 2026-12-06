@@ -375,17 +375,12 @@ pub struct StorePayload {
     #[serde(flatten)]
     #[ts(flatten)]
     pub objects: ObjectsPayload,
-    /// Every sent slot's key, hex; never one an erasure names, so no erased word opens.
-    #[ts(type = "Record<string, string>")]
-    pub keys: BTreeMap<String, String>,
     /// None when the answer holds all it lacked; else the replica asks again from its heads.
     pub rest: usize,
     /// The bytes of the literals the replica lacked when it asked.
     pub size: usize,
     /// So `size` less this is what is left.
     pub weight: usize,
-    /// Sorted: keys a replica forgets the blocks of before the erasure arrives.
-    pub erased: Vec<String>,
 }
 
 /// `GET /api/stores/<store>/content?hashes=<hashes>`, sent immutable.
@@ -991,7 +986,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<MailSearchPayload>();
     visit.visit::<ThreadPayload>();
     visit.visit::<WatchesPayload>();
-    visit.visit::<ObjectsPayload>();
     visit.visit::<StorePayload>();
     visit.visit::<ContentPayload>();
     visit.visit::<SkeletonPayload>();

@@ -64,9 +64,9 @@ pub(crate) fn heads(
     Ok(heads)
 }
 
-/// A store a replica pulls whole, by its objects: every one but the lines, pulled by skeleton.
+/// A store a replica pulls whole, by its objects: every one but the lines and the inbox, pulled by
+/// skeleton.
 enum Pulled {
-    Inbox,
     Topics,
     TopicAliases,
     Asks,
@@ -80,13 +80,12 @@ pub(crate) struct Since {
 impl Params for Since {
     fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
         let store = match named(asked.segment("store")?)? {
-            StoreName::Inbox => Pulled::Inbox,
             StoreName::Topics => Pulled::Topics,
             StoreName::TopicAliases => Pulled::TopicAliases,
             StoreName::Asks => Pulled::Asks,
-            StoreName::Lines => {
+            StoreName::Inbox | StoreName::Lines => {
                 return Err(Refusal::not_found(
-                    "the lines are pulled by their skeleton: GET /api/stores/lines/skeleton",
+                    "the inbox and the lines are pulled by their skeleton: GET /api/stores/<store>/skeleton",
                 ));
             }
         };
@@ -104,7 +103,6 @@ pub(crate) fn objects(call: &Call<Reader, Since, ()>) -> Result<Json<wire::Store
     let (books, now) = (call.state.books(), caps.secretary.clock.now());
     let cut = routes::Cut::PIECE;
     match store {
-        Pulled::Inbox => routes::store_objects_since(caps.secretary.inbox, since, books, now, cut),
         Pulled::Topics => {
             routes::store_objects_since(caps.secretary.topics.memberships, since, books, now, cut)
         }

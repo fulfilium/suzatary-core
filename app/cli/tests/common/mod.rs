@@ -4057,51 +4057,78 @@ pub fn local_mirrors_declaring(
     )
 }
 
+/// A store as a tab holds it: its skeleton pulled piece after piece from `<path>/skeleton`, then
+/// every literal asked by name from `<path>/content`. The last piece comes back beside the
+/// literals, for what it carries besides its nodes.
+pub fn fetched(
+    base: &str,
+    path: &str,
+) -> (
+    serde_json::Value,
+    Vec<(prodrome_data::event::Hash, Vec<u8>)>,
+) {
+    let (mut since, mut sizes) = (String::new(), Vec::new());
+    let last = loop {
+        let query = if since.is_empty() {
+            String::new()
+        } else {
+            format!("?since={since}")
+        };
+        let mut answer = get(&format!("{base}{path}/skeleton{query}"));
+        assert_eq!(status(&answer), 200, "{path}'s skeleton answers");
+        let piece = body_json(&mut answer);
+        sizes.extend(
+            piece["nodes"]
+                .as_array()
+                .expect("nodes")
+                .iter()
+                .map(|node| {
+                    let size = node["size"].as_u64().expect("a size");
+                    (
+                        node["hash"].as_str().expect("a name").to_owned(),
+                        usize::try_from(size).expect("a size in range"),
+                    )
+                }),
+        );
+        piece["frontier"]["digest"]
+            .as_str()
+            .expect("a frontier")
+            .clone_into(&mut since);
+        if piece["rest"].as_u64().expect("a rest") == 0 {
+            break piece;
+        }
+    };
+    let mut prints = Vec::new();
+    for ask in suzatary_api::routes::asks(sizes.iter().map(|(hash, size)| (hash.as_str(), *size))) {
+        let mut answer = get(&format!("{base}{path}/content?hashes={}", ask.join(",")));
+        assert_eq!(status(&answer), 200, "{path}'s content answers");
+        let content: suzatary_api::wire::ContentPayload =
+            serde_json::from_value(body_json(&mut answer)).expect("a content answer");
+        for object in content.objects {
+            let suzatary_lines::wire::lines::Content::Literal { hash, literal } = object else {
+                panic!("{path} holds a husk");
+            };
+            prints.push((
+                prodrome_data::event::Hash::new(hash).expect("a name"),
+                literal.into_bytes(),
+            ));
+        }
+    }
+    (last, prints)
+}
+
 pub fn pulled<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
     base: &str,
     store: &str,
 ) -> Vec<prodrome_dag::registers::Node<E>> {
-    pulled_with_keys(base, store).0
-}
-
-pub fn pulled_with_keys<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
-    base: &str,
-    store: &str,
-) -> (
-    Vec<prodrome_dag::registers::Node<E>>,
-    suzatary_memory::secretary::key_ring::KeyRing,
-) {
-    let mut answer = get(&format!("{base}/api/stores/{store}/objects"));
-    assert_eq!(status(&answer), 200, "the {store} store answers");
-    let payload = body_json(&mut answer);
-    let keys = suzatary_memory::secretary::key_ring::KeyRing::of(
-        &serde_json::from_value(payload["keys"].clone()).unwrap_or_default(),
-    );
-    let prints = payload["objects"]
-        .as_array()
-        .expect("objects")
-        .iter()
-        .map(|object| {
-            (
-                prodrome_data::event::Hash::new(
-                    object["hash"].as_str().expect("a name").to_owned(),
-                )
-                .expect("a name"),
-                Ok(object["literal"]
-                    .as_str()
-                    .expect("a literal")
-                    .as_bytes()
-                    .to_vec()),
-            )
-        });
-    let nodes = prodrome_dag::dag::Dag::from_prints(
+    let prints = fetched(base, &format!("/api/stores/{store}")).1;
+    prodrome_dag::dag::Dag::from_prints(
         &E::Vocabulary::default(),
-        prints,
+        prints.into_iter().map(|(name, bytes)| (name, Ok(bytes))),
         prodrome_data::husk::Sender::Stranger,
     )
     .nodes()
-    .expect("a replica of the store reads");
-    (nodes, keys)
+    .expect("a replica of the store reads")
 }
 
 /// The lines as a tab holds them: the skeleton pulled piece after piece and landed, then every
@@ -4243,8 +4270,8 @@ pub fn listing(base: &str) -> serde_json::Value {
     .expect("a payload prints")
 }
 
-/// The chains the deployment serves (`/api/me`'s list), pulled from `/api/<chain>/objects` as
-/// a tab's replicas pull them: the set a proposal is priced through.
+/// The chains the deployment serves (`/api/me`'s list), pulled by skeleton and content as a tab's
+/// replicas pull them: the set a proposal is priced through.
 pub fn chains_read(base: &str) -> suzatary_signatures::chain_set::Read {
     let mut me = get(&format!("{base}/api/me"));
     assert_eq!(status(&me), 200, "the box says what it serves");
@@ -4257,51 +4284,30 @@ pub fn chains_read(base: &str) -> suzatary_signatures::chain_set::Read {
     let held: Vec<_> = served
         .iter()
         .map(|name| {
-            let mut answer = get(&format!("{base}/api/{name}/objects"));
-            assert_eq!(status(&answer), 200, "the chain {name} answers");
-            {
-                let payload = body_json(&mut answer);
-                let prints = payload["objects"]
+            let (last, prints) = fetched(base, &format!("/api/{name}"));
+            let untrusted = prodrome_data::policy::Untrusted::of(
+                last["untrusted"]
                     .as_array()
-                    .expect("objects")
+                    .expect("untrusted")
                     .iter()
-                    .map(|object| {
-                        (
-                            prodrome_data::event::Hash::new(
-                                object["hash"].as_str().expect("a name").to_owned(),
-                            )
-                            .expect("a name"),
-                            Ok(object["literal"]
-                                .as_str()
-                                .expect("a literal")
-                                .as_bytes()
-                                .to_vec()),
-                        )
-                    });
-                let untrusted = prodrome_data::policy::Untrusted::of(
-                    payload["untrusted"]
-                        .as_array()
-                        .expect("untrusted")
-                        .iter()
-                        .map(|actor| {
-                            prodrome_data::event::Actor::new(actor.as_str().expect("a name"))
-                                .expect("an actor")
-                        }),
-                );
-                (
-                    suzatary_base::chains::ChainName::new(name).expect("a slug"),
-                    untrusted,
-                    prodrome_dag::dag::Dag::from_prints(
-                        &chain_vocabulary(),
-                        prints,
-                        prodrome_data::husk::Sender::Stranger,
-                    )
-                    .objects()
-                    .clone()
-                    .into_iter()
-                    .collect(),
+                    .map(|actor| {
+                        prodrome_data::event::Actor::new(actor.as_str().expect("a name"))
+                            .expect("an actor")
+                    }),
+            );
+            (
+                suzatary_base::chains::ChainName::new(name).expect("a slug"),
+                untrusted,
+                prodrome_dag::dag::Dag::from_prints(
+                    &chain_vocabulary(),
+                    prints.into_iter().map(|(name, bytes)| (name, Ok(bytes))),
+                    prodrome_data::husk::Sender::Stranger,
                 )
-            }
+                .objects()
+                .clone()
+                .into_iter()
+                .collect(),
+            )
         })
         .collect();
     suzatary_signatures::chain_set::Read::of_objects(held)

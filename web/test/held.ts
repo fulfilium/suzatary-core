@@ -2,7 +2,7 @@
 // and landed. The test's own reading of an object's parents and prodrome only names what a box serving it would say.
 
 import { readFileSync } from "node:fs"
-import type { ChainNode, ChainSkeleton, InboxNode, InboxSkeleton, ObjectsPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ChainNode, ChainSkeleton, InboxNode, InboxSkeleton, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import type { ChainStore, Chains, Core, ObjectStore, Proposals } from "../src/stores/core"
 import { holdIn } from "../src/stores/core"
 
@@ -27,11 +27,9 @@ export const headsOf = (objects: readonly StoredObject[]): string[] => {
   return objects.map(o => o.hash).filter(h => !named.has(h))
 }
 
-export const answerOf = (objects: readonly StoredObject[], untrusted: readonly string[] = [], root: string | null = null): ObjectsPayload => ({
+export const answerOf = (objects: readonly StoredObject[]): Pick<StorePayload, "objects" | "heads" | "geneses" | "epoch" | "since" | "frontier"> => ({
   objects: [...objects],
   heads: headsOf(objects),
-  untrusted: [...untrusted],
-  root,
   geneses: held(objects),
   epoch: 1,
   since: "Known",
@@ -39,7 +37,7 @@ export const answerOf = (objects: readonly StoredObject[], untrusted: readonly s
 })
 
 export const storeOf = <S extends ObjectStore>(store: S, objects: readonly StoredObject[]): S => {
-  const answer: StorePayload = { ...answerOf(objects), keys: {}, rest: 0, size: 0, weight: 0, erased: [] }
+  const answer: StorePayload = { ...answerOf(objects), rest: 0, size: 0, weight: 0 }
   store.piece(JSON.stringify(answer), 1)
   store.land().free()
   return store

@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::world::{copy, owners, triage};
-use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome_data::event::{Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_declared::Declared;
 use prodrome_store::store::Replica as _;
@@ -30,6 +30,7 @@ use suzatary_record::record::{ChainEvent, MarkupSource};
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Hold, Prodrome};
 use suzatary_stores::stores::{Kind, Store};
+use suzatary_testkit::world::ada;
 use suzatary_todo::decisions::{DecisionEvent, DecisionId, Statement, decided, revised, withdrawn};
 use suzatary_topics::secretary::topics::reading::AliasEvent;
 use suzatary_topics::secretary::topics::reading::MembershipEvent;
@@ -263,7 +264,6 @@ fn received_below<E: Store<Vocabulary: Default>>(store: &str, honest: Vec<E>, be
 #[test]
 fn a_write_below_its_reading_received_neither_lowers_it_nor_passes_verify() {
     let at = |minute| Datetime::new(2026, 10, 1, 9, minute, 0, 0).expect("an instant");
-    let ada = || Actor::new("ada").expect("an actor");
 
     let proposal = ProposalId::new("p0").expect("a proposal id");
     let inboxed = |minute, said| InboxEvent {

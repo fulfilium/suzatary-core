@@ -20,8 +20,7 @@ pub fn table() -> Vec<Route> {
         Route::post("/todo/{id}/build", Scope::Chain, chain::build),
         Route::get("/tree", Scope::Chain, chain::tree),
         Route::get("/me", Scope::Chain, chain::me),
-        // Replica sync: the GET is what the caller lacks, the POST its objects, rehashed.
-        Route::get("/objects", Scope::Chain, chain::objects),
+        // Replica sync: the skeleton is what the caller lacks, the POST its objects, rehashed.
         Route::get("/skeleton", Scope::Chain, chain::skeleton),
         Route::get("/content", Scope::Chain, chain::content),
         Route::post("/objects", Scope::Chain, chain::take_objects),

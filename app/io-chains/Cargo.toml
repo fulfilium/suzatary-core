@@ -48,7 +48,6 @@ workspace = true
 prodrome_term.workspace = true
 prodrome_memo.workspace = true
 prodrome_tags.workspace = true
-prodrome_digest.workspace = true
 prodrome_reading.workspace = true
 suzatary-held.workspace = true
 suzatary-mail.workspace = true

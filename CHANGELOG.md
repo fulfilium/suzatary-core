@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.361] - 2026-12-06
+
+- Completes `lazysync`: Lazy sync by hash: a small eager skeleton (the DAG of hashes and headers, each with its size), content fetched on demand by hash, cached as immutable on the box and in IndexedDB, prefetched by recency, folds memoised per node; the tab sums the sizes it lacks and shows the pull as a progress bar (bytes done of bytes needed, per store), and today's whole-store pulls report their total size with the first piece so the bar works before the later stages.
+
+### Added
+- **A tape scripts a world that changes between runs.** A `[[steps]]` entry may carry
+  `[[steps.answers]]` (a URL answered anew), `[[steps.folders]]` (a mailbox folder replaced under a
+  new `uidvalidity`) and `[[steps.arrivals]]` (mail that arrives), and may say `window = N`, a bound
+  on what the run answers. A message may carry its `uid` and `date`. At the top, `fails = "words"`
+  says the first run fails, as a lapsed grant makes it, and `fixpoint = "last"` says the first
+  listing stops part-way, so the idempotent law is asked after the last step.
+
+### Changed
+- **The scripted IMAP server answers a search by its keys.** `SINCE`, `BEFORE`, `FROM`, `TO`,
+  `SUBJECT` and `BODY` match as RFC 9051 reads them, and a tape's mailbox no longer answers every
+  message to every search.
+
+### Removed
+- **A todo chain and the inbox are no longer pulled whole.** The box no longer answers
+  `GET /api/<chain>/objects` (nor the bare `GET /api/objects`) or `GET /api/stores/inbox/objects`;
+  the tab has pulled both as a skeleton and fetched their words by name since stages 4 and 5. The
+  answers of the topics' and the asks' `GET /api/stores/<store>/objects` no longer carry
+  `untrusted` and `root`, which only a chain's whole answer filled. A page of before stage 5 that is
+  still open stops reading these stores until it reloads, and loses no act it sealed.
+
 ## [2.1.360] - 2026-12-06
 
 ### Changed
