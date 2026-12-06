@@ -1,13 +1,13 @@
 //! The laws a world is held to beyond its schema's, checked over runs of the host's own code: from
 //! no cursor twice and from its own cursor once, all at one instant over one tape, then the runs
-//! the tape scripts.
+//! the tape scripts, each in the world the tape has made by then.
 
 use std::fmt;
 use std::sync::Arc;
 
 use suzatary_services::plugin::admit;
 
-use crate::step::{Expect, Step};
+use crate::step::{Expect, Fixpoint, Opening, Step};
 use crate::{Hosted, Pulled, Run, Synced, Tape};
 
 /// One law of a trial, in the order they are checked.
@@ -16,12 +16,16 @@ pub enum Law {
     /// The run answers, and every request it makes is answered.
     Replays,
     /// Every item parses into the schema, prints back the same, and says the plugin wrote it; every
-    /// message is bytes the host received and names a leaf its account declares.
+    /// message is bytes the host received and names a leaf its account declares. A first run that
+    /// fails has none.
     Items,
-    /// A second run from no cursor gives the same items, cursor and requests.
+    /// A second run from no cursor gives the same items, cursor and requests; a first run that
+    /// fails gives the same failure.
     Deterministic,
-    /// A run from its own cursor answers and emits no item the first run did not, so learning
-    /// it after the first learns nothing.
+    /// A run from its own cursor answers and emits no item the runs before it did not, so learning
+    /// it after them learns nothing. The tape says which runs those are: the first, or all it
+    /// scripts ([`Fixpoint`]). A first run that fails has no cursor, and this law has nothing to
+    /// ask of it.
     Idempotent,
     /// Each run the tape scripts does what the tape says.
     Steps,
@@ -69,8 +73,8 @@ pub trait Answer: Clone + Eq {
     fn count(&self) -> usize;
     /// What the next call starts from.
     fn cursor(&self) -> &[u8];
-    /// The place of the first item of `self` that `first` lacks.
-    fn novel(&self, first: &Self) -> Option<usize>;
+    /// The place of the first item of `self` that none of the `earlier` answers holds.
+    fn novel(&self, earlier: &[&Self]) -> Option<usize>;
 }
 
 impl Answer for Synced {
@@ -82,30 +86,36 @@ impl Answer for Synced {
         &self.cursor
     }
 
-    fn novel(&self, first: &Self) -> Option<usize> {
+    fn novel(&self, earlier: &[&Self]) -> Option<usize> {
         self.items
             .iter()
-            .position(|item| !first.items.contains(item))
+            .position(|item| earlier.iter().all(|run| !run.items.contains(item)))
             .map(|place| place + 1)
     }
 }
 
-/// Three runs of one world with one set of effects.
+/// The runs of a tape's first run: twice from no cursor, and once from its own cursor when the
+/// tape claims a fixpoint there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trial<T> {
     first: Run<T>,
     again: Run<T>,
-    onward: Run<T>,
+    onward: Option<Run<T>>,
 }
 
 impl<T: Answer> Trial<T> {
-    /// Run twice from no cursor, then from the first run's cursor.
+    /// Run twice from no cursor, then, when `opening` puts the fixpoint after the first run, from
+    /// the first run's cursor.
     #[must_use]
-    pub fn of(run: impl Fn(Option<&[u8]>) -> Run<T>) -> Self {
+    pub fn of(opening: &Opening, run: impl Fn(Option<&[u8]>) -> Run<T>) -> Self {
         let first = run(None);
         let again = run(None);
-        let cursor = first.result.as_ref().ok().map(Answer::cursor);
-        let onward = run(cursor);
+        let onward = match opening {
+            Opening::Answers(Fixpoint::First) => {
+                Some(run(first.result.as_ref().ok().map(Answer::cursor)))
+            }
+            Opening::Answers(Fixpoint::Last) | Opening::Fails(_) => None,
+        };
         Self {
             first,
             again,
@@ -113,15 +123,29 @@ impl<T: Answer> Trial<T> {
         }
     }
 
-    /// Hold the trial to every law but the scripted steps, in order: the first run's answer, or
-    /// the first law broken. `admit` is the world's own reading of one answer, for `Items`.
+    /// Hold the trial to every law but the scripted steps and a fixpoint after them, in order: the
+    /// first run's answer, none when the tape says it fails, or the first law broken. `admit` is
+    /// the world's own reading of one answer, for `Items`.
     ///
     /// # Errors
     /// The first [`Broken`] law.
-    pub fn laws(&self, admit: impl Fn(&T) -> Result<(), String>) -> Result<&T, Broken> {
+    pub fn laws(
+        &self,
+        opening: &Opening,
+        admit: impl Fn(&T) -> Result<(), String>,
+    ) -> Result<Option<&T>, Broken> {
         let broken = |law, why: String| Broken { law, why };
-        let first = answered(&self.first).map_err(|why| broken(Law::Replays, why))?;
-        admit(first).map_err(|why| broken(Law::Items, why))?;
+        let first = match opening {
+            Opening::Fails(words) => {
+                failed(&self.first, words).map_err(|why| broken(Law::Replays, why))?;
+                None
+            }
+            Opening::Answers(_) => {
+                let first = answered(&self.first).map_err(|why| broken(Law::Replays, why))?;
+                admit(first).map_err(|why| broken(Law::Items, why))?;
+                Some(first)
+            }
+        };
         if (&self.again.result, &self.again.fetches) != (&self.first.result, &self.first.fetches) {
             return Err(broken(
                 Law::Deterministic,
@@ -129,15 +153,17 @@ impl<T: Answer> Trial<T> {
                     .to_owned(),
             ));
         }
-        let onward = answered(&self.onward)
-            .map_err(|why| broken(Law::Idempotent, format!("from its own cursor, {why}")))?;
-        match onward.novel(first) {
-            Some(place) => Err(broken(
-                Law::Idempotent,
-                format!("from its own cursor, item {place} is one the first run did not emit"),
-            )),
-            None => Ok(first),
+        if let (Some(first), Some(onward)) = (first, &self.onward) {
+            let onward = answered(onward)
+                .map_err(|why| broken(Law::Idempotent, format!("from its own cursor, {why}")))?;
+            if let Some(place) = onward.novel(&[first]) {
+                return Err(broken(
+                    Law::Idempotent,
+                    format!("from its own cursor, item {place} is one the first run did not emit"),
+                ));
+            }
         }
+        Ok(first)
     }
 }
 
@@ -159,63 +185,151 @@ fn answered<T>(run: &Run<T>) -> Result<&T, String> {
     }
 }
 
+/// Whether `run` failed, and its error says `words`.
+fn failed<T>(run: &Run<T>, words: &str) -> Result<(), String> {
+    match &run.result {
+        Ok(_) => Err(format!("it answered, and should fail with {words:?}")),
+        Err(failure) if failure.to_string().contains(words) => Ok(()),
+        Err(failure) => Err(format!("it failed with {failure}, not {words:?}")),
+    }
+}
+
+/// What the runs of a script answered, and where the last of them left the cursor.
+struct Script<T> {
+    answers: Vec<T>,
+    cursor: Option<Vec<u8>>,
+}
+
+/// `ran` held to what `expect` says of it: the answer it gave, or none when it was to fail.
+fn meets<'r, T: Answer>(
+    expect: &Expect,
+    ran: &'r Run<T>,
+    admit: impl Fn(&T) -> Result<(), String>,
+) -> Result<Option<&'r T>, String> {
+    let answer = || {
+        let answer = answered(ran)?;
+        admit(answer)?;
+        Ok::<_, String>(answer)
+    };
+    match expect {
+        Expect::Fails(words) => failed(ran, words).map(|()| None),
+        Expect::Answers => answer().map(Some),
+        Expect::Items(items) => {
+            let answer = answer()?;
+            match answer.count() {
+                count if count == *items => Ok(Some(answer)),
+                count => Err(format!("it answered {count}, not {items}")),
+            }
+        }
+        Expect::Window(window) => {
+            let answer = answer()?;
+            match answer.count() {
+                count if count <= window.get() => Ok(Some(answer)),
+                count => Err(format!("it answered {count}, past a window of {window}")),
+            }
+        }
+    }
+}
+
 /// Run each of `steps` from the cursor the one before left, from none for the first, and hold it
-/// to what the tape expects of it.
+/// to what the tape expects of it. A step that fails leaves the cursor where it was.
 fn follow<T: Answer>(
     steps: &[Step],
     run: impl Fn(Option<&Step>, Option<&[u8]>) -> Run<T>,
     admit: impl Fn(&T) -> Result<(), String>,
-) -> Result<(), Broken> {
-    let mut cursor: Option<Vec<u8>> = None;
+) -> Result<Script<T>, Broken> {
+    let mut script = Script {
+        answers: Vec::new(),
+        cursor: None,
+    };
     for (place, step) in steps.iter().enumerate() {
         let broken = |why: String| Broken {
             law: Law::Steps,
             why: format!("step {}: {why}", place + 1),
         };
-        let ran = run(Some(step), cursor.as_deref());
-        match &step.expect {
-            Expect::Items(count) => {
-                let answer = answered(&ran).map_err(broken)?;
-                admit(answer).map_err(broken)?;
-                if answer.count() != *count {
-                    return Err(broken(format!(
-                        "it answered {}, not {count}",
-                        answer.count()
-                    )));
-                }
-                cursor = Some(answer.cursor().to_vec());
-            }
-            Expect::Fails(words) => match &ran.result {
-                Ok(_) => {
-                    return Err(broken(format!(
-                        "it answered, and should fail with {words:?}"
-                    )));
-                }
-                Err(failed) if failed.to_string().contains(words.as_str()) => {}
-                Err(failed) => {
-                    return Err(broken(format!("it failed with {failed}, not {words:?}")));
-                }
-            },
+        let ran = run(Some(step), script.cursor.as_deref());
+        if let Some(answer) = meets(&step.expect, &ran, &admit).map_err(broken)? {
+            script.cursor = Some(answer.cursor().to_vec());
+            script.answers.push(answer.clone());
         }
     }
-    Ok(())
+    Ok(script)
+}
+
+/// The fixpoint a tape claims after its last run: `onward`, a run from the cursor that run left,
+/// emits nothing the first run or any step did not.
+fn settle<T: Answer>(first: &T, script: &Script<T>, onward: &Run<T>) -> Result<(), Broken> {
+    let broken = |why: String| Broken {
+        law: Law::Idempotent,
+        why: format!("from the cursor of the last run, {why}"),
+    };
+    let onward = answered(onward).map_err(broken)?;
+    let earlier: Vec<&T> = std::iter::once(first).chain(&script.answers).collect();
+    match onward.novel(&earlier) {
+        Some(place) => Err(broken(format!(
+            "item {place} is one no earlier run emitted"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The laws over one world's runs: the trial of its first run, then the steps, then the fixpoint
+/// the tape claims after them.
+fn over<T: Answer>(
+    tape: &Tape,
+    run: impl Fn(Option<&Step>, Option<&[u8]>) -> Run<T>,
+    admit: impl Fn(&T) -> Result<(), String>,
+) -> Result<Held, Broken> {
+    let opening = tape.opening();
+    let steps = tape.steps();
+    let trial = Trial::of(opening, |cursor| run(None, cursor));
+    let first = trial.laws(opening, &admit)?;
+    let script = follow(steps, &run, &admit)?;
+    if let (Opening::Answers(Fixpoint::Last), Some(first)) = (opening, first) {
+        let from = script.cursor.as_deref().unwrap_or_else(|| first.cursor());
+        settle(first, &script, &run(steps.last(), Some(from)))?;
+    }
+    Ok(Held {
+        opened: first.map_or(Opened::Failed, |first| Opened::Answered(first.count())),
+        steps: steps.len(),
+    })
+}
+
+/// How a tape's first run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opened {
+    /// It answered this many items, or messages.
+    Answered(usize),
+    /// It failed, as the tape says.
+    Failed,
 }
 
 /// What a tape's trial of a bundle held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Held {
-    /// How many items, or messages, the first run answered.
-    pub items: usize,
+    pub opened: Opened,
     /// How many runs the tape scripts.
     pub steps: usize,
 }
 
 impl Held {
-    /// The laws this tape put to the bundle: `Steps` only when the tape scripts a run.
+    /// How many items, or messages, the first run answered; none when it failed.
+    #[must_use]
+    pub fn items(self) -> usize {
+        match self.opened {
+            Opened::Answered(items) => items,
+            Opened::Failed => 0,
+        }
+    }
+
+    /// The laws this tape put to the bundle: `Steps` only when the tape scripts a run, and not
+    /// `Items` or `Idempotent` of a first run that fails, which answers nothing to hold to them.
     pub fn laws(self) -> impl Iterator<Item = Law> {
-        Law::ALL
-            .into_iter()
-            .filter(move |law| *law != Law::Steps || self.steps > 0)
+        Law::ALL.into_iter().filter(move |law| match law {
+            Law::Replays | Law::Deterministic => true,
+            Law::Items | Law::Idempotent => self.opened != Opened::Failed,
+            Law::Steps => self.steps > 0,
+        })
     }
 }
 
@@ -237,12 +351,15 @@ pub enum Unheld {
 ///
 /// # Errors
 /// The first law broken, or a tape of the other world.
-pub fn hold(hosted: &Hosted, tape: &Arc<Tape>) -> Result<Held, Unheld> {
-    let effects = tape.effects();
-    let steps = tape.steps();
-    match (hosted, tape.mailbox()) {
+pub fn hold(hosted: &Hosted, tape: &Tape) -> Result<Held, Unheld> {
+    let world = |step: Option<&Step>| {
+        step.map_or_else(|| Arc::clone(tape.world()), |step| Arc::clone(&step.world))
+    };
+    match (hosted, tape.world().mailbox()) {
         (Hosted::Source(source), None) => {
-            let sync = |cursor: Option<&[u8]>| source.sync(&effects, cursor);
+            let sync = |step: Option<&Step>, cursor: Option<&[u8]>| {
+                source.sync(&world(step).effects(), cursor)
+            };
             let admits = |synced: &Synced| {
                 synced
                     .items
@@ -254,19 +371,21 @@ pub fn hold(hosted: &Hosted, tape: &Arc<Tape>) -> Result<Held, Unheld> {
                             .map_err(|refused| format!("item {}: {refused}", place + 1))
                     })
             };
-            let first = Trial::of(sync).laws(admits)?.count();
-            follow(steps, |_, cursor| sync(cursor), admits)?;
-            Ok(Held {
-                items: first,
-                steps: steps.len(),
-            })
+            Ok(over(tape, sync, admits)?)
         }
         (Hosted::Mailbox(mail), Some(account)) => {
             let landing = account.landing();
             let pull = |step: Option<&Step>, cursor: Option<&[u8]>| {
+                let world = world(step);
+                // A step's world has a mailbox exactly when the tape's does.
+                let held = world.mailbox().unwrap_or(account);
                 let ask = step.and_then(|step| step.ask.as_ref());
-                let opens = Arc::clone(account) as Arc<_>;
-                mail.pull(&effects, opens, ask.unwrap_or(account.ask()), cursor)
+                mail.pull(
+                    &world.effects(),
+                    Arc::clone(held) as Arc<_>,
+                    ask.unwrap_or(held.ask()),
+                    cursor,
+                )
             };
             let admits = |pulled: &Pulled| {
                 pulled
@@ -275,12 +394,7 @@ pub fn hold(hosted: &Hosted, tape: &Arc<Tape>) -> Result<Held, Unheld> {
                     .map(|_| ())
                     .map_err(|refused| refused.to_string())
             };
-            let first = Trial::of(|cursor| pull(None, cursor)).laws(admits)?.count();
-            follow(steps, pull, admits)?;
-            Ok(Held {
-                items: first,
-                steps: steps.len(),
-            })
+            Ok(over(tape, pull, admits)?)
         }
         (Hosted::Source(_), Some(_)) => Err(Unheld::NotAMailbox),
         (Hosted::Mailbox(_), None) => Err(Unheld::NoMailbox),
@@ -290,22 +404,47 @@ pub fn hold(hosted: &Hosted, tape: &Arc<Tape>) -> Result<Held, Unheld> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::num::NonZeroUsize;
+    use std::sync::Arc;
+    use std::time::Duration;
 
     use super::*;
-    use crate::RunError;
+    use crate::{RunError, World};
 
     fn step(expect: Expect) -> Step {
-        Step { ask: None, expect }
+        let world = World {
+            at: Duration::ZERO,
+            credentials: Arc::default(),
+            answers: BTreeMap::new(),
+            mailbox: None,
+        };
+        Step {
+            ask: None,
+            expect,
+            world: Arc::new(world),
+        }
     }
 
-    fn answer(cursor: &str) -> Run<Synced> {
+    fn answering(items: &[&str], cursor: &str) -> Run<Synced> {
         Run {
             result: Ok(Synced {
-                items: vec![b"item".to_vec()],
+                items: items.iter().map(|item| item.as_bytes().to_vec()).collect(),
                 cursor: cursor.as_bytes().to_vec(),
             }),
             fetches: Vec::new(),
             said: Vec::new(),
+        }
+    }
+
+    fn answer(cursor: &str) -> Run<Synced> {
+        answering(&["item"], cursor)
+    }
+
+    fn failing(failure: RunError) -> Run<Synced> {
+        Run {
+            result: Err(failure),
+            ..answer("")
         }
     }
 
@@ -316,43 +455,98 @@ mod tests {
         let steps = [
             step(Expect::Items(1)),
             step(Expect::Fails("time budget".to_owned())),
-            step(Expect::Items(1)),
+            step(Expect::Window(NonZeroUsize::MIN)),
+            step(Expect::Answers),
         ];
         let starts = RefCell::new(Vec::new());
         let run = |step: Option<&Step>, cursor: Option<&[u8]>| {
             starts.borrow_mut().push(cursor.map(<[u8]>::to_vec));
             match step.map(|step| &step.expect) {
-                Some(Expect::Fails(_)) => Run {
-                    result: Err(RunError::Deadline),
-                    fetches: Vec::new(),
-                    said: Vec::new(),
-                },
+                Some(Expect::Fails(_)) => failing(RunError::Deadline),
                 _ => answer("later"),
             }
         };
-        assert_eq!(follow(&steps, run, |_| Ok(())), Ok(()));
+        let script = follow(&steps, run, |_| Ok(())).expect("every step does what it says");
+        assert_eq!(script.answers.len(), 3);
         assert_eq!(
             *starts.borrow(),
-            [None, Some(b"later".to_vec()), Some(b"later".to_vec())]
+            [
+                None,
+                Some(b"later".to_vec()),
+                Some(b"later".to_vec()),
+                Some(b"later".to_vec())
+            ]
         );
+        let two = answering(&["a", "b"], "later");
         for (expect, said) in [
-            (Expect::Items(2), "it answered 1, not 2"),
+            (Expect::Items(1), "it answered 2, not 1"),
+            (
+                Expect::Window(NonZeroUsize::MIN),
+                "it answered 2, past a window of 1",
+            ),
             (
                 Expect::Fails("words".to_owned()),
                 "it answered, and should fail",
             ),
         ] {
-            let broken = follow(&[step(expect)], |_, _| answer("later"), |_| Ok(()));
-            let broken = broken.expect_err("a step that does not do what it says");
+            let broken = follow(&[step(expect)], |_, _| two.clone(), |_| Ok(())).err();
+            let broken = broken.expect("a step that does not do what it says");
             assert_eq!(broken.law, Law::Steps);
             assert!(broken.why.contains(said), "{}", broken.why);
         }
-        let other = Run {
-            result: Err(RunError::Memory),
-            ..answer("")
-        };
+        let other = failing(RunError::Memory);
         let words = step(Expect::Fails("time budget".to_owned()));
-        let broken = follow(&[words], |_, _| other.clone(), |_| Ok(())).expect_err("other words");
+        let broken = follow(&[words], |_, _| other.clone(), |_| Ok(())).err();
+        let broken = broken.expect("other words");
         assert!(broken.why.contains("not \"time budget\""), "{}", broken.why);
+    }
+
+    /// A tape that says its first run stops part-way asks the fixpoint after its last run, over
+    /// what every run of the tape learned; a first run that fails is held to its words and to
+    /// being the same twice, and has no fixpoint to ask.
+    #[test]
+    fn a_fixpoint_is_asked_where_the_tape_claims_it() {
+        let learned =
+            |items: &[&str], cursor: &str| answering(items, cursor).result.expect("answered");
+        let first = learned(&["a"], "page 2");
+        let script = Script {
+            answers: vec![learned(&["b"], "caught")],
+            cursor: Some(b"caught".to_vec()),
+        };
+        let closes = |onward: Run<Synced>| settle(&first, &script, &onward);
+        assert_eq!(closes(answering(&["a", "b"], "caught")), Ok(()));
+        let broken = closes(answering(&["c"], "caught")).expect_err("a new item");
+        assert_eq!(broken.law, Law::Idempotent);
+        let broken = closes(failing(RunError::Deadline)).expect_err("a failed run");
+        assert_eq!(broken.law, Law::Idempotent);
+
+        let opens = |opening: &Opening, run: &dyn Fn(Option<&[u8]>) -> Run<Synced>| {
+            let trial = Trial::of(opening, run);
+            trial
+                .laws(opening, |_| Ok(()))
+                .map(<Option<&Synced>>::cloned)
+        };
+        let fails = Opening::Fails("time budget".to_owned());
+        let deadline = |_: Option<&[u8]>| failing(RunError::Deadline);
+        assert_eq!(opens(&fails, &deadline), Ok(None));
+        let other = Opening::Fails("memory".to_owned());
+        let broken = opens(&other, &deadline).expect_err("other words");
+        assert_eq!(broken.law, Law::Replays);
+        let runs = RefCell::new(0);
+        let drifting = |_: Option<&[u8]>| {
+            *runs.borrow_mut() += 1;
+            failing(match *runs.borrow() {
+                1 => RunError::Deadline,
+                _ => RunError::Memory,
+            })
+        };
+        let twice = Opening::Fails("the plugin".to_owned());
+        let broken = opens(&twice, &drifting).expect_err("two failures");
+        assert_eq!(broken.law, Law::Deterministic);
+        assert_eq!(
+            *runs.borrow(),
+            2,
+            "no run from a cursor a failure never left"
+        );
     }
 }

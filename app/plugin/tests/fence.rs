@@ -555,55 +555,93 @@ fn a_calendar_source_reads_its_links_by_name_through_the_host() {
     assert_eq!(server.seen(), ["/calendar/s3cret"]);
 }
 
+/// A tape for the fence's calendar source, with `body` its answers and steps.
+fn ics_tape(body: &str) -> Tape {
+    Tape::parse(
+        &PluginName::parse("ics").expect("a plugin name"),
+        &format!(
+            "at = \"2026-10-05T10:00:00Z\"\norigins = [\"https://calendar.example.test\"]\n\
+             credentials = {{ PLUGIN_ICS_HOME = \"https://calendar.example.test/home.ics\" }}\n\
+             {body}"
+        ),
+    )
+    .expect("a tape")
+}
+
+/// The answer to the calendar's one URL, as a table of `table`: `answers`, or `steps.answers`.
+fn ics_answer(table: &str, text: &str) -> String {
+    format!(
+        "[[{table}]]\nurl = \"https://calendar.example.test/home.ics\"\nstatus = 200\n\
+         body = '''\n{text}\n'''\n"
+    )
+}
+
+/// What the laws make of the fence plugin over `tape`.
+fn held_over(tape: &Tape) -> Result<suzatary_plugin::Held, Unheld> {
+    let manifest = manifest("ics", "https://calendar.example.test", &["PLUGIN_ICS_HOME"]);
+    let source = host()
+        .load(
+            manifest,
+            &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
+            suzatary_google::calendar::SCHEMA,
+        )
+        .expect("the fence is a calendar source");
+    hold(&Hosted::Source(source), tape)
+}
+
 /// A trial holds a source to its laws over a tape alone, and names the first law a run breaks: a
 /// request that is not on the tape is never sent, and an item outside the schema is refused.
 #[test]
 fn a_trial_over_a_tape_names_the_first_law_a_run_breaks() {
-    let tape = |body: &str| {
-        Tape::parse(
-            &PluginName::parse("ics").expect("a plugin name"),
-            &format!(
-                "at = \"2026-10-05T10:00:00Z\"\norigins = [\"https://calendar.example.test\"]\n\
-             credentials = {{ PLUGIN_ICS_HOME = \"https://calendar.example.test/home.ics\" }}\n\
-             {body}"
-            ),
-        )
-        .expect("a tape")
-    };
-    let answer = |text: &str| {
-        format!(
-            "[[answers]]\nurl = \"https://calendar.example.test/home.ics\"\nstatus = 200\n\
-             body = '''\n{text}\n'''\n"
-        )
-    };
-    let fence = read("SUZATARY_FENCE_PLUGINS", "fence.wasm");
-    let held = |tape: Tape| {
-        let manifest = manifest("ics", "https://calendar.example.test", &["PLUGIN_ICS_HOME"]);
-        let source = host()
-            .load(manifest, &fence, suzatary_google::calendar::SCHEMA)
-            .expect("the fence is a calendar source");
-        hold(&Hosted::Source(source), &Arc::new(tape))
-            .map(|held| held.items)
+    let law = |tape: Tape| {
+        held_over(&tape)
+            .map(suzatary_plugin::Held::items)
             .map_err(|unheld| match unheld {
                 Unheld::Broken(broken) => broken.law,
                 refused => panic!("{refused}"),
             })
     };
     let daily = occurrence("daily", "Daily");
-    assert_eq!(held(tape(&answer(&daily))), Ok(1));
+    assert_eq!(law(ics_tape(&ics_answer("answers", &daily))), Ok(1));
     assert_eq!(
-        held(tape("")),
+        law(ics_tape("")),
         Err(Law::Replays),
         "a request not on the tape"
     );
     assert_eq!(
-        held(tape(&answer("Learned(occurrence='x')"))),
+        law(ics_tape(&ics_answer("answers", "Learned(occurrence='x')"))),
         Err(Law::Items)
     );
 }
 
+/// A tape scripts a world that changes between runs: a step answers the URL anew from its run on,
+/// and the bound of a window is held.
+#[test]
+fn a_trial_follows_the_world_a_tape_changes_between_runs() {
+    let daily = occurrence("daily", "Daily");
+    let both = format!("{daily}\n{}", occurrence("review", "Review"));
+    let steps = |first: &str, second: &str, third: &str| {
+        format!(
+            "{}\n[[steps]]\n{first}\n[[steps]]\n{second}\n{}\n[[steps]]\n{third}\n",
+            ics_answer("answers", &daily),
+            ics_answer("steps.answers", &both),
+        )
+    };
+    let held = held_over(&ics_tape(&steps("items = 1", "items = 2", "window = 2")));
+    assert_eq!(held.map(|held| held.steps), Ok(3));
+    let broken = |text: String| match held_over(&ics_tape(&text)) {
+        Err(Unheld::Broken(broken)) => broken,
+        other => panic!("{other:?}"),
+    };
+    let window = broken(steps("items = 1", "items = 2", "window = 1"));
+    assert_eq!(
+        (window.law, window.why.as_str()),
+        (Law::Steps, "step 3: it answered 2, past a window of 1")
+    );
+}
+
 /// The message the servers send.
-const SENT: &str = "From: Ada <ada@example.test>\r\nSubject: sent\r\n\r\nhello\r\n";
+const SENT: &str = "From: Ada <ada@example.test>\r\nSubject: sent\r\nDate: Fri, 25 Sep 2026 10:00:00 +0000\r\n\r\nhello\r\n";
 
 fn sent(subject: &str) -> Vec<u8> {
     SENT.replace("sent", subject).into_bytes()

@@ -75,10 +75,10 @@ impl crate::trial::Answer for Pulled {
         &self.cursor
     }
 
-    fn novel(&self, first: &Self) -> Option<usize> {
+    fn novel(&self, earlier: &[&Self]) -> Option<usize> {
         self.messages
             .iter()
-            .position(|message| !first.messages.contains(message))
+            .position(|message| earlier.iter().all(|run| !run.messages.contains(message)))
             .map(|place| place + 1)
     }
 }

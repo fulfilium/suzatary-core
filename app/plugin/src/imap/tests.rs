@@ -13,7 +13,7 @@ use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::idle::Wake;
-use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, SyncState, settle};
+use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, Quoted, SyncState, settle};
 use suzatary_services::plugin::{Admitted, Grant, Manifest, Reads, Unadmitted};
 
 use super::scripted::{Log, Mailbox, Scripted};
@@ -121,8 +121,12 @@ fn scripted(log: &Log) -> Scripted {
 }
 
 fn signed_in(log: &Log) -> Session<Scripted> {
+    signed_in_over(scripted(log))
+}
+
+fn signed_in_over(server: Scripted) -> Session<Scripted> {
     let mail = mail();
-    let connected = scripted(log)
+    let connected = server
         .connected(&endpoint("imap.example.test", 993), granted(&mail, "READ"))
         .expect("a read grant");
     Session::sign_in(connected, ADA, value()).expect("a sign-in")
@@ -190,6 +194,63 @@ fn each_command_puts_on_the_wire_what_the_server_expects() {
             "LOGOUT",
         ]
     );
+}
+
+/// A search answers the UIDs whose message matches every key, as RFC 9051 section 6.4.4 reads the
+/// keys: `SINCE` includes its day and `BEFORE` does not, a text is found in its own field or in
+/// the body with no regard to case, and an empty text finds every message that has the field.
+#[test]
+fn a_search_answers_only_the_messages_that_match_every_key() {
+    let day = |day| chrono::NaiveDate::from_ymd_opt(2026, 11, day).expect("a day");
+    let held = |head: &str, body: &str| format!("{head}\r\n\r\n{body}\r\n").into_bytes();
+    let folder = Mailbox::dated(
+        "INBOX",
+        [
+            (
+                1,
+                day(24),
+                held(
+                    "From: Bo <bo@example.test>\r\nTo: ada@example.test\r\nSubject: Rota",
+                    "Early shift?",
+                ),
+            ),
+            (
+                2,
+                day(25),
+                held(
+                    "From: shop@example.test\r\nTo: ada@example.test\r\nSubject: Your\r\n INVOICE",
+                    "Attached",
+                ),
+            ),
+            (
+                3,
+                day(27),
+                held(
+                    "From: Bo <bo@example.test>\r\nSubject: Lunch",
+                    "Noon on Friday",
+                ),
+            ),
+        ],
+    );
+    let mut session = signed_in_over(Scripted::new(Log::default(), vec![folder]));
+    session.examine("INBOX").expect("an examine");
+    let text = |text| Quoted::new(text).expect("printable text");
+    let mut found = |keys: Vec<Key>| session.search(&Criteria::of(keys)).expect("a search");
+    for (keys, uids) in [
+        (vec![], vec![1, 2, 3]),
+        (vec![Key::Since(day(25))], vec![2, 3]),
+        (vec![Key::Before(day(25))], vec![1]),
+        (vec![Key::Since(day(25)), Key::Before(day(27))], vec![2]),
+        (vec![Key::Subject(text("invoice"))], vec![2]),
+        (vec![Key::From(text("BO@"))], vec![1, 3]),
+        (vec![Key::From(text(""))], vec![1, 2, 3]),
+        (vec![Key::To(text(""))], vec![1, 2]),
+        (vec![Key::Body(text("friday"))], vec![3]),
+        (vec![Key::Body(text("rota"))], vec![]),
+        (vec![Key::From(text("bo")), Key::To(text("ada"))], vec![1]),
+    ] {
+        assert_eq!(found(keys.clone()), uids, "{keys:?}");
+    }
 }
 
 /// The provenance law admits a message exactly when the session read it as a literal.
