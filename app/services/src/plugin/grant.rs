@@ -114,7 +114,7 @@ impl Grant {
     }
 
     #[must_use]
-    pub fn needs(&self) -> &Needs {
+    pub(crate) fn needs(&self) -> &Needs {
         &self.needs
     }
 

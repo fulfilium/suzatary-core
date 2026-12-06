@@ -227,7 +227,7 @@ impl Manifest {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::Submitting;
     use super::*;
     use suzatary_grant::Flow;
@@ -239,7 +239,7 @@ mod tests {
         plugins: Vec<Manifest>,
     }
 
-    fn parse_all(toml: &str) -> Result<Vec<Manifest>, String> {
+    pub(in super::super) fn parse_all(toml: &str) -> Result<Vec<Manifest>, String> {
         toml::from_str::<Instance>(toml)
             .map(|instance| instance.plugins)
             .map_err(|failed| failed.message().to_owned())
@@ -681,7 +681,7 @@ mod tests {
     }
 
     /// Two bundles that read one account: `mail` declares the grant, `calendar` names it.
-    const ACCOUNT: &str = r#"
+    pub(in super::super) const ACCOUNT: &str = r#"
         [[plugins]]
         name = "mail"
         from = "data:plugins/mail"
