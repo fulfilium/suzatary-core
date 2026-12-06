@@ -789,12 +789,33 @@ impl Model {
             }
         };
         view! { Div "todohead" [
-            view! { Div "todofulfil" [view! { Span "todopct" [worded(Standing::of_entry(e))] }] },
+            self.fulfil(e),
             body,
             view! { Code "todoid" [e.todo.as_str()] },
             chips(e),
             note.map(|n| para("legend", n)),
         ] }
+    }
+
+    /// Its price as the list shows it: the price of a todo that waits on it where one is more
+    /// urgent, with its own price and that todo, and a mark while a need is open.
+    fn fulfil(&self, e: &Entry) -> Node<Msg> {
+        let needs = match &self.fold {
+            Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
+            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+        };
+        let own = worded(Standing::of_entry(e));
+        let waiting = needs
+            .is_some_and(|n| n.waits(&e.todo))
+            .then(|| chip("waiting", ""));
+        match needs.and_then(|n| n.raise(&e.todo)) {
+            None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
+            Some(raise) => view! { Div "todofulfil" [
+                view! { Span "todopct" [worded(Standing::Value(raise.value))] },
+                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(&raise.by).href()} [raise.by.as_str()] }, format!(" · own price {own}")] },
+                waiting,
+            ] },
+        }
     }
 
     fn body(&self, e: &Entry) -> Vec<Node<Msg>> {

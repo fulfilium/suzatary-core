@@ -5032,6 +5032,7 @@ dependencies = [
  "suzatary-lines",
  "suzatary-mail",
  "suzatary-memory",
+ "suzatary-plan",
  "suzatary-record",
  "suzatary-release",
  "suzatary-todo",

@@ -37,6 +37,7 @@ pub mod memory;
 pub mod message;
 mod named;
 mod nav;
+mod needs;
 pub mod needsyou;
 mod onscreen;
 mod outbox;

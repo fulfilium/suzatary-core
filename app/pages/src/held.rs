@@ -1,12 +1,14 @@
 //! What the tab holds of the open chain: its fold's rows and the acts the box has not taken.
 
 use prodrome_json::FromJson;
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
+use crate::needs::Needs;
 use crate::zone::Instant;
 
 /// The rows of the fold the tab shows, at the instant they were read.
@@ -14,9 +16,19 @@ use crate::zone::Instant;
 pub(crate) struct Folded {
     pub(crate) entries: Vec<Entry>,
     pub(crate) at: String,
+    /// Read from `entries` on first use, so once for each fold the tab reads.
+    #[serde(skip)]
+    #[ts(skip)]
+    needs: OnceCell<Needs>,
 }
 
 impl Folded {
+    /// What the open todos of `chain` wait on, read from this fold once. A fold is of one chain.
+    #[must_use]
+    pub(crate) fn needs(&self, chain: &str) -> &Needs {
+        self.needs.get_or_init(|| Needs::of(chain, &self.entries))
+    }
+
     /// The row of `todo`.
     #[must_use]
     pub(crate) fn entry(&self, todo: &str) -> Option<&Entry> {
