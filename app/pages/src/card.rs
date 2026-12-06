@@ -1326,7 +1326,7 @@ mod tests {
     /// A row of the sign-in card at `state`, with `outcome`.
     fn row(state: &str, outcome: &str) -> ProposalRow {
         serde_json::from_value(serde_json::json!({
-            "index": 0,
+            "index": 0, "proposal": "p0", "tapped": {"kind": "quiet"},
             "act": {"kind": "auth", "account": "ada@example.test", "sentence": "Sign in."},
             "why": "Because", "sources": ["todo:life/renewcard"], "at": "2026-11-13T09:00:00",
             "state": state, "outcome": outcome, "tries": 0, "turn": 1, "coding": null,
