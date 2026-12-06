@@ -166,7 +166,7 @@ of stores, made again on every request.
 | One conversation's transcript, per round | each round | the lines' heads and the conversation | ~~0.03 ms~~ warm |
 | The fold's rows (`routes::fold`) | every `GET /fold`, `/todo`, `/api/waiting` | the chains' heads and the instant | ~~17 ms~~ at 1,500 todos; no version, since each request names its own instant |
 | The overview's checks (`serve/settings.rs`) | every `GET /api/overview` | partly heads; partly files that have none | the inbox's asks go through the memo; ~~the build~~ reads `now`, so its version would hold the instant and never hit |
-| Mail's maps (`load_messages`, `load_state`) | every mail list, search, message, thread and queue | the notmuch database's revision and the two files' bytes | left: another session works in `app/services` and `app/io-mail` |
+| Mail's maps (`load_messages`, `load_state`) | every mail list, search, message, thread and queue | the notmuch database's revision and the two files' bytes | ~~a list of 50 over 3,000 messages: 58 ms, 209 kB read~~; notmuch's two calls are 59 ms of it, so the 50 file reads are under the noise, and the revision check (`notmuch count --lastmod`) alone costs 3.5 ms; no memo (see stage 9) |
 
 The lines' fold and the digest fold are already memoised over their
 content-addressed objects (`memoisedfold`; 2.1.106, 2.1.111); the table is what
@@ -305,9 +305,18 @@ before it is named by its file.
   by `boot.ts`) and `boxFolds` (`stores/sync.ts:138`) all still exist. This plan records no measure of the
   todo list's first draw from the core alone. Left: take that measure, then delete the three or record
   the numbers here. `boxFolds` is also the page-thread plan's stage 2.
-- **Stage 9 (the box's memo by version): done but for mail's maps.** `store::Version` is the
+- **Stage 9 (the box's memo by version): done.** `store::Version` is the
   key of `store::memoised`: named stores at their heads and an optional argument; the two readings
   of `serve/settings.rs` used it, and the build's went: its rows are folded at `now`, so a version holding the instant never hits. The figures above strike every other reading, since the stores
   already keep a reading per heads, so no reading that opens erasable words goes through the memo,
   and `memoised`'s doc says why none may. `Graph::reading` stays: its entries die with one graph.
-  Left: mail's maps (`load_messages`, `load_state`).
+  Mail's maps stay unmemoised, measured on a generated maildir of 3,000 messages (a debug build;
+  `measure_one_list_over_a_generated_maildir`, run by hand). A mail list loads only the newest
+  `limit` files, not every message: a list of 50 takes 58 ms and reads 209 kB, and the two notmuch
+  calls that name and show those 50 take 59 ms of it, so the file reads, parses and PDF-kind lookups
+  are under the run-to-run noise. Memoising the rows by notmuch's revision would add a 3.5 ms
+  `notmuch count --lastmod` to save under 1 ms. Deriving the rows from notmuch's headers cannot
+  give the same rows: the `held` flag scans the whole file and its PDF text layers. The only reads of
+  every file are `summaries`, the queue and `locate_all` (359 ms and 12.6 MB for 3,000 messages),
+  which the triage run makes after a sync has moved the revision, so a memo would not hit. `load_state`
+  reads a file the ledger holds in 25 µs. The cost of a list is the two notmuch calls (28 ms and 31 ms).
