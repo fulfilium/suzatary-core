@@ -4,10 +4,10 @@
  * what it shows of one is an answer, and what it knows of the box's heads is what the worker last said.
  */
 
-import { fold } from "../wire/api"
 import type { FoldPayload, Order } from "../wire/generated/wire"
 import type { UnsentRead } from "../wire/generated/pages"
 import primed from "../app/primed"
+import lease from "../app/lease"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
 import app from "../app/app"
 import type { Standing } from "./core"
@@ -134,8 +134,15 @@ export function boxHeads(): folds.Known {
   return new Map(served().map(name => [name, name !== open ? (said.get(name) ?? null) : streamed.length === 0 ? null : heads.of(streamed)]))
 }
 
+/** The box's fold of `chain`, fetched and checked by the worker, which answers the box's text for the page to parse once. */
+async function fetchFold(chain: string): Promise<FoldPayload> {
+  const answer = await ask({ type: "Fold", chain, early: await primed.body(primed.fold(chain)) }, "Page")
+  lease.heard()
+  return JSON.parse(new TextDecoder().decode(answer.bytes))
+}
+
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
-export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, chain => fold(chain), time.now)
+export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, fetchFold, time.now)
 
 /**
  * `event` sealed by the worker as this tab's act onto the open chain, kept, and handed over behind the answer; the fold
@@ -267,7 +274,7 @@ export function refetchFold(): Promise<void> {
   if (fetching !== null) return fetching.chain === on ? fetching.done : fetching.done.catch(() => {}).then(refetchFold)
   // What the box was known to hold when the fold was asked, which is what it read.
   const known = boxFolds.known()
-  const done = fold()
+  const done = fetchFold(on)
     .then(async payload => {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()
