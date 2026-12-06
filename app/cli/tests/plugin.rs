@@ -425,7 +425,7 @@ credentials = {{ PLUGIN_MAILBOX_LOGIN = "refresh-token" }}
 
 [[grants]]
 name = "PLUGIN_MAILBOX_LOGIN"
-flow = {{ kind = "device-code", token = "https://login.example.test/token", client-id = "client", scope = "imap" }}
+flow = {{ kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client", scope = "imap" }}
 purpose = ["read"]
 server = "imap.example.test:993"
 

@@ -120,6 +120,7 @@ impl Failure {
         match refusal {
             Refusal::CredentialUnset(_) => Failure::Unresolved,
             Refusal::GrantLacksParts { .. } => Failure::NeedsLogin,
+            Refusal::NeedsAdministrator { .. } => Failure::NeedsAdministrator,
             Refusal::CredentialNotAUrl(_) | Refusal::InTheClear(_) => Failure::Unusable,
             Refusal::BadUrl(_)
             | Refusal::OriginNotAllowed(_)

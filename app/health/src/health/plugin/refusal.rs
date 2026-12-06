@@ -46,6 +46,19 @@ pub enum Refusal {
         /// What the provider or the host said.
         why: Said,
     },
+    /// The provider refused the sign-in of a grant until an administrator of the account's
+    /// organisation approves the app, which no new sign-in mends.
+    #[error(
+        "{grant} could not sign in until an administrator approves the app ({code}: {description})"
+    )]
+    NeedsAdministrator {
+        /// The grant.
+        grant: CredentialName,
+        /// The provider's error code.
+        code: Said,
+        /// The provider's own words.
+        description: Said,
+    },
     /// A grant whose kept consent lacks parts this plugin's use of it needs: a sign-in that asks
     /// for them mends it.
     #[error("{grant} does not hold the parts {parts}: sign in again to grant them")]

@@ -37,7 +37,7 @@ fn message(id: &str) -> Vec<u8> {
 const SERVER: &str = "imap.example.test:993";
 
 /// A device-code flow, as a grant's `flow` spells it.
-const DEVICE: &str = r#"{ kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "s" }"#;
+const DEVICE: &str = r#"{ kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "s" }"#;
 
 /// A `[[plugins]]` table that declares `servers` and one grant per `(name, flow, purpose,
 /// server)`, parsed as the instance file is.

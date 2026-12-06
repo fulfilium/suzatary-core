@@ -1002,7 +1002,7 @@ fn a_device_code_grant_sends_its_minted_bearer_to_its_origin_only() {
     let origin = &server.origin;
     let flow = suzatary_grant::DeviceCode::declare(
         "PLUGIN_FENCE_API",
-        &format!("{origin}/token"),
+        (&format!("{origin}/devicecode"), &format!("{origin}/token")),
         "client-1",
         "scope",
     )
