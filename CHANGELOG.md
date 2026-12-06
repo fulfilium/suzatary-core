@@ -8,6 +8,22 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.363] - 2026-12-06
+
+### Added
+- **The inbox is a store a tab writes, taking the owner's tap.** `POST /api/stores/inbox/objects`
+  takes a `Tapped`, `TappedDismiss` or `TappedDrop` change that a trusted device signed, of a
+  proposal the box holds, and answers a retry as held. It refuses every other kind of change, and
+  the perform of a card that sends mail signed by the root key. No page posts one yet and the
+  tap, dismiss, acknowledge and drop routes are unchanged: the box does not perform a posted tap
+  until the executor of the next stage.
+
+### Removed
+- **Core's six copies of the bundles' tapes and the test that parsed them.** Each bundle keeps its
+  own tape in its repository, where `plugin check` runs it against the real component. A parse
+  test of the tape format now also covers `window = N` and a step that replaces a folder and adds
+  an arrival.
+
 ## [2.1.362] - 2026-12-06
 
 - Completes `testweight`: We hold the existing tests to the rule AGENTS.md section 8 already states, one crate per pull request, largest first (the CLI's tests, then api, stores, the script guards, server). We keep a standing test only for what is complicated or costly to get wrong: merge and fold laws, orders and concurrency, migrations and stored formats, security and privacy boundaries. We delete a test of a simple transform, a test of what a type proves, a test another test covers, and a test that only reads a script's text. We fold a test copied per case into one test that loops over its cases. We keep one test world in the shared test kit. Each pull request lists what it deleted by class and what it kept, with the line count before and after.
