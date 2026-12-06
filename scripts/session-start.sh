@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# The SessionStart hook of a cloud session (.claude/settings.json): puts the flake's inputs in the
-# Nix store, then builds in the background what the session's first test run would build.
-#
-#   scripts/session-start.sh          returns at once; the work runs detached
-#   scripts/session-start.sh --run    the work, in the foreground
-#
-# The log is app/target/session-start.log, and its last line is `session-start: finished <time>`
-# when the work ends, so a session waits with
-#   until grep -q '^session-start: finished' app/target/session-start.log; do sleep 10; done
+# The SessionStart hook of a cloud session: prefetches the flake's inputs, then warms the builds
+# in the background. Without --run it returns at once and runs itself detached. The last line of
+# app/target/session-start.log says when the work ended, so a session can wait for it.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,10 +20,8 @@ trap 'echo "session-start: finished $(date -u +%Y-%m-%dT%H:%M:%SZ), status $stat
 cd "$root"
 "$root/scripts/prefetch-inputs.sh" || { status=$?; exit "$status"; }
 
-# The wasm modules are what scripts/web-test.sh builds with Nix; the same outputs, so it finds
-# them in the store. The cargo build is the one `cargo test -p <crate>` continues from. The last
-# four commands are the ones scripts/wire.sh and scripts/web-test.sh run: each selects its own
-# features, so the workspace build above does not cover them.
+# The Nix outputs scripts/web-test.sh resolves, and the cargo builds it and `cargo test -p` run:
+# each selects its own features, so the workspace build does not cover the last four.
 nix build --no-link .#suzatary-wasm .#suzatary-views-wasm .#suzatary-typst-wasm &
 wasm=$!
 (cd app && nix develop "$root#triage" -c bash -c '
