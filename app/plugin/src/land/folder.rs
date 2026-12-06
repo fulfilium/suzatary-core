@@ -142,54 +142,43 @@ mod tests {
         received
     }
 
-    /// A refetch never gives notmuch two copies of one message.
+    /// A leaf is a maildir: `ensure` makes its three directories and is idempotent, an unread
+    /// write lands in `new/` and a read one in `cur/`, a refetch of one name leaves one file with
+    /// the rewrite's bytes, `tmp/` is left empty, and `file_names` sees both directories and is
+    /// empty for a leaf not yet made.
     #[test]
-    fn writing_the_same_name_twice_leaves_one_file() {
-        let root = scratch("write-idempotent");
+    fn a_leaf_is_a_maildir_that_a_write_lands_in_once() {
+        let root = scratch("maildir");
         let folder = Folder::new(&root);
-        folder.ensure().expect("ensure");
-        let received = received(&[b"first", b"second"]);
+        assert_eq!(
+            folder.file_names().expect("an empty list, not an error"),
+            Vec::<String>::new()
+        );
+        folder.ensure().expect("creates the three directories");
+        folder.ensure().expect("ensure is idempotent");
+        for leaf in ["new", "cur", "tmp"] {
+            assert!(root.join(leaf).is_dir(), "{leaf}/ should exist");
+        }
+        let received = received(&[b"first", b"second", b"hello unread", b"hello read"]);
         let leaf = folder.leaf(&received);
 
         leaf.write("same.ms", true, b"first").expect("first write");
         leaf.write("same.ms", true, b"second")
             .expect("second write");
-
-        let new_entries: Vec<_> = std::fs::read_dir(root.join("new"))
+        let same: Vec<_> = std::fs::read_dir(root.join("new"))
             .expect("reads new/")
             .collect();
-        assert_eq!(new_entries.len(), 1, "exactly one file, not two");
+        assert_eq!(same.len(), 1, "exactly one file, not two");
         assert_eq!(
             std::fs::read(root.join("new").join("same.ms")).expect("reads it back"),
             b"second",
             "the rewrite's bytes win"
         );
-    }
-
-    #[test]
-    fn ensure_creates_the_three_subdirectories_and_is_idempotent() {
-        let root = scratch("ensure");
-        let folder = Folder::new(&root);
-        folder.ensure().expect("creates the three directories");
-        for leaf in ["new", "cur", "tmp"] {
-            assert!(root.join(leaf).is_dir(), "{leaf}/ should exist");
-        }
-        folder.ensure().expect("ensure is idempotent");
-    }
-
-    #[test]
-    fn an_unread_write_lands_in_new_and_a_read_write_lands_in_cur() {
-        let root = scratch("write-split");
-        let folder = Folder::new(&root);
-        folder.ensure().expect("ensure");
-        let received = received(&[b"hello unread", b"hello read"]);
-        let leaf = folder.leaf(&received);
 
         leaf.write("unread.ms", true, b"hello unread")
             .expect("writes unread");
         leaf.write("read.ms:2,S", false, b"hello read")
             .expect("writes read");
-
         assert_eq!(
             std::fs::read(root.join("new").join("unread.ms")).expect("reads new/"),
             b"hello unread"
@@ -200,48 +189,22 @@ mod tests {
         );
         assert!(!root.join("cur").join("unread.ms").exists());
         assert!(!root.join("new").join("read.ms:2,S").exists());
-    }
-
-    #[test]
-    fn file_names_sees_both_directories_and_is_empty_for_a_folder_that_does_not_exist() {
-        let root = scratch("file-names");
-        let folder = Folder::new(&root);
-
-        assert_eq!(
-            folder.file_names().expect("an empty list, not an error"),
-            Vec::<String>::new()
-        );
-
-        folder.ensure().expect("ensure");
-        let received = received(&[b"a", b"b"]);
-        let leaf = folder.leaf(&received);
-        leaf.write("in-new.ms", true, b"a").expect("writes new/");
-        leaf.write("in-cur.ms:2,S", false, b"b")
-            .expect("writes cur/");
 
         let mut names = folder.file_names().expect("lists both directories");
         names.sort();
         assert_eq!(
             names,
-            vec!["in-cur.ms:2,S".to_owned(), "in-new.ms".to_owned()]
+            vec![
+                "read.ms:2,S".to_owned(),
+                "same.ms".to_owned(),
+                "unread.ms".to_owned()
+            ]
         );
-    }
-
-    #[test]
-    fn nothing_is_left_behind_in_tmp() {
-        let root = scratch("tmp-clean");
-        let folder = Folder::new(&root);
-        folder.ensure().expect("ensure");
-        let received = received(&[b"a", b"b"]);
-        let leaf = folder.leaf(&received);
-        leaf.write("a.ms", true, b"a").expect("writes");
-        leaf.write("b.ms:2,S", false, b"b").expect("writes");
-
-        let tmp_entries: Vec<_> = std::fs::read_dir(root.join("tmp"))
-            .expect("reads tmp/")
-            .collect();
         assert!(
-            tmp_entries.is_empty(),
+            std::fs::read_dir(root.join("tmp"))
+                .expect("reads tmp/")
+                .next()
+                .is_none(),
             "tmp/ should be empty after a write lands"
         );
     }

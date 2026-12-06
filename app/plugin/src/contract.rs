@@ -157,10 +157,6 @@ mod tests {
         assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
         assert_eq!(read(&at("0.7.0")), Built::Refused("0.7.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
-    }
-
-    #[test]
-    fn names_of_two_hosted_versions_are_refused() {
         let mixed = [
             "suzatary:plugin/fetch@0.4.0".to_owned(),
             "suzatary:plugin/sync@0.5.0".to_owned(),
