@@ -237,9 +237,10 @@ from asked), which that plan's stage 3 records.
 ## 17. Stage 4 as built
 
 The inbox's header (`InboxHeader`) is `Structure { kind }`, `Asked { proposal }` or
-`Responded { proposal, phase }`. The core holds the skeleton (`store::replica::skeletal`,
-whose node and replica any store's header instantiates) and the literals by name
-(`store::replica::prints`). A reading of the inbox (`InboxReplica::standing`) is every
+`Responded { proposal, phase }`. The core holds the skeleton (`suzatary_skeleton::replica`: `Skeleton`, `Skeletal` and
+`Header`, which any store's header instantiates) and the literals by name
+(`suzatary_skeleton::prints`: `Prints`). `skeleton_wire!`, which declares a store's node and
+payload from its header, lives in `suzatary_skeleton::wire`. A reading of the inbox (`InboxReplica::standing`) is every
 object a fold reads, or `Fetching` the nodes whose literals are not held; a signature
 asserts nothing a fold reads, so its node needs no literal. `InboxReplica::open` reads
 which proposals wait on the owner from headers alone, and fixes the order of the fetch:

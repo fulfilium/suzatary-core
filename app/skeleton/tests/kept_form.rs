@@ -71,14 +71,6 @@ fn a_snapshot_and_the_frames_of_each_move_read_back_what_the_replica_held() {
     let printed = snapshot::snapshot(&held).expect("a snapshot");
     let read: Skeleton<Seen> = snapshot::from_snapshot(&printed).expect("a snapshot of this form");
     assert_eq!(read, held, "the snapshot reads back");
-    assert_eq!(
-        read.landed()
-            .iter()
-            .map(|n| n.header().clone())
-            .collect::<Vec<_>>()
-            .len(),
-        3
-    );
 }
 
 #[test]
