@@ -18,6 +18,7 @@ use crate::secretary::inbox::{Fold, Object, ProposalId};
 use crate::secretary::inbox_reading::Reading;
 use crate::secretary::proposal::Proposal;
 use crate::secretary::responded::Done;
+use crate::secretary::tap_answer::TapAnswer;
 use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
 use suzatary_triage::rule::Rule as _;
@@ -85,11 +86,18 @@ pub enum Verdict {
     Moot,
 }
 
+/// What the card's reading lets `tap` do. A drop ends a coding session the card started, which a
+/// settled card still holds (the card reads acted once the session is fired), so it waits on no
+/// response of the card; the session says whether it can still go.
 #[must_use]
-pub fn verdict(object: &Object, now: Datetime) -> Verdict {
-    match &object.reading {
-        Reading::Conflict(_) | Reading::Unreadable(_) => Verdict::Wait,
-        Reading::Standing | Reading::One(_) => {
+pub fn verdict(object: &Object, tap: &TapHeld, now: Datetime) -> Verdict {
+    match (&object.reading, &tap.answer) {
+        (Reading::Conflict(_) | Reading::Unreadable(_), _) => Verdict::Wait,
+        (Reading::Standing | Reading::One(_), TapAnswer::Drop { .. }) => Verdict::Perform,
+        (
+            Reading::Standing | Reading::One(_),
+            TapAnswer::Perform { .. } | TapAnswer::Dismiss { .. },
+        ) => {
             if (Tapped { now }).holds(object) {
                 Verdict::Perform
             } else {
@@ -174,8 +182,13 @@ impl Executor {
     ) -> Due<'f> {
         let mut pending: Vec<Pending<'f>> = fold
             .objects()
-            .filter(|object| verdict(object, now) == Verdict::Perform)
-            .flat_map(|object| object.taps.iter().map(move |tap| Pending { object, tap }))
+            .flat_map(|object| {
+                object
+                    .taps
+                    .iter()
+                    .filter(move |tap| verdict(object, tap, now) == Verdict::Perform)
+                    .map(move |tap| Pending { object, tap })
+            })
             .collect();
         pending.sort_by(|a, b| (a.tap.at, &a.tap.name).cmp(&(b.tap.at, &b.tap.name)));
         let mut due = Due::default();
