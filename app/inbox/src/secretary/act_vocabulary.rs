@@ -162,6 +162,9 @@ mod tests {
             Superseded(proposal, at, actor)
             NoLongerNeeded(proposal, at, actor, why)
             DoneElsewhere(proposal, at, actor, what)
+            Tapped(proposal, at, actor, note, always)
+            TappedDismiss(proposal, at, actor, reason)
+            TappedDrop(proposal, at, actor, reason)
             Recurring(at, act)
             ",
         );

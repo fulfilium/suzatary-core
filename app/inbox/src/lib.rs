@@ -30,6 +30,7 @@ pub mod secretary {
     pub mod sending;
     pub mod sign_in;
     pub mod stamp;
+    pub mod tap_answer;
     pub mod tapped;
 }
 pub mod verb {

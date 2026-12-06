@@ -380,7 +380,7 @@ pub struct Fold {
 fn responded(stamp: &Stamp<InboxEvent>) -> Option<&Responded> {
     match &stamp.event.said {
         Said::Responded(responded) => Some(responded),
-        Said::Asked(_) => None,
+        Said::Asked(_) | Said::Tapped(_) => None,
     }
 }
 
@@ -426,7 +426,7 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
         .into_iter()
         .find_map(|stamp| match &stamp.event.said {
             Said::Asked(asked) => Some((stamp.event.at, asked.as_ref().clone())),
-            Said::Responded(_) => None,
+            Said::Responded(_) | Said::Tapped(_) => None,
         })?;
     // An asking is held, so no price here is an error.
     let price = prodrome_reading::fold::price::<InboxEvent>(&registers).and_then(|price| {
