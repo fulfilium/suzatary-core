@@ -264,7 +264,14 @@ export namespace questions {
             say({ type: "Heard", store: f.store, box: f.box })
           },
         },
-        back => ((wakeEvents = back), stream.background(back)),
+        back => {
+          wakeEvents = back
+          const unwake = stream.background(back)
+          return () => {
+            wakeEvents = () => {}
+            unwake()
+          }
+        },
       )
     admit = sync.admit
     const proposals = stores.proposals
