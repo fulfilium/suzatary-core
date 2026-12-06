@@ -968,6 +968,62 @@ fn an_event_is_written_only_by_its_tapped_card() {
     );
 }
 
+/// An event with attendees shows them on its card, and only the tap writes it: with a Meet link
+/// requested, the invitations sent, and each attendee once.
+#[test]
+fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
+    let model = common::FakeModel::saying_owned([
+        format!(
+            r#"{{"say": "Here is the invitation.", "calls": [{{"verb": "propose_act", "args": {{
+              "act": "calendar_event", "account": "{ADA}", "provider": "google", "title": "Dentist",
+              "start": "2026-10-20T14:00:00Z", "end": "2026-10-20T14:45:00Z",
+              "attendees": ["bea@example.test", "cy@example.test", "bea@example.test"],
+              "why": "the owner asked to invite Bea and Cy",
+              "sources": "briefing:2026-10-17"}}}}]}}"#
+        ),
+        r#"{"say": "Proposed. Tap it to send the invitations."}"#.to_owned(),
+    ]);
+    let serving = serving("google-invite", Some(model));
+    let id = event_proposed(&serving.base);
+    let read = common::poll_conversation(&serving.base, &id, |_| true).to_string();
+    assert!(
+        read.contains("inviting bea@example.test, cy@example.test with a Google Meet link"),
+        "the card names each attendee once: {read}"
+    );
+    let link = consent(&serving);
+    let (status, _) = redirected(&consented(&serving, &link));
+    assert_eq!(status, 303);
+    assert!(serving.fake.inserted().is_empty(), "nothing before the tap");
+    let mut tapped = common::act(
+        &format!(
+            "{}/api/secretary/conversations/{id}/proposals/0/tap",
+            serving.base
+        ),
+        &serde_json::json!({}),
+    );
+    assert_eq!(common::status(&tapped), 200);
+    let after = common::body_json(&mut tapped);
+    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
+    let inserted = serving.fake.inserted();
+    assert_eq!(
+        (
+            inserted[0]["attendees"].clone(),
+            &inserted[0]["conferenceData"]["createRequest"]["conferenceSolutionKey"]["type"]
+        ),
+        (
+            serde_json::json!([{"email": "bea@example.test"}, {"email": "cy@example.test"}]),
+            &serde_json::json!("hangoutsMeet")
+        ),
+    );
+    assert_eq!(
+        inserted[0]["conferenceData"]["createRequest"]["requestId"],
+        inserted[0]["id"]
+    );
+    let query = &serving.fake.insert_queries()[0];
+    assert_eq!(query["conferenceDataVersion"], "1");
+    assert_eq!(query["sendUpdates"], "all");
+}
+
 /// The fix is performed by the same tap, and the account's mail stays where it was read, the
 /// grant holding the calendars alone. A forged callback writes nothing.
 /// The event's id is the box's, from its proposal: an insert of an id the calendar holds writes
