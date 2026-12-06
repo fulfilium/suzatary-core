@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed};
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Literals {
@@ -26,10 +26,7 @@ impl Literals {
 /// does not read.
 #[wasm_bindgen]
 pub fn own_set_join(a: &str, b: &str) -> Result<String, JsError> {
-    let row = |text: &str| {
-        serde_json::from_str::<Literals>(text)
-            .map_err(|e| refused(format!("a set row of the device: {e}")))
-    };
+    let row = |text: &str| parsed::<Literals>("a set row of the device", text);
     let mut joined = row(a)?;
     joined.join(row(b)?);
     json(&joined)

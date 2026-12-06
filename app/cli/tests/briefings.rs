@@ -22,18 +22,6 @@ fn write(dir: &std::path::Path, day: &str, text: &str) {
     std::fs::write(dir.join(format!("{day}.typ")), text).expect("writes");
 }
 
-#[test]
-fn a_good_date_returns_its_source() {
-    let (base, dir) = start();
-    write(&dir, "2026-09-01", "= Morning\n\nHello there.");
-    let mut response = common::get(&format!("{base}/api/briefings/2026-09-01"));
-    assert_eq!(common::status(&response), 200);
-    let body = common::body_json(&mut response);
-    assert_eq!(body["date"], "2026-09-01");
-    assert_eq!(body["day"]["kind"], "saved");
-    assert_eq!(body["day"]["source"], "= Morning\n\nHello there.");
-}
-
 /// A day the secretary briefed reads as its brief, whatever the saved files say.
 #[test]
 fn a_day_the_secretary_briefed_is_its_brief_block_by_block() {
@@ -100,11 +88,19 @@ fn a_path_traversal_attempt_is_400() {
     assert_eq!(common::status(&response), 400);
 }
 
-/// `today` is the owner's day by the box's clock, so a file saved for that day answers to it and
-/// a day nobody wrote answers 404.
+/// A saved day answers with its source; `today` is the owner's day by the box's clock, so a
+/// file saved for that day answers to it and a day nobody wrote answers 404.
 #[test]
-fn today_is_the_day_the_clock_names() {
+fn a_saved_day_returns_its_source_and_today_is_the_day_the_clock_names() {
     let (base, dir) = start();
+    write(&dir, "2026-09-01", "= Morning\n\nHello there.");
+    let mut response = common::get(&format!("{base}/api/briefings/2026-09-01"));
+    assert_eq!(common::status(&response), 200);
+    let body = common::body_json(&mut response);
+    assert_eq!(body["date"], "2026-09-01");
+    assert_eq!(body["day"]["kind"], "saved");
+    assert_eq!(body["day"]["source"], "= Morning\n\nHello there.");
+
     let mut response = common::get(&format!("{base}/api/briefings/today"));
     assert_eq!(
         common::status(&response),

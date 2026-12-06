@@ -51,6 +51,12 @@ use suzatary_io_chains::objects::Objects;
 
 use crate::instance::{ChainDir, Instance};
 
+/// `path`'s text, an error naming `path` where it cannot be read.
+pub(crate) fn read_text(path: impl AsRef<std::path::Path>) -> anyhow::Result<String> {
+    let path = path.as_ref();
+    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
+}
+
 pub(crate) fn store_of(chain: &ChainDir) -> Objects<suzatary_record::record::ChainEvent> {
     opened(chain, door::Opened::ByTheBox)
 }

@@ -5,6 +5,8 @@
 pub mod answer;
 pub mod application;
 #[cfg(feature = "host")]
+pub mod asks;
+#[cfg(feature = "host")]
 pub mod contract;
 pub mod dom;
 #[cfg(feature = "host")]
@@ -27,6 +29,8 @@ pub mod verdict;
 #[cfg(feature = "host")]
 pub use answer::{Answer, Beside, Text};
 pub use application::{Application, Navigate, Requested};
+#[cfg(feature = "host")]
+pub use asks::{Asks, Handle, Kinded};
 pub use node::{Attr, Key, Kids, Listener, Node, On, Picked, Printed, Rows, Tag};
 pub use paint::Painter;
 pub use patch::Patch;

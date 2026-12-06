@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_base::reference::Reference;
 use ts_rs::TS;
 use viewtree::kit::Reading;
@@ -51,13 +51,14 @@ pub trait View {
 
 pub type Ask = Never;
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "OneHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Page,
     Titles,
     Subject(String),
 }
+
+viewtree::kinded!(Hold: Page, Titles, Subject);
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Opened<A> {

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::secretary::briefings::BriefingError;
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
-use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::refusal::Refusal;
 
 /// One saved briefing, as Typst source.
 pub struct Briefing;
@@ -27,9 +27,8 @@ impl Verb for Briefing {
 
     fn run(call: &Call<'_>, args: BriefingArgs) -> Result<Value, Refusal> {
         let day = args.day.as_str();
-        let date = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| {
-            Refusal::bad_request(format!("day must be YYYY-MM-DD, got {}", shown(day)))
-        })?;
+        let date = suzatary_base::day::parse_day(day)
+            .map_err(|failed| Refusal::bad_request(format!("day {failed}")))?;
         let source = call
             .caps
             .briefings

@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
+use suzatary_testkit::world::{rand_order, shuffle};
 
 use prodrome_dag::dag::{Dag, Excluded};
 use prodrome_data::event::{Actor, Hash, canonical_envelope, parents_of, parse_envelope};
@@ -586,23 +587,6 @@ proptest! {
         };
         let back: LineReplica = from_snapshot(&snapshot(&kept).expect("prints")).expect("reads back");
         prop_assert_eq!(back, kept);
-    }
-}
-
-/// A seeded order, so a failure replays.
-fn rand_order(seed: u64) -> impl FnMut(usize) -> usize {
-    let mut state = seed | 1;
-    move |bound| {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        usize::try_from(state % u64::try_from(bound).expect("a bound")).expect("below the bound")
-    }
-}
-
-fn shuffle<T>(items: &mut [T], pick: &mut impl FnMut(usize) -> usize) {
-    for at in (1..items.len()).rev() {
-        items.swap(at, pick(at + 1));
     }
 }
 

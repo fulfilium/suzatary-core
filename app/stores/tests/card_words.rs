@@ -3,69 +3,26 @@
 //! exactly the words something live names (a standing fact, or a card the owner may still tap),
 //! every such card reads its words, and no object of either store holds any.
 
+use crate::memory::Held;
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use prodrome_data::event::Actor;
 use prodrome_data::literal::Datetime;
 use prodrome_data::schema::Schema;
 use proptest::prelude::*;
-use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_digest::secretary::memories::{Kept, Memories};
+use suzatary_digest::secretary::memories::Kept;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::{Fold, ProposalId};
-use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_memory::secretary::memory::{Fact, FactId, Kind, Origin, Replaces, Sources};
-use suzatary_memory::secretary::memory_event::MemoryEvent;
-use suzatary_memory::secretary::salted_text::{Text, TextName};
+use suzatary_memory::secretary::salted_text::TextName;
 use suzatary_memory::secretary::texts;
-use suzatary_store::store::{InMemoryDoc, Prodrome};
-use suzatary_stores::stores::InMemory;
+use suzatary_store::store::Prodrome;
+use suzatary_testkit::world::ada;
 
-/// Each salt the next number.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
-
-#[derive(Default)]
-struct Box {
-    history: InMemory<MemoryEvent>,
-    texts: InMemoryDoc<TextName, Text<Fact>>,
-    cards: InMemory<InboxEvent>,
-    entropy: Counting,
-    lines: suzatary_stores::stores::conversations::InMemory,
-    owners: std::collections::BTreeSet<prodrome_data::event::Actor>,
-    digests: InMemory<suzatary_digest::secretary::digest_event::DigestEvent>,
-    digest_texts: InMemoryDoc<TextName, Text<suzatary_digest::secretary::digest_line::Line>>,
-}
-
-impl Box {
-    fn memories(&self) -> Memories<'_> {
-        Memories {
-            history: &self.history,
-            texts: &self.texts,
-            cards: &self.cards,
-            entropy: &self.entropy,
-            digests: suzatary_digest::secretary::digests::Digests {
-                history: &self.digests,
-                texts: &self.digest_texts,
-                lines: self.lines.conversations(),
-                owners: &self.owners,
-                compacting: &suzatary_digest::secretary::compacting::Compacting::Off,
-            },
-        }
-    }
-
+impl Held {
     fn fold(&self) -> Fold {
         inbox::fold(&self.cards).expect("the inbox folds")
     }
@@ -84,10 +41,6 @@ fn now() -> Datetime {
     Datetime::new(2026, 10, 3, 9, 0, 0, 0).expect("an instant")
 }
 
-fn owner() -> Actor {
-    Actor::new("ada").expect("an actor")
-}
-
 const WORDS: [&str; 4] = [
     "Mira keeps the books",
     "He takes calls after ten",
@@ -104,13 +57,13 @@ fn conversation() -> ConversationId {
 }
 
 /// File a card about `fact`, as the `remember` verb does in a tainted round.
-fn ask(the: &Box, fact: &Fact, kind: Kind, index: usize) -> ProposalId {
+fn ask(the: &Held, fact: &Fact, kind: Kind, index: usize) -> ProposalId {
     asked(the, fact, (kind, Replaces::Nothing), index)
 }
 
 /// File a card writing `fact` in place of what it `replaces`, as `remember` and `consolidate` do
 /// in a tainted round.
-fn asked(the: &Box, fact: &Fact, (kind, replaces): (Kind, Replaces), index: usize) -> ProposalId {
+fn asked(the: &Held, fact: &Fact, (kind, replaces): (Kind, Replaces), index: usize) -> ProposalId {
     let held = the.memories().hold().expect("held");
     let kept = held.keep_card(fact).expect("kept");
     let asked = inbox::Asked {
@@ -138,9 +91,9 @@ fn asked(the: &Box, fact: &Fact, (kind, replaces): (Kind, Replaces), index: usiz
 }
 
 /// Tap a card, as the route does: the memory's hold first, then the inbox's.
-fn tap(the: &Box, id: &ProposalId, index: usize) {
+fn tap(the: &Held, id: &ProposalId, index: usize) {
     let held = the.memories().hold().expect("held");
-    inbox::submit(&the.cards, id, &owner(), now(), |asked| {
+    inbox::submit(&the.cards, id, &ada(), now(), |asked| {
         let Proposal::Remember {
             text,
             kind,
@@ -168,13 +121,13 @@ fn tap(the: &Box, id: &ProposalId, index: usize) {
 }
 
 /// Dismiss a card, as `secretary::dismiss` does: the response, then the sweep.
-fn dismiss(the: &Box, id: &ProposalId) {
-    inbox::dismiss(&the.cards, id, &owner(), now(), "not from a newsletter").expect("dismissed");
+fn dismiss(the: &Held, id: &ProposalId) {
+    inbox::dismiss(&the.cards, id, &ada(), now(), "not from a newsletter").expect("dismissed");
     the.memories().sweep().expect("swept");
 }
 
 /// What something live names: a standing fact's text or a standing card's.
-fn live(the: &Box) -> BTreeSet<TextName> {
+fn live(the: &Held) -> BTreeSet<TextName> {
     let history = the.memories().reads().history().expect("reads");
     history
         .live()
@@ -232,7 +185,7 @@ proptest! {
     /// anything live again, so a deletion is never one a later write would have needed.
     #[test]
     fn the_text_store_holds_exactly_what_is_live(script in steps()) {
-        let the = Box::default();
+        let the = Held::default();
         let mut was_dead = BTreeSet::new();
         for (index, step) in script.into_iter().enumerate() {
             match step {
@@ -270,7 +223,7 @@ proptest! {
                     let standing: Vec<FactId> =
                         the.memories().reads().read().expect("reads").facts.iter().map(|f| f.id).collect();
                     if let Some(id) = standing.get(pick % standing.len().max(1)) {
-                        the.memories().forget(*id, now(), &owner()).expect("forgets");
+                        the.memories().forget(*id, now(), &ada()).expect("forgets");
                     }
                 }
             }
@@ -301,7 +254,7 @@ proptest! {
 /// dismissed, its words are gone and asking again is a new card with words of its own.
 #[test]
 fn a_fact_asked_again_is_its_card_until_the_card_is_answered() {
-    let the = Box::default();
+    let the = Held::default();
     let first = ask(&the, &fact(0), Kind::Person, 0);
     assert_eq!(ask(&the, &fact(0), Kind::Person, 1), first);
     let held = the.memories().hold().expect("held");
@@ -333,7 +286,7 @@ fn a_fact_asked_again_is_its_card_until_the_card_is_answered() {
 /// when the fact is forgotten.
 #[test]
 fn a_tapped_cards_words_go_with_its_fact() {
-    let the = Box::default();
+    let the = Held::default();
     let card = ask(&the, &fact(1), Kind::Preference, 0);
     tap(&the, &card, 0);
     assert_eq!(the.texts.keys().len(), 1, "the fact names the card's text");
@@ -341,7 +294,7 @@ fn a_tapped_cards_words_go_with_its_fact() {
     assert_eq!(read.facts.len(), 1);
     assert_eq!(read.facts[0].fact, fact(1));
     the.memories()
-        .forget(read.facts[0].id, now(), &owner())
+        .forget(read.facts[0].id, now(), &ada())
         .expect("forgets");
     assert!(
         the.texts.keys().is_empty(),
@@ -354,7 +307,7 @@ fn a_tapped_cards_words_go_with_its_fact() {
 /// sources is refused, since they no longer stand.
 #[test]
 fn a_tapped_merge_card_replaces_its_sources() {
-    let the = Box::default();
+    let the = Held::default();
     let said = |turn| Origin::Turn {
         conversation: conversation(),
         turn,

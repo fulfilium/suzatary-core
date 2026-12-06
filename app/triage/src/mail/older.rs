@@ -161,7 +161,7 @@ impl std::str::FromStr for OlderQuery {
             rest = after.trim_start();
             match field {
                 Some(Field::Before) => {
-                    let date = NaiveDate::parse_from_str(&value, "%Y-%m-%d")
+                    let date = suzatary_base::day::parse_day(&value)
                         .map_err(|_| QueryError::Date(value.clone()))?;
                     if query.before.replace(date).is_some() {
                         return Err(QueryError::TwoBefores);
@@ -593,7 +593,7 @@ mod tests {
     use suzatary_mail::mail::imap::Selected;
 
     fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a date")
+        suzatary_base::day::parse_day(text).expect("a date")
     }
 
     fn range() -> Range {

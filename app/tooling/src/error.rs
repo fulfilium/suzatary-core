@@ -1,6 +1,5 @@
 //! What can stop the tool.
 
-use crate::refusal::Refusal;
 use std::path::PathBuf;
 
 /// Why `train` could not do what it was asked.
@@ -8,8 +7,6 @@ use std::path::PathBuf;
 pub enum Error {
     #[error("{0}")]
     Usage(String),
-    #[error("{0}")]
-    Refused(#[from] Refusal),
     /// The train's own words, for a gate it cannot run or a verdict that lands nothing.
     #[error("{0}")]
     Said(String),
@@ -47,7 +44,7 @@ impl Error {
     pub fn status(&self) -> u8 {
         match self {
             Error::Usage(_) => 64,
-            Error::Refused(_) | Error::Said(_) | Error::Busy(_) => 1,
+            Error::Said(_) | Error::Busy(_) => 1,
             Error::Stopped(signal) => u8::try_from(128 + signal).unwrap_or(1),
             Error::Unrun(_)
             | Error::Malformed(_)

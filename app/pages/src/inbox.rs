@@ -2,7 +2,7 @@
 //! this app cannot resolve is plain text with no control.
 
 use crate::waiting::Standing;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::UnplacedProposal;
 use ts_rs::TS;
@@ -16,7 +16,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::intents::Intents;
 use crate::named::Known;
 use crate::places::Place;
-use crate::runtime::{self, Context, Listening, Local, Never, Slot, read, watch};
+use crate::runtime::{self, Context, Listening, Local, Slot, read, watch};
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
 use crate::zone;
 
@@ -29,9 +29,7 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "InboxHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Rows(Watched),
     Card(card::Key),
@@ -39,6 +37,8 @@ pub enum Hold {
     Titles,
     Subject(String),
 }
+
+viewtree::kinded!(Hold: Rows, Card, Intents, Titles, Subject);
 
 pub type Ask = card::Asking;
 pub(crate) type Effect = runtime::Effect<Ask>;
@@ -90,7 +90,7 @@ impl Program for Inbox {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
@@ -114,7 +114,7 @@ impl Program for Inbox {
         (model, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         let rows = m.readings.rows();
         let sources = crate::named::once(rows.iter().flat_map(|r| match r {
             Row::Card(_, _, row) => row.sources.clone(),

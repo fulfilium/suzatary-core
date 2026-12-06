@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::{CredentialName, MAX_FETCHES, Refusal};
@@ -176,10 +176,7 @@ impl Call {
             .grant()
             .map(|grant| self.bearer(grant))
             .transpose()?;
-        let left = self
-            .deadline
-            .checked_duration_since(Instant::now())
-            .ok_or(Refusal::TimedOut)?;
+        let left = self.left()?;
         let mut req = Req::get(outgoing.url().to_string())
             .timeout(left)
             .limit(MAX_RESPONSE);
@@ -187,7 +184,7 @@ impl Call {
             req = req.header(name, value);
         }
         if let Some(token) = &bearer {
-            req = req.header("authorization", format!("Bearer {}", token.expose()));
+            req = req.bearer(token);
         }
         let answered = self.effects.http.send(req).map_err(|failed| match failed {
             HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,
@@ -200,15 +197,19 @@ impl Call {
         ))
     }
 
+    /// The time the call has left, refused once it has none.
+    pub(crate) fn left(&self) -> Result<Duration, Refusal> {
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .ok_or(Refusal::TimedOut)
+    }
+
     /// The token `grant` signs in for, minted once in a call.
     fn bearer(&mut self, grant: &Admitted<Reads>) -> Result<Secret, Refusal> {
         if let Some(token) = self.bearers.get(grant.name()) {
             return Ok(token.clone());
         }
-        let left = self
-            .deadline
-            .checked_duration_since(Instant::now())
-            .ok_or(Refusal::TimedOut)?;
+        let left = self.left()?;
         let token = crate::bearer::mint(grant, &self.effects, left)?;
         self.bearers.insert(grant.name().clone(), token.clone());
         Ok(token)

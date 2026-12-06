@@ -226,7 +226,7 @@ impl Reason {
 }
 
 fn short(name: &Hash) -> String {
-    name.as_str().chars().take(12).collect()
+    suzatary_base::spelling::shorten(name.as_str(), 12).to_owned()
 }
 
 /// One literal the server would not take, and why.

@@ -7,6 +7,7 @@ use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::Subs;
+use viewtree::asks::{Handle, Kinded};
 use viewtree::kit::Reading;
 pub use viewtree::{Answer, Beside, Scroll, Text};
 
@@ -190,6 +191,65 @@ pub enum Effect<A> {
     },
 }
 
+impl<A> Effect<A> {
+    /// The effect with each ask `f` names.
+    pub fn map<B>(self, mut f: impl FnMut(A) -> B) -> Effect<B> {
+        match self {
+            Effect::Again { path } => Effect::Again { path },
+            Effect::AgainWindow { id, window } => Effect::AgainWindow { id, window },
+            Effect::Rendered { pairs } => Effect::Rendered { pairs },
+            Effect::Get { ask, path } => Effect::Get { ask: f(ask), path },
+            Effect::Post { ask, path, body } => Effect::Post {
+                ask: f(ask),
+                path,
+                body,
+            },
+            Effect::NewKey { ask } => Effect::NewKey { ask: f(ask) },
+            Effect::Keep { register, value } => Effect::Keep { register, value },
+            Effect::Sync => Effect::Sync,
+            Effect::Act {
+                ask,
+                act,
+                secret,
+                told,
+            } => Effect::Act {
+                ask: f(ask),
+                act,
+                secret,
+                told,
+            },
+            Effect::Endorse { ask, actor, key } => Effect::Endorse {
+                ask: f(ask),
+                actor,
+                key,
+            },
+            Effect::Timer { ask, after } => Effect::Timer { ask: f(ask), after },
+            Effect::Focus { field } => Effect::Focus { field },
+            Effect::Scroll { to } => Effect::Scroll { to },
+            Effect::Copy { text } => Effect::Copy { text },
+            Effect::Go { href } => Effect::Go { href },
+            Effect::Leave { href } => Effect::Leave { href },
+            Effect::Replace { href } => Effect::Replace { href },
+            Effect::Back { fallback } => Effect::Back { fallback },
+            Effect::Toast { words } => Effect::Toast { words },
+            Effect::Offer { words, label, ask } => Effect::Offer {
+                words,
+                label,
+                ask: f(ask),
+            },
+            Effect::Core { ask, question } => Effect::Core {
+                ask: f(ask),
+                question,
+            },
+            Effect::Reset { losses } => Effect::Reset { losses },
+            Effect::Mark { name } => Effect::Mark { name },
+            Effect::Release => Effect::Release,
+            Effect::Screenshots { to } => Effect::Screenshots { to },
+            Effect::Press { key } => Effect::Press { key },
+        }
+    }
+}
+
 /// The shell's setting for capture of its window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
@@ -198,13 +258,60 @@ pub enum Screenshots {
     Blocked,
 }
 
-/// A page's name for a source; the case is the input the source makes.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
-#[serde(tag = "type", content = "of")]
+/// A page's name for a source, and for each ask it makes of the host; the case is the input the
+/// ask comes back as. The host names it by a [`Handle`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot<H, A, S = Never> {
     Held(H),
     Asked(A),
     Streamed(S),
+}
+
+impl<H, A, S> Slot<H, A, S> {
+    fn held(self) -> Option<H> {
+        match self {
+            Slot::Held(h) => Some(h),
+            Slot::Asked(_) | Slot::Streamed(_) => None,
+        }
+    }
+
+    fn asked(self) -> Option<A> {
+        match self {
+            Slot::Asked(a) => Some(a),
+            Slot::Held(_) | Slot::Streamed(_) => None,
+        }
+    }
+
+    fn streamed(self) -> Option<S> {
+        match self {
+            Slot::Streamed(s) => Some(s),
+            Slot::Held(_) | Slot::Asked(_) => None,
+        }
+    }
+}
+
+impl<H: Kinded, A: Kinded, S: Kinded> Kinded for Slot<H, A, S> {
+    fn kind(&self) -> &'static str {
+        match self {
+            Slot::Held(h) => h.kind(),
+            Slot::Asked(a) => a.kind(),
+            Slot::Streamed(s) => s.kind(),
+        }
+    }
+}
+
+impl Kinded for Never {
+    fn kind(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+/// The effect as the host reads it: each ask as the handle `ask` gives its slot.
+pub fn told<H, A, S>(
+    effect: Effect<A>,
+    mut ask: impl FnMut(Slot<H, A, S>) -> Handle,
+) -> Effect<Handle> {
+    effect.map(|a| ask(Slot::Asked(a)))
 }
 
 /// What a page listens to; equal sources are one listener.
@@ -800,6 +907,45 @@ pub enum Input<H, A, S = Never, B = Text> {
     },
 }
 
+impl<B> Input<Handle, Handle, Handle, B> {
+    /// The input with the asks the host named by handle: none if `ask` knows no ask of the case
+    /// that its handle names.
+    pub fn resolve<H, A, S>(
+        self,
+        ask: impl FnOnce(Handle) -> Option<Slot<H, A, S>>,
+    ) -> Option<Input<H, A, S, B>> {
+        Some(match self {
+            Input::Context(context) => Input::Context(context),
+            Input::Held {
+                ask: handle,
+                reading,
+                behind,
+            } => Input::Held {
+                ask: ask(handle)?.held()?,
+                reading,
+                behind,
+            },
+            Input::Answered {
+                ask: handle,
+                answer,
+            } => Input::Answered {
+                ask: ask(handle)?.asked()?,
+                answer,
+            },
+            Input::Heard { ask: handle, frame } => Input::Heard {
+                ask: ask(handle)?.streamed()?,
+                frame,
+            },
+            Input::Opened { ask: handle } => Input::Opened {
+                ask: ask(handle)?.streamed()?,
+            },
+            Input::Lost { ask: handle } => Input::Lost {
+                ask: ask(handle)?.streamed()?,
+            },
+        })
+    }
+}
+
 impl<H, A, S> Input<H, A, S, Beside> {
     /// The input as a page reads it; it carries no answer's body.
     #[must_use]
@@ -832,6 +978,9 @@ impl<H, A, S> Input<H, A, S, Beside> {
     }
 }
 
+/// An input as the host prints it, each ask a handle.
+pub type Wire = Input<Handle, Handle, Handle, Beside>;
+
 /// An input whose answer the host hands over beside it as JSON text (`Hosted::reply`): a held
 /// reading's, or a one-time ask's.
 #[derive(Debug, Clone, Deserialize, TS)]
@@ -839,6 +988,30 @@ impl<H, A, S> Input<H, A, S, Beside> {
 pub enum Reply<H, A> {
     Held { ask: H, behind: Option<Behind> },
     Answered { ask: A },
+}
+
+/// A reply as the host prints it, each ask a handle.
+pub type Replied = Reply<Handle, Handle>;
+
+impl Reply<Handle, Handle> {
+    /// The reply with the ask the host named by handle, as [`Input::resolve`].
+    pub fn resolve<H, A, S>(
+        self,
+        ask: impl FnOnce(Handle) -> Option<Slot<H, A, S>>,
+    ) -> Option<Reply<H, A>> {
+        Some(match self {
+            Reply::Held {
+                ask: handle,
+                behind,
+            } => Reply::Held {
+                ask: ask(handle)?.held()?,
+                behind,
+            },
+            Reply::Answered { ask: handle } => Reply::Answered {
+                ask: ask(handle)?.asked()?,
+            },
+        })
+    }
 }
 
 impl<H, A> Reply<H, A> {

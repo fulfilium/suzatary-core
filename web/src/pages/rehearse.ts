@@ -2,7 +2,7 @@
 // V8 compiles a wasm function at its first call, into the module every thread shares, so a visit finds compiled what
 // the rehearsal's inputs reach; what only a later reading reaches compiles on the page's thread.
 
-import deliver from "../painter/deliver"
+import deliver, { named } from "../painter/deliver"
 import { type Written, written } from "./written"
 import time from "../app/time"
 import rehearsal from "./rehearsal"
@@ -34,7 +34,9 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.effects()
       page.subs()
       for (const input of inputs) {
-        deliver(page, written(input))
+        const delivered = written(input)
+        named(page, delivered)
+        deliver(page, delivered)
         page.effects()
         page.subs()
       }

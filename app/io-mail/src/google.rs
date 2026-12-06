@@ -83,7 +83,9 @@ impl Google {
             &self.endpoints.flow().refresh(client, refresh),
         )?;
         Ok(match Refreshed::read(&answered)? {
-            Refreshed::Token(token) => Silent::Token(token),
+            // The built-in Google path keeps its grant as the sign-in wrote it; Google does not
+            // rotate a refresh token on refresh.
+            Refreshed::Token(token) | Refreshed::Rotated(token, _) => Silent::Token(token),
             Refreshed::Lapsed { code, description } => Silent::NeedsLogin(NeedsLogin::Google {
                 email: account.as_str().to_owned(),
                 why: format!("{code}: {description}"),
@@ -151,7 +153,7 @@ impl Google {
             Ok(token) => token,
             Err(failed) => return Inserted::NotSent(failed.to_string()),
         };
-        match self.http.send(crate::calendar::bearer(
+        match self.http.send(crate::calendar::bounded(
             Req::json(
                 suzatary_google::google::insert_url(&self.endpoints),
                 &suzatary_google::google::insert_body(event, effect),

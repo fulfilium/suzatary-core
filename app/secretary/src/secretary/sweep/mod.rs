@@ -104,12 +104,11 @@ fn bound(mut gathered: Vec<(OpenTodo, Vec<Candidate>)>) -> Bounded {
 }
 
 fn clip(text: &str) -> String {
-    let total = text.chars().count();
-    if total <= CLIP_CHARS {
+    let head = suzatary_base::spelling::shorten(text, CLIP_CHARS);
+    let more = text[head.len()..].chars().count();
+    if more == 0 {
         return text.to_owned();
     }
-    let head: String = text.chars().take(CLIP_CHARS).collect();
-    let more = total - CLIP_CHARS;
     format!("{head}\n… [clipped, {more} more characters; call show for the rest]")
 }
 

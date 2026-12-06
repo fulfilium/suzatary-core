@@ -53,7 +53,7 @@ impl NewEvent {
         let when = match self.when {
             When::Timed { start, end } => format!(
                 "{} to {} UTC",
-                start.format("%Y-%m-%d %H:%M"),
+                suzatary_base::day::instant_text(start),
                 end.format("%H:%M")
             ),
             When::AllDay { start, end } if end == start.succ_opt().unwrap_or(end) => {

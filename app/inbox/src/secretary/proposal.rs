@@ -126,7 +126,7 @@ impl Proposal {
             Proposal::Changes(changeset) => format!(
                 "{} change{} on {}: {}",
                 changeset.acts().len(),
-                if changeset.acts().len() == 1 { "" } else { "s" },
+                suzatary_base::spelling::plural(changeset.acts().len(), "", "s"),
                 changeset.chain(),
                 changeset
                     .acts()

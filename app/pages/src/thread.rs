@@ -59,7 +59,7 @@ impl View for Thread {
             let n = t.messages.len();
             format!(
                 "{n} message{}, oldest first · notmuch thread {}",
-                if n == 1 { "" } else { "s" },
+                suzatary_base::spelling::plural(n, "", "s"),
                 t.thread
             )
         }))

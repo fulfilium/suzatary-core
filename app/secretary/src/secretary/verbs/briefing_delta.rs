@@ -7,7 +7,7 @@ use suzatary_signatures::believed::ChainSides as _;
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::{Chained, Verb};
 use prodrome_data::instant::instant_of;
-use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::refusal::Refusal;
 use suzatary_health::health::Reading;
 use suzatary_health::health::SourceKey;
 use suzatary_inbox::secretary::inbox;
@@ -129,9 +129,8 @@ impl Verb for BriefingDelta {
         let now = instant_of(at);
         let since = match args.since.as_deref() {
             None => call.deployment.zone.day(now) - chrono::Duration::days(DEFAULT_LOOKBACK_DAYS),
-            Some(day) => chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| {
-                Refusal::bad_request(format!("since must be YYYY-MM-DD, got {}", shown(day)))
-            })?,
+            Some(day) => suzatary_base::day::parse_day(day)
+                .map_err(|failed| Refusal::bad_request(format!("since {failed}")))?,
         };
         let sides = call.caps.chain.sides()?;
         let nodes = &sides.0;

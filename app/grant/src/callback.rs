@@ -43,7 +43,7 @@ impl Callback {
         match (code, error) {
             (_, Some(error)) => Ok(Callback::Refused {
                 state,
-                error: error.chars().take(100).collect(),
+                error: suzatary_base::spelling::shorten(error, 100).to_owned(),
             }),
             (Some(code), None)
                 if !code.is_empty()

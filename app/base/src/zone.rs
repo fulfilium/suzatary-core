@@ -139,7 +139,7 @@ mod tests {
     }
 
     fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a day")
+        crate::day::parse_day(text).expect("a day")
     }
 
     fn new_york() -> Zone {

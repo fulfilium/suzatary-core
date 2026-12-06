@@ -4,7 +4,7 @@
 use prodrome_json::FromJson;
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use ts_rs::TS;
 use viewtree::Attr::{Href, Role, Title, Type};
 use viewtree::{Node, Program, view};
@@ -59,15 +59,14 @@ pub enum Named {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "NeedsYouHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Rows(Watched),
     Route,
 }
 
-pub(crate) type Ask = Never;
+viewtree::kinded!(Hold: Rows, Route);
+
 pub(crate) type Effect = runtime::Effect<Never>;
 pub type Input = runtime::Input<Hold, Never>;
 

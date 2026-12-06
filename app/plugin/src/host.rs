@@ -15,9 +15,9 @@ use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
 use crate::call::{Call, Mail, mailbox_v0_5, mailbox_v0_6, v0_4, v0_5, v0_6};
-use crate::contract::{self, Built, Contract};
+use crate::contract::{self, Built, Contract, World};
 use crate::mail_source::Pre as MailPre;
-use crate::{Budget, Effects, MailSource, Run, RunError, Synced, Wall};
+use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Synced, Wall};
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
 const MAX_STDERR: usize = 64 * 1024;
@@ -139,9 +139,19 @@ impl Host {
         schema: &str,
     ) -> Result<Source, LoadError> {
         let (compiled, contract) = self.compile(component)?;
+        self.prepare_source(&compiled, contract, allowed, schema)
+    }
+
+    fn prepare_source(
+        &self,
+        compiled: &Component,
+        contract: Contract,
+        allowed: Allowed,
+        schema: &str,
+    ) -> Result<Source, LoadError> {
         let prepared = self
             .sources
-            .instantiate_pre(&compiled)
+            .instantiate_pre(compiled)
             .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let pre = match contract {
             Contract::V0_4 => v0_4::SourcePre::new(prepared).map(Pre::V0_4),
@@ -165,10 +175,42 @@ impl Host {
         component: &[u8],
     ) -> Result<MailSource, LoadError> {
         let (compiled, contract) = self.compile(component)?;
+        self.prepare_mailbox(&compiled, contract, allowed)
+    }
+
+    /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`
+    /// and a `pull` a `mailbox`. `schema` is admitted for a source and read by no mailbox.
+    pub fn load_hosted(
+        &self,
+        allowed: Allowed,
+        component: &[u8],
+        schema: &str,
+    ) -> Result<Hosted, LoadError> {
+        let (compiled, contract) = self.compile(component)?;
+        let names = contract::names(&self.engine, &compiled);
+        match contract::world(names.iter().map(String::as_str)) {
+            Some(World::Source) => self
+                .prepare_source(&compiled, contract, allowed, schema)
+                .map(Hosted::Source),
+            Some(World::Mailbox) => self
+                .prepare_mailbox(&compiled, contract, allowed)
+                .map(Hosted::Mailbox),
+            None => Err(LoadError::NotASource(
+                "it exports neither `sync` nor `pull`".to_owned(),
+            )),
+        }
+    }
+
+    fn prepare_mailbox(
+        &self,
+        compiled: &Component,
+        contract: Contract,
+        allowed: Allowed,
+    ) -> Result<MailSource, LoadError> {
         let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
         let prepared = self
             .mailboxes
-            .instantiate_pre(&compiled)
+            .instantiate_pre(compiled)
             .map_err(unprepared)?;
         let pre = match contract {
             Contract::V0_4 => {

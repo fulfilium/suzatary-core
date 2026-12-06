@@ -22,7 +22,6 @@ fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 9, 0, 0, 0).expect("a real instant")
 }
 
-/// One trusted todo the agent can talk about, on a chain of its own.
 fn a_chain(root: &Path) -> EventStore {
     let untrusted = prodrome_data::policy::Untrusted::of([Actor::new("triage").expect("valid")]);
     let store = suzatary_record::record::open(root.join("events"), untrusted);
@@ -60,7 +59,6 @@ fn a_chain(root: &Path) -> EventStore {
     store
 }
 
-/// An instance file naming that chain, and nothing this box depends on.
 fn an_instance(root: &Path) -> PathBuf {
     let path = root.join("instance.toml");
     std::fs::write(
@@ -226,7 +224,6 @@ impl Session {
         self.stdin.flush().expect("flushes");
     }
 
-    /// Call one verb and read its answer, a refusal included.
     fn answered(&mut self, name: &str, arguments: &serde_json::Value) -> serde_json::Value {
         self.ask(
             "tools/call",
@@ -234,7 +231,6 @@ impl Session {
         )
     }
 
-    /// Call one verb and read its single text block.
     fn call(&mut self, name: &str, arguments: &serde_json::Value) -> String {
         let answered = self.answered(name, arguments);
         assert_eq!(
@@ -267,7 +263,6 @@ fn names(dir: &Path) -> std::collections::BTreeSet<String> {
         .unwrap_or_default()
 }
 
-/// The reasons every write of the agent carries.
 fn reasoned(mut fields: serde_json::Value) -> serde_json::Value {
     fields["why"] = serde_json::json!("a message asks for it");
     fields["sources"] = serde_json::json!("briefing:2026-09-02");

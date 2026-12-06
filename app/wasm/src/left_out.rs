@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed};
 
 /// A copy of a chain this device keeps that cannot be used as it is: `Reset` where resetting it
 /// from the box is the way out, else a word about the copy, which the wire spells `"None"`.
@@ -118,9 +118,7 @@ fn least(held: &mut String, why: String) {
     }
 }
 
-fn plural(n: usize, one: &'static str, many: &'static str) -> &'static str {
-    if n == 1 { one } else { many }
-}
+use suzatary_base::spelling::plural;
 
 impl Left {
     fn join(&mut self, other: Left) {
@@ -205,11 +203,7 @@ impl Left {
             (!self.rows.is_empty()).then(|| self.rows_said()),
         ];
         let line = parts.into_iter().flatten().collect::<Vec<_>>().join("; ");
-        let mut chars = line.chars();
-        chars
-            .next()
-            .map(|first| first.to_uppercase().chain(chars).collect())
-            .unwrap_or_default()
+        suzatary_base::spelling::capitalised(&line)
     }
 }
 
@@ -282,10 +276,7 @@ impl LeftOut {
     /// answers the join of every reader's with its line (`{objects, chains, rows, said}`), each
     /// part in name order, or `undefined` when that join did not move.
     pub fn told(&mut self, reader: &str, left: &str) -> Result<Option<String>, JsError> {
-        let left = Left::from(
-            serde_json::from_str::<Told>(left)
-                .map_err(|e| refused(format!("what {reader} left out: {e}")))?,
-        );
+        let left = Left::from(parsed::<Told>(&format!("what {reader} left out"), left)?);
         let was = self.all();
         if left == Left::default() {
             self.0.remove(reader);

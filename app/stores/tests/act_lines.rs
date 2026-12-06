@@ -44,14 +44,13 @@ fn reasons() -> Reasons {
     .expect("a reason with a source")
 }
 
-fn opened_at(store: &InMemory, id: &ConversationId) {
+fn opened(store: &InMemory, id: &ConversationId, title: &str) {
     suzatary_lines::secretary::transcript::start(
         store.lines.conversations(),
         id,
         &Entry::Opened {
-            at: suzatary_base::capability::Datetime::new(2026, 9, 14, 8, 0, 0, 0)
-                .expect("an instant"),
-            title: suzatary_memory::secretary::words::Words::kept("A grant".to_owned()),
+            at: Datetime::new(2026, 9, 14, 8, 0, 0, 0).expect("an instant"),
+            title: suzatary_memory::secretary::words::Words::kept(title.to_owned()),
             model: "a fake model".to_owned(),
             kind: suzatary_conversations::secretary::store::Kind::Topic,
         },
@@ -61,7 +60,7 @@ fn opened_at(store: &InMemory, id: &ConversationId) {
 
 /// A proposal of `act` in `id`, tapped once to `performed`.
 fn tapped(store: &InMemory, id: &ConversationId, act: Act, performed: Performed) {
-    opened_at(store, id);
+    opened(store, id, "A grant");
     let asked = inbox::Asked {
         proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
         proposal: Proposal::Act(act),
@@ -207,21 +206,6 @@ fn a_todo_reference() -> Reference {
     })
 }
 
-fn opened(store: &InMemory, id: &ConversationId) {
-    suzatary_lines::secretary::transcript::start(
-        store.lines.conversations(),
-        id,
-        &Entry::Opened {
-            at: suzatary_base::capability::Datetime::new(2026, 9, 15, 8, 0, 0, 0)
-                .expect("an instant"),
-            title: suzatary_memory::secretary::words::Words::kept("A chain act".to_owned()),
-            model: "a fake model".to_owned(),
-            kind: suzatary_conversations::secretary::store::Kind::Topic,
-        },
-    )
-    .expect("opens");
-}
-
 /// Through the real writer, in the default conversation: a noted act is stamped by its actor,
 /// so a clean round the owner opens after it still writes the memory, and a mail read in
 /// the window still makes it a card.
@@ -275,7 +259,7 @@ fn a_noted_act_in_the_default_conversation_leaves_his_round_clean() {
         }
     };
     let clean = InMemory::default();
-    opened(&clean, &DEFAULT);
+    opened(&clean, &DEFAULT, "A chain act");
     note(&clean);
     ask(&clean);
     let stored = conversations::read(clean.lines.conversations(), &DEFAULT).expect("reads");
@@ -287,7 +271,7 @@ fn a_noted_act_in_the_default_conversation_leaves_his_round_clean() {
     assert!(taint::opener(&stored).is_some());
 
     let read = InMemory::default();
-    opened(&read, &DEFAULT);
+    opened(&read, &DEFAULT, "A chain act");
     suzatary_lines::secretary::transcript::push_older(
         read.lines.conversations(),
         &DEFAULT,

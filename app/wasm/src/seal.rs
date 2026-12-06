@@ -29,7 +29,7 @@ use crate::line_rows::{Step, hashes};
 use crate::own_row::Record;
 use crate::secretary::Lines;
 use crate::told::Told;
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 /// Bytes the worker drew, handed out once each; a seal that needs more is refused.
 struct Drawn(Mutex<Vec<u8>>);
@@ -209,8 +209,7 @@ impl Lines {
         actor: &str,
         entropy: &[u8],
     ) -> Result<JsValue, JsError> {
-        let asked: Asked =
-            serde_json::from_str(asked).map_err(|e| refused(format!("a seal: {e}")))?;
+        let asked: Asked = parsed("a seal", asked)?;
         let sealing = match asked {
             Asked::Rename {
                 conversation,
@@ -285,8 +284,7 @@ impl Lines {
     /// the names of those it lets go as refused, which it keeps as acted on; `told` the device's
     /// told set (`[<key>, …]`).
     pub fn releasable(&self, told: &str) -> Result<String, JsError> {
-        let told: Vec<Told> =
-            serde_json::from_str(told).map_err(|e| refused(format!("told: {e}")))?;
+        let told: Vec<Told> = parsed("told", told)?;
         let told_refused = told
             .into_iter()
             .filter_map(|told| match told {
@@ -303,8 +301,7 @@ impl Lines {
 
     /// The person acted on the refusals of the own lines `names` (`[<name>, …]`).
     pub fn acted(&mut self, names: &str) -> Result<String, JsError> {
-        let names: Vec<String> =
-            serde_json::from_str(names).map_err(|e| refused(format!("acted: {e}")))?;
+        let names: Vec<String> = parsed("acted", names)?;
         let names = names
             .into_iter()
             .map(|name| Hash::new(name).map_err(|e| refused(format!("acted: {e}"))))
@@ -316,8 +313,7 @@ impl Lines {
     /// not read is passed over and named in the answer's `unread`: `{moved, unread, fresh}`,
     /// `fresh` how many records were new here or raised an answer.
     pub fn take_own(&mut self, records: &str) -> Result<String, JsError> {
-        let records: Vec<serde_json::Value> =
-            serde_json::from_str(records).map_err(|e| refused(format!("own lines: {e}")))?;
+        let records: Vec<serde_json::Value> = parsed("own lines", records)?;
         let mut owned = Vec::new();
         let mut unread = Vec::new();
         for record in records {
@@ -394,8 +390,7 @@ impl Lines {
     }
 
     pub fn answered(&mut self, receipt: &str) -> Result<Step, JsError> {
-        let receipt: ReceiptPayload =
-            serde_json::from_str(receipt).map_err(|e| refused(format!("receipt: {e}")))?;
+        let receipt: ReceiptPayload = parsed("receipt", receipt)?;
         let (owned, moved) = self.0.answered(object_stores::answers(&receipt));
         own_step(&owned, &moved)
     }

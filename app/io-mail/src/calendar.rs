@@ -11,10 +11,8 @@ use suzatary_mail::mail::oauth::NeedsLogin;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// `req` carrying `token` in a header alone, bounded in time and in the size of its answer.
-pub(crate) fn bearer(req: Req, token: &Secret) -> Req {
-    req.header("Authorization", format!("Bearer {}", token.expose()))
-        .timeout(TIMEOUT)
-        .limit(MAX_ANSWER as u64)
+pub(crate) fn bounded(req: Req, token: &Secret) -> Req {
+    req.bearer(token).timeout(TIMEOUT).limit(MAX_ANSWER as u64)
 }
 
 /// The body of the answer to a GET of `url` with `token`, and `headers` besides.
@@ -28,7 +26,7 @@ pub(crate) fn read(
         req.header(*name, *value)
     });
     let resp = http
-        .send(bearer(req, token))
+        .send(bounded(req, token))
         .map_err(|failed| failed.to_string())?;
     if resp.ok() {
         Ok(resp.body)

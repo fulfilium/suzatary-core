@@ -46,7 +46,3 @@ pub(crate) fn items<'a>(
         .map(|items| items.iter().take(most).collect())
         .unwrap_or_default()
 }
-
-pub(crate) fn cut(text: &str, most: usize) -> String {
-    text.chars().take(most).collect()
-}

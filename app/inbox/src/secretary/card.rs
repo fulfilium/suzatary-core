@@ -650,7 +650,7 @@ fn patch(
                 field("Repository", &format!("{repo} ({visibility})")),
                 field("Commit message", message),
                 field("Files", &files.join(", ")),
-                field("Against", &base.chars().take(12).collect::<String>()),
+                field("Against", suzatary_base::spelling::shorten(base, 12)),
             ],
             "open",
         )

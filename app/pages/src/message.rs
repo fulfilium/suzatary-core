@@ -1,6 +1,6 @@
 //! One message: its body as text (mail is never markup here), its links, headers and todos.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire::MailPage;
 use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
@@ -14,8 +14,8 @@ use crate::mailrow::{account, body, decided, folder, onward, remembered, subject
 use crate::places::{Place, Question};
 use crate::reading::Opened;
 use crate::runtime::{
-    self, Answer, Behind, Context, Effect, Gate, Input, Listening, Local, Never, Slot, answered,
-    hold, read, watch,
+    self, Answer, Behind, Context, Effect, Gate, Input, Listening, Local, Slot, answered, hold,
+    read, watch,
 };
 use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
 use crate::zone::{Offset, minute};
@@ -28,12 +28,13 @@ pub struct At {
     pub chain: String,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "MessageHold")]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Page,
     Fold,
 }
+
+viewtree::kinded!(Hold: Page, Fold);
 
 pub type Ask = Asked;
 
@@ -109,7 +110,7 @@ impl Program for Message {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Opened<At>;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(Opened { context, at }: Opened<At>) -> (Model, Vec<Fx>) {
@@ -124,7 +125,7 @@ impl Program for Message {
         (m, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         [
             hold(Hold::Page, Question::Message(&m.at.id).path()),
             watch(Hold::Fold, Local::Fold),
@@ -250,17 +251,13 @@ fn legend(offsets: &[Offset], v: Option<&Read>) -> String {
     }
 }
 
-fn capital(s: &str) -> String {
-    let mut cs = s.chars();
-    cs.next()
-        .map(|c| c.to_uppercase().chain(cs).collect())
-        .unwrap_or_default()
-}
-
 fn gone(id: &str, said: &str) -> Vec<Node<Msg>> {
     vec![
         view! { Code "mailid" [id] },
-        para("legend mailgone", format!("{}.", capital(said))),
+        para(
+            "legend mailgone",
+            format!("{}.", suzatary_base::spelling::capitalised(said)),
+        ),
         para(
             "legend",
             "The sync window is INBOX + 7 days; anything older or elsewhere needs a backfill.",
@@ -364,7 +361,7 @@ fn headers(p: &MailPage) -> Node<Msg> {
     } else {
         &row.account
     };
-    let short: String = row.hash.chars().take(16).collect();
+    let short: String = suzatary_base::spelling::shorten(&row.hash, 16).to_owned();
     facts.extend(fact("account", viewtree::node::text(account)));
     facts.extend(fact("folder", viewtree::node::text(row.container.as_str())));
     facts.extend(fact(

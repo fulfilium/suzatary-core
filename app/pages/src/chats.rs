@@ -2,11 +2,9 @@
 //! the list (or the stream) while words are typed.
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use ts_rs::TS;
 use viewtree::Attr::{
     AriaCurrent, AriaLabel, AriaPressed, Class, Href, Placeholder, Role, Title, Type, Value,
 };
@@ -57,12 +55,13 @@ impl Found {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "SearchAsk")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asking {
     /// The rest after the typing numbered here.
     Rested(u32),
 }
+
+viewtree::kinded!(Asking: Rested);
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Searching {
@@ -333,7 +332,7 @@ fn row<M>(
             view! { Span "chattitle legend" ["Not on this device yet"] },
             None,
             Some(
-                view! { Span "chatlast" [format!("{} · {lines} {} to come", turns(r.turns), if *lines == 1 { "line" } else { "lines" })] },
+                view! { Span "chatlast" [format!("{} · {lines} {} to come", turns(r.turns), suzatary_base::spelling::plural(*lines, "line", "lines"))] },
             ),
         ),
         RowWords::Unread {} => (
@@ -351,14 +350,17 @@ fn row<M>(
 }
 
 fn turns(n: u32) -> String {
-    format!("{n} {}", if n == 1 { "turn" } else { "turns" })
+    format!(
+        "{n} {}",
+        suzatary_base::spelling::plural(n, "turn", "turns")
+    )
 }
 
 fn badges<M>(standing: usize, unplaced: usize) -> Option<Node<M>> {
     (standing > 0 || unplaced > 0).then(|| {
         view! { Span "chatbadges" [
             (standing > 0).then(|| view! { Span "chatbadge" {Title => format!("{standing} waiting on you")} [standing.to_string()] }),
-            (unplaced > 0).then(|| view! { Span "chatbadge problem" {Title => format!("{unplaced} proposal{} with no card on this device", if unplaced == 1 { "" } else { "s" })} [format!("{unplaced}?")] }),
+            (unplaced > 0).then(|| view! { Span "chatbadge problem" {Title => format!("{unplaced} proposal{} with no card on this device", suzatary_base::spelling::plural(unplaced, "", "s"))} [format!("{unplaced}?")] }),
         ] }
     })
 }

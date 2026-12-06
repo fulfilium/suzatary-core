@@ -57,7 +57,7 @@ pub fn slug(body: &str) -> Result<String, Refusal> {
             shown(body)
         )));
     }
-    Ok(trimmed.chars().take(ID_CHARS).collect())
+    Ok(suzatary_base::spelling::shorten(trimmed, ID_CHARS).to_owned())
 }
 
 /// `base`, or the first `base<n>` the chain has never mentioned: no id is used twice, a cancelled
@@ -1786,7 +1786,7 @@ mod tests {
     }
 
     fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a real day")
+        suzatary_base::day::parse_day(text).expect("a real day")
     }
 
     /// A deferred term is in `mk_piecewise`'s normal form: it round-trips through the literal

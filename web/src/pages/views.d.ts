@@ -38,8 +38,9 @@ declare class Page {
   constructor(flags: string);
   /** Once. */
   first(): Uint8Array;
-  input(json: string): Uint8Array;
-  reply(json: string, text: Uint8Array): Uint8Array;
+  /** undefined when the input names an ask the page no longer holds. */
+  input(json: string): Uint8Array | undefined;
+  reply(json: string, text: Uint8Array): Uint8Array | undefined;
   /** undefined when no handler took the event. */
   event(id: number, on: number, words: string): Uint8Array | undefined;
   /** The current view drawn from nothing, for a new painter. */
@@ -48,6 +49,10 @@ declare class Page {
   effects(): string;
   /** A JSON array of `SubPatch`es, since last asked: applied before the effects of the same steps. */
   subs(): string;
+  /** The name of the ask a handle stands for; undefined once it stands for none. */
+  asked(handle: number): string | undefined;
+  /** The host will not answer the effect that carries the handle. */
+  let_go(handle: number): void;
   free(): void;
   /** `{"flags": …, "inputs": […]}` (`Hosted::rehearsal`), or undefined for a page that has none. */
   static rehearsal(): string | undefined;

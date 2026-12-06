@@ -219,7 +219,7 @@ pub(crate) fn linked(r: &Reference) -> Option<String> {
         Reference::Mail { hash } => Some(Place::Message(hash.as_str()).href()),
         Reference::Thread { id } => Some(Place::Thread(id.as_str()).href()),
         Reference::Briefing { date } => {
-            Some(Place::Briefing(&date.format("%Y-%m-%d").to_string()).href())
+            Some(Place::Briefing(&suzatary_base::day::day_text(*date)).href())
         }
         Reference::Proposal(p) => Some(Place::conversation(p.conversation.as_str()).href()),
         Reference::Batch { .. } => Some(Place::Inbox("").href()),

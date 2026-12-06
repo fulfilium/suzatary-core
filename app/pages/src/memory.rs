@@ -1,11 +1,9 @@
 //! `#/secretary/memory`: every fact the secretary keeps, each with Forget, and the summaries of
 //! the owner's words a conversation is told, each with Wrong.
 
-use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
 use suzatary_topics::wire::topics::{FactRow, FactSaid, MemoryPayload, SaidOn};
-use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Disabled, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
@@ -14,23 +12,25 @@ use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link
 use crate::places::{Place, Question};
 use crate::reading::{Nothing, Opened};
 use crate::runtime::{
-    self, Answer, Body, Context, Effect, Gate, Held, Input, Listening, Never, Slot, hold,
+    self, Answer, Body, Context, Effect, Gate, Held, Input, Listening, Slot, hold,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "MemoryHold")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Memory,
     Record,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "MemoryAct")]
+viewtree::kinded!(Hold: Memory, Record);
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
     Forget(FactId),
     /// Write a summary again from the owner's lines.
     Retract(String),
 }
+
+viewtree::kinded!(Act: Forget, Retract);
 
 impl Act {
     fn effect(&self) -> Effect<Act> {
@@ -74,7 +74,7 @@ impl Program for Memory {
     type Msg = Msg;
     type Effect = Effect<Act>;
     type Flags = Opened<Nothing>;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(o: Opened<Nothing>) -> (Model, Vec<Self::Effect>) {
@@ -87,7 +87,7 @@ impl Program for Memory {
         (m, Vec::new())
     }
 
-    fn subscriptions(_: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(_: &Model) -> Listening<Hold, Ask> {
         [Hold::Memory, Hold::Record]
             .into_iter()
             .zip(READS)
@@ -345,11 +345,11 @@ fn fact(m: &Model, f: &FactRow) -> Node<Msg> {
 
 fn summary(m: &Model, s: &RecordSummary) -> Node<Msg> {
     let wrong = act(m, "act retract", "Wrong", Act::Retract(s.node.clone()));
-    let lines = if s.lines == 1 {
-        "of 1 line".to_owned()
-    } else {
-        format!("of {} lines", s.lines)
-    };
+    let lines = format!(
+        "of {} {}",
+        s.lines,
+        suzatary_base::spelling::plural(s.lines, "line", "lines")
+    );
     row(
         "memoryfact recordsummary",
         ("node", s.node.clone()),

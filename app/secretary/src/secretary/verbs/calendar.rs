@@ -1,11 +1,11 @@
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
-use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::refusal::Refusal;
 use suzatary_google::calendar::{AttendeeName, Day};
 
 /// The owner's calendars, day by day.
@@ -47,9 +47,8 @@ impl Verb for Calendar {
                 .deployment
                 .zone
                 .day(prodrome_data::instant::instant_of(call.caps.clock.now())),
-            Some(text) => NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| {
-                Refusal::bad_request(format!("from must be YYYY-MM-DD, got {}", shown(text)))
-            })?,
+            Some(text) => suzatary_base::day::parse_day(text)
+                .map_err(|failed| Refusal::bad_request(format!("from {failed}")))?,
         };
         let days = args.days.unwrap_or(2);
         if !(1..=MAX_DAYS).contains(&days) {

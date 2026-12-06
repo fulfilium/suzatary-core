@@ -5,7 +5,7 @@ use crate::part::Mark;
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use suzatary_api::wire::{Uploaded, Uploading};
 use suzatary_base::reference::Reference;
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
@@ -48,9 +48,7 @@ impl Held {
 }
 
 /// What a Send asks: a question, or the question the person chose to edit, asked again.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "ComposerMode")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Asking,
     Editing { question: String },
@@ -75,9 +73,7 @@ pub(crate) struct Sent {
     pub(crate) mode: Mode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "ComposerAsk")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asking {
     /// Each by the number its file was picked with.
     Upload(u32),
@@ -292,7 +288,10 @@ impl Composer {
     /// A quote, not a reference, since a turn is no place.
     pub(crate) fn quote(&mut self, said: &str) -> Vec<Out> {
         let cut: String = if said.chars().count() > 200 {
-            format!("{}…", said.chars().take(200).collect::<String>())
+            format!(
+                "{}…",
+                suzatary_base::spelling::shorten(said, 200).to_owned()
+            )
         } else {
             said.to_owned()
         };

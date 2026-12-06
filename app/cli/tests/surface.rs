@@ -14,7 +14,6 @@ use common::{CAST, FakeWhois, Fakes, actor, login, v4};
 const WRITER: &str = "writer@example.test";
 const READER: &str = "reader@example.test";
 
-/// One line of the golden file.
 struct Line {
     method: &'static str,
     path: &'static str,
@@ -47,7 +46,6 @@ fn golden() -> Vec<Line> {
         .collect()
 }
 
-/// A pattern with every segment filled in with something the route will parse or refuse.
 fn concrete(pattern: &str) -> String {
     pattern
         .replace("{chain}", "life")

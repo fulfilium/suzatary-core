@@ -29,7 +29,9 @@ impl Status {
             "confirmed" => Ok(Status::Confirmed),
             "tentative" => Ok(Status::Tentative),
             "cancelled" => Ok(Status::Cancelled),
-            other => Err(NotAnOccurrence::Status(other.chars().take(40).collect())),
+            other => Err(NotAnOccurrence::Status(
+                suzatary_base::spelling::shorten(other, 40).to_owned(),
+            )),
         }
     }
 }

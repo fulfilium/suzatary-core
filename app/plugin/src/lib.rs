@@ -16,12 +16,15 @@
 
 #![forbid(unsafe_code)]
 
+mod account;
 mod bearer;
 mod budget;
 mod call;
 mod clock;
 mod contract;
+mod credential;
 mod host;
+mod hosted;
 pub mod imap;
 mod imap_host;
 pub mod land;
@@ -29,18 +32,26 @@ mod mail_source;
 mod pin;
 mod provenance;
 mod pulled;
+mod rotated;
 mod run;
+mod step;
 pub mod submission;
 mod tape;
 mod trial;
 
+pub use account::{Account, AccountError};
+pub use bearer::credential;
 pub use budget::Budget;
 pub use contract::HOSTED;
+pub use credential::Credential;
 pub use host::{Host, HostError, LoadError, Source};
+pub use hosted::Hosted;
 pub use mail_source::{Ask, MailSource};
 pub use pin::Pin;
 pub use provenance::{Forged, Received};
 pub use pulled::{Admitted, Pulled};
+pub use rotated::{Keeps, Rotated};
 pub use run::{Effects, Fetch, Run, RunError, Synced, Wall};
+pub use step::{Expect, Step};
 pub use tape::{Tape, TapeError};
-pub use trial::{Broken, Law, Trial};
+pub use trial::{Answer, Broken, Held, Law, Trial, Unheld, hold};

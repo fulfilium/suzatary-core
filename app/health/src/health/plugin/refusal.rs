@@ -35,7 +35,7 @@ pub enum Refusal {
     /// A grant that does not reach the requested URL.
     #[error("{0} does not reach this URL")]
     GrantNotReaching(CredentialName),
-    /// A grant whose flow mints no bearer token: a password or a device code here.
+    /// A grant whose flow mints no bearer token: a password.
     #[error("{0} signs in with a flow that gives no bearer token for a fetch")]
     GrantNoBearer(CredentialName),
     /// The sign-in of a grant failed; the text is the provider's own `error`, never a secret.

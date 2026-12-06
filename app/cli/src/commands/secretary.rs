@@ -2456,8 +2456,8 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
             .persona
             .zone
             .day(instant_of(Clock::now(&SystemClock))),
-        Some(text) => chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
-            .map_err(|failed| anyhow::anyhow!("--since must be YYYY-MM-DD: {failed}"))?,
+        Some(text) => suzatary_base::day::parse_day(text)
+            .map_err(|failed| anyhow::anyhow!("--since {failed}"))?,
     };
     let store = conversations(instance);
     let found = secretary::review::reviews(store.conversations(), day)

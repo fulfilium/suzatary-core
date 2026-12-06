@@ -48,26 +48,6 @@ pub fn commit(name: &str) -> Result<Oid, Error> {
     ])?)
 }
 
-/// The commit `name` names, or none where `rev-parse` says so (exit 1); any other failure is an
-/// error.
-pub fn commit_if(name: &str) -> Result<Option<Oid>, Error> {
-    let mut rev_parse = cmd(&[
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        &format!("{name}^{{commit}}"),
-    ]);
-    let out = process::output(&mut rev_parse)?;
-    match out.status.code() {
-        Some(0) => Oid::parse(String::from_utf8_lossy(&out.stdout).trim()).map(Some),
-        Some(1) if out.stdout.is_empty() => Ok(None),
-        _ => Err(Error::Run {
-            command: format!("git rev-parse {name}"),
-            why: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        }),
-    }
-}
-
 pub fn tree(name: &str) -> Result<Oid, Error> {
     Oid::parse(&out(&[
         "rev-parse",
@@ -84,25 +64,6 @@ pub fn hash_object(path: &Path) -> Result<Oid, Error> {
         OsStr::new("--no-filters"),
         path.as_os_str(),
     ])?)
-}
-
-/// The first-parent chain of `name`, newest first.
-pub(crate) fn first_parents(name: &str) -> Result<Vec<Oid>, Error> {
-    out(&["rev-list", "--first-parent", name])?
-        .lines()
-        .map(Oid::parse)
-        .collect()
-}
-
-/// The values of `key` among `message`'s trailers, read as git reads them
-/// (`git interpret-trailers --parse`): a line of prose that begins with the key is none.
-pub fn trailers(key: &str, message: &str) -> Result<Vec<String>, Error> {
-    Ok(fed(&["interpret-trailers", "--parse"], message)?
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .filter(|(name, _)| name.trim().eq_ignore_ascii_case(key))
-        .map(|(_, value)| value.trim().to_owned())
-        .collect())
 }
 
 /// The name git gives `text` as a blob, written nowhere.
@@ -133,20 +94,4 @@ fn fed(args: &[&str], text: &str) -> Result<String, Error> {
         return Err(failed(format!("exited {}", out.status)));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// The values of `key` among the trailers of each commit of `range` in the repository at `root`.
-pub fn declared(root: &Path, range: &str, key: &str) -> Result<Vec<String>, Error> {
-    let log = process::out(&mut cmd(&[
-        OsStr::new("-C"),
-        root.as_os_str(),
-        OsStr::new("log"),
-        OsStr::new("--format=%B%x00"),
-        OsStr::new(range),
-    ]))?;
-    let mut values = Vec::new();
-    for message in log.split('\0').filter(|m| !m.trim().is_empty()) {
-        values.extend(trailers(key, message.trim_start())?);
-    }
-    Ok(values)
 }

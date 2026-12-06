@@ -86,6 +86,29 @@ pub(crate) fn built<'n>(names: impl IntoIterator<Item = &'n str>) -> Built {
     found.map_or(Built::Unnamed, Built::At)
 }
 
+/// The world a component implements, by the function it exports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum World {
+    /// Exports `sync`.
+    Source,
+    /// Exports `pull`.
+    Mailbox,
+}
+
+/// The world `names` export, when they export exactly one of the two functions.
+pub(crate) fn world<'n>(names: impl IntoIterator<Item = &'n str>) -> Option<World> {
+    let (mut sync, mut pull) = (false, false);
+    for name in names {
+        sync |= name.starts_with("suzatary:plugin/sync@");
+        pull |= name.starts_with("suzatary:plugin/pull@");
+    }
+    match (sync, pull) {
+        (true, false) => Some(World::Source),
+        (false, true) => Some(World::Mailbox),
+        _ => None,
+    }
+}
+
 /// The names of `component`'s imports and exports, read from its type before anything is linked.
 pub(crate) fn names(engine: &Engine, component: &Component) -> Vec<String> {
     let kind = component.component_type();

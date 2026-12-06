@@ -206,7 +206,7 @@ impl Act {
                 let files = patch.files().len();
                 format!(
                     "open a pull request on {repo} ({files} file{}): {}",
-                    if files == 1 { "" } else { "s" },
+                    suzatary_base::spelling::plural(files, "", "s"),
                     message.lines().next().unwrap_or_default()
                 )
             }
@@ -220,7 +220,7 @@ impl Act {
             }
             Act::Device(enrolment) => format!(
                 "trust the device key {}… to write as {}",
-                enrolment.key.as_str().chars().take(12).collect::<String>(),
+                suzatary_base::spelling::shorten(enrolment.key.as_str(), 12).to_owned(),
                 enrolment.actor
             ),
             Act::SignIn { .. } => {
@@ -274,7 +274,7 @@ impl Act {
                  the turn that said it and the answers of its round, which may say it in other \
                  words",
                 keys.len(),
-                if keys.len() == 1 { "" } else { "s" }
+                suzatary_base::spelling::plural(keys.len(), "", "s")
             ),
             Act::Retract { node } => retracting(node),
             Act::Afresh { .. } => "start it in a fresh conversation: a new topic that holds only \
@@ -305,7 +305,7 @@ fn silencing(sender: &str, message: &str) -> String {
     format!(
         "leave every later message from {sender} out of triage, as the triage agent asked on \
          mail:{}",
-        message.chars().take(12).collect::<String>()
+        suzatary_base::spelling::shorten(message, 12).to_owned()
     )
 }
 
@@ -313,7 +313,7 @@ fn retracting(node: &prodrome_data::event::Hash) -> String {
     format!(
         "mark wrong the summary {}… on the Memory page: it is deleted, never shown to a model \
          again, and written again from your lines, with every summary above it",
-        node.as_str().chars().take(12).collect::<String>()
+        suzatary_base::spelling::shorten(node.as_str(), 12).to_owned()
     )
 }
 

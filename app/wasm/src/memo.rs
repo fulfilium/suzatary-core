@@ -9,7 +9,7 @@ use prodrome_data::event::Hash;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use crate::{json, refused};
+use crate::{json, parsed, refused};
 
 /// `memo::name` of the node's own bytes and its children's names in order; a child that is not
 /// 64 lowercase hex is refused.
@@ -390,8 +390,7 @@ impl Blocks {
     /// What the table answers each of `keys` (`[<key>, …]`), as `[{type: "Held", html} |
     /// {type: "Disputed"} | {type: "Gap", key}]` in order.
     pub fn ask(&mut self, keys: &str) -> Result<String, JsError> {
-        let keys: Vec<String> =
-            serde_json::from_str(keys).map_err(|e| refused(format!("the keys: {e}")))?;
+        let keys: Vec<String> = parsed("the keys", keys)?;
         let standings: Vec<Option<Standing>> = keys.iter().map(|k| self.table.get(k)).collect();
         let asked: Vec<Asked<'_>> = keys
             .iter()
@@ -408,8 +407,7 @@ impl Blocks {
     /// The device's rows the table lacked, read: `[{key, html}]`. They join the table without
     /// telling the box: a row that differs from an answer joined since was found by that join.
     pub fn loaded(&mut self, rows: &str) -> Result<(), JsError> {
-        let rows: Vec<Words> =
-            serde_json::from_str(rows).map_err(|e| refused(format!("the rows: {e}")))?;
+        let rows: Vec<Words> = parsed("the rows", rows)?;
         for w in rows {
             self.table.join(&w.key, Standing::Words(w.html));
         }
@@ -420,8 +418,7 @@ impl Blocks {
     /// `answers` (`[{key, html}]`) joined where the device keeps no rows: the keys to tell the
     /// box of, as `[<key>, …]`.
     pub fn held(&mut self, answers: &str) -> Result<String, JsError> {
-        let answers: Vec<Words> =
-            serde_json::from_str(answers).map_err(|e| refused(format!("the answers: {e}")))?;
+        let answers: Vec<Words> = parsed("the answers", answers)?;
         let found: Vec<&str> = self
             .join_all(answers.iter())
             .into_iter()
@@ -436,8 +433,7 @@ impl Blocks {
     /// `[{key, seals}]` that [`Lines::copies`](crate::secretary::Lines) answers; every row
     /// `[{key, bytes, used, seals}]`; the words of the rows an answer names `[{key, html}]`.
     pub fn answered(&mut self, asked: &str) -> Result<String, JsError> {
-        let asked: Answered =
-            serde_json::from_str(asked).map_err(|e| refused(format!("the answers: {e}")))?;
+        let asked: Answered = parsed("the answers", asked)?;
         json(&self.answered_by(asked))
     }
 
@@ -445,10 +441,8 @@ impl Blocks {
     /// keys a compaction lets go: a block of another build's function, and any `kept` does not
     /// name. The table forgets them too. As `[<key>, …]`.
     pub fn swept(&mut self, held: &str, kept: &str) -> Result<String, JsError> {
-        let held: Vec<String> =
-            serde_json::from_str(held).map_err(|e| refused(format!("the rows: {e}")))?;
-        let kept: BTreeSet<String> =
-            serde_json::from_str(kept).map_err(|e| refused(format!("the kept keys: {e}")))?;
+        let held: Vec<String> = parsed("the rows", held)?;
+        let kept: BTreeSet<String> = parsed("the kept keys", kept)?;
         let gone: Vec<String> = held
             .into_iter()
             .filter(|key| !(self.ours(key) && kept.contains(key)))

@@ -9,24 +9,16 @@ use suzatary_conversations::secretary::model_sessions::ModelSessions;
 /// A longer project directory name is cut to this and followed by a hash of the whole path.
 const PROJECT_NAME: usize = 200;
 
-/// Where the CLI keeps sessions: the run's configuration directory, else `CLAUDE_CONFIG_DIR`,
-/// else `~/.claude`.
+/// Where the CLI keeps sessions: its configuration directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliSessions {
-    config: Option<PathBuf>,
+    config: PathBuf,
 }
 
 impl CliSessions {
     #[must_use]
-    pub fn new(config: Option<PathBuf>) -> Self {
+    pub fn new(config: PathBuf) -> Self {
         Self { config }
-    }
-
-    fn root(&self) -> Option<PathBuf> {
-        self.config
-            .clone()
-            .or_else(|| std::env::var_os(super::CONFIG_DIR_VAR).map(PathBuf::from))
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude")))
     }
 }
 
@@ -76,9 +68,7 @@ fn remove(path: &Path) -> Result<(), String> {
 
 impl ModelSessions for CliSessions {
     fn forget(&self, id: &SessionId, cwd: &str) -> Result<(), String> {
-        let Some(root) = self.root() else {
-            return Ok(());
-        };
+        let root = &self.config;
         let id = id.as_str();
         let mut doomed = vec![
             root.join("file-history").join(id),
@@ -141,7 +131,7 @@ mod tests {
             for path in session(OURS).iter().chain(&session(THEIRS)).chain(&stays) {
                 touch(path);
             }
-            CliSessions::new(Some(root.clone()))
+            CliSessions::new(root.clone())
                 .forget(&SessionId::new(OURS).expect("a uuid"), cwd)
                 .expect("forgotten");
             for path in session(OURS) {

@@ -94,8 +94,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
 fn texts(objects: &[std::path::PathBuf]) -> anyhow::Result<()> {
     let typeset = suzatary_io_typeset::typeset::Closed::this_binary();
     for path in objects {
-        let literal =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let literal = crate::commands::read_text(path)?;
         let envelope = prodrome_data::event::parse_envelope(
             &suzatary_record::record::TodoVocabulary::default(),
             &literal,

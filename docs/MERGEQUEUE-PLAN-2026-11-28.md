@@ -509,6 +509,27 @@ the push. B is dominated. A is an interim stage only if C's cut-over must wait.
    their guards. The release cut becomes the release pull request.
 9. **Archive** the private code repository, read-only.
 
+**Where the stages stand** (read from the tree on 2026-12-05):
+
+| Stage | Landed | Evidence |
+|---|---|---|
+| 1. The experiment | yes | section 10 |
+| 2. `verify --pins` | yes | `suzatary verify --pins`, `app/cli/src/commands/verify.rs` |
+| 3. The live half calls the verb | yes | `merge-gate.sh` step `live` runs `verify --pins`; `app/tooling/src/live.rs` is now the poller |
+| 4. One tree in the gate | no | the `public-tree` step and `public-tree.sh`'s projection still stand |
+| 5. `Outbound` | yes | `app/tooling/src/outbound.rs`; every box post passes `publishable` |
+| 6. `train live`, in shadow | code yes, settings not on | `poll.rs`, `queue.rs`, `scripts/core-settings.sh --queue shadow`; core has no queue ruleset |
+| 7. The cut-over | no | `live` is not required, the bypass list is not empty, there is no CODEOWNERS |
+| 8. The deletion | the train's half | `train build`, `land`, `record`, `publish`, `check`, `gate`, `bisect`, `set-aside`, the gate branches and the publication modules are gone; see below for what stays |
+| 9. Archive | no | |
+
+Stage 8 is split in two. Its first half deleted the train's code and its guards. What stays,
+because the settings of stage 7 are not changed yet: `scripts/public-source.sh` and its tripwire
+step in `publication.yml`, the projection (`public-tree.sh`, `public-changelog.md`), the
+`gate/**` trigger, the `gate/nightly-*` case of `gate.yml` and `gate-passes.yml`, the
+`Source:` and `Skipped:` lookup of `deploy.sh`, the set-aside rows of the verdict table, and
+`report_nightly` in `train.sh`. The second half deletes them with the cut-over.
+
 **The one experiment.** On a scratch public repository in the same organisation, the owner turns
 on a merge queue (concurrency 5, group size 1, "Only merge non-failing pull requests" = No) with a
 required status `live` whose expected source is a test GitHub App. A script on the box, running as

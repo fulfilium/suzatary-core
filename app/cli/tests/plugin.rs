@@ -21,12 +21,11 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_chains::plugin_store::PluginStore;
-use suzatary_plugin::{Budget, Effects, Host, Wall};
+use suzatary_plugin::{Budget, Effects, Host, Keeps, Rotated, Wall};
 use suzatary_services::plugin::Plugins;
 use suzatary_services::plugin::{Manifest, Roots, Whence};
 use suzatary_store::store::Reads;
 
-/// A feed whose body the test changes between syncs.
 struct Feed {
     origin: String,
     body: Arc<Mutex<String>>,
@@ -67,7 +66,6 @@ impl Feed {
     }
 }
 
-/// The calendar's link, set; nothing else is.
 struct Links(BTreeMap<String, String>);
 
 impl Resolves for Links {
@@ -80,6 +78,12 @@ impl Resolves for Links {
     }
 }
 
+impl Keeps for Links {
+    fn keep(&self, _: Rotated) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        panic!("a calendar link never rotates")
+    }
+}
+
 /// The addresses the review's attendees are given by: as a name, inside a quoted display name,
 /// in mixed case, and as a `mailto:` alone.
 const ADDRESSES: [&str; 4] = [
@@ -89,7 +93,6 @@ const ADDRESSES: [&str; 4] = [
     concat!("dee", "@", "example.invalid"),
 ];
 
-/// Ada is named and the four others counted, and no file under `dir` holds an address in any case.
 fn no_address_is_kept(dir: &Path, attendees: &suzatary_google::calendar::Attendees) {
     assert_eq!((attendees.named().len(), attendees.unnamed()), (1, 4));
     for address in ADDRESSES {
@@ -141,7 +144,6 @@ fn occurrence(uid: &str, title: &str, status: &str, attendees: &[&str], unnamed:
     prodrome_data::event::canonical(&Declared::from_value(&schema, &call).expect("an event"))
 }
 
-/// A daily meeting and a review today whose status the test changes between syncs.
 fn calendar(review: &str) -> String {
     let [mira, bo, cy, _] = ADDRESSES;
     let bo = format!("Bo Example <{bo}>");
@@ -164,7 +166,6 @@ fn components() -> PathBuf {
     )
 }
 
-/// The calendar's table, pinned to the fence output's `calendar` bundle by its digests.
 fn manifest(origin: &str) -> Manifest {
     let pin = (plugin::bundled::Files::read(&components().join("calendar")))
         .unwrap_or_else(|failed| panic!("the fence's calendar bundle: {failed}"))
@@ -326,5 +327,79 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
         matches!(ran.reading(&plugin), Some(Reading::Failing { words, .. })
             if words.contains("its cursor could not be read")),
         "{ran:?}"
+    );
+}
+
+/// A tape for the fence's mailbox, which opens the grant `PLUGIN_MAILBOX_PASSWORD` and fetches the
+/// INBOX: two messages on a scripted server, then a script of two runs from the cursor.
+const MAILBOX_TAPE: &str = r#"
+at = "2026-11-30T09:00:00Z"
+servers = ["imap.example.test:993"]
+credentials = { PLUGIN_MAILBOX_PASSWORD = "not-a-password" }
+
+[[grants]]
+name = "PLUGIN_MAILBOX_PASSWORD"
+flow = "password"
+purpose = ["read"]
+server = "imap.example.test:993"
+
+[mailbox]
+user = "ada@example.test"
+ask = { routine = "2026-11-23" }
+
+[[mailbox.folders]]
+name = "INBOX"
+role = "inbox"
+messages = [
+  "From: Ada <ada@example.test>\r\nSubject: one\r\n\r\nhello\r\n",
+  "From: Ada <ada@example.test>\r\nSubject: two\r\n\r\nhello\r\n",
+]
+
+[[steps]]
+items = 2
+
+[[steps]]
+ask = { older = [{ from = "ada" }] }
+items = 2
+"#;
+
+fn mailbox_bundle(scratch: &Path, name: &str, tape: &str) -> PathBuf {
+    let dir = scratch.join(name);
+    std::fs::create_dir_all(dir.join("tapes")).expect("a bundle directory");
+    std::fs::copy(components().join("mailbox.wasm"), dir.join("mailbox.wasm"))
+        .expect("a component");
+    std::fs::write(dir.join("mailbox.schema"), "a mailbox reads no schema\n").expect("a schema");
+    std::fs::write(
+        dir.join("plugin.toml"),
+        "name = \"mailbox\"\ncomponent = \"mailbox.wasm\"\nschema = \"mailbox.schema\"\n",
+    )
+    .expect("a manifest");
+    std::fs::write(dir.join("tapes/two.tape"), tape).expect("a tape");
+    dir
+}
+
+/// `plugin check` reads the world from the component, and holds a mailbox's tape to the laws over
+/// its scripted server, then to the runs the tape scripts.
+#[test]
+fn a_mailbox_bundles_tape_is_held_to_the_laws_by_plugin_check() {
+    let scratch = suzatary_testkit::scratch("mailbox-check");
+    let check = |name: &str, tape: &str| {
+        let dir = mailbox_bundle(scratch.path(), name, tape);
+        let files = plugin::bundled::Files::read(&dir).expect("the bundle");
+        plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
+    };
+    let held = check("held", MAILBOX_TAPE).expect("the tape holds");
+    assert_eq!(
+        held,
+        ["  tape tapes/two.tape: replays, items, deterministic, idempotent, steps (2 items)"]
+    );
+    let broken = check(
+        "broken",
+        &MAILBOX_TAPE.replace("items = 2\n\n[[steps]]", "items = 3\n\n[[steps]]"),
+    )
+    .expect_err("a step that counts wrong");
+    assert!(
+        format!("{broken:#}").contains("the law `steps`: step 1: it answered 2, not 3"),
+        "{broken:#}"
     );
 }

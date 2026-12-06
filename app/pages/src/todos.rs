@@ -30,8 +30,7 @@ use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
     self, ActName, Answer, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening, Local,
-    Never, Opens, Outcome, Placed, PlacedWorth, Register, Said, Slot, answered, hold, keys, read,
-    watch,
+    Opens, Outcome, Placed, PlacedWorth, Register, Said, Slot, answered, hold, keys, read, watch,
 };
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, conflicts, finish,
@@ -52,9 +51,7 @@ pub struct Flags {
     pub now: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "of")]
-#[ts(rename = "TodosHold")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Fold,
     Unsent,
@@ -66,9 +63,10 @@ pub enum Hold {
     Overview,
 }
 
+viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Kept, Briefings, Overview);
+
 /// A register the list keeps of its own: on this device across loads, or in this tab.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[ts(rename = "TodosKept")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kept {
     Filter,
     By,
@@ -94,9 +92,7 @@ const KEPT: [Kept; 7] = [
     Kept::Draft,
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "TodosAsk")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     /// The reading of the objects the tab holds, at the fold's instant.
     Reading {
@@ -121,11 +117,14 @@ pub enum Ask {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "TodosListen")]
+viewtree::kinded!(Ask: Reading, Tree, Added, Sealed, Line, Undo);
+
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
     Keys,
 }
+
+viewtree::kinded!(Listen: Keys);
 
 /// How the list groups; ancestry nests under each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -788,7 +787,7 @@ impl Model {
     }
 
     /// What the page listens to: the fixed readings, and the keys it answers now.
-    fn listening(&self) -> Listening<Hold, Never, Listen> {
+    fn listening(&self) -> Listening<Hold, Ask, Listen> {
         [
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Unsent, Local::Unsent),
@@ -2072,10 +2071,10 @@ impl Model {
                 viewtree::node::text(if n == 0 {
                     "Nothing needs attention".to_owned()
                 } else {
-                    format!("{n} {} attention", if n == 1 { "needs" } else { "need" })
+                    format!("{n} {} attention", suzatary_base::spelling::plural(n, "needs", "need"))
                 }),
                 mark(Mark::Diamond),
-                view! { A "inboxlink" {Href => To::Inbox("").href()} [if m == 0 { "nothing waits on you".to_owned() } else { format!("{m} {} on you", if m == 1 { "waits" } else { "wait" }) }] },
+                view! { A "inboxlink" {Href => To::Inbox("").href()} [if m == 0 { "nothing waits on you".to_owned() } else { format!("{m} {} on you", suzatary_base::spelling::plural(m, "waits", "wait")) }] },
             ]
         });
         vec![
@@ -2209,14 +2208,14 @@ impl Program for Todos {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never, Listen>;
+    type Slot = Slot<Hold, Ask, Listen>;
     type Sub = runtime::Sub;
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         (Model::open(f), Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never, Listen> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask, Listen> {
         m.listening()
     }
 
@@ -2266,30 +2265,6 @@ mod tests {
                 ..Filter::default()
             }
         );
-    }
-
-    // The host holds an ask as its JSON and answers with that JSON read back, so an ask that does
-    // not read back as itself is an answer the page never hears.
-    #[test]
-    fn every_ask_reads_back_as_itself() {
-        for ask in [
-            Ask::Tree { n: 3 },
-            Ask::Sealed {
-                todo: "renewcard".to_owned(),
-                seal: Seal::Parent,
-            },
-            Ask::Reading {
-                at: "2026-09-04T12:00:00".to_owned(),
-            },
-        ] {
-            let printed = serde_json::to_string(&ask).expect("an ask prints");
-            let back: Value = serde_json::from_str(&printed).expect("as JSON");
-            assert_eq!(
-                serde_json::from_value::<Ask>(back).ok(),
-                Some(ask),
-                "{printed}"
-            );
-        }
     }
 
     fn writer() -> Model {

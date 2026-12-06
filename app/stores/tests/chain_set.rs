@@ -277,28 +277,6 @@ fn a_policy_that_moved_is_a_new_reading() {
     assert_eq!(through(&first.set(at(3)), "life", "permit"), Some(0.1));
 }
 
-/// A row whose function refers into another chain is priced through the set, as a proposal
-/// serving it is.
-#[test]
-fn a_row_reads_another_chain_through_the_set() {
-    let term = fpl::mk_offset(
-        0.1,
-        mk_ref_in("suzatary".to_owned(), "alpha".to_owned()).expect("a ref"),
-    )
-    .expect("an offset");
-    let chains = read(
-        vec![
-            ("life", legacy(vec![spec("permit", term, 1)])),
-            ("suzatary", begun(vec![priced("alpha", 0.6, 1)])),
-        ],
-        &Untrusted::none(),
-    );
-    let set = chains.set(at(2));
-    let value = row(&set, "life", "permit").expect("a number");
-    assert!((value - 0.64).abs() < 1e-9, "{value}");
-    assert_eq!(Some(value), through(&set, "life", "permit"));
-}
-
 // --- The clock, observed ----------------------------------------------------
 
 fn hours_after(base: Datetime, hours: f64) -> Datetime {

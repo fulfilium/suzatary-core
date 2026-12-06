@@ -29,7 +29,7 @@ pub(crate) fn heads_shown(heads: &[String]) -> String {
     let names = heads
         .iter()
         .take(HEADS_SHOWN)
-        .map(|name| format!("{}…", name.chars().take(12).collect::<String>()));
+        .map(|name| format!("{}…", suzatary_base::spelling::shorten(name, 12).to_owned()));
     let more = heads.len().checked_sub(HEADS_SHOWN).filter(|n| *n > 0);
     names
         .chain(more.map(|n| format!("{n} more")))
@@ -269,11 +269,7 @@ pub(crate) fn callout<M>(title: &str, body: impl Child<M>) -> Node<M> {
 
 #[must_use]
 pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {many}")
-    }
+    format!("{n} {}", suzatary_base::spelling::plural(n, one, many))
 }
 
 /// The mark beside a control waiting on the box, shown at once, since the person pressed it.

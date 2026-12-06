@@ -234,6 +234,64 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
     );
 }
 
+/// An input of `allow.json`, which names the ask it carries by a label.
+fn scene_input(one: &Value) -> settings::Msg {
+    if one["type"] == "Context" {
+        let context = serde_json::from_value(one.clone()).expect("a context");
+        return settings::Msg::Host(Box::new(Input::Context(context)));
+    }
+    let label = one["ask"].as_str().unwrap_or_default();
+    let held = |ask: settings::Hold| {
+        let reading = match &one["reading"] {
+            r if r["type"] == "Val" => Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(&r["v"]["body"]),
+                },
+            },
+            _ => Reading::Loading,
+        };
+        Input::Held {
+            ask,
+            reading,
+            behind: None,
+        }
+    };
+    let card = |index| card::Key {
+        conversation: "setup".to_owned(),
+        index,
+    };
+    let answered = |index, done: &str| Input::Answered {
+        ask: settings::Ask::Card(card::Asking::Act {
+            key: card(index),
+            then: card::Then {
+                after: card::After::Toast {
+                    done: done.to_owned(),
+                },
+                yes: true,
+            },
+            signed: "standing:0:".to_owned(),
+        }),
+        answer: Answer::Done {
+            body: Text::printed(&one["answer"]["body"]),
+        },
+    };
+    let input = match label {
+        "overview" => held(settings::Hold::Overview),
+        "intents" => held(settings::Hold::Intents),
+        "card:0" => held(settings::Hold::Card(card(0))),
+        "card:1" => held(settings::Hold::Card(card(1))),
+        "card:2" => held(settings::Hold::Card(card(2))),
+        "card:3" => held(settings::Hold::Card(card(3))),
+        "rows:proposals" => held(settings::Hold::Rows(Watched::Proposals)),
+        "rows:waiting" => held(settings::Hold::Rows(Watched::Waiting)),
+        "rows:cards:setup" => held(settings::Hold::Rows(Watched::Cards("setup".to_owned()))),
+        "answered:0" => answered(0, "stored your Work calendar's secret link"),
+        "answered:3" => answered(3, "allowed"),
+        other => panic!("the recording holds no ask labelled {other}: {one}"),
+    };
+    settings::Msg::Host(Box::new(input))
+}
+
 /// THE LINK A GRANT'S YES SENDS IS THE ONE ITS LINE DREW BESIDE IT: a link's card refused for
 /// its origin files a grant on the same line, and the grant's yes taps the link's card again
 /// with the link the tab kept. Once the grant is performed the box's overview names it no more,
@@ -243,7 +301,7 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
 #[test]
 fn a_grant_answered_after_its_line_moved_still_sends_its_link() {
     let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
-    let input = |v: &Value| -> settings::Msg { hosted::<settings::Settings>(v) };
+    let input = scene_input;
     let link = card::Key {
         conversation: "setup".to_owned(),
         index: 0,

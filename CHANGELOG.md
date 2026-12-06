@@ -8,6 +8,97 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.351] - 2026-12-05
+
+### Changed
+- **`plugin check` hosts every world a bundle uses, and a tape declares its grant.** The check reads
+  the world from the component: a `sync` export runs as a `source`, a `pull` export as a
+  `mailbox`. A tape may declare the grant a run is given (`reach`, `headers`, `servers` and
+  `[[grants]]`, read by the code that reads an instance's `[[plugins]]` table), a `[mailbox]` (the
+  user, the ask and the folders a scripted IMAP server holds) and `[[steps]]`, further runs from
+  the cursor the one before left, each with the `items` it answers or the `fails` words its error
+  says. A grant's token endpoint is answered by an ordinary `[[answers]]` entry. The four laws
+  hold for a mailbox, with a message admitted by the provenance law in place of an item admitted by
+  a schema; a new law, `steps`, holds a tape's scripted runs. Every tape that existed still reads.
+  The scripted IMAP server is always built now, so the `scripted` cargo feature is gone.
+- **A day that does not read is refused in one wording.** The routes and the secretary's verbs that
+  take a day (`day`, `since`, `from`, a deadline) say `<name> must be YYYY-MM-DD, got <text>`.
+- **A page's asks stay in the views module.** The module keeps each ask a page
+  writes and gives the host a number. The host hands the number back with the
+  answer. Handing back a number the page no longer holds, such as an answer
+  that arrives after its source stopped, steps nothing. The module no longer
+  prints or reads a page's asks, so the views module is smaller and loads
+  faster.
+
+### Removed
+- **The private merge train is gone.** `scripts/train.sh` keeps four verbs: `nightly`, `live`,
+  `live --ruleset` and `admit`. `build`, `land`, `record`, `publish`, `check`, `gate`, `bisect` and
+  `set-aside` are deleted with the gate branches, the publication of landed commits and their
+  guards. A pull request lands through core's merge queue, and the box judges its live half.
+
+### Fixed
+- **A test of a lost round no longer fails when the conversation's task reads early.** The task
+  that opens a conversation keeps reading it, so it may retry a dead holder's round before a
+  tab's next question lands; the test now asserts that each answer follows its question rather
+  than one fixed order.
+
+## [2.1.350] - 2026-12-05
+
+### Changed
+- **The api and stores test suites are lighter.** Tests that only printed a timing, tests another
+  test already covers, and copies of one test's set-up are gone. The test kit now holds the
+  counting entropy, the stopped clock, the owner and the seeded shuffle that the suites shared.
+- **The standing tests of the script guards, the server's web vectors and the
+  chain stores are lighter.** Per-case copies are one looped test, the four
+  ignored scale measurements and two tests that only read a script's text are
+  gone, and each suite writes its shared world once.
+
+## [2.1.349] - 2026-12-05
+
+### Changed
+- **A plugin's mail grant signs in with a token it mints, and keeps a rotated refresh token.** The
+  IMAP and SMTP doors take a password or a bearer, and the host reads a grant's stored value into
+  one in one place: a `device-code` grant now signs in to its mail server with an access token
+  minted from its refresh token, not with the stored value itself. When a token endpoint returns
+  a new refresh token, the host writes it back under that grant's own name, for `device-code` and
+  `auth-code` grants alike; a sign-in that fails writes nothing.
+- **The CLI's tests are lighter.** Tests that only read a script's text, repeat another test, or
+  copy one law per case are gone or looped, and the shared test world holds the one login and
+  deployment many files wrote again. No product code changed.
+
+### Fixed
+- **A link to a workspace's home no longer reads the secretary as that workspace's page.** The
+  desk takes the workspace a person is in by the page they stand on, and a secretary about nothing
+  stood for the todo list, so a held secretary could focus a workspace the person's own page was
+  not in. The secretary's erasure law now keeps its failing seeds.
+
+## [2.1.348] - 2026-12-05
+
+### Changed
+- **A `device-code` grant gives a bearer token for a `fetch`.** A bundle declares the flow as a
+  table (`kind = "device-code"`, `token`, `client-id`, `scope`), and the host trades the grant's
+  stored refresh token for an access token at that endpoint. A token endpoint that is not https or
+  loopback is refused when the manifest is read. The bare word `device-code` is no longer a flow.
+- **The merge gate keeps `build-web` and `nix-web` by the content of the modules the bundle loads.**
+  Like the web tests and scenes, the two steps read `web/` and the wasm modules and the wire that
+  `web-inputs` makes, by content, and no source under `app/`. A Rust change that leaves those
+  outputs equal runs neither step; a moved output, a change to a script that builds the bundle, or
+  an output the gate cannot name runs both.
+- **A write refuses a wait that cannot be followed.** A `waitingOn` that names a
+  todo of its own chain as `todo:<chain>/<id>` is refused if the chain holds no
+  such todo, if the todo names itself, or if the todo it names already waits on
+  it through open todos. The check is one function, `suzatary_todo::waits`,
+  called by `build_todo` and `update_todo`, so the CLI, the web routes and the
+  secretary's cards refuse alike. Other text in `waitingOn`, and references into
+  another chain, are not judged. Waits already on a chain are read as before.
+- **`todo show` prints the price the list orders by.** Its answer gains
+  `reading`: `Own`, or `Raised` with the percent and the todo that waits on it,
+  read from the same list `todos open` prints.
+- **The live smoke no longer waits 60 s on a store with no open todo.** The pages
+  scene opens a todo page if there is one, and otherwise says so and goes on. The
+  tree half runs it over fixtures of each state a store can be in
+  (`suzatary-dev fixture-chain --stock`).
+
 ## [2.1.347] - 2026-12-05
 
 ### Changed

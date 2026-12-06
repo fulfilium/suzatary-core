@@ -5,6 +5,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use suzatary_base::capability::Secret;
 use suzatary_services::web::is_public;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
@@ -113,6 +114,13 @@ impl Req {
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.push((name.into(), value.into()));
         self
+    }
+
+    /// `Authorization: Bearer <token>`. `Req`'s `Debug` prints no header, so the token is never
+    /// printed.
+    #[must_use]
+    pub fn bearer(self, token: &Secret) -> Self {
+        self.header("Authorization", format!("Bearer {}", token.expose()))
     }
 
     #[must_use]

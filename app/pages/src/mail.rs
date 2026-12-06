@@ -1,7 +1,7 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
 //! badge, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use suzatary_api::wire::InboxPayload;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
@@ -17,7 +17,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, mark};
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{
-    self, Body, Context, Effect, Gate, Held, Input, Listening, Never, Slot, answered, hold, read,
+    self, Body, Context, Effect, Gate, Held, Input, Listening, Slot, answered, hold, read,
 };
 use crate::zone::when;
 
@@ -31,16 +31,15 @@ pub struct Flags {
     pub account: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "MailHold")]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     First,
     Watches,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "MailAsk")]
+viewtree::kinded!(Hold: First, Watches);
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     /// After the row `after` keys, which must still be the last when the answer lands.
     More {
@@ -50,6 +49,8 @@ pub enum Ask {
         id: String,
     },
 }
+
+viewtree::kinded!(Ask: More, Cancel);
 
 /// `Ended`: the last page came back short.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,7 +134,7 @@ impl Program for Mail {
     type Msg = Msg;
     type Effect = Effect<Ask>;
     type Flags = Flags;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect<Ask>>) {
@@ -149,7 +150,7 @@ impl Program for Mail {
         (model, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         [
             hold(Hold::First, first(&m.flags)),
             hold(Hold::Watches, Question::Watches.path()),
@@ -371,11 +372,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
     } else {
         "matching"
     };
-    let noun = if shown.len() == 1 {
-        "message"
-    } else {
-        "messages"
-    };
+    let noun = suzatary_base::spelling::plural(shown.len(), "message", "messages");
     let count = view! { P "count" [
         view! { Strong [shown.len().to_string()] },
         format!(" {noun} {what}"),

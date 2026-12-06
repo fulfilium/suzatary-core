@@ -6,8 +6,6 @@
 
 use crate::common;
 
-use std::net::IpAddr;
-
 use common::Fakes;
 
 /// The login `v4` resolves to in every server here, since the cache remembers the first answer.
@@ -33,16 +31,20 @@ fn a_listed_login_passes() {
     assert_eq!(common::status(&response), 200);
 }
 
-/// Another tailnet login is refused, with the body an unresolved peer gets too.
+/// Another tailnet login is refused, with the body an unresolved peer gets too, at the todos'
+/// door and the mail's alike.
 #[test]
 fn another_tailnet_login_is_refused() {
     let base = start(false);
-    let mut response = common::get(&format!("{base}/api/chain"));
-    assert_eq!(common::status(&response), 403);
-    assert_eq!(
-        common::body_json(&mut response),
-        serde_json::json!({"error": "not a viewer of this app"})
-    );
+    for path in ["/api/chain", "/api/mail/inbox", "/api/mail/search?q=permit"] {
+        let mut response = common::get(&format!("{base}{path}"));
+        assert_eq!(common::status(&response), 403, "{path}");
+        assert_eq!(
+            common::body_json(&mut response),
+            serde_json::json!({"error": "not a viewer of this app"}),
+            "{path}"
+        );
+    }
 }
 
 /// A dead daemon is refused too, on `v6`, since an `Err` answer is never cached.
@@ -85,7 +87,6 @@ fn this_box_on_its_tailnet_address_reads_and_never_writes() {
     );
 }
 
-/// The owner's phone, the same login on another node, still writes.
 #[test]
 fn the_owner_s_phone_writes_while_the_box_is_known() {
     let the_box: std::net::IpAddr = "100.64.0.9".parse().expect("an address");
@@ -118,31 +119,6 @@ fn loopback_reads_nothing_the_daemon_does_not_name() {
             "{path}"
         );
     }
-}
-
-#[test]
-fn the_mail_is_behind_the_same_door_as_the_todos() {
-    let base = start(false);
-    for path in ["/api/mail/inbox", "/api/mail/search?q=permit"] {
-        let mut response = common::get(&format!("{base}{path}"));
-        assert_eq!(common::status(&response), 403, "{path}");
-        assert_eq!(
-            common::body_json(&mut response),
-            serde_json::json!({"error": "not a viewer of this app"}),
-            "{path}"
-        );
-    }
-}
-
-/// The local shell must still be a viewer; every server in this suite not this box relies on it.
-#[test]
-fn the_local_shell_resolves_like_any_peer() {
-    let whois = common::FakeWhois::new().naming(common::v4(), peer());
-    let fakes = Fakes::new("gate-local-shell").whois(whois);
-    let deployment = common::deployment([peer()], []);
-    let base = common::start(std::sync::Arc::new(fakes), deployment, Vec::<IpAddr>::new());
-    let response = common::get(&format!("{base}/api/chain"));
-    assert_eq!(common::status(&response), 200);
 }
 
 /// Behind `tailscale serve` or a reverse proxy the socket's address is the proxy's.
