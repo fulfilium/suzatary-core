@@ -1,23 +1,15 @@
 //! The inbox's admission rule ([`InboxRule`]), as the box runs it on a tab's post
 //! (`sync::receive_changes`): a tab writes the owner's tap and nothing else.
 //!
-//! Boundary tests: a tap signed by a key the history does not trust, a perform of a card that
-//! sends mail signed by the root key, and every kind of change a tab may not write.
-//!
-//! Laws, over generated posts:
-//! - a retry is the same request: however taps are posted and posted again, each is taken once,
-//!   by the first post that holds it, and every later post of it is answered as held;
-//! - only the owner's device sends: a tap is taken exactly when a trusted device key signed it
-//!   or the card sends nothing or the answer performs nothing.
-
-use std::collections::BTreeSet;
+//! Tests: every signer, card and answer is taken or refused with its reason, and a tab writes
+//! nothing of the inbox but a tap. That a retry is answered as held is the shared door's, tested
+//! with the lines' (`lines_rule`).
 
 use prodrome_dag::dag::Dag;
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::genesis::mk_genesis;
 use prodrome_data::literal::Datetime;
-use proptest::prelude::*;
 use suzatary_api::sync::{Holding, Reason, Received};
 use suzatary_connect::cast::keys;
 use suzatary_inbox::drawn::asked;
@@ -211,27 +203,6 @@ fn drop_session() -> TapAnswer {
     }
 }
 
-fn answers() -> impl Strategy<Value = TapAnswer> {
-    prop_oneof![
-        ("[a-z ]{0,6}", any::<bool>())
-            .prop_map(|(note, always)| TapAnswer::Perform { note, always }),
-        "[a-z ]{0,6}".prop_map(|reason| TapAnswer::Dismiss { reason }),
-        "[a-z ]{0,6}".prop_map(|reason| TapAnswer::Drop { reason }),
-    ]
-}
-
-fn cards() -> impl Strategy<Value = Card> {
-    prop_oneof![Just(Card::Sends), Just(Card::Restores)]
-}
-
-fn signers() -> impl Strategy<Value = Signer> {
-    prop_oneof![
-        Just(Signer::Phone),
-        Just(Signer::Root),
-        Just(Signer::Stranger)
-    ]
-}
-
 /// The words the box refuses `received` with: none where it took the change.
 fn why(received: &Received) -> Vec<Reason> {
     received
@@ -249,18 +220,48 @@ fn refused_with(received: &Received, said: &str) -> bool {
         .any(|why| matches!(why, Reason::Inadmissible(why) if why.reason.contains(said)))
 }
 
-/// A tab's tap of each answer is taken beside a trusted device's signature, and a tab writes
-/// nothing else of the inbox: not an asking, not a response, and not a tap of a proposal the
-/// box does not hold.
+/// A tap is taken exactly when a trusted device key signed it, or the root key signed it and it
+/// does not perform a card that sends mail; a refusal says why. Over every signer, card and answer.
+#[test]
+fn only_the_owners_device_sends() {
+    let door = Door::new();
+    let answers = [perform(), dismiss(), drop_session()];
+    for signer in [Signer::Phone, Signer::Root, Signer::Stranger] {
+        for card in [Card::Sends, Card::Restores] {
+            for (second, answer) in (1..).zip(&answers) {
+                let tap = door.tap(card, answer.clone(), second);
+                let received = door.signed(&tap, signer);
+                let case = format!("{signer:?} {card:?} {answer:?}: {:?}", why(&received));
+                let sends = card == Card::Sends && matches!(answer, TapAnswer::Perform { .. });
+                match signer {
+                    Signer::Phone => assert_eq!(received.outcome.taken.len(), 2, "{case}"),
+                    Signer::Root if !sends => {
+                        assert_eq!(received.outcome.taken.len(), 2, "{case}");
+                    }
+                    Signer::Root => {
+                        assert!(received.outcome.taken.is_empty(), "{case}");
+                        assert!(refused_with(&received, OPERATOR_MAY_NOT_SEND), "{case}");
+                    }
+                    Signer::Stranger => {
+                        assert!(received.outcome.taken.is_empty(), "{case}");
+                        assert!(
+                            why(&received)
+                                .iter()
+                                .any(|why| matches!(why, Reason::Unproven(_))),
+                            "{case}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A tab writes nothing of the inbox but a tap: not an asking, not a response, and not a tap of
+/// a proposal the box does not hold.
 #[test]
 fn the_door_takes_the_owners_tap_and_nothing_else() {
     let door = Door::new();
-    for (second, answer) in [(1, perform()), (2, dismiss()), (3, drop_session())] {
-        let tap = door.tap(Card::Sends, answer, second);
-        let received = door.signed(&tap, Signer::Phone);
-        assert_eq!(received.outcome.taken.len(), 2, "the tap and its signature");
-        assert!(received.outcome.refused.is_empty());
-    }
     let box_writes = [
         Said::Asked(Box::new(asked())),
         Said::Responded(Responded::Dismissed {
@@ -294,89 +295,4 @@ fn the_door_takes_the_owners_tap_and_nothing_else() {
     let received = door.signed(&tap, Signer::Phone);
     assert!(received.outcome.taken.is_empty());
     assert!(refused_with(&received, "is not one the box holds"));
-}
-
-/// A tap beside a signature of a key the history does not trust is refused as unproven, and a
-/// perform of a card that sends mail beside the root key's is refused in the door's own words;
-/// the root key may dismiss that card, and may perform a card that sends nothing.
-#[test]
-fn a_tap_needs_a_trusted_key_and_a_sending_card_the_owners_device() {
-    let door = Door::new();
-    let perform_sends = door.tap(Card::Sends, perform(), 1);
-    let stranger = door.signed(&perform_sends, Signer::Stranger);
-    assert!(stranger.outcome.taken.is_empty());
-    assert!(
-        why(&stranger)
-            .iter()
-            .any(|why| matches!(why, Reason::Unproven(_)))
-    );
-
-    let root = door.signed(&perform_sends, Signer::Root);
-    assert!(root.outcome.taken.is_empty());
-    assert!(
-        refused_with(&root, OPERATOR_MAY_NOT_SEND),
-        "{:?}",
-        why(&root)
-    );
-
-    for tap in [
-        door.tap(Card::Sends, dismiss(), 2),
-        door.tap(Card::Restores, perform(), 3),
-    ] {
-        let received = door.signed(&tap, Signer::Root);
-        assert_eq!(received.outcome.taken.len(), 2, "{:?}", why(&received));
-    }
-}
-
-proptest! {
-    /// Only the owner's device sends: a tap is taken exactly when a trusted key signed it, and
-    /// the root key did not sign a perform of a card that sends mail.
-    #[test]
-    fn only_the_owners_device_sends(card in cards(), answer in answers(), signer in signers()) {
-        let door = Door::new();
-        let tap = door.tap(card, answer.clone(), 1);
-        let received = door.signed(&tap, signer);
-        let sends = card == Card::Sends && matches!(answer, TapAnswer::Perform { .. });
-        let expected = match signer {
-            Signer::Phone => true,
-            Signer::Root => !sends,
-            Signer::Stranger => false,
-        };
-        prop_assert_eq!(!received.outcome.taken.is_empty(), expected, "{:?}", why(&received));
-    }
-
-    /// A retry is the same request: taps posted and posted again, in any order and beside any
-    /// others, are each taken once, by the first post that holds them, and answered as held by
-    /// every later one; the store ends with one object per distinct tap.
-    #[test]
-    fn a_retry_is_the_same_request(
-        script in prop::collection::vec(
-            (cards(), prop::sample::select(vec![perform(), dismiss(), drop_session()]), 1u32..3),
-            1..12,
-        ),
-    ) {
-        let door = Door::new();
-        let mut held = door.held.clone();
-        let mut taken_by_post: Vec<BTreeSet<Hash>> = Vec::new();
-        let mut distinct: BTreeSet<Hash> = BTreeSet::new();
-        for (card, answer, second) in script {
-            let tap = door.tap(card, answer, second);
-            let name = seal_hash(&tap);
-            let signature = Signer::Phone.sign(&tap);
-            let received = Door::post(&held, &[&tap, &signature]);
-            prop_assert!(received.outcome.refused.is_empty(), "{:?}", why(&received));
-            if distinct.insert(name.clone()) {
-                prop_assert!(received.outcome.taken.iter().any(|(taken, _)| *taken == name));
-                prop_assert!(received.outcome.already.is_empty());
-                held.extend([(name.clone(), tap), (seal_hash(&signature), signature)]);
-            } else {
-                prop_assert!(received.outcome.taken.is_empty());
-                prop_assert!(received.outcome.already.contains(&name));
-            }
-            taken_by_post.push(received.outcome.taken.iter().map(|(n, _)| n.clone()).collect());
-        }
-        let taken: BTreeSet<Hash> = taken_by_post.into_iter().flatten().collect();
-        prop_assert_eq!(held.objects().len(), door.held.objects().len() + 2 * distinct.len());
-        prop_assert!(distinct.is_subset(&taken));
-    }
 }
