@@ -6,6 +6,7 @@ use std::convert::Infallible;
 
 use prodrome_data::event::{Envelope, Hash, parents_of, parse_envelope};
 use prodrome_data::schema::Schema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
@@ -95,9 +96,22 @@ impl Keys for NoKeys {
     }
 }
 
-pub(crate) type ObjectRows = Pulling<Object, NoKeys>;
+/// A node of the rows of a store of objects, and how a device prints it: a whole object, or a
+/// skeleton node whose literal is held beside it.
+pub trait Printed: Node {
+    /// The form of a snapshot or a frame of an [`Objects`] of this node. Move it on any change to
+    /// [`Printed::Form`].
+    const FORM: u32;
+    type Form: Serialize + DeserializeOwned;
+    fn form(&self) -> Self::Form;
+    /// # Errors
+    /// The node a print names is no node.
+    fn of_form(form: Self::Form) -> Result<Self, String>;
+}
 
-pub(crate) type ObjectDelta = Delta<Object, NoKeys>;
+pub type ObjectRows<N = Object> = Pulling<N, NoKeys>;
+
+pub type ObjectDelta<N = Object> = Delta<N, NoKeys>;
 
 /// Who the box does not believe, and the root key a device key's signatures count under; `None`
 /// for a store the box alone writes.
@@ -140,31 +154,43 @@ impl Heard {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Objects {
-    rows: ObjectRows,
+/// The rows of a pull, whose node is a whole object (`Object`) or a skeleton node, beside what
+/// this replica wrote: always whole objects, since the box must be handed them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Objects<N = Object> {
+    rows: ObjectRows<N>,
     own: Writes<Object>,
     heard: Option<Heard>,
 }
 
+impl<N: Node> Default for Objects<N> {
+    fn default() -> Self {
+        Objects {
+            rows: Pulling::default(),
+            own: Writes::default(),
+            heard: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
-pub enum Move {
-    Rows(ObjectDelta),
+pub enum Move<N = Object> {
+    Rows(ObjectDelta<N>),
     /// A piece the box answered, beside the policy it was read under.
     Piece {
-        delta: ObjectDelta,
+        delta: ObjectDelta<N>,
         heard: Heard,
     },
     Own(Vec<Own<Object>>),
 }
 
-impl Objects {
+impl<N: Node> Objects<N> {
     #[must_use]
-    pub fn rows(&self) -> &ObjectRows {
+    pub fn rows(&self) -> &ObjectRows<N> {
         &self.rows
     }
 
-    pub fn piece(&mut self, said: Said<Object>, policy: Policy, fetched_at: u64) -> Move {
+    pub fn piece(&mut self, said: Said<N>, policy: Policy, fetched_at: u64) -> Move<N> {
         let asked = self.rows.holding();
         let heard = Heard {
             generation: asked.generation(),
@@ -197,29 +223,32 @@ impl Objects {
         });
     }
 
-    pub fn land(&mut self) -> Move {
+    pub fn land(&mut self) -> Move<N> {
         Move::Rows(self.rows.land())
     }
 
     /// What this replica wrote stays.
-    pub fn start_over(&mut self) -> Move {
+    pub fn start_over(&mut self) -> Move<N> {
         Move::Rows(self.rows.start_over())
     }
 
-    pub fn write(&mut self, objects: Vec<Object>) -> Move {
+    pub fn write(&mut self, objects: Vec<Object>) -> Move<N> {
         Move::Own(self.own.write(objects))
     }
 
     /// An answer for an object this replica did not write is passed over.
-    pub fn answered(&mut self, answers: impl IntoIterator<Item = (Hash, Answer)>) -> Move {
+    pub fn answered(&mut self, answers: impl IntoIterator<Item = (Hash, Answer)>) -> Move<N> {
         Move::Own(self.own.answered(answers))
     }
 
-    pub fn refused(&mut self, refused: BTreeMap<Hash, (crate::receipt::Grounds, String)>) -> Move {
+    pub fn refused(
+        &mut self,
+        refused: BTreeMap<Hash, (crate::receipt::Grounds, String)>,
+    ) -> Move<N> {
         Move::Own(self.own.refused(refused))
     }
 
-    pub fn let_go(&mut self, names: &BTreeSet<Hash>) -> Move {
+    pub fn let_go(&mut self, names: &BTreeSet<Hash>) -> Move<N> {
         Move::Own(self.own.let_go(names))
     }
 
@@ -231,13 +260,13 @@ impl Objects {
     /// The move of [`Objects::write`], made and not taken: a plan the caller keeps before the
     /// replica applies it.
     #[must_use]
-    pub fn writing(objects: Vec<Object>) -> Move {
+    pub fn writing(objects: Vec<Object>) -> Move<N> {
         Move::Own(Writes::writing(objects))
     }
 
     /// The move of [`Objects::let_go`], made and not taken.
     #[must_use]
-    pub fn letting_go(&self, names: &BTreeSet<Hash>) -> Move {
+    pub fn letting_go(&self, names: &BTreeSet<Hash>) -> Move<N> {
         Move::Own(self.own.letting_go(names))
     }
 
@@ -267,7 +296,7 @@ impl Objects {
 
     /// What `other` holds joined in: its rows, its writes and its policy. A load joins what it read
     /// into what this replica holds, so a write made meanwhile is never lost.
-    pub fn join(&mut self, other: &Objects) {
+    pub fn join(&mut self, other: &Objects<N>) {
         self.rows.join(&other.rows);
         self.own
             .apply(&other.own.iter().cloned().collect::<Vec<_>>());
@@ -283,7 +312,7 @@ impl Objects {
         self.rows.closed(Lands::Whole)
     }
 
-    pub fn apply(&mut self, m: &Move) {
+    pub fn apply(&mut self, m: &Move<N>) {
         match m {
             Move::Rows(delta) => self.rows.apply(delta),
             Move::Piece { delta, heard } => {
@@ -294,15 +323,13 @@ impl Objects {
         }
     }
 
-    /// The landed row's objects and this replica's writes, less each refused for good, of a gone
+    /// This replica's writes the landed row does not hold, less each refused for good, of a gone
     /// prodrome, or resting on either.
     #[must_use]
-    pub fn standing(&self) -> Vec<&Object> {
+    pub fn standing_own(&self) -> Vec<&Object> {
         let reading = self.rows.landed().replica().read();
-        let mine = self
-            .own
-            .standing(|name| reading.holds(name), reading.gone());
-        reading.nodes().chain(mine).collect()
+        self.own
+            .standing(|name| reading.holds(name), reading.gone())
     }
 
     #[must_use]
@@ -351,6 +378,16 @@ impl Objects {
     }
 }
 
+impl Objects {
+    /// The landed row's objects and this replica's writes, less each refused for good, of a gone
+    /// prodrome, or resting on either.
+    #[must_use]
+    pub fn standing(&self) -> Vec<&Object> {
+        let reading = self.rows.landed().replica().read();
+        reading.nodes().chain(self.standing_own()).collect()
+    }
+}
+
 fn role<E: Schema>(schema: &E::Vocabulary, o: &Object) -> Role {
     match parse_envelope::<E>(schema, &o.literal) {
         Ok(Envelope::Change(_)) => Role::Change,
@@ -359,15 +396,16 @@ fn role<E: Schema>(schema: &E::Vocabulary, o: &Object) -> Role {
     }
 }
 
+/// An [`Object`] as the device prints it.
 #[derive(Serialize, Deserialize)]
-struct ObjectForm {
+pub struct ObjectForm {
     name: Name,
     rests_on: Vec<Name>,
     prodrome: Option<Name>,
     literal: String,
 }
 
-type ObjectRowForm = RowForm<ObjectForm, ()>;
+type RowFormOf<N> = RowForm<<N as Printed>::Form, ()>;
 
 #[derive(Serialize, Deserialize)]
 struct OwnForm {
@@ -386,28 +424,30 @@ struct HeardForm {
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct Given {
-    landed: ObjectRowForm,
+#[serde(bound = "")]
+pub struct Given<N: Printed> {
+    landed: RowFormOf<N>,
     landings: u64,
-    pending: ObjectRowForm,
+    pending: RowFormOf<N>,
     own: Vec<OwnForm>,
     heard: Option<HeardForm>,
 }
 
 #[derive(Serialize, Deserialize)]
-enum MoveForm {
-    Rows(DeltaForm<ObjectRowForm, ()>),
-    Piece(DeltaForm<ObjectRowForm, ()>, HeardForm),
+#[serde(bound = "")]
+enum MoveForm<N: Printed> {
+    Rows(DeltaForm<RowFormOf<N>, ()>),
+    Piece(DeltaForm<RowFormOf<N>, ()>, HeardForm),
     Own(Vec<OwnForm>),
 }
 
-impl snapshot::Held for Objects {
-    type Given = Given;
-    /// 2: the landed and pending rows, the own objects, every name as its 32 bytes, and the
-    /// policy heard.
-    const FORM: u32 = 2;
+impl<N: Printed> snapshot::Held for Objects<N> {
+    type Given = Given<N>;
+    /// The landed and pending rows, the own objects, every name as its 32 bytes, and the policy
+    /// heard; the form is the node's.
+    const FORM: u32 = N::FORM;
 
-    fn given(&self) -> Given {
+    fn given(&self) -> Given<N> {
         Given {
             landed: row_form(self.rows.landed()),
             landings: self.rows.landings(),
@@ -417,7 +457,7 @@ impl snapshot::Held for Objects {
         }
     }
 
-    fn of_given(given: Given) -> Result<Self, String> {
+    fn of_given(given: Given<N>) -> Result<Self, String> {
         Ok(Objects {
             rows: Pulling::of(
                 row_of(given.landed)?,
@@ -437,20 +477,20 @@ impl snapshot::Held for Objects {
 }
 
 /// `m` as a frame of the log: the snapshot's form, then the move in postcard.
-pub fn frame(m: &Move) -> Result<Vec<u8>, Unprinted> {
+pub fn frame<N: Printed>(m: &Move<N>) -> Result<Vec<u8>, Unprinted> {
     let delta = |delta| form::delta_form(delta, row_form, |n| match *n {});
-    let form = match m {
+    let form: MoveForm<N> = match m {
         Move::Rows(d) => MoveForm::Rows(delta(d)),
         Move::Piece { delta: d, heard } => MoveForm::Piece(delta(d), heard_form(heard)),
         Move::Own(owned) => MoveForm::Own(owned.iter().map(own_form).collect()),
     };
-    snapshot::print(<Objects as snapshot::Held>::FORM, &form)
+    snapshot::print(N::FORM, &form)
 }
 
 /// The move `bytes` print. A frame of another form is [`NotASnapshot::Form`], as a snapshot of
 /// another form is: the caller decides what an earlier form's copy becomes, for both alike.
-pub fn unframe(bytes: &[u8]) -> Result<Move, NotASnapshot> {
-    let form: MoveForm = snapshot::read(<Objects as snapshot::Held>::FORM, bytes)?;
+pub fn unframe<N: Printed>(bytes: &[u8]) -> Result<Move<N>, NotASnapshot> {
+    let form: MoveForm<N> = snapshot::read(N::FORM, bytes)?;
     let delta = |delta| {
         form::delta_of(delta, row_of, |(): &()| {
             Err("a store of objects holds no key to let go".to_owned())
@@ -505,12 +545,26 @@ fn heard_of(form: HeardForm) -> Result<Heard, String> {
     })
 }
 
-fn row_form(row: &Row<Object, NoKeys>) -> ObjectRowForm {
-    form::row_form(row, object_form, |_| ())
+fn row_form<N: Printed>(row: &Row<N, NoKeys>) -> RowFormOf<N> {
+    form::row_form(row, N::form, |_| ())
 }
 
-fn row_of(form: ObjectRowForm) -> Result<Row<Object, NoKeys>, String> {
-    form::row_of(form, object_of, |()| Ok(NoKeys))
+fn row_of<N: Printed>(form: RowFormOf<N>) -> Result<Row<N, NoKeys>, String> {
+    form::row_of(form, N::of_form, |()| Ok(NoKeys))
+}
+
+impl Printed for Object {
+    /// 2: the landed and pending rows hold whole objects.
+    const FORM: u32 = 2;
+    type Form = ObjectForm;
+
+    fn form(&self) -> ObjectForm {
+        object_form(self)
+    }
+
+    fn of_form(form: ObjectForm) -> Result<Self, String> {
+        object_of(form)
+    }
 }
 
 fn object_form(o: &Object) -> ObjectForm {
