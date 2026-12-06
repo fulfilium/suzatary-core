@@ -11,8 +11,8 @@
 //! bound is stopped with a [`RunError`] and the host carries on. Nothing a plugin computes
 //! survives a call except the cursor it returns.
 //!
-//! A [`Tape`] stands in for the network and the clock, so a [`Trial`] holds a source to its
-//! [`Law`]s offline, as `suzatary plugin check` does.
+//! A [`Tape`] stands in for the network and the clock, as a [`World`] for each run, so a [`Trial`]
+//! holds a source to its [`Law`]s offline, as `suzatary plugin check` does.
 
 #![forbid(unsafe_code)]
 
@@ -38,8 +38,9 @@ mod step;
 pub mod submission;
 mod tape;
 mod trial;
+mod world;
 
-pub use account::{Account, AccountError};
+pub use account::{Account, AccountError, Fault};
 pub use bearer::credential;
 pub use budget::Budget;
 pub use contract::HOSTED;
@@ -52,6 +53,7 @@ pub use provenance::{Forged, Received};
 pub use pulled::{Admitted, Pulled};
 pub use rotated::{Keeps, Rotated};
 pub use run::{Effects, Fetch, Run, RunError, Synced, Wall};
-pub use step::{Expect, Step};
+pub use step::{Expect, Fixpoint, Opening, Step};
 pub use tape::{Tape, TapeError};
-pub use trial::{Answer, Broken, Held, Law, Trial, Unheld, hold};
+pub use trial::{Answer, Broken, Held, Law, Opened, Trial, Unheld, hold};
+pub use world::World;

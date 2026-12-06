@@ -25,8 +25,10 @@ world with its grant, and lands the mail a `mailbox` returns.
   An authorization-code sign-in asks for only the parts its plugin's use needs, and is refused
   (`GrantLacksParts`) when the kept grant does not hold one of them.
 - `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
-- A `Tape` is the network, the secret store and the wall clock of a replayed run. A `Trial` runs a
-  source over one and holds it to each `Law` in order; `suzatary plugin check` is its user.
+- A `Tape` is a `World` for its trial and one for each scripted `Step`: the network, the secret
+  store, the wall clock and, for a mailbox, its folders, each step's world being the tape's with
+  every change up to it. A `Trial` runs a source over the first and holds it to each `Law` in
+  order; `suzatary plugin check` is its user. The grammar is in the module doc of `tape.rs`.
 - `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.
   `imap::Endpoint::connect` refuses an address outside the declared `Reach` and a certificate
   that is not the declared `Pin` before the greeting. `imap::Marking` adds the routine pull's
