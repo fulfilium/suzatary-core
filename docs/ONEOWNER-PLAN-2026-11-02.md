@@ -165,7 +165,7 @@ of stores, made again on every request.
 | The inbox fold (`Fold::of(nodes())`, `GET /api/waiting` among its callers) | each | the inbox's heads | ~~2.8 ms~~ over 300 cards |
 | One conversation's transcript, per round | each round | the lines' heads and the conversation | ~~0.03 ms~~ warm |
 | The fold's rows (`routes::fold`) | every `GET /fold`, `/todo`, `/api/waiting` | the chains' heads and the instant | ~~17 ms~~ at 1,500 todos; no version, since each request names its own instant |
-| The overview's checks (`serve/settings.rs`) | every `GET /api/overview` | partly heads; partly files that have none | both go through the memo |
+| The overview's checks (`serve/settings.rs`) | every `GET /api/overview` | partly heads; partly files that have none | the inbox's asks go through the memo; ~~the build~~ reads `now`, so its version would hold the instant and never hit |
 | Mail's maps (`load_messages`, `load_state`) | every mail list, search, message, thread and queue | the notmuch database's revision and the two files' bytes | left: another session works in `app/services` and `app/io-mail` |
 
 The lines' fold and the digest fold are already memoised over their
@@ -307,7 +307,7 @@ before it is named by its file.
   the numbers here. `boxFolds` is also the page-thread plan's stage 2.
 - **Stage 9 (the box's memo by version): done but for mail's maps.** `store::Version` is the
   key of `store::memoised`: named stores at their heads and an optional argument; the two readings
-  of `serve/settings.rs` use it. The figures above strike every other reading, since the stores
+  of `serve/settings.rs` used it, and the build's went: its rows are folded at `now`, so a version holding the instant never hits. The figures above strike every other reading, since the stores
   already keep a reading per heads, so no reading that opens erasable words goes through the memo,
   and `memoised`'s doc says why none may. `Graph::reading` stays: its entries die with one graph.
   Left: mail's maps (`load_messages`, `load_state`).

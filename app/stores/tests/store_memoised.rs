@@ -92,6 +92,9 @@ fn a_write_moves_the_key_exactly_when_the_version_names_the_store() {
             prop_assert_eq!(key(&stores) != before, written < 2, "store {} written", written);
         }
         let held = Version::new().store("a", &stores[0]).expect("heads");
-        prop_assert_ne!(held.clone(), held.given(b"x"));
+        let cache = Mutex::new(Cache::new(Lru::new(4)));
+        prop_assert_eq!(memoised(&cache, b"f", &held, || Ok(1)).expect("reads"), 1);
+        let given = held.given(b"x");
+        prop_assert_eq!(memoised(&cache, b"f", &given, || Ok(2)).expect("reads"), 2);
     });
 }
