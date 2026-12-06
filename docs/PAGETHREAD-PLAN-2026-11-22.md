@@ -273,9 +273,55 @@ before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed bef
 1. **The chains in the worker: landed**, before `9b4cfcf`; it is `docs/ONEOWNER-PLAN-2026-11-02.md` stage 6,
    whose state is recorded there. The law is `web/test/bundle.test.ts`, which reads esbuild's metafile of the
    page's bundle. `prodrome/replica.ts` and `handover.ts` are not in `9b4cfcf`, and the page's `sync.ts`,
-   `objects.ts` and `remote.ts` are 559 lines, against 1,629. This plan records no run of the first-page bench
-   (the 1.09 MB sent to the worker, the 10 ms of samples) after the stage; `web/e2e/openprof.bench.ts` is where
-   to take it.
+   `objects.ts` and `remote.ts` are 559 lines, against 1,629.
+
+   **The first-page bench after the stage (2026-12-06): the stage met part of its measure.** Master at `8b46c51`
+   (release 2.1.354). Command: `SUZATARY_OPENPROF_PHASE=first SUZATARY_OPENPROF=<file> SUZATARY_OPENPROF_VISITS=10
+   SUZATARY_OPENPROF_RATE=<1 or 4> scripts/web-e2e.sh openprof`, run ten times per rate. Each run is one cold
+   visit and ten warm visits, so each condition has 10 cold and 100 warm visits, and each figure is a median.
+   Machine: section 2's, except that the CPU is an Intel Xeon at 2.30 GHz, not 2.10 GHz (4 cores, 15 GB, Linux
+   6.18, Chromium 154.0.8037.92). The 1x `bigstore`, the debug fixture server, no cap, runs one after another.
+   The bench does not count what crosses to the worker. Those counts come from a second set of ten runs per rate
+   with a wrapper around `Worker` in a local copy of the bench, which was not committed and is deleted: each
+   figure is the UTF-8 length of the message as JSON, not the structured-clone size.
+
+   | Per visit, 1x | Idle cold | Idle warm | Throttle 4 cold | Throttle 4 warm |
+   |---|---|---|---|---|
+   | Bytes sent to the worker | 461,682 in 57 messages | 420,289 in 52 | 461,557 in 55 | 420,289 in 52 |
+   | of them `Hold` (the chain's objects) | 0 | 0 | 0 | 0 |
+   | Longest task of the page's thread, ms | 77.1 | 28.7 | 193.1 | 94.2 |
+   | Longest task by the long-task observer, ms | 63.5 | 0 (none over 50) | 188 | 93 |
+   | `views:load`, ms | 351.5 | 127 | 488 | 229.5 |
+   | Samples in `web/src/prodrome`, longest task, ms | 0 (max 0) | 0 (max 0) | 0 (max 0) | 0 (max 0) |
+   | Samples in `web/src/wire`, longest task, ms | 0 (max 26.7) | 7.4 (max 27.5) | 0 (max 140.2) | 0 (max 61.3) |
+   | Visits with more than 10 ms in `web/src/wire` | 3 of 10 | 40 of 100 | 3 of 10 | 44 of 100 |
+   | Visits whose longest task is over 100 ms | 1 of 10 | 0 of 100 | 10 of 10 | 36 of 100 |
+   | Tasks over 50 ms, per visit | 2 | 0 | 15 | 10 |
+
+   Beside the earlier figures (sections 1.1 and 4.3, same fixture, an earlier tree): `Hold` was 5 messages and
+   1.09 MB, and is now none. The longest task at a throttle of 4 had a median of 132 ms cold and 121 ms warm, and is
+   now 193 ms cold and 94 ms warm. At idle no task was over 100 ms, and now one cold visit in ten has one (102.5 ms).
+   - **Met**: no object of the chains crosses to the worker, and no sample is in `web/src/prodrome` in any of the
+     220 visits.
+   - **Not met, bytes**: the stage expected under 10 KB sent to the worker for the first page. The first page sends
+     420 KB warm and 462 KB cold, which is 42 and 46 times that. The bytes are not the chains' objects: `Blocks` and
+     `KeepBlocks` are 321 KB warm and 363 KB cold, `Heard` (the stores' heads) is 94 KB, and all other messages are
+     4.6 KB. Section 4.3's table has no `Blocks` row, so the earlier total of 1.35 MB (`Hold`, `KeepBlocks` and
+     `Heard`) cannot be compared with this one beyond those three rows.
+   - **Not met, samples**: the stage expected no task with more than 10 ms of samples in `web/src/prodrome` or
+     `web/src/wire`. In `web/src/wire` the longest task has more, in 40 of 100 warm visits at idle (up to 27.5 ms)
+     and in 44 of 100 at a throttle of 4 (up to 61.3 ms warm and 140.2 ms cold). These are the decode of the box's
+     fold (`wire/http.ts`, `wire/decoder.ts`) that `boxFolds` runs on the page, which is left under stage 2.
+   - **Stop conditions of section 1.5**: the first holds at a throttle of 4, where a task over 100 ms has more than
+     10% of its samples in `web/src/wire` in 3 of 10 cold and 24 of 100 warm visits (and none at idle). It is the
+     fold's decode and not the chains' replica. The second and the third are not measured: the bench gives neither
+     the time from asking to the stream's answer nor the CPU of the worker, and no run exists from before the stage.
+   - **Limits**: the bench reads the longest task of each visit alone, and its sample lists keep the 16 functions
+     with the most own time and at least 1 ms, so the wire figures are lower bounds for that one task and say
+     nothing of other tasks. The whole-visit sampled time of section 1.1 (553 ms cold, 330 ms warm) is not
+     printed by the bench and is not retaken. The earlier figures come from another session on a slower CPU and
+     another tree, and no run from before the stage exists to alternate with, so the comparison is across sessions
+     (`alternatebenchruns`).
 2. **Every answer is bytes: left in part.** Landed: `Reading`, `Tree`, `Thirty` and `Proposals` answer
    `Text<T>` (`web/src/stores/questions.ts`), and `Stream` carries its words as `Text`. Moved to `wirecodec`:
    the answers that are still decoded values (`Conversations`, `Conversation`, `Window`, `Search`) and the
