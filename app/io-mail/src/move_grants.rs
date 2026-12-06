@@ -211,18 +211,8 @@ mod tests {
     }
 
     fn table(grants: &[(&str, &str)]) -> String {
-        let mut text = String::from(
-            r#"
-            [[plugins]]
-            name = "microsoft"
-            from = "data:plugins/microsoft"
-            component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-            schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-            origins = ["https://graph.example.test"]
-            "#,
-        );
-        for (word, purpose) in grants {
-            text.push_str(&format!(
+        let grants = grants.iter().map(|(word, purpose)| {
+            format!(
                 r#"
                 [[plugins.grants]]
                 name = "PLUGIN_MICROSOFT_{word}"
@@ -231,9 +221,17 @@ mod tests {
                 origin = "https://graph.example.test"
                 paths = ["/v1.0/me/"]
                 "#
-            ));
-        }
-        text
+            )
+        });
+        let plugin = r#"
+            [[plugins]]
+            name = "microsoft"
+            from = "data:plugins/microsoft"
+            component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            origins = ["https://graph.example.test"]
+            "#;
+        std::iter::once(plugin.to_owned()).chain(grants).collect()
     }
 
     fn manifests(text: &str) -> Vec<Manifest> {
