@@ -103,8 +103,8 @@ pub enum Acting {
         /// Read at the tap, so an account added since startup signs in.
         roster: Arc<dyn Edits + Send + Sync>,
         conversations: ActingConversations,
-        tokens: TokenStore,
-        tables: Tables,
+        tokens: Arc<TokenStore>,
+        tables: Arc<Tables>,
         inbox: ActingInbox,
         /// For announcing only: the worker would claim Thinking.
         workers: Arc<Workers>,
@@ -259,8 +259,8 @@ impl Acting {
         Acting::Real {
             roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
             conversations: stores.conversations,
-            tokens: crate::commands::mail::tokens(instance),
-            tables: crate::commands::plugin::tables(instance),
+            tokens: Arc::new(crate::commands::mail::tokens(instance)),
+            tables: Arc::new(crate::commands::plugin::tables(instance)),
             inbox: stores.inbox,
             publishing: Arc::new(Publishing {
                 mirrors: crate::interpreters::mirrors(instance),
@@ -377,7 +377,9 @@ impl Acting {
                 },
                 Provider::Microsoft,
             ) => match microsoft_account(roster.as_ref(), account) {
-                Ok(mail_account) => microsoft_event((tokens, tables), &mail_account, named),
+                Ok(mail_account) => {
+                    microsoft_event((tokens.as_ref(), tables.as_ref()), &mail_account, named)
+                }
                 Err(reason) => Performed::Tried(Tried::NotSent { reason }),
             },
             (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, named),

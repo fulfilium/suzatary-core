@@ -3534,8 +3534,8 @@ fn performer(
                     conversations,
                 }),
                 conversations,
-                tokens,
-                tables: no_tables(),
+                tokens: Arc::new(tokens),
+                tables: Arc::new(no_tables()),
                 // The same store `caps` reads, so an act's end lands where
                 // the test's own reads find it.
                 inbox: &caps.inbox,
