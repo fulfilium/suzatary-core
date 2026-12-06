@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use suzatary_base::drive_path::{DriveFailure, DrivePath};
 use suzatary_held::vault::{self, Vault};
 
-/// Every file kept, as `(name, bytes)` in the order kept.
+/// Its files, as `(name, bytes)` in the order kept.
 #[derive(Default)]
 pub struct FakeVault(pub Mutex<Vec<(String, Vec<u8>)>>);
 

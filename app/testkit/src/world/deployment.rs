@@ -8,7 +8,7 @@ use suzatary_base::zone::Zone;
 use suzatary_connect::cast::keys;
 use suzatary_connect::deployment::Deployment;
 
-/// A chain `name` signed by the cast's root key, whose actors on `untrusted` are inert to the fold.
+/// A chain signed by the cast's root key.
 #[must_use]
 pub fn chain(name: &str, untrusted: Untrusted) -> ChainPolicy {
     ChainPolicy {
@@ -20,7 +20,6 @@ pub fn chain(name: &str, untrusted: Untrusted) -> ChainPolicy {
     }
 }
 
-/// `chains`, in order, as a deployment that names no one.
 #[must_use]
 pub fn of(chains: Vec<ChainPolicy>) -> Deployment {
     Deployment {
@@ -35,7 +34,6 @@ pub fn of(chains: Vec<ChainPolicy>) -> Deployment {
     }
 }
 
-/// One chain, `life`, that trusts every actor.
 #[must_use]
 pub fn life() -> Deployment {
     of(vec![chain("life", Untrusted::of([]))])
