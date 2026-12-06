@@ -130,8 +130,9 @@ impl<D: Dial + Sync> Junk for JunkFolders<D> {
         }
     }
 
-    /// A plugin account's answer carries no arrival, so a message counts by its `Date`, and one
-    /// with no readable `Date` counts.
+    /// A plugin account's answer carries no arrival, so a message counts by the day its `Date`
+    /// writes, in its own zone, as IMAP's `SENTSINCE` reads it; one with no readable `Date`
+    /// counts.
     fn junk_headers(&self, email: &str, since: NaiveDate) -> Result<Vec<JunkHeader>, JunkFailure> {
         match self.account(email)? {
             (account, Server::Dialled) => self.reading(account, |examined| examined.headers(since)),
@@ -139,9 +140,11 @@ impl<D: Dial + Sync> Junk for JunkFolders<D> {
                 .filter_map(|raw| {
                     let parsed = MessageParser::default().parse_headers(raw);
                     let sent = parsed.as_ref().and_then(Message::date);
-                    let day = sent
-                        .and_then(|date| chrono::DateTime::from_timestamp(date.to_timestamp(), 0));
-                    (day.is_none_or(|day| day.date_naive() >= since))
+                    let day = sent.and_then(|date| {
+                        let (month, day) = (u32::from(date.month), u32::from(date.day));
+                        NaiveDate::from_ymd_opt(i32::from(date.year), month, day)
+                    });
+                    (day.is_none_or(|day| day >= since))
                         .then(|| header_from(digest(raw), parsed.as_ref()))
                 })
                 .collect()),
