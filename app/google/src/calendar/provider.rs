@@ -1,6 +1,6 @@
 //! Which service keeps an account's calendars.
 
-use suzatary_mail::mail::account::Sync;
+use suzatary_mail::mail::account::{ByPlugin, Sync};
 
 use crate::google::Held;
 
@@ -60,13 +60,32 @@ impl Provider {
             .find(|provider| provider.word() == word)
     }
 
-    /// The provider an event for an account goes to when its proposal names none: where the
-    /// account's mail is.
+    /// The provider whose calendars a plugin table keeps: the one its name spells, since the
+    /// table's name is also the actor of its occurrences.
     #[must_use]
-    pub const fn home(sync: &Sync) -> Self {
+    pub fn of_table(table: &ByPlugin) -> Option<Self> {
+        Self::of_word(&table.plugin)
+    }
+
+    /// Whether the account's calendars are Microsoft's: it signs in to Microsoft over IMAP, or a
+    /// plugin table named for Microsoft reads it.
+    #[must_use]
+    pub fn is_microsoft(sync: &Sync) -> bool {
         match sync {
-            Sync::MsImap(_) => Provider::Microsoft,
-            Sync::Google | Sync::Gmail | Sync::Proton(_) | Sync::Plugin(_) => Provider::Google,
+            Sync::MsImap(_) => true,
+            Sync::Plugin(table) => Self::of_table(table) == Some(Provider::Microsoft),
+            Sync::Google | Sync::Gmail | Sync::Proton(_) => false,
+        }
+    }
+
+    /// The provider an event for an account goes to when its proposal names none: where the
+    /// account's mail is. A plugin table that names no provider is Google, as a Gmail account is.
+    #[must_use]
+    pub fn home(sync: &Sync) -> Self {
+        if Self::is_microsoft(sync) {
+            Provider::Microsoft
+        } else {
+            Provider::Google
         }
     }
 
@@ -84,7 +103,7 @@ impl Provider {
         if matches!(sync, Sync::Google) || google_calendar {
             held.push(Provider::Google);
         }
-        if microsoft_calendar && matches!(sync, Sync::MsImap(_)) {
+        if microsoft_calendar && Self::is_microsoft(sync) {
             held.push(Provider::Microsoft);
         }
         held
@@ -121,5 +140,26 @@ mod tests {
             Provider::held(&Sync::Google, &Held::NotSignedIn, false),
             [Provider::Google]
         );
+    }
+
+    /// A plugin table keeps the calendars of the provider it is named for, whatever reads the mail.
+    #[test]
+    fn a_plugin_account_keeps_the_calendar_of_its_table() {
+        let read_by = |table: &str| {
+            Sync::Plugin(ByPlugin {
+                plugin: table.to_owned(),
+                inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
+                kept_folders: Vec::new(),
+            })
+        };
+        let microsoft = read_by("microsoft");
+        assert_eq!(Provider::home(&microsoft), Provider::Microsoft);
+        assert_eq!(
+            Provider::held(&microsoft, &Held::NotSignedIn, true),
+            [Provider::Microsoft]
+        );
+        let unnamed = read_by("outlook");
+        assert_eq!(Provider::home(&unnamed), Provider::Google);
+        assert!(Provider::held(&unnamed, &Held::NotSignedIn, true).is_empty());
     }
 }
