@@ -47,7 +47,7 @@ impl Step {
             .flat_map(|paths| paths.split(','))
     }
 
-    /// The paths an `only:` step reads, beside the gate's own scripts and flake.
+    /// The paths an `only:` step reads, beside the flake and, unless it names a script, scripts/.
     #[must_use]
     pub fn only(&self) -> Option<Vec<&str>> {
         self.whole()
@@ -55,13 +55,23 @@ impl Step {
             .map(|paths| paths.split(',').collect())
     }
 
+    /// Whether the step reads every file of scripts/, as one that names none of them does.
+    #[must_use]
+    pub fn reads_all_scripts(&self) -> bool {
+        self.only().map_or_else(
+            || self.but().is_empty(),
+            |only| !only.iter().any(|p| p.starts_with("scripts/")),
+        )
+    }
+
     /// Whether a kept step, as one unit, reads `path`.
     #[must_use]
     pub fn reads_path(&self, path: &str) -> bool {
         let under = |p: &&str| path == *p || path.starts_with(&format!("{p}/"));
         if let Some(only) = self.only() {
-            ["scripts", "flake.nix", "flake.lock"]
+            ["flake.nix", "flake.lock"]
                 .iter()
+                .chain(self.reads_all_scripts().then_some(&"scripts"))
                 .chain(only.iter())
                 .any(under)
         } else {

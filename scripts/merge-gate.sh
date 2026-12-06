@@ -186,7 +186,10 @@ read_by() {
   local mode=all paths=""
   case "$1" in
     all-but:*) mode=skip paths="${1#all-but:}" ;;
-    only:*) mode=only paths="${1#only:} scripts flake.nix flake.lock" ;;
+    only:*)
+      mode=only paths="${1#only:} flake.nix flake.lock"
+      [[ " ${1#only:} " == *" scripts/"* ]] || paths+=" scripts"
+      ;;
   esac
   awk -F'\t' -v mode="$mode" -v paths="$paths" '
     BEGIN {
@@ -204,16 +207,17 @@ read_by() {
 }
 
 # with_runs <name> <spec>: the spec of a step `runs` names, reading of scripts/ only the gate's own
-# and what the step runs; an `only:` spec reads all of scripts/.
+# and what the step runs; an `only:` spec naming no path of scripts/ reads all of it.
 with_runs() {
-  local s spec="$2"
+  local s spec="$2" mark=""
   [[ -n "${runs[$1]+named}" ]] || { echo "$spec"; return; }
   case "$spec" in
-    all) spec="all-but:scripts" ;;
-    all-but:*) spec+=" scripts" ;;
+    all) spec="all-but:scripts" mark="!" ;;
+    all-but:*) spec+=" scripts" mark="!" ;;
+    only:*) ;;
     *) echo "$spec"; return ;;
   esac
-  for s in $gate_scripts ${runs[$1]}; do spec+=" !scripts/$s"; done
+  for s in $gate_scripts ${runs[$1]}; do spec+=" ${mark}scripts/$s"; done
   echo "$spec"
 }
 
@@ -460,9 +464,10 @@ rust_base=web/src,web/test,web/e2e,web/typst,android,docs,memory
 rust=all-but:$rust_base,$cli_only
 web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-fence/wit-old,app/plugin-fence/wit-previous,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/v0.4/plugin.wit,app/wit/v0.5/plugin.wit,app/wit/actor.wit
 web=all-but:android,docs,memory,$cli_only,$web_app_skips
-# The bundle reads the Rust of `app` only as web-inputs' outputs (the wasm modules and the wire), by
-# their content (`keyed_by_outputs`), so a source of `app` is in no key of build-web or nix-web.
-web_bundle=all-but:android,docs,memory,$cli_only,app
+# build-web and nix-web read `web/`, the scripts `runs` names and the flake; the Rust of `app` reaches
+# them only as web-inputs' outputs, by content (`keyed_by_outputs`). `suzatary-web`'s fileset holds
+# nothing else, and merge_gate.rs checks it against this key.
+web_bundle=only:web
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
 crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-services=app/plugin-ics/plugin.toml suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11 suzatary-plugin=app/io-mail/tests/fixtures)
