@@ -23,7 +23,6 @@ pub struct Outlines {
     given: BTreeMap<Hash, wire::SkeletonNode>,
     /// What each structure node held rests on; a line's parents are its node's.
     parents: BTreeMap<Hash, Vec<Hash>>,
-    /// The lines held resting on each name.
     children: BTreeMap<Hash, BTreeSet<Hash>>,
 }
 
@@ -296,7 +295,6 @@ impl Outlines {
         moved
     }
 
-    /// `name` beside the conversation of each line held that rests on it.
     fn resting_on(&self, name: &Hash) -> Vec<(Hash, ConversationId)> {
         self.children
             .get(name)
@@ -340,7 +338,6 @@ impl Outlines {
                     stand(name, id);
                 }
             }
-            // Nothing was held, so a name is placed only where it is a head or is lacked.
             Touched::Everything => {
                 for conversation in conversations.values_mut() {
                     for node in conversation.lines.iter().filter_map(|name| nodes.get(name)) {
@@ -435,7 +432,6 @@ impl Outlines {
         }
     }
 
-    /// The conversations whose lines held name one of `keys`.
     #[must_use]
     pub fn naming(&self, keys: &BTreeSet<KeyName>) -> BTreeSet<ConversationId> {
         naming(self.nodes.values(), keys)
@@ -506,7 +502,6 @@ impl Outlines {
         self.given.keys()
     }
 
-    /// The node named `name`, as it was given.
     #[must_use]
     pub fn node(&self, name: &Hash) -> Option<&wire::SkeletonNode> {
         self.given.get(name)
