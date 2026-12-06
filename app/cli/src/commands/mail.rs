@@ -645,12 +645,29 @@ pub enum MailAction {
     /// Watch every IMAP account's inbox and trigger the triage pipeline on
     /// new mail, instead of waiting out the 5-minute timer. Never returns.
     Idle,
+    /// Move the stored device-code grants of each account on `sync = "plugin"` to the names its
+    /// table declares. Prints names and counts, and a second run writes nothing.
+    MoveGrants,
 }
 
 pub fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
     match args.action {
         MailAction::Idle => idle_run(&Instance::open(path)?),
+        MailAction::MoveGrants => move_grants(&Instance::open(path)?),
     }
+}
+
+fn move_grants(instance: &Instance) -> anyhow::Result<()> {
+    use suzatary_io_mail::move_grants::Moves;
+    let planned = Moves::plan(
+        &instance.mail.accounts,
+        &super::plugin::tables(instance),
+        &tokens(instance),
+    )?;
+    for line in planned.perform(&instance.secrets())?.lines() {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 /// The accounts `suzatary mail idle` would watch: the Microsoft ones, since Gmail and

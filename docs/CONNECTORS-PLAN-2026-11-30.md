@@ -642,16 +642,18 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       (`organizations` or `consumers`) that the bundle's device-code `token` URL names, and the
       device-code sign-in (`suzatary auth` and the tapped `Auth` acts) writes under the grant's
       name for a plugin account.
-    - **b4: `suzatary mail move-grants`.** The step the deploy runs reads each
-      `<tokens>/<account>.json` of an account that has moved to `sync = "plugin"`, and writes its
-      `imap` and `smtp` refresh tokens under the device-code grants its table declares for read
-      and for send, and its `calendar` token under the grant of the `microsoft` table. It takes
-      `Moves`, one `Move { account, slot, to: CredentialName }` for each slot it found, and gives
-      `Moved` per move: `Written`, `AlreadyThere` (the new name was set, so nothing is written)
-      or `Unmatched` (no declared grant takes the slot, so the slot is said and stays). It prints
-      names and counts, never a value. A test on a scratch instance holds that the three grants
-      are under the new names with the same values, that nothing else in the store changed, and
-      that a second run writes nothing.
+    - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
+      reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
+      slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or
+      `Found::Unmatched`. `Moves::perform` writes each value under the grant's name through
+      `Holds`, unless that name is already set, and gives `Moved::{Written, AlreadyThere,
+      Unmatched}` per slot. It prints names and counts, never a value. The token file stays until
+      stage 6. A calendar slot whose grant is not declared for `send` gets a line naming the grant
+      and the table, because a tapped calendar write asks for `send` (b1). **Deploy step:** before
+      the deploy moves an account to `sync = "plugin"`, the table's calendar grant must declare
+      `purpose = ["read", "send"]`; the deploy then runs `suzatary mail move-grants` once. A test
+      on a scratch directory holds that the three grants are under the new names with the same
+      values, that the token file is unchanged, and that a second run writes nothing.
   - **c. The deletions.** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
     `app/google/src/microsoft.rs`, the read half of `app/io-mail/src/graph.rs`, the Microsoft
     half of `older.rs`, `junk.rs`, `dial.rs`, the token store's file, the `MS_IMAP` template
