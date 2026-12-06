@@ -12,6 +12,7 @@ use crate::secretary::phase::Phase;
 pub enum InboxRegister {
     Content,
     State,
+    Tap,
 }
 
 /// The content register's type: the whole `Asked` event, discrete.
@@ -22,11 +23,24 @@ pub struct ContentRegister;
 #[derive(Debug)]
 pub struct StateRegister;
 
+/// The tap register's type: the whole tap event, discrete, so taps that rest on one another read
+/// as the later and taps beside each other all stand.
+#[derive(Debug)]
+pub struct TapRegister;
+
 impl RegisterType<InboxEvent> for ContentRegister {
     type Value<'e> = Discrete<&'e InboxEvent>;
 
     fn value(event: &InboxEvent) -> Option<Discrete<&InboxEvent>> {
         matches!(event.said, Said::Asked(_)).then_some(Discrete(event))
+    }
+}
+
+impl RegisterType<InboxEvent> for TapRegister {
+    type Value<'e> = Discrete<&'e InboxEvent>;
+
+    fn value(event: &InboxEvent) -> Option<Discrete<&InboxEvent>> {
+        matches!(event.said, Said::Tapped(_)).then_some(Discrete(event))
     }
 }
 
@@ -36,7 +50,7 @@ impl RegisterType<InboxEvent> for StateRegister {
     fn value(event: &InboxEvent) -> Option<Phase> {
         match &event.said {
             Said::Responded(responded) => Some(responded.phase()),
-            Said::Asked(_) => None,
+            Said::Asked(_) | Said::Tapped(_) => None,
         }
     }
 }
@@ -45,19 +59,25 @@ impl RegisterType<InboxEvent> for StateRegister {
 pub struct InboxRegisters<'a> {
     pub content: Frontier<'a, InboxEvent>,
     pub state: Climb<'a, InboxEvent>,
+    pub tap: Frontier<'a, InboxEvent>,
 }
 
 impl<'a> Product<'a> for InboxRegisters<'a> {
     type Schema = InboxEvent;
 
     fn registers(&self) -> Vec<InboxRegister> {
-        vec![InboxRegister::Content, InboxRegister::State]
+        vec![
+            InboxRegister::Content,
+            InboxRegister::State,
+            InboxRegister::Tap,
+        ]
     }
 
     fn frontier(&self, register: InboxRegister) -> &Frontier<'a, InboxEvent> {
         match register {
             InboxRegister::Content => &self.content,
             InboxRegister::State => self.state.frontier(),
+            InboxRegister::Tap => &self.tap,
         }
     }
 
@@ -65,6 +85,7 @@ impl<'a> Product<'a> for InboxRegisters<'a> {
         match register {
             InboxRegister::Content => self.content.join(stamp),
             InboxRegister::State => self.state.join::<StateRegister>(stamp),
+            InboxRegister::Tap => self.tap.join(stamp),
         }
     }
 
@@ -72,6 +93,7 @@ impl<'a> Product<'a> for InboxRegisters<'a> {
         match register {
             InboxRegister::Content => self.content.reading::<ContentRegister>(),
             InboxRegister::State => self.state.reading::<StateRegister>(),
+            InboxRegister::Tap => self.tap.reading::<TapRegister>(),
         }
     }
 

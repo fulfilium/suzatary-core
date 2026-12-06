@@ -21,6 +21,8 @@ pub enum InboxHeader {
     Asked { proposal: String },
     /// A response to a proposal.
     Responded { proposal: String, phase: Phase },
+    /// The owner's tap of a proposal.
+    Tapped { proposal: String },
 }
 
 skeleton_wire! {
@@ -41,6 +43,7 @@ pub fn header_of(event: &InboxEvent) -> InboxHeader {
             proposal,
             phase: responded.phase(),
         },
+        Said::Tapped(_) => InboxHeader::Tapped { proposal },
     }
 }
 
