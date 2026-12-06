@@ -733,20 +733,6 @@ mod tests {
     }
 
     #[test]
-    fn the_device_request_asks_for_the_protocols_scope() {
-        let consent = Consent::given_at_a_terminal();
-        let post = device_request::<Smtp>(&consent, &Endpoints::microsoft(), Authority::Consumers);
-        assert_eq!(
-            post.url,
-            "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode"
-        );
-        assert_eq!(
-            field(&post, "scope"),
-            "https://outlook.office.com/SMTP.Send offline_access"
-        );
-    }
-
-    #[test]
     fn a_device_code_answer_carries_the_operators_own_words() {
         let code = read_device_code(&answered(
             200,

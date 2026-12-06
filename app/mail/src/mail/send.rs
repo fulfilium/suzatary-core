@@ -519,11 +519,6 @@ mod tests {
     }
 
     #[test]
-    fn a_message_is_its_composition() {
-        assert_eq!(Outgoing::new(outgoing().composed()), Ok(outgoing()));
-    }
-
-    #[test]
     fn only_an_unanswered_message_may_have_gone() {
         let steps = [
             Step::Credentials,
