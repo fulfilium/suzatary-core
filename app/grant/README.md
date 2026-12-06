@@ -13,7 +13,8 @@ The sign-in flows of a plugin's grant, as data and as sans-I/O machines.
   `Refreshed::Rotated` is an answer that also carries a new refresh token.
 - `JwtBearer` makes the claims of an assertion and the token request over a signed one; the key
   signs it elsewhere.
-- `Parts` names what one consent asks for and the scopes each part needs.
+- `Parts` names what one consent asks for and the scopes each part needs. `Parts::needs` picks the
+  parts one use of a grant signs in for (`Needs`), and `AuthCode::refresh` asks for only those.
 - `KeptGrant` is the one line the secret store keeps of a grant.
 
 ## Depends on

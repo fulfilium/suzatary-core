@@ -637,6 +637,13 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   grant's send, and `smtp::gmail()` is the core's Gmail send declared that way, sent by one
   `raw_post::submit` that both `Sender::Gmail` and `Sender::Google` go through. `Sender`, the Google
   puller and the bundle's own `raw-post` table stay for the later pieces.
+- Done (core half, piece d): one consent per account. A `[[plugins.grants]]` table with no `flow`
+  names a grant another plugin of the instance declares, and gets its name and flow, with its
+  own `purpose`, places and `parts`. An authorization-code grant names the `parts` it needs. The
+  host asks the token endpoint for only those parts and refuses a sign-in whose kept grant lacks
+  one (`GrantLacksParts`, mended by a sign-in). `Consent::of` is what the generic `auth-code` act
+  asks: the union of every use's parts, with those the kept grant lacks named as new. The two
+  Google bundles then share one grant, and need not become one bundle.
 - The `google` bundle holds:
   - a `gmail` mailbox over `fetch` (history, `format=raw`, search);
   - a `google-calendar` source;
