@@ -2,6 +2,7 @@
 // them answered here (`questions.serve`), so a page change never waits on the core's reading of a chain or of the lines.
 
 import { loadCore } from "./core"
+import linesync from "./linesync"
 import questions from "./questions"
 import signer from "./signer"
 import http from "../wire/http"
@@ -21,6 +22,8 @@ http.signWith(async () => {
 })
 http.whenGone(() => say({ type: "Gone" }))
 http.whenStale(() => say({ type: "Stale" }))
+
+linesync.ahead()
 
 // A core that did not load fails every question, and is said once, so the page tells the box.
 const ready = loadCore().then(core => questions.serve(core, say))

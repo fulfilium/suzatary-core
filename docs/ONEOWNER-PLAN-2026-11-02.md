@@ -1,9 +1,9 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured inside `app/lines` at b758678: not
-met; `Outlines::hold` and `row_of`'s names and `Held::of` are fixed, `row_of` is unchanged within the scene's
-spread, and building a `Hash` from bytes, which needs a public constructor in the Prodrome, is the next
-cause, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 65f633f, the stream's answer: the
+worker's order of answering and a device read that waited for the core cost the stream 0.4 s, and both are
+fixed; the answer is still a median 1.82 s from asked and the first draw 3.2 s on a host slower than #120's. The
+next cause is the lines' `take`, 0.64 s, and the core's load, 0.5 s, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -372,6 +372,37 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    `row_of`. And `row_of` is not the stream's whole wait: the 1.4 s from asked to answered holds
    what this step did not mark (the page's handling and the worker's order of answering), so the
    next measure is a mark pair around each of them. Not met on either target.
+
+   *Measured at 65f633f, the stream's answer* (master at `65f633f`, after core #119 and #120; the same scene,
+   three pairs of three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the pairs alternating a build without
+   the change and a build with it, the wasm as `build-web.sh` ships it, a 4-core cloud container, slower than
+   #120's: its first draw medians were 2.2 to 2.6 s; `performance.mark` calls in the worker and on the page
+   for the measure, removed again). First draw medians per run were 3.11, 3.62 and 3.40 s before (all nine
+   loads 2.92 to 5.51) and 2.98, 3.40 and 3.40 s after (2.70 to 3.71). The stream answered, from asked, a
+   median of 2.23 s before (per run 2.21, 2.23, 2.39; 1.71 to 3.40) and 1.82 s after (1.70, 2.21, 1.82; 1.43 to
+   2.29). **Neither target is met.** The page's handling is not a cause: the worker's post reaches the page
+   in 0 to 3 ms and the page's first painter step comes a median 66 ms later (7 to 100). The worker's order
+   of answering is: two things stood before the stream's answer that it did not need first, and a third
+   waited for the core. Per load, in milliseconds, median and range of the nine loads, before then after:
+   - A question asked after the stream, `Fold`, ran its synchronous part (the decode of the page's early
+     body) in the same slice as the stream's start, so the lines' restore began after it: from the stream's
+     start to the restore's start 96 (0 to 106), after 0.3 (0 to 3). `questions.listen` now ends a task after
+     each question it starts, so the reads that question began are issued before the next question's work.
+   - The read of the lines' log from IndexedDB (`log.read`) began when the core had loaded, though it needs
+     no core: 201 (97 to 405), after 0.1 (0.1 to 0.9). `replicalog.prepare` begins it when the worker starts,
+     during the core's load, and the lines' engine takes that read (`linesync.ahead`).
+   - The stream's HTML blocks were read in a read-write transaction that also stamped each row used, and the
+     answer waited for the stamps: from the stream's drawn to the blocks held 228 (93 to 802), after 87 (7 to
+     202). The stamps are written after the read (`rendered.ts`, `touch`).
+   From the stream's start to the answer posted the worker took 1927 (1712 to 3396) and now takes 1613 (1295
+   to 1997). What is left, after: the lines' `take` 637 (501 to 967), unchanged (the decode of the snapshot in
+   `app/lines` and `app/store`, and the core's `load`); the time from the take's end to the restore's end 385
+   (296 to 399), up from 181 (108 to 413): the worker has one thread, so work that no longer waits for the
+   read or the core falls in this span, and its inside is not marked; the scope of the stream 164, its content's
+   read 278, its read 84. The stream also waits for the core's load: the page asks while the worker is still loading it, a median 203 ms
+   (0 to 403) of the answer, 289 before. The next cause is the lines' `take` (0.64 s), which is a change to
+   the snapshot's decode and the core's `load` (`app/store`, `app/wasm`), outside this step, and the core's
+   load (0.5 s from the worker's start). The next measure is a mark inside the tail after the take.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
