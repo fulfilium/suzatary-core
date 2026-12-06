@@ -26,7 +26,7 @@ pub trait Use {
 #[derive(Debug)]
 pub enum Reads {}
 
-/// Submitting mail for delivery.
+/// Sending data out: submitting mail for delivery, or writing to a provider, as a calendar event.
 #[derive(Debug)]
 pub enum Sends {}
 

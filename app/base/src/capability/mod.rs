@@ -130,7 +130,7 @@ impl SmtpToken {
 pub struct CalendarToken(Secret);
 
 impl CalendarToken {
-    /// Only the token store's refresh calls this.
+    /// Only a refresh calls this: the token store's, or a grant's sign-in.
     #[must_use]
     pub fn from_refresh(secret: Secret) -> Self {
         Self(secret)

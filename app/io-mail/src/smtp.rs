@@ -30,6 +30,7 @@ use suzatary_io_access::tokens::{Bearer, unix_now};
 use suzatary_mail::mail::oauth::Smtp;
 
 use crate::oauth::device_code;
+use crate::tables::{SIGN_IN_WITHIN, Tables};
 
 const MICROSOFT_HOST: &str = "smtp.office365.com";
 /// The submission port, which takes STARTTLS and not implicit TLS, as Microsoft requires.
@@ -145,6 +146,39 @@ pub fn microsoft() -> Result<Submission, SendError> {
         (MICROSOFT_HOST, MICROSOFT_PORT),
         Reach::Public,
         Trust::Roots,
+    )
+}
+
+/// The submission the plugin table `plugin` declares.
+///
+/// # Errors
+/// `Transport` at `Credentials` when no table has the name, or it declares no submission.
+pub fn plugged(tables: &Tables, plugin: &str) -> Result<Submission, SendError> {
+    let failed = |why: &dyn std::fmt::Display| SendError::Transport {
+        step: Step::Credentials,
+        why: format!("the {plugin} submission: {why}"),
+    };
+    let table = tables
+        .of(plugin)
+        .ok_or_else(|| failed(&"no [[plugins]] table has this name"))?;
+    Submission::declared(table)
+        .map_err(|error| failed(&error))?
+        .ok_or_else(|| failed(&"it declares no [submission]"))
+}
+
+/// What the grant of a declared `submission` signs in with.
+///
+/// # Errors
+/// `Transport` at `Auth` naming the grant's refusal.
+pub fn plugged_credential(
+    submission: &Submission,
+    tables: &Tables,
+) -> Result<Credential, SendError> {
+    suzatary_plugin::credential(submission.grant(), tables.effects(), SIGN_IN_WITHIN).map_err(
+        |refusal| SendError::Transport {
+            step: Step::Auth,
+            why: refusal.to_string(),
+        },
     )
 }
 

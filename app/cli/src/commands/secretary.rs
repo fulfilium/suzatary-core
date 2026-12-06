@@ -26,13 +26,14 @@ use suzatary_io_local::state::Ledger;
 use suzatary_io_mail::calendar::Inserted;
 use suzatary_io_mail::google::Grants;
 use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
+use suzatary_io_mail::tables::{Tables, Towards};
 use suzatary_io_sources::drive::ReadOnly;
 use suzatary_io_sources::repos::{Author, Mirrors, Stopped};
 use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::noted;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{Calendar, Consent, NeedsLogin, OauthError, Protocol, Silent};
+use suzatary_mail::mail::oauth::{Consent, NeedsLogin, OauthError, Protocol, Silent};
 use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::review::{Noticed, Pass};
@@ -102,7 +103,8 @@ pub enum Acting {
         /// Read at the tap, so an account added since startup signs in.
         roster: Arc<dyn Edits + Send + Sync>,
         conversations: ActingConversations,
-        tokens: TokenStore,
+        tokens: Arc<TokenStore>,
+        tables: Arc<Tables>,
         inbox: ActingInbox,
         /// For announcing only: the worker would claim Thinking.
         workers: Arc<Workers>,
@@ -257,7 +259,8 @@ impl Acting {
         Acting::Real {
             roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
             conversations: stores.conversations,
-            tokens: crate::commands::mail::tokens(instance),
+            tokens: Arc::new(crate::commands::mail::tokens(instance)),
+            tables: Arc::new(crate::commands::plugin::tables(instance)),
             inbox: stores.inbox,
             publishing: Arc::new(Publishing {
                 mirrors: crate::interpreters::mirrors(instance),
@@ -365,12 +368,20 @@ impl Acting {
                     event.sentence()
                 ),
             }),
-            (Acting::Real { roster, tokens, .. }, Provider::Microsoft) => {
-                match microsoft_account(roster.as_ref(), account) {
-                    Ok(mail_account) => microsoft_event(tokens, &mail_account, named),
-                    Err(reason) => Performed::Tried(Tried::NotSent { reason }),
+            (
+                Acting::Real {
+                    roster,
+                    tokens,
+                    tables,
+                    ..
+                },
+                Provider::Microsoft,
+            ) => match microsoft_account(roster.as_ref(), account) {
+                Ok(mail_account) => {
+                    microsoft_event((tokens.as_ref(), tables.as_ref()), &mail_account, named)
                 }
-            }
+                Err(reason) => Performed::Tried(Tried::NotSent { reason }),
+            },
             (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, named),
             #[cfg(feature = "fixture")]
             (Acting::Recording { google, .. }, _) => google_event(google, account, named),
@@ -544,17 +555,17 @@ fn microsoft_account(
     declared
         .accounts
         .into_iter()
-        .find(|held| held.email.is(address.as_str()) && held.microsoft().is_some())
+        .find(|held| held.email.is(address.as_str()) && Provider::is_microsoft(&held.sync))
         .ok_or_else(|| format!("{address} is no Microsoft account on this box's roster"))
 }
 
 fn microsoft_event(
-    tokens: &TokenStore,
+    (tokens, tables): (&TokenStore, &Tables),
     account: &account::MailAccount,
     (event, effect): (&NewEvent, &EffectName),
 ) -> Performed {
     let address = account.email.address();
-    let token = match tokens.access::<Calendar>(account) {
+    let token = match tables.calendar_access(tokens, account, Towards::Write) {
         Ok(Silent::Token(token)) => token,
         Ok(Silent::NeedsLogin(needs @ NeedsLogin::AdminApproval { .. })) => {
             return Performed::Tried(Tried::Refused {

@@ -20,3 +20,4 @@ pub mod plugged;
 pub mod pullers;
 pub mod smtp;
 pub mod sync;
+pub mod tables;

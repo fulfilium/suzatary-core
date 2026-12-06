@@ -237,6 +237,12 @@ pub fn effects(instance: &Instance) -> Effects {
     }
 }
 
+/// The instance's plugin tables, and what a run of one reaches.
+#[must_use]
+pub fn tables(instance: &Instance) -> suzatary_io_mail::tables::Tables {
+    suzatary_io_mail::tables::Tables::new(instance.plugins.manifests.clone(), effects(instance))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub line: String,
