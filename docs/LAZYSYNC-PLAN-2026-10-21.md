@@ -1,7 +1,9 @@
 # LAZYSYNC — a store's skeleton eagerly, its content by hash on demand
 
-*Status: OPEN for roadmap `lazysync`, stage 6 (§12). Stages 1 to 5 (the
-lines, the inbox and the chains) have landed; what a new device's first load measures of them, and what
+*Status: OPEN for roadmap `lazysync`, in one part of stage 6 (§12 item 6, §19). Stages 1 to 5 (the
+lines, the inbox and the chains) have landed, and stage 6 has deleted the chains' and the inbox's
+whole pulls. `GET /api/stores/<store>/objects` stays, because the tab still calls it for the topics,
+the topic aliases and the asks. Parents stay names: they are at most 39% of an answer (§19). What a new device's first load measures of them, and what
 is left of the lines by need, is `docs/COLDSYNC-PLAN-2026-11-24.md`. `coreskeleton` (§16) is designed and built by
 `docs/ONEOWNER-PLAN-2026-11-02.md` stage 3. Section numbers are kept because
 other plans cite them.*
@@ -104,7 +106,7 @@ the inbox's and the topics' replicas still hold whole objects.
 | today | after |
 |---|---|
 | `GET /api/stores/inbox/objects` (`storereads.objects`) | stage 4 (landed, §17): the inbox's skeleton pulled into its core replica, its cards' content fetched by name into the `content` store |
-| `GET /api/<chain>/objects` (whole, `Cut::Whole`) | stage 5 (landed, §18): the same; the tab's own sealed objects stay whole (it wrote them, and they must be posted) |
+| `GET /api/<chain>/objects` (whole, `Cut::Whole`) | stage 5 (landed, §18): the same; the tab's own sealed objects stay whole (it wrote them, and they must be posted). The route is deleted in stage 6 (§19) |
 | `stores.overtaken`, a reset on a later epoch | unchanged: the skeleton answer carries the epoch. Content rows are not reset: they are right for their names whatever the epoch, and go as garbage (§7) |
 
 What a page asks of a store is unchanged. What changes is what a reading may
@@ -185,10 +187,15 @@ page already holds three for streams.
   acts, which must not be lost, so the upgrade does not drop anything the box
   has not taken: it posts first (the exchange already pushes before it pulls)
   and drops the old form only once nothing in it is unsent; a refused object
-  is carried, named, as today. A device offline at the upgrade keeps reading
-  its old replica until it can post.
-- **After stage 6** (deletion): nothing new; the routes it no longer calls are
-  gone.
+  is carried, named, as today. A device offline at the upgrade does not read its
+  old replica: the old copy is kept aside, whole, and the chain is read after
+  the first pull, once the writes are carried (§18).
+- **After stage 6** (deletion): a page that still calls `GET /api/<chain>/objects`
+  or `GET /api/stores/inbox/objects` is a page of before stage 5 or stage 4.
+  Its pull is refused, so it stops reading until it reloads. It loses no act:
+  its sealed writes stay in its replica, and the reload's upgrade carries them
+  (§11, stages 4 and 5). The page from stage 5 on pulls no route that stage 6
+  deleted.
 
 ## 12. The stages
 
@@ -203,10 +210,12 @@ Each stage is one PR, a series of commits, each buildable and tested.
    §11's upgrade.
 5. Stage 5 (the chains): landed (§18). Their skeleton, the content of every register's
    frontier fetched first, and the upgrade of §11 that never drops an unsent act.
-6. **Deletion and compaction.** `GET /api/stores/<store>/objects` and the
-   chains' whole pull are deleted with their tests once no page calls them;
-   parents sent as indices into the answer if a measurement shows the names
-   dominate the skeleton.
+6. **Deletion and compaction.** Landed in part (§19). The chains' whole pull and
+   the inbox's are deleted with their tests. `GET /api/stores/<store>/objects`
+   stays for the topics, the topic aliases and the asks, which the tab still
+   pulls whole, so item 6 is done when those stores move to a skeleton or the
+   route is the last one left. Parents are not sent as indices: the
+   measurement shows names are at most 39% of an answer.
 
 ## 14. Stage 2 as built
 
@@ -255,8 +264,8 @@ The inbox's snapshot is form 3. A device's earlier copy (form 2, whole objects) 
 another build's, and is kept aside, never dropped (`OwnWrites`): the tab writes no inbox
 object yet, but the taps of `LOCALTAPS-PLAN` will, and a write kept in the earlier form
 must not be lost to the change. The inbox is then pulled as a skeleton from nothing.
-`GET /api/stores/inbox/objects` stays until stage 6: the box's own tests read the inbox
-through it, and no tab does.
+`GET /api/stores/inbox/objects` stayed until stage 6 (§19): the box's own tests read the inbox
+through it, and no tab did.
 
 ## 18. Stage 5 as built
 
@@ -288,7 +297,49 @@ answer to it into the chain (`Chain.carry`), kept on the device first, and lets 
 none of the carried names waits to be posted. A refused write is held, named, as before. The old
 rows are not read: the chain is pulled from nothing, so a device offline at the upgrade reads the
 chain only after its first pull. The one fetch loop (`content.until`) serves the lines, the inbox
-and the chains. `GET /api/<chain>/objects` stays until stage 6; its callers are the box's own tests (`app/cli/tests/objects.rs`,
-`app/cli/tests/surface.rs`, `app/api/tests/frontiers.rs`, `app/api/tests/pieces.rs`, the
-vectors of `app/server/tests/web_vectors.rs`) and two browser scenes that count or hold its
-requests (`web/e2e/firstrows.test.ts`, `web/e2e/coldsync.bench.ts`); no tab and no APK calls it.
+and the chains. `GET /api/<chain>/objects` stayed until stage 6 (§19); its callers were the box's own tests and
+browser scenes, and no tab and no APK called it.
+
+## 19. Stage 6 as built
+
+Deleted: `GET /api/<chain>/objects` and `GET /api/objects` (`chain::objects`, `routes::objects_since`),
+the inbox's arm of `GET /api/stores/<store>/objects` (answered 404 with the skeleton's address, as the
+lines' is), and the two fields only the chain's whole answer filled, `untrusted` and `root` of
+`ObjectsPayload`. A chain's policy now reaches the tab by its skeleton alone. `ObjectsPayload` is no
+route's answer any more: it is the part of `StorePayload` that names the objects.
+
+Stays: `GET /api/stores/<store>/objects` for `topics`, `topic-aliases` and `asks`, which
+`storeset.ts` (`objectStore`) pulls through `storereads.objectsText`, and its generic function
+`routes::store_objects_since`, which the pull laws of `app/api/tests/frontiers.rs` and
+`pieces.rs` run over the lines' store as any store. `Cut::Whole` stays as the tests' "no cut" of
+the skeleton routes. `StorePayload.keys` and `.erased` are always empty since the lines left this
+route, and nothing reads them: the next deletion, about 12 lines across `wire.rs`, `routes.rs`, the
+vectors and three web tests.
+
+`Skeleton<H>` (the inbox's replica, `suzatary_skeleton::replica`, 125 lines with its snapshot form 3 and
+frames) stays and is not made an `Objects<Skeletal<H>>`. That type carries what the inbox does not
+have, its own writes and the policy heard, and prints form 4, so a device's inbox snapshot would need
+a new form and an upgrade of its own. The tab writes no inbox object yet. When the taps of
+`LOCALTAPS-PLAN` do, the inbox becomes an `Objects<Skeletal<InboxHeader>>` in that stage, and
+`Skeleton<H>` goes with it.
+
+The box's tests that read the inbox and the chains through the whole route read them as a tab does:
+`common::fetched` pulls a store's skeleton piece after piece, then asks its content by name, and
+`common::pulled` and `common::chains_read` are made of it. The test of `since` (a frontier, an
+unknown one, a receipt's frontier) runs over `GET /api/skeleton`. The three browser scenes that read the
+chain's objects from the page read its skeleton and content (`CHAIN_LITERALS` in `harness.ts`).
+
+**Measurement: parents are not sent as indices.** On the lines server's generated store of
+`scripts/web-e2e.sh` (13000 lines, 100 conversations, 400 proposals, 600 todos), the bytes of every
+`"parents":[…]` array of each store's whole pull, over the bytes of its answers, as the box prints them:
+
+| answer | pieces | nodes | bytes | parent arrays | share |
+|---|---|---|---|---|---|
+| lines | 7 | 14903 | 8653594 | 2153968 | 24.9% |
+| inbox | 1 | 761 | 245245 | 83412 | 34.0% |
+| chain `life` | 1 | 1961 | 723284 | 283810 | 39.2% |
+
+No answer has names over half its bytes, so the rule of item 6 does not apply. On the wire the box
+compresses with brotli at its fastest level; the same arrays are 5.8% of the lines' compressed bytes, 5.0%
+of the inbox's and 24.3% of the chain's, since a parent repeats a name that the node list already holds.
+An index would save at most that, once per cold pull.
