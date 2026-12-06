@@ -130,8 +130,7 @@ mod tests {
         serde_json::to_string_pretty(&SyncReport {
             unheld: None,
             synced: vec![AccountSync {
-                account: suzatary_mail::mail::account_email::AccountEmail::new("ada@example.test")
-                    .expect("an address"),
+                account: suzatary_testkit::world::mail::account_email("ada"),
                 outcome: suzatary_mail::outcome::Outcome::Succeeded,
                 tail: tail.to_owned(),
             }],

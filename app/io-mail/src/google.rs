@@ -404,10 +404,7 @@ mod tests {
 
     use super::*;
     use suzatary_io_access::http::{HttpError, Resp, Scripted};
-
-    fn ada() -> EmailAddress {
-        EmailAddress::new("ada@example.test").expect("an address")
-    }
+    use suzatary_testkit::world::mail::ada_address as ada;
 
     fn grant() -> Grant {
         Grant {
