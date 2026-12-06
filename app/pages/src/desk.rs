@@ -3,6 +3,7 @@
 //! print, bare where the tree is a workspace's home or a home with one page opened from it. The
 //! secretary beside a page is the pinned leaf `Route::Aside`, held by the `Dock` (`dock::of`).
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{
     Act, Arranged, At, Axis, Entry, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy,
@@ -37,7 +38,7 @@ pub enum Msg {
 }
 
 /// What the host tells the desk beside the address.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "DeskSaid")]
 pub enum Said {
@@ -76,7 +77,7 @@ pub enum Origin {
     Outside,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "DeskFlags")]
 pub struct Opening {
     pub url: String,
@@ -85,7 +86,7 @@ pub struct Opening {
     pub dock: Dock,
 }
 
-#[derive(Deserialize)]
+#[derive(FromJson)]
 #[serde(try_from = "Opening")]
 pub struct Flags {
     model: Model,
@@ -205,7 +206,7 @@ struct Resized {
 }
 
 /// Where the secretary stands beside the focused workspace's pages (`dock::of`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Dock {
     /// Not beside the pages: the focused workspace is the secretary's own, or nothing shows it.

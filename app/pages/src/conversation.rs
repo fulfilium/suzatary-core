@@ -5,7 +5,6 @@ use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use suzatary_base::opaque::Opaque;
 
-use serde::Deserialize;
 use suzatary_api::wire::Frame;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
@@ -42,7 +41,7 @@ use crate::zone;
 /// How many turns the core's window holds when asked for none (its `DEFAULT_TURN_WINDOW`).
 const WINDOW: u32 = 60;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "ConversationAt")]
 pub enum At {
@@ -57,7 +56,7 @@ pub enum At {
     Panel { about: String },
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "ConversationFlags")]
 pub struct Flags {
     pub context: Context,
@@ -829,7 +828,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ..
         } => {
             if let Reading::Val { v } = read::<Opaque>(reading) {
-                m.cards.held(key, v.0);
+                m.cards.held(key, &v.0);
             }
             Vec::new()
         }
@@ -900,8 +899,7 @@ fn connected(m: &mut Model, now: Connection) -> Vec<Effect> {
 }
 
 fn heard(m: &mut Model, frame: &str) -> Vec<Effect> {
-    match serde_json::from_str::<serde_json::Value>(frame).and_then(serde_json::from_value::<Frame>)
-    {
+    match prodrome_json::from_str::<Frame>(frame) {
         Ok(f) => {
             // A written turn comes with the replicas, pulled now.
             let turned = matches!(f, Frame::Turn);

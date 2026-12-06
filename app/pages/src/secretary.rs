@@ -4,7 +4,6 @@ use crate::part::Mark;
 use crate::part::Tag;
 use chrono::NaiveDate;
 use prodrome_json::FromJson;
-use serde::Deserialize;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
@@ -38,7 +37,7 @@ use crate::runtime::{
 use crate::slices::Slices;
 use crate::zone::{self, recent};
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "SecretaryFlags")]
 pub struct Flags {
     pub context: Context,

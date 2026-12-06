@@ -1,11 +1,14 @@
 //! The asks a program wrote, which its host never reads: the module keeps each ask and hands the
 //! host a [`Handle`], and the host hands the handle back with the answer.
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// A number that stands for one ask in one [`Asks`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, FromJson, TS,
+)]
 pub struct Handle(pub u32);
 
 /// What a program calls an ask, for a host's log line, which must not print the ask's body.

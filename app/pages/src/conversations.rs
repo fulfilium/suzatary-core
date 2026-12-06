@@ -1,7 +1,7 @@
 //! `#/conversations`: the secretary's conversations as a list, with the search over what was said.
 //! The list marks the conversation the address has open.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_topics::wire::topics::ConversationsPayload;
 use ts_rs::TS;
 use viewtree::kit::Reading;
@@ -14,7 +14,7 @@ use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Listening, Local, Slot, read, watch};
 use crate::zone;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "ConversationsFlags")]
 pub struct Flags {
     pub context: Context,

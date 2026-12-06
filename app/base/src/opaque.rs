@@ -17,6 +17,15 @@ impl std::ops::Deref for Opaque {
     }
 }
 
+/// `value` read as `T`, as the box's text of it would be: the one door for a value that a page
+/// kept on the device.
+///
+/// # Errors
+/// A value of another shape than `T`.
+pub fn typed<T: FromJson>(value: &Value) -> Result<T, Refused> {
+    prodrome_json::from_str(&value.to_string())
+}
+
 impl FromJson for Opaque {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         value(at).map(Opaque)

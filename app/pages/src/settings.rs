@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
-use serde::Deserialize;
 use suzatary_api::wire;
 use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
 use suzatary_connect::connect::{Group, Standing};
@@ -29,7 +28,7 @@ use crate::runtime::{
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "SettingsFlags")]
 pub struct Flags {
     pub context: Context,
@@ -274,7 +273,7 @@ impl Program for Settings {
                         }
                         Hold::Card(key) => {
                             if let Reading::Val { v } = read::<Opaque>(reading) {
-                                m.cards.held(key, v.0);
+                                m.cards.held(key, &v.0);
                             }
                             Vec::new()
                         }

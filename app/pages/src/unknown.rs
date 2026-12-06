@@ -1,6 +1,6 @@
 //! An address nothing is routed at.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use ts_rs::TS;
 use viewtree::kit::para;
 use viewtree::{Node, Program};
@@ -10,7 +10,7 @@ use crate::places::Place;
 use crate::reading::Opened;
 use crate::runtime::{self, Effect, Input, Listening, Never, Slot};
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "UnknownAt")]
 pub struct At {
     /// The address as it was written, without `#`.
