@@ -23,8 +23,9 @@ http.signWith(async () => {
 http.whenGone(() => say({ type: "Gone" }))
 http.whenStale(() => say({ type: "Stale" }))
 
-// A core that did not load fails every question, and is said once, so the page tells the box.
 linesync.ahead()
+
+// A core that did not load fails every question, and is said once, so the page tells the box.
 const ready = loadCore().then(core => questions.serve(core, say))
 ready.catch((e: unknown) => say({ type: "Unloaded", why: lo.reason(e) }))
 questions.listen(scope, ready)

@@ -398,8 +398,8 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    to 1997). What is left, after: the lines' `take` 637 (501 to 967), unchanged (the decode of the snapshot in
    `app/lines` and `app/store`, and the core's `load`); the time from the take's end to the restore's end 385
    (296 to 399), up from 181 (108 to 413): the worker has one thread, so work that no longer waits for the
-   read or the core falls in this span, and its inside is not marked; the scope of the stream 164, its content's read 278, its read 84. The stream
-   also waits for the core's load: the page asks while the worker is still loading it, a median 203 ms
+   read or the core falls in this span, and its inside is not marked; the scope of the stream 164, its content's
+   read 278, its read 84. The stream also waits for the core's load: the page asks while the worker is still loading it, a median 203 ms
    (0 to 403) of the answer, 289 before. The next cause is the lines' `take` (0.64 s), which is a change to
    the snapshot's decode and the core's `load` (`app/store`, `app/wasm`), outside this step, and the core's
    load (0.5 s from the worker's start). The next measure is a mark inside the tail after the take.
