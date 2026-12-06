@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { fold, openInPlace, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS } from "./harness";
+import { CHAIN_LITERALS, fold, openInPlace, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -90,8 +90,8 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
   const theirs = await app.page.evaluate<string>(`(async () => {
     const glue = await import("/b/dev/prodrome.js");
     await glue.default({ module_or_path: new URL("/b/dev/prodrome_bg.wasm", location.href).href });
-    const held = await fetch("/api/objects").then((r) => r.json());
-    const replica = new glue.Todos(JSON.stringify(held.objects.map((o) => ({ hash: o.hash, text: o.literal }))));
+    ${CHAIN_LITERALS}
+    const replica = new glue.Todos(JSON.stringify(literals.map((o) => ({ hash: o.hash, text: o.literal }))));
     const event = glue.lifecycle("Completed", "${todos.flat.id}", "2026-09-02T11:30:00", "${owner.actor}", "");
     const appended = JSON.parse(replica.append(event, null));
     replica.free();
@@ -120,7 +120,7 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
     { timeout: 15000 },
   );
   const tips = await app.page.evaluate<string>(
-    `fetch("/api/objects").then((r) => r.json()).then((b) => JSON.stringify(b.heads))`,
+    `fetch("/api/skeleton").then((r) => r.json()).then((b) => JSON.stringify(b.heads.heads))`,
   );
   const heads = JSON.parse(tips) as string[];
   assert.ok(heads.length > 1, `two replicas' changes are two heads, the box has ${tips}`);
@@ -130,7 +130,7 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
   assert.equal(await stateOf(mine), "completed");
   await app.page.waitFor(`document.querySelector('.tree .row.pending[data-todo="${mine}"]') === null`, { timeout: 4000 });
   const holds = await app.page.evaluate<string>(
-    `fetch("/api/objects").then((r) => r.json()).then((b) => JSON.stringify(b.objects.map((o) => o.hash)))`,
+    `fetch("/api/skeleton").then((r) => r.json()).then((b) => JSON.stringify(b.nodes.map((o) => o.hash)))`,
   );
   assert.ok((JSON.parse(holds) as string[]).includes(other.name), "the other replica's object is still held");
   assert.ok((await shownTodos(app.page)).length >= 0, "and the list still renders");

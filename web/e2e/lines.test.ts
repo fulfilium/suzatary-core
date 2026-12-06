@@ -308,7 +308,7 @@ app.scene("the list draws and the badge is counted with no request for the lines
   await app.page.cold(true)
   // From a blank page, so no request the last scene's page left in flight is counted.
   await app.page.navigate("about:blank")
-  const booting = await app.page.captureNetwork([...LINES, "/api/stores/inbox/objects", "/api/waiting"])
+  const booting = await app.page.captureNetwork([...LINES, "/api/stores/inbox/skeleton", "/api/waiting"])
   await app.open(WRITE_BASE)
   await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.includes("/api/waiting"))`, { timeout: 15000 })
   const boot = await booting()

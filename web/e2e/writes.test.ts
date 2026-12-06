@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { INBOX_HELD, WRITE_BASE, addTodo, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -86,7 +86,9 @@ app.scene("Done marks only its line as sending, raises no banner, and the line l
 
   // The tab's write is a change named by the chain's genesis, resting on this todo's own writes, never the box's head.
   const written = await app.page.evaluate<string>(
-    `fetch("/api/objects").then((r) => r.json()).then((b) => b.objects.map((o) => o.literal).filter((l) => l.includes("event=Completed(todo='${todos.high.id}'") && l.includes("actor='${owner.actor}'")).at(-1) ?? "")`,
+    `(async () => {${CHAIN_LITERALS}
+      return literals.map((o) => o.literal).filter((l) => l.includes("event=Completed(todo='${todos.high.id}'") && l.includes("actor='${owner.actor}'")).at(-1) ?? "";
+    })()`,
   );
   const shape = /^Change\(genesis='[0-9a-f]{64}', deps=\(([^)]*)\), event=Completed\(/.exec(written);
   assert.ok(shape !== null, `a change, it was ${written}`);

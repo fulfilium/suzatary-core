@@ -15,14 +15,11 @@ pub struct StoredObject {
     pub literal: String,
 }
 
-/// `GET /api/objects?since=<frontier>`: what the caller lacks.
+/// What a store answers a pull with, whole objects: what the caller lacks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ObjectsPayload {
     /// Sorted.
     pub heads: Vec<String>,
-    pub untrusted: Vec<String>,
-    /// The root key a device key's signatures count under; `null` for a store the box alone writes.
-    pub root: Option<String>,
     /// Sorted: a replica drops any other store it holds.
     pub geneses: Vec<String>,
     /// Bumped whenever `geneses` changes and by nothing else (`suzatary_signatures::epoch`).

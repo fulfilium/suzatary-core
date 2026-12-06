@@ -28,7 +28,6 @@ pub fn said<E: Schema>(
         objects,
         since,
         frontier,
-        ..
     } = answer;
     Ok(Said {
         heads: names(heads)?,
