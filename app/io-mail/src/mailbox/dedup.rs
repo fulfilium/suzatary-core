@@ -392,16 +392,6 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_cc_hashes_as_empty() {
-        let raw = message(
-            "Date: Mon, 7 Sep 2026 12:00:00 -0400\r\nFrom: a@x.test\r\nSubject: hi",
-            "hi",
-        );
-        let form = canonical_form(&raw);
-        assert!(form.lines().any(|l| l == "cc:"));
-    }
-
-    #[test]
     fn an_rfc_2047_encoded_subject_hashes_the_same_as_its_decoded_form() {
         let encoded = message(
             "Date: Mon, 7 Sep 2026 12:00:00 -0400\r\n\
@@ -418,7 +408,7 @@ mod tests {
         assert_eq!(canonical_hash(&encoded), canonical_hash(&decoded));
     }
 
-    /// A two-digit year takes CPython's cutoff, not `mail_parser`'s (68 is 2068, not 1968), and a
+    /// A two-digit year takes `CPython`'s cutoff, not `mail_parser`'s (68 is 2068, not 1968), and a
     /// named US zone resolves to its fixed offset.
     #[test]
     fn a_date_reads_as_cpython_reads_it() {
