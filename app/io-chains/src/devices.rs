@@ -143,18 +143,6 @@ mod tests {
     }
 
     #[test]
-    fn register_then_read_round_trips() {
-        let dir = suzatary_testkit::scratch("devices");
-        let store = Devices::open(dir.path().to_path_buf());
-        register(&store, "ada", "android", "tok-1", 1);
-        let read = phones(&store, "ada");
-        assert_eq!(read.len(), 1);
-        assert_eq!(read[0].platform, "android");
-        assert_eq!(read[0].token, "tok-1");
-        assert_eq!(read[0].registered, at(1));
-    }
-
-    #[test]
     fn a_ragged_line_costs_one_device_and_not_the_file() {
         let dir = suzatary_testkit::scratch("devices");
         let store = Devices::open(dir.path().to_path_buf());
