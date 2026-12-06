@@ -34,6 +34,8 @@ pub struct RawGrant {
     name: String,
     flow: RawFlow,
     purpose: Vec<String>,
+    #[serde(default)]
+    parts: Vec<String>,
     server: Option<String>,
     origin: Option<String>,
     #[serde(default)]
@@ -75,7 +77,7 @@ impl Declared {
                     &grant.paths,
                 )?;
                 let flow = grant.flow.declare(allowed.name(), &grant.name)?;
-                allowed.with_grant(&grant.name, flow, &grant.purpose, places)
+                allowed.with_grant(&grant.name, flow, &grant.purpose, &grant.parts, places)
             })?;
         match self.submission {
             Some(raw) => allowed.with_submission(raw),

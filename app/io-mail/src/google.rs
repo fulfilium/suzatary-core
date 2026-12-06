@@ -80,7 +80,10 @@ impl Google {
     ) -> Result<Silent<AccessToken>, OauthError> {
         let answered = crate::oauth::post(
             self.http.as_ref(),
-            &self.endpoints.flow().refresh(client, refresh),
+            &self
+                .endpoints
+                .flow()
+                .refresh(client, refresh, &suzatary_grant::Needs::default()),
         )?;
         Ok(match Refreshed::read(&answered)? {
             // The built-in Google path keeps its grant as the sign-in wrote it; Google does not

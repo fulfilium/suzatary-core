@@ -621,6 +621,7 @@ mod tests {
             "PLUGIN_MAIL_SMTP",
             flow,
             &send,
+            &[],
             places,
         )
         .expect("a grant");

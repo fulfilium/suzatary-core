@@ -46,6 +46,15 @@ pub enum Refusal {
         /// What the provider or the host said.
         why: Said,
     },
+    /// A grant whose kept consent lacks parts this plugin's use of it needs: a sign-in that asks
+    /// for them mends it.
+    #[error("{grant} does not hold the parts {parts}: sign in again to grant them")]
+    GrantLacksParts {
+        /// The grant.
+        grant: CredentialName,
+        /// The parts it lacks, by comma.
+        parts: String,
+    },
     /// A name the manifest does not declare.
     #[error("{0:?} is not a credential this plugin declares")]
     CredentialNotDeclared(Said),

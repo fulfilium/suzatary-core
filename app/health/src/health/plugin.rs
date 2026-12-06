@@ -92,6 +92,15 @@ pub enum ManifestError {
     /// A purpose word other than `read` and `send`, or one of them twice.
     #[error("{0:?} is not a purpose (read or send, each at most once)")]
     BadPurpose(String),
+    /// A grant whose `parts` its flow cannot hold: none for an authorization code, any for a
+    /// flow that declares no parts, or a part its flow does not declare.
+    #[error("the parts of {grant} are refused: {why}")]
+    GrantParts {
+        /// The grant's name.
+        grant: String,
+        /// What is wrong.
+        why: String,
+    },
     /// A grant that names no place, or a server and an origin both.
     #[error("{0} must name one server, or one origin with its paths")]
     GrantPlaces(String),

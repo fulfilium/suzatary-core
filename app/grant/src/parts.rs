@@ -46,6 +46,28 @@ impl PartDef {
 #[error("{0:?} is not a part this flow declares")]
 pub struct UnknownPart(pub String);
 
+/// Some of a flow's parts, as one use of its grant signs in for, with their scopes: none for a
+/// flow that declares no parts. Only [`Parts::needs`] makes a non-empty one, so each part is
+/// one its flow declares.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Needs {
+    parts: BTreeSet<String>,
+    /// Each part's scopes, space-separated: what a refresh asks for when it narrows an access
+    /// token to these parts (RFC 6749 §6).
+    scope: String,
+}
+
+impl Needs {
+    #[must_use]
+    pub fn parts(&self) -> &BTreeSet<String> {
+        &self.parts
+    }
+
+    pub(crate) fn scope(&self) -> &str {
+        &self.scope
+    }
+}
+
 /// The parts a flow declares, by name. Never empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parts(BTreeMap<String, PartDef>);
@@ -111,7 +133,23 @@ impl Parts {
         &self,
         wanted: impl IntoIterator<Item = &'a str>,
     ) -> Result<String, UnknownPart> {
-        let mut scopes: Vec<&str> = IDENTITY.to_vec();
+        let parts = self.scope(wanted)?;
+        Ok(format!("{} {parts}", IDENTITY.join(" ")))
+    }
+
+    /// The parts `wanted` names, with the scopes they need.
+    ///
+    /// # Errors
+    /// [`UnknownPart`] for a part this does not declare.
+    pub fn needs(&self, wanted: &BTreeSet<String>) -> Result<Needs, UnknownPart> {
+        Ok(Needs {
+            scope: self.scope(wanted.iter().map(String::as_str))?,
+            parts: wanted.clone(),
+        })
+    }
+
+    fn scope<'a>(&self, wanted: impl IntoIterator<Item = &'a str>) -> Result<String, UnknownPart> {
+        let mut scopes: Vec<&str> = Vec::new();
         for name in wanted {
             let def = self.get(name).ok_or_else(|| UnknownPart(name.to_owned()))?;
             scopes.extend(def.scopes.iter().map(String::as_str));

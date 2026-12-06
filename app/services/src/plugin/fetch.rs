@@ -193,6 +193,7 @@ mod tests {
                     "PLUGIN_FENCE_API",
                     Flow::DeviceCode(suzatary_grant::DeviceCode::known()),
                     &paths(&["read"]),
+                    &[],
                     api(&["/calendar/v3/"]),
                 )
             })
@@ -201,6 +202,7 @@ mod tests {
                     "PLUGIN_FENCE_OUT",
                     Flow::Password,
                     &paths(&["send"]),
+                    &[],
                     api(&["/calendar/v3/"]),
                 )
             })

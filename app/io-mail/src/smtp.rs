@@ -181,7 +181,7 @@ fn declared(
     let places = Places::parse(grant, Some(&format!("{host}:{port}")), None, &[])
         .map_err(|error| failed(&error))?;
     let send = ["send".to_owned()];
-    let grant = Grant::declare(&PluginName::known(plugin), grant, flow, &send, places)
+    let grant = Grant::declare(&PluginName::known(plugin), grant, flow, &send, &[], places)
         .map_err(|error| failed(&error))?;
     let endpoint = Endpoint::new(host, port, reach, trust).map_err(|error| failed(&error))?;
     Submission::smtp(endpoint, Security::Starttls, &grant).map_err(|error| failed(&error))
@@ -211,6 +211,7 @@ pub fn gmail() -> Result<Submission, SendError> {
         GMAIL_GRANT,
         Flow::AuthCode(Box::new(suzatary_google::google::auth_code().clone())),
         &purpose,
+        &["mail".to_owned()],
         places,
     )
     .map_err(|error| failed(&error))?;

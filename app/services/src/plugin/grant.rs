@@ -1,11 +1,12 @@
-//! One named authority the host holds for a plugin: how it is signed in, what it is for and
-//! where it may be sent.
+//! One named authority the host holds for a plugin: how it is signed in, what it is for, which
+//! parts of its consent it signs in for, and where it may be sent.
 
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use suzatary_health::health::plugin::{CredentialName, ManifestError, PluginName};
 
-use suzatary_grant::Flow;
+use suzatary_grant::{Flow, Needs, UnknownPart};
 
 use super::{Place, Places, Purpose, Use};
 
@@ -16,6 +17,9 @@ pub struct Grant {
     name: CredentialName,
     flow: Flow,
     purpose: Purpose,
+    /// The parts of the flow's consent it signs in for: one or more for an authorization code,
+    /// none for a flow that has no parts.
+    needs: Needs,
     places: Places,
 }
 
@@ -54,18 +58,20 @@ impl Grant {
     /// also holds its places to the plugin's.
     ///
     /// # Errors
-    /// A name outside the namespace or an empty purpose.
+    /// A name outside the namespace, an empty purpose, or parts its flow cannot hold.
     pub fn declare(
         plugin: &PluginName,
         name: &str,
         flow: Flow,
         purpose: &[String],
+        parts: &[String],
         places: Places,
     ) -> Result<Self, ManifestError> {
         Ok(Self {
             name: CredentialName::parse(plugin, name)?,
-            flow,
             purpose: Purpose::parse(name, purpose)?,
+            needs: needs(name, &flow, parts)?,
+            flow,
             places,
         })
     }
@@ -83,6 +89,11 @@ impl Grant {
     #[must_use]
     pub fn places(&self) -> &Places {
         &self.places
+    }
+
+    #[must_use]
+    pub fn needs(&self) -> &Needs {
+        &self.needs
     }
 
     /// The witness that this grant may be used for `U` at `place`.
@@ -121,6 +132,39 @@ impl<U: Use> Admitted<U> {
     pub fn flow(&self) -> &Flow {
         &self.grant.flow
     }
+
+    /// The parts a sign-in for this use asks the token endpoint for.
+    #[must_use]
+    pub fn needs(&self) -> &Needs {
+        &self.grant.needs
+    }
+}
+
+/// The parts `parts` names, as `flow` can hold them.
+fn needs(grant: &str, flow: &Flow, parts: &[String]) -> Result<Needs, ManifestError> {
+    let refused = |why: String| ManifestError::GrantParts {
+        grant: grant.to_owned(),
+        why,
+    };
+    let named: BTreeSet<String> = parts.iter().cloned().collect();
+    if named.len() != parts.len() {
+        return Err(refused("a part is named twice".to_owned()));
+    }
+    match flow {
+        Flow::AuthCode(_) if named.is_empty() => {
+            Err(refused("it names no part it needs".to_owned()))
+        }
+        Flow::AuthCode(code) => code
+            .parts()
+            .needs(&named)
+            .map_err(|UnknownPart(part)| refused(format!("its flow declares no part {part:?}"))),
+        Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) if named.is_empty() => {
+            Ok(Needs::default())
+        }
+        Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => {
+            Err(refused("its flow has no parts".to_owned()))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -142,6 +186,7 @@ mod tests {
             "PLUGIN_MAIL_G",
             device(),
             &purpose,
+            &[],
             server,
         )
         .expect("a grant")

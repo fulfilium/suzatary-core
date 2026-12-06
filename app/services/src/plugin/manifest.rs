@@ -517,6 +517,7 @@ mod tests {
         [[plugins.grants]]
         name = "PLUGIN_BANK_CODE"
         purpose = ["read"]
+        parts = ["statements"]
         origin = "https://api.example.test"
         paths = ["/v1/"]
         [plugins.grants.flow]

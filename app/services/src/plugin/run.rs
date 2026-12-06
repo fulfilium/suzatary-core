@@ -86,6 +86,7 @@ fn refused(refusal: &Refusal) -> String {
         | Refusal::GrantNotReaching(_)
         | Refusal::GrantNoBearer(_)
         | Refusal::SignInFailed { .. }
+        | Refusal::GrantLacksParts { .. }
         | Refusal::TooManyFetches => refusal.to_string(),
     }
 }

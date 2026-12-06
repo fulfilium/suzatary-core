@@ -113,9 +113,16 @@ impl Allowed {
         name: &str,
         flow: Flow,
         purpose: &[String],
+        parts: &[String],
         places: Places,
     ) -> Result<Self, ManifestError> {
-        let grant = Grant::declare(&self.name, name, flow, purpose, places)?;
+        self.holding(Grant::declare(
+            &self.name, name, flow, purpose, parts, places,
+        )?)
+    }
+
+    fn holding(&self, grant: Grant) -> Result<Self, ManifestError> {
+        let name = grant.name().as_str();
         let declared = match grant.places() {
             Places::Server(server) => (self.servers.contains(server), server.to_string()),
             Places::Paths { origin, .. } => (self.origins.contains_key(origin), origin.to_string()),

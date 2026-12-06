@@ -406,6 +406,7 @@ mod tests {
             [[grants]]
             name = "PLUGIN_ICS_CODE"
             purpose = ["read"]
+            parts = ["events"]
             origin = "https://api.example.test"
             paths = ["/v1/"]
             [grants.flow]
