@@ -22,10 +22,11 @@ use suzatary_io_mail::dial::{Dial as _, Granted};
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
 use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
+use suzatary_io_mail::server::Server;
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_io_mail::tables::Tables;
-use suzatary_mail::mail::account::{AccountName, ByPlugin, MailAccount, Sender, Sync};
+use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
 use suzatary_mail::mail::idle;
 use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::mailbox::Query;
@@ -663,27 +664,9 @@ pub fn idle_watches(instance: &Instance) -> Vec<&str> {
         .accounts
         .accounts()
         .iter()
-        .filter(|account| Watch::of(account).is_some())
+        .filter(|account| Server::of(account).is_some())
         .map(|account| account.email.as_str())
         .collect()
-}
-
-/// How `mail idle` reaches an account's server.
-enum Watch {
-    /// The box's own grant for a Microsoft account.
-    Dialled,
-    /// The `imap` grant of the account's plugin table.
-    Plugged(ByPlugin),
-}
-
-impl Watch {
-    fn of(account: &MailAccount) -> Option<Self> {
-        match &account.sync {
-            Sync::MsImap(_) => Some(Self::Dialled),
-            Sync::Plugin(plugged) => Some(Self::Plugged(plugged.clone())),
-            Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
-        }
-    }
 }
 
 fn log(scope: &str, message: &str) {
@@ -694,9 +677,9 @@ fn log(scope: &str, message: &str) {
 /// end ends the process, and systemd restarts the whole watch.
 fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     let roster = &instance.mail.accounts;
-    let accounts: Vec<(AccountName, MailAccount, Watch)> = roster
+    let accounts: Vec<(AccountName, MailAccount, Server)> = roster
         .names()
-        .filter_map(|(name, account)| Some((name, account.clone(), Watch::of(account)?)))
+        .filter_map(|(name, account)| Some((name, account.clone(), Server::of(account)?)))
         .collect();
 
     if accounts.is_empty() {
@@ -719,17 +702,17 @@ fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     // One shared debounce, so accounts waking together collapse into one trigger.
     let (wakes, incoming) = mpsc::channel::<()>();
     let unit = Timer::new(instance.paths.last_sync.clone());
-    let servers = Servers {
+    let sign_ins = SignIns {
         tokens: tokens(instance),
         tables: crate::commands::plugin::tables(instance),
     };
     let mut jobs: Vec<(String, Job)> = accounts
         .into_iter()
-        .map(|(name, account, watch)| {
+        .map(|(name, account, server)| {
             let wakes = wakes.clone();
-            let servers = servers.clone();
+            let sign_ins = sign_ins.clone();
             let job: Job =
-                Box::new(move || account_loop(name, (&account, &watch), &servers, &wakes));
+                Box::new(move || account_loop(name, (&account, &server), &sign_ins, &wakes));
             (name.to_string(), job)
         })
         .collect();
@@ -771,15 +754,15 @@ fn first_to_end(jobs: Vec<(String, Job)>) -> Option<String> {
 /// `idle::after`'s, never decided here, and its lines name it by `name`, never by its address.
 fn account_loop(
     name: AccountName,
-    (account, watch): (&MailAccount, &Watch),
-    servers: &Servers,
+    (account, server): (&MailAccount, &Server),
+    sign_ins: &SignIns,
     wakes: &mpsc::Sender<()>,
 ) {
     let name = name.to_string();
     let mut attempt: u32 = 0;
     'reconnect: loop {
         log(&name, "connecting");
-        let mut session = match servers.connect(account, watch) {
+        let mut session = match sign_ins.connect(account, server) {
             Ok(session) => session,
             Err(error) => {
                 let (delay, next_attempt) = idle::after_failure(attempt);
@@ -826,22 +809,22 @@ fn account_loop(
 
 /// What `mail idle` signs in with: the box's grants and the plugin tables' grants.
 #[derive(Clone)]
-struct Servers {
+struct SignIns {
     tokens: TokenStore,
     tables: Tables,
 }
 
-impl Servers {
+impl SignIns {
     /// One fresh session for one account, its INBOX examined: this verb triggers the sync and
     /// never changes a mailbox itself.
-    fn connect(&self, account: &MailAccount, watch: &Watch) -> anyhow::Result<Box<dyn Reading>> {
-        match watch {
-            Watch::Dialled => {
+    fn connect(&self, account: &MailAccount, server: &Server) -> anyhow::Result<Box<dyn Reading>> {
+        match server {
+            Server::Dialled => {
                 let mut session = Granted::new(self.tokens.clone()).dial(account)?.session()?;
                 session.examine(INBOX)?;
                 Ok(Box::new(session))
             }
-            Watch::Plugged(plugged) => {
+            Server::Plugged(plugged) => {
                 suzatary_io_mail::plugged::watch(&self.tables, account, plugged)
                     .map_err(anyhow::Error::msg)
             }

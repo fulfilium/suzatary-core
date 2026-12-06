@@ -14,7 +14,7 @@ use mail_parser::{HeaderName, Message, MessageParser, PartType};
 use sha2::{Digest as _, Sha256};
 use suzatary_base::spelling::clip;
 use suzatary_mail::mail::MAX_BODY_CHARS;
-use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster};
 use suzatary_mail::mail::imap::{Criteria, ImapError, Key};
 use suzatary_plugin::Ask;
 use suzatary_plugin::imap::{Field, Peek, Session};
@@ -23,6 +23,7 @@ use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 
 use crate::dial::Dial;
 use crate::plugged::Mailboxes;
+use crate::server::Server;
 
 /// UIDs per header `FETCH`.
 const FETCH_CHUNK: usize = 200;
@@ -42,17 +43,11 @@ fn read_seed(path: &std::path::Path) -> std::io::Result<Vec<String>> {
 /// Every Junk the box reads: a Microsoft account's through one [`Dial`], and a plugin account's
 /// through its table.
 pub struct JunkFolders<D> {
-    accounts: Vec<(MailAccount, Reader)>,
+    accounts: Vec<(MailAccount, Server)>,
     churn: ChurnList,
     seed_path: Option<PathBuf>,
     dial: D,
     mailboxes: Arc<dyn Mailboxes>,
-}
-
-/// How one account's Junk is read.
-enum Reader {
-    Dialled,
-    Plugged(ByPlugin),
 }
 
 impl<D: Dial> JunkFolders<D> {
@@ -65,14 +60,7 @@ impl<D: Dial> JunkFolders<D> {
     ) -> Self {
         Self {
             accounts: (roster.accounts().iter())
-                .filter_map(|account| {
-                    let reader = match &account.sync {
-                        Sync::MsImap(_) => Reader::Dialled,
-                        Sync::Plugin(plugged) => Reader::Plugged(plugged.clone()),
-                        Sync::Gmail | Sync::Google | Sync::Proton(_) => return None,
-                    };
-                    Some((account.clone(), reader))
-                })
+                .filter_map(|account| Some((account.clone(), Server::of(account)?)))
                 .collect(),
             churn,
             seed_path,
@@ -81,7 +69,7 @@ impl<D: Dial> JunkFolders<D> {
         }
     }
 
-    fn account(&self, email: &str) -> Result<&(MailAccount, Reader), JunkFailure> {
+    fn account(&self, email: &str) -> Result<&(MailAccount, Server), JunkFailure> {
         self.accounts
             .iter()
             .find(|(account, _)| account.email.as_str() == email)
@@ -119,7 +107,7 @@ impl<D: Dial> JunkFolders<D> {
     }
 }
 
-impl<D: Dial + std::marker::Sync> Junk for JunkFolders<D> {
+impl<D: Dial + Sync> Junk for JunkFolders<D> {
     fn junk_accounts(&self) -> Vec<String> {
         self.accounts
             .iter()
@@ -146,8 +134,8 @@ impl<D: Dial + std::marker::Sync> Junk for JunkFolders<D> {
     /// with no readable `Date` counts.
     fn junk_headers(&self, email: &str, since: NaiveDate) -> Result<Vec<JunkHeader>, JunkFailure> {
         match self.account(email)? {
-            (account, Reader::Dialled) => self.reading(account, |examined| examined.headers(since)),
-            (account, Reader::Plugged(plugged)) => Ok((self.asked(account, plugged)?.iter())
+            (account, Server::Dialled) => self.reading(account, |examined| examined.headers(since)),
+            (account, Server::Plugged(plugged)) => Ok((self.asked(account, plugged)?.iter())
                 .filter_map(|raw| {
                     let parsed = MessageParser::default().parse_headers(raw);
                     let sent = parsed.as_ref().and_then(Message::date);
@@ -166,17 +154,17 @@ impl<D: Dial + std::marker::Sync> Junk for JunkFolders<D> {
             id,
         };
         match (self.account(email)?, id) {
-            ((account, Reader::Dialled), JunkId::Uid(uid)) => {
+            ((account, Server::Dialled), JunkId::Uid(uid)) => {
                 self.reading(account, |examined| examined.message(uid))
             }
-            ((account, Reader::Plugged(plugged)), JunkId::Digest(_)) => {
+            ((account, Server::Plugged(plugged)), JunkId::Digest(_)) => {
                 (self.asked(account, plugged)?.into_iter())
                     .find(|raw| digest(raw) == id)
                     .map(|raw| message_of(email, id, &raw))
                     .ok_or_else(missing)
             }
-            ((_, Reader::Dialled), JunkId::Digest(_))
-            | ((_, Reader::Plugged(_)), JunkId::Uid(_)) => Err(missing()),
+            ((_, Server::Dialled), JunkId::Digest(_))
+            | ((_, Server::Plugged(_)), JunkId::Uid(_)) => Err(missing()),
         }
     }
 }
