@@ -66,15 +66,28 @@ impl Sending {
     }
 }
 
-/// Whether `tap` may perform `proposal`: the operator's tap performs no card that sends,
-/// because sending stays the owner's tap on his own device.
+/// What a refusal of an operator's perform of a card that sends says.
+pub const OPERATOR_MAY_NOT_SEND: &str = "this card sends mail, and sending stays the owner's tap on his own device: \
+     the operator at the box's terminal may not perform it";
+
+impl Sending {
+    /// Whether a tap from `seat` may perform a card that sends this: the operator's tap performs no
+    /// card that sends, because sending stays the owner's tap on his own device.
+    #[must_use]
+    pub fn performed_from(self, seat: Seat) -> bool {
+        match (seat, self) {
+            (Seat::Operator, Sending::Sends) => false,
+            (Seat::Device, Sending::Sends | Sending::SendsNothing)
+            | (Seat::Operator, Sending::SendsNothing) => true,
+        }
+    }
+}
+
+/// Whether `tap` may perform `proposal`.
 pub fn performs(tap: &Tap, proposal: &Proposal) -> Result<(), Refusal> {
-    match (tap.seat(), Sending::of(proposal)) {
-        (Seat::Operator, Sending::Sends) => Err(Refusal::forbidden(
-            "this card sends mail, and sending stays the owner's tap on his own device: \
-             the operator at the box's terminal may not perform it",
-        )),
-        (Seat::Device, Sending::Sends | Sending::SendsNothing)
-        | (Seat::Operator, Sending::SendsNothing) => Ok(()),
+    if Sending::of(proposal).performed_from(tap.seat()) {
+        Ok(())
+    } else {
+        Err(Refusal::forbidden(OPERATOR_MAY_NOT_SEND))
     }
 }

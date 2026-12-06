@@ -898,7 +898,7 @@ impl Noded<InboxEvent> for InboxNode {
         const PHASE: usize = 24;
         let header = match &self.header {
             InboxHeader::Structure { kind } => kind.len(),
-            InboxHeader::Asked { proposal } => proposal.len(),
+            InboxHeader::Asked { proposal } | InboxHeader::Tapped { proposal } => proposal.len(),
             InboxHeader::Responded { proposal, .. } => proposal.len() + PHASE,
         };
         named_weight(&self.hash, &self.parents) + header

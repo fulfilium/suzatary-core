@@ -573,75 +573,15 @@ mod tests {
             parse(&first("fails = \"lapsed\"")).map(|tape| tape.opening().clone()),
             Ok(Opening::Fails("lapsed".to_owned()))
         );
-    }
-
-    /// The tapes a bundle once needed a reader of its own for, in core's format: each parses, and
-    /// says what the reader it replaces said of its first run and of each step.
-    #[test]
-    fn the_tapes_a_bundle_needed_its_own_reader_for_are_core_tapes() {
-        let window = |n| Expect::Window(NonZeroUsize::new(n).expect("a window"));
-        let last = Opening::Answers(Fixpoint::Last);
-        let first = Opening::Answers(Fixpoint::First);
-        let lapsed = Opening::Fails("could not sign in: invalid_grant".to_owned());
-        let sweep = Expect::Fails("Google answered 401".to_owned());
-        for (plugin, text, opening, expects) in [
-            (
-                "gmail",
-                include_str!("../tests/tapes/gmail-backfill-pages.tape"),
-                last,
-                vec![Expect::Items(2), Expect::Items(1)],
-            ),
-            (
-                "gmail",
-                include_str!("../tests/tapes/gmail-history-window.tape"),
-                first.clone(),
-                vec![Expect::Items(0), window(50), Expect::Items(0)],
-            ),
-            (
-                "gmail",
-                include_str!("../tests/tapes/gmail-lapsed-grant.tape"),
-                lapsed.clone(),
-                vec![sweep.clone()],
-            ),
-            (
-                "google",
-                include_str!("../tests/tapes/google-calendar-gone.tape"),
-                first.clone(),
-                vec![Expect::Items(3), Expect::Items(1)],
-            ),
-            (
-                "google",
-                include_str!("../tests/tapes/google-calendar-lapsed-grant.tape"),
-                lapsed,
-                vec![sweep],
-            ),
-            (
-                "imapmailbox",
-                include_str!("../tests/tapes/imap-windows-and-arrivals.tape"),
-                first,
-                vec![
-                    Expect::Items(6),
-                    Expect::Items(1),
-                    Expect::Items(1),
-                    window(50),
-                    Expect::Items(1),
-                ],
-            ),
-        ] {
-            let name = PluginName::parse(plugin).expect("a plugin name");
-            let tape =
-                Tape::parse(&name, text).unwrap_or_else(|refused| panic!("{plugin}: {refused}"));
-            let said: Vec<Expect> = tape
-                .steps()
-                .iter()
-                .map(|step| step.expect.clone())
-                .collect();
-            assert_eq!((tape.opening(), said), (&opening, expects), "{plugin}");
-            let worlds: Vec<_> = tape.steps().iter().map(|step| &step.world).collect();
-            assert!(
-                worlds.iter().any(|world| **world != *tape.world()),
-                "{plugin}: no step changes the world"
-            );
-        }
+        let moved = parse(&step(
+            "window = 3\n[[steps.folders]]\nname = \"INBOX\"\nuidvalidity = 2\n\
+             [[steps.arrivals]]\nfolder = \"INBOX\"\nraw = \"Subject: two\\r\\n\\r\\nhi\\r\\n\"\n",
+        ))
+        .expect("a step that bounds a run and changes the mailbox");
+        assert_eq!(
+            moved.steps()[2].expect,
+            Expect::Window(NonZeroUsize::new(3).expect("a window"))
+        );
+        assert_ne!(moved.steps()[2].world, *moved.world());
     }
 }

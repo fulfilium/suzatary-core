@@ -16,6 +16,8 @@ mod frontiers;
 mod held_copies;
 #[path = "held_lines.rs"]
 mod held_lines;
+#[path = "inbox_rule.rs"]
+mod inbox_rule;
 #[path = "known_pull.rs"]
 mod known_pull;
 #[path = "lines_rule.rs"]
