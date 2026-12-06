@@ -310,38 +310,58 @@ mod tests {
         }
     }
 
+    /// Each cause for an alarm speaks, naming what it found: a stale pass, no pass, a heartbeat
+    /// that is no timestamp, a failed stage (even with a fresh heartbeat) and its streak, an
+    /// outcome file that will not parse.
     #[test]
-    fn a_stale_pass_names_the_age() {
-        let line = alarm(
-            at("2026-09-20T07:00:14"),
-            Some("2026-09-17T07:00:14"),
-            1.0,
-            &PassOutcome::Absent,
-        )
-        .expect("past the threshold, this arm must say something");
-        assert!(line.contains("72.0 hours"), "{line}");
-        assert!(line.contains("2026-09-17T07:00:14"), "{line}");
-    }
-
-    /// A wiped state directory or a wrong `mail.heartbeat` path must not read as a quiet day.
-    #[test]
-    fn never_run_says_so_rather_than_staying_quiet() {
-        let line = alarm(at("2026-09-20T00:00:00"), None, 1.0, &PassOutcome::Absent)
-            .expect("absence must say something");
-        assert!(line.contains("no recorded pass"), "{line}");
-    }
-
-    #[test]
-    fn unparseable_content_says_so_rather_than_reading_as_healthy() {
-        let line = alarm(
-            at("2026-09-20T00:00:00"),
-            Some("not a timestamp"),
-            1.0,
-            &PassOutcome::Absent,
-        )
-        .expect("a heartbeat that cannot be trusted must not be silent");
-        assert!(line.contains("does not read as a timestamp"), "{line}");
-        assert!(line.contains("not a timestamp"), "{line}");
+    fn every_cause_for_an_alarm_speaks_and_names_what_it_found() {
+        let failed = |stage, count| {
+            PassOutcome::Recorded(Recorded::Failed {
+                at: "2026-09-20T07:04:00".to_owned(),
+                stage,
+                count: n(count),
+            })
+        };
+        let none = PassOutcome::Absent;
+        for (now, beat, outcome, says) in [
+            (
+                "2026-09-20T07:00:14",
+                Some("2026-09-17T07:00:14"),
+                &none,
+                &["72.0 hours", "2026-09-17T07:00:14"][..],
+            ),
+            ("2026-09-20T00:00:00", None, &none, &["no recorded pass"]),
+            (
+                "2026-09-20T00:00:00",
+                Some("not a timestamp"),
+                &none,
+                &["does not read as a timestamp", "not a timestamp"],
+            ),
+            (
+                "2026-09-20T07:05:00",
+                Some("2026-09-20T07:00:00"),
+                &failed(Stage::Verify, 1),
+                &["verify", "FAILED"],
+            ),
+            (
+                "2026-09-20T07:05:00",
+                Some("2026-09-17T07:00:00"),
+                &failed(Stage::Sync, 12),
+                &["12"],
+            ),
+            (
+                "2026-09-20T07:05:00",
+                Some("2026-09-20T07:00:00"),
+                &PassOutcome::Unparseable,
+                &["outcome file"],
+            ),
+        ] {
+            let line = alarm(at(now), beat, 1.0, outcome)
+                .unwrap_or_else(|| panic!("{outcome:?} at {now} must speak"));
+            for word in says {
+                assert!(line.contains(word), "{word} not in {line}");
+            }
+        }
     }
 
     #[test]
@@ -390,51 +410,6 @@ mod tests {
         ] {
             assert_eq!(PassOutcome::parse(line), outcome, "{line:?}");
         }
-    }
-
-    #[test]
-    fn failed_and_fresh_speaks_naming_the_stage() {
-        let line = alarm(
-            at("2026-09-20T07:05:00"),
-            Some("2026-09-20T07:00:00"),
-            1.0,
-            &PassOutcome::Recorded(Recorded::Failed {
-                at: "2026-09-20T07:04:00".to_owned(),
-                stage: Stage::Verify,
-                count: n(1),
-            }),
-        )
-        .expect("a failed outcome must speak even with a fresh heartbeat");
-        assert!(line.contains("verify"), "{line}");
-        assert!(line.contains("FAILED"), "{line}");
-    }
-
-    #[test]
-    fn failed_with_twelve_consecutive_names_the_streak() {
-        let line = alarm(
-            at("2026-09-20T07:05:00"),
-            Some("2026-09-17T07:00:00"),
-            1.0,
-            &PassOutcome::Recorded(Recorded::Failed {
-                at: "2026-09-20T07:04:00".to_owned(),
-                stage: Stage::Sync,
-                count: n(12),
-            }),
-        )
-        .expect("a failed outcome must speak");
-        assert!(line.contains("12"), "{line}");
-    }
-
-    #[test]
-    fn unparseable_outcome_speaks() {
-        let line = alarm(
-            at("2026-09-20T07:05:00"),
-            Some("2026-09-20T07:00:00"),
-            1.0,
-            &PassOutcome::Unparseable,
-        )
-        .expect("an outcome file that will not parse must not read as healthy");
-        assert!(line.contains("outcome file"), "{line}");
     }
 
     fn a_stage() -> impl Strategy<Value = Stage> {

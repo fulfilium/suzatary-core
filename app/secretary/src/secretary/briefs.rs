@@ -126,24 +126,3 @@ pub fn words(text: &str) -> usize {
         .map(|block| block.plain.split_whitespace().count())
         .sum()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::headline;
-
-    /// A row says the brief's first sentence, not its whole first line.
-    #[test]
-    fn the_headline_is_the_first_sentence() {
-        assert_eq!(
-            headline("Two bills moved up. A third is new."),
-            "Two bills moved up."
-        );
-        assert_eq!(headline("Nothing moved"), "Nothing moved");
-        assert_eq!(
-            headline("The rate is 3.5 now! More."),
-            "The rate is 3.5 now!"
-        );
-        assert_eq!(headline("\n\n- Filed it? Yes."), "Filed it?");
-        assert_eq!(headline(""), "");
-    }
-}

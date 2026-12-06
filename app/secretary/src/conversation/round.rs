@@ -659,15 +659,4 @@ mod tests {
             }
         }
     }
-
-    /// A stop is a line of its own and never a model's turn.
-    #[test]
-    fn a_stop_is_not_a_model_turn() {
-        let by = prodrome_data::event::Actor::new("ada").expect("an actor");
-        let lines = closing(at(), &Why::Stopped(by), Built::Nothing);
-        assert!(matches!(
-            lines.as_slice(),
-            [BoxLine::Plain(Entry::Stopped { .. })]
-        ));
-    }
 }

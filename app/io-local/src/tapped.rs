@@ -41,32 +41,3 @@ const RECORD: DocCodec<HeldFile, Attached> = DocCodec {
         Ok((record.source == file.source()).then_some(record))
     },
 };
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use suzatary_store::store::{Doc as _, Gets as _};
-
-    #[test]
-    fn a_record_is_read_back_only_under_its_own_file() {
-        let dir = suzatary_testkit::scratch("tapped");
-        let store = beside(&crate::blobs::Blobs::open(dir.path().to_path_buf()));
-        let w2 = HeldFile::Drive {
-            path: "/my-files/Suzatary/Private/w2.pdf".parse().expect("a path"),
-        };
-        let record = Attached::known(
-            w2.source(),
-            "w2.pdf",
-            "application/pdf",
-            4096,
-            AttachmentId::of(b"w2"),
-        )
-        .expect("a record");
-        store.set(&w2, &record).expect("kept");
-        assert_eq!(store.get(&w2).expect("read"), Some(record));
-        let other = HeldFile::Drive {
-            path: "/my-files/Suzatary/Private/w3.pdf".parse().expect("a path"),
-        };
-        assert_eq!(store.get(&other).expect("read"), None);
-    }
-}

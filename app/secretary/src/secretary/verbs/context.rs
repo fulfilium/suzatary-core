@@ -129,9 +129,10 @@ mod tests {
         )
     }
 
-    /// A locked store names no secret unset, and is asked once, not once per name and state.
+    /// A locked store names no secret unset and is asked once, not once per name and state; a
+    /// value the store could not read is that name's, and the others are named as they stand.
     #[test]
-    fn a_locked_store_is_asked_once_and_names_nothing_unset() {
+    fn a_locked_store_is_asked_once_and_a_failed_name_is_named_apart() {
         let caps = FakeSecrets::new(
             &[],
             &[suzatary_connect::settings::MODEL_TOKEN, "NTFY_TOPIC"],
@@ -141,11 +142,7 @@ mod tests {
             "the secret store is locked, so no declared secret could be read"
         );
         assert_eq!(caps.asked.load(Ordering::SeqCst), 1);
-    }
 
-    /// A value the store could not read is that name's: the others are named as they stand.
-    #[test]
-    fn a_name_the_store_failed_on_is_named_apart() {
         let mut caps = FakeSecrets::new(&[], &[]);
         caps.failed.insert("NTFY_TOPIC");
         assert_eq!(

@@ -125,7 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn a_draw_is_43_characters_of_the_unreserved_alphabet() {
+    fn a_draw_is_43_unreserved_characters_and_a_state_of_another_shape_is_refused() {
         let entropy = Counting(std::sync::atomic::AtomicU8::new(0));
         let first = State::draw(&entropy).expect("a state");
         let second = State::draw(&entropy).expect("a state");
@@ -138,10 +138,6 @@ mod tests {
         assert_eq!(State::parse(first.as_str()), Some(first.clone()));
         assert_eq!(format!("{first:?}"), "State(<redacted>)");
         assert!(!format!("{verifier:?}").contains(verifier.expose()));
-    }
-
-    #[test]
-    fn a_state_of_another_shape_is_refused() {
         for text in [
             "",
             "short",

@@ -501,20 +501,20 @@ mod tests {
     }
 
     #[test]
-    fn a_slug_is_the_address_with_its_punctuation_flattened() {
+    fn slugs_flatten_punctuation_and_carry_no_edge_dashes() {
         assert_eq!(
             ms("ada@university.example", "study").slug(),
             "ada-at-university-example".to_owned()
         );
-    }
-
-    #[test]
-    fn a_folder_slug_has_no_leading_or_trailing_dashes() {
-        assert_eq!(folder_slug("Sent Items"), "sent-items");
-        assert_eq!(folder_slug("INBOX"), "inbox");
-        assert_eq!(folder_slug("robotics/worldwide"), "robotics-worldwide");
-        assert_eq!(folder_slug(" [Gmail]/Sent Mail "), "gmail-sent-mail");
-        assert_eq!(folder_slug("---"), "");
+        for (folder, slug) in [
+            ("Sent Items", "sent-items"),
+            ("INBOX", "inbox"),
+            ("robotics/worldwide", "robotics-worldwide"),
+            (" [Gmail]/Sent Mail ", "gmail-sent-mail"),
+            ("---", ""),
+        ] {
+            assert_eq!(folder_slug(folder), slug, "{folder:?}");
+        }
     }
 
     #[test]

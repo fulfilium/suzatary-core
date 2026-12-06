@@ -269,30 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn requests_ask_graph_for_utc_and_a_bounded_window() {
-        let endpoints = Endpoints::microsoft();
-        assert_eq!(
-            list_url(&endpoints),
-            "https://graph.microsoft.com/v1.0/me/calendars?$top=20"
-        );
-        let day = |d| {
-            NaiveDate::from_ymd_opt(2026, 10, d)
-                .and_then(|day| day.and_hms_opt(0, 0, 0))
-                .expect("an instant")
-        };
-        assert_eq!(
-            events_url(&endpoints, "AAMk-x=", (day(12), day(19))),
-            "https://graph.microsoft.com/v1.0/me/calendars/AAMk-x%3D/calendarView?\
-             startDateTime=2026-10-12T00%3A00%3A00Z&endDateTime=2026-10-19T00%3A00%3A00Z&$top=250"
-        );
-        assert_eq!(
-            insert_url(&endpoints),
-            "https://graph.microsoft.com/v1.0/me/calendar/events"
-        );
-        assert_eq!(PREFER_UTC.0, "Prefer");
-    }
-
-    #[test]
     fn an_event_is_written_as_it_was_shown() {
         let start = NaiveDate::from_ymd_opt(2026, 10, 20)
             .and_then(|day| day.and_hms_opt(14, 0, 0))

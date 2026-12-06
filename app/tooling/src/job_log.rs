@@ -196,60 +196,44 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_test_and_its_panic() {
-        let log = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/x.rs:3:5:\nassertion failed\n\ntest result: FAILED. 1 passed; 1 failed\n";
-        assert_eq!(
-            lines(log),
-            [
-                "test b ... FAILED",
-                "thread 'b' panicked at src/x.rs:3:5:",
-                "test result: FAILED. 1 passed; 1 failed"
-            ]
-        );
-    }
-
-    #[test]
-    fn a_compiler_error_with_its_place() {
-        let log = "   Compiling x v0.1.0\nerror[E0308]: mismatched types\n  --> src/x.rs:4:9\n   |\n4  |     let a: u8 = \"s\";\nwarning: unused\n";
-        assert_eq!(
-            lines(log),
-            ["error[E0308]: mismatched types", "  --> src/x.rs:4:9"]
-        );
-    }
-
-    #[test]
-    fn an_e2e_scene_stops_at_the_stack() {
-        let log = "\x1b[32m✔ list: a row (12ms)\x1b[39m\n\x1b[31m✖ inbox: it opens (240ms)\x1b[39m\n  Error: waited for it\n    last: false\n      at Context.<anonymous> (file:///b.mjs:1:1)\n  Error: not read\nnext line\n";
-        assert_eq!(
-            lines(log),
-            [
-                "✖ inbox: it opens (240ms)",
-                "  Error: waited for it",
-                "    last: false"
-            ]
-        );
-    }
-
-    #[test]
-    fn a_train_line_says_red_or_refused() {
-        let log = "train: building\ntrain: tree half is red\nmerge-gate: clippy refused\nmerge-gate: tired\n";
-        assert_eq!(
-            lines(log),
-            ["train: tree half is red", "merge-gate: clippy refused"]
-        );
-    }
-
-    #[test]
-    fn the_gates_block_stands_alone() {
-        let log = "error[E1]: early\n==> the failing steps' last lines\n--- clippy\nerror[E1]: early\nsize: rust 1\nerror[E2]: after\n";
-        assert_eq!(
-            lines(log),
-            [
-                "==> the failing steps' last lines",
-                "--- clippy",
-                "error[E1]: early"
-            ]
-        );
+    fn the_lines_that_name_a_failure_are_kept_with_their_place() {
+        let cases: [(&str, &[&str]); 5] = [
+            (
+                "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/x.rs:3:5:\nassertion failed\n\ntest result: FAILED. 1 passed; 1 failed\n",
+                &[
+                    "test b ... FAILED",
+                    "thread 'b' panicked at src/x.rs:3:5:",
+                    "test result: FAILED. 1 passed; 1 failed",
+                ],
+            ),
+            (
+                "   Compiling x v0.1.0\nerror[E0308]: mismatched types\n  --> src/x.rs:4:9\n   |\n4  |     let a: u8 = \"s\";\nwarning: unused\n",
+                &["error[E0308]: mismatched types", "  --> src/x.rs:4:9"],
+            ),
+            (
+                "\x1b[32m✔ list: a row (12ms)\x1b[39m\n\x1b[31m✖ inbox: it opens (240ms)\x1b[39m\n  Error: waited for it\n    last: false\n      at Context.<anonymous> (file:///b.mjs:1:1)\n  Error: not read\nnext line\n",
+                &[
+                    "✖ inbox: it opens (240ms)",
+                    "  Error: waited for it",
+                    "    last: false",
+                ],
+            ),
+            (
+                "train: building\ntrain: tree half is red\nmerge-gate: clippy refused\nmerge-gate: tired\n",
+                &["train: tree half is red", "merge-gate: clippy refused"],
+            ),
+            (
+                "error[E1]: early\n==> the failing steps' last lines\n--- clippy\nerror[E1]: early\nsize: rust 1\nerror[E2]: after\n",
+                &[
+                    "==> the failing steps' last lines",
+                    "--- clippy",
+                    "error[E1]: early",
+                ],
+            ),
+        ];
+        for (log, want) in cases {
+            assert_eq!(lines(log), want, "{log}");
+        }
     }
 
     #[test]

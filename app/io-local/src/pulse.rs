@@ -148,26 +148,23 @@ mod tests {
         );
     }
 
-    /// A line with no count starts the run at one.
+    /// A line with no count starts the run at one, and a garbled line is replaced by the next
+    /// pass.
     #[test]
-    fn a_line_without_a_count_is_followed_by_the_second_failure() {
+    fn an_old_or_garbled_outcome_line_is_read_and_then_replaced() {
         let dir = suzatary_testkit::scratch("pulse");
+        let pulse = Pulse::at(&dir.path().join("triage-heartbeat"));
         std::fs::write(
             dir.path().join(OUTCOME),
             "failed 2026-10-07T08:00:00 verify\n",
         )
         .expect("writes");
-        let next = Pulse::at(&dir.path().join("triage-heartbeat"))
+        let next = pulse
             .record(Pass::Failed(Stage::Verify), at("2026-10-07T08:05:00"))
             .expect("records");
         assert_eq!(next.line(), "failed 2026-10-07T08:05:00 verify 2");
-    }
 
-    #[test]
-    fn a_garbled_line_is_unparseable_and_the_next_pass_replaces_it() {
-        let dir = suzatary_testkit::scratch("pulse");
         std::fs::write(dir.path().join(OUTCOME), "half a line\n").expect("writes");
-        let pulse = Pulse::at(&dir.path().join("triage-heartbeat"));
         assert_eq!(pulse.last_outcome(), PassOutcome::Unparseable);
         let next = pulse
             .record(Pass::Failed(Stage::Push), at("2026-10-07T08:05:00"))

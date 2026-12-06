@@ -534,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn a_uid_is_read_back_out_of_a_name_with_or_without_flags() {
+    fn a_uid_and_the_seen_flag_are_read_back_out_of_a_name() {
         assert_eq!(
             uid_of_maildir_name("a1b2c3d4e5f6a7b8.u12345.ms"),
             Some(12345)
@@ -547,10 +547,7 @@ mod tests {
         assert_eq!(uid_of_maildir_name("7d05a21f12b7b0fc.ms"), None);
         assert_eq!(uid_of_maildir_name("1752513600.123456.ms:2,S"), None);
         assert_eq!(uid_of_maildir_name("x.unot.ms"), None);
-    }
 
-    #[test]
-    fn the_seen_flag_is_an_s_in_the_flags_part_and_nowhere_else() {
         assert!(is_seen_name("x.u1.ms:2,S"));
         assert!(is_seen_name("x.u1.ms:2,RS"));
         assert!(!is_seen_name("x.u1.ms"));
@@ -561,7 +558,7 @@ mod tests {
     }
 
     #[test]
-    fn a_first_inbox_pull_fetches_everything_the_search_found() {
+    fn a_first_inbox_pull_fetches_everything_the_search_found_and_a_second_nothing() {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two"), (3, "three")]);
         let maildir = FakeMaildir::default();
         let (done, kept) = synced(&mut server, &maildir, SyncState::default(), &inbox());
@@ -574,16 +571,10 @@ mod tests {
         assert_eq!(server.examined, vec![INBOX.to_owned()]);
         assert!(server.stored_seen.is_empty());
         assert_eq!(maildir.names().len(), 3);
-    }
 
-    #[test]
-    fn a_second_pull_over_the_same_mailbox_fetches_nothing() {
-        let mut server = FakeServer::new("7", &[(1, "one"), (2, "two")]);
-        let maildir = FakeMaildir::default();
-        let (_, first) = synced(&mut server, &maildir, SyncState::default(), &inbox());
-        let (again, kept) = synced(&mut server, &maildir, first.clone(), &inbox());
-        assert_eq!(again.fetched, 0);
-        assert_eq!(kept.synced, first.synced);
+        let (again, kept_again) = synced(&mut server, &maildir, kept.clone(), &inbox());
+        assert_eq!(again.fetched, 0, "a second pull over the same mailbox");
+        assert_eq!(kept_again.synced, kept.synced);
     }
 
     #[test]

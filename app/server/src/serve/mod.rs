@@ -176,7 +176,6 @@ pub struct Inner {
     /// Only a chain whose heads moved is reread.
     pub read: Arc<Mutex<chain_set::Read>>,
     pub asking: Arc<Mutex<Cache<Vec<overview::Asking>, Lru>>>,
-    pub built: Arc<Mutex<Cache<overview::Build, Lru>>>,
     /// Reached only by a tapped device card.
     pub keys: Option<Arc<BoxKeys>>,
     pub requests: Arc<Requests>,
@@ -422,7 +421,6 @@ impl State {
             data,
             read: Arc::default(),
             asking: Arc::new(Mutex::new(Cache::new(Lru::new(4)))),
-            built: Arc::new(Mutex::new(Cache::new(Lru::new(4)))),
             keys: None,
             requests,
             asks,
