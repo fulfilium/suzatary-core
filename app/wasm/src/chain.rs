@@ -7,8 +7,10 @@ use prodrome_data::event::{Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
 use suzatary_api::wire::Order;
 use suzatary_record::record::todo_event;
+use suzatary_signatures::chain_skeleton::ChainHeader;
+use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::objects::Object;
+use suzatary_store::replica::objects::{Move, Object};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use wasm_bindgen::prelude::*;
 
@@ -109,6 +111,60 @@ impl Chain {
             "losses": untaken.iter().map(|o| o.name().as_str()).collect::<Vec<_>>(),
             "waiting": untaken.iter().filter(|o| trusting.contains(o.name())).count(),
         }))
+    }
+}
+
+#[wasm_bindgen]
+impl Chain {
+    /// The frame of `own`, `EarlierChain.own_writes`'s answer, made and not taken: the replica
+    /// takes it through [`Chain::apply`] once kept. A write already held keeps its furthest answer.
+    pub fn carry(&self, own: &str) -> Result<Vec<u8>, JsError> {
+        #[derive(serde::Deserialize)]
+        struct Carried {
+            literal: String,
+            answer: suzatary_store::replica::writes::Answer,
+        }
+        let carried: Vec<Carried> = crate::parsed("own", own)?;
+        let schema = suzatary_record::record::chain_vocabulary();
+        let owned = carried
+            .into_iter()
+            .map(|c| suzatary_store::replica::writes::Own {
+                node: Object::read::<Event>(&schema, c.literal),
+                answer: c.answer,
+            })
+            .collect();
+        crate::object_rows::framed(&Move::<Skeletal<ChainHeader>>::Own(owned))
+    }
+}
+
+/// A chain as an earlier build kept it, as whole objects: read only for the writes it carries.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct EarlierChain(crate::object_rows::Store<Event, Object, true>);
+
+#[wasm_bindgen]
+impl EarlierChain {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> EarlierChain {
+        EarlierChain::default()
+    }
+
+    /// The snapshot `bytes` (none for the empty one) and then `frames`, refused where they do not read.
+    pub fn load(&mut self, bytes: Option<Vec<u8>>, frames: &[u8]) -> Result<(), JsError> {
+        self.0.load(bytes, frames).map(|_| ())
+    }
+
+    /// `[{hash, literal, answer}]`: every write this tab made, with the box's answer to it.
+    pub fn own_writes(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .0
+                .replica()
+                .own()
+                .map(|own| serde_json::json!({ "hash": own.node.name().as_str(), "literal": own.node.literal(), "answer": own.answer }))
+                .collect::<Vec<_>>(),
+        )
     }
 }
 
@@ -213,8 +269,18 @@ impl Chain {
     /// to every set but itself.
     pub fn order(&self, a: &str, b: &str) -> Result<String, JsError> {
         let (a, b) = (hashes(a, "a")?, hashes(b, "b")?);
-        let standing = self.0.replica().standing();
-        let by: BTreeMap<&Hash, &Object> = standing.iter().map(|o| (o.name(), *o)).collect();
+        let replica = self.0.replica();
+        let landed = replica.rows().landed().replica().read();
+        let by: BTreeMap<&Hash, &[Hash]> = landed
+            .nodes()
+            .map(|n| (n.name(), n.rests_on()))
+            .chain(
+                replica
+                    .standing_own()
+                    .into_iter()
+                    .map(|o| (o.name(), o.rests_on())),
+            )
+            .collect();
         let under = |names: &BTreeSet<Hash>| -> Option<BTreeSet<Hash>> {
             let mut seen = BTreeSet::new();
             let mut left: Vec<Hash> = names.iter().cloned().collect();
@@ -222,7 +288,7 @@ impl Chain {
                 if seen.contains(&name) {
                     continue;
                 }
-                left.extend(by.get(&name)?.rests_on().iter().cloned());
+                left.extend(by.get(&name)?.iter().cloned());
                 seen.insert(name);
             }
             Some(seen)
@@ -278,13 +344,17 @@ mod tests {
             .as_str()
             .to_owned();
         let answer = serde_json::json!({
-            "objects": [{ "hash": hash, "literal": genesis }], "heads": [hash], "untrusted": [],
-            "root": null, "geneses": [hash], "epoch": 1, "since": "Known",
+            "nodes": [{ "hash": hash, "parents": [], "size": genesis.len(), "header": { "node": "structure", "kind": "Genesis" } }],
+            "heads": { "are": "these", "heads": [hash] }, "untrusted": [], "root": null,
+            "geneses": [hash], "epoch": 1, "since": "Known",
             "frontier": { "digest": "9".repeat(64), "count": 1 },
+            "rest": 0, "size": 0, "weight": 0,
         });
         let mut chain = Chain::new();
         chain.piece(&answer.to_string(), 1.0).expect("a piece");
         chain.land().expect("landed");
+        let held = serde_json::json!([{ "hash": hash, "text": genesis }]);
+        chain.hold(&held.to_string(), "[]").expect("held");
         chain
     }
 
@@ -442,6 +512,72 @@ mod tests {
             ])
         );
         assert_eq!(signing(&[]), Vec::<String>::new());
+    }
+
+    /// A copy of the form before the skeleton holds writes the box has not taken, one refused for
+    /// good in the box's words. Carried into a chain of this form, each is held again with its
+    /// answer: nothing a device had not sent is lost, and the refusal is still named.
+    #[test]
+    fn an_earlier_copy_is_carried_with_every_answer() {
+        let genesis = format!("Genesis(label='life', nonce='{}')", "0".repeat(32));
+        let schema = suzatary_record::record::chain_vocabulary();
+        let hash = Object::read::<Event>(&schema, genesis.clone())
+            .name()
+            .as_str()
+            .to_owned();
+        let answer = serde_json::json!({
+            "objects": [{ "hash": hash, "literal": genesis }], "heads": [hash], "untrusted": [],
+            "root": null, "geneses": [hash], "epoch": 1, "since": "Known",
+            "frontier": { "digest": "9".repeat(64), "count": 1 },
+        });
+        let mut old = super::EarlierChain::new();
+        old.0.piece(&answer.to_string(), 1.0).expect("a piece");
+        old.0.land().expect("landed");
+        for (todo, note) in [("alpha", "act 1"), ("beta", "act 2")] {
+            let event = lifecycle("Completed", todo, "2026-11-20T09:00:00", "owner", note)
+                .expect("an event");
+            let made: Vec<serde_json::Value> = serde_json::from_str(
+                &old.0
+                    .append(&serde_json::json!([event]).to_string())
+                    .expect("sealed"),
+            )
+            .expect("json");
+            let literals = serde_json::json!([made[0]["literal"]]).to_string();
+            let frame = old.0.writing(&literals).expect("a frame");
+            old.0.apply(&frame).expect("kept");
+        }
+        let refused: Vec<String> = serde_json::from_str(&old.0.unsent().expect("unsent"))
+            .map(|posts: Vec<Vec<serde_json::Value>>| {
+                posts
+                    .iter()
+                    .flatten()
+                    .filter(|o| {
+                        o["literal"]
+                            .as_str()
+                            .is_some_and(|l| l.contains("note='act 2'"))
+                    })
+                    .map(|o| o["hash"].as_str().expect("a name").to_owned())
+                    .collect()
+            })
+            .expect("json");
+        old.0
+            .refuse(&serde_json::json!(refused).to_string(), "no")
+            .expect("refused");
+        let bytes = old.0.snapshot().expect("a snapshot");
+
+        let mut read = super::EarlierChain::new();
+        read.load(Some(bytes), &[]).expect("the earlier form reads");
+        let own = read.own_writes().expect("own writes");
+        let mut chain = begun();
+        let frame = chain.carry(&own).expect("a frame");
+        chain.apply(&frame).expect("kept");
+        let read = reading(&chain);
+        assert_eq!(
+            read["todos"],
+            serde_json::json!({ "alpha": "Sending", "beta": "Refused" })
+        );
+        assert_eq!(read["refused"], serde_json::json!(["no"]));
+        assert_eq!(read["losses"].as_array().expect("losses").len(), 2);
     }
 
     proptest::proptest! {

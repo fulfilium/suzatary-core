@@ -16,10 +16,13 @@ import { entriesOf, objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
+import idb from "../src/app/idb"
+import { EARLIER_CHAIN } from "./earlierchain"
+import { REPLICA } from "../src/stores/objects"
 import { forAllAsync } from "./gen"
 import { notice } from "../src/view/toast"
 import heads from "../src/prodrome/heads"
-import { answerOf, headsOf, heldChain, holdAll } from "./held"
+import { chainContentOf, chainSkeletonOf, headsOf, heldChain, holdAll } from "./held"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
@@ -62,7 +65,8 @@ Object.assign(globalThis, {
   fetch: async (input: string | URL, init?: RequestInit): Promise<Response> => {
     if (down) return new Response("", { status: 503 })
     const url = new URL(String(input), "http://box")
-    if (url.pathname !== "/api/life/objects") return new Response("", { status: 404 })
+    if (url.pathname === "/api/life/content") return json(chainContentOf(url.searchParams.get("hashes") ?? "", held))
+    if (url.pathname !== "/api/life/objects" && url.pathname !== "/api/life/skeleton") return new Response("", { status: 404 })
     const method = init?.method ?? "GET"
     asked.push(method)
     if (method === "POST") {
@@ -88,7 +92,7 @@ Object.assign(globalThis, {
     atGate()
     await gate
     const from = after(since)
-    return json({ ...answerOf(held, chain.untrusted, root), objects: from === null ? held : held.slice(from), frontier: frontier() })
+    return json({ ...chainSkeletonOf(from === null ? held : held.slice(from), chain.untrusted, root, held), frontier: frontier() })
   },
 })
 
@@ -578,5 +582,24 @@ test("a frame of an earlier build's form is kept aside on a chain, listed as a c
   assert.deepEqual(await reloaded.ask({ type: "Earlier" }), ["chain/life"], "listed where the device's copies are")
   assert.deepEqual(rows, [], "and named in no row that asks for the owner")
   assert.equal(await read(reloaded), cold(), "the chain reads the box")
+  await settled()
+})
+
+test("a device holding the chain in the form before the skeleton loses no act: the unsent one is posted once, the refused one stays named, and the copy is let go", async () => {
+  fakeIndexedDB()
+  held = [...start]
+  down = false
+  await idb.within(REPLICA, "readwrite", store => idb.done(store.put({ through: 1, bytes: EARLIER_CHAIN }, "chain/life/snapshot")))
+  const t = await tab()
+  assert.equal(await t.ask({ type: "Exchange", chain: "life" }), true)
+  assert.equal(sealings(1), 1, "the act the box had not taken is posted, once")
+  assert.equal(sealings(2), 0, "the act the box refused is not posted again")
+  const unsent = await t.ask({ type: "Unsent", chain: "life" })
+  assert.deepEqual(unsent.refused, ["no"], "and it is named in the box's words")
+  assert.equal(unsent.losses.length, 1, "the refused act is what a reset would lose; the posted one is the box's")
+  assert.deepEqual(await t.ask({ type: "Earlier" }), [], "the earlier copy is let go once nothing in it waits to be posted")
+  const again = await tab()
+  await again.ask({ type: "Exchange", chain: "life" })
+  assert.equal(sealings(1), 1, "a second start posts nothing again")
   await settled()
 })

@@ -47,6 +47,7 @@ POST /api/secretary/memory/{id}/forget act signed
 GET /api/secretary/record read -
 POST /api/secretary/record/{node}/retract tap signed
 POST /api/secretary/replace/{handle} write signed
+GET /api/skeleton read -
 GET /api/stores/events read -
 GET /api/stores/inbox/skeleton read -
 GET /api/stores/lines/skeleton read -
@@ -66,6 +67,7 @@ GET /api/{chain}/fold read -
 GET /api/{chain}/me read -
 GET /api/{chain}/objects read -
 POST /api/{chain}/objects act -
+GET /api/{chain}/skeleton read -
 GET /api/{chain}/tip read -
 GET /api/{chain}/todo/{id} read -
 POST /api/{chain}/todo/{id}/build tap signed

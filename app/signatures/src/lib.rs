@@ -5,6 +5,7 @@
 
 pub mod believed;
 pub mod chain_set;
+pub mod chain_skeleton;
 pub mod devices;
 pub mod epoch;
 pub mod signatures;

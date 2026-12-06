@@ -1,7 +1,7 @@
 # LAZYSYNC — a store's skeleton eagerly, its content by hash on demand
 
-*Status: OPEN for roadmap `lazysync`, stages 5 and 6 (§12). Stages 1 to 4 (the
-lines and the inbox) have landed; what a new device's first load measures of them, and what
+*Status: OPEN for roadmap `lazysync`, stage 6 (§12). Stages 1 to 5 (the
+lines, the inbox and the chains) have landed; what a new device's first load measures of them, and what
 is left of the lines by need, is `docs/COLDSYNC-PLAN-2026-11-24.md`. `coreskeleton` (§16) is designed and built by
 `docs/ONEOWNER-PLAN-2026-11-02.md` stage 3. Section numbers are kept because
 other plans cite them.*
@@ -104,7 +104,7 @@ the inbox's and the topics' replicas still hold whole objects.
 | today | after |
 |---|---|
 | `GET /api/stores/inbox/objects` (`storereads.objects`) | stage 4 (landed, §17): the inbox's skeleton pulled into its core replica, its cards' content fetched by name into the `content` store |
-| `GET /api/<chain>/objects` (whole, `Cut::Whole`) | stage 5: the same; the tab's own sealed objects stay whole (it wrote them, and they must be posted) |
+| `GET /api/<chain>/objects` (whole, `Cut::Whole`) | stage 5 (landed, §18): the same; the tab's own sealed objects stay whole (it wrote them, and they must be posted) |
 | `stores.overtaken`, a reset on a later epoch | unchanged: the skeleton answer carries the epoch. Content rows are not reset: they are right for their names whatever the epoch, and go as garbage (§7) |
 
 What a page asks of a store is unchanged. What changes is what a reading may
@@ -201,8 +201,8 @@ Each stage is one PR, a series of commits, each buildable and tested.
 4. Stage 4 (the inbox): landed (§17). Its skeleton (§2's inbox header), its content by name, and
    the stage-2 port onto its core replica, with §5's law over the inbox and
    §11's upgrade.
-5. **The chains.** Their skeleton, the content of every register's frontier
-   fetched first, and the upgrade of §11 that never drops an unsent act.
+5. Stage 5 (the chains): landed (§18). Their skeleton, the content of every register's
+   frontier fetched first, and the upgrade of §11 that never drops an unsent act.
 6. **Deletion and compaction.** `GET /api/stores/<store>/objects` and the
    chains' whole pull are deleted with their tests once no page calls them;
    parents sent as indices into the answer if a measurement shows the names
@@ -257,3 +257,38 @@ object yet, but the taps of `LOCALTAPS-PLAN` will, and a write kept in the earli
 must not be lost to the change. The inbox is then pulled as a skeleton from nothing.
 `GET /api/stores/inbox/objects` stays until stage 6: the box's own tests read the inbox
 through it, and no tab does.
+
+## 18. Stage 5 as built
+
+A chain's header (`ChainHeader`, `suzatary_signatures::chain_skeleton`) is `Structure { kind }`,
+`Defined`, or `Todo { todo, at, actor, wrote }`, where `wrote` is `Created`, `Completed`,
+`Cancelled`, `Reopened`, `Tended`, `SpecRevised` or `Authored { pricing }`. The registers an event
+writes (state, spec, content) are a function of `wrote`, so a register's frontier is read from
+headers alone (`suzatary_skeleton::reading::above`). `GET /api/<chain>/skeleton` answers
+`ChainSkeleton`, which carries the chain's `untrusted` and `root` beside its nodes; it shares one
+function with the inbox's route (`routes::skeleton_piece`). The chain's content route is the one
+that already existed.
+
+The Prodrome's replica is made of whole objects, and it leaves out what rests on an object it lacks,
+so a fold of a chain reads every object, signatures included. A reading is
+`suzatary_skeleton::reading::Standing`: `Whole` with every literal, or `Fetching` the nodes whose
+literal is not held. The law of §5 over generated chains and random subsets of held content is
+`app/stores/tests/chain_skeleton.rs`. What narrows is the order of the fetch: structure and each
+register's frontier first (`lacking_first`), then the writes a later write superseded. A reading
+made from the frontier stamps alone is a change of the Prodrome, and the next narrowing.
+
+The worker waits where a reading needs literals (`chainsync.readable`), and where the box cannot be
+asked it says how many objects of the chain are not on the device yet. A chain whose literals are
+not all held is held in the chain set as a failure. The tab's own writes stay whole beside the
+skeleton (`Objects<N>`, whose rows are a whole object or a skeleton node).
+
+The stored form of a chain is new (form 4). A device's copy of form 2 is kept aside whole
+(`OwnWrites`). `chainsync.upgrade` reads it with `EarlierChain`, carries every write with the box's
+answer to it into the chain (`Chain.carry`), kept on the device first, and lets the copy go once
+none of the carried names waits to be posted. A refused write is held, named, as before. The old
+rows are not read: the chain is pulled from nothing, so a device offline at the upgrade reads the
+chain only after its first pull. The one fetch loop (`content.until`) serves the lines, the inbox
+and the chains. `GET /api/<chain>/objects` stays until stage 6; its callers are the box's own tests (`app/cli/tests/objects.rs`,
+`app/cli/tests/surface.rs`, `app/api/tests/frontiers.rs`, `app/api/tests/pieces.rs`, the
+vectors of `app/server/tests/web_vectors.rs`) and two browser scenes that count or hold its
+requests (`web/e2e/firstrows.test.ts`, `web/e2e/coldsync.bench.ts`); no tab and no APK calls it.

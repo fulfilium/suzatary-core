@@ -126,6 +126,10 @@ export namespace replicasync {
     readonly stepped: (step: Stepped) => Promise<void>
     // Whether the device keeps an earlier build's copy of the store aside.
     readonly earlier: () => Promise<boolean>
+    // That copy as the earlier build's core reads it, none where there is none; a copy that cannot be read rejects.
+    readonly earlierCopy: () => Promise<replicalog.Earlier | null>
+    // That copy let go.
+    readonly dropEarlier: () => Promise<void>
     // The page is shown or hidden; a page hidden may be closed, so the log is compacted now, settling once it is.
     readonly shown: (on: boolean) => Promise<void>
     // The store's own work asks for a compaction.
@@ -529,6 +533,16 @@ export namespace replicasync {
       want,
       wanted: () => held.wanted(),
       earlier: () => restored.get().then(() => log.aside().then(a => a.type === "Val" && a.v.earlier)),
+      earlierCopy: () =>
+        restored
+          .get()
+          .then(() => log.earlier())
+          .then(copy => (copy.type === "Val" ? copy.v : Promise.reject(new Error(`the earlier copy of ${name} does not read (${copy.e})`)))),
+      dropEarlier: () =>
+        restored
+          .get()
+          .then(() => log.dropEarlier())
+          .then(dropped => (dropped.type === "Val" ? undefined : Promise.reject(new Error(`the earlier copy of ${name} was not let go (${dropped.e})`)))),
       heard: box => later({ type: "Heard", arg: JSON.stringify(box) }),
       reset: () => reset(async () => []),
       resetAfter: reset,

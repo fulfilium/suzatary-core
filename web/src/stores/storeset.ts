@@ -54,6 +54,8 @@ export namespace storeset {
   export type T = {
     readonly lines: linesync.T
     readonly inbox: inboxsync.T
+    // The device's content rows no store keeps dropped, once every store has heard the box.
+    readonly sweep: () => ReturnType<typeof content.keepOnly>
     readonly proposals: () => Proposals
     readonly topics: () => Topics
     // Local-first: a store this device has landed answers at once; one it never landed is waited for until whole.
@@ -102,7 +104,14 @@ export namespace storeset {
   const everyWritten: [Exclude<topics.Store, (typeof WRITTEN)[number]>] extends [never] ? true : never = true
   void everyWritten
 
-  export const of = (core: Core, held: Lines, say: (s: Said) => void, told: (reader: string, left: excluded.Told) => void, blocks: rendered.Device): T => {
+  export const of = (
+    core: Core,
+    held: Lines,
+    say: (s: Said) => void,
+    told: (reader: string, left: excluded.Told) => void,
+    blocks: rendered.Device,
+    chains: () => readonly content.Owner[] | null,
+  ): T => {
     const sync = new core.Bars()
     const bars = (name: stores.Name, e: stores.Sync): void => {
       const lines = barsToldIn(sync, name, e)
@@ -132,8 +141,12 @@ export namespace storeset {
       ),
     })
 
-    // Every store's claim on the content rows, so that no store drops what another keeps.
-    const sweep = (): ReturnType<typeof content.keepOnly> => content.keepOnly(CONTENT, [lines.owner, inbox.owner])
+    // Every store's claim on the content rows, so that no store drops what another keeps. The chains' too, once they are
+    // named: until then a sweep would drop what a chain keeps.
+    const sweep = (): ReturnType<typeof content.keepOnly> => {
+      const beside = chains()
+      return beside === null ? Promise.resolve(lo.val(null)) : content.keepOnly(CONTENT, [lines.owner, inbox.owner, ...beside])
+    }
 
     const lines = linesync.of(
       held,
@@ -382,6 +395,7 @@ export namespace storeset {
       lines,
       proposals: () => proposals,
       inbox,
+      sweep,
       topics: topicsNow,
       ready: scope => readies[scope].get(),
       pull: all,

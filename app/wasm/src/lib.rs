@@ -28,6 +28,7 @@ mod readings;
 mod receipt;
 mod relist;
 mod rendering;
+mod rows;
 mod seal;
 mod secretary;
 mod seek;

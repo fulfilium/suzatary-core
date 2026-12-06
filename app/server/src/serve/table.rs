@@ -22,6 +22,7 @@ pub fn table() -> Vec<Route> {
         Route::get("/me", Scope::Chain, chain::me),
         // Replica sync: the GET is what the caller lacks, the POST its objects, rehashed.
         Route::get("/objects", Scope::Chain, chain::objects),
+        Route::get("/skeleton", Scope::Chain, chain::skeleton),
         Route::get("/content", Scope::Chain, chain::content),
         Route::post("/objects", Scope::Chain, chain::take_objects),
         // Appends nothing: the answer is an event's print, which the phone seals.

@@ -314,7 +314,7 @@ fn a_frame_of_another_form_reads_as_one() {
     })
     .expect("prints");
     assert!(matches!(
-        unframe(&lines),
+        unframe::<Object>(&lines),
         Err(suzatary_store::snapshot::NotASnapshot::Form { .. })
     ));
 }

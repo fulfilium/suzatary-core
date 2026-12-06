@@ -92,7 +92,7 @@ async function spoil(copies: readonly (readonly [string, string, ("row" | "unrea
       const copies = ${JSON.stringify(copies)};
       const tx = db.transaction([...new Set(copies.map(([store]) => store))], "readwrite");
       const snapshot = (bytes) => ({ through: 1, bytes: new Uint8Array(bytes) });
-      for (const [store, key, value] of copies) tx.objectStore(store).put(value === "unread" ? snapshot([2, 0, 0, 0, 255, 255, 255, 255]) : value === "earlier" ? snapshot([1, 2, 3, 4, 5]) : { objects: "not a list" }, key);
+      for (const [store, key, value] of copies) tx.objectStore(store).put(value === "unread" ? snapshot([4, 0, 0, 0, 255, 255, 255, 255]) : value === "earlier" ? snapshot([1, 2, 3, 4, 5]) : { objects: "not a list" }, key);
       tx.oncomplete = () => { db.close(); resolve(true); };
       tx.onerror = () => reject(tx.error);
     };

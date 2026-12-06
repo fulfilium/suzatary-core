@@ -66,9 +66,18 @@ impl Chains {
             self.drop(name);
             return json(&"Unheard");
         };
-        let objects = chain.0.standing().map_err(refused)?;
         let untrusted: Vec<&String> = policy.untrusted.iter().collect();
-        self.hold(name, &objects, &json(&untrusted)?)
+        match chain.0.standing() {
+            Ok(objects) => self.hold(name, &objects, &json(&untrusted)?),
+            // A chain whose literals are not all held is read as a failure until they are.
+            Err(why) => {
+                let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
+                self.0.retain(|(held, ..)| *held != name);
+                let answer = json(&serde_json::json!({ "why": why }))?;
+                self.0.push((name, Err(why), Remembered::default()));
+                Ok(answer)
+            }
+        }
     }
 
     /// Hold the chain `name` no more: every reference into it reads `∅`.

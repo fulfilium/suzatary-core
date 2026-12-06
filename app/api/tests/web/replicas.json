@@ -778,6 +778,267 @@
     "size": 2453,
     "weight": 2453
   },
+  "chain_skeleton": {
+    "heads": {
+      "are": "these",
+      "heads": [
+        "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
+        "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
+        "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
+        "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
+        "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
+        "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+      ]
+    },
+    "geneses": [
+      "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+    ],
+    "epoch": 1788350800,
+    "nodes": [
+      {
+        "hash": "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+        "parents": [],
+        "size": 64,
+        "header": {
+          "node": "structure",
+          "kind": "Genesis"
+        }
+      },
+      {
+        "hash": "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 206,
+        "header": {
+          "node": "todo",
+          "todo": "file-permit",
+          "at": "2026-08-03T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "created"
+          }
+        }
+      },
+      {
+        "hash": "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 193,
+        "header": {
+          "node": "todo",
+          "todo": "email-harrow",
+          "at": "2026-08-03T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "created"
+          }
+        }
+      },
+      {
+        "hash": "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 191,
+        "header": {
+          "node": "todo",
+          "todo": "renew-card",
+          "at": "2026-08-03T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "created"
+          }
+        }
+      },
+      {
+        "hash": "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
+        "parents": [
+          "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 451,
+        "header": {
+          "node": "todo",
+          "todo": "renew-card",
+          "at": "2026-08-13T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "authored",
+            "pricing": "priced"
+          }
+        }
+      },
+      {
+        "hash": "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 192,
+        "header": {
+          "node": "todo",
+          "todo": "book-flight",
+          "at": "2026-08-03T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "created"
+          }
+        }
+      },
+      {
+        "hash": "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
+        "parents": [
+          "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 683,
+        "header": {
+          "node": "todo",
+          "todo": "email-harrow",
+          "at": "2026-08-15T12:00:00.000000",
+          "actor": "triage",
+          "wrote": {
+            "event": "authored",
+            "pricing": "priced"
+          }
+        }
+      },
+      {
+        "hash": "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
+        "parents": [
+          "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 454,
+        "header": {
+          "node": "todo",
+          "todo": "book-flight",
+          "at": "2026-08-13T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "authored",
+            "pricing": "priced"
+          }
+        }
+      },
+      {
+        "hash": "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 190,
+        "header": {
+          "node": "todo",
+          "todo": "pack-bags",
+          "at": "2026-08-03T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "created"
+          }
+        }
+      },
+      {
+        "hash": "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+          "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c"
+        ],
+        "size": 576,
+        "header": {
+          "node": "todo",
+          "todo": "pack-bags",
+          "at": "2026-08-13T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "authored",
+            "pricing": "priced"
+          }
+        }
+      },
+      {
+        "hash": "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
+        "parents": [
+          "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 252,
+        "header": {
+          "node": "todo",
+          "todo": "renew-card",
+          "at": "2026-08-14T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "completed"
+          }
+        }
+      },
+      {
+        "hash": "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 193,
+        "header": {
+          "node": "todo",
+          "todo": "water-plants",
+          "at": "2026-08-03T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "created"
+          }
+        }
+      },
+      {
+        "hash": "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
+        "parents": [
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+          "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00"
+        ],
+        "size": 448,
+        "header": {
+          "node": "todo",
+          "todo": "water-plants",
+          "at": "2026-08-13T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "authored",
+            "pricing": "priced"
+          }
+        }
+      },
+      {
+        "hash": "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c",
+        "parents": [
+          "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
+          "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+        ],
+        "size": 612,
+        "header": {
+          "node": "todo",
+          "todo": "file-permit",
+          "at": "2026-08-13T12:00:00.000000",
+          "actor": "ada",
+          "wrote": {
+            "event": "authored",
+            "pricing": "priced"
+          }
+        }
+      }
+    ],
+    "since": "Known",
+    "frontier": {
+      "digest": "3f5820c370044b27faf0623d6d4fa5bfb79b820aa882f347b93e6a4629ec834a",
+      "count": 14
+    },
+    "untrusted": [
+      "triage"
+    ],
+    "root": "836884e1723c7b17f8b87e76a0272f012de6cff08f134eb9dcdb2670695b1818",
+    "rest": 0,
+    "size": 4939,
+    "weight": 4939
+  },
   "keys": {
     "1b2e08206305d4481c96d6d008d19a08e2696ec060534ed4c6c8d54e702ceec0": "000102030405060208090a0b0c0d0e0a101112131415161218191a1b1c1d1e1a",
     "2791831bfc6e6e3c03455addf475f278e8df6d907ef1e396c02a1fd088d4e25a": "000102030405060e08090a0b0c0d0e06101112131415161e18191a1b1c1d1e16",

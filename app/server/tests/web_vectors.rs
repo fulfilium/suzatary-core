@@ -1501,6 +1501,8 @@ struct Replicas {
     skeleton: lines::SkeletonPayload,
     /// The inbox as the box serves it by skeleton: the nodes of `inbox`, each with its header.
     inbox_skeleton: suzatary_inbox::wire::skeleton::InboxSkeleton,
+    /// The chain as the box serves it by skeleton: the nodes of `chains[0].objects`, each with its header.
+    chain_skeleton: suzatary_signatures::chain_skeleton::ChainSkeleton,
     keys: BTreeMap<String, String>,
     /// The keys a tab held before one of the deed's turns was erased.
     stale: BTreeMap<String, String>,
@@ -1692,6 +1694,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
         conversations: shipped(&bundle.conversations.lines),
         skeleton: skeleton_of(&bundle),
         inbox_skeleton: inbox_skeleton_of(&bundle),
+        chain_skeleton: chain_skeleton_of(&bundle),
         keys: keys_of(&bundle.conversations),
         erased: forgotten(&bundle.conversations, &stale),
         stale,
@@ -1720,6 +1723,23 @@ fn skeleton_of(bundle: &Bundle) -> lines::SkeletonPayload {
         suzatary_api::routes::Cut::Whole,
     )
     .expect("the skeleton reads")
+}
+
+fn chain_skeleton_of(bundle: &Bundle) -> suzatary_signatures::chain_skeleton::ChainSkeleton {
+    suzatary_api::routes::chain_skeleton(
+        bundle,
+        &chain_policy(),
+        &prodrome_store::store::frontier::Since::Nothing,
+        suzatary_api::routes::Books {
+            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
+            frontiers: &prodrome_store::store::frontier::Frontiers::remembered(
+                prodrome_store::store::frontier::KEPT,
+            ),
+        },
+        bundle.at,
+        suzatary_api::routes::Cut::Whole,
+    )
+    .expect("the chain skeleton reads")
 }
 
 fn inbox_skeleton_of(bundle: &Bundle) -> suzatary_inbox::wire::skeleton::InboxSkeleton {
@@ -1996,6 +2016,7 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([routes::content(&lines.lines, &hashes).expect("the lines' content")]);
     samples.add([skeleton]);
     samples.add([inbox_skeleton_of(&bundle)]);
+    samples.add([chain_skeleton_of(&bundle)]);
     samples.add([api::WaitingPayload {
         count: 2,
         unplaced: std::collections::BTreeMap::from([(

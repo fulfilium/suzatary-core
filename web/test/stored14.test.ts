@@ -31,19 +31,22 @@ const AT = 1_798_000_000_000
 type Rows = { readonly keyPath: string | null; readonly rows: readonly (readonly [IDBValidKey, unknown])[] }
 type Device = { readonly version: number; readonly stores: Record<string, Rows> }
 const read = <A>(file: string): A => JSON.parse(readFileSync(`web/test/v14/${file}`, "utf8")) as A
-// The inbox's form is this build's own (a skeleton, its content by name): the engine before the pull machine kept it whole,
-// so the recording says nothing of what this build asks and writes for it. `inboxupgrade.test.ts` holds what this build
-// does with the copy that engine kept.
+// The inbox's and the chains' form is this build's own (a skeleton, its content by name): the engine before the pull
+// machine kept them whole, so the recording says nothing of what this build asks and writes for them. `inboxupgrade.test.ts`
+// and `chains.test.ts` hold what this build does with the copies that engine kept.
 const INBOX = "inbox/"
+const CHAIN = "chain/"
+const theirs = (key: IDBValidKey): boolean => String(key).startsWith(INBOX) || String(key).startsWith(CHAIN)
 const withoutInbox = (d: Device): Device => ({
   ...d,
-  stores: Object.fromEntries(Object.entries(d.stores).map(([name, rows]) => [name, { ...rows, rows: rows.rows.filter(([k]) => !String(k).startsWith(INBOX)) }])),
+  stores: Object.fromEntries(Object.entries(d.stores).map(([name, rows]) => [name, { ...rows, rows: rows.rows.filter(([k]) => !theirs(k)) }])),
 })
 const device = withoutInbox(read<Device>("device.json"))
 const after = withoutInbox(read<Device>("after.json"))
 const box = read<Record<string, string>>("box.json")
-const { inbox: _inbox, ...stood } = read<Record<string, { since: string; heads: string[] }>>("heads.json")
-const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/"))
+const recorded = read<Record<string, { since: string; heads: string[] }>>("heads.json")
+const stood = Object.fromEntries(Object.entries(recorded).filter(([name]) => name !== "inbox" && !name.startsWith(CHAIN)))
+const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/") && !/^\/api\/[a-z][a-z0-9-]*\/objects/.test(path))
 
 const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16))
 const hex = (b: Uint8Array): string => Array.from(b, x => x.toString(16).padStart(2, "0")).join("")
@@ -77,6 +80,9 @@ const EMPTY_INBOX = JSON.stringify({
   weight: 0,
 })
 
+// The chains the box serves as empty: the recording has no answer for their skeletons either.
+const EMPTY_CHAIN = JSON.stringify({ ...JSON.parse(EMPTY_INBOX), untrusted: [], root: null })
+
 // The asks the worker made of the box, by path; the box answers those it was recorded answering.
 const asked: string[] = []
 Object.assign(globalThis, {
@@ -85,6 +91,7 @@ Object.assign(globalThis, {
     const path = `${url.pathname}${url.search}`
     if ((init?.method ?? "GET") !== "GET") return new Response("", { status: 503 })
     if (url.pathname === "/api/stores/inbox/skeleton") return new Response(EMPTY_INBOX, { status: 200, headers: { "content-type": "application/json" } })
+    if (/^\/api\/[a-z][a-z0-9-]*\/skeleton$/.test(url.pathname)) return new Response(EMPTY_CHAIN, { status: 200, headers: { "content-type": "application/json" } })
     asked.push(path)
     const answer = box[path]
     return answer === undefined ? new Response("", { status: 503 }) : new Response(answer, { status: 200, headers: { "content-type": "application/json" } })
@@ -96,7 +103,7 @@ const rowsNow = async (): Promise<Record<string, unknown>> => {
   const out: Record<string, unknown> = {}
   for (const name of Object.keys(device.stores))
     out[name] = await idb.within({ ...REPLICA, store: name }, "readonly", async s => {
-      const keys = (await idb.done(s.getAllKeys())).filter(k => !String(k).startsWith(INBOX))
+      const keys = (await idb.done(s.getAllKeys())).filter(k => !theirs(k))
       return Promise.all(keys.map(async k => [k, encoded(await idb.done(s.get(k)))]))
     })
   return out
@@ -111,7 +118,7 @@ const heldNow = async (name: string): Promise<{ readonly heads: string[]; readon
   const snapshot = rows.find(([k]) => k === `${name}/snapshot`)?.[1] as { bytes: Uint8Array } | undefined
   const frames = rows.filter(([k]) => k.startsWith(`${name}/log/`)).map(([, v]) => v as Uint8Array)
   const held =
-    name === "lines" ? new core.Lines() : name.startsWith("chain/") ? new core.Chain() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
+    name === "lines" ? new core.Lines() : name === "topics" ? new core.Memberships() : name === "topic-aliases" ? new core.TopicAliases() : new core.Asks()
   held.load(snapshot?.bytes, replicalog.framed(frames))
   const reading = { heads: JSON.parse(held.heads()) as string[], since: held.since() }
   held.free()
@@ -135,7 +142,7 @@ test("a device the engine before the pull machine kept is pulled as that engine 
     const serve = questions.serve(core, s => void said.push(JSON.stringify(s)))
     const ask = <K extends questions.Kind>(q: questions.Of<K>): Promise<questions.Answer<K>> => serve(q, () => Promise.resolve()) as Promise<questions.Answer<K>>
     await ask({ type: "Pull" })
-    for (const name of Object.keys(stood).filter(n => n.startsWith("chain/"))) await ask({ type: "Exchange", chain: name.slice("chain/".length) })
+    for (const name of Object.keys(recorded).filter(n => n.startsWith(CHAIN))) await ask({ type: "Exchange", chain: name.slice("chain/".length) })
     // What runs behind the answers (a prefetch, a landing's clean-up) settles as the earlier engine's had.
     await new Promise(done => setTimeout(done, 2000))
 
@@ -143,9 +150,9 @@ test("a device the engine before the pull machine kept is pulled as that engine 
     const now = await rowsNow()
     for (const [name, store] of Object.entries(after.stores)) assert.deepEqual(now[name], store.rows, `${name}: the same rows, byte for byte`)
     for (const [name, was] of Object.entries(stood)) assert.deepEqual(await heldNow(name), { heads: was.heads, since: was.since }, `${name}: the same heads`)
-    const aside = [...fake.rows("suzatary", "replica").keys()].filter(k => k.startsWith("aside/") && !k.startsWith(`aside/${INBOX}`))
+    const aside = [...fake.rows("suzatary", "replica").keys()].filter(k => k.startsWith("aside/") && !k.startsWith(`aside/${INBOX}`) && !k.startsWith(`aside/${CHAIN}`))
     assert.deepEqual(aside, [], "nothing set aside")
-    assert.deepEqual(said.filter(s => /does not read|not kept|set aside|kept aside/.test(s) && !s.includes("store/inbox")), [], "nothing said unread")
+    assert.deepEqual(said.filter(s => /does not read|not kept|set aside|kept aside/.test(s) && !s.includes("store/inbox") && !s.includes("store/chain/")), [], "nothing said unread")
   } finally {
     Date.now = clock
   }

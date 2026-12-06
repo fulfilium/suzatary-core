@@ -7,14 +7,13 @@ import type { Proposals } from "./core"
 import type excluded from "./excluded"
 import type stores from "./stores"
 import type { Fetches } from "../prodrome/content"
-import { holdInbox, inboxHeld, inboxLacking, inboxNamed, letGoInbox } from "./core"
-import content from "../prodrome/content"
+import type content from "../prodrome/content"
+import literals from "./literals"
 import replicasync from "../prodrome/replicasync"
 import copies from "./copies"
 import replicalog from "../prodrome/replicalog"
-import { CONTENT, DEVICE } from "./objects"
+import { DEVICE } from "./objects"
 import lo from "../algebra/lo"
-import http from "../wire/http"
 import storereads from "../wire/storereads"
 import time from "../app/time"
 
@@ -40,43 +39,20 @@ export namespace inboxsync {
   }
 
   const NAME = "inbox"
-  // As the lines: one content answer out at a time over HTTP/1.1, where a page already holds three connections for streams.
-  const AT_ONCE: http.AtOnce = { h1: 1, multiplexed: 4 }
 
   export const of = (held: Proposals, fx: Effects, form: (bytes: Uint8Array) => replicalog.Form, fetches: Fetches): T => {
-    const fetcher = content.fetcher<content.Named>(
+    const fetcher = literals.fetcher(
+      held,
+      "the inbox",
       fetches,
-      CONTENT,
-      {
-        ask: hashes => storereads.content(NAME, hashes),
-        asked: bytes => fx.bars(NAME, { type: "Asked", bytes }),
-        came: bytes => fx.bars(NAME, { type: "Came", bytes }),
-        lost: bytes => fx.bars(NAME, { type: "Lost", bytes }),
-        atOnce: () => http.atOnce(AT_ONCE),
-        lacking: names => {
-          const held_ = new Set(inboxHeld(held))
-          return new Set(names.filter(n => !held_.has(n)))
-        },
-        held: rows => {
-          if (holdInbox(held, rows).length > 0) fx.moved()
-          return Promise.resolve()
-        },
-        // The inbox's content route answers a literal for every name.
-        husked: () => Promise.reject(new Error("the box answered an inbox object with a husk")),
-      },
-      () => null,
+      hashes => storereads.content(NAME, hashes),
+      { asked: bytes => fx.bars(NAME, { type: "Asked", bytes }), came: bytes => fx.bars(NAME, { type: "Came", bytes }), lost: bytes => fx.bars(NAME, { type: "Lost", bytes }) },
+      fx.moved,
     )
 
-    // The objects a reading lacks fetched, the open proposals' first, until none is lacking. A fetch that fails
-    // rejects the wait: a reading then says what it lacks.
-    const whole = async (): Promise<void> => {
-      for (;;) {
-        const { first, rest } = inboxLacking(held)
-        if (first.length + rest.length === 0) return
-        // Both asked at once: the machine sends the open proposals' first, and a reading waits for both.
-        await Promise.all([fetcher.fetch("First", first), fetcher.fetch("Behind", rest)])
-      }
-    }
+    // The objects a reading lacks fetched, the open proposals' first, until none is lacking. A fetch that fails rejects
+    // the wait: a reading then says what it lacks.
+    const whole = (): Promise<void> => literals.whole(fetcher, held)
 
     const engine = replicasync.of(
       {
@@ -104,23 +80,13 @@ export namespace inboxsync {
       { ...copies.words(NAME, fx.told), bars: e => fx.bars(NAME, e), moved: said => (said === "[]" ? undefined : fx.moved()), replaced: fx.replaced },
     )
 
-    const owner: content.Owner = {
-      heard: () => held.heard(),
-      names: () => Promise.resolve(new Set(inboxNamed(held))),
-      held: () => inboxHeld(held),
-      letGo: names => Promise.resolve(letGoInbox(held, names)),
-    }
-
-    const lacking = (): number => {
-      const { first, rest } = inboxLacking(held)
-      return first.length + rest.length
-    }
+    const owner = literals.owner(held)
 
     return {
       engine,
       owner,
       whole,
-      lacking,
+      lacking: () => literals.lacking(held),
       shown: on => {
         fetcher.shown(on)
         return engine.shown(on)

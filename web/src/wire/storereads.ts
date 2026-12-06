@@ -32,8 +32,14 @@ export namespace storereads {
   export const content = (store: string, hashes: readonly string[]): Promise<ContentPayload> =>
     http.get(`/api/stores/${encodeURIComponent(store)}/content?hashes=${hashes.join(",")}`, payload.ContentPayload, BOUND, "Never")
 
-  // What a replica of the todo chain `chain` holding `since` lacks, one answer with nothing behind it, as its text.
-  export const chainText = (chain: string, since: string): Promise<string> => http.raw(sinceIn(`/api/${encodeURIComponent(chain)}/objects`, since), BOUND)
+  // A piece of what a replica of the todo chain `chain` holding `since` lacks, each object without its literal, as its
+  // text. It carries no key, so the browser may keep it beside the reads.
+  export const chainSkeletonText = (chain: string, since: string): Promise<string> => http.raw(sinceIn(`/api/${encodeURIComponent(chain)}/skeleton`, since), BOUND)
+
+  // The content of `hashes` of the todo chain `chain`, ascending with none twice, so one set has one URL; the box answers
+  // it as immutable.
+  export const chainContent = (chain: string, hashes: readonly string[]): Promise<ContentPayload> =>
+    http.get(`/api/${encodeURIComponent(chain)}/content?hashes=${hashes.join(",")}`, payload.ContentPayload, BOUND)
 
   // What a replica of the todo chain `chain` holding `since` lacks on the box, taken as the actor the request was proven
   // for.

@@ -5,5 +5,6 @@
 
 pub mod node;
 pub mod prints;
+pub mod reading;
 pub mod replica;
 pub mod wire;

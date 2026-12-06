@@ -11,7 +11,7 @@ import { BASE, chainKept, shownTodos, suite } from "./harness";
 const app = await suite("firstrows");
 
 app.scene("Todos draws its rows from the box's fold before the local fold, and the fold keeps their keys and order", async () => {
-  const release = await app.page.holdRequests(["/objects"]);
+  const release = await app.page.holdRequests(["/skeleton"]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   assert.equal(
@@ -37,7 +37,7 @@ app.scene("a chain the page is not reading is kept on the device, and a warm loa
   await app.page.waitFor(kept, { timeout: 15000 });
   await app.page.reload();
   // The core's worker pulls the chains, so its own record of what it fetched is read.
-  const pulls = `performance.getEntriesByType("resource").map((e) => e.name).filter((n) => n.includes("/api/suzatary/objects"))`;
+  const pulls = `performance.getEntriesByType("resource").map((e) => e.name).filter((n) => n.includes("/api/suzatary/skeleton"))`;
   let urls: string[] = [];
   for (let waited = 0; urls.length === 0 && waited < 15000; waited += 200) {
     urls = await app.page.inWorker<string[]>("prodromework", pulls).catch(() => []);
