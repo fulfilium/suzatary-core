@@ -1,7 +1,7 @@
 //! The rule over the connections: what each one's standing owes, filed by the box with no model
 //! asked.
 
-use crate::secretary::noticed::Owed;
+use crate::secretary::noticed::{Lock, Owed};
 use suzatary_base::capability::Clock;
 use suzatary_base::capability::Datetime;
 use suzatary_base::reference::{ProposalRef, Reference};
@@ -412,12 +412,14 @@ pub type Filer<'a> = (
 /// File the box's card asking to let `plugin`, a bundle of `release`, reach `origin`.
 pub fn grant(
     to: Filer<'_>,
+    lock: Lock,
     plugin: &PluginName,
     origin: &Origin,
     release: &Release,
 ) -> Result<(), Refusal> {
     tapped(
         to,
+        lock,
         Owed::one(
             Proposal::Act(Act::Grant {
                 plugin: plugin.clone(),
@@ -429,26 +431,39 @@ pub fn grant(
 }
 
 /// File the box's card asking to connect `connection`, a Google account whose calendar was pasted.
-pub fn connect(to: Filer<'_>, connection: Connection, pasted: &ProposalRef) -> Result<(), Refusal> {
+pub fn connect(
+    to: Filer<'_>,
+    lock: Lock,
+    connection: Connection,
+    pasted: &ProposalRef,
+) -> Result<(), Refusal> {
     let why = connecting(&connection);
     tapped(
         to,
+        lock,
         Owed::one(Proposal::Act(Act::Connect { connection }), why).about(&[pasted.clone().into()]),
     )
 }
 
 /// File the box's card asking to remove `link`, pasted for an account signed in with Google.
-pub fn retire(to: Filer<'_>, link: Connection, pasted: &ProposalRef) -> Result<(), Refusal> {
-    tapped(to, retiring(link, pasted.clone()))
+pub fn retire(
+    to: Filer<'_>,
+    lock: Lock,
+    link: Connection,
+    pasted: &ProposalRef,
+) -> Result<(), Refusal> {
+    tapped(to, lock, retiring(link, pasted.clone()))
 }
 
 /// File `owed`, a card a tap asked for; the next filing holds it while [`unmet`] owes it.
-fn tapped((conversations, inbox, clock): Filer<'_>, owed: Owed) -> Result<(), Refusal> {
+fn tapped((conversations, inbox, clock): Filer<'_>, lock: Lock, owed: Owed) -> Result<(), Refusal> {
     let now = clock.now();
     // Each paste is the owner asking again, so a grant once dismissed is asked for anew; a
     // connection is its content alone, so one dismissed stays dismissed.
-    owed.since(now)
-        .holding()
-        .file(conversations, inbox, now)
-        .map(|_| ())
+    let owed = owed.since(now).holding();
+    match lock {
+        Lock::Take => owed.file(conversations, inbox, now),
+        Lock::Held => owed.file_held(conversations, inbox, now),
+    }
+    .map(|_| ())
 }

@@ -15,6 +15,7 @@ use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
+use suzatary_cards::secretary::noticed::Lock;
 use suzatary_cards::secretary::{connections, google_sign_in};
 use suzatary_connect::connect;
 use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
@@ -806,13 +807,17 @@ pub fn tap(
             withdrawn: &withdrawn,
         },
     )?;
-    let mut then = None;
+    let mut opened = None;
+    let mut later = None;
     let response = Tapped {
         now: caps.secretary.clock.now(),
     }
-    // The proposal read under the hold is the one prepared: its id names its content.
+    // The proposal read under the hold is the one prepared: its id names its content. What the
+    // tap leaves for after it (a card it asks for, a file it writes) is done under the same hold,
+    // before the response is recorded, so whoever reads the response reads what the act made.
     .fire(caps.secretary.inbox, &standing.object.id, tap, |_| {
-        performed(
+        let mut then = None;
+        let done = performed(
             &Performing {
                 caps,
                 effectors,
@@ -822,9 +827,15 @@ pub fn tap(
             prepared,
             (id, index, &standing.object),
             &mut then,
-        )
+        )?;
+        match then {
+            // Slow or outside the inbox: left for after the response, which nothing reads them by.
+            Some(then @ (Then::Check(_) | Then::Forget(..))) => later = Some(then),
+            then => opened = afterwards(caps, effectors, then, card)?,
+        }
+        Ok(done)
     })?;
-    let opened = afterwards(caps, effectors, then, card)?;
+    afterwards(caps, effectors, later, card)?;
     summaries_after(caps, &standing.object.asked.proposal);
     if matches!(response, Response::Ran(_)) {
         suzatary_lines::secretary::act_lines::note_act(
@@ -1170,7 +1181,7 @@ fn afterwards(
     let done = match then {
         None => Ok(()),
         Some(Then::Opened(opened)) => return Ok(Some(opened)),
-        Some(Then::End(began, ended)) => inbox::end(
+        Some(Then::End(began, ended)) => inbox::end_held(
             caps.secretary.inbox,
             &began,
             &transcript::writer(),
@@ -1180,14 +1191,17 @@ fn afterwards(
         .map(|_| ()),
         Some(Then::Grant(plugin, origin)) => connections::grant(
             caps.secretary.files_into(),
+            Lock::Held,
             &plugin,
             &origin,
             &caps.secretary.configuration.release(),
         ),
         Some(Then::Connect(connection)) => {
-            connections::connect(caps.secretary.files_into(), connection, card)
+            connections::connect(caps.secretary.files_into(), Lock::Held, connection, card)
         }
-        Some(Then::Retire(link)) => connections::retire(caps.secretary.files_into(), link, card),
+        Some(Then::Retire(link)) => {
+            connections::retire(caps.secretary.files_into(), Lock::Held, link, card)
+        }
         Some(Then::Check(plugin)) => {
             effectors
                 .checks

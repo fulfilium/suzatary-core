@@ -43,6 +43,13 @@ pub struct Owed {
     stale: Stale,
 }
 
+/// Whether a filing takes the inbox's lock, or runs under one its caller holds.
+#[derive(Debug, Clone, Copy)]
+pub enum Lock {
+    Take,
+    Held,
+}
+
 /// What a filing does with a waiting card the set does not hold; the join takes the larger.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum Stale {
@@ -153,6 +160,26 @@ impl Owed {
         inbox: &dyn Prodrome<InboxEvent>,
         at: Datetime,
     ) -> Result<Filed, Refusal> {
+        self.filing(Lock::Take, conversations, inbox, at)
+    }
+
+    /// [`Owed::file`] under the inbox's lock, which the caller has taken.
+    pub fn file_held(
+        &self,
+        conversations: Conversations<'_>,
+        inbox: &dyn Prodrome<InboxEvent>,
+        at: Datetime,
+    ) -> Result<Filed, Refusal> {
+        self.filing(Lock::Held, conversations, inbox, at)
+    }
+
+    fn filing(
+        &self,
+        lock: Lock,
+        conversations: Conversations<'_>,
+        inbox: &dyn Prodrome<InboxEvent>,
+        at: Datetime,
+    ) -> Result<Filed, Refusal> {
         let conversation = &*suzatary_base::conversation_id::SETUP;
         let mut done = Filed::default();
         // Read once: this filing adds only other proposals, so it changes no answer here.
@@ -190,21 +217,17 @@ impl Owed {
                 [card].into_iter().chain(noticed.about.clone()).collect(),
             )
             .map_err(|failed| Refusal::internal(failed.to_string()))?;
-            let (_, object) = parts::part("file.card", || {
-                filed::file(
-                    conversations,
-                    inbox,
-                    &[],
-                    at,
-                    Filing {
-                        conversation,
-                        proposer: Proposer::Box,
-                        proposal: noticed.proposal.clone(),
-                        reasons,
-                        serves: None,
-                        revises: None,
-                    },
-                )
+            let filing = Filing {
+                conversation,
+                proposer: Proposer::Box,
+                proposal: noticed.proposal.clone(),
+                reasons,
+                serves: None,
+                revises: None,
+            };
+            let (_, object) = parts::part("file.card", || match lock {
+                Lock::Take => filed::file(conversations, inbox, &[], at, filing),
+                Lock::Held => filed::file_held(conversations, inbox, &[], at, filing),
             })?;
             done.owed.push(object);
         }
@@ -220,16 +243,12 @@ impl Owed {
             .map(|object| object.id.clone())
             .collect();
         for id in stale {
-            parts::part("withdraw", || {
-                inbox::withdraw(
-                    inbox,
-                    &id,
-                    &transcript::writer(),
-                    at,
-                    Withdrawal::NoLongerNeeded {
-                        why: WITHDRAWN.to_owned(),
-                    },
-                )
+            let why = Withdrawal::NoLongerNeeded {
+                why: WITHDRAWN.to_owned(),
+            };
+            parts::part("withdraw", || match lock {
+                Lock::Take => inbox::withdraw(inbox, &id, &transcript::writer(), at, why),
+                Lock::Held => inbox::withdraw_held(inbox, &id, &transcript::writer(), at, why),
             })?;
             done.withdrawn.push(id);
         }

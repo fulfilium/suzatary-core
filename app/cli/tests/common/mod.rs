@@ -3835,8 +3835,13 @@ fn card_acted(
         "applied",
         "unreadable",
     ];
-    let answerable = !settled.iter().any(|state| card["state"] == *state)
-        && (card["state"] != "acted" || verb == "drop");
+    let answerable = if verb == "drop" {
+        ["fired", "reported"]
+            .iter()
+            .any(|state| card["coding"]["state"] == *state)
+    } else {
+        !settled.iter().any(|state| card["state"] == *state) && card["state"] != "acted"
+    };
     let skeleton = || {
         let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
         assert_eq!(status(&read), 200, "the inbox's skeleton answers");
@@ -3870,14 +3875,43 @@ fn card_acted(
     if let Some(why) = tap::refusal(&body_json(&mut posted)) {
         return answer_of(403, &serde_json::json!({ "error": why }));
     }
-    let began = std::time::Instant::now();
-    while answerable
-        && began.elapsed() < std::time::Duration::from_secs(15)
-        && tap::responses(&skeleton(), &proposal) == before
-    {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+    if answerable {
+        until_answered(base, (id, index, verb), &card, &proposal, &before);
     }
     answer_of(200, &reading(base, id, &[]))
+}
+
+/// Waits for the executor to answer a tap, and fails the test if it does not. A drop ends the
+/// card's session and writes no response of the inbox's, so the session the card draws answers it;
+/// every other tap is answered by a response on record, which the executor writes after what the
+/// act made (a file, a card it asks for) is done.
+fn until_answered(
+    base: &str,
+    (id, index, verb): (&str, &str, &str),
+    card: &serde_json::Value,
+    proposal: &str,
+    before: &std::collections::BTreeSet<String>,
+) {
+    use suzatary_cli::commands::tap;
+    let answered = || {
+        if verb == "drop" {
+            let mut now = get(&format!(
+                "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
+            ));
+            body_json(&mut now)["proposals"][0]["coding"] != card["coding"]
+        } else {
+            let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
+            tap::responses(&body_json(&mut read), proposal) != *before
+        }
+    };
+    let began = std::time::Instant::now();
+    while !answered() {
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(15),
+            "no response to the tap after 15 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 /// `bytes` posted as the owner's [`phone`] signs a request, whatever the bytes are: what a
