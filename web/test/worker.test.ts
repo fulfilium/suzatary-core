@@ -15,7 +15,7 @@ import questions from "../src/stores/questions"
 import remote from "../src/stores/remote"
 import time from "../src/app/time"
 import { forAllAsync } from "./gen"
-import { answerOf, heldChain, holdAll } from "./held"
+import { chainContentOf, chainSkeletonOf, heldChain, holdAll } from "./held"
 import type text from "../src/wire/text"
 
 type Priced = { readonly type: "Value"; readonly v: number | null } | { readonly type: "Refused"; readonly why: string }
@@ -44,10 +44,12 @@ const todos = [...new Set(ordered.flatMap(o => /todo='([^']+)'/.exec(o.literal)?
 const served = new Map<string, { readonly objects: readonly Named[]; readonly untrusted: readonly string[] }>()
 Object.assign(globalThis, {
   fetch: async (input: string | URL): Promise<Response> => {
-    const name = /^\/api\/([a-z][a-z0-9-]*)\/objects$/.exec(new URL(String(input), "http://box").pathname)?.[1]
+    const url = new URL(String(input), "http://box")
+    const [, name, route] = /^\/api\/([a-z][a-z0-9-]*)\/(skeleton|content)$/.exec(url.pathname) ?? []
     const chain = name === undefined ? undefined : served.get(name)
     if (chain === undefined) return new Response("", { status: 404 })
-    return new Response(JSON.stringify(answerOf(chain.objects, chain.untrusted)), { status: 200, headers: { "content-type": "application/json" } })
+    const answer = route === "content" ? chainContentOf(url.searchParams.get("hashes") ?? "", chain.objects) : chainSkeletonOf(chain.objects, chain.untrusted)
+    return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } })
   },
 })
 

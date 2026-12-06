@@ -10,9 +10,9 @@ import { readFileSync } from "node:fs"
 
 import type { Core, Named } from "../src/stores/core"
 import { verifyObjects } from "../src/stores/core"
-import type { StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ChainSkeleton, StoredObject } from "../src/wire/generated/wire"
 import { forAllAsync } from "./gen"
-import { headsOf, held as prodromes, restsOn } from "./held"
+import { chainSkeletonOf, headsOf, restsOn } from "./held"
 import d from "../src/wire/decoder"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
@@ -53,7 +53,10 @@ const record = (have: Set<string>): string => {
 
 // The box's answer: what the frontier `since` names lacks, the longest run whose literals fit `budget`, never less than
 // one object, and the frontier the asker holds once it has taken them.
-const answer = (budget: number) => (since: string): StorePayload => {
+// A piece is the box's skeleton of what the frontier lacks, and beside it the literals of those objects, which a tab then
+// fetches by name.
+type Piece = ChainSkeleton & { readonly objects: readonly StoredObject[] }
+const answer = (budget: number) => (since: string): Piece => {
   const known = since === "" ? new Set<string>() : recorded.get(since)
   const held = closure([...(known ?? [])])
   const missing = all.filter(o => !held.has(o.hash))
@@ -66,7 +69,15 @@ const answer = (budget: number) => (since: string): StorePayload => {
   }
   const have = new Set([...held, ...objects.map(o => o.hash)])
   const frontier = { digest: record(have), count: have.size }
-  return { objects, heads: headsOf(all), untrusted: [], root: null, geneses: prodromes(all), epoch: 1, since: known === undefined ? "Unknown" : "Known", frontier, keys: {}, rest: missing.length - objects.length, size: missing.reduce((n, o) => n + o.literal.length, 0), weight: objects.reduce((n, o) => n + o.literal.length, 0), erased: [] }
+  return {
+    ...chainSkeletonOf(objects, [], null, all),
+    objects,
+    since: known === undefined ? "Unknown" : "Known",
+    frontier,
+    rest: missing.length - objects.length,
+    size: missing.reduce((n, o) => n + o.literal.length, 0),
+    weight: objects.reduce((n, o) => n + o.literal.length, 0),
+  }
 }
 
 // A tab's store as its engine holds it: the core's replica, which keeps each piece beside the landed row readings read
@@ -75,7 +86,7 @@ const answer = (budget: number) => (since: string): StorePayload => {
 const Linearised = d.json(d.obj<{ linearisation: string[] }>({ linearisation: d.arr(d.str) }))
 type Ended = { readonly type: "Whole" | "Cut" | "Refused"; readonly taken: number }
 type Effect = { readonly type: string; readonly since?: string; readonly delta?: number; readonly moved?: string; readonly ended?: Ended["type"] }
-const tab = (ask: (since: string) => Promise<StorePayload>) => {
+const tab = (ask: (since: string) => Promise<Piece>) => {
   const store = new core.Chain()
   const frames: Uint8Array[] = []
   const asked: string[] = []
@@ -117,6 +128,7 @@ const tab = (ask: (since: string) => Promise<StorePayload>) => {
           const answered = await ask(since).then(
             a => {
               counts.written += a.objects.reduce((n, o) => n + o.literal.length, 0)
+              store.hold(JSON.stringify(a.objects.map(o => ({ hash: o.hash, text: o.literal }))), "[]")
               return step("Answered", since, JSON.stringify(a), 1)
             },
             () => step("Failed", since),
@@ -172,7 +184,7 @@ test("a pull taken whole asks piece after piece, each from the frontier the last
 
 test("a pull interrupted after k pieces resumes at piece k+1", async () => {
   // The pieces of a pull nobody cuts, in order.
-  const whole: StorePayload[] = []
+  const whole: Piece[] = []
   const once = tab(since => {
     const a = answer(BUDGET)(since)
     whole.push(a)

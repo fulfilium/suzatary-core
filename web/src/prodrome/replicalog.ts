@@ -70,6 +70,9 @@ export namespace replicalog {
   // what was set aside, for the store's row to name.
   export type Taken = { readonly taken: boolean; readonly unread: string | null }
   export type Aside = { readonly earlier: boolean; readonly unread: boolean }
+  // The copy an earlier build's form left aside, as that build's core reads it: its snapshot, if any, and its frames, in
+  // no order, each a join of the earlier form's.
+  export type Earlier = { readonly snapshot: Uint8Array | undefined; readonly frames: readonly Uint8Array[] }
 
   // How an append ended: the log goes on from what this tab read, or it began again and is to be read whole.
   export type Appended = "Kept" | "BeganAgain"
@@ -96,6 +99,10 @@ export namespace replicalog {
     // dropped or set aside by the store's `Holds`, in one transaction.
     readonly take: (kept: Kept, reader: Reader) => Promise<lo.Settled<Taken>>
     readonly aside: () => Promise<lo.Settled<Aside>>
+    // The earlier build's copy kept aside, none where there is none.
+    readonly earlier: () => Promise<lo.Settled<Earlier | null>>
+    // The earlier build's copy let go: the caller holds everything in it that the box has not taken.
+    readonly dropEarlier: () => Promise<lo.Settled<null>>
     // Whether, in `s`, the replica's store in a transaction of the caller's, another tab wrote what this tab has not
     // taken.
     readonly behind: (s: IDBObjectStore) => Promise<boolean>
@@ -354,6 +361,20 @@ export namespace replicalog {
             unread: (await idb.done(s.count(under(UNREAD)))) > 0,
           })),
         ),
+      earlier: () =>
+        settled(
+          idb.within(REPLICA, "readonly", async (s): Promise<Earlier | null> => {
+            const rows = await idb.done(s.getAll(under(EARLIER)))
+            const snapshots = rows.flatMap(row => {
+              const read = Snapshot(row)
+              return read.type === "Val" ? [read.v] : []
+            })
+            const latest = snapshots.reduce<Snapshot | undefined>((a, b) => (a === undefined || b.through > a.through ? b : a), undefined)
+            const frames = rows.filter((row): row is Uint8Array => row instanceof Uint8Array)
+            return latest === undefined && frames.length === 0 ? null : { snapshot: latest?.bytes, frames }
+          }),
+        ),
+      dropEarlier: () => settled(idb.within(REPLICA, "readwrite", s => idb.done(s.delete(under(EARLIER)))).then(() => null)),
     }
   }
 }

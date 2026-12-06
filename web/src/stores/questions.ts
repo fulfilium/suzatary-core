@@ -196,6 +196,7 @@ export namespace questions {
       told,
       said: say,
       refused: why => say({ type: "Refused", why }),
+      sweep: () => stores.sweep(),
     })
     const set: Chains = new core.Chains()
     const session = new core.Session()
@@ -214,8 +215,9 @@ export namespace questions {
     // Who a chain does not believe, as the box last said for its rows; a chain it has not said that of is read nowhere,
     // never as one that believes everyone.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
-    // Every chain held, restored, before the set is read.
-    const allReady = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.ready(c.name)))
+    // Every chain held, restored, and readable where it can be, before the set is read: one the box cannot be asked the
+    // rest of is held as a failure, so a reading of another chain still stands.
+    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.readable(c.name).catch(() => chains.ready(c.name))))
     const setNow = (): string => {
       const held = chains.held()
       const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
@@ -229,7 +231,7 @@ export namespace questions {
     // The chains a reading is priced through: each that holds what a pull landed.
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
     // A chain restored with every other, so what it refers to is read too.
-    const chain = (name: string): Promise<chainsync.Chain> => chains.ready(name).then(c => allReady().then(() => c))
+    const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
 
     const held = new core.Lines()
     // The rendered blocks the device keeps, read and written here alone, of the functions this build keeps blocks of, as
@@ -240,7 +242,7 @@ export namespace questions {
       kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
-    const stores = storeset.of(core, held, say, told, blocks)
+    const stores = storeset.of(core, held, say, told, blocks, chains.owners)
     const sync = stores.lines
     admit = sync.admit
     const proposals = stores.proposals
@@ -332,7 +334,7 @@ export namespace questions {
           // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's
           // next move, never that nothing was recorded.
           return chains.act(q.chain, q.event, q.actor).then(c =>
-            allReady()
+            allReadable()
               .then(() => listed(c, q.at))
               .catch((): Listed => ({ type: "Unheld" })),
           )
@@ -349,7 +351,7 @@ export namespace questions {
         case "Root":
           return chains.ready(q.chain).then(c => policyOf(c.store)?.root ?? null)
         case "KeyAdded":
-          return chains.ready(q.chain).then(c => {
+          return chains.readable(q.chain).then(c => {
             if (heldUnder(c) === null) throw new Error("this device holds no copy of the first chain yet, so it cannot vouch")
             return todosOf(c).key_added(q.actor, q.key)
           })
@@ -378,7 +380,7 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return Promise.all([ready("Inbox", turn), allReady()]).then(() =>
+          return Promise.all([ready("Inbox", turn), allReadable()]).then(() =>
             whole(async () => {
               const of = proposals()
               const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))

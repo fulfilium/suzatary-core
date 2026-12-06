@@ -347,16 +347,19 @@ export namespace linesync {
     const over = async <A>(scope: () => SkeletonScope, read: () => A): Promise<A> => {
       const lane = laneOf(scope())
       try {
-        for (;;) {
-          const need = lackingIn(held, scope())
-          phases.mark(`lines ${lane} scoped`)
-          if (need.length === 0) {
+        return await content.until(
+          fetcher,
+          () => {
+            const need = lackingIn(held, scope())
+            phases.mark(`lines ${lane} scoped`)
+            return [[lane, need]]
+          },
+          () => {
             const answer = read()
             purgeSoon()
             return answer
-          }
-          await fetching(lane, need)
-        }
+          },
+        )
       } finally {
         ended()
       }

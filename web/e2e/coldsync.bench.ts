@@ -52,7 +52,7 @@ const route = (url: string): string => {
   if (path.startsWith("/api/stores/lines/content")) return "lines content"
   const store = /^\/api\/stores\/([^/]+)\/objects/.exec(path)
   if (store !== null) return `${store[1]} objects`
-  if (/^\/api\/[^/]+\/objects/.test(path)) return "chain objects"
+  if (/^\/api\/[^/]+\/(skeleton|content)/.test(path)) return "chain skeleton"
   if (path.startsWith("/api/")) return "other api"
   return "shell"
 }

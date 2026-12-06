@@ -2,7 +2,7 @@
 // and landed. The test's own reading of an object's parents and prodrome only names what a box serving it would say.
 
 import { readFileSync } from "node:fs"
-import type { InboxNode, InboxSkeleton, ObjectsPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ChainNode, ChainSkeleton, InboxNode, InboxSkeleton, ObjectsPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import type { ChainStore, Chains, Core, ObjectStore, Proposals } from "../src/stores/core"
 import { holdIn } from "../src/stores/core"
 
@@ -70,12 +70,65 @@ export const inboxStoreOf = (store: Proposals, objects: readonly StoredObject[],
   return store
 }
 
-// A chain held whole: `objects` under the policy `untrusted`, as a pull of them leaves it.
+// What the box serves of the life chain of the fixture, by skeleton: each node with its header.
+export const BOX_CHAIN_NODES: readonly ChainNode[] = (JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as { chain_skeleton: { nodes: ChainNode[] } }).chain_skeleton.nodes
+
+// The node of `o` for a test whose reading does not read headers: its parents, and a header that names only whether it
+// is a genesis. A node the box served is taken from `nodes` instead.
+const plainNode = (o: StoredObject): ChainNode => ({
+  hash: o.hash,
+  parents: restsOn(o),
+  size: o.literal.length,
+  header: { node: "structure", kind: o.literal.startsWith("Genesis(") ? "Genesis" : "Change" },
+})
+
+// What the box serves of a chain by skeleton: the nodes of `objects` (those of `all`, which holds every object the chain
+// holds, where `objects` is the part a pull brings), under the policy `untrusted`.
+export const chainSkeletonOf = (
+  objects: readonly StoredObject[],
+  untrusted: readonly string[],
+  root: string | null = null,
+  all: readonly StoredObject[] = objects,
+  nodes: readonly ChainNode[] = BOX_CHAIN_NODES,
+): ChainSkeleton => {
+  const served = new Map(nodes.map(n => [n.hash, n]))
+  const here = objects.map(o => served.get(o.hash) ?? plainNode(o))
+  return {
+    heads: { are: "these", heads: headsOf(all) },
+    geneses: held(all),
+    epoch: 1,
+    nodes: here,
+    since: "Known",
+    frontier: { digest: "0".repeat(64), count: all.length },
+    untrusted: [...untrusted],
+    root,
+    rest: 0,
+    size: 0,
+    weight: 0,
+  }
+}
+
+// The box's answer to a GET of the content of a chain holding `all`: each object `hashes` names, in the order asked.
+export const chainContentOf = (hashes: string, all: readonly StoredObject[]): { readonly objects: readonly { readonly held: "literal"; readonly hash: string; readonly literal: string }[] } => {
+  const by = new Map(all.map(o => [o.hash, o]))
+  return { objects: hashes.split(",").flatMap(h => (by.has(h) ? [{ held: "literal" as const, hash: h, literal: by.get(h)?.literal ?? "" }] : [])) }
+}
+
+// A chain held as a tab holds it once a pull landed and its content came: the skeleton of `objects`, under the policy
+// `untrusted`, and each object's literal.
 export type HeldChain = { readonly name: string; readonly store: ChainStore }
-export const heldChain = (core: Core, name: string, objects: readonly StoredObject[], untrusted: readonly string[], root: string | null = null): HeldChain => {
+export const heldChain = (
+  core: Core,
+  name: string,
+  objects: readonly StoredObject[],
+  untrusted: readonly string[],
+  root: string | null = null,
+  nodes: readonly ChainNode[] = BOX_CHAIN_NODES,
+): HeldChain => {
   const store = new core.Chain()
-  store.piece(JSON.stringify(answerOf(objects, untrusted, root)), 1)
+  store.piece(JSON.stringify(chainSkeletonOf(objects, untrusted, root, objects, nodes)), 1)
   store.land().free()
+  store.hold(JSON.stringify(objects.map(o => ({ hash: o.hash, text: o.literal }))), "[]")
   return { name, store }
 }
 

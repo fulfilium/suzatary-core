@@ -276,6 +276,19 @@ export namespace content {
     return { fetch: (lane, nodes) => begin(lane, nodes).all, local, shown: on => step(machine.shown(on, fx.atOnce())) }
   }
 
+  // The nodes a reading lacks, each lane's own: what a fetch asks for.
+  export type Lacks<N extends Named> = readonly (readonly [Lane, readonly N[]])[]
+
+  // `then` run once `lacking` names nothing, in the same turn as the check that found it so. Until then each round
+  // fetches what it names, every lane at once, and asks again. Rejects as a fetch does: the caller says what it lacks.
+  export const until = async <N extends Named, A>(fetcher: Fetcher<N>, lacking: () => Lacks<N>, then: () => A): Promise<A> => {
+    for (;;) {
+      const asks = lacking().filter(([, nodes]) => nodes.length > 0)
+      if (asks.length === 0) return then()
+      await Promise.all(asks.map(([lane, nodes]) => fetcher.fetch(lane, nodes)))
+    }
+  }
+
   // The prints of lines this device wrote and the box took, kept as a fetch of them would have kept them: the device
   // holds them already, so nothing fetches them, and a later load reads them from here once its own record is let go.
   export const keepOwn = async (at: idb.Db, rows: readonly { readonly hash: string; readonly literal: string }[]): Promise<void> => {
