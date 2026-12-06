@@ -93,37 +93,44 @@ pub struct NotANode(String);
 impl Parsed {
     pub fn of(node: wire::SkeletonNode) -> Result<Self, NotANode> {
         let name = |text: &str| Hash::new(text).map_err(|e| NotANode(e.to_string()));
+        let parents = node
+            .parents
+            .iter()
+            .map(|parent| name(parent))
+            .collect::<Result<_, _>>()?;
+        let keys = match &node.header {
+            wire::NodeHeader::Structure { .. } => Vec::new(),
+            wire::NodeHeader::Line { keys, .. } => keys
+                .iter()
+                .map(|key| KeyName::new(key.clone()).map_err(|e| NotANode(e.to_string())))
+                .collect::<Result<_, _>>()?,
+        };
+        Self::named(name(&node.hash)?, parents, keys, node)
+    }
+
+    pub(crate) fn named(
+        name: Hash,
+        parents: Vec<Hash>,
+        keys: Vec<KeyName>,
+        node: wire::SkeletonNode,
+    ) -> Result<Self, NotANode> {
         let read = match &node.header {
-            wire::NodeHeader::Structure { .. } => Read::Structure(
-                name(&node.hash)?,
-                node.parents
-                    .iter()
-                    .map(|parent| name(parent))
-                    .collect::<Result<_, _>>()?,
-            ),
+            wire::NodeHeader::Structure { .. } => Read::Structure(name, parents),
             wire::NodeHeader::Line {
                 conversation,
                 at,
-                keys,
                 step,
                 writer,
                 ..
             } => Read::Line(Node {
-                name: name(&node.hash)?,
+                name,
                 conversation: ConversationId::new(conversation.clone())
                     .map_err(|e| NotANode(e.to_string()))?,
                 at: instant::parse_iso(at)
                     .map_err(|e| NotANode(e.to_string()))
                     .and_then(|at| instant::datetime_of(at).map_err(|e| NotANode(e.to_string())))?,
-                parents: node
-                    .parents
-                    .iter()
-                    .map(|parent| name(parent))
-                    .collect::<Result<_, _>>()?,
-                keys: keys
-                    .iter()
-                    .map(|key| KeyName::new(key.clone()).map_err(|e| NotANode(e.to_string())))
-                    .collect::<Result<_, _>>()?,
+                parents,
+                keys,
                 step: step.clone(),
                 writer: *writer,
             }),

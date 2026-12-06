@@ -252,6 +252,13 @@ pub enum Sender {
         /// The account's address, which is also the `From`.
         from: String,
     },
+    /// The `[submission]` of the account's plugin table; the `From` must be the account's own
+    /// address.
+    Plugin {
+        /// The `[[plugins]]` table that reads the account.
+        plugin: String,
+        from: String,
+    },
 }
 
 impl Sender {
@@ -259,9 +266,10 @@ impl Sender {
     pub fn from(&self) -> &str {
         match self {
             Sender::Microsoft { email, .. } => email,
-            Sender::Proton { from, .. } | Sender::Gmail { from, .. } | Sender::Google { from } => {
-                from
-            }
+            Sender::Proton { from, .. }
+            | Sender::Gmail { from, .. }
+            | Sender::Google { from }
+            | Sender::Plugin { from, .. } => from,
         }
     }
 }
@@ -465,7 +473,11 @@ impl Roster {
                 Sync::Google => Some(Sender::Google {
                     from: account.email.to_string(),
                 }),
-                Sync::Proton(_) | Sync::Plugin(_) => None,
+                Sync::Plugin(by) => Some(Sender::Plugin {
+                    plugin: by.plugin.clone(),
+                    from: account.email.to_string(),
+                }),
+                Sync::Proton(_) => None,
             };
         }
         None
@@ -478,13 +490,12 @@ impl Roster {
         let mut out: BTreeSet<String> = BTreeSet::new();
         for account in &self.0 {
             match &account.sync {
-                Sync::Gmail | Sync::Google | Sync::MsImap(_) => {
+                Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Plugin(_) => {
                     out.insert(account.email.to_string());
                 }
                 Sync::Proton(proton) => {
                     out.extend(proton.send_addresses.iter().cloned());
                 }
-                Sync::Plugin(_) => {}
             }
         }
         out.into_iter().collect()

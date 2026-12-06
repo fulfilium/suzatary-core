@@ -1,7 +1,8 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured inside `app/lines` at 90da803: not
-met; `Outlines::hold` is fixed and takes 91 ms less per load, and `row_of`'s median 315 ms is the next
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured inside `app/lines` at b758678: not
+met; `Outlines::hold` and `row_of`'s names and `Held::of` are fixed, `row_of` is unchanged within the scene's
+spread, and building a `Hash` from bytes, which needs a public constructor in the Prodrome, is the next
 cause, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
@@ -345,6 +346,32 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    `app/store`, which clones every name into a map. A direct `Parsed` from the form's bytes needs
    a public `Hash` of 32 bytes in the Prodrome (`Hash::of_digest` is `doc(hidden)`), and
    `Held::of` is outside the files this step may change.
+
+   *Measured at b758678, row_of* (master at `ba70c4f` for the figures before; the same scene, three
+   runs of three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the wasm as `build-web.sh` ships
+   it, a 4-core cloud container; one `performance.mark` pair through a wasm-bindgen import around
+   `row_of` of the landed row, in both builds and removed again). The change: `Held` keeps its
+   nodes in a vector sorted by name, so `Held::of` and a join clone no name, and `line_form::parsed`
+   builds each node from the form's bytes, taking each distinct name and key through `Interned`
+   (a clone after the first parse) in place of `node_of`'s hex text and `Parsed::of`'s parse of
+   it. Per load, in milliseconds, the nine loads in order: `row_of` before 296, 297, 123, 100, 176,
+   127, 285, 287, 209 (median 209, range 100 to 297), after 226, 134, 216, 304, 214, 280, 214, 215,
+   198 (median 215, range 134 to 304): **no change the scene can resolve**. A native release run of
+   `from_snapshot` over 20,000 generated lines (seven loads, the minimum) fell from 56.9 to 46.4 ms:
+   `Held::of` about 8 ms, the repeated names and keys about 2 ms. First draw medians per run were
+   2.70, 2.29 and 3.22 s before and 2.36, 2.61 and 2.19 s after (the spread of a run, 1.98 to 3.88 s
+   before and 2.08 to 2.80 s after, is wider than the change), so **the first draw target (under
+   2.5 s) is not met in every run** (two of three after, one of three before), and the stream's
+   answer from asked, a median of 1.58 s before (1.13 to 2.89) and 1.42 s after (1.21 to 1.81), is
+   not under 1 s. The next cause: building a `Hash` is about half of what is left of `row_of`.
+   Natively `Hash::new` over hex text, `hex_words` included, takes 23 of the 46 ms for 20,000 lines
+   (about 1.1 µs a name), where `Hash::of_digest` over the same 32 bytes takes 3 ms at its
+   warm best (0.15 µs); `of_digest` is `doc(hidden)`, so the core cannot call it. The Prodrome needs a
+   public `Hash::of_digest(digest: [u8; 32]) -> Hash` (or `Hash::from_bytes`): with one name built per
+   distinct name it would save about 0.4 µs of each, 8 ms of the 46 natively, about a sixth of
+   `row_of`. And `row_of` is not the stream's whole wait: the 1.4 s from asked to answered holds
+   what this step did not mark (the page's handling and the worker's order of answering), so the
+   next measure is a mark pair around each of them. Not met on either target.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage

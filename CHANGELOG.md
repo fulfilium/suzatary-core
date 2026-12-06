@@ -8,6 +8,40 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.364] - 2026-12-06
+
+### Added
+- **A plugin account sends, shows its sign-in and keeps its calendar through its table.** An
+  account with `sync = "plugin"` sends through the `[submission]` of its `[[plugins]]` table,
+  signed in by the grant that table declares for sending. Its sign-in state is the state of the
+  table's grants, which a grant takes by the last word of its name (`PLUGIN_MICROSOFT_IMAP` is the
+  account's `imap`), so the card that asks for a sign-in no longer reads a token file for it. A
+  table named for a calendar provider keeps that provider's calendars: a table named `microsoft`
+  reads the account's Graph calendars under its `calendar` grant and writes a tapped event under it too, which then must be declared for sending as well as reading. A
+  table that names no provider keeps its calendars at Google.
+
+### Changed
+- **A load of the lines' snapshot clones fewer names.** A replica holds its nodes in a vector sorted
+  by name, so building one clones no name, and each distinct name and key of the lines' snapshot is
+  parsed once and cloned after. A native load of 20,000 lines fell from 56.9 to 46.4 ms; the
+  browser scene's `row_of` did not change within its spread.
+
+## [2.1.363] - 2026-12-06
+
+### Added
+- **The inbox is a store a tab writes, taking the owner's tap.** `POST /api/stores/inbox/objects`
+  takes a `Tapped`, `TappedDismiss` or `TappedDrop` change that a trusted device signed, of a
+  proposal the box holds, and answers a retry as held. It refuses every other kind of change, and
+  the perform of a card that sends mail signed by the root key. No page posts one yet and the
+  tap, dismiss, acknowledge and drop routes are unchanged: the box does not perform a posted tap
+  until the executor of the next stage.
+
+### Removed
+- **Core's six copies of the bundles' tapes and the test that parsed them.** Each bundle keeps its
+  own tape in its repository, where `plugin check` runs it against the real component. A parse
+  test of the tape format now also covers `window = N` and a step that replaces a folder and adds
+  an arrival.
+
 ## [2.1.362] - 2026-12-06
 
 - Completes `testweight`: We hold the existing tests to the rule AGENTS.md section 8 already states, one crate per pull request, largest first (the CLI's tests, then api, stores, the script guards, server). We keep a standing test only for what is complicated or costly to get wrong: merge and fold laws, orders and concurrency, migrations and stored formats, security and privacy boundaries. We delete a test of a simple transform, a test of what a type proves, a test another test covers, and a test that only reads a script's text. We fold a test copied per case into one test that loops over its cases. We keep one test world in the shared test kit. Each pull request lists what it deleted by class and what it kept, with the line count before and after.

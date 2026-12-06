@@ -9,7 +9,6 @@ import type linesync from "./linesync"
 import lanes from "../prodrome/lanes"
 import type storeset from "./storeset"
 import chains, { heardChain } from "./sync"
-import heads from "../prodrome/heads"
 import { told } from "./said"
 import readings from "./readings"
 import copies from "./copies"
@@ -19,9 +18,6 @@ import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
 import sources from "../algebra/source"
-import stream from "../algebra/stream"
-import d from "../wire/decoder"
-import payload from "../wire/generated/payload"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../app/perf"
@@ -209,6 +205,9 @@ export namespace storesync {
         return fx.unloaded(s.why)
       case "Chain":
         return heardChain(s.chain, s.box)
+      case "Heard":
+        moved(s.store)
+        return s.box === "Moved" ? boxMoves.forEach(l => l()) : undefined
       case "Left":
         return readings.heard(s.left)
       default:
@@ -256,26 +255,17 @@ export namespace storesync {
 
   export const watchProgress = (listener: (lines: readonly BarLine[]) => void): (() => void) => bars.subscribe(() => listener(bars.state()))
 
-  const frame = d.json(payload.StoreFrame)
-
   // Who hears the box say other heads of a store than it said before.
-  const said = new Map<stores.Name, string>()
   const boxMoves = new Set<() => void>()
   export const watchBox = (listener: () => void): (() => void) => (boxMoves.add(listener), () => void boxMoves.delete(listener))
 
-  // One stream for every store, opened once by the shell; the worker pulls a wanted store lacking a frame's heads.
-  export const listen = (moved: (name: stores.Name) => void): (() => void) =>
-    stream.open(stream.of("/api/stores/events"), {
-      opened: () => void remote.ask({ type: "Opened" }, lanes.FIRST),
-      frame: data => {
-        const f = frame(data)
-        if (f.type !== "Val") return
-        moved(f.v.store)
-        const [was, now] = [said.get(f.v.store), JSON.stringify(f.v.heads)]
-        said.set(f.v.store, now)
-        if (was !== undefined && was !== now) boxMoves.forEach(l => l())
-        void remote.ask({ type: "Heard", store: f.v.store, heads: heads.of(f.v.heads) }, lanes.FIRST)
-      },
-    })
+  let moved: (name: stores.Name) => void = () => {}
+
+  // One stream for every store, opened by the worker for the shell.
+  export const listen = (hears: (name: stores.Name) => void): (() => void) => {
+    moved = hears
+    void remote.ask({ type: "Events", on: true }, lanes.FIRST)
+    return () => void remote.ask({ type: "Events", on: false }, lanes.FIRST)
+  }
 }
 export default storesync

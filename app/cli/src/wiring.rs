@@ -390,6 +390,7 @@ impl Opened {
             secrets: Declared {
                 secrets: instance.secrets(),
                 tokens: crate::commands::mail::tokens(instance),
+                tables: crate::commands::plugin::tables(instance),
                 asking,
             },
             web: WebAccess::of(instance),

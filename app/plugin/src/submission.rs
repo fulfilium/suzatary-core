@@ -9,10 +9,10 @@
 use std::net::TcpStream;
 
 use suzatary_health::health::plugin::PluginUrl;
-use suzatary_services::plugin::{Admitted, Grant, Place, Sends, Unadmitted};
+use suzatary_services::plugin::{Admitted, Allowed, Grant, Place, Sends, Submitting, Unadmitted};
 pub use suzatary_services::plugin::{Encoding, Security};
 
-use crate::imap::{Endpoint, SessionError, TlsStream};
+use crate::imap::{Endpoint, Reach, SessionError, TlsStream, Trust};
 
 /// The ways mail leaves the box. Each variant is one protocol with its own connection and sign-in.
 #[derive(Debug)]
@@ -85,6 +85,55 @@ impl Submission {
             encoding,
             grant,
         }))
+    }
+}
+
+/// Why a declared submission was not made.
+#[derive(Debug, thiserror::Error)]
+pub enum Undeclared {
+    #[error(transparent)]
+    Smtp(#[from] SessionError),
+    #[error(transparent)]
+    RawPost(#[from] Unadmitted),
+}
+
+impl Submission {
+    /// The submission `allowed` declares, over the public internet and checked against the web's
+    /// roots, or `None` when it declares none.
+    ///
+    /// # Errors
+    /// [`Undeclared`] when the endpoint is not a server name or the grant refuses the place, which a
+    /// manifest's admission already ruled out.
+    pub fn declared(allowed: &Allowed) -> Result<Option<Self>, Undeclared> {
+        Ok(match allowed.submission() {
+            None => None,
+            Some(Submitting::Smtp {
+                server,
+                security,
+                grant,
+            }) => {
+                let endpoint =
+                    Endpoint::new(server.host(), server.port(), Reach::Public, Trust::Roots)?;
+                Some(Self::smtp(endpoint, *security, grant)?)
+            }
+            Some(Submitting::RawPost {
+                url,
+                field,
+                encoding,
+                grant,
+            }) => Some(Self::raw_post(url.clone(), field, *encoding, grant)?),
+        })
+    }
+}
+
+impl Submission {
+    /// The grant that admitted the send.
+    #[must_use]
+    pub fn grant(&self) -> &Admitted<Sends> {
+        match self {
+            Submission::Smtp(smtp) => smtp.grant(),
+            Submission::RawPost(post) => post.grant(),
+        }
     }
 }
 

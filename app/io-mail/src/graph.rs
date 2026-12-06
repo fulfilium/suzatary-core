@@ -42,6 +42,18 @@ impl Graph {
         Self { http, endpoints }
     }
 
+    /// The url a read of the calendars begins at, which a grant must reach to sign it in.
+    #[must_use]
+    pub fn read_url(&self) -> String {
+        list_url(&self.endpoints)
+    }
+
+    /// The url an event is written to.
+    #[must_use]
+    pub fn write_url(&self) -> String {
+        insert_url(&self.endpoints)
+    }
+
     /// The account's calendars' occurrences within the window around `now`, each answer read
     /// only within `MAX_ANSWER` bytes.
     pub fn occurrences(

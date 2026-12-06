@@ -238,6 +238,7 @@ fn calendars_are_read_into_the_one_store_and_a_lapse_asks_for_the_consent() {
             Providers {
                 google: &grants,
                 microsoft: &serving.tokens,
+                tables: &common::no_tables(),
             },
             |account| root.join(&account.subdir),
             at,

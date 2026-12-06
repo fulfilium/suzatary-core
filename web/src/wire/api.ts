@@ -1,16 +1,13 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, FoldPayload, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
 
-// Every ordinary page asks about the chain it is on; the Inbox asks every chain, so it names one.
-const onChain = (route: string, chain?: string): string =>
-  chain === undefined ? `${app.apiBase(app.now())}/${route}` : `/api/${encodeURIComponent(chain)}/${route}`;
-
-export const fold = (chain?: string): Promise<FoldPayload> => http.get(onChain("fold", chain), payload.FoldPayload);
+// Every ordinary page asks about the chain it is on.
+const onChain = (route: string): string => `${app.apiBase(app.now())}/${route}`;
 
 /** `actor: null` is a viewer, who gets no act buttons. */
 export const me = (): Promise<MePayload> => http.get(onChain("me"), payload.MePayload);
@@ -20,14 +17,6 @@ export const about = (): Promise<AboutPayload> => http.get("/api/about", payload
 
 
 export const waitingCount = (): Promise<WaitingPayload> => http.get("/api/waiting", payload.WaitingPayload);
-
-const paged = (account: string, before: string): string =>
-  (account === "" ? "" : `&account=${encodeURIComponent(account)}`) +
-  (before === "" ? "" : `&before=${encodeURIComponent(before)}`);
-
-/** A notmuch query, passed through; `before` is the oldest row shown, "" for the newest. */
-export const mailSearch = (q: string, account: string, limit: number, before = ""): Promise<MailSearchPayload> =>
-  http.get(`/api/mail/search?q=${encodeURIComponent(q)}&limit=${limit}${paged(account, before)}`, payload.MailSearchPayload);
 
 // Not under `app.apiBase`: a conversation reads every chain and the mail, so it is no chain's.
 
