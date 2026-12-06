@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.356] - 2026-12-06
+
+- Completes `mailrows`: The mail page lists its inbox without reading every message whole
+- Completes `calendarinvite`: The secretary can propose a calendar invite: calendar_event takes attendees and adds a Google Meet link, and the owner's tap sends the invite from that Google account.
+
+### Added
+- **The secretary can propose a calendar invite.** A Google `calendar_event` act takes `attendees`.
+  The card lists them before the tap; the tap adds a Google Meet link and sends the invitations
+  from the owner's Google account. An event without attendees is written as before, and a stored
+  act without them reads unchanged. A Microsoft event takes no attendees.
+
+### Changed
+- **The mail list reads the same rows as before; the plan's mail line is closed by a measurement.** A list of 50 over 3,000 generated messages takes 58 ms, and notmuch's two calls are 59 ms of it, so the 50 file reads are under the noise. No memo or header-only path was added. `measure_one_list_over_a_generated_maildir` in `io-mail` (run by hand with `--ignored`) prints the figures.
+
 ## [2.1.355] - 2026-12-06
 
 ### Changed
