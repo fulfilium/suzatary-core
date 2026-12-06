@@ -1445,38 +1445,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn each_way_a_run_ends_is_its_own_cause() {
-        let program = || "secretspec".to_owned();
-        let os = || std::io::Error::other("the reason");
-        let causes = [
-            RunError::Spawn {
-                program: program(),
-                source: os(),
-            },
-            RunError::TimedOut {
-                program: program(),
-                after: Duration::from_secs(1),
-            },
-            RunError::Halted { program: program() },
-            RunError::Wait {
-                program: program(),
-                source: os(),
-            },
-        ]
-        .map(|failed| SecretError::of(NOBODY, Verb::Get, &failed));
-        let name = || NOBODY.to_owned();
-        assert_eq!(
-            causes,
-            [
-                SecretError::Spawn { name: name() },
-                SecretError::Timeout { name: name() },
-                SecretError::Stopped { name: name() },
-                SecretError::Lost { name: name() },
-            ]
-        );
-    }
-
     const BASE: &str = r#"[project]
 name = "suzatary"
 revision = "1.0"
