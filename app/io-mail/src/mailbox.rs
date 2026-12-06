@@ -1372,9 +1372,12 @@ mod tests {
         let filler = "The quarterly figures are attached for review. ".repeat(85);
         (0..count)
             .map(|n| {
-                let date = chrono::DateTime::from_timestamp(1_700_000_000 + n as i64 * 60, 0)
-                    .expect("a date")
-                    .to_rfc2822();
+                let date = chrono::DateTime::from_timestamp(
+                    1_700_000_000 + i64::try_from(n).expect("small") * 60,
+                    0,
+                )
+                .expect("a date")
+                .to_rfc2822();
                 let head = format!(
                     "From: sender{n}@example.test\nTo: ada@example.test\nSubject: report {n}\n\
                      Message-ID: <m{n}@example.test>\nDate: {date}\n"
