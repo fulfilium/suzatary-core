@@ -1,5 +1,3 @@
-//! The turns the conversation tests say.
-
 use crate::secretary::model::{ToolCall, Turn};
 
 pub fn person(text: &str) -> Turn {
