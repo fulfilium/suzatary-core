@@ -3,6 +3,7 @@
 //! whose hash is the one drawn at its place last time is neither drawn nor compared.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::Hash;
 
 use crate::node::{Element, Key, Kids, Lazy, Listener, Never, Node, On, Picked, Rows};
 use crate::patch::{Patch, ROOT};
@@ -373,6 +374,22 @@ fn id_of<M>(n: &Painted<M>) -> u32 {
         Node::Element(e) => e.id,
         Node::Lazy(never) => match *never {},
     }
+}
+
+/// The places in `new` of the keys that stay where they are when `old` becomes `new`: of the keys
+/// in both, a longest run already in the same relative order. The painter's own rule for keyed
+/// rows, for a host that places keyed nodes itself; every other kept key moves.
+#[must_use]
+pub fn stays<K: Eq + Hash>(old: &[K], new: &[K]) -> Vec<usize> {
+    let at: std::collections::HashMap<&K, usize> =
+        old.iter().enumerate().map(|(i, k)| (k, i)).collect();
+    let kept: Vec<(usize, usize)> = new
+        .iter()
+        .enumerate()
+        .filter_map(|(n, k)| at.get(k).map(|&o| (n, o)))
+        .collect();
+    let places: Vec<usize> = kept.iter().map(|&(_, o)| o).collect();
+    increasing(&places).into_iter().map(|i| kept[i].0).collect()
 }
 
 /// The indices of a longest strictly increasing subsequence of `xs` (patience sorting).
