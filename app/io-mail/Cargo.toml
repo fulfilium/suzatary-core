@@ -56,6 +56,8 @@ lettre.workspace = true
 workspace = true
 
 [dev-dependencies]
+# The tables of a test instance.
+toml.workspace = true
 # The TLS side of the scripted SMTP server a submission is run against.
 rustls.workspace = true
 # The conformance suites the pullers and the transports are run against.
