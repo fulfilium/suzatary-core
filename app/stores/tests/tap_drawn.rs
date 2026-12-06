@@ -16,7 +16,7 @@ use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_store::store::Prodrome as _;
-use suzatary_topics::secretary::tap_drawn::{Here, Sealed, drawn};
+use suzatary_topics::secretary::tap_drawn::{Door, Here, Sealed, drawn};
 use suzatary_topics::wire::topics::TapDrawn;
 
 use super::executor::cases;
@@ -135,7 +135,13 @@ impl Replica {
                     proposal: id.clone(),
                     name: Hash::new(format!("{n:064x}")).expect("a name"),
                     at: minute(n),
-                    refused: self.refused.contains(&n).then(|| format!("refused {n}")),
+                    door: if self.refused.contains(&n) {
+                        Door::Refused {
+                            why: format!("refused {n}"),
+                        }
+                    } else {
+                        Door::Open
+                    },
                 })
                 .collect(),
         };

@@ -39,7 +39,7 @@ use prodrome_data::event::parse_envelope;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Refusal};
-use suzatary_topics::secretary::tap_drawn::{Here, Sealed};
+use suzatary_topics::secretary::tap_drawn::{Door, Here, Sealed};
 
 /// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -769,18 +769,20 @@ impl Proposals {
                     proposal: event.proposal.clone(),
                     name: own.node.name().clone(),
                     at: event.at,
-                    refused: match &own.answer {
+                    door: match &own.answer {
                         Answer::Refused {
                             kind: Refusal::Final | Refusal::Outdated,
                             reason,
-                        } => Some(reason.clone()),
+                        } => Door::Refused {
+                            why: reason.clone(),
+                        },
                         Answer::Refused {
                             kind: Refusal::Trust | Refusal::Later,
                             ..
                         }
                         | Answer::Unsent
                         | Answer::Taken
-                        | Answer::LetGo => None,
+                        | Answer::LetGo => Door::Open,
                     },
                 })
             })

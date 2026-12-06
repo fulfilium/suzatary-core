@@ -49,16 +49,14 @@ export const tapProposal = (
   index: number,
   note = "",
   value?: string,
-  always = false,
   endorsement?: { readonly key: string; readonly signature: string },
 ): Promise<ConversationPayload> =>
   http.act(
     proposalPath(id, index, "tap"),
-    // `always` and `endorsement` only when set, so every other tap's body is unchanged.
+    // `value` and `endorsement` only when set.
     {
       note,
       ...(value === undefined ? {} : { value }),
-      ...(always ? { always } : {}),
       ...(endorsement === undefined ? {} : { endorsement }),
     } satisfies Tapping,
     payload.ConversationPayload,

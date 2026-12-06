@@ -26,8 +26,16 @@ pub struct Sealed {
     pub proposal: ProposalId,
     pub name: Hash,
     pub at: Datetime,
-    /// The box's words where it refused the tap for good.
-    pub refused: Option<String>,
+    pub door: Door,
+}
+
+/// What the box's door said of a tap.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Door {
+    /// Nothing refused it: the box holds it, or it waits to be posted.
+    Open,
+    /// The box refused it for good, in these words.
+    Refused { why: String },
 }
 
 impl Here {
@@ -63,7 +71,7 @@ pub fn drawn(object: &Object, here: &Here) -> TapDrawn {
             Some(Sealed {
                 at,
                 name,
-                refused: Some(why),
+                door: Door::Refused { why },
                 ..
             }),
         ) if held.is_none_or(|h| (h.at, &h.name) < (*at, name)) => TapDrawn::Refused {
