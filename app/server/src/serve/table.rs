@@ -83,25 +83,10 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             proposals::tap,
         ),
-        Route::post(
-            "/api/secretary/conversations/{conversation}/proposals/{index}/dismiss",
-            Scope::Box,
-            proposals::dismiss,
-        ),
         Route::get(
             "/api/secretary/conversations/{conversation}/drawn",
             Scope::Box,
             proposals::drawn,
-        ),
-        Route::post(
-            "/api/secretary/conversations/{conversation}/proposals/{index}/acknowledge",
-            Scope::Box,
-            proposals::acknowledge,
-        ),
-        Route::post(
-            "/api/secretary/conversations/{conversation}/proposals/{index}/drop",
-            Scope::Box,
-            proposals::drop_session,
         ),
         Route::post(
             "/api/secretary/replace/{handle}",

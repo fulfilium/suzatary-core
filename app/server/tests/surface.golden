@@ -36,9 +36,6 @@ GET /api/secretary/attachments/{id} read -
 GET /api/secretary/conversations/{conversation}/blocks/{sha} read -
 GET /api/secretary/conversations/{conversation}/drawn read -
 POST /api/secretary/conversations/{conversation}/erase tap signed
-POST /api/secretary/conversations/{conversation}/proposals/{index}/acknowledge tap signed
-POST /api/secretary/conversations/{conversation}/proposals/{index}/dismiss tap signed
-POST /api/secretary/conversations/{conversation}/proposals/{index}/drop tap signed
 POST /api/secretary/conversations/{conversation}/proposals/{index}/tap tap signed
 GET /api/secretary/conversations/{conversation}/stream read -
 GET /api/secretary/memory read -

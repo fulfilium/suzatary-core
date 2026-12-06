@@ -5,12 +5,10 @@
 
 use std::time::{Duration, Instant};
 
-use prodrome_data::event::Hash;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
 use suzatary_inbox::secretary::inbox::{self, Object};
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Performed, Tried};
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
@@ -141,22 +139,6 @@ impl State {
         work(enrolling)
     }
 
-    /// Write the owner's tap of the card as the inbox's own object, so the executor holds it.
-    pub(crate) fn file_tap(
-        &self,
-        tap: &Tap,
-        proposal: &inbox::ProposalId,
-        answer: Asked,
-    ) -> Result<Hash, Refusal> {
-        let caps = self.first.caps;
-        Ok(caps.secretary.inbox.append(InboxEvent {
-            proposal: proposal.clone(),
-            at: caps.secretary.clock.now(),
-            actor: tap.who().clone(),
-            said: Said::Tapped(answer),
-        })?)
-    }
-
     /// Wake [`executing`] to read the taps it holds.
     pub(crate) fn tapped(&self) {
         self.executing.notify_one();
@@ -244,9 +226,30 @@ fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
     }
 }
 
+/// Whether the card started a coding session that can still be dropped: a drop is answered by
+/// the session's end, which the conversation holds, and no response of the inbox's.
+fn session_open(state: &State, card: &ProposalRef) -> bool {
+    use suzatary_inbox::coding::Session;
+    let caps = state.first.caps;
+    suzatary_topics::secretary::coding::started(
+        caps.secretary.conversations,
+        &card.conversation,
+        card.index,
+    )
+    .is_ok_and(|session| match session {
+        Session::Fired { .. } | Session::Reported { .. } => true,
+        Session::Merged { .. } | Session::Dropped { .. } => false,
+    })
+}
+
 /// Perform one held tap; a refusal that recorded nothing is recorded as the tap's outcome, so a
 /// tap is answered once, in words, and never read again.
 fn perform_held(state: &State, held: &Pending<'_>) {
+    if matches!(held.tap.answer, Asked::Drop { .. })
+        && !session_open(state, &held.object.asked.asked)
+    {
+        return;
+    }
     let witness = Tap::of_stored(held.tap.actor.clone());
     let card = held.object.asked.asked.clone();
     if let Err(refusal) = order_of(&held.tap.answer).performed(state, &witness, &card) {
@@ -273,18 +276,9 @@ impl Run {
     }
 }
 
-/// What the tap route may do with the card it wrote a tap of.
-pub(crate) enum Gate {
-    /// The run decided to perform it: the route performs its own tap.
-    Perform,
-    /// The run looks first, waits, has not started, or recorded the effect found: the route
-    /// performs nothing and answers the card as it stands.
-    Held,
-}
-
 impl State {
-    /// The run, begun by the first read of the inbox: the loop's start, or a tap route's before it
-    /// writes its tap, so a tap written first is never taken for one the run held at its start.
+    /// The run, begun by the first read of the inbox, which the loop makes: a tap held by then may
+    /// have been performed by a run that died.
     pub(crate) fn started(&self) -> Result<&Run, Refusal> {
         if let Some(run) = self.run.get() {
             return Ok(run);
@@ -294,25 +288,6 @@ impl State {
             executor: Executor::start(&fold),
             started: Instant::now(),
         }))
-    }
-
-    /// The executor's decision for `card`, which a tap route asks before it performs, so no
-    /// route sends what a run that died may have sent.
-    pub(crate) fn gate(&self, card: &inbox::ProposalId) -> Result<Gate, Refusal> {
-        let run = self.started()?;
-        let fold = inbox::fold(self.first.caps.secretary.inbox)?;
-        let due = run.due(self, &fold);
-        let mut gate = Gate::Held;
-        for (held, act) in due.acts.iter().filter(|(held, _)| held.object.id == *card) {
-            match act {
-                Act::Perform => gate = Gate::Perform,
-                Act::Record(done) => record(self, held, Performed::Done(done.clone())),
-            }
-        }
-        if matches!(gate, Gate::Held) {
-            self.tapped();
-        }
-        Ok(gate)
     }
 }
 

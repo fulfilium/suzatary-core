@@ -2109,23 +2109,6 @@ pub fn dismiss(
     payload(&after.id, caps, cards)
 }
 
-/// `POST …/proposals/<n>/acknowledge`: the owner checked a send that may have gone.
-pub fn acknowledge(
-    caps: &Server<'_>,
-    by: &Tap,
-    cards: &Cards<'_>,
-    card: &ProposalRef,
-) -> Answered<wire::ConversationPayload> {
-    let after = secretary::acknowledge(
-        caps.secretary.conversations,
-        caps.secretary.inbox,
-        caps.secretary.clock,
-        by.who(),
-        card,
-    )?;
-    payload(&after.id, caps, cards)
-}
-
 /// `POST …/todo/<id>/build`: file the card whose tap fires a coding session for `todo`, a todo of
 /// the plan store `plan_store`.
 pub fn build(
