@@ -112,7 +112,11 @@ app.scene("a conversation is read from the lines, its keys held beside its objec
   const kept = await app.page.evaluate<[string, string][]>(rowsOf("suzatary", "content"))
   // The inbox's content is kept in the same rows, by the names of its own skeleton.
   const inbox = await app.page.evaluate<string[]>(`fetch("/api/stores/inbox/skeleton").then((r) => r.json()).then((a) => a.nodes.map((n) => n.hash))`)
-  assert.ok(kept.length > 0 && kept.every(([name]) => lines.names.includes(name) || inbox.includes(name)), "the content of nodes a skeleton names")
+  // And each chain's, by the names of its own.
+  const chains = await app.page.evaluate<string[]>(
+    `Promise.all(["life", "suzatary", "roadmap"].map((c) => fetch("/api/" + c + "/skeleton").then((r) => (r.ok ? r.json() : { nodes: [] })))).then((as) => as.flatMap((a) => a.nodes.map((n) => n.hash)))`,
+  )
+  assert.ok(kept.length > 0 && kept.every(([name]) => lines.names.includes(name) || inbox.includes(name) || chains.includes(name)), "the content of nodes a skeleton names")
   assert.ok(kept.some(([name]) => lines.names.includes(name)), "the lines' content is among it")
   // Rendered blocks are the words by design; every other store holds them sealed.
   const device = await app.page.evaluate<string>(held("suzatary", ["blocks"]))
