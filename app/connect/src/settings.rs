@@ -295,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn every_declared_name_mints() {
+    fn a_name_mints_only_when_declared_and_the_forbidden_five_never_do() {
         let declared = declared();
         for name in [MODEL_TOKEN, "FCM_SERVICE_ACCOUNT_B64", "NTFY_TOPIC"] {
             assert_eq!(
@@ -304,17 +304,13 @@ mod tests {
                 "{name} should have minted"
             );
         }
-    }
-
-    #[test]
-    fn the_five_forbidden_names_are_always_refused() {
-        let declared = declared();
         for name in [
             "GITHUB_PAT",
             "ANDROID_KEYSTORE_B64",
             "ANDROID_KEYSTORE_PASSWORD",
             "PROTON_BRIDGE_PASSWORD",
             "SUZATARY_GMAIL_PASSWORD",
+            "WHATEVER_I_TYPE",
         ] {
             assert_eq!(
                 Settable::mint(&declared, name),
@@ -322,21 +318,8 @@ mod tests {
                 "{name} must never be settable"
             );
         }
-    }
-
-    #[test]
-    fn an_arbitrary_name_is_refused() {
-        assert_eq!(
-            Settable::mint(&declared(), "WHATEVER_I_TYPE"),
-            Err(SettableError::Undeclared("WHATEVER_I_TYPE".to_owned()))
-        );
-    }
-
-    #[test]
-    fn an_empty_deployment_still_settles_the_models_credential() {
-        let declared = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[]);
-        assert_eq!(declared.names(), vec![MODEL_TOKEN]);
-        assert!(Settable::mint(&declared, "GITHUB_PAT").is_err());
+        let bare = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[]);
+        assert_eq!(bare.names(), vec![MODEL_TOKEN]);
     }
 
     /// One token per purpose: the data push always, the repositories' token only when declared.

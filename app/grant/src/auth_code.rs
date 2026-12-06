@@ -313,7 +313,8 @@ fn verified_email(id_token: &str) -> Option<EmailAddress> {
 
 #[cfg(test)]
 mod tests {
-    use suzatary_base::capability::Entropy;
+    use suzatary_testkit::world::Fixed;
+    use suzatary_testkit::world::mail::ada_address as ada;
 
     use super::*;
     use crate::{Callback, ClientSecret};
@@ -338,20 +339,6 @@ mod tests {
 
     fn flow() -> AuthCode {
         AuthCode::from_toml(&PluginName::known("bank"), "PLUGIN_BANK_GRANT", TABLE).expect("a flow")
-    }
-
-    /// Bytes all of one value, so a draw is known.
-    struct Fixed(u8);
-
-    impl Entropy for Fixed {
-        fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-            bytes.fill(self.0);
-            Ok(())
-        }
-    }
-
-    fn ada() -> EmailAddress {
-        EmailAddress::new("ada@example.test").expect("an address")
     }
 
     fn client() -> Client {

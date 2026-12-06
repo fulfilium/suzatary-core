@@ -88,12 +88,9 @@ mod tests {
     use suzatary_base::capability::Secret;
     use suzatary_google::calendar::{MAX_ANSWER, When};
     use suzatary_io_access::http::{HttpError, Resp, Scripted, header};
+    use suzatary_testkit::world::mail::ada_address as ada;
 
     use super::*;
-
-    fn ada() -> EmailAddress {
-        EmailAddress::new("ada@example.test").expect("an address")
-    }
 
     fn token() -> CalendarToken {
         CalendarToken::from_refresh(Secret::new("EwB-fake-access"))

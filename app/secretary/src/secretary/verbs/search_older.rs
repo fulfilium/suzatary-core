@@ -100,11 +100,10 @@ mod tests {
 
     use super::*;
     use crate::secretary::Secretary;
-    use suzatary_base::chains::{ChainName, ChainPolicy, Chains};
     use suzatary_base::conversation_id::ConversationId;
-    use suzatary_connect::deployment::Deployment;
     use suzatary_held::mail_error::MailError;
     use suzatary_mail::mail::mailbox::{Mailbox, Query};
+    use suzatary_testkit::world::deployment;
     use suzatary_triage::mail::older::{AccountOlder, Found, Matched, Outcome};
     use suzatary_triage::mail::older_mail::OlderMail;
 
@@ -213,23 +212,11 @@ mod tests {
     }
 
     fn called(asked: &Asked, args: Value) -> Result<Older, Refusal> {
-        let policy = ChainPolicy {
-            name: ChainName::new("life").expect("a slug"),
-            untrusted: Untrusted::of([Actor::new("triage").expect("an actor")]),
-            roster: std::collections::BTreeSet::new(),
-            root: suzatary_connect::cast::keys::root(),
-            naming: suzatary_base::chains::Naming::AsActs,
-        };
-        let deployment = Deployment {
-            viewers: std::collections::BTreeSet::new(),
-            actors: std::collections::BTreeMap::new(),
-            chains: Chains::of(vec![policy.clone()]).expect("one chain"),
-            categories: std::collections::BTreeMap::new(),
-            app_url: "https://example.test".to_owned(),
-            coding: None,
-            upkeep: None,
-            zone: suzatary_base::zone::Zone::UTC,
-        };
+        let policy = deployment::chain(
+            "life",
+            Untrusted::of([Actor::new("triage").expect("an actor")]),
+        );
+        let deployment = deployment::of(vec![policy.clone()]);
         let caps = Secretary {
             older: asked,
             mail: &Roster,

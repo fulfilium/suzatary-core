@@ -122,7 +122,10 @@ conversation that happens to arrive at 07:03.
   start moves in steps. A later step of a round reads everything through the
   step before from the provider's cache, and so does the next round while the
   facts, the record and the window's start stand. No session is kept, so none
-  is lost.
+  is lost. What a model's turn carried is stored with it, and only
+  `LineEvent::answered` over an `Answer` writes one, so a model's turn stored
+  without its carry does not compile; an older line without one reads as
+  carrying every turn before it. This ends the memory digest task.
 - *A queue, not a disabled button.* Send always works. A message sent while a
   turn runs is appended as a THE OWNER line at once, shown as queued, and reaches
   the model at its next step (the harness surfaces mid-turn messages the way

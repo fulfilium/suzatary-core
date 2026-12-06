@@ -51,6 +51,8 @@ struct Held {
     events: usize,
     exchanges: usize,
     inserted: Vec<serde_json::Value>,
+    /// The query string of each insert, in the same order.
+    insert_queries: Vec<BTreeMap<String, String>>,
 }
 
 #[derive(Clone)]
@@ -115,6 +117,11 @@ impl FakeGoogle {
     #[must_use]
     pub fn inserted(&self) -> Vec<serde_json::Value> {
         self.held().inserted.clone()
+    }
+
+    #[must_use]
+    pub fn insert_queries(&self) -> Vec<BTreeMap<String, String>> {
+        self.held().insert_queries.clone()
     }
 }
 
@@ -429,6 +436,7 @@ fn calendar(stream: TcpStream, request: &Request, held: &mut Held) {
                     r#"{"error": {"code": 409, "message": "The requested identifier already exists."}}"#,
                 );
             } else {
+                held.insert_queries.push(request.query.clone());
                 held.inserted.push(event);
                 respond(
                     stream,

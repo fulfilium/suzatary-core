@@ -44,6 +44,8 @@ pub struct ProposeActArgs {
     #[serde(default)]
     provider: Caught<Option<String>>,
     #[serde(default)]
+    attendees: Caught<Option<Vec<String>>>,
+    #[serde(default)]
     handle: Caught<Option<String>>,
     #[serde(flatten)]
     filing: FilingArgs,
@@ -92,6 +94,9 @@ impl Verb for ProposeAct {
         `place` asks the owner to add that event to the account's own calendar. Name \
         `provider=google` or `provider=microsoft` only when the account holds calendar \
         sign-ins at both; otherwise the one it holds is used. \
+        With `attendees=[<address>, ...]` (a Google calendar only) the owner's tap also \
+        invites those people from the account and adds a Google Meet link; the card lists \
+        them before the tap. \
         Nothing is written to any calendar unless the owner taps it.\n\n\
         `act=\"retract\"` with `handle=<first+lines>` (a summary the record or `zoom` \
         showed you) asks the owner to mark that summary wrong, when it misstates what was \
@@ -255,10 +260,26 @@ fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal
         })?,
         None => default_provider(&account, call)?,
     };
+    let attendees = args
+        .attendees
+        .read()?
+        .iter()
+        .flatten()
+        .map(|text| {
+            EmailAddress::new(text).map_err(|_| {
+                Refusal::bad_request(format!("{} is not an email address", shown(text)))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if provider == Provider::Microsoft && !attendees.is_empty() {
+        return Err(Refusal::bad_request(
+            "attendees are invited on a Google calendar only",
+        ));
+    }
     Ok(Act::CalendarEvent {
         account,
         provider,
-        event,
+        event: event.inviting(attendees),
     })
 }
 
@@ -381,28 +402,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_one_provider_held_is_the_default() {
+    fn a_provider_is_the_one_held_or_the_default_and_never_a_guess_between_two() {
         assert_eq!(
             only_provider(&[Provider::Microsoft], Provider::Google),
             Ok(Provider::Microsoft)
         );
-    }
-
-    #[test]
-    fn an_account_holding_both_providers_is_refused_with_both_named() {
+        assert_eq!(
+            only_provider(&[], Provider::Microsoft),
+            Ok(Provider::Microsoft)
+        );
         let said = only_provider(&[Provider::Google, Provider::Microsoft], Provider::Google)
             .expect_err("both");
         assert!(
             said.contains("Google") && said.contains("Microsoft"),
             "{said}"
-        );
-    }
-
-    #[test]
-    fn an_account_holding_none_goes_where_its_mail_is() {
-        assert_eq!(
-            only_provider(&[], Provider::Microsoft),
-            Ok(Provider::Microsoft)
         );
     }
 }

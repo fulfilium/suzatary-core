@@ -8,6 +8,60 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.355] - 2026-12-06
+
+### Changed
+- **The unit tests of the cli, plugin, health, services and io-mail crates are lighter.** Per-case
+  tests are folded into one looped test per law, and tests that only checked a pure transform, a
+  fact a type proves, or what another test already asserts are deleted. The test kit
+  (`suzatary_testkit::world`) now holds the fixed entropy, Ada's address, the Gmail account, the
+  vault fake and the one-chain deployment that several crates each wrote; those crates use it.
+- **A cloud session starts with its build warming.** A `SessionStart` hook prefetches the flake's
+  inputs and builds the wasm modules and the cargo tests in the background (`app/target/session-start.log`).
+
+### Fixed
+- **A tape no longer lends a grant's client id and client secret to the component as links.**
+
+## [2.1.354] - 2026-12-06
+
+- Completes `memorydigest`: Memory digest, the rest: the stage 7 decision (a fresh call per turn) from a week of measurements (docs/MEMORYDIGEST-PLAN-2026-10-06.md).
+
+### Changed
+- **The memory digest's last open item is closed without code.** A model's turn is already
+  written only with what it carried: `LineEvent::answered` takes an `Answer`, whose fields are
+  private and whose two constructors require a carry, and `LineEvent::write` takes `Plain`
+  lines, which hold no model turn. The note in `docs/APP.md` says so.
+- **A memoised reading is keyed by a version.** `store::Version` names the stores a reading reads, each at its heads, and an optional argument; `store::memoised` takes it in place of one store. The overview's inbox asks use it; its build is read each time, since it reads the instant.
+- **The dock erasure law keeps an older desk's counterexample as a fixed case.**
+- **The unit tests of nineteen crates are lighter.** Per-case tests are folded into one looped
+  test per law, and tests that only checked a pure transform, a fact a type proves, or what
+  another test already asserts are deleted. Every test of a stored format, a privacy or security
+  boundary, an order or a fold law stays.
+
+## [2.1.353] - 2026-12-06
+
+### Changed
+- **A bundle declares how its account submits mail.** A manifest may hold `[submission]`, either
+  `kind = "smtp"` with `endpoint`, `security` and `grant`, or `kind = "raw-post"` with `url`,
+  `field`, `encoding = "base64url"` and `grant`. The grant must be declared in the same manifest,
+  be for sending, and reach the endpoint or the url; a manifest that breaks one is refused with
+  words that name the key. The core's Gmail send is now such a submission, sent by one function
+  for both Gmail accounts, with the same sorting of a send that did not go from one that may have.
+- **The gate's web bundle steps and the browser modules read only what they build from.**
+  `build-web` and `nix-web` are kept by `web/`, the scripts and the flake files, so a change to
+  `.github`, `context.toml` or a root document no longer runs them. The flake's wasm sources
+  leave out the library crates no browser module depends on (`plan`, `secretary`), and a guard
+  checks that list against `cargo metadata`.
+- **A plugin call is lent its grants' names beside its links.**
+- **The in-source tests of eight crates are fewer.** Tests that restate a transform, a type or
+  another test were removed, and per-case copies became one looped test for each law. No product
+  code moved.
+- **A page reads its flags and its inputs by the same reader as its answers.** The views module
+  no longer parses a flag, an input or a reply into a generic value first. This removes the
+  generated reader of each flags type and of each envelope, so the views module is smaller and
+  starts faster. A page's flags must now name every field of its type, a nullable one included,
+  as the painter has always written them.
+
 ## [2.1.352] - 2026-12-06
 
 ### Changed

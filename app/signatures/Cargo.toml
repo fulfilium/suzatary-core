@@ -38,6 +38,7 @@ nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/n
 [dev-dependencies]
 suzatary-signatures = { path = ".", features = ["nothing"] }
 proptest.workspace = true
+suzatary-testkit = { path = "../testkit" }
 
 [lints]
 workspace = true

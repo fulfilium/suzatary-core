@@ -202,6 +202,9 @@ mod tests {
     fn a_calendar_is_a_plugin_credential_name() {
         let name = CalendarName::parse("PLUGIN_ICS_WORK").expect("a name");
         assert_eq!(name.label(), "WORK");
+        assert!(name.of_plugin("ics"));
+        assert!(!name.of_plugin("bank"));
+        assert!(!name.of_plugin("ic"));
         for bad in [
             "MODEL_TOKEN",
             "PLUGIN_ICS",
@@ -233,21 +236,13 @@ mod tests {
         assert!(OccurrenceId::parse("PLUGIN_ICS_HOME 20261005").is_err());
     }
 
-    #[test]
-    fn a_calendar_belongs_to_the_plugin_it_is_named_for() {
-        let name = CalendarName::parse("PLUGIN_ICS_WORK").expect("a name");
-        assert!(name.of_plugin("ics"));
-        assert!(!name.of_plugin("bank"));
-        assert!(!name.of_plugin("ic"));
-    }
-
     /// Every provider names its calendars in its own namespace, the account's own as its folder,
     /// and a long address by its digest.
     #[test]
     fn a_calendars_name_is_its_own() {
         use crate::calendar::{Listed, Provider};
         use suzatary_mail::mail::address::EmailAddress;
-        let ada = EmailAddress::new("ada@example.test").expect("an address");
+        let ada = suzatary_testkit::world::mail::ada_address();
         let long =
             EmailAddress::new(&format!("{}@example.test", "a".repeat(120))).expect("an address");
         let listed = |id: &str, primary| Listed {

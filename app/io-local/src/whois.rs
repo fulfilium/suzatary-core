@@ -147,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn a_node_s_identity_is_read_from_whois_and_this_box_s_from_the_status() {
+    fn whois_and_status_answers_are_read_strictly() {
         let whois = r#"{"UserProfile":{"LoginName":"a@example.com"},"Node":{"Name":"box.tailnet.ts.net.","StableID":"nBOX"}}"#;
         assert_eq!(node_of(whois), Some("nBOX".to_owned()));
         assert_eq!(
@@ -158,19 +158,12 @@ mod tests {
             assert_eq!(own_node(broken), None, "{broken}");
         }
         assert_eq!(node_of(r#"{"Node":{"Name":"x"}}"#), None);
-    }
 
-    #[test]
-    fn parse_reads_a_full_answer() {
-        let body = r#"{"UserProfile":{"LoginName":"ada.login@example.com"},"Node":{"Name":"box.tailnet.ts.net."}}"#;
+        let full = r#"{"UserProfile":{"LoginName":"ada.login@example.com"},"Node":{"Name":"box.tailnet.ts.net."}}"#;
         assert_eq!(
-            parse(body),
+            parse(full),
             Some(Login::from_whois("ada.login@example.com"))
         );
-    }
-
-    #[test]
-    fn parse_refuses_what_names_no_login_on_a_node() {
         for body in [
             r#"{"Node":{"Name":"box.tailnet.ts.net."}}"#,
             r#"{"UserProfile":{"LoginName":""},"Node":{"Name":"box.tailnet.ts.net."}}"#,
@@ -180,10 +173,7 @@ mod tests {
         ] {
             assert_eq!(parse(body), None, "{body}");
         }
-    }
 
-    #[test]
-    fn a_status_is_read_in_either_version() {
         assert!(status_ok(
             "HTTP/1.0 200 OK\r\nContent-Type: application/json"
         ));

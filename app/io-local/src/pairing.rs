@@ -49,11 +49,9 @@ pub fn fresh() -> Result<(Code, Salt), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use suzatary_testkit::world::ada;
 
-    fn ada() -> prodrome_data::event::Actor {
-        prodrome_data::event::Actor::new("ada").expect("a roster name")
-    }
+    use super::*;
 
     #[test]
     fn a_pairing_is_kept_private_and_holds_no_code() {

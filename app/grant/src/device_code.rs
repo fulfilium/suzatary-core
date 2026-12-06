@@ -76,19 +76,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_flow_names_a_confidential_endpoint_a_client_and_a_plain_scope() {
-        for (token, client, scope) in [
-            ("http://login.example.test/token", "c", "s"),
-            ("https://login.example.test/token", "", "s"),
-            ("https://login.example.test/token", "a b", "s"),
-            ("https://login.example.test/token", "c", ""),
-            ("https://login.example.test/token", "c", "a\nb"),
-        ] {
+    fn a_flow_names_a_client_of_one_printable_token() {
+        for client in ["", "a b"] {
             assert!(
-                DeviceCode::declare("G", token, client, scope).is_err(),
-                "{token} {client:?} {scope:?}"
+                DeviceCode::declare("G", "https://login.example.test/token", client, "s").is_err(),
+                "{client:?}"
             );
         }
-        assert!(DeviceCode::declare("G", "http://127.0.0.1:9/token", "c", "s").is_ok());
     }
 }

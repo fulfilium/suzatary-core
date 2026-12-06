@@ -956,6 +956,9 @@ secretary propose_act [act missing] refused 400: act is required
 secretary propose_act [act null] refused 400: act is required
 secretary propose_act [act mistyped] refused 400: act must be a string
 secretary propose_act [act garbled] refused 400: act must be one of: auth, auth_calendar, secret, connect, calendar_event, retract, got '?'
+secretary propose_act [attendees given] answered {"account":"a@b.test","act":"auth","next":"The owner taps it, dismisses it, or leaves it standing; you will see which","proposed":0,"sources":["todo:life/alpha"],"why":"Because it matters."}
+secretary propose_act [attendees null] answered {"account":"a@b.test","act":"auth","next":"The owner taps it, dismisses it, or leaves it standing; you will see which","proposed":0,"sources":["todo:life/alpha"],"why":"Because it matters."}
+secretary propose_act [attendees mistyped] answered {"account":"a@b.test","act":"auth","next":"The owner taps it, dismisses it, or leaves it standing; you will see which","proposed":0,"sources":["todo:life/alpha"],"why":"Because it matters."}
 secretary propose_act [end given] answered {"account":"a@b.test","act":"auth","next":"The owner taps it, dismisses it, or leaves it standing; you will see which","proposed":0,"sources":["todo:life/alpha"],"why":"Because it matters."}
 secretary propose_act [end null] answered {"account":"a@b.test","act":"auth","next":"The owner taps it, dismisses it, or leaves it standing; you will see which","proposed":0,"sources":["todo:life/alpha"],"why":"Because it matters."}
 secretary propose_act [end mistyped] answered {"account":"a@b.test","act":"auth","next":"The owner taps it, dismisses it, or leaves it standing; you will see which","proposed":0,"sources":["todo:life/alpha"],"why":"Because it matters."}

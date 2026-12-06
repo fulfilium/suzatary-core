@@ -21,3 +21,25 @@ pub(crate) fn scope(scope: &str) -> Result<String, String> {
     }
     Ok(scope.to_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flow_names_a_confidential_endpoint_and_a_plain_scope() {
+        for bad in [
+            "http://login.example.test/token",
+            "ftp://login.example.test/token",
+            "",
+        ] {
+            assert!(endpoint(bad).is_err(), "{bad:?}");
+        }
+        assert!(endpoint("https://login.example.test/token").is_ok());
+        assert!(endpoint("http://127.0.0.1:9/token").is_ok());
+        for bad in ["", "a\nb"] {
+            assert!(scope(bad).is_err(), "{bad:?}");
+        }
+        assert!(scope("a b").is_ok());
+    }
+}

@@ -719,12 +719,7 @@ mod tests {
     #[test]
     fn begin_device_flow_refuses_a_non_microsoft_account_and_asks_the_transport_nothing() {
         let store = TokenStore::with_http(scratch("non-ms"), never_called());
-        let account = MailAccount {
-            email: suzatary_mail::mail::account_email::AccountEmail::new("her@gmail.test")
-                .expect("a lower-case address"),
-            subdir: "personal".to_owned(),
-            sync: Sync::Gmail,
-        };
+        let account = suzatary_testkit::world::mail::gmail("her@gmail.test", "personal");
         let consent = Consent::given_at_a_terminal();
         let error = store
             .begin_device_flow::<Imap>(&consent, &account)

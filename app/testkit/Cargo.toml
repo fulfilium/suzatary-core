@@ -14,7 +14,14 @@ path = "src/lib.rs"
 [dependencies]
 tempfile = "3"
 prodrome_data.workspace = true
+suzatary-held.workspace = true
+suzatary-mail.workspace = true
+# `world::deployment` alone; a suite that wants it names the feature.
+suzatary-connect = { workspace = true, optional = true }
 suzatary-base.workspace = true
+
+[features]
+deployment = ["dep:suzatary-connect"]
 
 [lints]
 workspace = true

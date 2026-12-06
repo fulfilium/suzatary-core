@@ -4479,6 +4479,7 @@ dependencies = [
  "suzatary-services",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-testkit",
  "suzatary-todo",
  "suzatary-topics",
  "thiserror",
@@ -4586,6 +4587,7 @@ dependencies = [
  "suzatary-mail",
  "suzatary-services",
  "suzatary-store",
+ "suzatary-testkit",
  "suzatary-todo",
  "thiserror",
 ]
@@ -4602,6 +4604,7 @@ dependencies = [
  "suzatary-grant",
  "suzatary-health",
  "suzatary-mail",
+ "suzatary-testkit",
  "thiserror",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -5325,6 +5328,7 @@ dependencies = [
  "suzatary-signatures",
  "suzatary-skeleton",
  "suzatary-store",
+ "suzatary-testkit",
  "thiserror",
  "ts-rs",
 ]
@@ -5408,6 +5412,9 @@ version = "0.0.0"
 dependencies = [
  "prodrome-data",
  "suzatary-base",
+ "suzatary-connect",
+ "suzatary-held",
+ "suzatary-mail",
  "tempfile",
 ]
 

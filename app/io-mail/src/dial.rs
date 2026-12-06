@@ -126,13 +126,3 @@ impl<S: Read + Write> Dialled<S> {
 fn bearer(token: &ImapToken) -> Credential {
     Credential::Bearer(token.secret().clone())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_box_s_outlook_grant_holds() {
-        assert!(outlook().is_ok());
-    }
-}

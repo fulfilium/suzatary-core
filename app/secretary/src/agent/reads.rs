@@ -340,9 +340,6 @@ pub(crate) fn verify_chain(chain: &dyn Reads<ChainEvent>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
-
-    use prodrome_data::policy::Untrusted;
 
     use super::*;
 
@@ -362,23 +359,10 @@ mod tests {
 
     fn deployment(categories: usize) -> Deployment {
         Deployment {
-            viewers: BTreeSet::new(),
-            actors: BTreeMap::new(),
-            chains: suzatary_base::chains::Chains::of(vec![suzatary_base::chains::ChainPolicy {
-                name: suzatary_base::chains::ChainName::new("life").expect("a slug"),
-                untrusted: Untrusted::of([]),
-                roster: BTreeSet::new(),
-                root: suzatary_connect::cast::keys::root(),
-                naming: suzatary_base::chains::Naming::AsActs,
-            }])
-            .expect("one chain"),
             categories: (0..categories)
                 .map(|n| (format!("category{n:04}"), u32::try_from(n).expect("small")))
                 .collect(),
-            app_url: "https://example.invalid/".to_owned(),
-            coding: None,
-            upkeep: None,
-            zone: suzatary_base::zone::Zone::UTC,
+            ..suzatary_testkit::world::deployment::life()
         }
     }
 
@@ -405,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_fits_the_cap_however_large_the_repository_grows() {
+    fn the_answer_fits_the_cap_and_an_ordinary_repository_is_carried_whole() {
         let library = Library {
             operator: paragraphs(20_000),
         };
@@ -424,10 +408,7 @@ mod tests {
         );
         let head = operator.split("\n\n(… cut here").next().expect("a head");
         assert!(head.ends_with("going, and going.\n"), "{head:.120}");
-    }
 
-    #[test]
-    fn an_ordinary_repository_is_carried_whole_and_names_the_constitution() {
         let library = Library {
             operator: paragraphs(120),
         };

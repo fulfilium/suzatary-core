@@ -193,7 +193,6 @@ fn ran(cmd: &Cmd) -> Result<String, Unpulled> {
 #[cfg(test)]
 mod tests {
     use suzatary_base::capability::{ImapToken, Secret};
-    use suzatary_mail::mail::account_email::AccountEmail;
     use suzatary_mail::mail::imap::maildir_name;
     use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
 
@@ -218,7 +217,7 @@ mod tests {
         let held = [b"one".to_vec(), b"two".to_vec(), b"three".to_vec()];
         let server = Scripted::new(Log::default(), vec![Mailbox::numbered(INBOX, held.clone())]);
         let (endpoint, grant) = outlook().expect("the box's grant");
-        let ada = AccountEmail::new("ada@example.test").expect("an address");
+        let ada = suzatary_testkit::world::mail::account_email("ada");
         let connected = server.connected(&endpoint, &grant).expect("a read grant");
         let token = ImapToken::from_refresh(Secret::new("t"));
         let mut session = Dialled::new(connected, &ada, token)

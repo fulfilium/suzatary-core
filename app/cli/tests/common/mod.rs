@@ -3014,24 +3014,7 @@ impl Running {
     }
 }
 
-#[derive(Default)]
-pub struct FakeVault(pub Mutex<Vec<(String, Vec<u8>)>>);
-
-impl suzatary_held::vault::Vault for FakeVault {
-    fn keep(
-        &self,
-        name: &str,
-        bytes: &[u8],
-    ) -> Result<suzatary_base::drive_path::DrivePath, suzatary_base::drive_path::DriveFailure> {
-        self.0
-            .lock()
-            .expect("unpoisoned")
-            .push((name.to_owned(), bytes.to_vec()));
-        suzatary_held::vault::folder()
-            .join(name)
-            .map_err(|failed| suzatary_base::drive_path::DriveFailure::Refused(failed.to_string()))
-    }
-}
+pub use suzatary_testkit::world::vault::FakeVault;
 
 impl Server {
     pub fn new(caps: Arc<Fakes>, deploying: Deployment, this_box: Vec<IpAddr>) -> Self {

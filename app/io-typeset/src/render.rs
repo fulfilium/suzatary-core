@@ -246,14 +246,8 @@ mod tests {
     use suzatary_todo::reading::CalendarPage;
     use suzatary_todo::rendering::CALENDAR;
 
-    fn scratch_cache(name: &str) -> PathBuf {
-        let root = suzatary_testkit::this_test().join(format!("render-{name}"));
-        let _ = std::fs::remove_dir_all(&root);
-        root
-    }
-
     fn typst_at(name: &str) -> (Typst, PathBuf) {
-        let cache = scratch_cache(name);
+        let cache = suzatary_testkit::this_test().join(name);
         (Typst::new(&cache, crate::typeset::InProcess), cache)
     }
 
@@ -269,7 +263,10 @@ mod tests {
     #[test]
     fn a_text_is_compiled_once_however_often_it_is_asked_about() {
         let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let typst = Typst::new(scratch_cache("counted"), Counted(count.clone()));
+        let typst = Typst::new(
+            suzatary_testkit::this_test().join("counted"),
+            Counted(count.clone()),
+        );
         for _ in 0..3 {
             assert!(typst.closed("Renew *it*").is_ok());
             assert!(typst.closed("a ] b").is_err());
@@ -279,7 +276,7 @@ mod tests {
 
     #[test]
     fn cached_reads_a_fragment_another_process_kept_on_the_same_disk() {
-        let cache = scratch_cache("read-from-disk");
+        let cache = suzatary_testkit::this_test().join("read-from-disk");
         let markup = Escaped::from_chain("= Kept\n");
         let key = MARKUP
             .key_of(&Markup {

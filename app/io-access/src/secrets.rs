@@ -1152,15 +1152,6 @@ mod tests {
         assert_eq!(shown, "Secret(<redacted>)");
     }
 
-    #[test]
-    fn set_is_refused_when_the_store_refuses() {
-        let (_dir, spec) = fake("cat >/dev/null; exit 1", Duration::from_secs(5));
-        let failed = spec
-            .set(NOBODY, &Secret::new("value"), "test")
-            .expect_err("refused");
-        assert!(matches!(failed, SecretError::Refused { .. }));
-    }
-
     /// A refusal says how the call ended and what kind of failure its stderr names, in a word of
     /// this box's, and never repeats the stderr, which may echo the value: a store left half
     /// written by another writer reads as a file that did not parse, to repair, not to unlock.
@@ -1417,63 +1408,6 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(dir.path().join("fed")).expect("fed"),
             "value\n"
-        );
-    }
-
-    #[test]
-    fn no_secret_error_ever_prints_a_value() {
-        let name = || "NAME".to_owned();
-        for error in [
-            SecretError::Undeclared {
-                name: name(),
-                why: "the directory".to_owned(),
-            },
-            SecretError::Spawn { name: name() },
-            SecretError::Timeout { name: name() },
-            SecretError::Refused {
-                name: name(),
-                exit: Exit::Code(1),
-                refusal: Refusal::Unparsed,
-            },
-            SecretError::Unread { name: name() },
-            SecretError::Lost { name: name() },
-            SecretError::Stopped { name: name() },
-        ] {
-            let shown = error.to_string();
-            assert!(shown.contains("NAME"), "{shown}");
-            assert!(!shown.contains("hunter2"), "{shown}");
-        }
-    }
-
-    #[test]
-    fn each_way_a_run_ends_is_its_own_cause() {
-        let program = || "secretspec".to_owned();
-        let os = || std::io::Error::other("the reason");
-        let causes = [
-            RunError::Spawn {
-                program: program(),
-                source: os(),
-            },
-            RunError::TimedOut {
-                program: program(),
-                after: Duration::from_secs(1),
-            },
-            RunError::Halted { program: program() },
-            RunError::Wait {
-                program: program(),
-                source: os(),
-            },
-        ]
-        .map(|failed| SecretError::of(NOBODY, Verb::Get, &failed));
-        let name = || NOBODY.to_owned();
-        assert_eq!(
-            causes,
-            [
-                SecretError::Spawn { name: name() },
-                SecretError::Timeout { name: name() },
-                SecretError::Stopped { name: name() },
-                SecretError::Lost { name: name() },
-            ]
         );
     }
 

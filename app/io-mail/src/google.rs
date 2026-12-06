@@ -155,7 +155,7 @@ impl Google {
         };
         match self.http.send(crate::calendar::bounded(
             Req::json(
-                suzatary_google::google::insert_url(&self.endpoints),
+                suzatary_google::google::insert_url(&self.endpoints, event),
                 &suzatary_google::google::insert_body(event, effect),
             ),
             &token.token,
@@ -404,10 +404,7 @@ mod tests {
 
     use super::*;
     use suzatary_io_access::http::{HttpError, Resp, Scripted};
-
-    fn ada() -> EmailAddress {
-        EmailAddress::new("ada@example.test").expect("an address")
-    }
+    use suzatary_testkit::world::mail::ada_address as ada;
 
     fn grant() -> Grant {
         Grant {

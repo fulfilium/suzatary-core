@@ -35,15 +35,11 @@ pub fn beside(heartbeat: &Path) -> Health {
 mod tests {
     use suzatary_health::health::Failure;
     use suzatary_health::health::{Healths, Outcome, Reading, Register as _};
-    use suzatary_mail::mail::account_email::AccountEmail;
     use suzatary_mail::mail::fault::Fault;
     use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
+    use suzatary_testkit::world::mail::account_email as email;
 
     use super::*;
-
-    fn email(name: &str) -> AccountEmail {
-        AccountEmail::new(&format!("{name}@example.test")).expect("an address")
-    }
 
     fn at(hour: u32) -> chrono::NaiveDateTime {
         chrono::NaiveDate::from_ymd_opt(2026, 10, 1)
