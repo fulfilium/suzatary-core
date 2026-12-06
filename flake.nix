@@ -129,9 +129,14 @@
 
         # The model crates, the application's library (`merge_gate.rs`'s `LIBRARY_CRATES`): each
         # fileset below names the part of each it reads, so a new crate is one word here.
-        library = part: map (crate: ./app + "/${crate}${part}") [ "address" "base" "record" "release" "store"
+        libraryCrates = [ "address" "base" "record" "release" "store"
           "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "grant" "google"
           "connect" "inbox" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
+        library = part: map (crate: ./app + "/${crate}${part}") libraryCrates;
+        # The library crates no wasm module depends on, so a change to one rebuilds no wasm layer
+        # (`wasm_closure.rs` checks this list against `cargo metadata`).
+        outsideWasm = [ "plan" "secretary" ];
+        wasmLibrary = part: map (crate: ./app + "/${crate}${part}") (lib.subtractLists outsideWasm libraryCrates);
         # The test supports their libraries include, of the crates that have one.
         supports = lib.filter builtins.pathExists (library "/tests/support");
         # The other workspace members, but those in `except`: every build names each member's
@@ -288,7 +293,7 @@
             ./app/Cargo.lock
             # The published reading schemas, which the calendar's reader compiles in.
             ./app/wit/schemas
-          ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ map (c: ./app + "/${c}") crates);
+          ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ wasmLibrary "/src" ++ map (c: ./app + "/${c}") crates);
         };
         wasmLayers = build: let
           inherit (wasmBuilds.${build}) profile suffix;

@@ -53,6 +53,8 @@ mod template;
 mod this_box;
 #[path = "guards/train.rs"]
 mod train;
+#[path = "guards/wasm_closure.rs"]
+mod wasm_closure;
 // What the guards share with the script guards' own target (app/script-guards).
 #[path = "../../script-guards/tests/support/gate_list.rs"]
 mod gate_list;
