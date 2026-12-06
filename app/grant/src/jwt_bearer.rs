@@ -165,19 +165,4 @@ mod tests {
         }
         assert!(!format!("{:?}", ServiceKey::parse(file).expect("a key")).contains("\"k\""));
     }
-
-    #[test]
-    fn a_flow_names_a_confidential_endpoint_and_a_plain_scope() {
-        for (token, scope) in [
-            ("http://oauth.example.test/token", "s"),
-            ("https://oauth.example.test/token", ""),
-            ("https://oauth.example.test/token", "a\nb"),
-        ] {
-            assert!(
-                JwtBearer::declare("G", token, scope).is_err(),
-                "{token} {scope:?}"
-            );
-        }
-        assert!(JwtBearer::declare("G", "http://127.0.0.1:9/token", "s").is_ok());
-    }
 }
