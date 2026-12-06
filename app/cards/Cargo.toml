@@ -47,6 +47,7 @@ prodrome_todo.workspace = true
 suzatary-cards = { path = ".", features = ["nothing"] }
 suzatary-stores = { workspace = true, features = ["nothing"] }
 proptest.workspace = true
+suzatary-testkit = { path = "../testkit" }
 
 [lints]
 workspace = true

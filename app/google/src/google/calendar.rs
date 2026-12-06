@@ -161,11 +161,7 @@ mod tests {
     use super::*;
     use crate::calendar::{MAX_ANSWER, Provider};
     use chrono::Duration;
-    use suzatary_mail::mail::address::EmailAddress;
-
-    fn ada() -> EmailAddress {
-        EmailAddress::new("ada@example.test").expect("an address")
-    }
+    use suzatary_testkit::world::mail::ada_address as ada;
 
     fn primary() -> CalendarName {
         CalendarName::of(

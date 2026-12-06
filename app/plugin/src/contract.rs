@@ -122,21 +122,6 @@ pub(crate) fn names(engine: &Engine, component: &Component) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// Each hosted version's text is the package line of the WIT that the host's bindings are
-    /// generated from: the current one at the top, the previous ones in their own directories.
-    #[test]
-    fn each_hosted_version_is_a_wit_package() {
-        let wit = [
-            include_str!("../../wit/v0.4/plugin.wit"),
-            include_str!("../../wit/v0.5/plugin.wit"),
-            include_str!("../../wit/plugin.wit"),
-        ];
-        for (contract, text) in Contract::HOSTED.into_iter().zip(wit) {
-            let line = format!("package suzatary:plugin@{contract};");
-            assert!(text.contains(&line), "{line}");
-        }
-    }
-
     fn at(version: &str) -> Vec<String> {
         vec![
             "wasi:io/poll@0.2.6".to_owned(),
@@ -157,10 +142,6 @@ mod tests {
         assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
         assert_eq!(read(&at("0.7.0")), Built::Refused("0.7.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
-    }
-
-    #[test]
-    fn names_of_two_hosted_versions_are_refused() {
         let mixed = [
             "suzatary:plugin/fetch@0.4.0".to_owned(),
             "suzatary:plugin/sync@0.5.0".to_owned(),

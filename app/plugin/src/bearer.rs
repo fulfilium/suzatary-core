@@ -320,32 +320,50 @@ mod tests {
         ("PLUGIN_BANK_CLIENT_SECRET", "client-secret-1"),
     ];
 
-    /// The authorization-code flow against a scripted token endpoint: the grant's refresh token
-    /// and the declared client go to the declared endpoint and nowhere else, and the access token
-    /// that comes back is the bearer.
+    /// A refresh flow against a scripted token endpoint: the grant's value and the declared
+    /// client go to the declared endpoint and nowhere else, and the access token that comes back
+    /// is the bearer. Authorization code sends its client's secret; device code its scope.
     #[test]
-    fn an_authorization_code_grant_trades_its_refresh_token_for_a_bearer() {
-        let http = answering(
-            200,
-            &serde_json::json!({"access_token": "ya29.minted", "expires_in": 3600}),
-        );
-        let token = mint(
-            &grant(AUTH_CODE),
-            &effects(&http, &CODE_HELD),
-            Duration::from_secs(5),
-        )
-        .expect("a bearer");
-        assert_eq!(token.expose(), "ya29.minted");
-        let sent = http.sent();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].url, "https://auth.example.test/token");
-        for (name, value) in [
-            ("grant_type", "refresh_token"),
-            ("refresh_token", "1%2F%2Frefresh"),
-            ("client_id", "client-1"),
-            ("client_secret", "client-secret-1"),
+    fn a_refresh_flow_trades_its_refresh_token_for_a_bearer() {
+        for (table, held, minted, url, fields) in [
+            (
+                AUTH_CODE,
+                &CODE_HELD[..],
+                "ya29.minted",
+                "https://auth.example.test/token",
+                vec![
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", "1%2F%2Frefresh"),
+                    ("client_id", "client-1"),
+                    ("client_secret", "client-secret-1"),
+                ],
+            ),
+            (
+                DEVICE_CODE,
+                &[("PLUGIN_BANK_GRANT", "0.AAA-refresh")][..],
+                "EwB.minted",
+                "https://login.example.test/token",
+                vec![
+                    ("grant_type", "refresh_token"),
+                    ("client_id", "client-1"),
+                    ("refresh_token", "0.AAA-refresh"),
+                    ("scope", "api%20offline_access"),
+                ],
+            ),
         ] {
-            assert_eq!(field(&sent[0], name), value, "{name}");
+            let http = answering(
+                200,
+                &serde_json::json!({"access_token": minted, "expires_in": 3600}),
+            );
+            let token = mint(&grant(table), &effects(&http, held), Duration::from_secs(5))
+                .expect("a bearer");
+            assert_eq!(token.expose(), minted);
+            let sent = http.sent();
+            assert_eq!(sent.len(), 1);
+            assert_eq!(sent[0].url, url);
+            for (name, value) in fields {
+                assert_eq!(field(&sent[0], name), value, "{name}");
+            }
         }
     }
 
@@ -390,35 +408,6 @@ mod tests {
             matches!(said(&silent, &CODE_HELD[..2]), Refusal::CredentialUnset(name) if name.as_str() == "PLUGIN_BANK_CLIENT_SECRET")
         );
         assert!(silent.sent().is_empty());
-    }
-
-    /// The device-code flow against a scripted token endpoint: the grant's value goes as a
-    /// refresh token, with the declared client and scope, to the declared endpoint alone.
-    #[test]
-    fn a_device_code_grant_trades_its_refresh_token_for_a_bearer() {
-        let http = answering(
-            200,
-            &serde_json::json!({"access_token": "EwB.minted", "expires_in": 3600}),
-        );
-        let held = [("PLUGIN_BANK_GRANT", "0.AAA-refresh")];
-        let token = mint(
-            &grant(DEVICE_CODE),
-            &effects(&http, &held),
-            Duration::from_secs(5),
-        )
-        .expect("a bearer");
-        assert_eq!(token.expose(), "EwB.minted");
-        let sent = http.sent();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].url, "https://login.example.test/token");
-        for (name, value) in [
-            ("grant_type", "refresh_token"),
-            ("client_id", "client-1"),
-            ("refresh_token", "0.AAA-refresh"),
-            ("scope", "api%20offline_access"),
-        ] {
-            assert_eq!(field(&sent[0], name), value, "{name}");
-        }
     }
 
     /// A device-code grant the provider ended says so in the provider's words, an outage says its

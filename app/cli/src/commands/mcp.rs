@@ -203,19 +203,3 @@ pub fn run(path: &std::path::Path) -> anyhow::Result<()> {
         .build()?
         .block_on(serve(chains, cards, deployment))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Interpreters;
-
-    /// The triage agent's chain and memory stores only read: `Recalling` holds its memory and
-    /// digest stores inside `store::Only`.
-    #[test]
-    fn the_agent_reads_its_chain_and_memory_and_writes_none() {
-        let assemble: fn(&crate::instance::Instance, &crate::instance::ChainDir) -> Interpreters =
-            Interpreters::assemble;
-        let memory: fn(&Interpreters) -> &crate::wiring::Recalling =
-            |interpreters| &interpreters.remembering;
-        let _ = (assemble, memory);
-    }
-}

@@ -907,7 +907,7 @@ pub fn read_of(
 /// A maildir indexed by the real notmuch, for the tests of this module and of the corpus.
 #[cfg(test)]
 pub(crate) mod fixture {
-    use super::{Cmd, MailAccount, Notmuch, Roster, located};
+    use super::{Cmd, Notmuch, Roster, located};
 
     /// `files` written under `root/Mail` and indexed by the real notmuch under their own config,
     /// new mail tagged `tags` (`;`-separated), account `ada@example.test` reading `ada/`.
@@ -942,12 +942,10 @@ pub(crate) mod fixture {
                 .env("NOTMUCH_CONFIG", &config),
         )
         .expect("indexed");
-        let roster = Roster::new(vec![MailAccount {
-            email: suzatary_mail::mail::account_email::AccountEmail::new("ada@example.test")
-                .expect("a lower-case address"),
-            subdir: "ada".to_owned(),
-            sync: suzatary_mail::mail::account::Sync::Gmail,
-        }])
+        let roster = Roster::new(vec![suzatary_testkit::world::mail::gmail(
+            "ada@example.test",
+            "ada",
+        )])
         .expect("a roster");
         let keyed = suzatary_io_local::state::Ledger::new(
             root.join("state.json"),

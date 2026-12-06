@@ -244,6 +244,8 @@ pub fn decoded(text: &str) -> Result<Vec<u8>, AttachmentError> {
 
 #[cfg(test)]
 mod tests {
+    use suzatary_testkit::world::vault::FakeVault;
+
     use super::*;
 
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
@@ -332,25 +334,6 @@ mod tests {
             store.bytes(&AttachmentId::of(&naming)),
             Err(StoreError::Absent { .. })
         ));
-    }
-
-    #[derive(Default)]
-    struct FakeVault(std::sync::Mutex<Vec<(String, Vec<u8>)>>);
-
-    impl Vault for FakeVault {
-        fn keep(
-            &self,
-            name: &str,
-            bytes: &[u8],
-        ) -> Result<suzatary_base::drive_path::DrivePath, DriveFailure> {
-            self.0
-                .lock()
-                .expect("unpoisoned")
-                .push((name.to_owned(), bytes.to_vec()));
-            suzatary_held::vault::folder()
-                .join(name)
-                .map_err(|failed| DriveFailure::Refused(failed.to_string()))
-        }
     }
 
     /// A private file leaves only a note on the box: where it is, and its text masked.

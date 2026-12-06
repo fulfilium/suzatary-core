@@ -91,9 +91,10 @@ mod tests {
     const SSN: &str = "000-12-3456";
     const ITIN: &str = "912-70-1234";
 
-    /// Header values come first, then the parts, then what a reader built; each value once.
+    /// Header values come first, then the parts, then what a reader built; each value once. A
+    /// clean message holds none.
     #[test]
-    fn a_message_s_values_are_read_in_the_file_s_order() {
+    fn a_message_s_values_are_read_in_the_file_s_order_and_a_clean_one_holds_none() {
         let raw = format!(
             "Subject: ITIN {ITIN}\nContent-Type: multipart/mixed; boundary=XX\n\n--XX\n\
              Content-Type: text/plain\n\nSSN {SSN} and again 000 12 3456\n--XX--\n"
@@ -102,11 +103,8 @@ mod tests {
         assert_eq!(values.get(0), Some((Kind::Itin, ITIN)));
         assert_eq!(values.get(1), Some((Kind::Ssn, SSN)));
         assert_eq!(values.get(2), None);
-    }
 
-    #[test]
-    fn a_clean_message_holds_no_value() {
-        let raw = "Subject: invoice 123456789\n\nOrder 555 0100.\n";
-        assert!(values(raw.as_bytes(), &[]).is_empty());
+        let clean = "Subject: invoice 123456789\n\nOrder 555 0100.\n";
+        assert!(self::values(clean.as_bytes(), &[]).is_empty());
     }
 }

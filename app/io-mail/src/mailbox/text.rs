@@ -263,22 +263,20 @@ mod tests {
     }
 
     /// The leak guard's reading: a word split by an inline element and ended by a block stays
-    /// one word apart from the next block, and a comment closed by `--->` hides nothing after it.
+    /// one word apart from the next block, a comment closed by `--->` hides nothing after it, and
+    /// a two-word term set in two cells of a row reads as its two words, as a browser draws the
+    /// cells apart, each row its own line.
     #[test]
-    fn the_guards_reading_keeps_blocks_apart_and_reads_past_an_odd_comment_close() {
-        assert_eq!(html_to_text("<li>A<b>da</b></li><li>x</li>"), "Ada\nx");
-        assert_eq!(html_to_text("a<!-- hidden --->Ada"), "aAda");
-    }
-
-    /// The leak guard's reading of a table: a two-word term set in two cells of a row reads as
-    /// its two words, as a browser draws the cells apart, and each row is its own line.
-    #[test]
-    fn the_guards_reading_keeps_table_cells_apart() {
-        assert_eq!(
-            html_to_text(
-                "<table><tr><th>Ada</th><td>Love<b>lace</b></td></tr><tr><td>x</td></tr></table>"
+    fn the_guards_reading_keeps_blocks_and_cells_apart_and_reads_past_an_odd_comment_close() {
+        for (html, text) in [
+            ("<li>A<b>da</b></li><li>x</li>", "Ada\nx"),
+            ("a<!-- hidden --->Ada", "aAda"),
+            (
+                "<table><tr><th>Ada</th><td>Love<b>lace</b></td></tr><tr><td>x</td></tr></table>",
+                "Ada Lovelace\nx",
             ),
-            "Ada Lovelace\nx"
-        );
+        ] {
+            assert_eq!(html_to_text(html), text, "{html}");
+        }
     }
 }
