@@ -561,7 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_carries_in_reply_to_and_references() {
+    fn a_reply_carries_its_thread_headers_and_any_other_message_none() {
         let reply = |references: &[&str]| {
             Outgoing::new(Composed {
                 in_reply_to: Some("parent@example.test".to_owned()),
@@ -590,10 +590,7 @@ mod tests {
             built.contains("In-Reply-To: <parent@example.test>"),
             "{built}"
         );
-    }
 
-    #[test]
-    fn a_message_that_replies_to_nothing_carries_no_thread_headers() {
         assert!(thread_headers(&outgoing()).is_empty());
         assert!(!text(&outgoing(), "a@x.test").contains("In-Reply-To"));
     }

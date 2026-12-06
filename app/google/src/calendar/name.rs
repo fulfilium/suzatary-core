@@ -202,6 +202,9 @@ mod tests {
     fn a_calendar_is_a_plugin_credential_name() {
         let name = CalendarName::parse("PLUGIN_ICS_WORK").expect("a name");
         assert_eq!(name.label(), "WORK");
+        assert!(name.of_plugin("ics"));
+        assert!(!name.of_plugin("bank"));
+        assert!(!name.of_plugin("ic"));
         for bad in [
             "MODEL_TOKEN",
             "PLUGIN_ICS",
@@ -231,14 +234,6 @@ mod tests {
         assert_eq!(spaced.key(), "PLUGIN_ICS_HOME 20261005T130000Z a b@c");
         assert_eq!(OccurrenceId::parse(&spaced.key()), Ok(spaced));
         assert!(OccurrenceId::parse("PLUGIN_ICS_HOME 20261005").is_err());
-    }
-
-    #[test]
-    fn a_calendar_belongs_to_the_plugin_it_is_named_for() {
-        let name = CalendarName::parse("PLUGIN_ICS_WORK").expect("a name");
-        assert!(name.of_plugin("ics"));
-        assert!(!name.of_plugin("bank"));
-        assert!(!name.of_plugin("ic"));
     }
 
     /// Every provider names its calendars in its own namespace, the account's own as its folder,
