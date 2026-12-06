@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.355] - 2026-12-06
+
+### Changed
+- **The unit tests of the cli, plugin, health, services and io-mail crates are lighter.** Per-case
+  tests are folded into one looped test per law, and tests that only checked a pure transform, a
+  fact a type proves, or what another test already asserts are deleted. The test kit
+  (`suzatary_testkit::world`) now holds the fixed entropy, Ada's address, the Gmail account, the
+  vault fake and the one-chain deployment that several crates each wrote; those crates use it.
+- **A cloud session starts with its build warming.** A `SessionStart` hook prefetches the flake's
+  inputs and builds the wasm modules and the cargo tests in the background (`app/target/session-start.log`).
+
+### Fixed
+- **A tape no longer lends a grant's client id and client secret to the component as links.**
+
 ## [2.1.354] - 2026-12-06
 
 - Completes `memorydigest`: Memory digest, the rest: the stage 7 decision (a fresh call per turn) from a week of measurements (docs/MEMORYDIGEST-PLAN-2026-10-06.md).
