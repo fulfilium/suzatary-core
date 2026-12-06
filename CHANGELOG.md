@@ -8,6 +8,30 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.353] - 2026-12-06
+
+### Changed
+- **A bundle declares how its account submits mail.** A manifest may hold `[submission]`, either
+  `kind = "smtp"` with `endpoint`, `security` and `grant`, or `kind = "raw-post"` with `url`,
+  `field`, `encoding = "base64url"` and `grant`. The grant must be declared in the same manifest,
+  be for sending, and reach the endpoint or the url; a manifest that breaks one is refused with
+  words that name the key. The core's Gmail send is now such a submission, sent by one function
+  for both Gmail accounts, with the same sorting of a send that did not go from one that may have.
+- **The gate's web bundle steps and the browser modules read only what they build from.**
+  `build-web` and `nix-web` are kept by `web/`, the scripts and the flake files, so a change to
+  `.github`, `context.toml` or a root document no longer runs them. The flake's wasm sources
+  leave out the library crates no browser module depends on (`plan`, `secretary`), and a guard
+  checks that list against `cargo metadata`.
+- **A plugin call is lent its grants' names beside its links.**
+- **The in-source tests of eight crates are fewer.** Tests that restate a transform, a type or
+  another test were removed, and per-case copies became one looped test for each law. No product
+  code moved.
+- **A page reads its flags and its inputs by the same reader as its answers.** The views module
+  no longer parses a flag, an input or a reply into a generic value first. This removes the
+  generated reader of each flags type and of each envelope, so the views module is smaller and
+  starts faster. A page's flags must now name every field of its type, a nullable one included,
+  as the painter has always written them.
+
 ## [2.1.352] - 2026-12-06
 
 ### Changed
