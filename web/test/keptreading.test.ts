@@ -6,7 +6,6 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
 
 import type { Core, ObjectStore } from "../src/stores/core"
 import type { StoredObject } from "../src/wire/generated/wire"
@@ -95,14 +94,11 @@ const written = (label: string, make: () => ObjectStore, event: (s: ObjectStore,
   return objects
 }
 
-const inbox = (JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as { inbox: { hash: string; text: string }[] }).inbox.map(o => ({ hash: o.hash, literal: o.text }))
 
 const KINDS: readonly Kind[] = [
   { name: "topics", make: () => new core.Memberships(), registers: true, box: written("topics", () => new core.Memberships(), memberships), event: memberships },
   { name: "topic-aliases", make: () => new core.TopicAliases(), registers: true, box: written("topic-aliases", () => new core.TopicAliases(), aliasing), event: aliasing },
   { name: "asks", make: () => new core.Asks(), registers: false, box: written("asks", () => new core.Asks(), refusal), event: refusal },
-  // The tab never writes the inbox: its law runs over what it pulls.
-  { name: "inbox", make: () => new core.Proposals(), registers: true, box: () => inbox, event: null },
 ]
 
 const hex = (bytes: ArrayBuffer): string => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("")

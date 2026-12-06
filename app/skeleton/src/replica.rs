@@ -1,0 +1,282 @@
+//! A device's replica of a store pulled as a skeleton: each node is an object's name, what it
+//! rests on, its size and a header, and its literal is content held beside it (`prints`). A store
+//! gives its header ([`Header`]); nothing here names a Suzatary store.
+
+use std::collections::BTreeSet;
+
+use prodrome_data::event::Hash;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use suzatary_store::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
+use suzatary_store::replica::held::{Node, Said};
+use suzatary_store::replica::objects::NoKeys;
+use suzatary_store::replica::pulling::{Delta, Pulling};
+use suzatary_store::replica::row::Row;
+use suzatary_store::snapshot::{self, NotASnapshot, Unprinted};
+
+use crate::node::Parts;
+use crate::wire::{Frontier, Heads, SinceRead};
+
+/// What a store's fold reads of an object without its literal.
+pub trait Header: Clone + Serialize + DeserializeOwned {
+    /// Whether the object is a prodrome's genesis, which every other object of it rests on.
+    fn genesis(&self) -> bool;
+}
+
+/// A name in an answer that is no name.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0} is no name")]
+pub struct NotAnAnswer(String);
+
+/// An object without its literal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skeletal<H> {
+    name: Hash,
+    rests_on: Vec<Hash>,
+    prodrome: Option<Hash>,
+    size: usize,
+    header: H,
+}
+
+impl<H: Header> Skeletal<H> {
+    /// # Errors
+    /// [`NotAnAnswer`] for a name or a parent that is no name.
+    pub fn read(parts: Parts<H>) -> Result<Self, NotAnAnswer> {
+        let name = Hash::new(parts.hash.clone()).map_err(|_| NotAnAnswer(parts.hash))?;
+        let rests_on = parts
+            .parents
+            .into_iter()
+            .map(|p| Hash::new(p.clone()).map_err(|_| NotAnAnswer(p)))
+            .collect::<Result<_, _>>()?;
+        Ok(Skeletal {
+            prodrome: parts.header.genesis().then(|| name.clone()),
+            name,
+            rests_on,
+            size: parts.size,
+            header: parts.header,
+        })
+    }
+}
+
+impl<H> Skeletal<H> {
+    /// The bytes of its literal as the box prints it.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
+    #[must_use]
+    pub fn header(&self) -> &H {
+        &self.header
+    }
+}
+
+impl<H: Clone> Node for Skeletal<H> {
+    fn name(&self) -> &Hash {
+        &self.name
+    }
+
+    fn rests_on(&self) -> &[Hash] {
+        &self.rests_on
+    }
+
+    fn prodrome(&self) -> Option<&Hash> {
+        self.prodrome.as_ref()
+    }
+}
+
+/// One piece of a skeleton pull, as the box answers it.
+#[derive(Debug, Clone)]
+pub struct Answer<H> {
+    pub heads: Heads,
+    pub geneses: Vec<String>,
+    pub epoch: u64,
+    pub nodes: Vec<Parts<H>>,
+    pub since: SinceRead,
+    pub frontier: Frontier,
+}
+
+/// The rows of a skeleton pull.
+pub type SkeletonRows<H> = Pulling<Skeletal<H>, NoKeys>;
+
+/// One move of the rows.
+pub type SkeletonDelta<H> = Delta<Skeletal<H>, NoKeys>;
+
+/// A replica of a skeleton: each pull lands whole.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skeleton<H> {
+    rows: SkeletonRows<H>,
+}
+
+impl<H: Clone> Default for Skeleton<H> {
+    fn default() -> Self {
+        Skeleton {
+            rows: Pulling::default(),
+        }
+    }
+}
+
+impl<H: Header> Skeleton<H> {
+    #[must_use]
+    pub fn rows(&self) -> &SkeletonRows<H> {
+        &self.rows
+    }
+
+    /// The answer kept as a piece beside the landed row, heard at `fetched_at`.
+    ///
+    /// # Errors
+    /// [`NotAnAnswer`] for a name in the answer that is no name; the replica holds what it held.
+    pub fn piece(
+        &mut self,
+        answer: Answer<H>,
+        fetched_at: u64,
+    ) -> Result<SkeletonDelta<H>, NotAnAnswer> {
+        let name = |text: String| Hash::new(text.clone()).map_err(|_| NotAnAnswer(text));
+        let Answer {
+            heads,
+            geneses,
+            epoch,
+            nodes,
+            since,
+            frontier,
+        } = answer;
+        let heads: BTreeSet<Hash> = match heads {
+            Heads::Held => self.rows.holding().replica().read().heads(),
+            Heads::These { heads } => heads.into_iter().map(name).collect::<Result<_, _>>()?,
+        };
+        let said = Said {
+            heads,
+            geneses: geneses.into_iter().map(name).collect::<Result<_, _>>()?,
+            epoch,
+            nodes: nodes
+                .into_iter()
+                .map(Skeletal::read)
+                .collect::<Result<_, _>>()?,
+            since,
+            digest: name(frontier.digest)?,
+            count: u64::try_from(frontier.count).unwrap_or(u64::MAX),
+        };
+        Ok(self.rows.piece(said, NoKeys, fetched_at))
+    }
+
+    pub fn land(&mut self) -> SkeletonDelta<H> {
+        self.rows.land()
+    }
+
+    pub fn start_over(&mut self) -> SkeletonDelta<H> {
+        self.rows.start_over()
+    }
+
+    pub fn apply(&mut self, delta: &SkeletonDelta<H>) {
+        self.rows.apply(delta);
+    }
+
+    /// What `other` holds joined in.
+    pub fn join(&mut self, other: &Self) {
+        self.rows.join(&other.rows);
+    }
+
+    /// Every node the landed row holds and the box still serves.
+    #[must_use]
+    pub fn landed(&self) -> Vec<&Skeletal<H>> {
+        self.rows.landed().replica().read().nodes().collect()
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct NodeForm {
+    name: Name,
+    rests_on: Vec<Name>,
+    prodrome: Option<Name>,
+    size: usize,
+    /// The header in JSON: the store's own wire form.
+    header: String,
+}
+
+type RowFormOf = RowForm<NodeForm, ()>;
+
+/// What a snapshot of a skeleton replica prints.
+#[derive(Serialize, Deserialize)]
+pub struct Given {
+    landed: RowFormOf,
+    landings: u64,
+    pending: RowFormOf,
+}
+
+impl<H: Header> snapshot::Held for Skeleton<H> {
+    type Given = Given;
+    /// 3: the landed and pending rows, each node with its size and header, every name as its 32
+    /// bytes.
+    const FORM: u32 = 3;
+
+    fn given(&self) -> Given {
+        Given {
+            landed: row_form(self.rows.landed()),
+            landings: self.rows.landings(),
+            pending: row_form(self.rows.pending()),
+        }
+    }
+
+    fn of_given(given: Given) -> Result<Self, String> {
+        Ok(Skeleton {
+            rows: Pulling::of(
+                row_of(given.landed)?,
+                given.landings,
+                row_of(given.pending)?,
+            ),
+        })
+    }
+}
+
+/// `delta` as a frame of the log: the snapshot's form, then the delta in postcard.
+///
+/// # Errors
+/// [`Unprinted`] where the delta does not print.
+pub fn frame<H: Header>(delta: &SkeletonDelta<H>) -> Result<Vec<u8>, Unprinted> {
+    let form: DeltaForm<RowFormOf, ()> = form::delta_form(delta, row_form, |n| match *n {});
+    snapshot::print(<Skeleton<H> as snapshot::Held>::FORM, &form)
+}
+
+/// The delta `bytes` print. A frame of another form is [`NotASnapshot::Form`], as a snapshot of
+/// another form is.
+///
+/// # Errors
+/// [`NotASnapshot`] where `bytes` hold no frame of this form.
+pub fn unframe<H: Header>(bytes: &[u8]) -> Result<SkeletonDelta<H>, NotASnapshot> {
+    let form: DeltaForm<RowFormOf, ()> =
+        snapshot::read(<Skeleton<H> as snapshot::Held>::FORM, bytes)?;
+    form::delta_of(form, row_of, |(): &()| {
+        Err("a skeleton holds no key to let go".to_owned())
+    })
+    .map_err(NotASnapshot::Refused)
+}
+
+fn row_form<H: Header>(row: &Row<Skeletal<H>, NoKeys>) -> RowFormOf {
+    form::row_form(row, node_form, |_| ())
+}
+
+fn row_of<H: Header>(form: RowFormOf) -> Result<Row<Skeletal<H>, NoKeys>, String> {
+    form::row_of(form, |node| node_of(&node), |()| Ok(NoKeys))
+}
+
+fn node_form<H: Header>(node: &Skeletal<H>) -> NodeForm {
+    NodeForm {
+        name: bytes(node.name.as_str()),
+        rests_on: node.rests_on.iter().map(|p| bytes(p.as_str())).collect(),
+        prodrome: node.prodrome.as_ref().map(|p| bytes(p.as_str())),
+        size: node.size,
+        header: serde_json::to_string(&node.header)
+            .unwrap_or_else(|_| unreachable!("a header prints as JSON")),
+    }
+}
+
+fn node_of<H: Header>(form: &NodeForm) -> Result<Skeletal<H>, String> {
+    Ok(Skeletal {
+        name: hash(&form.name)?,
+        rests_on: form.rests_on.iter().map(hash).collect::<Result<_, _>>()?,
+        prodrome: form.prodrome.as_ref().map(hash).transpose()?,
+        size: form.size,
+        header: serde_json::from_str(&form.header).map_err(|e| e.to_string())?,
+    })
+}

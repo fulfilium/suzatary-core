@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { fold, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, opened } from "./harness";
+import { fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, opened } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -230,10 +230,7 @@ async function decisionOf(conversation: string): Promise<string | undefined> {
     `(async () => {
       const core = await import("/b/dev/prodrome.js");
       await core.default({ module_or_path: "/b/dev/prodrome_bg.wasm" });
-      const held = await (await fetch("/api/stores/inbox/objects")).json();
-      const inbox = new core.Proposals();
-      inbox.piece(JSON.stringify(held), 0);
-      inbox.land().free();
+      ${INBOX_HELD}
       const chains = new core.Chains();
       try {
         const read = inbox.inbox(new Date().toISOString().slice(0, 19), chains);

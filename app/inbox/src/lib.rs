@@ -19,6 +19,7 @@ pub mod secretary {
     mod inbox_json;
     pub mod inbox_reading;
     pub mod inbox_registers;
+    pub mod inbox_replica;
     pub mod need;
     pub mod own_round;
     pub mod phase;
@@ -40,6 +41,7 @@ pub mod verb {
 }
 pub mod wire {
     pub mod inbox;
+    pub mod skeleton;
 }
 
 // A proposal and every response to one, drawn for the schema's laws: test support.

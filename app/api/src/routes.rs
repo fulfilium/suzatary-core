@@ -38,6 +38,8 @@ use suzatary_cards::settings::overview;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Offer, Overview, Shipped};
 use suzatary_connect::connect;
 use suzatary_connect::deployment::Deployment;
+use suzatary_inbox::secretary::inbox_event::InboxEvent;
+use suzatary_inbox::wire::skeleton::{InboxHeader, InboxNode, InboxSkeleton, inbox_node};
 use suzatary_lines::parts::part;
 use suzatary_lines::secretary::husks::{husked, husks, keys_of, retired};
 use suzatary_lines::secretary::step::Step;
@@ -888,6 +890,105 @@ struct Pulled<E: Schema, T> {
     snapshot: Snapshot,
     piece: Piece<T>,
     graph: std::sync::Arc<Graph<E>>,
+}
+
+/// Each inbox object as its skeleton node.
+struct InboxNodes;
+
+impl Sends<InboxEvent> for InboxNodes {
+    type Item = InboxNode;
+    const WEIGHTS: &'static str = "weights of inbox nodes";
+
+    fn emit(&self, name: &Hash, envelope: &event::Envelope<InboxEvent>) -> (InboxNode, usize) {
+        // Sized by its file once cut, so its literal is not printed here.
+        let node = inbox_node(name, envelope, 0);
+        let weight = inbox_weight(&node);
+        (node, weight)
+    }
+
+    fn weigh(&self, name: &Hash, envelope: &event::Envelope<InboxEvent>) -> usize {
+        inbox_weight(&inbox_node(name, envelope, 0))
+    }
+}
+
+/// `GET /api/stores/inbox/skeleton?since=<heads>`: the inbox's pull, as nodes. It records its
+/// frontier under the key the store's objects route does, so one store has one epoch.
+pub fn inbox_skeleton(
+    store: &dyn Prodrome<InboxEvent>,
+    since: &Since,
+    books: Books<'_>,
+    now: Datetime,
+    cut: Cut,
+) -> Answered<InboxSkeleton> {
+    let Pulled {
+        snapshot,
+        piece,
+        graph: _,
+    } = answered(
+        store,
+        &format!("store/{}", <InboxEvent as Store>::KIND.name()),
+        books,
+        since,
+        now,
+        cut,
+        &InboxNodes,
+    )?;
+    let (rest, size, weight) = (piece.rest, piece.size, piece.weight);
+    let (sent, nodes): (Vec<_>, Vec<_>) = piece.sent.into_iter().unzip();
+    let nodes = sized(store, &sent, nodes)?;
+    // A replica that lacks nothing holds the store's heads already.
+    let heads = match (&snapshot.since, sent.is_empty() && rest == 0) {
+        (SinceRead::Known, true) => Heads::Held,
+        (SinceRead::Known | SinceRead::Unknown, _) => Heads::These {
+            heads: snapshot.heads,
+        },
+    };
+    Ok(InboxSkeleton {
+        heads,
+        geneses: snapshot.geneses,
+        epoch: snapshot.epoch,
+        nodes,
+        since: snapshot.since,
+        frontier: snapshot.frontier,
+        rest,
+        size,
+        weight,
+    })
+}
+
+/// Each node sized by the bytes [`content`] sends of it, so a tab batches its asks by these sizes.
+fn sized(
+    store: &dyn Prodrome<InboxEvent>,
+    names: &[Hash],
+    nodes: Vec<InboxNode>,
+) -> Answered<Vec<InboxNode>> {
+    if names.is_empty() {
+        return Ok(nodes);
+    }
+    nodes
+        .into_iter()
+        .zip(store.sizes(names)?)
+        .map(|(node, size)| match size {
+            Some(size) => Ok(InboxNode { size, ..node }),
+            None => Err(Refusal::internal(format!(
+                "the inbox holds no print of {}",
+                node.hash
+            ))),
+        })
+        .collect()
+}
+
+/// About how many bytes an inbox node is on the wire.
+fn inbox_weight(node: &InboxNode) -> usize {
+    const AROUND: usize = 96;
+    // The tag of a phase and the count a try carries.
+    const PHASE: usize = 24;
+    let header = match &node.header {
+        InboxHeader::Structure { kind } => kind.len(),
+        InboxHeader::Asked { proposal } => proposal.len(),
+        InboxHeader::Responded { proposal, .. } => proposal.len() + PHASE,
+    };
+    AROUND + node.hash.len() + node.parents.iter().map(|p| p.len() + 3).sum::<usize>() + header
 }
 
 /// Whether the box knew the frontier a pull named.

@@ -7,6 +7,8 @@ import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
 import linesync from "./linesync"
+import inboxsync from "./inboxsync"
+import content from "../prodrome/content"
 import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
 import stores from "./stores"
@@ -22,7 +24,7 @@ import { measure } from "../app/perf"
 import d from "../wire/decoder"
 import time from "../app/time"
 import copies from "./copies"
-import { DEVICE } from "./objects"
+import { CONTENT, DEVICE } from "./objects"
 
 export namespace storeset {
   export type Said =
@@ -51,6 +53,7 @@ export namespace storeset {
 
   export type T = {
     readonly lines: linesync.T
+    readonly inbox: inboxsync.T
     readonly proposals: () => Proposals
     readonly topics: () => Topics
     // Local-first: a store this device has landed answers at once; one it never landed is waited for until whole.
@@ -129,6 +132,9 @@ export namespace storeset {
       ),
     })
 
+    // Every store's claim on the content rows, so that no store drops what another keeps.
+    const sweep = (): ReturnType<typeof content.keepOnly> => content.keepOnly(CONTENT, [lines.owner, inbox.owner])
+
     const lines = linesync.of(
       held,
       {
@@ -137,13 +143,20 @@ export namespace storeset {
         moved: conversations => say({ type: "Moved", conversations }),
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
+        sweep,
       },
       blocks,
       bytes => replicalog.formOf(core.lines_form(bytes)),
       core,
       new core.Fetches(),
     )
-    const inbox = objectStore("inbox", new core.Proposals())
+    const proposals = new core.Proposals()
+    const inbox = inboxsync.of(
+      proposals,
+      { told, bars, moved: () => say({ type: "Moved", conversations: "All" }), replaced: replaced("inbox"), sweep },
+      bytes => replicalog.formOf(core.inbox_form(bytes)),
+      new core.Fetches(),
+    )
     const topicStores: { readonly [N in topics.Store]: { readonly store: TopicStore; readonly sync: replicasync.T } } = {
       topics: objectStore("topics", new core.Memberships()),
       "topic-aliases": objectStore("topic-aliases", new core.TopicAliases()),
@@ -154,7 +167,7 @@ export namespace storeset {
       await writes.settled("lines", () => held.refused_in(asks))
     }
     const asks: { readonly store: ObjectStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => void refusedIn(asks.store))
-    const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, inbox: inbox.sync, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
+    const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, inbox: inbox.engine, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
 
     const reading = last.of<string, TopicReading>(
       (a, b) => a === b,
@@ -217,13 +230,13 @@ export namespace storeset {
           void writes.said("lines").catch(failed("lines"))
           return pulled
         })
-      const inboxBeside = inbox.sync.want()
-      return Promise.all([linesPulled, inboxBeside]).then(([l]) => inbox.sync.want().then(i => asked.then(t => l && i && t)))
+      const inboxBeside = inbox.engine.want()
+      return Promise.all([linesPulled, inboxBeside]).then(([l]) => inbox.engine.want().then(i => asked.then(t => l && i && t)))
     }
     // The inbox alone; a move pulls the rest too once a reading asked for all.
     const inboxOnly = (): Promise<boolean> => {
       if (wanted === "None") wanted = "Inbox"
-      return inbox.sync.want()
+      return inbox.engine.want()
     }
 
     // A store is ready once it is restored, and, where it never landed, once a pull of it ended whole.
@@ -367,13 +380,14 @@ export namespace storeset {
 
     return {
       lines,
-      proposals: () => inbox.store,
+      proposals: () => proposals,
+      inbox,
       topics: topicsNow,
       ready: scope => readies[scope].get(),
       pull: all,
       heard: (store, box) => engines[store].heard(box),
       opened: () => void (wanted === "All" ? all() : wanted === "Inbox" ? inboxOnly() : undefined),
-      shown: on => Promise.all([lines.shown(on), inbox.sync.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
+      shown: on => Promise.all([lines.shown(on), inbox.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
       reset: store => engines[store].reset(),
       write,
       seal,

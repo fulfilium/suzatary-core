@@ -1,8 +1,9 @@
 // Stores and chains the core holds, filled the one way one is: the box's answer holding the objects, taken as a piece
 // and landed. The test's own reading of an object's parents and prodrome only names what a box serving it would say.
 
-import type { ObjectsPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
-import type { ChainStore, Chains, Core, ObjectStore } from "../src/stores/core"
+import { readFileSync } from "node:fs"
+import type { InboxNode, InboxSkeleton, ObjectsPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ChainStore, Chains, Core, ObjectStore, Proposals } from "../src/stores/core"
 import { holdIn } from "../src/stores/core"
 
 const NAME = /[0-9a-f]{64}/g
@@ -41,6 +42,31 @@ export const storeOf = <S extends ObjectStore>(store: S, objects: readonly Store
   const answer: StorePayload = { ...answerOf(objects), keys: {}, rest: 0, size: 0, weight: 0, erased: [] }
   store.piece(JSON.stringify(answer), 1)
   store.land().free()
+  return store
+}
+
+// The inbox held as a tab holds it: the skeleton of `objects`, their nodes as the box serves them (`nodes`, of which those
+// of `objects` are taken), landed, and each object's literal.
+export const BOX_INBOX_NODES: readonly InboxNode[] = (JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as { inbox_skeleton: { nodes: InboxNode[] } }).inbox_skeleton.nodes
+
+export const inboxStoreOf = (store: Proposals, objects: readonly StoredObject[], nodes: readonly InboxNode[] = BOX_INBOX_NODES): Proposals => {
+  const given = new Set(objects.map(o => o.hash))
+  const here = nodes.filter(n => given.has(n.hash))
+  const named = new Set(here.flatMap(n => n.parents))
+  const answer: InboxSkeleton = {
+    heads: { are: "these", heads: here.map(n => n.hash).filter(h => !named.has(h)) },
+    geneses: held(objects),
+    epoch: 1,
+    nodes: [...here],
+    since: "Known",
+    frontier: { digest: "0".repeat(64), count: here.length },
+    rest: 0,
+    size: 0,
+    weight: 0,
+  }
+  store.piece(JSON.stringify(answer), 1)
+  store.land().free()
+  store.hold(JSON.stringify(objects.map(o => ({ hash: o.hash, text: o.literal }))), "[]")
   return store
 }
 

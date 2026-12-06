@@ -196,6 +196,13 @@ depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodro
 scripts = []
 
 [[unit]]
+name = "skeleton"
+path = "app/skeleton"
+shape = "crate"
+depends = ["prodrome-data", "store"]
+scripts = []
+
+[[unit]]
 name = "signatures"
 path = "app/signatures"
 shape = "crate"
@@ -283,7 +290,7 @@ scripts = []
 name = "inbox"
 path = "app/inbox"
 shape = "crate"
-depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "services", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "services", "signatures", "skeleton", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
@@ -297,7 +304,7 @@ scripts = []
 name = "lines"
 path = "app/lines"
 shape = "crate"
-depends = ["base", "connect", "conversations", "health", "held", "inbox", "memory", "prodrome-dag", "prodrome-data", "prodrome-memo", "prodrome-wasm-exports", "record", "services", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "conversations", "health", "held", "inbox", "memory", "prodrome-dag", "prodrome-data", "prodrome-memo", "prodrome-wasm-exports", "record", "services", "signatures", "skeleton", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
@@ -339,7 +346,7 @@ scripts = []
 name = "api"
 path = "app/api"
 shape = "crate"
-depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/wire.sh"]
 
 [[unit]]
@@ -423,7 +430,7 @@ scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"
 name = "wasm"
 path = "app/wasm"
 shape = "crate"
-depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "store", "stores", "todo", "topics"]
+depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "skeleton", "store", "stores", "todo", "topics"]
 scripts = ["scripts/web-inputs.sh"]
 
 [[unit]]

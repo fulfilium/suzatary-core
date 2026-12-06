@@ -8,3 +8,5 @@ mod act_literal;
 mod card_stages;
 #[path = "effect_names.rs"]
 mod effect_names;
+#[path = "skeleton_reads.rs"]
+mod skeleton_reads;

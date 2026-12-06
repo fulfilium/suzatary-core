@@ -12,6 +12,7 @@ mod counts;
 mod evaluator;
 mod fetches;
 mod grow;
+mod inbox_rows;
 mod left_out;
 mod lifecycle;
 mod line_rows;
@@ -45,6 +46,7 @@ pub use bars::Bars;
 pub use chain::Chain;
 pub use chains::{Chains, Linker};
 pub use fetches::Fetches;
+pub use inbox_rows::Proposals;
 pub use left_out::LeftOut;
 pub use readings::Readings;
 pub use relist::Relist;
@@ -53,7 +55,6 @@ pub use session::Session;
 type Event = suzatary_record::record::ChainEvent;
 
 prodrome_wasm_exports::schema!(Todos = suzatary_record::record::Record, composed);
-object_rows::objects_store!(Proposals = suzatary_inbox::secretary::inbox_event::InboxEvent);
 
 fn refused(reason: impl AsRef<str>) -> JsError {
     JsError::new(reason.as_ref())
