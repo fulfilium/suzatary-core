@@ -23,11 +23,11 @@ use suzatary_mail::mail::oauth::{Answered, FormPost, OauthError};
 use suzatary_health::health::plugin::PluginUrl;
 
 use crate::declared::endpoint;
+use crate::tokens::refusal;
 use crate::{
     Challenge, Client, ClientId, Code, Flow, Needs, Parts, RefreshToken, State, UnknownPart,
     Verifier,
 };
-use suzatary_mail::mail::oauth::refusal;
 
 /// Parameters of the consent URL that the flow itself sets, so a declaration cannot.
 const RESERVED: [&str; 8] = [

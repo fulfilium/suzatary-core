@@ -2,7 +2,7 @@
 //! it mints from it, and the one line the secret store holds of a grant.
 
 use suzatary_base::capability::Secret;
-use suzatary_mail::mail::oauth::{Answered, Lapse, OauthError, refusal};
+use suzatary_mail::mail::oauth::{Answered, Lapse, OauthError};
 
 use crate::Parts;
 
@@ -92,6 +92,20 @@ impl Refreshed {
                 }
             }
         }
+    }
+}
+
+/// The refusal an answer is, or `None`: the provider's own, with an administrator's approval told
+/// from the rest, or a status outside 2xx named by itself without its body.
+pub(crate) fn refusal(answered: &Answered) -> Option<OauthError> {
+    match suzatary_mail::mail::oauth::refusal(answered) {
+        Some(OauthError::Refused { code, .. }) if answered.body.get("error").is_none() => {
+            Some(OauthError::Refused {
+                code,
+                description: String::new(),
+            })
+        }
+        other => other,
     }
 }
 
