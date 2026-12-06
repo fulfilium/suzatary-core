@@ -147,8 +147,14 @@ export namespace chainsync {
       if (known !== undefined) return known
       const store = new core.Chain()
       const said = (): void => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
-      const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), NO_BARS, said)
-      const whole = (): Promise<void> => literals.whole(fetcher, store)
+      const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), NO_BARS, () => {})
+      // A reading waits for every literal, so the page is told once they are all held, never at each answer: a page that
+      // reads again at each of many answers asks the worker for a reading it cannot yet make.
+      const whole = async (): Promise<void> => {
+        const lacked = literals.lacking(store) > 0
+        await literals.whole(fetcher, store)
+        if (lacked) said()
+      }
       const sync = replicasync.of(
         {
           name: copies.chain(name),
