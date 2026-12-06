@@ -13,6 +13,7 @@ pub mod secretary {
     pub mod rules;
     pub mod set_up;
     pub mod stream;
+    pub mod tap_drawn;
     pub mod title;
     pub mod topics;
 }

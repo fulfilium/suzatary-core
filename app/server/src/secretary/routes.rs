@@ -67,6 +67,7 @@ use suzatary_signatures::signatures;
 use suzatary_signatures::signatures::{Endorsement, Enrolling, Enrolment, Tap};
 use suzatary_store::store::Prodrome;
 use suzatary_topics::secretary::readings::{self, Draw, Dress, Window};
+use suzatary_topics::secretary::tap_drawn::Here;
 use suzatary_topics::secretary::{build, filed};
 use suzatary_topics::wire::topics as wire;
 
@@ -418,7 +419,7 @@ pub fn drawn(
                 &stored,
                 index,
                 &standing,
-                &drawn,
+                (&drawn, &Here::at_the_box()),
                 memory.as_ref(),
             ))
         })
@@ -2218,6 +2219,7 @@ fn payload(
         &Window::newest(),
         &Dress {
             answers: caps.answers,
+            taps: &Here::at_the_box(),
             memory: memory.as_ref(),
             draws: &drawn,
         },
@@ -2442,7 +2444,7 @@ mod tests {
         };
         let mut standing = standing_of(Proposal::Email(draft.clone()), &[]);
         standing.asking.after_turn = 3;
-        let row = proposal(2, &standing, &no_chain(), None);
+        let row = proposal(2, &standing, &no_chain(), None, &Here::at_the_box());
         assert_eq!(row.index, 2);
         assert_eq!(row.turn, 3, "the position travels to the wire too");
         let suzatary_inbox::wire::inbox::ProposedAct::Email {
