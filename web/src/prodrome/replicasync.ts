@@ -470,10 +470,12 @@ export namespace replicasync {
         let took: Took = "Nothing"
         if (idb.available()) {
           const kept = await log.read()
+          phases.mark(`${name} restore read`)
           let named = false
           if (kept.type === "Error") told(kept.e)
           else {
             const read = await log.take(kept.v, reader)
+            phases.mark(`${name} restore taken`)
             if (read.type === "Error") told(read.e)
             else {
               if (read.v.taken) took = "Frames"
