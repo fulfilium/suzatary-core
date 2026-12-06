@@ -49,22 +49,26 @@ impl Holds for Secretspec {
     }
 }
 
-/// What a move did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What became of one slot of the token file.
+#[derive(Debug)]
 pub enum Moved {
-    Written,
+    Written(Move),
     /// The new name was already set, so nothing was written.
-    AlreadyThere,
-    Unmatched,
+    AlreadyThere(Move),
+    /// The table declares no grant that takes the slot, so it stays.
+    Unmatched {
+        account: AccountName,
+        slot: Slot,
+    },
 }
 
 /// Every slot found in the token file of each plugin account.
 #[derive(Debug)]
 pub struct Moves(Vec<Found>);
 
-/// Each found slot with what became of it.
+/// What became of each found slot.
 #[derive(Debug)]
-pub struct Report(Vec<(Found, Moved)>);
+pub struct Report(Vec<Moved>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum MoveError {
@@ -113,18 +117,17 @@ impl Moves {
     pub fn perform(self, store: &impl Holds) -> Result<Report, MoveError> {
         let mut done = Vec::new();
         for found in self.0 {
-            let moved = match &found {
-                Found::Unmatched { .. } => Moved::Unmatched,
-                Found::Move(Move { to, value, .. }) => {
-                    if store.get(to.as_str(), ASKING)?.is_some() {
-                        Moved::AlreadyThere
+            done.push(match found {
+                Found::Unmatched { account, slot } => Moved::Unmatched { account, slot },
+                Found::Move(moving) => {
+                    if store.get(moving.to.as_str(), ASKING)?.is_some() {
+                        Moved::AlreadyThere(moving)
                     } else {
-                        store.keep(to, value)?;
-                        Moved::Written
+                        store.keep(&moving.to, &moving.value)?;
+                        Moved::Written(moving)
                     }
                 }
-            };
-            done.push((found, moved));
+            });
         }
         Ok(Report(done))
     }
@@ -134,40 +137,42 @@ impl Report {
     /// Names and counts, one line each, and never a value.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
+        let (mut written, mut there, mut unmatched) = (0, 0, 0);
         let mut lines = Vec::new();
-        for (found, moved) in &self.0 {
-            match found {
-                Found::Unmatched { account, slot } => lines.push(format!(
-                    "{account}: {}: no declared grant takes this slot, so it stays",
-                    slot.name()
-                )),
-                Found::Move(moving) => {
-                    lines.push(format!(
-                        "{}: {} -> {}: {}",
-                        moving.account,
-                        moving.slot.name(),
-                        moving.to,
-                        match moved {
-                            Moved::Written => "written",
-                            Moved::AlreadyThere => "already there",
-                            Moved::Unmatched => "unmatched",
-                        }
-                    ));
-                    if moving.slot == Slot::Calendar && !Sends::within(moving.purpose) {
-                        lines.push(format!(
-                            "{} of table {} is not declared for send; a tapped calendar write is refused",
-                            moving.to, moving.table
-                        ));
-                    }
+        for moved in &self.0 {
+            let (moving, how) = match moved {
+                Moved::Written(moving) => {
+                    written += 1;
+                    (moving, "written")
                 }
+                Moved::AlreadyThere(moving) => {
+                    there += 1;
+                    (moving, "already there")
+                }
+                Moved::Unmatched { account, slot } => {
+                    unmatched += 1;
+                    lines.push(format!(
+                        "{account}: {}: no declared grant takes this slot, so it stays",
+                        slot.name()
+                    ));
+                    continue;
+                }
+            };
+            lines.push(format!(
+                "{}: {} -> {}: {how}",
+                moving.account,
+                moving.slot.name(),
+                moving.to
+            ));
+            if moving.slot == Slot::Calendar && !Sends::within(moving.purpose) {
+                lines.push(format!(
+                    "{} of table {} is not declared for send; a tapped calendar write is refused",
+                    moving.to, moving.table
+                ));
             }
         }
-        let count = |wanted| self.0.iter().filter(|(_, moved)| *moved == wanted).count();
         lines.push(format!(
-            "move-grants: {} written, {} already there, {} unmatched",
-            count(Moved::Written),
-            count(Moved::AlreadyThere),
-            count(Moved::Unmatched)
+            "move-grants: {written} written, {there} already there, {unmatched} unmatched"
         ));
         lines
     }
