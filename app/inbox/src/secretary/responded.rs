@@ -70,6 +70,11 @@ pub enum Done {
     Acted { what: String },
     /// It may have happened, so it is never performed again.
     MayHaveGone { reason: String },
+    /// The executor found the effect already in the sink's input, and performed nothing.
+    Found {
+        /// The reference that found it: a `mail:<hash>` for a message in Sent.
+        reference: String,
+    },
 }
 
 /// Why a card was taken back before anyone answered it.
@@ -141,6 +146,7 @@ pub const SENT: Constructor = ("Sent", &["recipients", "message_id"]);
 pub(crate) const APPLIED: Constructor = ("Applied", &["objects", "chain"]);
 pub(crate) const ACTED: Constructor = ("Acted", &["what"]);
 pub(crate) const MAY_HAVE_GONE: Constructor = ("MayHaveGone", &["reason"]);
+pub(crate) const FOUND: Constructor = ("Found", &["reference"]);
 /// Stored, as written.
 pub(crate) const CHECKED: Constructor = ("Checked", &[]);
 pub(crate) const DISMISSED: Constructor = ("Dismissed", &["reason"]);
@@ -184,7 +190,7 @@ impl<C> Responded<C> {
                 attempt: *attempt,
                 running: matches!(tried, Tried::Running { .. }),
             },
-            Responded::Done(Done::Sent { .. }) => Phase::Sent,
+            Responded::Done(Done::Sent { .. } | Done::Found { .. }) => Phase::Sent,
             Responded::Done(Done::Applied { .. }) => Phase::Applied,
             Responded::Done(Done::Acted { .. }) => Phase::Acted,
             Responded::Done(Done::MayHaveGone { .. }) => Phase::MayHaveGone,
@@ -296,6 +302,7 @@ impl<C: CheckFields> Responded<C> {
             Responded::Done(Done::MayHaveGone { reason }) => {
                 (MAY_HAVE_GONE, vec![reason.to_value()])
             }
+            Responded::Done(Done::Found { reference }) => (FOUND, vec![reference.to_value()]),
             Responded::Dismissed { reason } => (DISMISSED, vec![reason.to_value()]),
             Responded::Withdrawn(Withdrawal::Superseded) => (SUPERSEDED, Vec::new()),
             Responded::Withdrawn(Withdrawal::NoLongerNeeded { why }) => {

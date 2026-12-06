@@ -71,6 +71,9 @@ pub fn refused(
         Some(Responded::Done(Done::Sent { .. })) => conflict(format!(
             "proposal {index} has already been sent; an irreversible act is performed once"
         )),
+        Some(Responded::Done(Done::Found { .. })) => conflict(format!(
+            "proposal {index} was already done: its effect was found in the sink"
+        )),
         Some(Responded::Done(Done::Applied { objects, chain })) => conflict(format!(
             "proposal {index} was already applied: {} object(s) are on {chain}",
             objects.len()

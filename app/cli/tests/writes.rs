@@ -271,6 +271,18 @@ fn the_tap_is_minted_only_by_the_guard_from_a_proof() {
     );
 }
 
+/// A stored tap's witness is minted only by the executor, which performs what the store's door
+/// took.
+#[test]
+fn the_stored_taps_witness_is_minted_only_by_the_executor() {
+    let constructor = ["Tap::", "of_stored("].concat();
+    assert_eq!(
+        production_callers(&constructor),
+        vec!["server/src/serve/executor.rs"],
+        "{constructor} callers outside test code"
+    );
+}
+
 /// No verb, read or other route reaches a connection edit or a mail delete; the one other edit
 /// caller, the Google callback, is admitted only by the state drawn for the tap and its actor,
 /// and moves a lieer account only once the grant read its mail.

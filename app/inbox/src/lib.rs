@@ -12,6 +12,7 @@ pub mod secretary {
     pub mod changes;
     pub mod decide;
     pub mod diff;
+    pub mod executor;
     pub mod fix;
     pub mod inbox;
     pub mod inbox_event;
@@ -32,6 +33,7 @@ pub mod secretary {
     pub mod sign_in;
     pub mod stamp;
     pub mod tap_answer;
+    pub mod tap_held;
     pub mod tapped;
 }
 pub mod verb {

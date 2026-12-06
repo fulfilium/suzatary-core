@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.365] - 2026-12-06
+
+### Changed
+- **The worker fetches and checks the box's fold.** The page no longer runs the fold's decoder: the worker answers the box's own text once it has accepted its shape, and the page parses it once.
+- **The worker opens the stores' event stream.** The page no longer decodes a frame of `/api/stores/events`: the worker reads it and says a store's name and whether its heads moved.
+- **One executor performs every tap.** The tap, dismiss and drop routes now write the owner's
+  tap as an object of the inbox and perform it through one function; a loop on the box also
+  performs the taps a tab posts. After a restart it reads Sent for a held mail card before it
+  sends, so a send the dead run made is recorded as found, not sent twice. A card answered this
+  way reads as sent, "already sent, found as mail:<hash>".
+
 ## [2.1.364] - 2026-12-06
 
 ### Added
