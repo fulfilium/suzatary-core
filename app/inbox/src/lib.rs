@@ -20,6 +20,7 @@ pub mod secretary {
     pub mod inbox_reading;
     pub mod inbox_registers;
     pub mod inbox_replica;
+    pub mod inbox_rule;
     pub mod need;
     pub mod own_round;
     pub mod phase;

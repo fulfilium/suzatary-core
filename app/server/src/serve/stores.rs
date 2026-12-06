@@ -171,6 +171,15 @@ pub(crate) fn take(
     let keyless = || beside::<()>(&call.body);
     let nothing = |_: &[Hash]| Ok(());
     match call.params.0 {
+        WrittenName::Inbox => {
+            let seats = routes::Beside {
+                posted: &keyless()?,
+                keep: &nothing,
+                world: &call.chain.policy.root,
+            };
+            let inbox = caps.secretary.inbox;
+            routes::receive_changes(inbox, posted, &seats, frontiers, writer, recording)
+        }
         WrittenName::Lines => {
             let conversations = caps.secretary.conversations;
             let keys = beside::<SlotKeys>(&call.body)?;
@@ -252,11 +261,7 @@ impl suzatary_lines::secretary::lines_rule::World for Beyond {
         &self,
         signer: &prodrome_data::sign::PublicKey,
     ) -> suzatary_signatures::signatures::Seat {
-        if *signer == self.root {
-            suzatary_signatures::signatures::Seat::Operator
-        } else {
-            suzatary_signatures::signatures::Seat::Device
-        }
+        suzatary_signatures::signatures::Seat::of_signer(signer, &self.root)
     }
 
     fn upload(
