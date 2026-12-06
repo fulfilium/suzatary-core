@@ -1,7 +1,7 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again inside the lines' restore
-at 72b0457: not met, the core's `load` of the lines' snapshot is the step left, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again inside the core's load at
+a6880fb: not met, the replacement and `of_given` in `app/lines` hold the take, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -291,6 +291,27 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    to `from_snapshot` and the core's `load` of 13,000 lines (`app/store`, `app/wasm`), a change
    outside `web/src/prodrome`, and it is not made here. The next measure is a mark or a timing inside
    that load, in two parts: the snapshot's decode, and the replica's indexes built from it.
+
+   *Measured at a6880fb, inside the core's load* (master at `a6880fb`; the same scene, four runs of
+   three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the wasm as `build-web.sh` ships it, the debug
+   fixture build, a 4-core cloud container with nothing else running; `performance.mark` calls
+   added inside `LineRows::load` for the measure and removed again, so no run-time cost stays): the
+   first draw medians 3.3, 2.9, 2.7 and 3.4 s (none under 2.5 s). In
+   milliseconds, per load, the first two runs then the last two: the decode of the snapshot
+   (`snapshot::from_snapshot`) 311, 385, 383, 222, 307, 215 and 216, 228, 193, 133, 298, 408;
+   the replacement (`HeldReplica::load`) 308, 222, 232, 284, 335, 271 and 295, 278, 219, 276, 300,
+   386; the JSON of what moved (`moved`) 0 to 2; from the end of the take to the next mark, 1. The
+   decode was split in the last two runs: the postcard read (`snapshot::read`) 84, 11, 81, 11, 9, 93
+   (median 46), and `Held::of_given`, which builds the rows and husks, 132, 217, 112, 122, 289, 315
+   (median 175). So the take, about 0.5 s at the median, is the replacement (median 287) and then
+   `of_given` (median 175); the postcard read (median 46) and the JSON of what moved (under 3) are
+   not it, and the page's handling of the answer is not it. No fix is made, because both causes are in
+   `app/lines`, outside the files this step may change: `LineReplica`'s `of_given` in
+   `app/lines/src/secretary/line_form.rs` (`row_of` and `husked`, which reads each husk's print with
+   `Husk::read`) and `held_replica.rs`'s `load` (`self.moving(|held| *held = rows)` and `hold_husks`
+   over every husk). The next measure is a mark inside each, in that crate: whether `moving`'s
+   comparison of the old and new rows or `hold_husks` holds the 0.29 s of the replacement, and
+   whether `row_of` or `husked` holds the 0.18 s of `of_given`. Not met on either target.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
