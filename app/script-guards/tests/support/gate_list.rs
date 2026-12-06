@@ -47,7 +47,7 @@ impl Step {
             .flat_map(|paths| paths.split(','))
     }
 
-    /// The paths an `only:` step reads, beside the gate's own scripts and flake.
+    /// The paths an `only:` step reads, beside the flake and, unless it names a script, scripts/.
     #[must_use]
     pub fn only(&self) -> Option<Vec<&str>> {
         self.whole()
@@ -55,13 +55,31 @@ impl Step {
             .map(|paths| paths.split(',').collect())
     }
 
+    /// The scripts a step reads one by one: an `all-but:` step's exceptions or an `only:` step's
+    /// entries under scripts/. None means it reads all of scripts/.
+    #[must_use]
+    pub fn named_scripts(&self) -> Vec<&str> {
+        let only = self.only().unwrap_or_default();
+        self.but()
+            .into_iter()
+            .chain(only.into_iter().filter(|p| p.starts_with("scripts/")))
+            .collect()
+    }
+
+    /// Whether the step reads every file of scripts/.
+    #[must_use]
+    pub fn reads_all_scripts(&self) -> bool {
+        self.named_scripts().is_empty()
+    }
+
     /// Whether a kept step, as one unit, reads `path`.
     #[must_use]
     pub fn reads_path(&self, path: &str) -> bool {
         let under = |p: &&str| path == *p || path.starts_with(&format!("{p}/"));
         if let Some(only) = self.only() {
-            ["scripts", "flake.nix", "flake.lock"]
+            ["flake.nix", "flake.lock"]
                 .iter()
+                .chain(self.reads_all_scripts().then_some(&"scripts"))
                 .chain(only.iter())
                 .any(under)
         } else {

@@ -146,7 +146,7 @@ fn merge_gate_a_step_names_every_script_it_runs() {
         .collect();
     let nix = nix_named(&scripts);
     let steps = steps();
-    let parted: Vec<_> = steps.iter().filter(|s| !s.but().is_empty()).collect();
+    let parted: Vec<_> = steps.iter().filter(|s| !s.reads_all_scripts()).collect();
     assert!(
         parted.len() >= 8,
         "the web, e2e and Nix steps read part of scripts/"
@@ -154,7 +154,7 @@ fn merge_gate_a_step_names_every_script_it_runs() {
     let mut lost = Vec::new();
     for step in parted {
         let declared: BTreeSet<&str> = step
-            .but()
+            .named_scripts()
             .into_iter()
             .filter_map(|p| p.strip_prefix("scripts/"))
             .collect();

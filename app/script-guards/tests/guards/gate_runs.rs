@@ -1454,7 +1454,7 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
     // A script no step's `runs` names is read by the steps that read all of scripts/.
     let all_scripts: BTreeSet<String> = steps()
         .into_iter()
-        .filter(|s| s.half == "tree" && s.but().is_empty())
+        .filter(|s| s.half == "tree" && s.reads_all_scripts())
         .map(|s| s.name)
         .collect();
     let groups = togethers();
