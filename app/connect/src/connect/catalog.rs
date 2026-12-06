@@ -181,7 +181,7 @@ fn bundles(release: &Release) -> impl Iterator<Item = Template> + '_ {
                 .iter()
                 .all(|id| id.as_str() != name.as_str())
         })
-        .map(|(name, setup)| Template::of_setup(name, setup))
+        .filter_map(|(name, setup)| Template::of_setup(name, setup))
 }
 
 /// The templates a person may add, by group: every catalog template whose table the box writes,

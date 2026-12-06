@@ -629,8 +629,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       table is named for (`Provider::of_table`, `Provider::is_microsoft`), read and written under
       the table's `calendar` grant (`Tables::calendar_access`), and `calendar_account` asks the
       same. The grant must declare `read` and `send`, since the tapped write sends data out. A plugin
-      account with no calendar grant set is refused by name until b3 hosts the sign-in. A table that names no provider keeps its calendar at Google, as a Gmail account does.
-      Left for b3: a sign-in that fails for an administrator's approval reads as a failure, not
+      account with no calendar grant set is offered the sign-in card (b3). A table that names no provider keeps its calendar at Google, as a Gmail account does.
+      b3 closed: a sign-in that fails for an administrator's approval read as a failure, not
       as the administrator class.
     - **b2: the host's session for the rest.** `mail idle` waits on every plugin account through
       `Session::idle`; the junk sweep asks `Ask::Junk`, and `search_older` asks `Ask::Older`. Both
@@ -642,6 +642,18 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       (`organizations` or `consumers`) that the bundle's device-code `token` URL names, and the
       device-code sign-in (`suzatary auth` and the tapped `Auth` acts) writes under the grant's
       name for a plugin account.
+      - Done: `[setup]` is a link (one secret step) or an account (`address`, one `choice` with
+        its `options`, one `consent` per slot's grant, each in the plugin's namespace and ending
+        in the slot's word). A device-code flow declares `device`, the endpoint that issues the
+        code. `suzatary auth` and the tapped sign-in sign a plugin account in through
+        `Signing::begin`, which keeps the refresh token under the table's grant for the slot
+        and no other (`Tables::begin_sign_in`). A calendar write that lacks the grant offers
+        that card. A refusal that needs an administrator is `Refusal::NeedsAdministrator` and
+        reads as `NeedsLogin::AdminApproval` for a plugin grant.
+      - **Left, so b3 is not done:** Settings offers no account setup yet
+        (`Template::of_setup` is `None` for one), and no table writes a plugin account, so the
+        chosen `authority` is not yet put into the grant's `token` and `device` URLs. The two
+        come together when a setup writes the `[[plugins]]` table, before stage c.
     - **b4: `suzatary mail move-grants`.** The step the deploy runs reads each
       `<tokens>/<account>.json` of an account that has moved to `sync = "plugin"`, and writes its
       `imap` and `smtp` refresh tokens under the device-code grants its table declares for read
