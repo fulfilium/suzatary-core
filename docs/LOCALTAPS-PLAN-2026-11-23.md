@@ -113,9 +113,13 @@ be. It uses what the effects plan already holds: every sink is confirmed by its 
 1. **One executor performs.** It reads the taps that no outcome answers, in the store's order. A
    tap accepted while this run of the executor lives is performed at once: no earlier run could
    have held it.
-2. **A tap held at the executor's start is looked for first.** Such a tap may have been performed
-   by a run that died before writing its outcome, or by a box whose outcomes a restore lost. So
-   before performing it, the executor reads the sink's input for the effect the proposal names:
+2. **A proposal held at the executor's start is looked for first.** A proposal that holds a tap
+   no response answers when the executor starts may have been performed by a run that died before
+   it wrote its outcome, or by a box whose outcomes a restore lost. The look is per proposal, not
+   per tap: a second tap of the same proposal that arrives after the restart would otherwise
+   perform at once and send what the dead run sent (the law of §8 found this). So until some
+   response answers the proposal, every tap of it waits for a read of the sink's input for the
+   effect the proposal names:
    - found: it writes the outcome (taken place, found, with the reference that found it) and
      performs nothing;
    - not found, by a read of that input that began at least the sink's filing bound `F` after
@@ -124,8 +128,8 @@ be. It uses what the effects plan already holds: every sink is confirmed by its 
    wait `F` so that an effect handed to the sink just before the death has had time to show.
    Meanwhile the card reads as any tap the box holds with no outcome ("Tapped 14:02 · at the
    box"): the look is no state of its own. A read that fails (the sink's server away) is a read
-   not made: the executor reads again with the input's own retry, performs nothing, and the card
-   stays as it is, however long that takes.
+   not made: the executor reads again, performs nothing, and the card stays as it is, however
+   long that takes. A sink with no input to read (`Sink::Immediate`) performs at once.
 3. **Each sink names its effect by the proposal, and files where it is read.** Built: every sink
    that acts in the world takes `suzatary_base::effect_name::EffectName`, which
    `ProposalId::effect` mints (`e` and 32 hex digits of SHA-256 over the id), so it cannot be
@@ -180,10 +184,13 @@ the proposal and not their executor.
    the card says when it was tapped and when it was performed, so the owner sees both. The tap
    rests on the card as drawn, so a card revised or answered since is a different card (§2).
 7. **The card that is gone.** A tap that arrives after its card was dismissed, withdrawn, revised
-   or performed from another device is answered by an outcome that it was refused, in words
-   ("dismissed on another device at 13:40"; "sent from another device at 13:41"). A dismissal and a
-   tap held at once are a conflict shown whole, and the executor performs nothing in conflict
-   (`inboxschema`).
+   or performed from another device is answered by that settled response, which the card draws in
+   words ("dismissed on another device at 13:40"; "sent from another device at 13:41"). The
+   state register only climbs, so no response can be written over a settled card: the executor
+   writes nothing for such a tap and performs nothing. A tap the executor tries on a card that can
+   still be performed and the sink or the box refuses is answered by a `NotSent` with the words.
+   A dismissal and a tap held at once are a conflict shown whole, and the executor performs
+   nothing in conflict (`inboxschema`).
 
 ## 5. On a train with no signal
 
@@ -234,12 +241,19 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      `Dismissed`), the box appends them past the door, and the door refuses every one posted. A
      tab has no right to write an outcome, so the plan's "an outcome from the root key alone"
      is the same refusal, and no clause of the rule holds the root key for it.
-  2. **The executor.** One performer on the fetcher that reads the taps no response answers,
-     performs each through the `Perform` the tap route calls today, and starts with the look at
-     the sink's input (§4.2) for a tap it finds held at its start; each sink takes its
-     `EffectName`, the mail's Message-ID first. The tap route keeps working beside it and writes
-     a `Tapped` before it performs, so the executor is the only code that performs. Laws 1 and 2.
-     The `found` response is added here, with the reference that found it.
+  2. **The executor** (built). `serve/executor.rs` holds the one function that performs a tap
+     (`State::perform`, through the `Perform` the route called before) and the loop that reads
+     the taps no response answers; the pure decision is `suzatary_inbox::secretary::executor`
+     (`Executor::due`), with the look of §4.2 per proposal held at the start. The mail's
+     Message-ID already names the effect (`EffectName`); its look is a notmuch query for
+     `mid:/^<name>@/`, read after `F` = 120 s. The tap, dismiss and drop routes write a `Tapped`
+     (after the checks they make today, the sending seat included) and call `State::perform`;
+     the loop is nudged by a tab's post and reads on its own each minute. A tap that carries a
+     value, an endorsement or a fix is performed by the same function without a `Tapped`, since a
+     stored tap holds none of those until stage 4. `Tap::of_stored` mints the loop's witness at
+     the device seat: the door and the route have judged the seat already, and a stored tap
+     does not say which key signed it. The `found` response is `Done::Found { reference }`; it
+     reads as `Phase::Sent`, so the order of phases and the wire do not change. Laws 1 and 2.
   3. **The tab taps.** The wasm module seals a `Tapped` over the proposal's heads, signed in the
      device's row and drawn at once; the exchange posts it; the card is the fold of §3. Goes:
      `…/tap`, `…/dismiss`, `…/drop`, `…/acknowledge`, `Tapping`, `Reasoning`, the tap half of
