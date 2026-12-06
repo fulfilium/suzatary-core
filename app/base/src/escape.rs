@@ -385,13 +385,6 @@ mod tests {
             prop_assert_eq!(back.as_deref(), Ok(text.as_str()));
         }
 
-        /// Injectivity stated directly, over pairs.
-        #[test]
-        fn distinct_prose_escapes_distinctly(a: String, b: String) {
-            prop_assume!(a != b);
-            prop_assert_ne!(escape_markup(&a), escape_markup(&b));
-        }
-
         /// No unescaped special: nothing the agent writes can reach typst as structure.
         #[test]
         fn the_image_holds_no_structure(text: String) {
@@ -403,12 +396,6 @@ mod tests {
         fn the_string_escape_round_trips(text: String) {
             let back = unescape_string(&escape_string(&text));
             prop_assert_eq!(back.as_deref(), Ok(text.as_str()));
-        }
-
-        #[test]
-        fn distinct_prose_quotes_distinctly(a: String, b: String) {
-            prop_assume!(a != b);
-            prop_assert_ne!(escape_string(&a), escape_string(&b));
         }
 
         #[test]

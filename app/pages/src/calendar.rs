@@ -1,6 +1,6 @@
 //! A week of the owner's calendars, drawn by Typst on the box; every title is a stranger's words.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_api::wire::CalendarPayload;
 use ts_rs::TS;
 use viewtree::{Node, view};
@@ -13,7 +13,7 @@ use crate::runtime::Answer;
 use crate::zone::{Offset, shift};
 
 /// The router resolves `""` to today.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "CalendarAt")]
 pub struct At {
     /// `YYYY-MM-DD`.

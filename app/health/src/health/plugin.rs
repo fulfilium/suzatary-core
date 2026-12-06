@@ -95,6 +95,25 @@ pub enum ManifestError {
     /// A grant that names no place, or a server and an origin both.
     #[error("{0} must name one server, or one origin with its paths")]
     GrantPlaces(String),
+    /// A `[submission]` whose `grant` the manifest does not declare.
+    #[error("the [submission] names the grant {0}, which this manifest does not declare")]
+    SubmissionGrant(String),
+    /// A `[submission]` whose grant cannot send, or does not reach the server or url it names.
+    #[error("the [submission] is refused: {0}")]
+    SubmissionRefused(String),
+    /// A `[submission]` `endpoint` or `url` that is not one.
+    #[error("the [submission]'s {key} {text:?} is not {wanted}")]
+    BadSubmission {
+        /// `endpoint` or `url`.
+        key: &'static str,
+        /// What the manifest wrote.
+        text: String,
+        /// What the key must be.
+        wanted: &'static str,
+    },
+    /// A `[submission]` `field` that is empty.
+    #[error("the [submission]'s field is empty")]
+    EmptySubmissionField,
     /// Not a path prefix: `/`, plain segments, and `/` at the end.
     #[error("{0:?} is not a path prefix (starts and ends with /, plain segments between)")]
     BadPath(String),

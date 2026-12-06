@@ -1333,9 +1333,9 @@ fn parsed<T: DeserializeOwned>(fields: Fields<'_>, name: &str) -> Result<T, Prod
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicU8, Ordering};
-
     use prodrome_data::event::{canonical, parse_event};
+
+    use crate::nothing::Counting;
 
     use proptest::prelude::Strategy as _;
 
@@ -1343,17 +1343,6 @@ mod tests {
     use suzatary_conversations::secretary::model::{ToolCall, Turn};
     use suzatary_memory::secretary::salted_text::Words as _;
     use suzatary_memory::secretary::words::{Gone, Words};
-
-    /// Each key one more than the last.
-    #[derive(Default)]
-    struct Counting(AtomicU8);
-
-    impl Entropy for Counting {
-        fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-            bytes.fill(self.0.fetch_add(1, Ordering::Relaxed));
-            Ok(())
-        }
-    }
 
     fn at() -> Datetime {
         Datetime::new(2026, 10, 9, 9, 0, 0, 0).expect("an instant")

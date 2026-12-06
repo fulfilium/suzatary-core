@@ -1,7 +1,8 @@
 //! What a host answers a program's question with: a body, as text that crosses beside the input,
 //! or a refusal.
 
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use ts_rs::TS;
 
 /// The JSON text of an answer's body, in UTF-8, parsed once by the program that reads it.
@@ -33,12 +34,11 @@ impl Text {
 }
 
 /// An answer's body lies beside the printed input (`Hosted::reply`), never inside it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson)]
 pub enum Beside {}
 
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(concrete(B = Text))]
+#[derive(Debug, Clone, TS)]
+#[ts(tag = "type", concrete(B = Text))]
 pub enum Answer<B = Text> {
     Done {
         body: B,

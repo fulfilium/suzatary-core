@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use serde::Deserialize;
+use prodrome_json::{At, Claimed, FromJson, FromMembers, Refused, Unknown, View as Members};
 use suzatary_base::reference::Reference;
 use ts_rs::TS;
 use viewtree::kit::Reading;
@@ -18,7 +18,7 @@ use crate::runtime::{
 use crate::zone::Offset;
 
 pub trait View {
-    type At: std::fmt::Debug + Clone + serde::de::DeserializeOwned;
+    type At: std::fmt::Debug + Clone + FromMembers;
     type Of: std::fmt::Debug + Clone;
     const CLASS: &'static str;
     const SHAPE: Shape = Shape::Rows;
@@ -60,14 +60,35 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Page, Titles, Subject);
 
-#[derive(Debug, Clone, Deserialize)]
+/// A page's flags: the context, and where the page was opened, which flattens beside it.
+#[derive(Debug, Clone)]
 pub struct Opened<A> {
     pub context: Context,
-    #[serde(flatten)]
     pub at: A,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+impl<A: FromMembers> FromJson for Opened<A> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let object = at.object()?;
+        let mut slots = [None];
+        object.slots(
+            &["context"],
+            &mut slots,
+            Unknown::Pass,
+            Members::Whole(Claimed::Empty),
+        )?;
+        let [context] = slots;
+        Ok(Opened {
+            context: object.get(context, "context")?,
+            at: A::read_in(
+                object,
+                Members::Flattened(Claimed::Also(&["context"], &Claimed::Empty)),
+            )?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, FromJson, TS)]
 pub struct Nothing {}
 
 #[derive(Debug, Clone)]
@@ -215,7 +236,7 @@ pub(crate) fn json<T: prodrome_json::FromJson>(a: Answer) -> Result<T, String> {
 mod tests {
     use super::*;
     use crate::briefing::{At, Briefing, TODAY};
-    use crate::runtime::{Answer, Gate, Keys, Local, Opens, Reach, Text};
+    use crate::runtime::{Answer, Keys, Local, Text};
     use viewtree::Runtime;
 
     fn held(ask: Hold, body: &serde_json::Value) -> Msg {
@@ -234,15 +255,7 @@ mod tests {
     /// the tab has it.
     #[test]
     fn a_brief_asks_for_the_subject_of_the_mail_it_names_and_reads_as_it() {
-        let context = Context {
-            gate: Gate::Writes,
-            reach: Reach::Writes,
-            offsets: Vec::new(),
-            keys: Keys::Touch,
-            opens: Opens::Over,
-            categories: Vec::new(),
-            clock: None,
-        };
+        let context = Context::writer(Keys::Touch);
         let (mut rt, _) = Runtime::<One<Briefing>>::start(Opened {
             context,
             at: At {

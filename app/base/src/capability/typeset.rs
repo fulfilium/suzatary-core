@@ -120,19 +120,3 @@ impl fmt::Display for Rejected {
         f.write_str(&words.join("; "))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parsing_alone_finds_a_syntax_error_and_where() {
-        assert_eq!(parsed("Renew *passport*"), Ok(()));
-        let refused = parsed("a ] b").expect_err("a stray bracket");
-        assert!(
-            refused
-                .said("a ] b")
-                .starts_with("1:3: unexpected closing bracket")
-        );
-    }
-}

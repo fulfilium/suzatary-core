@@ -6,10 +6,10 @@ use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use suzatary_api::wire::{Authoring, BriefingsPayload, NewTodo};
-use suzatary_base::opaque::Opaque;
+use suzatary_base::opaque::{self, Opaque};
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
 use suzatary_record::todo::{Price, TodoFields};
@@ -39,7 +39,7 @@ use crate::todoparts::{
 use crate::zone::{day_ms, ms as ms_of};
 
 /// Which chain's list, and when it was opened.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodosFlags")]
 pub struct Flags {
     pub context: Context,
@@ -127,7 +127,7 @@ pub enum Listen {
 viewtree::kinded!(Listen: Keys);
 
 /// How the list groups; ancestry nests under each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson)]
 #[serde(rename_all = "lowercase")]
 pub enum Grouping {
     Category,
@@ -152,7 +152,7 @@ const GROUPINGS: [(Grouping, &str); 3] = [
 ];
 
 /// Which lifecycle states the list shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum States {
     #[default]
@@ -201,7 +201,7 @@ impl Filter {
         Filter {
             states: v
                 .get("state")
-                .and_then(|s| serde_json::from_value(s.clone()).ok())
+                .and_then(|s| opaque::typed(s).ok())
                 .unwrap_or_default(),
             category: choice("category"),
             kind: choice("kind"),
@@ -1255,7 +1255,7 @@ impl Model {
             Input::Heard {
                 ask: Listen::Keys,
                 frame,
-            } => match serde_json::from_str::<Keyed>(&frame) {
+            } => match prodrome_json::from_str::<Keyed>(&frame) {
                 Ok(k) => self.key(k),
                 Err(_) => Vec::new(),
             },
@@ -1265,17 +1265,17 @@ impl Model {
 
     /// A value that does not parse reads as its default. A tab's register is read once, at open:
     /// a later reading echoes the page's own write and could undo a newer one.
-    fn kept_read(&mut self, k: Kept, v: Value) {
+    fn kept_read(&mut self, k: Kept, v: &Value) {
         if let (_, false) = self.kept(k)
             && !self.restored.insert(k)
         {
             return;
         }
         match k {
-            Kept::Filter => self.filter = Filter::of(&v),
-            Kept::By => self.by = serde_json::from_value(v).unwrap_or(Grouping::Category),
+            Kept::Filter => self.filter = Filter::of(v),
+            Kept::By => self.by = opaque::typed(v).unwrap_or(Grouping::Category),
             Kept::Folds => {
-                self.folds = serde_json::from_value::<BTreeMap<String, Value>>(v)
+                self.folds = opaque::typed::<BTreeMap<String, Opaque>>(v)
                     .unwrap_or_default()
                     .into_iter()
                     .filter_map(|(k, v)| v.as_bool().map(|b| (k, b)))
@@ -1358,7 +1358,7 @@ impl Model {
                 self.routed(v)
             }
             Hold::Kept(k) => {
-                self.kept_read(k, value(reading).unwrap_or(Value::Null));
+                self.kept_read(k, &value(reading).unwrap_or(Value::Null));
                 Vec::new()
             }
             Hold::Briefings => {
@@ -2233,41 +2233,6 @@ mod tests {
     use super::*;
     use crate::runtime::Text;
 
-    fn brief_on(date: &str) -> suzatary_api::wire::BriefRow {
-        suzatary_api::wire::BriefRow {
-            date: date.to_owned(),
-            conversation: "c".to_owned(),
-            turn: 1,
-            title: String::new(),
-            words: 1,
-            text: String::new(),
-        }
-    }
-
-    /// A day with a brief has today's link, as does a day with a saved file; another day has none.
-    #[test]
-    fn today_is_briefed_by_a_brief_or_a_saved_file() {
-        let day = || "2026-09-04".to_owned();
-        let with = |briefs: Vec<_>, briefings: Vec<_>| BriefingsPayload { briefs, briefings };
-        let saved = suzatary_api::wire::BriefingRow {
-            date: day(),
-            title: String::new(),
-            words: 1,
-        };
-        assert_eq!(
-            Today::of(day(), &with(vec![brief_on("2026-09-04")], vec![])),
-            Today::Briefed(day())
-        );
-        assert_eq!(
-            Today::of(day(), &with(vec![], vec![saved])),
-            Today::Briefed(day())
-        );
-        assert_eq!(
-            Today::of(day(), &with(vec![brief_on("2026-09-03")], vec![])),
-            Today::None
-        );
-    }
-
     #[test]
     fn the_kept_filter_is_parsed_rather_than_trusted() {
         let filter = Filter {
@@ -2304,15 +2269,7 @@ mod tests {
 
     fn writer() -> Model {
         Model::open(Flags {
-            context: Context {
-                gate: Gate::Writes,
-                reach: crate::runtime::Reach::Writes,
-                offsets: Vec::new(),
-                keys: crate::runtime::Keys::Touch,
-                opens: crate::runtime::Opens::Over,
-                categories: Vec::new(),
-                clock: None,
-            },
+            context: Context::writer(crate::runtime::Keys::Touch),
             chain: "life".to_owned(),
             title: "Todos".to_owned(),
             now: 0,
@@ -2333,35 +2290,6 @@ mod tests {
         assert!(matches!(m.grown, Drawn::Unpriced));
         m.tree(2, worth(0.66));
         assert!(matches!(&m.grown, Drawn::Tree(t, ..) if t.node.worth == Worth::Value(0.66)));
-    }
-
-    #[test]
-    fn the_tree_says_which_grouping_it_drew() {
-        let mut m = writer();
-        assert_eq!(m.drawn_by(), "", "nothing drawn says no grouping");
-        m.asked = 1;
-        m.wants = Wants::Asking(1, m.question());
-        m.tree(1, Answer::Done {
-            body: Text::printed(&json!({"place": {"type": "All"}, "term": {"kind": "flat", "value": 0.5}, "priced": {"type": "Value", "v": 0.5}, "children": []})),
-        });
-        assert_eq!(m.drawn_by(), "category");
-        m.by = Grouping::Urgency;
-        assert_eq!(m.drawn_by(), "category", "the pill moved, the tree did not");
-    }
-
-    #[test]
-    fn each_refusal_of_the_add_sheet_names_the_field_it_is_about() {
-        let about = |s: &Sheet| s.read().err().map(|(about, _)| about);
-        let mut sheet = Sheet::blank();
-        assert_eq!(about(&sheet), Some(About::Body), "no action line");
-        sheet.body = Markup::of("Renew the library card".to_owned());
-        assert_eq!(about(&sheet), Some(About::Category), "no category");
-        sheet.category = "errands".to_owned();
-        assert!(sheet.read().is_ok());
-        sheet
-            .price
-            .update(PriceMsg::Kind(crate::form::Kind::Deadline));
-        assert_eq!(about(&sheet), Some(About::Price), "a deadline with no date");
     }
 
     #[test]

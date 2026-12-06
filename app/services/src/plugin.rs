@@ -22,6 +22,7 @@ mod release;
 mod repin;
 mod run;
 mod setup;
+mod submitting;
 mod whence;
 
 pub use allowed::Allowed;
@@ -45,4 +46,5 @@ pub use release::{Release, Shipped};
 pub use repin::{Found, Refusal, Repin, repin};
 pub use run::{Answer, Came, LastRun};
 pub use setup::{Asked, Setup};
+pub use submitting::{Encoding, RawSubmission, Security, Submitting};
 pub use whence::{Commit, PLUGINS_FLAKE, Roots, Whence};

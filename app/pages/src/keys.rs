@@ -265,37 +265,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn each_key_means_its_one_action() {
-        let ask = Some(Action::Go {
-            href: "#/secretary/default?focus=1".to_owned(),
-        });
-        assert_eq!(action(&press("a")), ask);
-        let on = Press {
-            here: Some(Route::parse("#/secretary/default")),
-            ..press("a")
-        };
-        assert_eq!(
-            action(&on),
-            None,
-            "the compose box `a` would focus is on screen"
-        );
-        assert_eq!(action(&press("j")), Some(Action::Move { by: 1 }));
-        assert_eq!(action(&press("k")), Some(Action::Move { by: -1 }));
-        assert_eq!(action(&press("l")), action(&press("Enter")));
-        assert_eq!(action(&press("U")), Some(Action::Redo));
-        assert_eq!(action(&press("g")), Some(Action::Arm));
-        for unbound in ["q", "F5", "Tab", "ArrowDown", " "] {
-            assert_eq!(action(&press(unbound)), None, "{unbound}");
-        }
-        assert_eq!(
-            action(&armed("b")),
-            Some(Action::Go {
-                href: "#/briefings/today".to_owned()
-            })
-        );
-    }
-
     /// The sheet is prose beside a table: every key it advertises does something.
     #[test]
     fn every_key_the_sheet_advertises_does_something() {

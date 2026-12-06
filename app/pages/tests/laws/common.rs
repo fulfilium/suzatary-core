@@ -522,9 +522,10 @@ where
         else {
             break;
         };
-        let reply =
-            serde_json::from_value(json!({"type": "Answered", "ask": asks.subscribe(slot)}))
-                .expect("a reply reads");
+        let reply = prodrome_json::from_str(
+            &json!({"type": "Answered", "ask": asks.subscribe(slot)}).to_string(),
+        )
+        .expect("a reply reads");
         let msg = P::reply(reply, b"null".to_vec(), |handle| asks.resolve(handle));
         rt.send(msg.expect("a frame it asked for"));
     }
@@ -538,7 +539,7 @@ where
         let context = json!({"type": "Context", "gate": "writes", "reach": {"type": "Writes"},
             "offsets": [], "keys": "Touch", "opens": "Over", "categories": [], "clock": null});
         P::input(
-            serde_json::from_value(context).expect("a context reads"),
+            prodrome_json::from_str(&context.to_string()).expect("a context reads"),
             |_| None,
         )
         .expect("a context asks nothing")

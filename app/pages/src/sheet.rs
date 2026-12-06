@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_topics::wire::topics::ConversationsPayload;
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, AriaModal, Data, Role, Tabindex};
@@ -16,7 +16,7 @@ use crate::runtime::{
 };
 use crate::todos::Listen;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "SheetFlags")]
 pub enum Flags {
@@ -126,7 +126,7 @@ fn hosted(m: &mut Model, input: Input) -> Vec<Effect<Ask>> {
                 ask: Listen::Keys,
                 frame,
             },
-        ) => match serde_json::from_str::<Keyed>(&frame) {
+        ) => match prodrome_json::from_str::<Keyed>(&frame) {
             Ok(Keyed::Escape) => vec![Effect::Release],
             Ok(
                 Keyed::Move { .. }

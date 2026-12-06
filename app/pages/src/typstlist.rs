@@ -3,7 +3,8 @@
 
 use std::str::FromStr;
 
-use serde::{Deserialize, Serialize};
+use prodrome_json::FromJson;
+use serde::Serialize;
 use suzatary_base::reference::Reference;
 use ts_rs::TS;
 use viewtree::{Node, Program, view};
@@ -22,7 +23,7 @@ use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::kit::Reading;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TypstFlags")]
 pub struct Flags {
     pub context: Context,

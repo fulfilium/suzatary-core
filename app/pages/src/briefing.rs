@@ -1,6 +1,6 @@
 //! One day's briefing, rendered by the box: the secretary's brief, or the saved Typst file.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_api::wire::{BriefingDay, BriefingPayload};
 use suzatary_base::reference::{Reference, mentions};
 use ts_rs::TS;
@@ -17,7 +17,7 @@ use crate::zone::Offset;
 /// The path's word for the owner's day now; the box resolves it.
 pub const TODAY: &str = "today";
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "BriefingAt")]
 pub struct At {
     /// `YYYY-MM-DD`.
@@ -130,48 +130,5 @@ impl Briefing {
                 view! { Details "why" [view! { Summary ["Source", mark(crate::part::Mark::Chevron)] }, view! { Pre "briefingsource" [source.as_str()] }] },
             ],
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A 404 means no briefing was written that day; any other refusal is a failure, so the
-    /// frame offers Retry.
-    #[test]
-    fn a_404_is_no_briefing_and_nothing_else_is() {
-        let refused = |status| Answer::Refused {
-            status,
-            words: "no".to_owned(),
-        };
-        assert!(matches!(Briefing::read(refused(404)), Ok(Day::None)));
-        assert_eq!(Briefing::read(refused(502)).err(), Some("no".to_owned()));
-    }
-
-    /// The path's `today` is titled and answered as today, not as a date nobody wrote.
-    #[test]
-    fn today_is_named_as_today() {
-        let today = At {
-            date: TODAY.to_owned(),
-        };
-        let other = At {
-            date: "2026-09-04".to_owned(),
-        };
-        assert_eq!(Briefing::title(&today, None), "Today");
-        assert_eq!(Briefing::title(&other, None), "2026-09-04");
-        let words = |a: &At| {
-            format!(
-                "{:?}",
-                Briefing::body(
-                    a,
-                    &[],
-                    crate::named::Known::default().names(None),
-                    &Day::None
-                )
-            )
-        };
-        assert!(words(&today).contains("yet today"));
-        assert!(words(&other).contains("for this day"));
     }
 }

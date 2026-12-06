@@ -4,7 +4,6 @@ use crate::part::Mark;
 use crate::part::Tag;
 use chrono::NaiveDate;
 use prodrome_json::FromJson;
-use serde::Deserialize;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
@@ -38,7 +37,7 @@ use crate::runtime::{
 use crate::slices::Slices;
 use crate::zone::{self, recent};
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "SecretaryFlags")]
 pub struct Flags {
     pub context: Context,
@@ -994,20 +993,12 @@ fn escape(Key { name, .. }: Key) -> Option<Msg> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::{Gate, Keys, Opens, Text};
+    use crate::runtime::{Keys, Text};
     use serde_json::json;
     use viewtree::Runtime;
 
     fn page(topics: &[&str]) -> Runtime<Secretary> {
-        let context = Context {
-            gate: Gate::Writes,
-            reach: Reach::Writes,
-            offsets: Vec::new(),
-            keys: Keys::Touch,
-            opens: Opens::Over,
-            categories: Vec::new(),
-            clock: None,
-        };
+        let context = Context::writer(Keys::Touch);
         let topics = topics.iter().map(|t| (*t).to_owned()).collect();
         Runtime::<Secretary>::start(Flags {
             context,

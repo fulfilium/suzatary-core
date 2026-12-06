@@ -445,7 +445,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_is_trimmed_and_parsing_it_again_changes_nothing() {
+    fn a_task_is_trimmed_bounded_and_plain_text() {
         let once = task("  Fix the README's typo.\n\n").expect("a task");
         assert_eq!(once.as_str(), "Fix the README's typo.");
         assert_eq!(task(once.as_str()), Ok(once.clone()));
@@ -454,10 +454,6 @@ mod tests {
             serde_json::from_str::<Task>(&line).expect("reads back"),
             once
         );
-    }
-
-    #[test]
-    fn a_task_is_at_most_four_kilobytes() {
         assert!(task(&"x".repeat(MAX_TASK_BYTES)).is_ok());
         assert_eq!(
             task(&"x".repeat(MAX_TASK_BYTES + 1)),
@@ -465,10 +461,6 @@ mod tests {
         );
         // Two bytes a character: the count is bytes, not characters.
         assert!(task(&"é".repeat(MAX_TASK_BYTES / 2 + 1)).is_err());
-    }
-
-    #[test]
-    fn a_task_is_plain_text() {
         assert!(task("one\n\ttwo").is_ok());
         assert_eq!(task(" \n "), Err(CodingError::EmptyTask));
         assert_eq!(task("a\u{1b}[2Jb"), Err(CodingError::ControlInTask));

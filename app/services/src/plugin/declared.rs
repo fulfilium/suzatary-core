@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::{Allowed, Places};
+use super::{Allowed, Places, RawSubmission};
 use suzatary_grant::RawFlow;
 use suzatary_health::health::plugin::ManifestError;
 
@@ -15,6 +15,7 @@ pub struct Declared {
     pub servers: Vec<String>,
     pub credentials: Vec<String>,
     pub grants: Vec<RawGrant>,
+    pub submission: Option<RawSubmission>,
 }
 
 /// One `[[plugins.reach]]` table as the file spells it: an origin and the paths under which a
@@ -63,16 +64,23 @@ impl Declared {
             .credentials
             .iter()
             .try_fold(allowed, |allowed, credential| allowed.with_link(credential))?;
-        self.grants.into_iter().try_fold(allowed, |allowed, grant| {
-            let places = Places::parse(
-                &grant.name,
-                grant.server.as_deref(),
-                grant.origin.as_deref(),
-                &grant.paths,
-            )?;
-            let flow = grant.flow.declare(allowed.name(), &grant.name)?;
-            allowed.with_grant(&grant.name, flow, &grant.purpose, places)
-        })
+        let allowed = self
+            .grants
+            .into_iter()
+            .try_fold(allowed, |allowed, grant| {
+                let places = Places::parse(
+                    &grant.name,
+                    grant.server.as_deref(),
+                    grant.origin.as_deref(),
+                    &grant.paths,
+                )?;
+                let flow = grant.flow.declare(allowed.name(), &grant.name)?;
+                allowed.with_grant(&grant.name, flow, &grant.purpose, places)
+            })?;
+        match self.submission {
+            Some(raw) => allowed.with_submission(raw),
+            None => Ok(allowed),
+        }
     }
 }
 

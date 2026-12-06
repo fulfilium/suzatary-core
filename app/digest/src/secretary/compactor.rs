@@ -116,6 +116,7 @@ mod tests {
         name: ModelName,
         answers: Mutex<Vec<usize>>,
         asked: Mutex<Vec<Ask>>,
+        usage: Option<TokenUsage>,
     }
 
     impl Lengths {
@@ -124,6 +125,7 @@ mod tests {
                 name: ModelName::parse("lengths").expect("a model"),
                 answers: Mutex::new(lengths.iter().rev().copied().collect()),
                 asked: Mutex::new(Vec::new()),
+                usage: None,
             }
         }
     }
@@ -143,7 +145,7 @@ mod tests {
                 .ok_or_else(|| ModelError::Failed("no answer left".to_owned()))?;
             Ok(Plain {
                 text: "w".repeat(length),
-                usage: None,
+                usage: self.usage,
             })
         }
     }
@@ -161,22 +163,6 @@ mod tests {
         (outcome, sent)
     }
 
-    /// Answers a line that fits, reporting that it cost the given counts.
-    struct Costing(ModelName, TokenUsage);
-
-    impl Compact for Costing {
-        fn model(&self) -> &ModelName {
-            &self.0
-        }
-
-        fn compact(&self, _: &Ask) -> Result<Plain, ModelError> {
-            Ok(Plain {
-                text: "w".repeat(40),
-                usage: Some(self.1),
-            })
-        }
-    }
-
     /// Each call that returns is told to the journal with the counts it reported and the bytes
     /// it sent, and a call that fails is not.
     #[test]
@@ -188,12 +174,15 @@ mod tests {
             cache_written_prompt_tokens: 4,
         };
         let journal = Recording::default();
-        let costing = Costing(ModelName::parse("costing").expect("a model"), spent);
+        let costing = Lengths {
+            usage: Some(spent),
+            ..Lengths::new(&[40])
+        };
         compact(&costing, &journal, ask(), &mut |_| Ok(())).expect("fits");
         let calls = journal.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].conversation, None);
-        assert_eq!(calls[0].model, "costing");
+        assert_eq!(calls[0].model, "lengths");
         assert_eq!(calls[0].usage, Some(spent));
         assert_eq!(calls[0].bytes, ask().bytes());
         let failing = Failing(ModelName::parse("failing").expect("a model"), || {

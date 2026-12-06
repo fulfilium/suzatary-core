@@ -704,7 +704,7 @@ pub struct WaitingPayload {
 }
 
 /// One SSE frame of `GET …/stream`; `Turn` says the transcript grew, refetch it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Frame {
     State {

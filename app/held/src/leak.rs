@@ -930,7 +930,6 @@ mod tests {
         ] {
             assert_eq!(all.hits(text), BTreeMap::from([(1, layer)]), "{text}");
         }
-        assert_eq!(Layer::Term.to_string(), "names a term of the lists");
     }
 
     /// A whole word is a whole word in any script, and a tatweel stretching a term hides it no

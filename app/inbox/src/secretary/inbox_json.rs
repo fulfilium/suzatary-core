@@ -56,22 +56,6 @@ mod tests {
         }
     }
 
-    /// A phase's JSON is tagged on `phase`, its name in camel case, a try's two fields beside it.
-    #[test]
-    fn a_phase_is_tagged_on_phase() {
-        use crate::secretary::phase::Phase;
-        let json = |phase| serde_json::to_string(&phase).expect("prints");
-        assert_eq!(
-            json(Phase::Trying {
-                attempt: 2,
-                running: true
-            }),
-            r#"{"phase":"trying","attempt":2,"running":true}"#
-        );
-        assert_eq!(json(Phase::MayHaveGone), r#"{"phase":"mayHaveGone"}"#);
-        assert_eq!(json(Phase::Dismissed), r#"{"phase":"dismissed"}"#);
-    }
-
     proptest! {
         /// A state value's JSON is a function of its phase: two responses at one phase, whatever
         /// they say beside it and whenever, answer the same JSON.

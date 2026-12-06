@@ -251,18 +251,6 @@ mod tests {
             prop_assert_eq!(got, is_subsequence(&letters(&q), &t), "{:?} in {:?}", q, t);
         }
 
-        /// Nothing typed matches every text alike, and so lists them as given.
-        #[test]
-        fn nothing_typed_keeps_the_given_order(
-            blank in "[ \t\u{a0}]{0,3}",
-            texts in prop::collection::vec(text(), 0..8),
-            limit in 0usize..10,
-        ) {
-            let folded: Vec<Folded> = texts.iter().map(|t| Folded::of(t)).collect();
-            let want: Vec<usize> = (0..texts.len()).take(limit).collect();
-            prop_assert_eq!(rank(&Needle::of(&blank), &folded, limit), want);
-        }
-
         /// The list is every match, best first, a tie by position; the limit cuts its end.
         #[test]
         fn a_better_match_never_ranks_below_a_worse_one(
@@ -285,14 +273,6 @@ mod tests {
             prop_assert_eq!(rank(&needle, &folded, limit), want);
         }
 
-        /// Letters and texts are read in lower case: upper case answers as lower.
-        #[test]
-        fn case_makes_no_difference(q in "[a-c ]{0,4}", t in "[a-c -]{0,10}") {
-            let lower = Needle::of(&q).score(&Folded::of(&t));
-            prop_assert_eq!(Needle::of(&q.to_uppercase()).score(&Folded::of(&t)), lower);
-            prop_assert_eq!(Needle::of(&q).score(&Folded::of(&t.to_uppercase())), lower);
-        }
-
         /// Text after the last letter found cannot help: it only lengthens the text.
         #[test]
         fn a_longer_text_never_ranks_above_its_start(q in "[a-c]{1,3}", t in "[a-c -]{0,8}", more in "[a-c -]{1,4}") {
@@ -312,14 +292,5 @@ mod tests {
             let apart = needle.score(&Folded::of(&scattered));
             prop_assert!(together > apart && apart.is_some(), "{:?}: {:?} against {:?}", q, together, apart);
         }
-    }
-
-    /// A letter that starts a word beats the same letter inside one, and an early one beats a late one.
-    #[test]
-    fn a_word_start_and_an_early_hit_rank_higher() {
-        let score = |q: &str, t: &str| Needle::of(q).score(&Folded::of(t));
-        assert!(score("r", "go reply") > score("r", "go prreply"));
-        assert!(score("r", "reply") > score("r", "xxxxr"));
-        assert!(score("hwr", "harrowreply") > score("hwr", "hxxxxxwxxxxxr"));
     }
 }

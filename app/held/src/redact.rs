@@ -1331,21 +1331,21 @@ mod tests {
     }
 
     #[test]
-    fn a_written_out_ssn_or_itin_is_redacted_anywhere() {
-        assert_eq!(shown("123-45-6789"), "[redacted]");
-        assert_eq!(
-            shown("Number: 912 70 1234, issued 2019."),
-            "Number: [redacted], issued 2019."
-        );
-        assert_eq!(
-            shown("a 123-45-6789 and a 987-65-4321"),
-            "a [redacted] and a [redacted]"
-        );
-    }
-
-    #[test]
-    fn a_nine_digit_run_is_redacted_next_to_a_label() {
+    fn a_written_out_ssn_or_itin_is_redacted_and_a_nine_digit_run_beside_a_label() {
         for (text, expected) in [
+            ("123-45-6789", "[redacted]"),
+            (
+                "Number: 912 70 1234, issued 2019.",
+                "Number: [redacted], issued 2019.",
+            ),
+            (
+                "a 123-45-6789 and a 987-65-4321",
+                "a [redacted] and a [redacted]",
+            ),
+            (
+                "Numéro SSN — 123456789 — fin",
+                "Numéro SSN — [redacted] — fin",
+            ),
             ("SSN: 123456789", "SSN: [redacted]"),
             ("ssn 123456789.", "ssn [redacted]."),
             (
@@ -1379,10 +1379,16 @@ mod tests {
         assert_eq!(shown("Order 123456789 shipped"), "Order 123456789 shipped");
     }
 
-    /// Near-misses: shapes an official letter is full of that are not identity numbers.
+    /// Near-misses: shapes an official letter is full of that are not identity numbers, and the
+    /// look-alikes of every kind away from their labels. Text with nothing to redact, a label
+    /// that is only the end of a word, and a lone number stay as written.
     #[test]
-    fn phone_numbers_dates_and_receipt_numbers_are_not_redacted() {
+    fn near_misses_of_every_kind_are_not_redacted() {
         for text in [
+            "Dear Ada,\n\nYour permit renewal was approved.\n",
+            "",
+            "destination 123456789",
+            "Martin 123456789",
             "Call 617-555-1234 or (617) 555-1234",
             "+1 617 555 1234",
             "Dated 2026-09-25, due 09/30/2026",
@@ -1395,6 +1401,55 @@ mod tests {
             "The tinted window, a Martin, being here",
             "SSN field left blank; ref 12345678",
             "ITIN: 1234567890",
+            "Passport photo IMG_20261023 attached",
+            "Your passport expires 20310514",
+            "Passport renewal fee: $130, or USD 130000",
+            "Passport appointment confirmation 12345678",
+            "passport application, order 123456789",
+            "Passport valid until 2031-05-14; call 617-555-1234",
+            "Passport 123456 is too short, as is passport 1234567",
+            "passport ABCD12345 has four letters",
+            "the passports2 folder and passportX12345678",
+            "Flight BA0117, passport check at gate B12",
+            "A123456789 alone is a part number",
+            "Model X12345678 ships Monday",
+            "A-number pending; receipt IOE0912345678 and EAC2190012345",
+            "A-Number A1234567890 (ten digits)",
+            "A-number: 123456 (six)",
+            "A# 20261023",
+            "a number of 1234567 people",
+            "Agency portal, case 1234567",
+            "A# +1 617 555 0123",
+            "A-number 617.555.0123",
+            "[A-number ending 6789 · withheld] and [passport · withheld]",
+            "Your code expires on 2026-10-23, or 10/23/2026.",
+            "Promo code SAVE20 takes $1,234,567.89 off; total $123456.78",
+            "Questions about your account? Call 1-800-555-0199.",
+            "Your code line is (617) 555-1234 or 617 555 1234",
+            "Account manager: +1 617 555 0123",
+            "PIN reset: call 6175551234",
+            "The code is 2026, the ZIP code 02139",
+            "Card ending in 4242, account ending 6789",
+            "Account 12345 is closed",
+            "Routing 123456789 is not a routing number",
+            "Order 4111111111111112 shipped",
+            "Tracking 1Z999AA10123456784 and 9400111899223197428490",
+            "Call 617-555-1234 or +1 617 555 1234 about card 12/27",
+            "Code 123-456-7890 is a phone number",
+            "Invoice INV12345678901234 and receipt AB12CDEFGHIJKLMNOP",
+            "Your account? Call +1 617 555 0123 or 617-555-0123",
+            "Order 123456789012 shipped to your account",
+            "Account balance: $1234567, goal 2500000 USD",
+            "Savings goal: € 2500000",
+            "Your postal code 123456, zip code 021390",
+            "Promo code 123456 and error code 654321",
+            "Your code is valid until 20261023",
+            "Please verify your shipping address. Your order 87654321",
+            "A one-time fee of 1250",
+            "OTP sent. Your order total is 15000",
+            "482913, sent 0412",
+            "[verification code · withheld] valid for 1500 seconds",
+            "Account help: 6175550123",
         ] {
             assert_eq!(shown(text), text, "{text}");
         }
@@ -1539,37 +1594,6 @@ mod tests {
         }
     }
 
-    /// What a passport's or an immigration letter's mail is full of, and the look-alikes of the
-    /// two numbers away from their labels, stay as written.
-    #[test]
-    fn look_alikes_of_passports_and_a_numbers_are_not_held() {
-        for text in [
-            "Passport photo IMG_20261023 attached",
-            "Your passport expires 20310514",
-            "Passport renewal fee: $130, or USD 130000",
-            "Passport appointment confirmation 12345678",
-            "passport application, order 123456789",
-            "Passport valid until 2031-05-14; call 617-555-1234",
-            "Passport 123456 is too short, as is passport 1234567",
-            "passport ABCD12345 has four letters",
-            "the passports2 folder and passportX12345678",
-            "Flight BA0117, passport check at gate B12",
-            "A123456789 alone is a part number",
-            "Model X12345678 ships Monday",
-            "A-number pending; receipt IOE0912345678 and EAC2190012345",
-            "A-Number A1234567890 (ten digits)",
-            "A-number: 123456 (six)",
-            "A# 20261023",
-            "a number of 1234567 people",
-            "Agency portal, case 1234567",
-            "A# +1 617 555 0123",
-            "A-number 617.555.0123",
-            "[A-number ending 6789 · withheld] and [passport · withheld]",
-        ] {
-            assert_eq!(shown(text), text, "{text}");
-        }
-    }
-
     /// The kind's serde word is its literal's, which the wire's `HeldKind` reads.
     #[test]
     fn a_kind_prints_as_its_word() {
@@ -1584,49 +1608,11 @@ mod tests {
         assert_eq!(kinds, vec![Kind::Account, Kind::Routing]);
     }
 
-    /// Dates, prices, phone numbers and order numbers beside the labels, or with a card's length,
-    /// stay as written.
-    #[test]
-    fn dates_prices_and_phone_numbers_near_the_new_labels_are_not_held() {
-        for text in [
-            "Your code expires on 2026-10-23, or 10/23/2026.",
-            "Promo code SAVE20 takes $1,234,567.89 off; total $123456.78",
-            "Questions about your account? Call 1-800-555-0199.",
-            "Your code line is (617) 555-1234 or 617 555 1234",
-            "Account manager: +1 617 555 0123",
-            "PIN reset: call 6175551234",
-            "The code is 2026, the ZIP code 02139",
-            "Card ending in 4242, account ending 6789",
-            "Account 12345 is closed",
-            "Routing 123456789 is not a routing number",
-            "Order 4111111111111112 shipped",
-            "Tracking 1Z999AA10123456784 and 9400111899223197428490",
-            "Call 617-555-1234 or +1 617 555 1234 about card 12/27",
-            "Code 123-456-7890 is a phone number",
-            "Invoice INV12345678901234 and receipt AB12CDEFGHIJKLMNOP",
-            "Your account? Call +1 617 555 0123 or 617-555-0123",
-            "Order 123456789012 shipped to your account",
-            "Account balance: $1234567, goal 2500000 USD",
-            "Savings goal: € 2500000",
-            "Your postal code 123456, zip code 021390",
-            "Promo code 123456 and error code 654321",
-            "Your code is valid until 20261023",
-            "Please verify your shipping address. Your order 87654321",
-            "A one-time fee of 1250",
-            "OTP sent. Your order total is 15000",
-            "482913, sent 0412",
-            "[verification code · withheld] valid for 1500 seconds",
-            "Account help: 6175550123",
-        ] {
-            assert_eq!(shown(text), text, "{text}");
-        }
-    }
-
     /// The cost of denying by default: a number a strong code label reaches is held even where a
     /// claiming word labels it as something else.
     #[test]
     fn a_strong_label_holds_a_number_a_claiming_word_also_labels() {
-        for (text, held) in [
+        for (text, shown_as) in [
             (
                 "Thanks for your verification. Your flight 4417",
                 "Thanks for your verification. Your flight [redacted]",
@@ -1643,17 +1629,9 @@ mod tests {
                 "fee 482913 is your verification code",
                 "fee [redacted] is your verification code",
             ),
-        ] {
-            assert_eq!(shown(text), held, "{text}");
-        }
-    }
-
-    /// A claiming word labels a number only from before it, on its clause, and only where no strong
-    /// label reaches the number; then it keeps the number from a bare `code` or `PIN` farther off.
-    #[test]
-    fn a_claiming_word_labels_a_number_only_from_before_it_on_its_clause() {
-        for (text, shown_as) in [
-            // A word after the number decides nothing.
+            // A claiming word labels a number only from before it, on its clause, and only where
+            // no strong label reaches the number; then it keeps the number from a bare `code` or
+            // `PIN` farther off. A word after the number decides nothing.
             (
                 "Your verification code is 482913. fee",
                 "Your verification code is [redacted]. fee",
@@ -1686,27 +1664,6 @@ mod tests {
         ] {
             assert_eq!(shown(text), shown_as, "{text}");
         }
-    }
-
-    #[test]
-    fn labels_match_whole_words_only() {
-        assert_eq!(shown("destination 123456789"), "destination 123456789");
-        assert_eq!(shown("Martin 123456789"), "Martin 123456789");
-    }
-
-    #[test]
-    fn text_with_nothing_to_redact_is_untouched() {
-        let letter = "Dear Ada,\n\nYour permit renewal was approved.\n";
-        assert_eq!(redact(letter).as_str(), letter);
-        assert_eq!(shown(""), "");
-    }
-
-    #[test]
-    fn multibyte_text_around_a_number_survives() {
-        assert_eq!(
-            shown("Numéro SSN — 123456789 — fin"),
-            "Numéro SSN — [redacted] — fin"
-        );
     }
 
     fn unlinked(text: &str) -> String {
@@ -1752,43 +1709,30 @@ mod tests {
         ] {
             assert_eq!(unlinked(text), expected, "{text}");
         }
-    }
-
-    /// A tracking link wraps the sign-in link percent-encoded; its tail goes with the token, which
-    /// is the safe side.
-    #[test]
-    fn a_percent_encoded_credential_is_redacted_inside_another_link() {
-        assert_eq!(
-            unlinked(
-                "https://l.example.test/?u=https%3A%2F%2Fexample.test%2Flogin%3Ftoken%3Dsecret1%26next%3D%2F&e=1"
-            ),
-            "https://l.example.test/?u=https%3A%2F%2Fexample.test%2Flogin%3Ftoken%3D[redacted]&e=1"
-        );
-    }
-
-    #[test]
-    fn a_jwt_is_redacted_anywhere() {
+        // A tracking link wraps the sign-in link percent-encoded; its tail goes with the token,
+        // which is the safe side.
         let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZGEifQ.c2lnbmF0dXJl";
-        assert_eq!(
-            unlinked(&format!("Bearer {jwt} expires soon")),
-            "Bearer [redacted] expires soon"
-        );
-        assert_eq!(
-            unlinked(&format!("https://example.test/invite/{jwt}")),
-            "https://example.test/invite/[redacted]"
-        );
-        assert_eq!(
-            unlinked(&format!("https://example.test/v?t={jwt}&x=1")),
-            "https://example.test/v?t=[redacted]&x=1"
-        );
-    }
-
-    #[test]
-    fn a_links_password_is_redacted() {
-        assert_eq!(
-            unlinked("fetch https://ada:hunter2@example.test/feed"),
-            "fetch https://ada:[redacted]@example.test/feed"
-        );
+        for (text, expected) in [
+            (
+                "https://l.example.test/?u=https%3A%2F%2Fexample.test%2Flogin%3Ftoken%3Dsecret1%26next%3D%2F&e=1".to_owned(),
+                "https://l.example.test/?u=https%3A%2F%2Fexample.test%2Flogin%3Ftoken%3D[redacted]&e=1",
+            ),
+            (format!("Bearer {jwt} expires soon"), "Bearer [redacted] expires soon"),
+            (
+                format!("https://example.test/invite/{jwt}"),
+                "https://example.test/invite/[redacted]",
+            ),
+            (
+                format!("https://example.test/v?t={jwt}&x=1"),
+                "https://example.test/v?t=[redacted]&x=1",
+            ),
+            (
+                "fetch https://ada:hunter2@example.test/feed".to_owned(),
+                "fetch https://ada:[redacted]@example.test/feed",
+            ),
+        ] {
+            assert_eq!(unlinked(&text), expected, "{text}");
+        }
     }
 
     /// Links that carry nothing to redact, and words that look like a parameter but are not one.
@@ -2419,55 +2363,5 @@ mod tests {
         }
         assert!(Scrubbed::of(&Plain("https://example.test/?token=t".to_owned())).is_err());
         assert!(Scrubbed::of(&Plain("nothing here".to_owned())).is_ok());
-    }
-}
-
-#[cfg(test)]
-mod bench {
-    /// Thousands of mail-like lines: dates, amounts, phone numbers, ids, a few non-ASCII words.
-    pub(super) fn corpus() -> Vec<String> {
-        let shapes = [
-            "Your order #48213 shipped on 2026-10-25 and arrives by 10/28/2026.",
-            "Call us at 617-555-1234 or +1 (617) 555-1234 between 9:00 and 17:30.",
-            "Total due: $1,532.40 (tax 212.18), invoice INV-2026-00{n} paid.",
-            "Le rendez-vous est confirmé pour le 12/11 à 14h30, salle 3.",
-            "Meeting moved to Thursday 3pm; dial-in 646 555 0199, code 482 913.",
-            "Tracking number 1Z999AA1012345678{n}, weight 2.4 kg, 3 parcels.",
-            "Thanks — see you at 7, the table for 4 is booked under Ada.",
-            "مرحبا، موعدك يوم 12 الساعة 3",
-            "Savings      2024      1500      300",
-            "Reply above this line. Sent from my phone at 08:41.",
-        ];
-        (0..6000)
-            .map(|n| shapes[n % shapes.len()].replace("{n}", &(n % 97).to_string()))
-            .collect()
-    }
-
-    /// A measurement, run by hand with `--ignored --nocapture`: the scrub over thousands of
-    /// mail-like lines, one at a time and as one growing body.
-    #[test]
-    #[ignore = "a measurement, run by hand"]
-    fn bench_redact_over_a_mail_corpus() {
-        let corpus = corpus();
-        let start = std::time::Instant::now();
-        let found: usize = corpus
-            .iter()
-            .map(|line| super::identity_numbers(line).len())
-            .sum();
-        eprintln!(
-            "per-line: {} lines in {:?}, {found} found",
-            corpus.len(),
-            start.elapsed()
-        );
-        for n in [100usize, 200, 400, 800] {
-            let body = corpus[..n].join("\n");
-            let start = std::time::Instant::now();
-            let found = super::identity_numbers(&body).len();
-            eprintln!(
-                "one body of {n} lines ({} bytes): {:?}, {found} found",
-                body.len(),
-                start.elapsed()
-            );
-        }
     }
 }

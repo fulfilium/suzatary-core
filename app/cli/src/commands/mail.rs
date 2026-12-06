@@ -488,26 +488,38 @@ pub fn deliver(
             }
             .send(out, message_id, at)
         }
-        Sender::Gmail { subdir, .. } => suzatary_io_mail::smtp::Gmail {
-            maildir: &instance.mail.root.join(subdir),
+        Sender::Gmail { subdir, from } => {
+            let maildir = instance.mail.root.join(subdir);
+            Submit {
+                submission: &smtp::gmail()?,
+                user: from,
+                identity: Identity::Aliases,
+                credential: &|| smtp::lieer_bearer(&maildir),
+            }
+            .send(out, message_id, at)
         }
-        .send(out, message_id, at),
         Sender::Google { from } => {
             let auth = |why: String| SendError::Transport {
                 step: Step::Auth,
                 why,
             };
-            let account = suzatary_mail::mail::address::EmailAddress::new(from)
-                .map_err(|refused| auth(refused.message().to_owned()))?;
-            let token =
-                google_grants(instance).token(&account).map_err(|refused| {
-                    match refused.lacking(&account, Grant::GoogleSend) {
-                        Ok(lacking) => SendError::Ungranted(lacking),
-                        Err(words) => auth(words),
-                    }
-                })?;
-            suzatary_io_mail::smtp::GoogleApi {
-                token: &token.token,
+            let bearer = || {
+                let account = suzatary_mail::mail::address::EmailAddress::new(from)
+                    .map_err(|refused| auth(refused.message().to_owned()))?;
+                let token =
+                    google_grants(instance).token(&account).map_err(|refused| {
+                        match refused.lacking(&account, Grant::GoogleSend) {
+                            Ok(lacking) => SendError::Ungranted(lacking),
+                            Err(words) => auth(words),
+                        }
+                    })?;
+                Ok(Credential::Bearer(token.token))
+            };
+            Submit {
+                submission: &smtp::gmail()?,
+                user: from,
+                identity: Identity::Aliases,
+                credential: &bearer,
             }
             .send(out, message_id, at)
         }

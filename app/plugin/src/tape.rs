@@ -17,7 +17,7 @@ use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::{ManifestError, PluginName, PluginUrl};
 use suzatary_io_access::http::{Http, HttpError, Req, Resp};
 use suzatary_io_access::secrets::{Resolves, SecretError};
-use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach};
+use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach, RawSubmission};
 
 use crate::account::{Account, AccountError, RawAccount, RawAsk};
 use crate::step::{Expect, Step};
@@ -84,6 +84,7 @@ struct Raw {
     credentials: BTreeMap<String, String>,
     #[serde(default)]
     grants: Vec<RawGrant>,
+    submission: Option<RawSubmission>,
     mailbox: Option<RawAccount>,
     #[serde(default)]
     answers: Vec<RawAnswer>,
@@ -142,6 +143,7 @@ impl Tape {
             servers: raw.servers,
             credentials: links,
             grants: raw.grants,
+            submission: raw.submission,
         }
         .allowed(plugin.as_str())?;
         let mut answers = BTreeMap::new();

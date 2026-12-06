@@ -3,17 +3,18 @@
 
 use std::collections::BTreeSet;
 
-use prodrome_json::FromJson;
-use serde::{Deserialize, Serialize};
+use prodrome_json::{At, Claimed, FromJson, FromMembers, Obj, Refused, View};
+use serde::Serialize;
 use ts_rs::TS;
 use viewtree::Subs;
 use viewtree::asks::{Handle, Kinded};
 use viewtree::kit::Reading;
+use viewtree::wire::{members, tagged};
 pub use viewtree::{Answer, Beside, Scroll, Text};
 
 use crate::zone::Offset;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Gate {
     Writes,
@@ -23,7 +24,7 @@ pub enum Gate {
     Views,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 pub struct Context {
     pub gate: Gate,
     pub reach: Reach,
@@ -41,21 +42,21 @@ pub struct Context {
 }
 
 /// Whether the device has a keyboard beside a fine pointer, or is touched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 pub enum Keys {
     Physical,
     Touch,
 }
 
 /// Whether a page the tile opens would be drawn beside it, on this viewport.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 pub enum Opens {
     Beside,
     Over,
 }
 
 /// What a login that may not write is told where a box to write in would be.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Reach {
     Writes,
@@ -68,7 +69,7 @@ pub enum Reach {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Untrusted {
     Untrusted,
@@ -533,7 +534,7 @@ pub(crate) enum Basis {
 }
 
 /// A key the shell's keyboard hands a page (`web/src/shell/keyboard.ts`'s `KeyTarget`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
 pub(crate) enum KeyKind {
     Move,
     /// `l`, Enter: what the cursor is on opened.
@@ -548,7 +549,7 @@ pub(crate) enum KeyKind {
     Escape,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum Keyed {
     Move {
@@ -567,7 +568,7 @@ pub enum Keyed {
     Escape,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ActName {
     Done,
@@ -867,11 +868,11 @@ pub(crate) enum Said {
 }
 
 /// The `A` of a page that asks nothing once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
 pub enum Never {}
 
 /// Whether a held question's answer may be behind the box.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 pub struct Behind {
     /// Why the last ask failed, or `None` while one is long on its way.
     pub why: Option<String>,
@@ -880,9 +881,8 @@ pub struct Behind {
     pub since: i64,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(concrete(B = Text))]
+#[derive(Debug, Clone, TS)]
+#[ts(tag = "type", concrete(B = Text))]
 pub enum Input<H, A, S = Never, B = Text> {
     Context(Context),
     Held {
@@ -905,6 +905,57 @@ pub enum Input<H, A, S = Never, B = Text> {
     Lost {
         ask: S,
     },
+}
+
+impl<H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJson for Input<H, A, S, B> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let (object, tag) = tagged(at)?;
+        match tag {
+            "Context" => {
+                let claimed = Claimed::Also(&["type"], &Claimed::Empty);
+                Context::read_in(object, View::Whole(claimed)).map(Input::Context)
+            }
+            "Held" => {
+                let [ask, reading, behind] = members(object, &["ask", "reading", "behind"])?;
+                Ok(Input::Held {
+                    ask: object.get(ask, "ask")?,
+                    reading: object.get(reading, "reading")?,
+                    behind: object.get(behind, "behind")?,
+                })
+            }
+            "Answered" => {
+                let [ask, answer] = members(object, &["ask", "answer"])?;
+                Ok(Input::Answered {
+                    ask: object.get(ask, "ask")?,
+                    answer: object.get(answer, "answer")?,
+                })
+            }
+            "Heard" => {
+                let [ask, frame] = members(object, &["ask", "frame"])?;
+                Ok(Input::Heard {
+                    ask: object.get(ask, "ask")?,
+                    frame: object.get(frame, "frame")?,
+                })
+            }
+            "Opened" => {
+                let [ask] = members(object, &["ask"])?;
+                Ok(Input::Opened {
+                    ask: object.get(ask, "ask")?,
+                })
+            }
+            "Lost" => {
+                let [ask] = members(object, &["ask"])?;
+                Ok(Input::Lost {
+                    ask: object.get(ask, "ask")?,
+                })
+            }
+            other => Err(Obj::unknown_tag(
+                "type",
+                other,
+                &["Context", "Held", "Answered", "Heard", "Opened", "Lost"],
+            )),
+        }
+    }
 }
 
 impl<B> Input<Handle, Handle, Handle, B> {
@@ -983,8 +1034,8 @@ pub type Wire = Input<Handle, Handle, Handle, Beside>;
 
 /// An input whose answer the host hands over beside it as JSON text (`Hosted::reply`): a held
 /// reading's, or a one-time ask's.
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(tag = "type")]
+#[derive(Debug, Clone, TS)]
+#[ts(tag = "type")]
 pub enum Reply<H, A> {
     Held { ask: H, behind: Option<Behind> },
     Answered { ask: A },
@@ -992,6 +1043,28 @@ pub enum Reply<H, A> {
 
 /// A reply as the host prints it, each ask a handle.
 pub type Replied = Reply<Handle, Handle>;
+
+impl<H: FromJson, A: FromJson> FromJson for Reply<H, A> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let (object, tag) = tagged(at)?;
+        match tag {
+            "Held" => {
+                let [ask, behind] = members(object, &["ask", "behind"])?;
+                Ok(Reply::Held {
+                    ask: object.get(ask, "ask")?,
+                    behind: object.get(behind, "behind")?,
+                })
+            }
+            "Answered" => {
+                let [ask] = members(object, &["ask"])?;
+                Ok(Reply::Answered {
+                    ask: object.get(ask, "ask")?,
+                })
+            }
+            other => Err(Obj::unknown_tag("type", other, &["Held", "Answered"])),
+        }
+    }
+}
 
 impl Reply<Handle, Handle> {
     /// The reply with the ask the host named by handle, as [`Input::resolve`].
@@ -1112,6 +1185,22 @@ impl<T: FromJson> Held<T> {
         Held {
             reading: read(reading),
             behind,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Context {
+    /// A writer's page on a deployment with no categories.
+    pub(crate) fn writer(keys: Keys) -> Context {
+        Context {
+            gate: Gate::Writes,
+            reach: Reach::Writes,
+            offsets: Vec::new(),
+            keys,
+            opens: Opens::Over,
+            categories: Vec::new(),
+            clock: None,
         }
     }
 }

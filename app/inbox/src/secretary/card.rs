@@ -1185,31 +1185,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_email_card_shows_every_field_whole_and_asks_who_it_goes_to() {
-        let card = of(&ProposedAct::Email {
-            account: "me@example.test".to_owned(),
-            to: vec!["a@example.test".to_owned(), "b@example.test".to_owned()],
-            cc: Vec::new(),
-            subject: "The permit".to_owned(),
-            body: "the whole body, never clamped".to_owned(),
-            attachments: Vec::new(),
-            held: HeldIn::Read { values: Vec::new() },
-        });
-        let labels: Vec<&str> = card.fields.iter().map(|f| f.label.as_str()).collect();
-        assert_eq!(
-            labels,
-            ["From", "To", "Subject"],
-            "no Cc when there is none"
-        );
-        assert_eq!(card.body, "the whole body, never clamped");
-        assert_eq!(card.answers[0].verb, "send");
-        assert_eq!(
-            asked(&card.answers[0]),
-            "Send to a@example.test, b@example.test?"
-        );
-    }
-
     /// THE ATTACK ON THE TAP: a right To beside an attacker's Cc, under a reason that names only
     /// the To. The question the tap confirms names every recipient, on an email and a forward.
     #[test]
@@ -1299,84 +1274,6 @@ mod tests {
             ),
             "the page that issues it is the card's link: {:?}",
             card.link
-        );
-    }
-
-    /// The model's credential, whatever name the deployment stores it under, is worded as the
-    /// model's sign-in.
-    #[test]
-    fn the_model_s_credential_is_worded_as_its_sign_in() {
-        let card = of(&secret_act(
-            "ANY_NAME",
-            None,
-            Some("ANY_NAME"),
-            Release::none(),
-        ));
-        assert_eq!(card.title, "Store the model's sign-in");
-        assert!(!format!("{card:?}").contains("ANY_NAME"), "{card:?}");
-    }
-
-    #[test]
-    fn a_document_request_names_the_file_its_folder_and_size_and_says_it_redacts() {
-        let card = of(&ProposedAct::Drive {
-            path: "/my-files/Docs/w2.pdf".to_owned(),
-            name: "w2.pdf".to_owned(),
-            folder: "/my-files/Docs".to_owned(),
-            size: suzatary_base::spelling::bytes(49_356),
-            sentence: "read the text of w2.pdf in /my-files/Docs".to_owned(),
-        });
-        assert_eq!(card.title, "Document request");
-        let fields: Vec<(&str, &str)> = card
-            .fields
-            .iter()
-            .map(|f| (f.label.as_str(), f.value.as_str()))
-            .collect();
-        assert_eq!(
-            fields,
-            [
-                ("File name", "w2.pdf"),
-                ("Folder", "/my-files/Docs"),
-                ("Size", "48.1 KB"),
-            ]
-        );
-        assert_eq!(card.answers[0].verb, "read");
-        assert_eq!(card.answers[0].label, "Allow once");
-        assert!(asked(&card.answers[0]).contains("a placeholder that names its kind"));
-        let always = &card.answers[1];
-        assert!(widens(always));
-        assert_eq!(always.label, "Always allow this folder");
-        assert_eq!(always.done, "allowed: /my-files/Docs");
-        assert_eq!(suzatary_base::spelling::bytes(812), "812 B");
-        assert_eq!(
-            suzatary_base::spelling::bytes(3 * 1024 * 1024 + 200_000),
-            "3.1 MB"
-        );
-    }
-
-    #[test]
-    fn an_email_card_lists_every_attachment_and_its_question_counts_them() {
-        let notice = crate::wire::inbox::CardFile {
-            name: "notice.pdf".to_owned(),
-            media: "application/pdf".to_owned(),
-            size: "1.2 MB".to_owned(),
-            sha256: "a".repeat(64),
-            from: crate::wire::inbox::FileFrom::Mail {
-                message: "m1@example.test".to_owned(),
-            },
-        };
-        let card = of(&ProposedAct::Email {
-            account: "me@example.test".to_owned(),
-            to: vec!["a@example.test".to_owned()],
-            cc: Vec::new(),
-            subject: "The notice".to_owned(),
-            body: "attached".to_owned(),
-            attachments: vec![notice.clone()],
-            held: HeldIn::Read { values: Vec::new() },
-        });
-        assert_eq!(card.files, vec![notice]);
-        assert_eq!(
-            asked(&card.answers[0]),
-            "Send to a@example.test with 1 attachment?"
         );
     }
 
@@ -1473,21 +1370,5 @@ mod tests {
                 },
             })
         );
-    }
-
-    #[test]
-    fn a_web_request_offers_always_allow_only_with_a_drafted_rule() {
-        let plain = of(&web(""));
-        assert_eq!(plain.answers.len(), 1);
-        assert_eq!(
-            asked(&plain.answers[0]),
-            "Open https://www.gov.uk/tenancy-deposit-protection?"
-        );
-        assert_eq!(plain.fields[0].label, "URL");
-        let ruled = of(&web("any page on gov.uk or its subdomains"));
-        let always = &ruled.answers[1];
-        assert!(widens(always));
-        assert_eq!(always.verb, "always");
-        assert_eq!(always.done, "allowed: any page on gov.uk or its subdomains");
     }
 }

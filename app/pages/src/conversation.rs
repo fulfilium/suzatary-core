@@ -5,7 +5,6 @@ use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use suzatary_base::opaque::Opaque;
 
-use serde::Deserialize;
 use suzatary_api::wire::Frame;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
@@ -42,7 +41,7 @@ use crate::zone;
 /// How many turns the core's window holds when asked for none (its `DEFAULT_TURN_WINDOW`).
 const WINDOW: u32 = 60;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "ConversationAt")]
 pub enum At {
@@ -57,7 +56,7 @@ pub enum At {
     Panel { about: String },
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "ConversationFlags")]
 pub struct Flags {
     pub context: Context,
@@ -829,7 +828,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ..
         } => {
             if let Reading::Val { v } = read::<Opaque>(reading) {
-                m.cards.held(key, v.0);
+                m.cards.held(key, &v.0);
             }
             Vec::new()
         }
@@ -900,8 +899,7 @@ fn connected(m: &mut Model, now: Connection) -> Vec<Effect> {
 }
 
 fn heard(m: &mut Model, frame: &str) -> Vec<Effect> {
-    match serde_json::from_str::<serde_json::Value>(frame).and_then(serde_json::from_value::<Frame>)
-    {
+    match prodrome_json::from_str::<Frame>(frame) {
         Ok(f) => {
             // A written turn comes with the replicas, pulled now.
             let turned = matches!(f, Frame::Turn);
@@ -1917,25 +1915,29 @@ mod tests {
         state: &str,
         again: &serde_json::Value,
     ) -> Msg {
-        window_named("", turns, waiting, state, again)
+        window_with_files(turns, waiting, state, again, 0)
     }
 
-    /// [`window_again`] of a conversation whose opening names `model`.
-    fn window_named(
-        model: &str,
+    /// [`window_again`], the last turn holding `files` files.
+    fn window_with_files(
         turns: usize,
         waiting: &serde_json::Value,
         state: &str,
         again: &serde_json::Value,
+        files: usize,
     ) -> Msg {
+        let attachments: Vec<_> = (0..files)
+            .map(|f| json!({"id": format!("{f:064x}"), "media_type": "image/jpeg", "name": format!("f{f}.jpg"), "private": ""}))
+            .collect();
         let rows: Vec<_> = (0..turns)
             .map(|i| json!({"index": i, "text": format!("t{i}"), "at": "", "attempt": "current", "gone": null,
-                "who": "person", "references": [], "attachments": [], "queued": state != "idle" && i + 1 == turns}))
+                "who": "person", "references": [], "attachments": if i + 1 == turns { json!(attachments) } else { json!([]) },
+                "queued": state != "idle" && i + 1 == turns}))
             .collect();
         let rounds: Vec<_> = (0..turns)
             .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "above": {"type": "Continues"}}))
             .collect();
-        let body = json!({"type": "Read", "about": "Asked", "payload": {"read": {"id": "c", "title": "", "model": model, "opened": "", "turns": rows,
+        let body = json!({"type": "Read", "about": "Asked", "payload": {"read": {"id": "c", "title": "", "model": "", "opened": "", "turns": rows,
             "lines": (0..turns).map(|i| format!("{i:064x}")).collect::<Vec<_>>(),
             "proposals": [], "unplaced": [], "waiting": waiting, "state": state, "first": 0, "total": turns, "again": again, "rounds": rounds}, "html": {}, "drawn": []}});
         Msg::Host(Box::new(Input::Held {
@@ -2212,31 +2214,6 @@ mod tests {
         );
     }
 
-    /// A window of two turns, the box offering to ask turn 1 again, which holds `files` files.
-    fn window_with_files(files: usize) -> Msg {
-        let attachments: Vec<_> = (0..files)
-            .map(|f| json!({"id": format!("{f:064x}"), "media_type": "image/jpeg", "name": format!("f{f}.jpg"), "private": ""}))
-            .collect();
-        let rows: Vec<_> = (0..2)
-            .map(|i| json!({"index": i, "text": format!("t{i}"), "at": "", "attempt": "current", "gone": null,
-                "who": "person", "references": [], "attachments": if i == 1 { json!(attachments) } else { json!([]) }, "queued": false}))
-            .collect();
-        let rounds: Vec<_> = (0..2)
-            .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "above": {"type": "Continues"}}))
-            .collect();
-        let body = json!({"type": "Read", "about": "Asked", "payload": {"read": {"id": "c", "title": "", "model": "", "opened": "", "turns": rows,
-            "lines": drawn(2), "proposals": [], "unplaced": [], "waiting": [], "state": "idle", "first": 0, "total": 2, "again": 1, "rounds": rounds}, "html": {}, "drawn": []}});
-        Msg::Host(Box::new(Input::Held {
-            ask: Hold::Window,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(&body),
-                },
-            },
-            behind: None,
-        }))
-    }
-
     proptest! {
         /// An edit keeps the files of the question it edits unless the person removes them: for
         /// any turn's files and any edit of its words, what is sealed keeps each file not removed,
@@ -2248,7 +2225,7 @@ mod tests {
             words in proptest::sample::select(vec!["", "t1, put better"]),
         ) {
             let mut rt = page();
-            rt.step(window_with_files(files));
+            rt.step(window_with_files(2, &json!([]), "idle", &json!(1), files));
             rt.step(Msg::Edit);
             for f in &removed {
                 rt.step(Msg::Composer(composer::Ev::Unfiled(format!("{f:064x}"))));
@@ -2309,13 +2286,8 @@ mod tests {
 
     fn page() -> Runtime<Conversation> {
         let context = Context {
-            gate: runtime::Gate::Writes,
-            reach: Reach::Writes,
-            offsets: Vec::new(),
-            keys: runtime::Keys::Touch,
-            opens: runtime::Opens::Over,
             categories: vec!["home".to_owned(), "work".to_owned()],
-            clock: None,
+            ..Context::writer(runtime::Keys::Touch)
         };
         let at = At::Page {
             id: "c".to_owned(),
@@ -2324,24 +2296,6 @@ mod tests {
             at: None,
         };
         Runtime::<Conversation>::start(Flags { context, at }).0
-    }
-
-    /// The header shows the model its opening named, and a conversation a template set up names
-    /// none, which leaves no empty label.
-    #[test]
-    fn the_header_names_a_model_or_nothing() {
-        let header = |model: &str| {
-            let mut rt = page();
-            let msg = window_named(model, 1, &json!([]), "idle", &serde_json::Value::Null);
-            drawn_whole(&mut rt, msg).0
-        };
-        let named = header("ada-model");
-        assert!(named.contains("ada-model"), "{named}");
-        let unnamed = header("");
-        assert!(!unnamed.contains("ada-model"), "{unnamed}");
-        // A title is drawn as `title\t<text>`: the named header draws one more than the other.
-        let titles = |drawn: &str| drawn.matches("title\t").count();
-        assert_eq!(titles(&named), titles(&unnamed) + 1, "{unnamed}");
     }
 
     /// A reading asks for no second window: the host holds a newest window from its first turn

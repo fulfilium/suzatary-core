@@ -76,3 +76,58 @@ fn every_rehearsal_is_read_as_its_page_would() {
         "Settings'"
     );
 }
+
+/// The host reads an input and a reply by hand-written readers, which the derive cannot write for
+/// a generic type; no rehearsal holds every arm of them. A reader that refused an arm that the
+/// painter prints would stop the page's input, silently.
+#[test]
+fn every_arm_of_an_input_and_a_reply_is_read() {
+    use suzatary_pages::runtime::{Input, Replied, Reply, Wire};
+    use viewtree::kit::Reading;
+    use viewtree::{Answer, Handle};
+
+    let refused = json!({"type": "Refused", "status": 404, "words": "no"});
+    let context = json!({"type": "Context", "gate": "views", "reach": {"type": "Waits"},
+        "offsets": [], "keys": "Physical", "opens": "Beside", "categories": [], "clock": -3});
+    let inputs = [
+        context,
+        json!({"type": "Held", "ask": 1, "behind": {"why": null, "since": 5}, "reading": {"type": "Loading"}}),
+        json!({"type": "Held", "ask": 1, "behind": null, "reading": {"type": "Error", "e": "no"}}),
+        json!({"type": "Held", "ask": 1, "behind": null, "reading": {"type": "Val", "v": refused}}),
+        json!({"type": "Answered", "ask": 2, "answer": refused}),
+        json!({"type": "Heard", "ask": 3, "frame": "{}"}),
+        json!({"type": "Opened", "ask": 3}),
+        json!({"type": "Lost", "ask": 3}),
+    ];
+    let read: Vec<Wire> = inputs
+        .iter()
+        .map(|i| prodrome_json::from_str(&i.to_string()).unwrap_or_else(|e| panic!("{i}: {e}")))
+        .collect();
+    assert!(matches!(read[0], Input::Context(_)));
+    assert!(matches!(
+        &read[3],
+        Input::Held {
+            ask: Handle(1),
+            reading: Reading::Val {
+                v: Answer::Refused { status: 404, .. }
+            },
+            behind: None
+        }
+    ));
+    assert!(matches!(read[7], Input::Lost { ask: Handle(3) }));
+
+    for (reply, held) in [
+        (json!({"type": "Held", "ask": 1, "behind": null}), true),
+        (json!({"type": "Answered", "ask": 2}), false),
+    ] {
+        let read: Replied =
+            prodrome_json::from_str(&reply.to_string()).unwrap_or_else(|e| panic!("{reply}: {e}"));
+        assert_eq!(matches!(read, Reply::Held { .. }), held);
+    }
+    for bad in [
+        json!({"type": "Held", "ask": 1}),
+        json!({"type": "Nothing"}),
+    ] {
+        assert!(prodrome_json::from_str::<Replied>(&bad.to_string()).is_err());
+    }
+}

@@ -630,6 +630,13 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   component exports (`source` or `mailbox`), and a tape declares its grant as a manifest does,
   a `[mailbox]` of folders for a scripted IMAP server, and `[[steps]]` of runs from a cursor with
   an expected outcome or failure. The token endpoint is answered like any other URL.
+- Done (core half, piece b): a manifest declares `[submission]`, `kind = "smtp"` (`endpoint`,
+  `security`, `grant`) or `kind = "raw-post"` (`url`, `field`, `encoding = "base64url"`, `grant`).
+  The grant must be declared in the same manifest, be for sending and reach the endpoint or the
+  url, or admission refuses the manifest by name. `Submission::RawPost` is made only through the
+  grant's send, and `smtp::gmail()` is the core's Gmail send declared that way, sent by one
+  `raw_post::submit` that both `Sender::Gmail` and `Sender::Google` go through. `Sender`, the Google
+  puller and the bundle's own `raw-post` table stay for the later pieces.
 - The `google` bundle holds:
   - a `gmail` mailbox over `fetch` (history, `format=raw`, search);
   - a `google-calendar` source;

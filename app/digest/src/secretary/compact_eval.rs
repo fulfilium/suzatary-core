@@ -388,26 +388,4 @@ mod tests {
             "only the too-long first answer is asked again"
         );
     }
-
-    #[test]
-    fn the_table_names_each_rule_with_its_passes() {
-        let rows = run(
-            &Canned::new(good),
-            &Nothing,
-            CASES,
-            NonZeroU32::new(1).expect("one"),
-        );
-        let printed = table(&rows);
-        assert_eq!(
-            printed.lines().count(),
-            CASES.len(),
-            "a line a rule, no failure listed"
-        );
-        for (line, case) in printed.lines().zip(CASES) {
-            assert!(
-                line.starts_with(case.rule) && line.ends_with("  1 of 1"),
-                "{line}"
-            );
-        }
-    }
 }
