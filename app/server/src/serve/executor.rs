@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use prodrome_data::event::Hash;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
-use suzatary_inbox::secretary::executor::{Act, Executor, Looked, Pending};
+use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
 use suzatary_inbox::secretary::inbox::{self, Object};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Performed, Tried};
@@ -216,15 +216,10 @@ fn look(mail: &dyn Mailbox, object: &Object) -> Looked {
 }
 
 /// Perform what a pass finds due: every tap no response answers.
-fn pass(state: &State, executor: &Executor, started: Instant) -> Result<bool, Refusal> {
+fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
     let caps = state.first.caps;
     let fold = inbox::fold(caps.secretary.inbox)?;
-    let due = executor.due(
-        &fold,
-        caps.secretary.clock.now(),
-        started.elapsed(),
-        |object| look(caps.secretary.mail, object),
-    );
+    let due = run.due(state, &fold);
     for (held, act) in &due.acts {
         match act {
             Act::Perform => perform_held(state, held),
@@ -260,31 +255,91 @@ fn perform_held(state: &State, held: &Pending<'_>) {
     }
 }
 
+/// One run of the executor: what it held at its start, and when that was.
+pub(crate) struct Run {
+    executor: Executor,
+    started: Instant,
+}
+
+impl Run {
+    fn due<'f>(&self, state: &State, fold: &'f inbox::Fold) -> executor::Due<'f> {
+        let caps = state.first.caps;
+        self.executor.due(
+            fold,
+            caps.secretary.clock.now(),
+            self.started.elapsed(),
+            |object| look(caps.secretary.mail, object),
+        )
+    }
+}
+
+/// What the tap route may do with the card it wrote a tap of.
+pub(crate) enum Gate {
+    /// The run decided to perform it: the route performs its own tap.
+    Perform,
+    /// The run looks first, waits, has not started, or recorded the effect found: the route
+    /// performs nothing and answers the card as it stands.
+    Held,
+}
+
+impl State {
+    /// The run, begun by the first read of the inbox: the loop's start, or a tap route's before it
+    /// writes its tap, so a tap written first is never taken for one the run held at its start.
+    pub(crate) fn started(&self) -> Result<&Run, Refusal> {
+        if let Some(run) = self.run.get() {
+            return Ok(run);
+        }
+        let fold = inbox::fold(self.first.caps.secretary.inbox)?;
+        Ok(self.run.get_or_init(|| Run {
+            executor: Executor::start(&fold),
+            started: Instant::now(),
+        }))
+    }
+
+    /// The executor's decision for `card`, which a tap route asks before it performs, so no
+    /// route sends what a run that died may have sent.
+    pub(crate) fn gate(&self, card: &inbox::ProposalId) -> Result<Gate, Refusal> {
+        let run = self.started()?;
+        let fold = inbox::fold(self.first.caps.secretary.inbox)?;
+        let due = run.due(self, &fold);
+        let mut gate = Gate::Held;
+        for (held, act) in due.acts.iter().filter(|(held, _)| held.object.id == *card) {
+            match act {
+                Act::Perform => gate = Gate::Perform,
+                Act::Record(done) => record(self, held, Performed::Done(done.clone())),
+            }
+        }
+        if matches!(gate, Gate::Held) {
+            self.tapped();
+        }
+        Ok(gate)
+    }
+}
+
 /// Perform every tap the inbox holds, now and each time a tap is nudged. The taps it holds when it
 /// starts are the ones a run that died may have performed.
 pub(crate) async fn executing(state: State) {
-    let (executor, started) = loop {
-        let reading = state.clone();
-        match tokio::task::spawn_blocking(move || {
-            inbox::fold(reading.first.caps.secretary.inbox).map(|fold| Executor::start(&fold))
-        })
-        .await
-        {
-            Ok(Ok(executor)) => break (executor, Instant::now()),
+    loop {
+        let starting = state.clone();
+        match tokio::task::spawn_blocking(move || starting.started().map(drop)).await {
+            Ok(Ok(())) => break,
             Ok(Err(refusal)) => tracing::warn!("executor: the inbox did not read: {refusal}"),
             Err(joined) => tracing::warn!("executor: the start did not finish: {joined}"),
         }
         tokio::time::sleep(WAITING).await;
-    };
-    let executor = std::sync::Arc::new(executor);
+    }
     let mut asleep = Duration::ZERO;
     loop {
         tokio::select! {
             () = state.executing.notified() => {}
             () = tokio::time::sleep(asleep) => {}
         }
-        let (working, run) = (state.clone(), std::sync::Arc::clone(&executor));
-        asleep = match tokio::task::spawn_blocking(move || pass(&working, &run, started)).await {
+        let working = state.clone();
+        asleep = match tokio::task::spawn_blocking(move || {
+            working.started().and_then(|run| pass(&working, run))
+        })
+        .await
+        {
             Ok(Ok(true)) => WAITING,
             Ok(Ok(false)) => IDLE,
             Ok(Err(refusal)) => {

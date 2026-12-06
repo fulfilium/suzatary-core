@@ -1,6 +1,6 @@
 //! Proposals: the inbox, and the owner's answers to one proposal.
 
-use super::executor::Order;
+use super::executor::{Gate, Order};
 use crate::secretary::routes::{self as secretary_routes, TapAnswer};
 use axum::Json;
 use suzatary_api::wire::Reasoning;
@@ -8,6 +8,7 @@ use suzatary_api::wire::Tapping;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::ProposalRef;
 use suzatary_base::refusal::Refusal;
+use suzatary_inbox::secretary::executor::Sink;
 use suzatary_inbox::secretary::inbox::{self, ProposalId};
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::performs;
@@ -160,7 +161,9 @@ fn standing(state: &State, card: &ProposalRef) -> Result<(ProposalId, Proposal),
     })
 }
 
-/// The owner's tap, written as the inbox's object and performed by the executor's one function.
+/// The owner's tap, written as the inbox's object and performed by the executor's one function
+/// where the run's own decision allows it. A card the run still has to look at, or has not yet
+/// read, is answered as it stands, and the loop performs the tap once it has looked.
 fn tapped(
     state: &State,
     tap: &Tap,
@@ -169,10 +172,35 @@ fn tapped(
     order: &Order<'_>,
 ) -> Result<wire::ConversationPayload, Refusal> {
     let (id, proposal) = standing(state, card)?;
-    if let Stored::Perform { .. } = answer {
+    let performing = matches!(answer, Stored::Perform { .. });
+    if performing {
         performs(tap, &proposal)?;
     }
+    state.started()?;
     state.file_tap(tap, &id, answer)?;
+    if performing && matches!(state.gate(&id)?, Gate::Held) {
+        return state
+            .with_cards(|caps, cards| secretary_routes::newest(caps, cards, &card.conversation));
+    }
+    state
+        .perform(tap, card, order)
+        .map(|after| after.conversation)
+}
+
+/// A value or an endorsement writes no tap, so it may not reach a mail card the executor still
+/// has to look at.
+fn untapped(
+    state: &State,
+    tap: &Tap,
+    card: &ProposalRef,
+    order: &Order<'_>,
+) -> Result<wire::ConversationPayload, Refusal> {
+    let (_, proposal) = standing(state, card)?;
+    if let Sink::Filed { .. } = Sink::of(&proposal) {
+        return Err(Refusal::conflict(
+            "a mail card is answered by a plain tap, which the box checks Sent for before it sends",
+        ));
+    }
     state
         .perform(tap, card, order)
         .map(|after| after.conversation)
@@ -197,9 +225,8 @@ pub(crate) fn tap(
             };
             tapped(state, tap, card, stored, &Order::Tap { note, answer })
         }
-        Answer::Tap { note, answer } => state
-            .perform(tap, card, &Order::Tap { note, answer })
-            .map(|after| after.conversation),
+        Answer::Tap { note, answer } => untapped(state, tap, card, &Order::Tap { note, answer }),
+        // A fix performs the card that connects, never the mail card it unblocks.
         Answer::Fix => state
             .perform(tap, card, &Order::Fix)
             .map(|after| after.conversation),
