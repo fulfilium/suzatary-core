@@ -1793,7 +1793,7 @@ fn calendar_account(
                 suzatary_mail::mail::slot::Slot::Calendar,
             ),
         })),
-        (Provider::Microsoft, Sync::Google | Sync::Gmail | Sync::Proton(_)) => {
+        (Provider::Microsoft, Sync::Google | Sync::Gmail | Sync::Proton(_) | Sync::Plugin(_)) => {
             Err(Tried::Refused {
                 reason: format!("nothing was written: {account} is no Microsoft account"),
             })
