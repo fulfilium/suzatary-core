@@ -63,11 +63,15 @@ impl Tables {
 
     /// A token for the calendar of `account` toward `towards`: the token store's for an account
     /// that signs in to Microsoft over IMAP, and a plugin account's table's grant for the
-    /// calendar slot, sent only to a url that grant reaches.
+    /// calendar slot, sent only to a url that grant reaches. A grant has no purpose word for
+    /// editing a calendar, so a write asks the grant for a read at the url it writes to.
     ///
     /// # Errors
     /// The token store's, or [`OauthError::Refused`] naming why a table's grant gave none: no such
     /// grant, a url it does not reach, or a sign-in the provider or the store refused.
+    ///
+    /// A grant has no purpose word for editing a calendar, so a write asks the grant for a read
+    /// at the url it writes to.
     pub fn calendar_access(
         &self,
         tokens: &TokenStore,
