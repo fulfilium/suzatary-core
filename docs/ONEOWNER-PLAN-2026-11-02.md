@@ -1,6 +1,7 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again at 2.1.358:
+not met, the lines' restore is the step left, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -252,6 +253,22 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    1.59 s from asked. Not met: from the stream asked, the lines are restored by
    0.53 to 0.73 s, the stream's content is read by 0.82 to 1.11 s, the worker has
    read the stream by 0.92 to 1.29 s, and its answer goes 0.3 s later.
+
+   *Measured at 2.1.358* (master at `94b5f85`; the same scene, two
+   runs of three warm loads, the wasm as `build-web.sh` ships it, the server a debug fixture build, on a
+   4-core cloud container, so the host is not the 2.1.239 one): the first draw 3.61, 3.10, 3.11, 3.30,
+   4.19, 3.20 s (median 3.25 s; none under 2.5 s); the stream answered 2.13, 1.89, 1.84, 2.03, 2.70,
+   2.02 s from asked. Not met on either figure. From the stream asked: the lines are restored by 0.70 to
+   1.13 s (2.1.239: 0.53 to 0.73), the stream's content is held by 1.22 to 1.60 s (0.82 to 1.11), the
+   worker has read the stream by 1.30 to 1.70 s (0.92 to 1.29), and its answer goes 0.39 to 0.71 s later
+   in five loads and 1.38 s in one (0.3). Every step is later by 0.2 to 0.5 s; no one step grew out of
+   proportion, so these figures cannot tell a slower host from slower code. The step holding most of the
+   answer is the lines' restore, 0.70 to 1.13 s of the 1.30 to 1.70 s the worker needs. The inbox,
+   topics, aliases and asks restores end 0.08 to 0.12 s before it, so taking them out of its turn would
+   save at most that much: not under 1 s. The one change left is to the lines' restore itself
+   (`log.read` and `log.take` of the lines' 13,000-line log), which is alone near 1 s. Its inside is not
+   marked, so the next measure is a mark between the two. The chains' restores (2.2 to 2.6 s) start after
+   the stream is drawn and are not in its path. The change is not made here.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
