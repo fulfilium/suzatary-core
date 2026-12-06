@@ -48,6 +48,8 @@ import type heads from "../prodrome/heads"
 import lanes from "../prodrome/lanes"
 import phases from "../prodrome/phases"
 import storeset from "./storeset"
+import storeevents from "./storeevents"
+import stream from "../algebra/stream"
 import type stores from "./stores"
 import lo from "../algebra/lo"
 import last from "../algebra/last"
@@ -55,6 +57,9 @@ import rendered from "../app/rendered"
 import time from "../app/time"
 import { measure } from "../app/perf"
 import text from "../wire/text"
+import http from "../wire/http"
+import payload from "../wire/generated/payload"
+import primed from "../app/primed"
 
 export namespace questions {
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
@@ -94,6 +99,8 @@ export namespace questions {
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
     List: { q: { readonly chain: string; readonly at: string | null }; a: Listed }
+    // The box's `GET …/fold` as it sent it, checked here; `early` is the loader's read of it, if it brought one.
+    Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
     // What the tab wrote that the box has not taken.
@@ -119,9 +126,8 @@ export namespace questions {
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
     Pull: { q: Record<never, never>; a: boolean }
-    Heard: { q: { readonly store: stores.Name; readonly heads: heads.Heads }; a: null }
-    // The box's stream reopened: pulls what a reading asked for.
-    Opened: { q: Record<never, never>; a: null }
+    // The box's stream of the stores' heads opened or closed; each word is said as `Heard`, each open pulls what a reading asked for.
+    Events: { q: { readonly on: boolean }; a: null }
     // A prefetch waits while no page is shown.
     Shown: { q: { readonly on: boolean }; a: null }
     // Answers with what the reset could not do.
@@ -170,11 +176,12 @@ export namespace questions {
   export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
   export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>> }
 
-  // Said unasked. `Left`: what every reading left out, once that moved; `Gone`: the box refused this device's key on a
-  // worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
+  // Said unasked. `Heard`: a word of the stores' stream; `Left`: what every reading left out, once that moved; `Gone`: the box
+  // refused this device's key on a worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
   export type Said =
     | storeset.Said
     | chainsync.Said
+    | { readonly type: "Heard"; readonly store: stores.Name; readonly box: storeevents.Frame["box"] }
     | { readonly type: "Left"; readonly left: excluded.Left }
     | { readonly type: "Gone" }
     | { readonly type: "Stale" }
@@ -202,7 +209,6 @@ export namespace questions {
     const session = new core.Session()
     const readings = new core.Readings()
 
-    // Each chain's reading of what stands, made once per move of it.
     const todos = new Map<string, { readonly version: number; readonly t: Todos }>()
     const todosOf = (c: chainsync.Chain): Todos => {
       const known = todos.get(c.name)
@@ -228,7 +234,6 @@ export namespace questions {
       }
       return named
     }
-    // The chains a reading is priced through: each that holds what a pull landed.
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
     // A chain restored with every other, so what it refers to is read too.
     const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
@@ -244,6 +249,30 @@ export namespace questions {
     })
     const stores = storeset.of(core, held, say, told, blocks, chains.owners)
     const sync = stores.lines
+    const readFrame = storeevents.reader()
+    let closeEvents = (): void => {}
+    let wakeEvents = (): void => {}
+    const openEvents = (): (() => void) =>
+      stream.open(
+        stream.of(storeevents.PATH),
+        {
+          opened: () => stores.opened(),
+          frame: data => {
+            const f = readFrame(data)
+            if (f === null) return
+            stores.heard(f.store, f.heads)
+            say({ type: "Heard", store: f.store, box: f.box })
+          },
+        },
+        back => {
+          wakeEvents = back
+          const unwake = stream.background(back)
+          return () => {
+            wakeEvents = () => {}
+            unwake()
+          }
+        },
+      )
     admit = sync.admit
     const proposals = stores.proposals
     // A reading of the inbox is made at once; one that failed for want of literals the core does not hold waits for them
@@ -330,6 +359,8 @@ export namespace questions {
           return null
         case "List":
           return chain(q.chain).then(c => listed(c, q.at))
+        case "Fold":
+          return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Act":
           // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's
           // next move, never that nothing was recorded.
@@ -369,14 +400,15 @@ export namespace questions {
           return chains.standing(q.chain, q.actor, q.key)
         case "Pull":
           return stores.pull()
-        case "Heard":
-          stores.heard(q.store, q.heads)
-          return null
-        case "Opened":
-          stores.opened()
+        case "Events":
+          closeEvents()
+          closeEvents = q.on ? openEvents() : () => {}
           return null
         case "Shown":
-          return Promise.all([stores.shown(q.on), chains.shown(q.on)]).then(() => null)
+          return Promise.all([stores.shown(q.on), chains.shown(q.on)]).then(() => {
+            if (q.on) wakeEvents()
+            return null
+          })
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
@@ -468,7 +500,6 @@ export namespace questions {
           return scoped(
             turn,
             () => ({ type: "Objects", names: chosenOf(held, stores.topics().reading, q.chosen, q.pages).map(n => n.hash) }),
-            // Measured in the worker as `stream:read`, from its words held to its answer.
             () => {
               phases.mark("stream content held")
               const start = performance.now()
