@@ -97,6 +97,42 @@ pub struct Answer<H> {
     pub frontier: Frontier,
 }
 
+/// What `answer` says, its names read once. `held` is the heads of the replica it is asked of,
+/// which an answer that names none (`Heads::Held`) means.
+///
+/// # Errors
+/// [`NotAnAnswer`] for a name in the answer that is no name.
+pub fn said<H: Header>(
+    answer: Answer<H>,
+    held: impl FnOnce() -> BTreeSet<Hash>,
+) -> Result<Said<Skeletal<H>>, NotAnAnswer> {
+    let name = |text: String| Hash::new(text.clone()).map_err(|_| NotAnAnswer(text));
+    let Answer {
+        heads,
+        geneses,
+        epoch,
+        nodes,
+        since,
+        frontier,
+    } = answer;
+    let heads: BTreeSet<Hash> = match heads {
+        Heads::Held => held(),
+        Heads::These { heads } => heads.into_iter().map(name).collect::<Result<_, _>>()?,
+    };
+    Ok(Said {
+        heads,
+        geneses: geneses.into_iter().map(name).collect::<Result<_, _>>()?,
+        epoch,
+        nodes: nodes
+            .into_iter()
+            .map(Skeletal::read)
+            .collect::<Result<_, _>>()?,
+        since,
+        digest: name(frontier.digest)?,
+        count: u64::try_from(frontier.count).unwrap_or(u64::MAX),
+    })
+}
+
 /// The rows of a skeleton pull.
 pub type SkeletonRows<H> = Pulling<Skeletal<H>, NoKeys>;
 
@@ -132,31 +168,7 @@ impl<H: Header> Skeleton<H> {
         answer: Answer<H>,
         fetched_at: u64,
     ) -> Result<SkeletonDelta<H>, NotAnAnswer> {
-        let name = |text: String| Hash::new(text.clone()).map_err(|_| NotAnAnswer(text));
-        let Answer {
-            heads,
-            geneses,
-            epoch,
-            nodes,
-            since,
-            frontier,
-        } = answer;
-        let heads: BTreeSet<Hash> = match heads {
-            Heads::Held => self.rows.holding().replica().read().heads(),
-            Heads::These { heads } => heads.into_iter().map(name).collect::<Result<_, _>>()?,
-        };
-        let said = Said {
-            heads,
-            geneses: geneses.into_iter().map(name).collect::<Result<_, _>>()?,
-            epoch,
-            nodes: nodes
-                .into_iter()
-                .map(Skeletal::read)
-                .collect::<Result<_, _>>()?,
-            since,
-            digest: name(frontier.digest)?,
-            count: u64::try_from(frontier.count).unwrap_or(u64::MAX),
-        };
+        let said = said(answer, || self.rows.holding().replica().read().heads())?;
         Ok(self.rows.piece(said, NoKeys, fetched_at))
     }
 

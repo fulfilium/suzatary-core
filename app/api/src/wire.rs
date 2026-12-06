@@ -996,6 +996,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<ContentPayload>();
     visit.visit::<SkeletonPayload>();
     visit.visit::<suzatary_inbox::wire::skeleton::InboxSkeleton>();
+    visit.visit::<suzatary_signatures::chain_skeleton::ChainSkeleton>();
     visit.visit::<WaitingPayload>();
     visit.visit::<ReceiptPayload>();
     visit.visit::<MePayload>();

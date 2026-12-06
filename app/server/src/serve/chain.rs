@@ -262,6 +262,21 @@ pub(crate) fn objects(
     .map(Json)
 }
 
+/// `GET …/skeleton?since=<frontier>`: what this replica does not hold, without literals.
+pub(crate) fn skeleton(
+    call: &Call<Reader, Since, ()>,
+) -> Result<Json<suzatary_signatures::chain_skeleton::ChainSkeleton>, Refusal> {
+    routes::chain_skeleton(
+        call.chain.caps.secretary.chain,
+        &call.chain.policy,
+        &call.params.0,
+        call.state.books(),
+        call.state.first.caps.secretary.clock.now(),
+        routes::Cut::PIECE,
+    )
+    .map(Json)
+}
+
 /// `POST …/objects`: a replica handing its objects over, sealed as the gate's actor.
 pub(crate) fn take_objects(
     call: &Call<Poster, (), Literals>,

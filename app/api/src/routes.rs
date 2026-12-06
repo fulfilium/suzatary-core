@@ -12,6 +12,7 @@ use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
 use suzatary_release::release::{Plan, Reading, Released, binding};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember};
+use suzatary_signatures::chain_skeleton::{ChainHeader, ChainNode, ChainSkeleton, chain_node};
 use suzatary_signatures::epoch::Epochs;
 use suzatary_store::admission::Admission;
 use suzatary_store::store::{Graph, Prodrome, StoreError};
@@ -892,46 +893,140 @@ struct Pulled<E: Schema, T> {
     graph: std::sync::Arc<Graph<E>>,
 }
 
-/// Each inbox object as its skeleton node.
-struct InboxNodes;
+/// A store's skeleton node, which a tab is sent in place of the object's literal.
+trait Noded<E: Schema>: Sized {
+    /// The key of the weights, read once per head set.
+    const WEIGHTS: &'static str;
+    /// The node of an object, whose size the caller sets once cut.
+    fn of(name: &Hash, envelope: &event::Envelope<E>) -> Self;
+    fn hash(&self) -> &str;
+    fn sized(self, size: usize) -> Self;
+    /// About how many bytes the node is on the wire.
+    fn weight(&self) -> usize;
+}
 
-impl Sends<InboxEvent> for InboxNodes {
-    type Item = InboxNode;
+/// The bytes around a node's header on the wire: its keys, its size and the commas.
+const AROUND: usize = 96;
+
+/// The bytes of a node's name and the parents it names, each with its quotes and comma.
+fn named_weight(hash: &str, parents: &[String]) -> usize {
+    AROUND + hash.len() + parents.iter().map(|p| p.len() + 3).sum::<usize>()
+}
+
+impl Noded<InboxEvent> for InboxNode {
     const WEIGHTS: &'static str = "weights of inbox nodes";
 
-    fn emit(&self, name: &Hash, envelope: &event::Envelope<InboxEvent>) -> (InboxNode, usize) {
+    fn of(name: &Hash, envelope: &event::Envelope<InboxEvent>) -> Self {
         // Sized by its file once cut, so its literal is not printed here.
-        let node = inbox_node(name, envelope, 0);
-        let weight = inbox_weight(&node);
-        (node, weight)
+        inbox_node(name, envelope, 0)
     }
 
-    fn weigh(&self, name: &Hash, envelope: &event::Envelope<InboxEvent>) -> usize {
-        inbox_weight(&inbox_node(name, envelope, 0))
+    fn hash(&self) -> &str {
+        &self.hash
+    }
+
+    fn sized(self, size: usize) -> Self {
+        InboxNode { size, ..self }
+    }
+
+    fn weight(&self) -> usize {
+        // The tag of a phase and the count a try carries.
+        const PHASE: usize = 24;
+        let header = match &self.header {
+            InboxHeader::Structure { kind } => kind.len(),
+            InboxHeader::Asked { proposal } => proposal.len(),
+            InboxHeader::Responded { proposal, .. } => proposal.len() + PHASE,
+        };
+        named_weight(&self.hash, &self.parents) + header
     }
 }
 
-/// `GET /api/stores/inbox/skeleton?since=<heads>`: the inbox's pull, as nodes. It records its
-/// frontier under the key the store's objects route does, so one store has one epoch.
-pub fn inbox_skeleton(
-    store: &dyn Prodrome<InboxEvent>,
-    since: &Since,
+impl Noded<ChainEvent> for ChainNode {
+    const WEIGHTS: &'static str = "weights of chain nodes";
+
+    fn of(name: &Hash, envelope: &event::Envelope<ChainEvent>) -> Self {
+        chain_node(name, envelope, 0)
+    }
+
+    fn hash(&self) -> &str {
+        &self.hash
+    }
+
+    fn sized(self, size: usize) -> Self {
+        ChainNode { size, ..self }
+    }
+
+    fn weight(&self) -> usize {
+        // The tags of a node and of what it wrote, and the field names of a todo's event.
+        const TAGS: usize = 64;
+        let header = match &self.header {
+            ChainHeader::Structure { kind } => kind.len(),
+            ChainHeader::Defined => 0,
+            ChainHeader::Todo {
+                todo, at, actor, ..
+            } => TAGS + todo.len() + at.len() + actor.len(),
+        };
+        named_weight(&self.hash, &self.parents) + header
+    }
+}
+
+/// Each object of a store as its skeleton node.
+struct SkeletonNodes<N>(std::marker::PhantomData<N>);
+
+impl<E: Schema, N: Noded<E>> Sends<E> for SkeletonNodes<N> {
+    type Item = N;
+    const WEIGHTS: &'static str = N::WEIGHTS;
+
+    fn emit(&self, name: &Hash, envelope: &event::Envelope<E>) -> (N, usize) {
+        let node = N::of(name, envelope);
+        let weight = node.weight();
+        (node, weight)
+    }
+
+    fn weigh(&self, name: &Hash, envelope: &event::Envelope<E>) -> usize {
+        N::of(name, envelope).weight()
+    }
+}
+
+/// One piece of a store's skeleton pull, before a store adds the fields its payload carries.
+struct SkeletonPiece<N> {
+    heads: Heads,
+    geneses: Vec<String>,
+    epoch: u64,
+    nodes: Vec<N>,
+    since: SinceRead,
+    frontier: Frontier,
+    rest: usize,
+    size: usize,
+    weight: usize,
+}
+
+/// A store's pull as nodes, recorded under `key` as its objects route records it, so one store
+/// has one epoch.
+fn skeleton_piece<E, N>(
+    store: &dyn Prodrome<E>,
+    key: &str,
     books: Books<'_>,
+    since: &Since,
     now: Datetime,
     cut: Cut,
-) -> Answered<InboxSkeleton> {
+) -> Answered<SkeletonPiece<N>>
+where
+    E: Schema + Send + Sync + 'static,
+    N: Noded<E>,
+{
     let Pulled {
         snapshot,
         piece,
         graph: _,
     } = answered(
         store,
-        &format!("store/{}", <InboxEvent as Store>::KIND.name()),
+        key,
         books,
         since,
         now,
         cut,
-        &InboxNodes,
+        &SkeletonNodes(std::marker::PhantomData::<N>),
     )?;
     let (rest, size, weight) = (piece.rest, piece.size, piece.weight);
     let (sent, nodes): (Vec<_>, Vec<_>) = piece.sent.into_iter().unzip();
@@ -943,7 +1038,7 @@ pub fn inbox_skeleton(
             heads: snapshot.heads,
         },
     };
-    Ok(InboxSkeleton {
+    Ok(SkeletonPiece {
         heads,
         geneses: snapshot.geneses,
         epoch: snapshot.epoch,
@@ -957,11 +1052,11 @@ pub fn inbox_skeleton(
 }
 
 /// Each node sized by the bytes [`content`] sends of it, so a tab batches its asks by these sizes.
-fn sized(
-    store: &dyn Prodrome<InboxEvent>,
+fn sized<E: Schema, N: Noded<E>>(
+    store: &dyn Prodrome<E>,
     names: &[Hash],
-    nodes: Vec<InboxNode>,
-) -> Answered<Vec<InboxNode>> {
+    nodes: Vec<N>,
+) -> Answered<Vec<N>> {
     if names.is_empty() {
         return Ok(nodes);
     }
@@ -969,26 +1064,63 @@ fn sized(
         .into_iter()
         .zip(store.sizes(names)?)
         .map(|(node, size)| match size {
-            Some(size) => Ok(InboxNode { size, ..node }),
+            Some(size) => Ok(node.sized(size)),
             None => Err(Refusal::internal(format!(
-                "the inbox holds no print of {}",
-                node.hash
+                "the store holds no print of {}",
+                node.hash()
             ))),
         })
         .collect()
 }
 
-/// About how many bytes an inbox node is on the wire.
-fn inbox_weight(node: &InboxNode) -> usize {
-    const AROUND: usize = 96;
-    // The tag of a phase and the count a try carries.
-    const PHASE: usize = 24;
-    let header = match &node.header {
-        InboxHeader::Structure { kind } => kind.len(),
-        InboxHeader::Asked { proposal } => proposal.len(),
-        InboxHeader::Responded { proposal, .. } => proposal.len() + PHASE,
-    };
-    AROUND + node.hash.len() + node.parents.iter().map(|p| p.len() + 3).sum::<usize>() + header
+/// `GET /api/stores/inbox/skeleton?since=<heads>`: the inbox's pull, as nodes.
+pub fn inbox_skeleton(
+    store: &dyn Prodrome<InboxEvent>,
+    since: &Since,
+    books: Books<'_>,
+    now: Datetime,
+    cut: Cut,
+) -> Answered<InboxSkeleton> {
+    let key = format!("store/{}", <InboxEvent as Store>::KIND.name());
+    let piece = skeleton_piece(store, &key, books, since, now, cut)?;
+    Ok(InboxSkeleton {
+        heads: piece.heads,
+        geneses: piece.geneses,
+        epoch: piece.epoch,
+        nodes: piece.nodes,
+        since: piece.since,
+        frontier: piece.frontier,
+        rest: piece.rest,
+        size: piece.size,
+        weight: piece.weight,
+    })
+}
+
+/// `GET /<chain>/skeleton?since=<heads>`: a chain's pull, as nodes, under the policy the box
+/// reads the chain with. It records its frontier under the key the chain's objects route does.
+pub fn chain_skeleton(
+    store: &dyn Prodrome<ChainEvent>,
+    chain: &ChainPolicy,
+    since: &Since,
+    books: Books<'_>,
+    now: Datetime,
+    cut: Cut,
+) -> Answered<ChainSkeleton> {
+    let key = format!("chain/{}", chain.name.as_str());
+    let piece = skeleton_piece(store, &key, books, since, now, cut)?;
+    Ok(ChainSkeleton {
+        heads: piece.heads,
+        geneses: piece.geneses,
+        epoch: piece.epoch,
+        nodes: piece.nodes,
+        since: piece.since,
+        frontier: piece.frontier,
+        untrusted: chain.untrusted_names(),
+        root: Some(chain.root.as_str().to_owned()),
+        rest: piece.rest,
+        size: piece.size,
+        weight: piece.weight,
+    })
 }
 
 /// Whether the box knew the frontier a pull named.
