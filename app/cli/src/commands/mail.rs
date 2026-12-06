@@ -21,7 +21,8 @@ use suzatary_io_mail::corpus::Operator;
 use suzatary_io_mail::dial::{Dial as _, Granted};
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
-use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
+use suzatary_io_mail::oauth::TokenStore;
+use suzatary_io_mail::signing::{Door, Signing};
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
@@ -29,7 +30,7 @@ use suzatary_mail::mail::idle;
 use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::mailbox::Query;
 use suzatary_mail::mail::message_id::{MessageId, Named};
-use suzatary_mail::mail::oauth::{Consent, DeviceCode, OauthError, Protocol, Smtp};
+use suzatary_mail::mail::oauth::{Consent, Smtp};
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_plugin::Credential;
@@ -294,26 +295,6 @@ pub fn auth(path: &Path, args: &AuthArgs) -> anyhow::Result<()> {
     }
 }
 
-struct Authorise<'a> {
-    store: &'a TokenStore,
-    consent: &'a Consent,
-    account: &'a MailAccount,
-    announce: &'a mut dyn FnMut(&DeviceCode),
-    wait: &'a dyn Fn(std::time::Duration),
-}
-
-impl AtProtocol for Authorise<'_> {
-    type Out = Result<(), OauthError>;
-
-    fn at<P: Protocol + Send + 'static>(self) -> Self::Out
-    where
-        Pending<P>: Send,
-    {
-        self.store
-            .authorise::<P>(self.consent, self.account, self.announce, self.wait)
-    }
-}
-
 /// The device-code flow; the only caller of `Consent::given_at_a_terminal`, and it
 /// refuses without a terminal because an unwatched device flow hangs until the code expires.
 fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()> {
@@ -323,46 +304,45 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
              browser. Run it from a terminal."
         );
     }
-    let account = instance.mail.accounts.microsoft(email).ok_or_else(|| {
-        let known: Vec<&str> = instance
-            .mail
-            .accounts
-            .accounts()
+    let accounts = instance.mail.accounts.accounts();
+    let Some((account, door)) = accounts
+        .iter()
+        .filter(|account| account.email.is(email))
+        .find_map(|account| Door::of(account).map(|door| (account, door)))
+    else {
+        let known: Vec<&str> = accounts
             .iter()
-            .filter(|a| a.microsoft().is_some())
-            .map(|a| a.email.as_str())
+            .filter(|account| Door::of(account).is_some())
+            .map(|account| account.email.as_str())
             .collect();
-        anyhow::anyhow!(
+        bail!(
             "{email} is not a Microsoft account in the roster (have: {})",
             known.join(", ")
-        )
-    })?;
+        );
+    };
 
     let consent = Consent::given_at_a_terminal();
     let store = tokens(instance);
-    // The code goes to stderr because stdout is this verb's JSON answer.
-    let mut announce = |code: &DeviceCode| {
-        eprintln!("\n{}\n", code.message);
-    };
-    let wait = |how_long: std::time::Duration| std::thread::sleep(how_long);
-
+    let tables = crate::commands::plugin::tables(instance);
     let Some(slot) = Slot::ALL.into_iter().find(|slot| slot.name() == scope) else {
         bail!("--scope is imap, smtp or calendar, got {scope:?}");
     };
-    at_slot(
-        slot,
-        Authorise {
-            store: &store,
-            consent: &consent,
-            account,
-            announce: &mut announce,
-            wait: &wait,
-        },
-    )?;
+    let signing = Signing::begin(door, account, slot, (&consent, &store, &tables))?;
+    // The code goes to stderr because stdout is this verb's JSON answer.
+    eprintln!("\n{}\n", signing.code().message);
+    signing.finish(&std::thread::sleep)?;
+    let granted = match door {
+        Door::TokenStore => store.granted(account)?,
+        Door::Table(by) => Slot::ALL
+            .into_iter()
+            .filter(|slot| tables.holds(by, *slot))
+            .map(Slot::name)
+            .collect(),
+    };
     emit(&serde_json::json!({
         "authorised": account.email,
         "scope": scope,
-        "granted": store.granted(account)?,
+        "granted": granted,
     }))
 }
 

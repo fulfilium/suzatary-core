@@ -25,7 +25,8 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::state::Ledger;
 use suzatary_io_mail::calendar::Inserted;
 use suzatary_io_mail::google::Grants;
-use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
+use suzatary_io_mail::oauth::TokenStore;
+use suzatary_io_mail::signing::{Door, Signing};
 use suzatary_io_mail::tables::{Tables, Towards};
 use suzatary_io_sources::drive::ReadOnly;
 use suzatary_io_sources::repos::{Author, Mirrors, Stopped};
@@ -33,7 +34,7 @@ use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::noted;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{Consent, NeedsLogin, OauthError, Protocol, Silent};
+use suzatary_mail::mail::oauth::{Consent, NeedsLogin, OauthError, Silent};
 use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::review::{Noticed, Pass};
@@ -519,6 +520,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 roster,
                 conversations,
                 tokens,
+                tables,
                 inbox,
                 workers,
                 ended,
@@ -526,7 +528,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
             } => begin_real(
                 roster.as_ref(),
                 conversations,
-                tokens,
+                (tokens.as_ref(), tables.as_ref()),
                 inbox,
                 (workers, ended),
                 (id, index),
@@ -649,7 +651,7 @@ fn ended(
 fn begin_real(
     roster: &dyn Edits,
     conversations: ActingConversations,
-    tokens: &TokenStore,
+    (tokens, tables): (&TokenStore, &Tables),
     inbox: &ActingInbox,
     (workers, ended): (&Arc<Workers>, &Arc<dyn Fn() + Send + Sync>),
     (id, index): (&ConversationId, usize),
@@ -697,7 +699,11 @@ fn begin_real(
             });
         }
     };
-    let Some((named, mail_account)) = accounts.microsoft_named(account.as_str()) else {
+    let Some((named, mail_account, door)) = accounts
+        .names()
+        .filter(|(_, held)| held.email.is(account.as_str()))
+        .find_map(|(named, held)| Door::of(held).map(|door| (named, held, door)))
+    else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(
                 "{account} is not a Microsoft account on this box's roster — an act can only \
@@ -707,51 +713,32 @@ fn begin_real(
     };
 
     let named = named.to_string();
-    let flow = Flow {
+    let signing = match Signing::begin(door, mail_account, consent_for, (&consent, tokens, tables))
+    {
+        Ok(signing) => signing,
+        Err(failed) => {
+            tracing::warn!(
+                "secretary: act auth {named} did not begin: {}",
+                Excerpt::of(&failed.to_string())
+            );
+            let reason = failed.to_string();
+            return Performed::Tried(match failed {
+                OauthError::AdminApproval { .. } => Tried::Refused { reason },
+                OauthError::Unreadable { .. }
+                | OauthError::Refused { .. }
+                | OauthError::NotMicrosoft { .. } => Tried::NotSent { reason },
+            });
+        }
+    };
+    Flow {
         conversations,
         inbox,
         workers,
         ended,
         at: (id, index),
         object,
-    };
-    at_slot(
-        consent_for,
-        Begin {
-            flow,
-            tokens,
-            consent,
-            mail_account,
-            account,
-            named,
-        },
-    )
-}
-
-struct Begin<'a> {
-    flow: Flow<'a>,
-    tokens: &'a TokenStore,
-    consent: Consent,
-    mail_account: &'a account::MailAccount,
-    account: &'a EmailAddress,
-    named: String,
-}
-
-impl AtProtocol for Begin<'_> {
-    type Out = Performed;
-
-    fn at<P: Protocol + Send + 'static>(self) -> Performed
-    where
-        Pending<P>: Send,
-    {
-        self.flow.begin::<P>(
-            self.tokens,
-            self.consent,
-            self.mail_account,
-            self.account,
-            self.named,
-        )
     }
+    .announce(signing, account, named)
 }
 
 struct Flow<'a> {
@@ -764,19 +751,8 @@ struct Flow<'a> {
 }
 
 impl Flow<'_> {
-    /// Request the code, announce it, and poll on an OS thread.
-    fn begin<P>(
-        self,
-        tokens: &TokenStore,
-        consent: Consent,
-        mail_account: &account::MailAccount,
-        account: &EmailAddress,
-        named: String,
-    ) -> Performed
-    where
-        P: Protocol + Send + 'static,
-        Pending<P>: Send,
-    {
+    /// Announce the code and poll on an OS thread.
+    fn announce(self, signing: Signing, account: &EmailAddress, named: String) -> Performed {
         use Clock as _;
         let Flow {
             conversations,
@@ -786,22 +762,7 @@ impl Flow<'_> {
             at: (id, index),
             object,
         } = self;
-        let (code, pending) = match tokens.begin_device_flow::<P>(&consent, mail_account) {
-            Ok(pair) => pair,
-            Err(failed) => {
-                tracing::warn!(
-                    "secretary: act auth {named} did not begin: {}",
-                    Excerpt::of(&failed.to_string())
-                );
-                let reason = failed.to_string();
-                return Performed::Tried(match failed {
-                    OauthError::AdminApproval { .. } => Tried::Refused { reason },
-                    OauthError::Unreadable { .. }
-                    | OauthError::Refused { .. }
-                    | OauthError::NotMicrosoft { .. } => Tried::NotSent { reason },
-                });
-            }
-        };
+        let code = signing.code();
 
         let started = SystemClock.now();
         let at = started;
@@ -832,7 +793,7 @@ impl Flow<'_> {
         let done_ended = Arc::clone(ended);
         std::thread::spawn(move || {
             finish_act(
-                pending,
+                signing,
                 deadline_seconds,
                 &done_object,
                 &done_account,
@@ -857,8 +818,8 @@ impl Flow<'_> {
     clippy::too_many_arguments,
     reason = "one value per thing the flow's own end needs, none of them optional"
 )]
-fn finish_act<P: Protocol + Send + 'static>(
-    pending: Pending<P>,
+fn finish_act(
+    signing: Signing,
     deadline_seconds: u64,
     object: &inbox::ProposalId,
     account: &EmailAddress,
@@ -870,16 +831,17 @@ fn finish_act<P: Protocol + Send + 'static>(
 ) {
     use Clock as _;
 
+    let slot = signing.slot();
     let (sent, received) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let result = pending.finish(&std::thread::sleep);
+        let result = signing.finish(&std::thread::sleep);
         let _ = sent.send(result);
     });
     let finished = received
         .recv_timeout(std::time::Duration::from_secs(deadline_seconds))
         .map_err(|_| ());
     let now = SystemClock.now();
-    let (outcome, line) = completion(account, named, P::SLOT, finished, now);
+    let (outcome, line) = completion(account, named, slot.name(), finished, now);
     append_completion(conversations, inbox, id, object, now, outcome, &line);
     workers.announce(id);
 }
