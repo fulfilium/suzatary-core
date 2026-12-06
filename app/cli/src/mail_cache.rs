@@ -171,11 +171,12 @@ mod tests {
             lock.clone(),
             tokens(),
         );
-        let gone = |cache: &MailCache, subdir: &str| match cache
-            .forget(&gmail("ada@example.test", subdir), Removal::Mail)
-        {
-            Forgotten::Mail(forgot) => forgot,
-            other => panic!("its mail alone was asked for: {other:?}"),
+        let gone = |cache: &MailCache, subdir: &str| {
+            let account = gmail("ada@example.test", subdir);
+            match cache.forget(&account, Removal::Mail) {
+                Forgotten::Mail(forgot) => forgot,
+                other => panic!("its mail alone was asked for: {other:?}"),
+            }
         };
         assert_eq!(
             gone(&cache, "ada-at-example-test"),
