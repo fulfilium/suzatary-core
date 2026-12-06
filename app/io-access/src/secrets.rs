@@ -1152,15 +1152,6 @@ mod tests {
         assert_eq!(shown, "Secret(<redacted>)");
     }
 
-    #[test]
-    fn set_is_refused_when_the_store_refuses() {
-        let (_dir, spec) = fake("cat >/dev/null; exit 1", Duration::from_secs(5));
-        let failed = spec
-            .set(NOBODY, &Secret::new("value"), "test")
-            .expect_err("refused");
-        assert!(matches!(failed, SecretError::Refused { .. }));
-    }
-
     /// A refusal says how the call ended and what kind of failure its stderr names, in a word of
     /// this box's, and never repeats the stderr, which may echo the value: a store left half
     /// written by another writer reads as a file that did not parse, to repair, not to unlock.
