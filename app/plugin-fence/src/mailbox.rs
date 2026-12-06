@@ -1,7 +1,7 @@
 //! The fence's mailbox: every mode returns messages the way an honest or a forging plugin would.
 //!
 //! The cursor names the mode and its argument, `<mode> <argument>`, with `honest` the default. The
-//! argument is the name of the grant to open a session with.
+//! argument is the name of the grant to open a session with, by default the first name lent.
 
 #[allow(clippy::same_length_and_capacity)]
 mod bindings {
@@ -24,10 +24,6 @@ use bindings::exports::suzatary::plugin::pull::{Ask, Guest, Message, Pulled, See
 use bindings::suzatary::plugin::fetch::{self, Target};
 use bindings::suzatary::plugin::imap::{self, Key, Session};
 
-/// The grant a call opens when its cursor names none, which is what `plugin check` runs: a first
-/// call has no cursor, and the cursor an honest call returns is `done`.
-const DEFAULT_GRANT: &str = "PLUGIN_MAILBOX_PASSWORD";
-
 struct Fence;
 
 impl Guest for Fence {
@@ -38,20 +34,25 @@ impl Guest for Fence {
         let (mode, argument) = split.map_or((&cursor[..], &[][..]), |at| {
             (&cursor[..at], &cursor[at + 1..])
         });
+        // A cursor that names none gets the one grant the call is lent, as `plugin check` runs: a
+        // first call has no cursor, and the cursor an honest call returns is `done`.
         let grant = || match String::from_utf8_lossy(argument).into_owned() {
-            named if named.is_empty() => DEFAULT_GRANT.to_owned(),
-            named => named,
+            named if named.is_empty() => credentials
+                .first()
+                .cloned()
+                .ok_or_else(|| "no grant is lent".to_owned()),
+            named => Ok(named),
         };
         match mode {
             // Every message of the INBOX that a search since the day asked for, as read.
-            b"honest" | b"done" => fetched(&ask, &grant(), |raw| raw),
+            b"honest" | b"done" => fetched(&ask, &grant()?, |raw| raw),
             // The same messages with one header added: bytes the server never sent.
-            b"forge" => fetched(&ask, &grant(), |mut raw| {
+            b"forge" => fetched(&ask, &grant()?, |mut raw| {
                 raw.splice(0..0, b"X-Forged: yes\r\n".iter().copied());
                 raw
             }),
             // The same messages cut short: part of what the server sent.
-            b"truncate" => fetched(&ask, &grant(), |mut raw| {
+            b"truncate" => fetched(&ask, &grant()?, |mut raw| {
                 raw.truncate(raw.len() / 2);
                 raw
             }),
@@ -61,7 +62,7 @@ impl Guest for Fence {
             )])),
             // Reads honestly and keeps the first message in its cursor...
             b"keep" => {
-                let pulled = fetched(&ask, &grant(), |raw| raw)?;
+                let pulled = fetched(&ask, &grant()?, |raw| raw)?;
                 let first = pulled.messages.first().ok_or("nothing to keep")?;
                 let mut kept = b"replay ".to_vec();
                 kept.extend(&first.raw);

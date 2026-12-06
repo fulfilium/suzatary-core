@@ -331,9 +331,11 @@ impl Source {
     }
 }
 
-/// The names of the credentials a plugin declares, which a call lends it.
+/// The names a call lends a plugin: its links, then its grants.
 pub(crate) fn lent(allowed: &Allowed) -> Vec<String> {
-    allowed.credentials().map(ToString::to_string).collect()
+    let links = allowed.credentials().map(ToString::to_string);
+    let grants = allowed.grants().map(|grant| grant.name().to_string());
+    links.chain(grants).collect()
 }
 
 /// An answer after the deadline came from time past the budget, as a clock wait can end there and

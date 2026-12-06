@@ -141,7 +141,7 @@ interface sync {
     }
 
     /// Read from `cursor`, or from the beginning when there is none, over the credentials the
-    /// manifest declares, by name.
+    /// manifest declares, by name: its links, then its grants.
     ///
     /// Each call runs in a fresh instance, so the cursor is the only state that survives it.
     sync: func(cursor: option<list<u8>>, credentials: list<string>) -> result<synced, string>;
@@ -185,7 +185,7 @@ interface pull {
     }
 
     /// Pull from `cursor`, or from the beginning when there is none, over the credentials the
-    /// manifest declares, by name, for `fetch`.
+    /// manifest declares, by name (its links, then its grants), for `fetch`.
     ///
     /// Each call runs in a fresh instance, so the cursor is the only state that survives it.
     pull: func(
