@@ -297,34 +297,26 @@ app.scene("the tap is accepted for the writing login, and records what would go"
   assert.match(String(sent["body"]), /the last one is scanned/);
 });
 
-app.scene("a tap whose answer is lost shows what the box did, not a frozen card", async () => {
+app.scene("a tap whose receipt is lost is taken once, and the card follows what the box did", async () => {
   const lost = "The reply whose answer is lost";
   await converse(WRITE_BASE, "propose the reply whose answer is lost");
   await app.page.waitFor(`document.querySelector(".proposal-standing .act-send") !== null`, { timeout: 20000 });
   const conversation = (await app.page.evaluate<string>("location.hash")).replace("#/secretary/", "").split("?")[0] ?? "";
   const card = `.proposal[data-conversation="${conversation}"][data-proposal="0"]`;
-  // On the Inbox nothing redraws a card but its own answer.
-  await app.page.loseResponses(["/tap"]);
+  // The post of the tap reaches the box and its receipt does not come back: the tab posts it again, which the box
+  // answers as held, and the card is drawn from what the box holds, never from the tap.
+  await app.page.loseResponses(["/api/stores/inbox/objects"]);
   try {
     await app.page.navigate(`${WRITE_BASE}/#/inbox`);
     await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card} .act-send`)}) !== null`, { timeout: 20000 });
     await app.page.click(`${card} .act-send`);
     await app.page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
-    // A toast keeps its text after it hides, and an earlier scene's "Sent to …" would satisfy the wait.
-    await app.page.evaluate<boolean>(`(document.querySelector("#toast").textContent = "", true)`);
     await app.page.click(`${card} .act-send.confirming`);
-    // "Sent to …" is the box's record read back; the answer the page lost would have said "sent to …".
-    await app.page.waitFor(
-      `(document.querySelector("#toast")?.textContent ?? "").startsWith("Sent to counsel@example.test")`,
-      { timeout: 15000 },
-    );
+    // The receipt never comes back; the card leaves once the pull brings the box's own response.
+    await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card}.proposal-standing`)}) === null`, { timeout: 30000 });
   } finally {
     await app.page.resumeRequests();
   }
-  // The Inbox reloads after the toast, so the card leaves a moment later.
-  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card}.proposal-standing`)}) === null`, {
-    timeout: 8000,
-  });
   const recorded = readFileSync(process.env["SUZATARY_E2E_SENT"] ?? "", "utf8")
     .split("\n")
     .filter(Boolean)

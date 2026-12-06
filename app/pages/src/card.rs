@@ -154,6 +154,18 @@ pub(crate) struct Cards {
     lost: BTreeMap<Key, String>,
 }
 
+/// Whether the tab seals the answer as an object (`web/src/stores/asks.ts`'s `taking`): a tap that carries no value and no
+/// endorsement, a dismissal and a drop.
+fn sealed(answer: &Answering, secret: &Secret) -> bool {
+    match answer {
+        Answering::Tap { endorsement, .. } => {
+            endorsement.is_none() && matches!(secret, Secret::None)
+        }
+        Answering::Dismiss { .. } | Answering::Drop { .. } => true,
+        Answering::Fix => false,
+    }
+}
+
 /// The card as its row showed it.
 fn asked(key: &Key, row: &ProposalRow) -> Asked {
     Asked {
@@ -347,6 +359,12 @@ impl Cards {
             Wants::Out(o) => (was.clone(), vec![o]),
             Wants::Answer(answer, after, secret) => {
                 let yes = matches!(answer, Answering::Tap { .. });
+                // A tap the tab seals is kept, not done: what it did is the card's own reading.
+                let after = if sealed(&answer, &secret) {
+                    After::toast("Tapped")
+                } else {
+                    after
+                };
                 let at = asked(key, row);
                 let then = Then { after, yes };
                 (
