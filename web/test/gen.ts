@@ -5,15 +5,14 @@
  * The Rust side checks its laws on random logs because an example is a
  * sentence and a property is a rule. This module is what lets the TypeScript
  * side say the same rules over the same kind of input, with no dependency:
- * a seeded xorshift (`reconcile.test.ts` had one inline since 2026-09-04;
- * this is that one, shared), a few combinators, and one generator per type a
+ * a seeded xorshift, a few combinators, and one generator per type a
  * law is stated over. Deterministic by construction — a failing seed is a
  * reproducible case, and the seed is in the assertion message.
  *
  * ⚠️ NOT A DEPENDENCY, ON PURPOSE. The app has no npm tree and takes none;
- * twenty lines of xorshift against a package is the same trade the reconcile
- * test made. Nothing here is clever: `int` is modulo, `pick` is `int` over an
- * array, `array` is a length and a loop.
+ * twenty lines of xorshift against a package is the trade made. Nothing here
+ * is clever: `int` is modulo, `pick` is `int` over an array, `array` is a
+ * length and a loop.
  */
 
 import type { Route } from "../src/wire/generated/pages";
@@ -89,7 +88,7 @@ export async function forAllAsync(runs: number, check: (r: Rng, seed: number) =>
 /** The characters an id, a hash or a slug is spelled with. */
 export const SLUG = "abcdefghijklmnopqrstuvwxyz0123456789-";
 
-/** A key list for the reconciler: distinct short slugs. */
+/** A key list: distinct short slugs. */
 export function keys(r: Rng, upTo = 12): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
