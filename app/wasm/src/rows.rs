@@ -19,16 +19,16 @@ use crate::Event;
 use crate::object_rows::Opened;
 
 /// An object a reading lacks the literal of, and the bytes of it.
-pub struct Lack<'r> {
-    pub hash: &'r Hash,
-    pub size: usize,
+pub(crate) struct Lack<'r> {
+    pub(crate) hash: &'r Hash,
+    pub(crate) size: usize,
 }
 
 /// The literals a reading is made of, or the nodes whose literal is not held.
-pub type Literals<'r, N> = Result<Vec<(&'r Hash, &'r str)>, Vec<&'r N>>;
+pub(crate) type Literals<'r, N> = Result<Vec<(&'r Hash, &'r str)>, Vec<&'r N>>;
 
 /// What a store's pull needs of the node of its rows.
-pub trait Rows<E: Opened>: Printed {
+pub(crate) trait Rows<E: Opened>: Printed {
     /// The box's answer to a pull, as its route serves it.
     type Answer: DeserializeOwned;
 

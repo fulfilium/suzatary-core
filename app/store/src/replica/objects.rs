@@ -55,8 +55,7 @@ impl Object {
         &self.literal
     }
 
-    /// Read without a parse: a canonical print begins with its constructor's name, and a parsed
-    /// signature rests on the one object it signs.
+    /// Read without a parse: a signature's print begins `Signed(` and rests on one object.
     #[must_use]
     pub fn is_signature(&self) -> bool {
         self.rests_on.len() == 1 && self.literal.starts_with("Signed(")
@@ -96,22 +95,20 @@ impl Keys for NoKeys {
     }
 }
 
-/// A node of the rows of a store of objects, and how a device prints it: a whole object, or a
-/// skeleton node whose literal is held beside it.
+/// A node of the rows of a store of objects, and how a device prints it. `FORM` is the form of an
+/// [`Objects`] of this node; move it on any change to `Form`.
 pub trait Printed: Node {
-    /// The form of a snapshot or a frame of an [`Objects`] of this node. Move it on any change to
-    /// [`Printed::Form`].
     const FORM: u32;
     type Form: Serialize + DeserializeOwned;
     fn form(&self) -> Self::Form;
     /// # Errors
-    /// The node a print names is no node.
+    /// The print names no node.
     fn of_form(form: Self::Form) -> Result<Self, String>;
 }
 
-pub type ObjectRows<N = Object> = Pulling<N, NoKeys>;
+type ObjectRows<N = Object> = Pulling<N, NoKeys>;
 
-pub type ObjectDelta<N = Object> = Delta<N, NoKeys>;
+type ObjectDelta<N = Object> = Delta<N, NoKeys>;
 
 /// Who the box does not believe, and the root key a device key's signatures count under; `None`
 /// for a store the box alone writes.
@@ -121,10 +118,9 @@ pub struct Policy {
     pub root: Option<String>,
 }
 
-/// The policy the box read a piece under, at the frontier its answer named, in the generation of the
-/// rows it was asked from. Joined by the later generation, then the later frontier, both of which
-/// the box's answers decide, never a device's clock; two answers at one frontier hold the union of
-/// who is not believed, so a tab never trusts an actor another answer at that frontier distrusts.
+/// The policy the box read a piece under, at the frontier it named, in the generation of the rows
+/// asked. Joined by the later generation, then the later frontier, never by a device's clock; two
+/// answers at one frontier hold the union of who is not believed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
     pub generation: u64,
@@ -154,8 +150,7 @@ impl Heard {
     }
 }
 
-/// The rows of a pull, whose node is a whole object (`Object`) or a skeleton node, beside what
-/// this replica wrote: always whole objects, since the box must be handed them.
+/// The rows of a pull beside what this replica wrote, always whole objects.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Objects<N = Object> {
     rows: ObjectRows<N>,
@@ -176,7 +171,7 @@ impl<N: Node> Default for Objects<N> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Move<N = Object> {
     Rows(ObjectDelta<N>),
-    /// A piece the box answered, beside the policy it was read under.
+    /// A piece the box answered, with the policy it was read under.
     Piece {
         delta: ObjectDelta<N>,
         heard: Heard,
@@ -206,8 +201,7 @@ impl<N: Node> Objects<N> {
         Move::Piece { delta, heard }
     }
 
-    /// The policy the box served the landed rows' generation under, none before it has spoken in
-    /// that generation.
+    /// The policy the box served the landed rows' generation under; none before it spoke in it.
     #[must_use]
     pub fn policy(&self) -> Option<&Policy> {
         self.heard
@@ -236,7 +230,6 @@ impl<N: Node> Objects<N> {
         Move::Own(self.own.write(objects))
     }
 
-    /// An answer for an object this replica did not write is passed over.
     pub fn answered(&mut self, answers: impl IntoIterator<Item = (Hash, Answer)>) -> Move<N> {
         Move::Own(self.own.answered(answers))
     }
@@ -257,8 +250,7 @@ impl<N: Node> Objects<N> {
         self.own.iter()
     }
 
-    /// The move of [`Objects::write`], made and not taken: a plan the caller keeps before the
-    /// replica applies it.
+    /// The move of [`Objects::write`], made and not taken.
     #[must_use]
     pub fn writing(objects: Vec<Object>) -> Move<N> {
         Move::Own(Writes::writing(objects))
@@ -270,8 +262,8 @@ impl<N: Node> Objects<N> {
         Move::Own(self.own.letting_go(names))
     }
 
-    /// Every write the box has not taken and the rows do not hold, signatures included, each
-    /// with its answer: what letting go loses, read by kind.
+    /// Every write the box has not taken and the rows do not hold, signatures included, each with
+    /// its answer: what letting go loses.
     #[must_use]
     pub fn untaken(&self) -> Vec<&Own<Object>> {
         let holding = self.rows.holding();
@@ -294,8 +286,7 @@ impl<N: Node> Objects<N> {
             .collect()
     }
 
-    /// What `other` holds joined in: its rows, its writes and its policy. A load joins what it read
-    /// into what this replica holds, so a write made meanwhile is never lost.
+    /// What `other` holds joined in, so a write made meanwhile is never lost.
     pub fn join(&mut self, other: &Objects<N>) {
         self.rows.join(&other.rows);
         self.own
@@ -305,8 +296,7 @@ impl<N: Node> Objects<N> {
         }
     }
 
-    /// Whether the landed rows hold all they say they hold ([`Pulling::closed`]): a store of
-    /// objects lands each pull whole.
+    /// Whether the landed rows hold all they say they hold ([`Pulling::closed`]).
     #[must_use]
     pub fn closed(&self) -> bool {
         self.rows.closed(Lands::Whole)
@@ -349,8 +339,7 @@ impl<N: Node> Objects<N> {
         self.own.refusals()
     }
 
-    /// The unsent changes no signature of this replica covers; a signature refused for good covers
-    /// nothing.
+    /// The unsent changes no signature of this replica covers; a refused signature covers none.
     #[must_use]
     pub fn unsigned<E: Schema>(&self, schema: &E::Vocabulary) -> Vec<&Object> {
         let holding = self.rows.holding();
@@ -379,8 +368,7 @@ impl<N: Node> Objects<N> {
 }
 
 impl Objects {
-    /// The landed row's objects and this replica's writes, less each refused for good, of a gone
-    /// prodrome, or resting on either.
+    /// The landed row's objects and [`Objects::standing_own`].
     #[must_use]
     pub fn standing(&self) -> Vec<&Object> {
         let reading = self.rows.landed().replica().read();
@@ -396,7 +384,6 @@ fn role<E: Schema>(schema: &E::Vocabulary, o: &Object) -> Role {
     }
 }
 
-/// An [`Object`] as the device prints it.
 #[derive(Serialize, Deserialize)]
 pub struct ObjectForm {
     name: Name,
@@ -487,8 +474,7 @@ pub fn frame<N: Printed>(m: &Move<N>) -> Result<Vec<u8>, Unprinted> {
     snapshot::print(N::FORM, &form)
 }
 
-/// The move `bytes` print. A frame of another form is [`NotASnapshot::Form`], as a snapshot of
-/// another form is: the caller decides what an earlier form's copy becomes, for both alike.
+/// The move `bytes` print. A frame of another form is [`NotASnapshot::Form`].
 pub fn unframe<N: Printed>(bytes: &[u8]) -> Result<Move<N>, NotASnapshot> {
     let form: MoveForm<N> = snapshot::read(N::FORM, bytes)?;
     let delta = |delta| {

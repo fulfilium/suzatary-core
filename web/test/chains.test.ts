@@ -9,7 +9,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createHash, generateKeyPairSync, sign } from "node:crypto"
-import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
 import type { Core } from "../src/stores/core"
@@ -18,6 +17,7 @@ import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
+import { EARLIER_CHAIN } from "./earlierchain"
 import { REPLICA } from "../src/stores/objects"
 import { forAllAsync } from "./gen"
 import { notice } from "../src/view/toast"
@@ -585,15 +585,11 @@ test("a frame of an earlier build's form is kept aside on a chain, listed as a c
   await settled()
 })
 
-// The snapshot a build before the skeleton kept of this chain: its genesis landed, one act the box has not taken
-// (`act 1`) and one the box refused for good in its words (`act 2`, "no"). Pinned by `app/wasm/src/chain.rs`.
-const earlierSnapshot = (): Uint8Array => Uint8Array.from(readFileSync("web/test/earlier-chain.hex", "utf8").trim().match(/../g) ?? [], pair => parseInt(pair, 16))
-
 test("a device holding the chain in the form before the skeleton loses no act: the unsent one is posted once, the refused one stays named, and the copy is let go", async () => {
   fakeIndexedDB()
   held = [...start]
   down = false
-  await idb.within(REPLICA, "readwrite", store => idb.done(store.put({ through: 1, bytes: earlierSnapshot() }, "chain/life/snapshot")))
+  await idb.within(REPLICA, "readwrite", store => idb.done(store.put({ through: 1, bytes: EARLIER_CHAIN }, "chain/life/snapshot")))
   const t = await tab()
   assert.equal(await t.ask({ type: "Exchange", chain: "life" }), true)
   assert.equal(sealings(1), 1, "the act the box had not taken is posted, once")

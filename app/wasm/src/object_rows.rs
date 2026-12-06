@@ -29,14 +29,14 @@ use crate::rows::{Lack, Rows};
 use crate::{json, parsed, refused};
 
 /// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
-pub trait Opened: Schema {
+pub(crate) trait Opened: Schema {
     fn vocabulary() -> Self::Vocabulary;
 }
 
 /// `N` is the node of the rows of its pull: a whole object, or a skeleton node whose literal is
 /// held in `prints`. `SIGNATURES`: whether a signature is read with what it signs. A todo chain's
 /// are, since who is trusted is read off them; a store's are not, so a signing keeps its reading.
-pub struct Store<E: Schema, N = Object, const SIGNATURES: bool = false> {
+pub(crate) struct Store<E: Schema, N = Object, const SIGNATURES: bool = false> {
     replica: Objects<N>,
     prints: Prints,
     read: OnceCell<Result<Replica<E>, String>>,
@@ -371,9 +371,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         prodrome_wasm_exports::tips(self.reading()?).map_err(refused)
     }
 
-    /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`: each read node of
-    /// the landed row with its literal, and what this replica wrote. A reading never reads part of
-    /// the rows, so one that lacks a literal is refused.
+    /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`; refused while a
+    /// literal is lacking.
     pub(crate) fn standing(&self) -> Result<String, String> {
         let landed = self.replica.rows().landed().replica().read();
         let theirs =
@@ -450,8 +449,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         done
     }
 
-    /// `add`, `[{hash, text}]`, each a literal the tab's content admission checked against its
-    /// name, held, and `drop`, `[<name>, …]`, let go: whether a reading moved.
+    /// `add` (`[{hash, text}]`, each admitted against its name) held, `drop` let go: whether a reading moved.
     pub fn hold(&mut self, add: &str, drop: &str) -> Result<String, JsError> {
         #[derive(serde::Deserialize)]
         struct Row {
@@ -491,8 +489,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         )
     }
 
-    /// `{first, rest}`, each `[{hash, size}, …]`: the nodes a reading reads whose literals are not
-    /// held, the registers' frontiers first.
+    /// `{first, rest}`, each `[{hash, size}]`: the nodes a reading lacks, the frontiers first.
     pub fn lacking(&self) -> Result<String, JsError> {
         let landed = self.replica.rows().landed().replica().read();
         let (first, rest) = N::lacking(landed.nodes().collect(), &self.prints);
