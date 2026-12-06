@@ -53,6 +53,8 @@ impl Sink {
 #[derive(Debug, Clone)]
 enum Op {
     Tap(usize),
+    /// The owner taps through the route, which performs only where the run's decision does.
+    RouteTap(usize),
     Advance(i64),
     Pass,
     /// A pass whose first effect is handed to the sink and whose run dies before it answers.
@@ -127,13 +129,30 @@ impl Sim {
 
     /// One pass of the executor; whether the run died before it answered.
     fn pass(&mut self, die: bool) -> bool {
+        self.run(die, None)
+    }
+
+    /// The route's tap: written, then performed only where the run's decision for that card
+    /// performs, as `State::gate` asks it.
+    fn route_tap(&mut self, n: usize) {
+        self.tap(n);
+        let id = self.ids[n].clone();
+        self.run(false, Some(&id));
+    }
+
+    /// What the run decides, for every card or for `only`; whether it died before it answered.
+    fn run(&mut self, die: bool, only: Option<&ProposalId>) -> bool {
         let fold = inbox::fold(&self.store).expect("reads");
         let elapsed = Duration::from_secs(u64::try_from(self.clock - self.started).expect("time"));
         let due = self.executor.due(&fold, now(), elapsed, |object| {
             self.sink.look(object, self.clock)
         });
         let mut dying = die;
-        for (held, act) in &due.acts {
+        for (held, act) in due
+            .acts
+            .iter()
+            .filter(|(held, _)| only.is_none_or(|id| *id == held.object.id))
+        {
             let answered = inbox::submit(
                 &self.store,
                 &held.object.id,
@@ -166,6 +185,7 @@ impl Sim {
     fn step(&mut self, op: &Op) {
         match op {
             Op::Tap(n) => self.tap(*n),
+            Op::RouteTap(n) => self.route_tap(*n),
             Op::Advance(secs) => self.clock += secs,
             Op::Pass => {
                 self.pass(false);
@@ -199,6 +219,7 @@ impl Sim {
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         4 => (0..PROPOSALS).prop_map(Op::Tap),
+        3 => (0..PROPOSALS).prop_map(Op::RouteTap),
         3 => (0..=130_i64).prop_map(Op::Advance),
         4 => Just(Op::Pass),
         2 => Just(Op::Die),
@@ -287,4 +308,23 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
         1,
         "a look that finds nothing performs"
     );
+}
+
+/// The route's tap after a restart reaches the sink only through the run's decision: the
+/// counterexample `[Tap, Die, Restart, RouteTap]` sends once.
+#[test]
+fn a_route_tap_after_a_dead_run_waits_for_the_look() {
+    let mut sim = Sim::new(vec![90]);
+    sim.tap(0);
+    assert!(sim.pass(true));
+    sim.restart();
+    sim.route_tap(0);
+    assert_eq!(
+        sim.sink.performed(&sim.ids[0]),
+        1,
+        "the route performs nothing before the look"
+    );
+    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.pass(false);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }
