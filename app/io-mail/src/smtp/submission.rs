@@ -630,8 +630,10 @@ mod tests {
     }
 
     fn smtp(submission: &Submission) -> &Smtp {
-        let Submission::Smtp(smtp) = submission;
-        smtp
+        match submission {
+            Submission::Smtp(smtp) => smtp,
+            Submission::RawPost(_) => panic!("a test submission is SMTP"),
+        }
     }
 
     const MIME: &[u8] = b"From: her@example.test\r\nSubject: dots\r\n\r\n\

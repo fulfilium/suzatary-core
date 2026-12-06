@@ -3,6 +3,7 @@
 
 use serde::Deserialize;
 
+use super::RawSubmission;
 use super::declared::{Declared, RawGrant, RawReach};
 use super::{Allowed, Digest, Whence};
 use suzatary_health::health::SourceKey;
@@ -48,6 +49,7 @@ struct Raw {
     credentials: Vec<String>,
     #[serde(default)]
     grants: Vec<RawGrant>,
+    submission: Option<RawSubmission>,
 }
 
 impl TryFrom<Raw> for Manifest {
@@ -61,6 +63,7 @@ impl TryFrom<Raw> for Manifest {
             servers: raw.servers,
             credentials: raw.credentials,
             grants: raw.grants,
+            submission: raw.submission,
         }
         .allowed(&raw.name)?;
         let pin = Pin {
@@ -190,6 +193,7 @@ impl Manifest {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Submitting;
     use super::*;
     use suzatary_grant::Flow;
     use suzatary_health::health::plugin::{HeaderName, PluginUrl, Refusal};
@@ -436,6 +440,70 @@ mod tests {
             let refused = parse(&toml).expect_err(&format!("{from:?} -> {to:?}"));
             assert!(refused.contains(said), "{from:?} -> {to:?}: {refused}");
         }
+    }
+
+    /// A submission is a use of a grant the manifest declares: one that is undeclared, cannot
+    /// send, or does not reach its server or url is refused when the file is read, by words that
+    /// name the key.
+    #[test]
+    fn a_submission_must_be_a_send_the_manifest_grants_at_its_place() {
+        let with = |table: &str| parse(&format!("{MAIL}\n[plugins.submission]\n{table}"));
+        let smtp = |grant: &str, endpoint: &str| {
+            format!(
+                "kind = \"smtp\"\nendpoint = \"{endpoint}\"\nsecurity = \"starttls\"\ngrant = \"{grant}\""
+            )
+        };
+        let post = |grant: &str, url: &str| {
+            format!(
+                "kind = \"raw-post\"\nurl = \"{url}\"\nfield = \"raw\"\nencoding = \"base64url\"\ngrant = \"{grant}\""
+            )
+        };
+        let sends = "https://api.example.test/mail/v1/send";
+        for (table, said) in [
+            (
+                smtp("PLUGIN_MAIL_NONE", "smtp.example.test:587"),
+                "does not declare",
+            ),
+            (
+                smtp("PLUGIN_MAIL_READ", "imap.example.test:993"),
+                "not granted to send",
+            ),
+            (
+                smtp("PLUGIN_MAIL_SEND", "smtp.example.test:465"),
+                "does not reach",
+            ),
+            (post("PLUGIN_MAIL_NONE", sends), "does not declare"),
+            (post("PLUGIN_MAIL_READ", sends), "not granted to send"),
+            (
+                post("PLUGIN_MAIL_API", "https://api.example.test/other/send"),
+                "does not reach",
+            ),
+            (
+                post(
+                    "PLUGIN_MAIL_API",
+                    "https://elsewhere.example.test/mail/v1/send",
+                ),
+                "does not reach",
+            ),
+            (
+                post("PLUGIN_MAIL_API", sends).replace("raw-post", "post"),
+                "unknown variant",
+            ),
+        ] {
+            let refused = with(&table).expect_err(&table);
+            assert!(refused.contains("[submission]"), "{refused}");
+            assert!(refused.contains(said), "{table}: {refused}");
+        }
+        let smtp_at = with(&smtp("PLUGIN_MAIL_SEND", "smtp.example.test:587")).expect("smtp");
+        assert!(matches!(
+            smtp_at.allowed().submission(),
+            Some(Submitting::Smtp { .. })
+        ));
+        let post_at = with(&post("PLUGIN_MAIL_API", sends)).expect("raw-post");
+        assert!(matches!(
+            post_at.allowed().submission(),
+            Some(Submitting::RawPost { .. })
+        ));
     }
 
     const BANK: &str = r#"
