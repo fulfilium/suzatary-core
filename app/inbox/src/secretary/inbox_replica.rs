@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::Hash;
 use prodrome_data::fold::Order as _;
 use suzatary_skeleton::prints::Prints;
+use suzatary_skeleton::reading;
 use suzatary_skeleton::replica::{Header, Skeletal, Skeleton};
 
 use crate::secretary::phase::Phase;
@@ -36,40 +37,16 @@ pub struct InboxReplica {
 }
 
 /// What a reading of the inbox answers.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Standing<'r> {
-    /// Each object a fold reads, with its literal: what the box's whole pull holds at the same
-    /// skeleton.
-    Whole(Vec<(&'r Hash, &'r str)>),
-    /// The objects a fold reads whose literals are not held.
-    Fetching(Vec<&'r Node>),
-}
+pub type Standing<'r> = reading::Standing<'r, InboxHeader>;
 
 impl InboxReplica {
-    /// The nodes of the landed skeleton a fold reads, with the literal each has where it is held.
-    fn read_by_a_fold(&self) -> impl Iterator<Item = (&Node, Option<&str>)> {
-        self.skeleton
-            .landed()
-            .into_iter()
-            .filter(|node| node.header().read_by_a_fold())
-            .map(|node| (node, self.prints.get(node_name(node))))
-    }
-
     #[must_use]
     pub fn standing(&self) -> Standing<'_> {
-        let mut whole = Vec::new();
-        let mut lacking = Vec::new();
-        for (node, literal) in self.read_by_a_fold() {
-            match literal {
-                Some(literal) => whole.push((node_name(node), literal)),
-                None => lacking.push(node),
-            }
-        }
-        if lacking.is_empty() {
-            Standing::Whole(whole)
-        } else {
-            Standing::Fetching(lacking)
-        }
+        reading::standing(
+            self.skeleton.landed(),
+            &self.prints,
+            InboxHeader::read_by_a_fold,
+        )
     }
 
     /// The nodes a fold reads whose literals are not held.
@@ -148,32 +125,10 @@ fn frontier<'a>(
     answers: &[(&'a Hash, Phase)],
 ) -> Vec<(&'a Hash, Phase)> {
     let named: BTreeSet<&Hash> = answers.iter().map(|(name, _)| *name).collect();
-    let mut below: BTreeSet<&Hash> = BTreeSet::new();
-    for (name, _) in answers {
-        let mut seen: BTreeSet<&Hash> = BTreeSet::new();
-        let mut left: Vec<&Hash> = nodes
-            .get(name)
-            .into_iter()
-            .flat_map(|node| suzatary_store::replica::held::Node::rests_on(*node))
-            .collect();
-        while let Some(at) = left.pop() {
-            if !seen.insert(at) {
-                continue;
-            }
-            if named.contains(at) {
-                below.insert(at);
-            }
-            left.extend(
-                nodes
-                    .get(at)
-                    .into_iter()
-                    .flat_map(|node| suzatary_store::replica::held::Node::rests_on(*node)),
-            );
-        }
-    }
+    let above = reading::above(nodes, &named);
     let tops: Vec<(&Hash, Phase)> = answers
         .iter()
-        .filter(|(name, _)| !below.contains(name))
+        .filter(|(name, _)| above.contains(name))
         .copied()
         .collect();
     tops.iter()

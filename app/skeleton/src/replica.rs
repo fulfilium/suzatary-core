@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use suzatary_store::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
 use suzatary_store::replica::held::{Node, Said};
-use suzatary_store::replica::objects::NoKeys;
+use suzatary_store::replica::objects::{NoKeys, Printed};
 use suzatary_store::replica::pulling::{Delta, Pulling};
 use suzatary_store::replica::row::Row;
 use suzatary_store::snapshot::{self, NotASnapshot, Unprinted};
@@ -184,8 +184,9 @@ impl<H: Header> Skeleton<H> {
     }
 }
 
+/// A skeleton node as the device prints it.
 #[derive(Serialize, Deserialize)]
-struct NodeForm {
+pub struct NodeForm {
     name: Name,
     rests_on: Vec<Name>,
     prodrome: Option<Name>,
@@ -250,6 +251,20 @@ pub fn unframe<H: Header>(bytes: &[u8]) -> Result<SkeletonDelta<H>, NotASnapshot
         Err("a skeleton holds no key to let go".to_owned())
     })
     .map_err(NotASnapshot::Refused)
+}
+
+impl<H: Header> Printed for Skeletal<H> {
+    /// 4: the rows of a store that also holds what this replica wrote, with the policy heard.
+    const FORM: u32 = 4;
+    type Form = NodeForm;
+
+    fn form(&self) -> NodeForm {
+        node_form(self)
+    }
+
+    fn of_form(form: NodeForm) -> Result<Self, String> {
+        node_of(&form)
+    }
 }
 
 fn row_form<H: Header>(row: &Row<Skeletal<H>, NoKeys>) -> RowFormOf {
