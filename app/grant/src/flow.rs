@@ -97,6 +97,22 @@ pub struct RawPart {
 }
 
 impl RawFlow {
+    /// Whether this flow signs in as the client whose id or secret is the credential `name`.
+    #[must_use]
+    pub fn names_client(&self, name: &str) -> bool {
+        match self {
+            RawFlow::Word(_)
+            | RawFlow::Table(RawFlowTable::JwtBearer { .. } | RawFlowTable::DeviceCode { .. }) => {
+                false
+            }
+            RawFlow::Table(RawFlowTable::AuthCode {
+                client_id,
+                client_secret,
+                ..
+            }) => client_id == name || client_secret == name,
+        }
+    }
+
     pub fn declare(self, plugin: &PluginName, grant: &str) -> Result<Flow, ManifestError> {
         match self {
             RawFlow::Word(word) => Flow::parse(&word),
