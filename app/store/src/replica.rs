@@ -5,7 +5,6 @@ pub mod fetch;
 pub mod form;
 pub mod frontier;
 pub mod held;
-pub mod interned;
 pub mod objects;
 pub mod pull;
 pub mod pulled;

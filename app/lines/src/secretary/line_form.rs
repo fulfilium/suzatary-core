@@ -1,5 +1,5 @@
 //! The lines' replica in the device's form: its snapshot and its frames, each name printed as its
-//! 32 bytes rather than 64 hex characters. A node reads back through [`Parsed::of`], as the box's
+//! 32 bytes rather than 64 hex characters. A node reads back through [`Parsed`], as the box's
 //! are read, so a snapshot holds nothing a pull could not; a husk reads back through
 //! [`Husk::read`], which reads no words.
 
@@ -13,11 +13,11 @@ use crate::secretary::outlines::Parsed;
 use crate::secretary::step::Step;
 use crate::wire::lines::{LineWriter, NodeHeader, SkeletonNode};
 use prodrome_data::husk::Husk;
+use suzatary_base::interned::Interned;
 use suzatary_conversations::secretary::store::RunId;
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::locked_text::{KEY_BYTES, KeyName};
 use suzatary_store::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
-use suzatary_store::replica::interned::Interned;
 use suzatary_store::replica::pulling::{Delta, Pulling};
 use suzatary_store::replica::row::Row;
 use suzatary_store::snapshot::{self, NotASnapshot, Unprinted};
@@ -265,12 +265,10 @@ fn node_form(node: &SkeletonNode) -> NodeForm {
     }
 }
 
-/// A node from its form: each name is parsed once, and the text the wire form holds is the
-/// parsed name's own.
 fn parsed(
     form: NodeForm,
-    hashes: &Interned<Hash>,
-    key_names: &Interned<KeyName>,
+    hashes: &Interned<Name, Hash>,
+    key_names: &Interned<Name, KeyName>,
 ) -> Result<Parsed, String> {
     let name = hashes.of(&form.name, hash)?;
     let parents: Vec<Hash> = form

@@ -108,7 +108,6 @@ impl Parsed {
         Self::named(name(&node.hash)?, parents, keys, node)
     }
 
-    /// `node`, whose name, parents and keys are already parsed as `name`, `parents` and `keys`.
     pub(crate) fn named(
         name: Hash,
         parents: Vec<Hash>,
