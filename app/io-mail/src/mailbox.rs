@@ -1364,4 +1364,107 @@ mod tests {
             "the mail index could not be read: this deployment has no mail index"
         );
     }
+    /// `count` messages of about 4 KB under `ada/Inbox`, minutes apart, every twentieth with a PDF.
+    fn generated(count: usize) -> Vec<(String, String)> {
+        use base64::Engine as _;
+        let pdf = base64::engine::general_purpose::STANDARD
+            .encode(suzatary_testkit::pdf::minimal_pdf("Invoice 42"));
+        let filler = "The quarterly figures are attached for review. ".repeat(85);
+        (0..count)
+            .map(|n| {
+                let date = chrono::DateTime::from_timestamp(
+                    1_700_000_000 + i64::try_from(n).expect("small") * 60,
+                    0,
+                )
+                .expect("a date")
+                .to_rfc2822();
+                let head = format!(
+                    "From: sender{n}@example.test\nTo: ada@example.test\nSubject: report {n}\n\
+                     Message-ID: <m{n}@example.test>\nDate: {date}\n"
+                );
+                let text = if n % 20 == 0 {
+                    format!(
+                        "{head}MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=XX\n\n\
+                         --XX\nContent-Type: text/plain\n\n{filler}\n--XX\n\
+                         Content-Type: application/pdf; name=a.pdf\n\
+                         Content-Disposition: attachment; filename=a.pdf\n\
+                         Content-Transfer-Encoding: base64\n\n{pdf}\n--XX--\n"
+                    )
+                } else {
+                    format!("{head}\n{filler}\n")
+                };
+                (format!("ada/Inbox/cur/{n}:2,S"), text)
+            })
+            .collect()
+    }
+
+    /// One list over a generated maildir (`MAIL_ROWS_MESSAGES` messages, 3,000 by default): the
+    /// time of each step and the bytes of the files it read.
+    #[test]
+    #[ignore = "a measurement, run by hand: it indexes thousands of messages"]
+    fn measure_one_list_over_a_generated_maildir() {
+        let count: usize = std::env::var("MAIL_ROWS_MESSAGES")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(3000);
+        let files = generated(count);
+        let borrowed: Vec<(&str, String)> =
+            files.iter().map(|(p, t)| (p.as_str(), t.clone())).collect();
+        let scratch = suzatary_testkit::scratch("mailbox-measure");
+        let (mailbox, _) = fixture::indexed(scratch.path(), "inbox", &borrowed);
+        let bytes = |ids: &[String]| -> u64 {
+            ids.iter()
+                .map(|id| mailbox.file_of(id).expect("a file").expect("held").1)
+                .sum()
+        };
+        let median = |read: &dyn Fn() -> Vec<String>| {
+            let mut spans: Vec<(std::time::Duration, Vec<String>)> = (0..7)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    let ids = read();
+                    (start.elapsed(), ids)
+                })
+                .collect();
+            spans.sort_by_key(|(span, _)| *span);
+            spans.swap_remove(3)
+        };
+        let report = |label: &str, read: &dyn Fn() -> Vec<String>, reads_files: bool| {
+            let (span, ids) = median(read);
+            let read_bytes = if reads_files { bytes(&ids) } else { 0 };
+            eprintln!(
+                "{label}: median {span:?}, {} rows, {read_bytes} bytes read",
+                ids.len()
+            );
+        };
+        let rows = |rows: Vec<MailRow>| rows.into_iter().map(|row| row.id).collect();
+        report(
+            "list of 50",
+            &|| rows(mailbox.inbox(None, 50, None).expect("rows")),
+            true,
+        );
+        report(
+            "every message (summaries)",
+            &|| {
+                let all = mailbox.summaries("tag:inbox", None).expect("rows");
+                all.into_iter().map(|summary| summary.id).collect()
+            },
+            true,
+        );
+        report(
+            "notmuch alone: the ids and the shows",
+            &|| {
+                let ids = mailbox.newest_ids("tag:inbox", 50).expect("ids");
+                let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+                let raw = mailbox
+                    .run(&["show", "--format=json", "--body=false", &by_id_query(refs)])
+                    .expect("show");
+                message::matched(&raw)
+                    .expect("matched")
+                    .into_iter()
+                    .map(|shown| shown.id)
+                    .collect()
+            },
+            false,
+        );
+    }
 }
