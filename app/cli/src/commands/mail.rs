@@ -24,7 +24,8 @@ use suzatary_io_mail::mailbox::Notmuch;
 use suzatary_io_mail::oauth::{AtProtocol, Pending, TokenStore, at_slot};
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
-use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
+use suzatary_io_mail::tables::Tables;
+use suzatary_mail::mail::account::{AccountName, ByPlugin, MailAccount, Sender, Sync};
 use suzatary_mail::mail::idle;
 use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::mailbox::Query;
@@ -33,7 +34,7 @@ use suzatary_mail::mail::oauth::{Consent, DeviceCode, OauthError, Protocol, Smtp
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_plugin::Credential;
-use suzatary_plugin::imap::{Session, TlsStream};
+use suzatary_plugin::imap::Reading;
 use suzatary_triage::mail::corpus::Corpus as _;
 use suzatary_triage::mail::state::Decision;
 
@@ -653,8 +654,8 @@ pub fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
     }
 }
 
-/// The accounts `suzatary mail idle` would watch: the Microsoft ones, since Gmail and
-/// Proton do not speak IMAP here.
+/// The accounts `suzatary mail idle` would watch: the Microsoft ones and those a plugin reads,
+/// since Gmail and Proton do not speak IMAP here.
 #[must_use]
 pub fn idle_watches(instance: &Instance) -> Vec<&str> {
     instance
@@ -662,23 +663,40 @@ pub fn idle_watches(instance: &Instance) -> Vec<&str> {
         .accounts
         .accounts()
         .iter()
-        .filter(|account| account.microsoft().is_some())
+        .filter(|account| Watch::of(account).is_some())
         .map(|account| account.email.as_str())
         .collect()
+}
+
+/// How `mail idle` reaches an account's server.
+enum Watch {
+    /// The box's own grant for a Microsoft account.
+    Dialled,
+    /// The `imap` grant of the account's plugin table.
+    Plugged(ByPlugin),
+}
+
+impl Watch {
+    fn of(account: &MailAccount) -> Option<Self> {
+        match &account.sync {
+            Sync::MsImap(_) => Some(Self::Dialled),
+            Sync::Plugin(plugged) => Some(Self::Plugged(plugged.clone())),
+            Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
+        }
+    }
 }
 
 fn log(scope: &str, message: &str) {
     eprintln!("mail idle: {scope}: {message}");
 }
 
-/// `suzatary mail idle`: one read-only IMAP session per Microsoft account; the first thread to
+/// `suzatary mail idle`: one read-only IMAP session per account it watches; the first thread to
 /// end ends the process, and systemd restarts the whole watch.
 fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     let roster = &instance.mail.accounts;
-    let accounts: Vec<(AccountName, MailAccount)> = roster
+    let accounts: Vec<(AccountName, MailAccount, Watch)> = roster
         .names()
-        .filter(|(_, account)| account.microsoft().is_some())
-        .map(|(name, account)| (name, account.clone()))
+        .filter_map(|(name, account)| Some((name, account.clone(), Watch::of(account)?)))
         .collect();
 
     if accounts.is_empty() {
@@ -692,7 +710,7 @@ fn idle_run(instance: &Instance) -> anyhow::Result<()> {
             accounts.len(),
             accounts
                 .iter()
-                .map(|(name, _)| name.to_string())
+                .map(|(name, ..)| name.to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -701,13 +719,17 @@ fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     // One shared debounce, so accounts waking together collapse into one trigger.
     let (wakes, incoming) = mpsc::channel::<()>();
     let unit = Timer::new(instance.paths.last_sync.clone());
-    let tokens = tokens(instance);
+    let servers = Servers {
+        tokens: tokens(instance),
+        tables: crate::commands::plugin::tables(instance),
+    };
     let mut jobs: Vec<(String, Job)> = accounts
         .into_iter()
-        .map(|(name, account)| {
+        .map(|(name, account, watch)| {
             let wakes = wakes.clone();
-            let tokens = tokens.clone();
-            let job: Job = Box::new(move || account_loop(name, &account, &tokens, &wakes));
+            let servers = servers.clone();
+            let job: Job =
+                Box::new(move || account_loop(name, (&account, &watch), &servers, &wakes));
             (name.to_string(), job)
         })
         .collect();
@@ -749,15 +771,15 @@ fn first_to_end(jobs: Vec<(String, Job)>) -> Option<String> {
 /// `idle::after`'s, never decided here, and its lines name it by `name`, never by its address.
 fn account_loop(
     name: AccountName,
-    account: &MailAccount,
-    tokens: &TokenStore,
+    (account, watch): (&MailAccount, &Watch),
+    servers: &Servers,
     wakes: &mpsc::Sender<()>,
 ) {
     let name = name.to_string();
     let mut attempt: u32 = 0;
     'reconnect: loop {
         log(&name, "connecting");
-        let mut session = match connect(account, tokens) {
+        let mut session = match servers.connect(account, watch) {
             Ok(session) => session,
             Err(error) => {
                 let (delay, next_attempt) = idle::after_failure(attempt);
@@ -802,12 +824,29 @@ fn account_loop(
     }
 }
 
-/// One fresh session for one account, its INBOX examined: this verb triggers the sync and never
-/// changes a mailbox itself.
-fn connect(account: &MailAccount, tokens: &TokenStore) -> anyhow::Result<Session<TlsStream>> {
-    let mut session = Granted::new(tokens.clone()).dial(account)?.session()?;
-    session.examine(INBOX)?;
-    Ok(session)
+/// What `mail idle` signs in with: the box's grants and the plugin tables' grants.
+#[derive(Clone)]
+struct Servers {
+    tokens: TokenStore,
+    tables: Tables,
+}
+
+impl Servers {
+    /// One fresh session for one account, its INBOX examined: this verb triggers the sync and
+    /// never changes a mailbox itself.
+    fn connect(&self, account: &MailAccount, watch: &Watch) -> anyhow::Result<Box<dyn Reading>> {
+        match watch {
+            Watch::Dialled => {
+                let mut session = Granted::new(self.tokens.clone()).dial(account)?.session()?;
+                session.examine(INBOX)?;
+                Ok(Box::new(session))
+            }
+            Watch::Plugged(plugged) => {
+                suzatary_io_mail::plugged::watch(&self.tables, account, plugged)
+                    .map_err(anyhow::Error::msg)
+            }
+        }
+    }
 }
 
 /// The shared debounce on its own thread, so no account thread decides alone when to
