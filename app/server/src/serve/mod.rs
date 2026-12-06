@@ -1125,6 +1125,11 @@ pub fn after_started(state: &State, moved: Arc<tokio::sync::Notify>) {
     });
 }
 
+/// The executor's loop alone, for a harness that runs none of `after_started`'s other work.
+pub async fn executing(state: State) {
+    executor::executing(state).await;
+}
+
 /// The patch sweep over `mirrors`, the token watch over `tokens` and each chain's watch; only the
 /// first chain pushes.
 pub fn watching(

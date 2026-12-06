@@ -172,7 +172,7 @@ fn tap(
     index: usize,
     body: &serde_json::Value,
 ) -> (u16, serde_json::Value) {
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{conversation}/proposals/{index}/tap"),
         body,
     );
@@ -603,13 +603,14 @@ fn only_a_mail_account_s_removal_may_delete_its_mail() {
             connection: calendar(),
         },
     );
-    let (status, _) = tap(
+    let (status, after) = tap(
         &calendar.base,
         CONNECT,
         0,
         &serde_json::json!({ "always": true }),
     );
-    assert_eq!(status, 400);
+    assert_eq!(status, 200);
+    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
 }
 
 #[test]
@@ -661,7 +662,7 @@ fn a_dismissed_grant_is_asked_again_when_the_link_is_pasted_again() {
     assert_eq!(status, 200, "{after}");
     assert_eq!(after["proposals"][1]["act"]["kind"], "grant", "{after}");
 
-    let mut dismissed = common::act(
+    let mut dismissed = common::act_card(
         &format!("{base}/api/secretary/conversations/{setup}/proposals/1/dismiss"),
         &serde_json::json!({ "reason": "not that calendar" }),
     );
@@ -695,7 +696,7 @@ fn an_account_connected_again_is_asked_for_its_sign_in_again() {
     let (base, setup) = (&served.base, SETUP.as_str());
     let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
     assert_eq!(status, 200, "{after}");
-    let mut dismissed = common::act(
+    let mut dismissed = common::act_card(
         &format!("{base}/api/secretary/conversations/{setup}/proposals/0/dismiss"),
         &serde_json::json!({ "reason": "later" }),
     );

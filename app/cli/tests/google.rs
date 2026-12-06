@@ -167,7 +167,7 @@ pub(crate) fn card(conversation: &serde_json::Value, kind: &str, state: &str) ->
 }
 
 pub(crate) fn tap(base: &str, index: usize, body: &serde_json::Value) -> serde_json::Value {
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{base}/api/secretary/conversations/{}/proposals/{index}/tap",
             SETUP.as_str()
@@ -908,7 +908,7 @@ fn an_event_is_written_only_by_its_tapped_card() {
     let id = event_proposed(&serving.base);
     // Tapped before the box keeps a Google client, the card writes nothing and offers the
     // Google setup, and tapping it again is still allowed.
-    let mut early = common::act(
+    let mut early = common::act_card(
         &format!(
             "{}/api/secretary/conversations/{id}/proposals/0/tap",
             serving.base
@@ -938,7 +938,7 @@ fn an_event_is_written_only_by_its_tapped_card() {
         "proposing writes nothing"
     );
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{}/api/secretary/conversations/{id}/proposals/0/tap",
             serving.base
@@ -994,7 +994,7 @@ fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
     let (status, _) = redirected(&consented(&serving, &link));
     assert_eq!(status, 303);
     assert!(serving.fake.inserted().is_empty(), "nothing before the tap");
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{}/api/secretary/conversations/{id}/proposals/0/tap",
             serving.base
@@ -1101,7 +1101,7 @@ fn fixed_from_its_button(tag: &str, sync: &Sync) {
     let base = &serving.base;
     let id = event_proposed(base);
     let tap_event = |body: &serde_json::Value| {
-        let mut tapped = common::act(
+        let mut tapped = common::act_card(
             &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
             body,
         );
@@ -1296,7 +1296,7 @@ fn no_answer_of_propose_act_holds_words_from_outside_the_round() {
     let serving = serving("google-clean-answers", Some(model));
     let base = &serving.base;
     let id = event_proposed(base);
-    let mut dismissed = common::act(
+    let mut dismissed = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/dismiss"),
         &serde_json::json!({ "reason": format!("not {MARKER}") }),
     );
@@ -1410,7 +1410,7 @@ fn a_lieer_account_moves_onto_the_sign_in_only_once_its_grant_reads_its_mail() {
                 .expect("a Google account"),
         },
     );
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/connect/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -1503,7 +1503,7 @@ fn a_connect_card_from_a_round_that_read_mail_moves_the_lieer_account_by_its_tap
     );
     assert!(why.contains("read outside text"), "{why}");
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );

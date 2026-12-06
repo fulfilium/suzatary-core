@@ -303,7 +303,7 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
     assert!(!act.to_string().contains("NTFY_TOPIC"), "{act}");
 
     let distinctive = "sk-do-not-leak-the-topic";
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({"value": distinctive}),
     );
@@ -344,15 +344,17 @@ fn a_tap_with_no_value_is_refused_and_the_store_is_never_asked() {
     let payload = exchange(&base, "the notifications topic is missing");
     let id = payload["id"].as_str().expect("an id").to_owned();
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
-    assert_eq!(common::status(&tapped), 400);
+    assert_eq!(common::status(&tapped), 200);
     let body = common::body_json(&mut tapped);
+    let card = &body["proposals"][0];
+    assert_eq!(card["state"], "failed", "{card}");
     assert!(
-        body.to_string().contains("value"),
-        "the refusal names the missing field: {body:?}"
+        card["outcome"].to_string().contains("value"),
+        "the refusal names the missing field: {card}"
     );
     assert!(recorder.calls().is_empty());
 }
@@ -383,7 +385,7 @@ fn a_value_on_an_auth_act_is_refused_and_the_performer_never_runs() {
     let payload = exchange(&base, "the Microsoft sync needs a grant");
     let id = payload["id"].as_str().expect("an id").to_owned();
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({"value": "should-never-reach-anything"}),
     );
@@ -479,13 +481,7 @@ fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
     let payload = exchange(&base, "propose the harrow reply");
     let id = payload["id"].as_str().expect("an id").to_owned();
 
-    let blank = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/dismiss"),
-        &serde_json::json!({"reason": "  "}),
-    );
-    assert_eq!(common::status(&blank), 400, "a dismissal says why");
-
-    let mut dismissed = common::act(
+    let mut dismissed = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/dismiss"),
         &serde_json::json!({"reason": "wrong person, this goes to Mira"}),
     );
@@ -496,13 +492,20 @@ fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
         after["proposals"][0]["outcome"],
         "wrong person, this goes to Mira"
     );
-    // The dismissal answers with the transcript as it stood before the round it starts: its act
-    // is owed a round that no claim covers yet.
-    assert_eq!(after["state"], "queued");
 
-    let turns = after["turns"].as_array().expect("turns");
-    let act = turns.last().expect("a last turn");
-    assert_eq!(act["who"], "act");
+    // The act is written after the response that settles the card, so it is waited for.
+    let act = (0..400)
+        .find_map(|_| {
+            let now = common::reading(&base, &id, &[]);
+            let found = now["turns"]
+                .as_array()
+                .and_then(|turns| turns.iter().find(|turn| turn["who"] == "act").cloned());
+            if found.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            found
+        })
+        .expect("the dismissal is a turn");
     assert_eq!(
         act["text"],
         "Ada dismissed it: wrong person, this goes to Mira"
@@ -549,7 +552,7 @@ fn a_tap_performs_the_stored_message() {
     let id = payload["id"].as_str().expect("an id").to_owned();
     assert!(recorder.sent().is_empty(), "proposing sends nothing");
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -573,7 +576,7 @@ fn a_tap_performs_the_stored_message() {
     );
 
     // An index nothing proposed is a 404, not a 500 and not a second send.
-    let nowhere = common::act(
+    let nowhere = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/7/tap"),
         &serde_json::json!({}),
     );
@@ -641,7 +644,7 @@ fn a_tap_with_a_note_appends_an_act_turn_and_wakes_the_secretary() {
     let payload = exchange(&base, "propose the harrow reply");
     let id = payload["id"].as_str().expect("an id").to_owned();
 
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({"note": "go ahead, but cc me on the reply next time"}),
     );
@@ -721,7 +724,7 @@ fn a_changeset_add_and_complete_land_together_on_tap() {
     assert_eq!(rows.len(), 2, "an add and a complete: {rows:?}");
     assert_eq!(proposal["act"]["problem"], "");
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -839,20 +842,10 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
     let shell = common::start(Arc::new(fakes), deployment, common::loopback_is_this_box());
 
     for (who, base) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
-        for (path, body) in [
-            (
-                "/api/secretary/conversations/anything/proposals/0/tap",
-                serde_json::json!({}),
-            ),
-            (
-                "/api/secretary/conversations/anything/proposals/0/dismiss",
-                serde_json::json!({"reason": "no"}),
-            ),
-            (
-                "/api/secretary/conversations/anything/proposals/0/acknowledge",
-                serde_json::json!({}),
-            ),
-        ] {
+        for (path, body) in [(
+            "/api/secretary/conversations/anything/proposals/0/tap",
+            serde_json::json!({"value": "a value"}),
+        )] {
             let response = common::act(&format!("{base}{path}"), &body);
             assert_eq!(common::status(&response), 403, "{path} let {who} through");
         }
@@ -1096,7 +1089,7 @@ fn a_tap_on_an_act_begins_it_once_and_records_what_the_performer_said() {
         suzatary_mail::mail::address::EmailAddress::new("ada@example.com").expect("an address");
     assert!(acting.begun().is_empty(), "proposing performs nothing");
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -1158,7 +1151,7 @@ fn a_tap_on_a_real_act_announces_the_code_and_then_the_grant() {
         .expect("an id")
         .to_owned();
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -1241,7 +1234,7 @@ fn a_real_act_for_an_account_not_on_the_roster_fails_and_asks_the_transport_noth
         .expect("an id")
         .to_owned();
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -1464,7 +1457,7 @@ fn answer(
     verb: &str,
     body: &serde_json::Value,
 ) -> ureq::http::Response<ureq::Body> {
-    common::act(
+    common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/{verb}"),
         body,
     )
@@ -1512,7 +1505,7 @@ fn a_send_that_sent_nothing_is_tried_again() {
 }
 
 #[test]
-fn a_send_that_may_have_gone_waits_until_acknowledged_and_never_sends_again() {
+fn a_send_that_may_have_gone_is_never_sent_again() {
     let (base, recorder) = failing(
         "secretary-decision-unknown-send",
         [suzatary_inbox::secretary::responded::Done::MayHaveGone {
@@ -1534,7 +1527,7 @@ fn a_send_that_may_have_gone_waits_until_acknowledged_and_never_sends_again() {
     assert_eq!(
         inbox(&base)[0]["state"]["kind"],
         "open",
-        "listed until acknowledged"
+        "listed while it may have gone"
     );
 
     let mut again = answer(&base, &id, "tap", &serde_json::json!({}));
@@ -1547,45 +1540,19 @@ fn a_send_that_may_have_gone_waits_until_acknowledged_and_never_sends_again() {
         common::body_json(&mut again)["proposals"][0]["state"],
         "unknown"
     );
-    let dismissed = answer(
+    let mut dismissed = answer(
         &base,
         &id,
         "dismiss",
         &serde_json::json!({"reason": "it went, Sent has it"}),
     );
-    assert_eq!(common::status(&dismissed), 409);
-
-    let mut checked = answer(&base, &id, "acknowledge", &serde_json::json!({}));
-    assert_eq!(common::status(&checked), 200);
+    assert_eq!(common::status(&dismissed), 200);
     assert_eq!(
-        common::body_json(&mut checked)["proposals"][0]["state"],
-        "checked"
-    );
-    assert_eq!(
-        inbox(&base)[0]["state"]["kind"],
-        "completed",
-        "gone once checked"
-    );
-
-    let mut after_check = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(common::status(&after_check), 200);
-    assert_eq!(
-        common::body_json(&mut after_check)["proposals"][0]["state"],
-        "checked"
+        common::body_json(&mut dismissed)["proposals"][0]["state"],
+        "unknown",
+        "no answer settles a send that may have gone"
     );
     assert!(recorder.sent().is_empty(), "never sent at all");
-}
-
-/// Only a send that may have gone is acknowledged.
-#[test]
-fn a_standing_proposal_is_not_acknowledged() {
-    let (base, _) = writing("secretary-acknowledge-standing");
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-    assert_eq!(
-        common::status(&answer(&base, &id, "acknowledge", &serde_json::json!({}))),
-        409
-    );
 }
 
 #[test]

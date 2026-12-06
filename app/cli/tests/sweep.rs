@@ -414,7 +414,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
 
     let base = common::start(Arc::new(caps), dep, Vec::new());
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/{index}/tap"),
         &serde_json::json!({}),
     );
