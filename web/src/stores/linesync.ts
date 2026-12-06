@@ -88,6 +88,11 @@ export namespace linesync {
   // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
 
+  const HOLDS = "OwnWrites"
+
+  // The lines' log read from the device before the core that takes it has loaded.
+  export const ahead = (): void => replicalog.prepare(NAME, DEVICE, HOLDS)
+
   export const of = (held: Lines, fx: Effects, blocks: rendered.Device, form: (bytes: Uint8Array) => replicalog.Form, rules: ownlines.Rules, fetches: Fetches): T => {
     const moved = (said: string): void => fx.moved(movedOf(said))
 
@@ -304,7 +309,7 @@ export namespace linesync {
         ask: storereads.skeletonText,
         form,
         // The lines hold this tab's own lines too: an earlier build's copy is kept aside.
-        holds: "OwnWrites",
+        holds: HOLDS,
         own: {
           settle: purge,
           // In the pull's turn: a failure cuts the pull, which is asked again after a wait.

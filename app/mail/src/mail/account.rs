@@ -200,6 +200,15 @@ pub fn slug_of(email: &str) -> String {
     email.replace('@', "-at-").replace('.', "-")
 }
 
+/// The leaf a search of older mail in `folder` lands in, apart from the routine sync's leaves.
+#[must_use]
+pub fn older_leaf(folder: &str) -> String {
+    format!("{OLDER}{}", folder_slug(folder))
+}
+
+/// The prefix of every older leaf, which no declared folder of a plugin account may take.
+const OLDER: &str = "older-";
+
 /// A filesystem-safe token for a server folder name (`"Sent Items"` becomes
 /// `"sent-items"`), used for maildir leaves and state files: runs of
 /// non-alphanumerics become one dash, trimmed at both ends.
@@ -304,6 +313,10 @@ pub enum RosterError {
     DuplicatePlugin(String),
     #[error("the account {0:?} keeps a blank folder or one of its inbox folders")]
     KeptFolder(String),
+    #[error(
+        "the account {0:?} declares a folder named older-…, where a search of older mail lands"
+    )]
+    OlderFolder(String),
     #[error("an account's inbox_folders names no folder")]
     NoFolders,
     #[error("an account's inbox_folders names a blank folder")]
@@ -372,6 +385,13 @@ impl Roster {
                     }) =>
                 {
                     return Err(RosterError::KeptFolder(account.email.to_string()));
+                }
+                Sync::Plugin(plugged)
+                    if (plugged.inbox_folders.as_slice().iter())
+                        .chain(&plugged.kept_folders)
+                        .any(|folder| folder.starts_with(OLDER)) =>
+                {
+                    return Err(RosterError::OlderFolder(account.email.to_string()));
                 }
                 Sync::Gmail
                 | Sync::Google

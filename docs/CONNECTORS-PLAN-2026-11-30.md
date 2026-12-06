@@ -632,26 +632,45 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       account with no calendar grant set is refused by name until b3 hosts the sign-in. A table that names no provider keeps its calendar at Google, as a Gmail account does.
       Left for b3: a sign-in that fails for an administrator's approval reads as a failure, not
       as the administrator class.
-    - **b2: the host's session for the rest.** `mail idle` waits on every plugin account through
-      `Session::idle`; the junk sweep asks `Ask::Junk`, and `search_older` asks `Ask::Older`. Both
-      answers need a decision that the contract does not give yet: a junk header and an older
-      message arrive as `Message { leaf, seen, raw }` with no UID, and the lander admits only
-      declared leaves, so b2 starts by naming where an older answer lands (a kept folder, never
-      an inbox leaf).
+    - **b2, done: the host's session for the rest.** `mail idle` waits on every plugin account
+      through `Session::idle`; the junk sweep asks `Ask::Junk`, and `search_older` asks
+      `Ask::Older`. A junk header and an older message arrive as `Message { leaf, seen, raw }`
+      with no UID. The contract stays at 0.6, because the host can decide both from what it has:
+      - **IDLE.** The host opens its own session on the table's `imap` grant (the slot rule
+        above), signed in as the account's address, examines INBOX and waits, as for a built-in
+        account (`plugged::watch`). No component runs.
+      - **An older answer.** `leaf` names the declared folder the plugin searched, and the
+        provenance and declared-leaf laws hold as for a routine pull. The host lands the message
+        in that folder's older leaf, `older-<slug>`, read: `Mailbox::older` declares only those
+        leaves, each `Kept`, so no batch it makes can reach an inbox leaf, and nothing older is
+        tagged `+inbox`. A declared folder named `older-…` is refused by the roster. The host
+        keeps the answer's last 25 and counts the rest past the cap. The answer gives no
+        server count, so the match count is "at least" the answer's.
+      - **A junk answer** is read and never landed: its messages are held to the provenance law
+        (`Pulled::read`) and parsed for their headers. Its handle is `JunkId::Digest`, the first
+        16 hex digits of the sha256 of the message's bytes, which the law makes the server's
+        bytes. `junk_show` asks `Ask::Junk` again and opens the message whose bytes have that
+        digest, so the same message has the same handle in every answer. A built-in account
+        keeps `JunkId::Uid` until piece c deletes it. `Ask::Junk` carries no day, so the host
+        keeps the messages whose `Date` is in the window, and a message with no readable
+        `Date`. The digest lists the newest first by the answer's order, oldest first, as a
+        server lists UIDs.
     - **b3: the setup hosts `choice` and `consent`.** The `authority` parameter is a `choice`
       (`organizations` or `consumers`) that the bundle's device-code `token` URL names, and the
       device-code sign-in (`suzatary auth` and the tapped `Auth` acts) writes under the grant's
       name for a plugin account.
-    - **b4: `suzatary mail move-grants`.** The step the deploy runs reads each
-      `<tokens>/<account>.json` of an account that has moved to `sync = "plugin"`, and writes its
-      `imap` and `smtp` refresh tokens under the device-code grants its table declares for read
-      and for send, and its `calendar` token under the grant of the `microsoft` table. It takes
-      `Moves`, one `Move { account, slot, to: CredentialName }` for each slot it found, and gives
-      `Moved` per move: `Written`, `AlreadyThere` (the new name was set, so nothing is written)
-      or `Unmatched` (no declared grant takes the slot, so the slot is said and stays). It prints
-      names and counts, never a value. A test on a scratch instance holds that the three grants
-      are under the new names with the same values, that nothing else in the store changed, and
-      that a second run writes nothing.
+    - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
+      reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
+      slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or
+      `Found::Unmatched`. `Moves::perform` writes each value under the grant's name through
+      `Holds`, unless that name is already set, and gives `Moved::{Written, AlreadyThere,
+      Unmatched}` per slot. It prints names and counts, never a value. The token file stays until
+      stage 6. A calendar slot whose grant is not declared for `send` gets a line naming the grant
+      and the table, because a tapped calendar write asks for `send` (b1). **Deploy step:** before
+      the deploy moves an account to `sync = "plugin"`, the table's calendar grant must declare
+      `purpose = ["read", "send"]`; the deploy then runs `suzatary mail move-grants` once. A test
+      on a scratch directory holds that the three grants are under the new names with the same
+      values, that the token file is unchanged, and that a second run writes nothing.
   - **c. The deletions.** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
     `app/google/src/microsoft.rs`, the read half of `app/io-mail/src/graph.rs`, the Microsoft
     half of `older.rs`, `junk.rs`, `dial.rs`, the token store's file, the `MS_IMAP` template

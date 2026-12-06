@@ -140,3 +140,20 @@ test("a reset whose snapshot does not print deletes nothing", async () => {
   assert.equal(done.type, "Error")
   assert.deepEqual([...(await rows()).keys()].sort(), [...before.keys()].sort(), "every frame is where it was")
 })
+
+test("a log prepared before the core loads is read once ahead, and no frame is lost or read twice between that read and the next", async () => {
+  fakeIndexedDB()
+  const writer = replicalog.of("inbox", DEVICE, "BoxAlone")
+  await writer.append(part(READS, 1))
+  replicalog.prepare("inbox", DEVICE, "BoxAlone")
+  await writer.append(part(READS, 2))
+  const log = replicalog.of("inbox", DEVICE, "BoxAlone")
+  const kept = await log.read()
+  const since = await log.since()
+  assert.ok(kept.type === "Val" && since.type === "Val")
+  if (kept.type !== "Val" || since.type !== "Val") return
+  const first = kept.v.frames.map(f => f.bytes[1])
+  const later = since.v.from === "After" ? since.v.frames.map(f => f.bytes[1]) : []
+  assert.deepEqual([...first, ...later], [1, 2], "each frame is read once")
+  assert.notEqual(replicalog.of("inbox", DEVICE, "BoxAlone"), log, "the prepared log is handed over once")
+})

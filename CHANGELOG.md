@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.367] - 2026-12-06
+
+### Added
+- **`suzatary mail move-grants` moves a plugin account's stored sign-ins.** For each account on
+  `sync = "plugin"` it writes the refresh token of each slot of its token file under the grant its
+  table declares for that slot, unless that name is already set. It prints names and counts, never
+  a value, and a second run writes nothing. A calendar grant not declared for `send` is named.
+
+### Changed
+- **The stream's first answer waits for less.** The worker ends a task after it starts each question, so a later question's decode no longer delays the lines' restore; the lines' log is read from the device while the core loads; and the stream's blocks are stamped as used after they are read, not before the answer.
+
+## [2.1.366] - 2026-12-06
+
+### Added
+- **A plugin account is watched, swept and searched as a Microsoft account is.** `mail idle`
+  waits on an account with `sync = "plugin"` over a session on its table's `imap` grant. The junk
+  digest reads its Junk through its plugin, and `search_older` asks its plugin for older mail and
+  lands the answer read in the older leaf of each folder the answer names, never in an inbox
+  leaf. A plugin account's folder may not be named `older-…`.
+
+### Changed
+- **A Junk message's handle is an `id`, not a `uid`.** `junk_digest` rows carry `id` and
+  `junk_show` takes it: `uid:<n>` for a Microsoft account, `sha256:<16 hex digits>` of the
+  message's bytes for a plugin account, whose answer carries no UID.
+
 ## [2.1.365] - 2026-12-06
 
 ### Changed

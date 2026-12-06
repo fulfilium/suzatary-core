@@ -279,18 +279,6 @@ mod tests {
         .expect("a roster")
     }
 
-    /// The roster's accounts are lieer's, so no plugin is loaded.
-    struct NoPlugin;
-
-    impl crate::plugged::Mailboxes for NoPlugin {
-        fn load(
-            &self,
-            table: &str,
-        ) -> Result<(suzatary_plugin::MailSource, suzatary_plugin::Effects), String> {
-            Err(format!("no plugin {table}"))
-        }
-    }
-
     fn operator_over(
         root: &Path,
         mail: Notmuch,
@@ -311,7 +299,7 @@ mod tests {
                     )),
                 ),
             ),
-            std::sync::Arc::new(NoPlugin),
+            std::sync::Arc::new(crate::plugged::NoPlugin),
         );
         Operator::new(
             mail,
