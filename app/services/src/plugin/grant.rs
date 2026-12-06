@@ -109,6 +109,11 @@ impl Grant {
     }
 
     #[must_use]
+    pub fn purpose(&self) -> Purpose {
+        self.purpose
+    }
+
+    #[must_use]
     pub fn places(&self) -> &Places {
         &self.places
     }

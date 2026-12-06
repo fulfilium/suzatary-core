@@ -14,6 +14,7 @@ pub mod graph;
 pub mod junk;
 pub mod mail_sync;
 pub mod mailbox;
+pub mod move_grants;
 pub mod oauth;
 pub mod older;
 pub mod plugged;
