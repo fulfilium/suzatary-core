@@ -219,7 +219,8 @@ fn round(base: &str, key: &prodrome_dag::sign::Secret, round: usize) {
         get(base, path);
     }
     let lines = pulled(base, "/api/stores/lines/skeleton");
-    for store in ["inbox", "topics", "topic-aliases"] {
+    pulled(base, "/api/stores/inbox/skeleton");
+    for store in ["topics", "topic-aliases"] {
         pulled(base, &format!("/api/stores/{store}/objects"));
     }
     let window: std::collections::BTreeSet<&String> = lines

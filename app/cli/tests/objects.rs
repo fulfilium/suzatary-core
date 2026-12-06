@@ -107,7 +107,7 @@ fn a_viewer_who_is_not_an_actor_may_read_but_not_post() {
         .start()
         .base;
     assert_eq!(
-        common::status(&common::get(&format!("{base6}/api/objects"))),
+        common::status(&common::get(&format!("{base6}/api/skeleton"))),
         200
     );
     let object = common::written(
@@ -454,7 +454,7 @@ fn the_phones_at_is_stored_as_the_phone_claimed_it() {
 /// holding nothing, and says so; a post naming its frontier is answered with one its next pull
 /// lacks nothing from.
 #[test]
-fn objects_since_answers_only_what_the_caller_lacks() {
+fn the_skeleton_since_answers_only_what_the_caller_lacks() {
     let (base, caps) = writer("sync-since");
     let heads: Vec<String> = caps
         .chain
@@ -464,21 +464,23 @@ fn objects_since_answers_only_what_the_caller_lacks() {
         .map(|head| head.as_str().to_owned())
         .collect();
 
-    let mut all = common::get(&format!("{base}/api/objects"));
+    let mut all = common::get(&format!("{base}/api/skeleton"));
     let everything = common::body_json(&mut all);
-    let held = everything["objects"].as_array().expect("objects").len();
+    let held = everything["nodes"].as_array().expect("nodes").len();
     assert!(held > 0);
-    assert_eq!(everything["heads"], serde_json::json!(heads));
-    assert!(everything["untrusted"].as_array().is_some());
+    assert_eq!(
+        everything["heads"],
+        serde_json::json!({ "are": "these", "heads": heads })
+    );
     assert_eq!(everything["frontier"]["count"], held);
     let since = everything["frontier"]["digest"]
         .as_str()
         .expect("a frontier")
         .to_owned();
 
-    let mut caught_up = common::get(&format!("{base}/api/objects?since={since}"));
+    let mut caught_up = common::get(&format!("{base}/api/skeleton?since={since}"));
     let quiet = common::body_json(&mut caught_up);
-    assert_eq!(quiet["objects"], serde_json::json!([]));
+    assert_eq!(quiet["nodes"], serde_json::json!([]));
     assert_eq!(quiet["since"], "Known");
 
     let object = common::written(
@@ -486,27 +488,20 @@ fn objects_since_answers_only_what_the_caller_lacks() {
         mk_completed("file-permit", at(8), "ada", "").expect("valid"),
     );
     assert_eq!(common::status(&post(&base, &[&object])), 200);
-    let mut behind = common::get(&format!("{base}/api/objects?since={since}"));
+    let mut behind = common::get(&format!("{base}/api/skeleton?since={since}"));
     let missing = common::body_json(&mut behind);
     assert_eq!(
-        missing["objects"].as_array().expect("objects").len(),
+        missing["nodes"].as_array().expect("nodes").len(),
         2,
         "the object and its signature"
     );
-    assert_eq!(missing["objects"][0]["hash"], seal_hash(&object).as_str());
-    assert_eq!(
-        missing["objects"][0]["literal"],
-        canonical_envelope(&object)
-    );
+    assert_eq!(missing["nodes"][0]["hash"], seal_hash(&object).as_str());
 
     let stranger = "e".repeat(64);
-    let mut unknown = common::get(&format!("{base}/api/objects?since={stranger}"));
+    let mut unknown = common::get(&format!("{base}/api/skeleton?since={stranger}"));
     let fallen = common::body_json(&mut unknown);
     assert_eq!(fallen["since"], "Unknown");
-    assert_eq!(
-        fallen["objects"].as_array().expect("objects").len(),
-        held + 2
-    );
+    assert_eq!(fallen["nodes"].as_array().expect("nodes").len(), held + 2);
 
     // A post naming its frontier: its receipt's frontier reaches what it posted, so the next
     // pull from it sends nothing.
@@ -526,18 +521,18 @@ fn objects_since_answers_only_what_the_caller_lacks() {
     let receipt = common::body_json(&mut receipt);
     assert_eq!(receipt["since"], "Known");
     let mut after = common::get(&format!(
-        "{base}/api/objects?since={}",
+        "{base}/api/skeleton?since={}",
         receipt["frontier"]["digest"].as_str().expect("a frontier")
     ));
     assert_eq!(
-        common::body_json(&mut after)["objects"],
+        common::body_json(&mut after)["nodes"],
         serde_json::json!([])
     );
 
     // A `since` that is not a frontier is a refusal, not a guess: heads are not one.
     for wrong in ["beef".to_owned(), heads.join(",")] {
         assert_eq!(
-            common::status(&common::get(&format!("{base}/api/objects?since={wrong}"))),
+            common::status(&common::get(&format!("{base}/api/skeleton?since={wrong}"))),
             400,
             "{wrong}"
         );

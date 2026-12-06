@@ -689,6 +689,16 @@ function recordReads(fetched: ReadonlySet<string>): void {
   writeFileSync(join(dir, basename(process.argv[1] ?? "", ".mjs").replace(/\.test$/, "")), [...reads].sort().join("\n") + "\n");
 }
 
+/** Script run in the page: `literals` is every object of the box's chain, asked by the names its skeleton gives. */
+export const CHAIN_LITERALS = `
+      const skeleton = await (await fetch("/api/skeleton")).json();
+      const names = skeleton.nodes.map((n) => n.hash).sort();
+      const literals = [];
+      for (let at = 0; at < names.length; at += 64) {
+        const answer = await (await fetch("/api/content?hashes=" + names.slice(at, at + 64).join(","))).json();
+        literals.push(...answer.objects);
+      }`
+
 /** Script run in the page: `inbox` is the core's inbox holding the box's whole skeleton and every literal a reading reads. */
 export const INBOX_HELD = `
       const skeleton = await (await fetch("/api/stores/inbox/skeleton")).json();

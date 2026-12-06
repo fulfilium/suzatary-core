@@ -39,48 +39,6 @@ fn objects(base: &str, store: &str, since: &str) -> serde_json::Value {
     common::body_json(&mut answer)
 }
 
-/// A replica holding the frontier a store's answer named lacks nothing, one holding nothing lacks
-/// everything, and the objects come parents first.
-#[test]
-fn a_replica_pulls_what_it_lacks_by_frontier() {
-    let base = writing("stores-pull");
-    let _ = answered(&base);
-    assert_eq!(
-        common::status(&common::get(&format!("{base}/api/stores/lines/objects"))),
-        404,
-        "the lines are pulled by their skeleton, whose content never sends a dead seal"
-    );
-    {
-        let store = "inbox";
-        let all = objects(&base, store, "");
-        let heads: Vec<&str> = all["heads"]
-            .as_array()
-            .expect("heads")
-            .iter()
-            .map(|head| head.as_str().expect("a name"))
-            .collect();
-        assert!(!heads.is_empty(), "{store} has heads");
-        assert_eq!(all["untrusted"], serde_json::json!([]));
-        let names: Vec<&str> = all["objects"]
-            .as_array()
-            .expect("objects")
-            .iter()
-            .map(|object| object["hash"].as_str().expect("a name"))
-            .collect();
-        assert!(heads.iter().all(|head| names.contains(head)), "{store}");
-        let since = all["frontier"]["digest"].as_str().expect("a frontier");
-        let none = objects(&base, store, since);
-        assert_eq!(
-            none["objects"],
-            serde_json::json!([]),
-            "{store} at its heads"
-        );
-        assert_eq!(none["heads"], all["heads"]);
-        assert_eq!(all["rest"], 0, "{store} fits one piece");
-        assert_eq!(none["rest"], 0);
-    }
-}
-
 /// A page from before the lines is told to load the new version rather than answered that
 /// nothing is there.
 #[test]
@@ -161,27 +119,22 @@ fn the_decorations_are_asked_by_content() {
 
 const KEPT: &str = "private, max-age=31536000, immutable";
 
-/// Each object of a store by name, with its literal: the inbox's from its whole pull, the lines'
-/// asked by the names their skeleton gives, each checked against its name.
+/// Each object of a store by name, with its literal, asked by the names its skeleton gives and
+/// checked against its name.
 fn literals(base: &str, store: &str) -> std::collections::BTreeMap<String, String> {
-    let objects = if store == "lines" {
-        let mut names: Vec<String> = skeleton(base)["nodes"]
-            .as_array()
-            .expect("nodes")
-            .iter()
-            .map(|node| node["hash"].as_str().expect("a name").to_owned())
-            .collect();
-        names.sort_unstable();
-        let (status, _, body) = content(&format!(
-            "{base}/api/stores/lines/content?hashes={}",
-            names.join(",")
-        ));
-        assert_eq!(status, 200, "{body}");
-        serde_json::from_str::<serde_json::Value>(&body).expect("JSON")["objects"].clone()
-    } else {
-        objects(base, store, "")["objects"].clone()
-    };
-    objects
+    let mut names: Vec<String> = skeleton_of(base, store)["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .map(|node| node["hash"].as_str().expect("a name").to_owned())
+        .collect();
+    names.sort_unstable();
+    let (status, _, body) = content(&format!(
+        "{base}/api/stores/{store}/content?hashes={}",
+        names.join(",")
+    ));
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str::<serde_json::Value>(&body).expect("JSON")["objects"]
         .as_array()
         .expect("objects")
         .iter()
@@ -200,7 +153,11 @@ fn literals(base: &str, store: &str) -> std::collections::BTreeMap<String, Strin
 }
 
 fn skeleton(base: &str) -> serde_json::Value {
-    let mut asked = common::get(&format!("{base}/api/stores/lines/skeleton"));
+    skeleton_of(base, "lines")
+}
+
+fn skeleton_of(base: &str, store: &str) -> serde_json::Value {
+    let mut asked = common::get(&format!("{base}/api/stores/{store}/skeleton"));
     assert_eq!(common::status(&asked), 200);
     let skeleton = common::body_json(&mut asked);
     assert_eq!(skeleton["rest"], 0, "the fixture's skeleton fits one piece");
@@ -261,7 +218,7 @@ fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
     }
     // Every other answer stays `no-store`, a stream's included, whose own header says less.
     for path in [
-        "/api/stores/inbox/objects",
+        "/api/stores/inbox/skeleton",
         "/api/stores/events",
         "/api/tip",
     ] {
@@ -390,16 +347,13 @@ fn a_chain_s_objects_are_asked_for_by_hash() {
         .as_str()
         .expect("the chain's name")
         .to_owned();
-    let mut pulled = common::get(&format!("{base}/api/objects"));
-    let pulled = common::body_json(&mut pulled);
-    let mut held: Vec<(&str, &str)> = pulled["objects"]
-        .as_array()
-        .expect("objects")
+    let (_, prints) = common::fetched(&base, "/api");
+    let mut held: Vec<(&str, &str)> = prints
         .iter()
-        .map(|object| {
+        .map(|(hash, literal)| {
             (
-                object["hash"].as_str().expect("a name"),
-                object["literal"].as_str().expect("a literal"),
+                hash.as_str(),
+                std::str::from_utf8(literal).expect("a literal"),
             )
         })
         .collect();
