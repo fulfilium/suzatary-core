@@ -64,9 +64,7 @@ mod tests {
             read(
                 "https://calendar.google.com/calendar/ical/ada%40example.test/private-7f3a/basic.ics"
             ),
-            Some(Linked::Account(
-                EmailAddress::new("ada@example.test").expect("an address")
-            ))
+            Some(Linked::Account(suzatary_testkit::world::mail::ada_address()))
         );
         for other in [
             "https://calendar.google.com/calendar/ical/c_1f2e%40group.calendar.google.com/private-7f3a/basic.ics",

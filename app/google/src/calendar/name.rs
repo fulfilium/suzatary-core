@@ -242,7 +242,7 @@ mod tests {
     fn a_calendars_name_is_its_own() {
         use crate::calendar::{Listed, Provider};
         use suzatary_mail::mail::address::EmailAddress;
-        let ada = EmailAddress::new("ada@example.test").expect("an address");
+        let ada = suzatary_testkit::world::mail::ada_address();
         let long =
             EmailAddress::new(&format!("{}@example.test", "a".repeat(120))).expect("an address");
         let listed = |id: &str, primary| Listed {

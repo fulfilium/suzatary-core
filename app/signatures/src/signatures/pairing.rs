@@ -343,6 +343,8 @@ impl<'de> Deserialize<'de> for Pairing {
 
 #[cfg(test)]
 mod tests {
+    use suzatary_testkit::world::ada;
+
     use super::*;
     use crate::signatures::InMemoryPairings;
 
@@ -351,10 +353,6 @@ mod tests {
             .and_then(|day| day.and_hms_opt(12, minute, 0))
             .expect("a real instant")
             .and_utc()
-    }
-
-    fn ada() -> Actor {
-        Actor::new("ada").expect("a roster name")
     }
 
     fn code(text: &str) -> Code {

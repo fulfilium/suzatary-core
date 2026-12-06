@@ -194,24 +194,13 @@ mod tests {
         stores: &Stores,
         upkeep: Option<&str>,
     ) -> (Vec<usize>, Vec<String>) {
-        use suzatary_base::chains::{ChainName, ChainPolicy, Chains};
-        let policy = |name: &str| ChainPolicy {
-            name: ChainName::new(name).expect("a slug"),
-            untrusted: prodrome_data::policy::Untrusted::of([]),
-            roster: std::collections::BTreeSet::new(),
-            root: suzatary_connect::cast::keys::root(),
-            naming: suzatary_base::chains::Naming::AsActs,
-        };
+        use suzatary_base::chains::ChainName;
+        use suzatary_testkit::world::deployment;
+        let policy = |name: &str| deployment::chain(name, prodrome_data::policy::Untrusted::of([]));
         let (life, ops) = (policy("life"), policy("ops"));
         let deployment = Deployment {
-            viewers: std::collections::BTreeSet::new(),
-            actors: std::collections::BTreeMap::new(),
-            chains: Chains::of(vec![life.clone(), ops.clone()]).expect("two chains"),
-            categories: std::collections::BTreeMap::new(),
-            app_url: "https://example.test".to_owned(),
-            coding: None,
             upkeep: upkeep.map(|name| ChainName::new(name).expect("a slug")),
-            zone: suzatary_base::zone::Zone::UTC,
+            ..deployment::of(vec![life.clone(), ops.clone()])
         };
         let caps = crate::secretary::Secretary {
             health,

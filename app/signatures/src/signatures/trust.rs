@@ -394,10 +394,12 @@ fn reading(registrar: &Registrar, heads: &[Hash]) -> Key {
 #[cfg(test)]
 mod tests {
     use prodrome_dag::sign::Secret;
-    use prodrome_data::event::{Actor, Envelope, Hash, seal_hash};
+    use prodrome_data::event::{Envelope, Hash, seal_hash};
     use prodrome_data::genesis::{Genesis, Nonce};
     use prodrome_data::sign::{KeyAdded, mk_key_revoked};
     use suzatary_record::record::ChainEvent;
+
+    use suzatary_testkit::world::ada;
 
     use super::*;
     use crate::signatures::{Endorsement, Enrolment};
@@ -406,10 +408,6 @@ mod tests {
 
     fn secret(digit: char) -> Secret {
         Secret::new(&digit.to_string().repeat(64)).expect("a seed")
-    }
-
-    fn ada() -> Actor {
-        Actor::new("ada").expect("a roster name")
     }
 
     fn named(objects: &mut Objects, object: Envelope<ChainEvent>) -> Hash {

@@ -25,7 +25,7 @@ mod tests {
     /// Stored name: the secret store keeps a grant under it.
     #[test]
     fn a_grant_is_kept_under_the_accounts_name() {
-        let ada = EmailAddress::new("ada@example.test").expect("an address");
+        let ada = suzatary_testkit::world::mail::ada_address();
         assert_eq!(grant_name(&ada), "GOOGLE_GRANT_ADA_AT_EXAMPLE_TEST");
     }
 }

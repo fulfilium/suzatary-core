@@ -386,19 +386,15 @@ pub(crate) fn sooner(a: NextChange, b: NextChange) -> NextChange {
 
 #[cfg(test)]
 mod tests {
-    use prodrome_data::literal::Datetime;
     use prodrome_fpl::fpl;
+    use suzatary_testkit::world::minutes;
 
     use super::*;
-
-    fn at(hour: u32) -> Datetime {
-        Datetime::new(2026, 10, 4, hour, 0, 0, 0).expect("an instant")
-    }
 
     fn an_answer() -> impl proptest::strategy::Strategy<Value = NextChange> {
         use proptest::prelude::*;
         (proptest::option::of(0i64..20), any::<bool>()).prop_map(|(hours, exact)| NextChange {
-            at: hours.map(|h| fpl::instant_of(at(0)) + chrono::Duration::hours(h)),
+            at: hours.map(|h| fpl::instant_of(minutes(0)) + chrono::Duration::hours(h)),
             exact: exact || hours.is_none(),
         })
     }
