@@ -1,7 +1,7 @@
 //! The fence's mailbox: every mode returns messages the way an honest or a forging plugin would.
 //!
 //! The cursor names the mode and its argument, `<mode> <argument>`, with `honest` the default. The
-//! argument is the name of the grant to open a session with, by default the first name lent.
+//! argument is the name of the grant to open a session with; where none is named, the first name lent.
 
 #[allow(clippy::same_length_and_capacity)]
 mod bindings {
@@ -34,8 +34,6 @@ impl Guest for Fence {
         let (mode, argument) = split.map_or((&cursor[..], &[][..]), |at| {
             (&cursor[..at], &cursor[at + 1..])
         });
-        // A cursor that names none gets the one grant the call is lent, as `plugin check` runs: a
-        // first call has no cursor, and the cursor an honest call returns is `done`.
         let grant = || match String::from_utf8_lossy(argument).into_owned() {
             named if named.is_empty() => credentials
                 .first()
