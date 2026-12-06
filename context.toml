@@ -430,7 +430,7 @@ scripts = ["scripts/web-inputs.sh"]
 name = "viewtree"
 path = "app/viewtree"
 shape = "crate"
-depends = []
+depends = ["prodrome-json"]
 scripts = ["scripts/wire.sh"]
 
 [[unit]]
