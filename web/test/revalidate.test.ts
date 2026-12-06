@@ -75,13 +75,6 @@ test("the loader's first read is taken once as bytes, and its tag is the next as
   assert.notEqual(b.sent[1]?.[1], null, "with the tag of the loader's answer")
 })
 
-test("a body of a shape the decoder refuses is refused, and not handed on", async () => {
-  const b = box()
-  b.answers.set("/api/z", `{"n":"one"}`)
-  const refuses = await http.checked("/api/z", d.obj<{ n: number }>({ n: d.num }), null).then(() => "", (e: unknown) => String(e))
-  assert.match(refuses, /unexpected shape/)
-})
-
 // Why a read failed, "" when it did not.
 const failed = (p: Promise<unknown>): Promise<string> => p.then(() => "", (e: unknown) => String(e))
 

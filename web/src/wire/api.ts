@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -17,14 +17,6 @@ export const about = (): Promise<AboutPayload> => http.get("/api/about", payload
 
 
 export const waitingCount = (): Promise<WaitingPayload> => http.get("/api/waiting", payload.WaitingPayload);
-
-const paged = (account: string, before: string): string =>
-  (account === "" ? "" : `&account=${encodeURIComponent(account)}`) +
-  (before === "" ? "" : `&before=${encodeURIComponent(before)}`);
-
-/** A notmuch query, passed through; `before` is the oldest row shown, "" for the newest. */
-export const mailSearch = (q: string, account: string, limit: number, before = ""): Promise<MailSearchPayload> =>
-  http.get(`/api/mail/search?q=${encodeURIComponent(q)}&limit=${limit}${paged(account, before)}`, payload.MailSearchPayload);
 
 // Not under `app.apiBase`: a conversation reads every chain and the mail, so it is no chain's.
 

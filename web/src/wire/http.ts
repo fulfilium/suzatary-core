@@ -197,11 +197,10 @@ export namespace http {
   export const get = <A>(path: string, decoder: d.Decoder<A>, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<A> =>
     body(path, bound, keeping).then(t => parsed(path, decoder, t))
 
-  // A body of this path read elsewhere, and the tag the box gave it.
   export type Early = { readonly bytes: Uint8Array; readonly tag: string | null }
 
-  // A read the decoder has accepted, handed on as the bytes the box sent, for the reader that parses them itself. An
-  // `early` body stands for the first read, and its tag is sent with the next.
+  // A read the decoder has accepted, handed on as the bytes the box sent. An `early` body stands for the first read, and
+  // its tag is sent with the next.
   export const checked = async <A>(path: string, decoder: d.Decoder<A>, early: Early | null): Promise<text.Text<A>> => {
     if (early === null) {
       const t = await body(path, WALL, "Kept")

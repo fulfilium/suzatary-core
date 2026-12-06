@@ -261,7 +261,7 @@ export namespace storesync {
 
   let moved: (name: stores.Name) => void = () => {}
 
-  // One stream for every store, opened in the worker for the shell, which pulls a wanted store lacking a frame's heads.
+  // One stream for every store, opened by the worker for the shell.
   export const listen = (hears: (name: stores.Name) => void): (() => void) => {
     moved = hears
     void remote.ask({ type: "Events", on: true }, lanes.FIRST)

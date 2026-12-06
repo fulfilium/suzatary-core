@@ -39,8 +39,8 @@ export namespace primed {
     return started === null ? null : started.read
   }
 
-  // The body of the read started for `path`, once, as bytes nothing has decoded: none where nothing started or the box
-  // answered with a refusal, which the app asks again as a read of its own. A read that failed fails here.
+  // The body of the read started for `path`, once, undecoded: none where nothing started or the box refused it, which the
+  // app asks again itself. A read that failed fails here.
   export const body = async (path: string): Promise<http.Early | null> => {
     const early = await take(path)
     if (early?.type === "Failed") wait.waited(path)(early.e)

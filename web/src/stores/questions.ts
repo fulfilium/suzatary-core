@@ -99,7 +99,7 @@ export namespace questions {
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
     List: { q: { readonly chain: string; readonly at: string | null }; a: Listed }
-    // The box's `GET …/fold` as it sent it, checked here; `early` is the body the loader's read of the same path already brought.
+    // The box's `GET …/fold` as it sent it, checked here; `early` is the loader's read of it, if it brought one.
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
@@ -126,7 +126,7 @@ export namespace questions {
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
     Pull: { q: Record<never, never>; a: boolean }
-    // The box's stream of the stores' heads opened, or closed: each word of it is said as `Heard`, and each open pulls what a reading asked for.
+    // The box's stream of the stores' heads opened or closed; each word is said as `Heard`, each open pulls what a reading asked for.
     Events: { q: { readonly on: boolean }; a: null }
     // A prefetch waits while no page is shown.
     Shown: { q: { readonly on: boolean }; a: null }
@@ -176,9 +176,8 @@ export namespace questions {
   export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
   export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>> }
 
-  // Said unasked. `Heard`: a word of the box's stream of the stores' heads, and whether it moved them; `Left`: what every
-  // reading left out, once that moved; `Gone`: the box refused this device's key on a worker read; `Stale`: refused this
-  // build's contract; `Unloaded`: the core did not load.
+  // Said unasked. `Heard`: a word of the stores' stream; `Left`: what every reading left out, once that moved; `Gone`: the box
+  // refused this device's key on a worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
   export type Said =
     | storeset.Said
     | chainsync.Said
@@ -210,7 +209,6 @@ export namespace questions {
     const session = new core.Session()
     const readings = new core.Readings()
 
-    // Each chain's reading of what stands, made once per move of it.
     const todos = new Map<string, { readonly version: number; readonly t: Todos }>()
     const todosOf = (c: chainsync.Chain): Todos => {
       const known = todos.get(c.name)
@@ -236,7 +234,6 @@ export namespace questions {
       }
       return named
     }
-    // The chains a reading is priced through: each that holds what a pull landed.
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
     // A chain restored with every other, so what it refers to is read too.
     const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
@@ -496,7 +493,6 @@ export namespace questions {
           return scoped(
             turn,
             () => ({ type: "Objects", names: chosenOf(held, stores.topics().reading, q.chosen, q.pages).map(n => n.hash) }),
-            // Measured in the worker as `stream:read`, from its words held to its answer.
             () => {
               phases.mark("stream content held")
               const start = performance.now()

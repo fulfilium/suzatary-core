@@ -36,7 +36,6 @@ export namespace stream {
 
   export const TICK_MS = 30_000
 
-  // The worker's: it sees no page, so the page says when it is shown.
   export const background: Wake = back => {
     const tick = setInterval(back, TICK_MS)
     self.addEventListener("online", back)
