@@ -55,13 +55,21 @@ impl Step {
             .map(|paths| paths.split(',').collect())
     }
 
-    /// Whether the step reads every file of scripts/, as one that names none of them does.
+    /// The scripts a step reads one by one: an `all-but:` step's exceptions or an `only:` step's
+    /// entries under scripts/. None means it reads all of scripts/.
+    #[must_use]
+    pub fn named_scripts(&self) -> Vec<&str> {
+        let only = self.only().unwrap_or_default();
+        self.but()
+            .into_iter()
+            .chain(only.into_iter().filter(|p| p.starts_with("scripts/")))
+            .collect()
+    }
+
+    /// Whether the step reads every file of scripts/.
     #[must_use]
     pub fn reads_all_scripts(&self) -> bool {
-        self.only().map_or_else(
-            || self.but().is_empty(),
-            |only| !only.iter().any(|p| p.starts_with("scripts/")),
-        )
+        self.named_scripts().is_empty()
     }
 
     /// Whether a kept step, as one unit, reads `path`.

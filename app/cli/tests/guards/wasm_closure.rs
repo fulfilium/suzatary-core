@@ -19,53 +19,42 @@ fn nix_list(flake: &str, name: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The directories under `app/` of the workspace crates a wasm32 build of `roots` compiles; a
-/// build script counts and a test-only dependency does not.
+/// The directories under `app/` of the workspace crates `roots` depend on, itself included: the
+/// path dependencies of each manifest, a build script's counted and a test-only one not, whatever
+/// the target. Manifests alone, so nothing is downloaded.
 fn closure(roots: &BTreeSet<String>) -> BTreeSet<String> {
     let out = Command::new("cargo")
-        .args(["metadata", "--format-version", "1", "--offline"])
         .args([
-            "--filter-platform",
-            "wasm32-unknown-unknown",
-            "--manifest-path",
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--offline",
         ])
+        .arg("--manifest-path")
         .arg(repo().join("app/Cargo.toml"))
         .output()
         .expect("cargo metadata runs");
     assert!(out.status.success(), "cargo metadata: {out:?}");
     let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).expect("it parses");
+    let packages = metadata["packages"].as_array().expect("packages");
     let text = |v: &serde_json::Value| v.as_str().expect("a string").to_owned();
-    let mut todo: Vec<String> = metadata["packages"]
-        .as_array()
-        .expect("packages")
-        .iter()
-        .filter(|p| roots.contains(&text(&p["name"])))
-        .map(|p| text(&p["id"]))
-        .collect();
+    let mut todo: Vec<String> = roots.iter().cloned().collect();
     let mut seen: BTreeSet<String> = todo.iter().cloned().collect();
-    while let Some(id) = todo.pop() {
-        let node = metadata["resolve"]["nodes"]
-            .as_array()
-            .expect("nodes")
+    while let Some(name) = todo.pop() {
+        let package = packages
             .iter()
-            .find(|n| text(&n["id"]) == id)
-            .expect("a node");
-        for dep in node["deps"].as_array().expect("deps") {
-            let compiled = dep["dep_kinds"]
-                .as_array()
-                .expect("kinds")
-                .iter()
-                .any(|kind| kind["kind"] != "dev");
-            if compiled && seen.insert(text(&dep["pkg"])) {
-                todo.push(text(&dep["pkg"]));
+            .find(|p| text(&p["name"]) == name)
+            .expect("a workspace crate");
+        for dep in package["dependencies"].as_array().expect("dependencies") {
+            if !dep["path"].is_null() && dep["kind"] != "dev" && seen.insert(text(&dep["name"])) {
+                todo.push(text(&dep["name"]));
             }
         }
     }
-    metadata["packages"]
-        .as_array()
-        .expect("packages")
+    packages
         .iter()
-        .filter(|p| p["source"].is_null() && seen.contains(&text(&p["id"])))
+        .filter(|p| seen.contains(&text(&p["name"])))
         .filter_map(|p| {
             let manifest = text(&p["manifest_path"]);
             let dir = std::path::Path::new(&manifest).parent()?.file_name()?;
