@@ -543,6 +543,15 @@ impl Instance {
             ..file.persona
         };
         let mail = file.mail.rooted(&data);
+        if let Some(unnamed) =
+            (mail.accounts.plugins()).find(|table| plugins.named(table).is_none())
+        {
+            bail!(
+                "{}: a mail account is read by the plugin {unnamed:?}, and no [[plugins]] table \
+                 is named so",
+                path.display()
+            );
+        }
         let settables = Settables::of_deployment(
             suzatary_io_model::model::TOKEN,
             NonEmpty::listed(notify.as_ref()).iter().copied(),

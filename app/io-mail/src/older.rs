@@ -233,7 +233,9 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
                 let token = self.google.token(account.email.address())?;
                 self.gmail(account, &token, query, range)
             }
-            Sync::Proton(_) => Err(Unsearched::NoServerSearch(account.email.to_string())),
+            Sync::Proton(_) | Sync::Plugin(_) => {
+                Err(Unsearched::NoServerSearch(account.email.to_string()))
+            }
         }
     }
 

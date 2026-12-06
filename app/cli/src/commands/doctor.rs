@@ -199,6 +199,7 @@ fn deployment(path: &Path) {
                     }
                     Sync::MsImap(ms) => format!("ms-imap ({})", ms.authority),
                     Sync::Proton(proton) => format!("proton ({})", proton.channel),
+                    Sync::Plugin(plugged) => format!("plugin ({})", plugged.plugin),
                 };
                 let folders = if account.inbox_folders().is_empty() {
                     "labels".to_owned()

@@ -16,6 +16,7 @@ pub mod mail_sync;
 pub mod mailbox;
 pub mod oauth;
 pub mod older;
+pub mod plugged;
 pub mod pullers;
 pub mod smtp;
 pub mod sync;
