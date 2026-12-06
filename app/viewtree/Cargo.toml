@@ -15,9 +15,10 @@ path = "src/lib.rs"
 
 [features]
 # A program a host page drives over JSON (`host`, `export!`).
-host = ["dep:serde", "dep:serde_json", "dep:ts-rs"]
+host = ["dep:prodrome_json", "dep:serde", "dep:serde_json", "dep:ts-rs"]
 
 [dependencies]
+prodrome_json = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 ts-rs = { workspace = true, optional = true }

@@ -6,10 +6,10 @@ use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use suzatary_api::wire::{Authoring, BriefingsPayload, NewTodo};
-use suzatary_base::opaque::Opaque;
+use suzatary_base::opaque::{self, Opaque};
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
 use suzatary_record::todo::{Price, TodoFields};
@@ -39,7 +39,7 @@ use crate::todoparts::{
 use crate::zone::{day_ms, ms as ms_of};
 
 /// Which chain's list, and when it was opened.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodosFlags")]
 pub struct Flags {
     pub context: Context,
@@ -127,7 +127,7 @@ pub enum Listen {
 viewtree::kinded!(Listen: Keys);
 
 /// How the list groups; ancestry nests under each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson)]
 #[serde(rename_all = "lowercase")]
 pub enum Grouping {
     Category,
@@ -152,7 +152,7 @@ const GROUPINGS: [(Grouping, &str); 3] = [
 ];
 
 /// Which lifecycle states the list shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum States {
     #[default]
@@ -201,7 +201,7 @@ impl Filter {
         Filter {
             states: v
                 .get("state")
-                .and_then(|s| serde_json::from_value(s.clone()).ok())
+                .and_then(|s| opaque::typed(s).ok())
                 .unwrap_or_default(),
             category: choice("category"),
             kind: choice("kind"),
@@ -1255,7 +1255,7 @@ impl Model {
             Input::Heard {
                 ask: Listen::Keys,
                 frame,
-            } => match serde_json::from_str::<Keyed>(&frame) {
+            } => match prodrome_json::from_str::<Keyed>(&frame) {
                 Ok(k) => self.key(k),
                 Err(_) => Vec::new(),
             },
@@ -1265,17 +1265,17 @@ impl Model {
 
     /// A value that does not parse reads as its default. A tab's register is read once, at open:
     /// a later reading echoes the page's own write and could undo a newer one.
-    fn kept_read(&mut self, k: Kept, v: Value) {
+    fn kept_read(&mut self, k: Kept, v: &Value) {
         if let (_, false) = self.kept(k)
             && !self.restored.insert(k)
         {
             return;
         }
         match k {
-            Kept::Filter => self.filter = Filter::of(&v),
-            Kept::By => self.by = serde_json::from_value(v).unwrap_or(Grouping::Category),
+            Kept::Filter => self.filter = Filter::of(v),
+            Kept::By => self.by = opaque::typed(v).unwrap_or(Grouping::Category),
             Kept::Folds => {
-                self.folds = serde_json::from_value::<BTreeMap<String, Value>>(v)
+                self.folds = opaque::typed::<BTreeMap<String, Opaque>>(v)
                     .unwrap_or_default()
                     .into_iter()
                     .filter_map(|(k, v)| v.as_bool().map(|b| (k, b)))
@@ -1358,7 +1358,7 @@ impl Model {
                 self.routed(v)
             }
             Hold::Kept(k) => {
-                self.kept_read(k, value(reading).unwrap_or(Value::Null));
+                self.kept_read(k, &value(reading).unwrap_or(Value::Null));
                 Vec::new()
             }
             Hold::Briefings => {

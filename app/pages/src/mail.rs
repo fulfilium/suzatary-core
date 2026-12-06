@@ -1,7 +1,7 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
 //! badge, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_api::wire::InboxPayload;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
@@ -21,7 +21,7 @@ use crate::runtime::{
 };
 use crate::zone::when;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "MailFlags")]
 pub struct Flags {
     pub context: Context,

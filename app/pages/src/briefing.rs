@@ -1,6 +1,6 @@
 //! One day's briefing, rendered by the box: the secretary's brief, or the saved Typst file.
 
-use serde::Deserialize;
+use prodrome_json::FromJson;
 use suzatary_api::wire::{BriefingDay, BriefingPayload};
 use suzatary_base::reference::{Reference, mentions};
 use ts_rs::TS;
@@ -17,7 +17,7 @@ use crate::zone::Offset;
 /// The path's word for the owner's day now; the box resolves it.
 pub const TODAY: &str = "today";
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "BriefingAt")]
 pub struct At {
     /// `YYYY-MM-DD`.

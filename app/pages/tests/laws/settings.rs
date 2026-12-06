@@ -237,7 +237,7 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
 /// An input of `allow.json`, which names the ask it carries by a label.
 fn scene_input(one: &Value) -> settings::Msg {
     if one["type"] == "Context" {
-        let context = serde_json::from_value(one.clone()).expect("a context");
+        let context = prodrome_json::from_str(&one.to_string()).expect("a context");
         return settings::Msg::Host(Box::new(Input::Context(context)));
     }
     let label = one["ask"].as_str().unwrap_or_default();

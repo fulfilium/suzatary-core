@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use prodrome_json::FromJson;
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,7 +37,7 @@ enum Told {
     Echo(u8),
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, FromJson)]
 #[serde(tag = "type")]
 enum Wired {
     Ask { n: u8 },
