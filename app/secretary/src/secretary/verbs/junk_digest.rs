@@ -24,10 +24,10 @@ impl Verb for JunkDigest {
     type Answer = Value;
     const NAME: &'static str = "junk_digest";
     const DESCRIPTION: &'static str = "SWEEP A JUNK FOLDER: the mail the triage queue never sees. For each \
-        Microsoft account (or only `account`), the last `days` (default 30) of \
+        account whose Junk the box reads (or only `account`), the last `days` (default 30) of \
         Junk as a count per sender domain (the 50 commonest), and in full the \
         50 newest headers NOT from a churn domain: from, subject, date and the \
-        `uid` `junk_show` opens; `domains_left_out` and `listed_left_out` count \
+        `id` `junk_show` opens; `domains_left_out` and `listed_left_out` count \
         the rest. `churn` names this deployment's own entries and the seed's size. \
         Read-only: nothing is marked read, moved or deleted, and nothing here \
         can. An account whose sign-in lapsed answers `needs_login`, a sentence \

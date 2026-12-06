@@ -6,14 +6,14 @@ use crate::common;
 use common::{FakeJunk, Fakes, JunkFolder};
 use serde_json::{Value, json};
 use suzatary_connect::cast::CAST;
-use suzatary_triage::mail::junk::{ChurnList, JunkHeader, KeepList, Uid};
+use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, KeepList};
 
 const CHURN: &str = "offers.example.net";
 const SMALL: &str = "ada@example.org";
 
 fn header(uid: u32, name: &str, address: &str, subject: &str) -> JunkHeader {
     JunkHeader::new(
-        Uid(uid),
+        JunkId::Uid(uid),
         Some(name),
         Some(address),
         subject,

@@ -694,6 +694,9 @@ fn every_response() -> Vec<Responded> {
         Responded::Withdrawn(Withdrawal::DoneElsewhere {
             what: "its change is already in main".to_owned(),
         }),
+        Responded::Done(Done::Found {
+            reference: "mail:abcdef012345".to_owned(),
+        }),
     ]
 }
 
@@ -728,13 +731,14 @@ fn arm(response: &Responded) -> usize {
             ..
         } => 12,
         Responded::Withdrawn(Withdrawal::DoneElsewhere { .. }) => 13,
+        Responded::Done(Done::Found { .. }) => 14,
     }
 }
 
 #[test]
 fn every_response_is_every_arm() {
     let arms: std::collections::BTreeSet<usize> = every_response().iter().map(arm).collect();
-    assert_eq!(arms, (0..14).collect());
+    assert_eq!(arms, (0..15).collect());
 }
 
 /// A proposal waits exactly until the inbox records a settled response, except a send that

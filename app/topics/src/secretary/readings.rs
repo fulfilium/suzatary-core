@@ -1095,6 +1095,10 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
         Some(Responded::Done(Done::Sent { recipients, .. })) => {
             (wire::ProposalState::Sent, recipients.join(", "))
         }
+        Some(Responded::Done(Done::Found { reference })) => (
+            wire::ProposalState::Sent,
+            format!("already sent, found as {reference}"),
+        ),
         // A chain id is no word of the owner's, so the line counts.
         Some(Responded::Done(Done::Applied { objects, .. })) => (
             wire::ProposalState::Applied,

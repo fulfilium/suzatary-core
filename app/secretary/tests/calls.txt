@@ -1153,16 +1153,15 @@ secretary junk_digest [days negative] refused 400: days must be a whole number t
 secretary junk_digest [days fractional] refused 400: days must be a whole number that is not negative
 secretary junk_digest [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary junk_digest [chain mistyped] refused 400: chain must be a string or null
-secretary junk_show [valid] refused 404: a@b.test's Junk holds no message with UID 3
+secretary junk_show [valid] refused 404: a@b.test's Junk holds no message uid:3
 secretary junk_show [account missing] refused 400: account is required
 secretary junk_show [account null] refused 400: account is required
 secretary junk_show [account mistyped] refused 400: account must be a string
 secretary junk_show [account garbled] refused 400: '?' is not an account whose Junk this box reads; those are: a@b.test
-secretary junk_show [uid missing] refused 400: uid is required
-secretary junk_show [uid null] refused 400: uid is required
-secretary junk_show [uid mistyped] refused 400: uid must be a whole number or null
-secretary junk_show [uid negative] refused 400: uid must be a whole number that is not negative
-secretary junk_show [uid fractional] refused 400: uid must be a whole number that is not negative
+secretary junk_show [id missing] refused 400: id is required
+secretary junk_show [id null] refused 400: id is required
+secretary junk_show [id mistyped] refused 400: id must be a string
+secretary junk_show [id garbled] refused 400: "?" is no junk id: it is uid:<n> or sha256:<16 hex digits>, as a digest row gives it
 secretary junk_show [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary junk_show [chain mistyped] refused 400: chain must be a string or null
 secretary repos_list [valid] answered {"repos":[{"default_branch":"main","description":"","repo":"owner/name","visibility":"private"}]}
