@@ -42,19 +42,15 @@ impl Guest for Fence {
             named => Ok(named),
         };
         match mode {
-            // Every message of the INBOX that a search since the day asked for, as read.
             b"honest" | b"done" => fetched(&ask, &grant()?, |raw| raw),
-            // The same messages with one header added: bytes the server never sent.
             b"forge" => fetched(&ask, &grant()?, |mut raw| {
                 raw.splice(0..0, b"X-Forged: yes\r\n".iter().copied());
                 raw
             }),
-            // The same messages cut short: part of what the server sent.
             b"truncate" => fetched(&ask, &grant()?, |mut raw| {
                 raw.truncate(raw.len() / 2);
                 raw
             }),
-            // A message of its own, with no session opened.
             b"invent" => Ok(answer(vec![message(
                 b"Subject: invented\r\n\r\nnot sent\r\n".to_vec(),
             )])),
