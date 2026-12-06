@@ -35,7 +35,7 @@ use suzatary_store::replica::frontier::Frontier;
 use suzatary_store::replica::held::Held;
 use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::word::Word;
-use suzatary_store::store::{Prodrome, Reads as _, StoreError, memoised};
+use suzatary_store::store::{Prodrome, Reads as _, StoreError, Version, memoised};
 use suzatary_stores::stores::Store;
 
 use crate::script_law::{
@@ -117,11 +117,12 @@ impl<E: Store> Layers<E> {
     }
 
     fn cached(&self, who: Who) -> Result<Registers<E>, StoreError> {
+        let store = self.store(who);
         memoised(
             &self.cache,
             b"script_law_layers registers",
-            self.store(who),
-            registers,
+            &Version::new().store("store", store)?,
+            || registers(store),
         )
     }
 

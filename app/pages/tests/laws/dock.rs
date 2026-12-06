@@ -4,6 +4,7 @@
 
 use proptest::prelude::*;
 use proptest::sample::Index;
+use proptest::strategy::ValueTree;
 use suzatary_pages::desk::{Dock, Model, Pinned, share};
 
 use super::desk::Host;
@@ -698,6 +699,30 @@ fn the_secretary_is_erased_by_its_absence() {
     let (held, all) = (held_steps.get(), all_steps.get());
     eprintln!("erasure: {held} of {all} steps with a held secretary, over {total} runs");
     assert!(held * 5 >= all, "{held} of {all}");
+}
+
+/// The index at the front of every list: the value an `Index` shrinks to.
+fn front() -> Index {
+    let mut tree = any::<Index>()
+        .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
+        .expect("an index is drawn");
+    while tree.simplify() {}
+    tree.current()
+}
+
+/// A counterexample of an older desk, kept: a page typed with an odd tree tail, the secretary
+/// shown behind it, a link followed in the secretary's tile, then the list opened in the first
+/// tile. The desk that was told the secretary kept the typed page beside the list.
+#[test]
+fn a_page_typed_with_a_tree_tail_is_erased_by_the_secretary() {
+    let steps = [
+        Step::Typed("#/mail/m~|!(|(%2F,2*),,,,,,,)".to_owned()),
+        Step::Say(Say::Held(String::new())),
+        Step::Show,
+        Step::OpenInAside("#/inbox".to_owned()),
+        Step::Open(front(), "#/".to_owned()),
+    ];
+    erased("#/", &steps).expect("the secretary is erased by its absence");
 }
 
 /// A bare secretary address stands beside the page it is about, in that page's workspace, and its

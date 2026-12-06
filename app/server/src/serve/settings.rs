@@ -18,7 +18,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::repository::{Checkout, GitDirs};
 use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_lines::timings::{Part, Phase, timed};
-use suzatary_store::store::StoreError;
+use suzatary_store::store::Version;
 
 use super::State;
 use super::call::Call;
@@ -58,11 +58,12 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     })?;
     let storage = timed(part(Part::Storage), || storage(state));
     let asking = timed(part(Part::Inbox), || {
+        let inbox = caps.secretary.inbox;
         suzatary_store::store::memoised(
             &state.asking,
             b"settings::overview::Asking::open of the inbox's fold",
-            caps.secretary.inbox,
-            |inbox| {
+            &Version::new().store("inbox", inbox)?,
+            || {
                 Ok(Asking::open(
                     &suzatary_inbox::secretary::inbox::Fold::of(&inbox.nodes()?),
                     &release,
@@ -105,28 +106,10 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
 }
 
 fn build(state: &State, now: suzatary_base::capability::Datetime) -> Result<Build, Refusal> {
-    let about = || {
-        state
-            .stamp
-            .about(&state.projects, &state.chains_read().set(now))
-            .map(|about| Build::of(&about))
-    };
-    let Some(project) = state
-        .project()?
-        .and_then(|project| state.chains.get(project.chain.as_str()))
-    else {
-        return about();
-    };
-    let function = format!(
-        "settings::overview::Build::of GET /api/about, built {}",
-        state.stamp.build()
-    );
-    Ok(suzatary_store::store::memoised(
-        &state.built,
-        function.as_bytes(),
-        project.caps.secretary.chain,
-        |_| about().map_err(|refused| StoreError::unreadable("chain", refused.message())),
-    )?)
+    state
+        .stamp
+        .about(&state.projects, &state.chains_read().set(now))
+        .map(|about| Build::of(&about))
 }
 
 fn storage(state: &State) -> Storage {
