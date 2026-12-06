@@ -18,6 +18,7 @@ pub mod oauth;
 pub mod older;
 pub mod plugged;
 pub mod pullers;
+pub mod signing;
 pub mod smtp;
 pub mod sync;
 pub mod tables;

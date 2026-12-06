@@ -13,7 +13,7 @@ use suzatary_mail::mail::account::{ByPlugin, MailAccount, Sync};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{Calendar, NeedsLogin, OauthError, Protocol as _, Silent};
 use suzatary_mail::mail::slot::Slot;
-use suzatary_plugin::{Credential, Effects, credential};
+use suzatary_plugin::{Credential, Effects, SignIn, credential};
 use suzatary_services::plugin::{Allowed, Grant, Manifest, Place, Reads, Sends};
 
 use crate::oauth::TokenStore;
@@ -86,6 +86,27 @@ impl Tables {
         }
     }
 
+    /// Asks for the device code that signs `by` in to the grant its table declares for `slot`.
+    /// The sign-in keeps its refresh token under that grant's name and no other.
+    ///
+    /// # Errors
+    /// [`OauthError::Refused`] naming a table or a slot with no grant, or a grant that is no device
+    /// code, and the provider's refusal, among them [`OauthError::AdminApproval`].
+    pub fn begin_sign_in(&self, by: &ByPlugin, slot: Slot) -> Result<SignIn, OauthError> {
+        let grant = self
+            .of(&by.plugin)
+            .and_then(|table| slot_grant(table, slot))
+            .ok_or_else(|| OauthError::Refused {
+                code: "grant".to_owned(),
+                description: format!(
+                    "the plugin {} declares no {slot} grant to sign in to",
+                    by.plugin,
+                    slot = slot.name()
+                ),
+            })?;
+        SignIn::begin(grant, &self.effects)
+    }
+
     fn through_grant(
         &self,
         by: &ByPlugin,
@@ -125,6 +146,14 @@ impl Tables {
             Err(Refusal::CredentialUnset(_)) => Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted {
                 email: account.to_string(),
                 slot: Calendar::SLOT,
+            })),
+            Err(Refusal::NeedsAdministrator {
+                code, description, ..
+            }) => Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval {
+                email: account.to_string(),
+                slot: Calendar::SLOT,
+                code: code.to_string(),
+                description: description.to_string(),
             })),
             Err(other) => Err(refused(other.to_string())),
         }
@@ -179,7 +208,7 @@ mod tests {
 
         [[plugins.grants]]
         name = "PLUGIN_MICROSOFT_CALENDAR"
-        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "calendars" }
+        flow = { kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "calendars" }
         purpose = ["read"]
         origin = "https://graph.example.test"
         paths = ["/v1.0/me/"]
@@ -270,5 +299,138 @@ mod tests {
         assert!(!never.holds(&by, Slot::Calendar));
         assert!(signed_in.holds(&by, Slot::Calendar));
         assert!(!signed_in.holds(&by, Slot::Imap));
+    }
+
+    fn manifests() -> Vec<Manifest> {
+        #[derive(serde::Deserialize)]
+        struct Instance {
+            #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
+            plugins: Vec<Manifest>,
+        }
+        toml::from_str::<Instance>(MICROSOFT)
+            .expect("a table")
+            .plugins
+    }
+
+    fn microsoft_table() -> ByPlugin {
+        ByPlugin {
+            plugin: "microsoft".to_owned(),
+            inbox_folders: Folders::inbox(),
+            kept_folders: Vec::new(),
+        }
+    }
+
+    /// A secret store that records what a sign-in keeps.
+    struct Kept(std::sync::Mutex<Vec<(String, String)>>);
+
+    impl Resolves for Kept {
+        fn get(&self, _: &str, _: &str) -> Result<Option<Secret>, SecretError> {
+            Ok(None)
+        }
+    }
+
+    impl Keeps for Kept {
+        fn keep(&self, rotated: Rotated) -> Result<(), SecretError> {
+            self.0.lock().expect("the lock").push((
+                rotated.name().to_string(),
+                rotated.value().expose().to_owned(),
+            ));
+            Ok(())
+        }
+    }
+
+    fn tables_over(answers: Vec<Resp>) -> (Tables, Arc<Scripted>, Arc<Kept>) {
+        let http = Arc::new(Scripted::answering(answers.into_iter().map(Ok).collect()));
+        let kept = Arc::new(Kept(std::sync::Mutex::new(Vec::new())));
+        let effects = Effects {
+            http: Arc::clone(&http) as _,
+            secrets: Arc::clone(&kept) as _,
+            wall: Wall::System,
+        };
+        (Tables::new(manifests(), effects), http, kept)
+    }
+
+    /// A security boundary: a sign-in keeps its refresh token under the grant its table declares
+    /// for the slot and under no other name, and a slot with no grant asks the provider nothing.
+    #[test]
+    fn a_sign_in_writes_only_under_a_grant_the_table_declares() {
+        let code = r#"{"device_code": "d1", "user_code": "ABCD", "verification_uri": "https://login.example.test/device", "interval": 1, "expires_in": 900}"#;
+        let waiting = r#"{"error": "authorization_pending"}"#;
+        let granted =
+            r#"{"access_token": "EwB.minted", "refresh_token": "0.AAA-new", "expires_in": 3600}"#;
+        let (tables, http, kept) = tables_over(vec![
+            Resp::new(200, code),
+            Resp::new(400, waiting),
+            Resp::new(200, granted),
+        ]);
+        let by = microsoft_table();
+
+        let signing = tables
+            .begin_sign_in(&by, Slot::Calendar)
+            .expect("the calendar grant signs in");
+        signing
+            .finish(tables.effects(), &|_| {})
+            .expect("the owner signed in");
+        assert_eq!(
+            *kept.0.lock().expect("the lock"),
+            [(
+                "PLUGIN_MICROSOFT_CALENDAR".to_owned(),
+                "0.AAA-new".to_owned()
+            )]
+        );
+        let urls: Vec<String> = http.sent().iter().map(|sent| sent.url.clone()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://login.example.test/devicecode",
+                "https://login.example.test/token",
+                "https://login.example.test/token",
+            ]
+        );
+
+        let before = http.sent().len();
+        let refused = tables.begin_sign_in(&by, Slot::Imap);
+        assert!(
+            matches!(refused, Err(OauthError::Refused { .. })),
+            "the table declares no imap grant: {refused:?}"
+        );
+        assert_eq!(http.sent().len(), before, "and nothing was asked");
+        assert_eq!(kept.0.lock().expect("the lock").len(), 1);
+    }
+
+    /// An answer that needs an administrator's approval reads as that class, for a sign-in that
+    /// begins and for a refresh of the kept grant, and a later tap does not mend it.
+    #[test]
+    fn an_administrators_approval_is_its_own_class_for_a_plugin_account() {
+        let refusal = r#"{"error": "invalid_grant", "error_codes": [65001], "error_description": "AADSTS65001: the user or administrator has not consented"}"#;
+        let (tables, _, _) = tables_over(vec![Resp::new(400, refusal)]);
+        let begun = tables.begin_sign_in(&microsoft_table(), Slot::Calendar);
+        assert!(
+            matches!(begun, Err(OauthError::AdminApproval { .. })),
+            "{begun:?}"
+        );
+
+        let (tables, _, _) = tables_over(vec![Resp::new(400, refusal)]);
+        let account = EmailAddress::new("ada@example.test").expect("an address");
+        let held = Arc::new(Held(vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")]));
+        let tables = Tables::new(
+            manifests(),
+            Effects {
+                secrets: held,
+                ..tables.effects().clone()
+            },
+        );
+        let read = tables.through_grant(
+            &microsoft_table(),
+            Towards::Read,
+            (&account, "https://graph.example.test/v1.0/me/calendars"),
+        );
+        assert!(
+            matches!(
+                read,
+                Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval { .. }))
+            ),
+            "{read:?}"
+        );
     }
 }
