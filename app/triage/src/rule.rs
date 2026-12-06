@@ -163,18 +163,17 @@ mod tests {
         }
     }
 
-    /// The boundary between names is part of what is hashed.
-    #[test]
-    fn different_sets_are_different_names() {
-        let empty = ReadingName::of(Vec::<String>::new());
-        assert_ne!(empty, ReadingName::of(["a"]));
-        assert_ne!(ReadingName::of(["ab", "c"]), ReadingName::of(["a", "bc"]));
-    }
-
     /// The name's bytes are fixed (sha256 over each name's 8-byte big-endian length and bytes,
     /// sorted), so the box and the tab's wasm name one reading alike.
     #[test]
     fn a_readings_name_is_this_vector() {
+        let empty = ReadingName::of(Vec::<String>::new());
+        assert_ne!(empty, ReadingName::of(["a"]));
+        assert_ne!(
+            ReadingName::of(["ab", "c"]),
+            ReadingName::of(["a", "bc"]),
+            "the boundary is hashed"
+        );
         assert_eq!(
             ReadingName::of(["bc", "a", "bc"]).as_str(),
             "3fafa1cf2f19a7c1129beb20cf0983f73a489a221fc0dd2f16d1be292d089205"
