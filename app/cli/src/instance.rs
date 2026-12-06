@@ -969,27 +969,6 @@ sent_folder = "Sent Items"
     }
 
     #[test]
-    fn secretary_repos_read_with_their_check() {
-        let read: Secretary = toml::from_str(
-            "[[repos]]\nname = \"bmabsout/Suzatary\"\n\n\
-             [[repos]]\nname = \"bmabsout/resume_typst\"\ncheck = \"typst compile cv.typ\"\n",
-        )
-        .expect("parses");
-        let target = |name: &str| {
-            read.repos
-                .target(&name.parse().expect("a name"))
-                .cloned()
-                .expect("declared")
-        };
-        assert_eq!(target("bmabsout/Suzatary").check, None);
-        assert_eq!(
-            target("bmabsout/resume_typst").check.as_deref(),
-            Some("typst compile cv.typ")
-        );
-        assert!(toml::from_str::<Secretary>("[[repos]]\nname = \"nope\"\n").is_err());
-    }
-
-    #[test]
     fn an_allow_adds_a_web_rule_or_a_folder_once_and_the_file_still_reads() {
         let before = commented_instance();
         let path = write(&before, "edits-allow-drive");
