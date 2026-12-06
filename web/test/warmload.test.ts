@@ -74,7 +74,7 @@ const answer = (held: number, since: string): SkeletonPayload => {
 const objectsAnswer = (objects: readonly StoredObject[], since: string): StorePayload => {
   const frontier = { digest: String(objects.length).padStart(64, "9"), count: objects.length }
   const sent = since === frontier.digest ? [] : [...objects]
-  return { objects: sent, heads: objectHeads(objects), untrusted: [], root: null, geneses: prodromes(objects), epoch: 1, since: "Known", frontier, keys: {}, rest: 0, size: 0, weight: 0, erased: [] }
+  return { objects: sent, heads: objectHeads(objects), geneses: prodromes(objects), epoch: 1, since: "Known", frontier, keys: {}, rest: 0, size: 0, weight: 0, erased: [] }
 }
 
 // The inbox's skeleton as the box serves it: the nodes of its first objects, none to a replica at its frontier.

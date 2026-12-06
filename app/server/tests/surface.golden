@@ -26,7 +26,6 @@ POST /api/mail/watches/{id}/cancel tap signed
 GET /api/me read -
 GET /api/oauth/google/callback read -
 GET /api/oauth/google/consent/{card} read -
-GET /api/objects read -
 POST /api/objects act -
 GET /api/overview read -
 GET /api/portal read -
@@ -65,7 +64,6 @@ GET /api/{chain}/content read -
 GET /api/{chain}/events read -
 GET /api/{chain}/fold read -
 GET /api/{chain}/me read -
-GET /api/{chain}/objects read -
 POST /api/{chain}/objects act -
 GET /api/{chain}/skeleton read -
 GET /api/{chain}/tip read -

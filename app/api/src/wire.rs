@@ -991,7 +991,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<MailSearchPayload>();
     visit.visit::<ThreadPayload>();
     visit.visit::<WatchesPayload>();
-    visit.visit::<ObjectsPayload>();
     visit.visit::<StorePayload>();
     visit.visit::<ContentPayload>();
     visit.visit::<SkeletonPayload>();

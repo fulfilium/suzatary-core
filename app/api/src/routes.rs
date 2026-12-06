@@ -486,34 +486,6 @@ pub struct Books<'a> {
     pub frontiers: &'a Frontiers,
 }
 
-/// `GET /api/objects?since=<frontier>`: the objects the frontier does not reach.
-pub fn objects_since(
-    store: &dyn Prodrome<ChainEvent>,
-    chain: &ChainPolicy,
-    since: &Since,
-    books: Books<'_>,
-    now: Datetime,
-) -> Answered<ObjectsPayload> {
-    answered(
-        store,
-        &format!("chain/{}", chain.name.as_str()),
-        books,
-        since,
-        now,
-        Cut::Whole,
-        &Literals,
-    )
-    .map(
-        |Pulled {
-             snapshot, piece, ..
-         }| ObjectsPayload {
-            untrusted: chain.untrusted_names(),
-            root: Some(chain.root.as_str().to_owned()),
-            ..snapshot.payload(piece.items())
-        },
-    )
-}
-
 /// How much of what a caller lacks one answer carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cut {
@@ -598,12 +570,10 @@ struct Snapshot {
 }
 
 impl Snapshot {
-    /// An objects answer, under the caller's policy.
+    /// An objects answer.
     fn payload(self, objects: Vec<StoredObject>) -> ObjectsPayload {
         ObjectsPayload {
             heads: self.heads,
-            untrusted: Vec::new(),
-            root: None,
             geneses: self.geneses,
             epoch: self.epoch,
             objects,
@@ -629,10 +599,6 @@ impl<T> Piece<T> {
             weight: 0,
             size: 0,
         }
-    }
-
-    fn items(self) -> Vec<T> {
-        self.sent.into_iter().map(|(_, item)| item).collect()
     }
 }
 
@@ -1001,8 +967,8 @@ struct SkeletonPiece<N> {
     weight: usize,
 }
 
-/// A store's pull as nodes, recorded under `key` as its objects route records it, so one store
-/// has one epoch.
+/// A store's pull as nodes, recorded under `key`, the one every pull of that store records
+/// under, so one store has one epoch.
 fn skeleton_piece<E, N>(
     store: &dyn Prodrome<E>,
     key: &str,
@@ -1097,7 +1063,7 @@ pub fn inbox_skeleton(
 }
 
 /// `GET /<chain>/skeleton?since=<heads>`: a chain's pull, as nodes, under the policy the box
-/// reads the chain with. It records its frontier under the key the chain's objects route does.
+/// reads the chain with. It records its frontier under the chain's key, the one `receive_objects` records under.
 pub fn chain_skeleton(
     store: &dyn Prodrome<ChainEvent>,
     chain: &ChainPolicy,
