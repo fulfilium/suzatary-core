@@ -13,7 +13,7 @@ use suzatary_mail::mail::sync_report::SyncReport;
 use suzatary_secretary::agent::Agent;
 use suzatary_secretary::secretary::{Bound, Secretary};
 use suzatary_triage::mail::corpus::{Corpus, CorpusError};
-use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkMessage, Uid};
+use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, JunkMessage};
 use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 use suzatary_triage::mail::state::Decision;
 use suzatary_triage::mail::verbs::{Marked, Message, Show, Summary};
@@ -88,10 +88,10 @@ impl Junk for Raw {
     fn junk_headers(&self, _: &str, _: chrono::NaiveDate) -> Result<Vec<JunkHeader>, JunkFailure> {
         Ok(Vec::new())
     }
-    fn junk_message(&self, account: &str, uid: Uid) -> Result<JunkMessage, JunkFailure> {
+    fn junk_message(&self, account: &str, id: JunkId) -> Result<JunkMessage, JunkFailure> {
         Ok(JunkMessage {
             account: account.to_owned(),
-            header: JunkHeader::new(uid, None, Some(ACCOUNT), "your ITIN", "Mon, 6 Mar 2023"),
+            header: JunkHeader::new(id, None, Some(ACCOUNT), "your ITIN", "Mon, 6 Mar 2023"),
             body: format!("Your ITIN {ITIN} is filed."),
             truncated: false,
         })
@@ -177,7 +177,7 @@ fn no_verb_answer_names_a_number_whatever_it_read() {
         agent("search", json!({"query": "folder:Sent"})),
         secretary("show", json!({"id": "form-1@example.test"})),
         secretary("search", json!({"query": "folder:Sent"})),
-        secretary("junk_show", json!({"account": ACCOUNT, "uid": 7})),
+        secretary("junk_show", json!({"account": ACCOUNT, "id": "uid:7"})),
     ];
     for answer in &answers {
         for number in [SSN, ITIN] {

@@ -79,6 +79,7 @@ pub const SIGNATURES: &[Constructor] = &[
     ("Applied", &["proposal", "at", "actor", "objects", "chain"]),
     ("Acted", &["proposal", "at", "actor", "what"]),
     ("MayHaveGone", &["proposal", "at", "actor", "reason"]),
+    ("Found", &["proposal", "at", "actor", "reference"]),
     ("Checked", &["proposal", "at", "actor"]),
     ("Dismissed", &["proposal", "at", "actor", "reason"]),
     ("Superseded", &["proposal", "at", "actor"]),
@@ -167,6 +168,9 @@ impl InboxEvent {
             }),
             "MayHaveGone" => done(Done::MayHaveGone {
                 reason: fields.get("reason")?,
+            }),
+            "Found" => done(Done::Found {
+                reference: fields.get("reference")?,
             }),
             "Checked" => Ok(Said::Responded(Responded::Checked(()))),
             "Dismissed" => Ok(Said::Responded(Responded::Dismissed {

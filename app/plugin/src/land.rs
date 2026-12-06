@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use suzatary_mail::mail::account::{MailAccount, leaves_query};
+use suzatary_mail::mail::account::{MailAccount, leaves_query, older_leaf};
 use suzatary_mail::mail::imap::{ImapError, landed_name};
 use suzatary_os::present::Present as _;
 
@@ -79,6 +79,12 @@ pub enum Refused {
     #[error(transparent)]
     Undeclared(#[from] Undeclared),
 }
+
+/// An account's older leaves, where a search of older mail lands: for each folder it declares,
+/// `older-<slug>` ([`older_leaf`]), each [`Role::Kept`]. A batch of it
+/// reaches no inbox leaf, and its landing tags nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Older(Mailbox);
 
 /// Messages for one mailbox, every leaf among its declared ones.
 #[derive(Debug)]
@@ -174,6 +180,16 @@ impl Mailbox {
         })
     }
 
+    #[must_use]
+    pub fn older(&self) -> Older {
+        Older(Self {
+            leaves: (self.leaves.iter())
+                .map(|(leaf, _)| (older_leaf(leaf), Role::Kept))
+                .collect(),
+            ..self.clone()
+        })
+    }
+
     /// `None` when it declares no inbox leaf.
     fn inbox_query(&self) -> Option<String> {
         let inbox: Vec<&str> = self
@@ -183,6 +199,30 @@ impl Mailbox {
             .map(|(leaf, _)| leaf.as_str())
             .collect();
         (!inbox.is_empty()).then(|| leaves_query(&self.subdir, &inbox))
+    }
+}
+
+impl Older {
+    /// `messages` under [`Mailbox::batch`]'s laws, each landed read in the older leaf of the
+    /// folder it names.
+    pub fn batch(&self, received: &Received, messages: Vec<Message>) -> Result<Batch<'_>, Refused> {
+        let older = (messages.into_iter())
+            .map(|Message { leaf, raw, .. }| Message {
+                leaf: older_leaf(&leaf),
+                seen: Seen::Seen,
+                raw,
+            })
+            .collect();
+        self.0.batch(received, older)
+    }
+
+    /// The index query of every older leaf.
+    #[must_use]
+    pub fn query(&self) -> String {
+        let leaves: Vec<&str> = (self.0.leaves.iter())
+            .map(|(leaf, _)| leaf.as_str())
+            .collect();
+        leaves_query(&self.0.subdir, &leaves)
     }
 }
 
@@ -196,12 +236,21 @@ impl<'m> Batch<'m> {
             messages: Vec::new(),
         }
     }
+
+    /// Write it as [`land`] does, without indexing, handing `written` the bytes of each message
+    /// written.
+    pub fn write(&self, key: Key, written: impl FnMut(&[u8])) -> Result<Wrote, ImapError> {
+        write(self, key, written)
+    }
 }
 
 /// Write every batch, index once, then tag each mailbox's inbox leaves. A batch that cannot be
 /// written costs that batch alone, and the index still runs for the rest.
 pub fn land(index: &impl Index, key: Key, batches: &[Batch<'_>]) -> Landed {
-    let wrote = batches.iter().map(|batch| write(batch, key)).collect();
+    let wrote = batches
+        .iter()
+        .map(|batch| write(batch, key, |_| ()))
+        .collect();
     let indexed = index.run(&["new"]).unwrap_or_else(|failed| failed);
     let untagged = batches.iter().filter_map(|batch| {
         let query = batch.mailbox.inbox_query()?;
@@ -221,7 +270,7 @@ pub fn land(index: &impl Index, key: Key, batches: &[Batch<'_>]) -> Landed {
     Landed { wrote, notmuch }
 }
 
-fn write(batch: &Batch<'_>, key: Key) -> Result<Wrote, ImapError> {
+fn write(batch: &Batch<'_>, key: Key, mut written: impl FnMut(&[u8])) -> Result<Wrote, ImapError> {
     let mut leaves: BTreeMap<&str, (Folder, BTreeSet<String>)> = BTreeMap::new();
     let mut wrote = Wrote {
         written: 0,
@@ -246,6 +295,7 @@ fn write(batch: &Batch<'_>, key: Key) -> Result<Wrote, ImapError> {
             Seen::Seen => false,
         };
         folder.deliver(&landed_name(raw, unread), unread, raw)?;
+        written(raw);
         wrote.written += 1;
     }
     Ok(wrote)
@@ -483,6 +533,54 @@ mod tests {
             })
         );
         assert!(!scratch.path().join("ada").exists());
+    }
+
+    /// An older search's answer names the folder it searched, and lands read in that folder's
+    /// older leaf: never in an inbox leaf, where it would be tagged and queued for triage.
+    #[test]
+    fn an_older_answer_lands_read_in_older_leaves_and_never_in_an_inbox_leaf() {
+        let scratch = suzatary_testkit::scratch("land-older");
+        let older = mailbox(scratch.path()).older();
+        let messages = vec![
+            arriving("Inbox", Seen::Unseen, message("one", "a")),
+            arriving("Junk Email", Seen::Unseen, message("two", "b")),
+            arriving("Sent", Seen::Unseen, message("three", "c")),
+        ];
+        let batch = (older.batch(&received(&messages), messages)).expect("declared folders");
+        let asked = Asked::default();
+        let landed = land(&asked, key, &[batch]);
+        assert_eq!(
+            landed.wrote[0].as_ref().ok(),
+            Some(&Wrote {
+                written: 3,
+                held: 0
+            })
+        );
+        assert!(
+            files(scratch.path()).is_empty(),
+            "a declared leaf was written"
+        );
+        let landed: Vec<PathBuf> = ["older-inbox", "older-junk-email", "older-sent"]
+            .into_iter()
+            .flat_map(|leaf| {
+                Folder::new(scratch.path().join("ada").join(leaf))
+                    .files()
+                    .expect("listed")
+            })
+            .collect();
+        assert_eq!(landed.len(), 3, "{landed:?}");
+        assert!(
+            landed
+                .iter()
+                .all(|path| path.parent().is_some_and(|dir| dir.ends_with("cur")))
+        );
+        assert_eq!(asked.0.into_inner(), vec![vec!["new".to_owned()]], "tagged");
+
+        let stray = vec![arriving("Archive", Seen::Seen, message("four", "d"))];
+        assert!(matches!(
+            older.batch(&received(&stray), stray),
+            Err(Refused::Undeclared(_))
+        ));
     }
 
     use proptest::prelude::*;

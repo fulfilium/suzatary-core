@@ -6,6 +6,8 @@
 //! - A Gmail or Google account is searched through the Gmail API into `<subdir>/older-all-mail`,
 //!   each file named by its Gmail id as lieer names its own, so one lieer holds is never fetched.
 //! - A Proton account is not searched: the Bridge offers no server search.
+//! - An account a plugin reads is asked [`Ask::Older`], and its answer lands in the older leaf of
+//!   each folder it names ([`suzatary_plugin::land::Older`]).
 //!
 //! Every leaf lands read and outside the `+inbox` tagging, so nothing pulled enters the triage
 //! queue; the pull runs under the sync's hold, and the index runs once, after every account.
@@ -13,8 +15,9 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync, older_leaf};
 use suzatary_mail::mail::imap::{ImapError, Maildir};
 use suzatary_triage::mail::older::{
     self, AccountOlder, Found, IMAP_FOLDER, MAX_MATCHES, MAX_MESSAGE_BYTES, Matched, OlderQuery,
@@ -25,11 +28,13 @@ use suzatary_triage::mail::verbs::Summary;
 
 use crate::dial::Dial;
 use crate::gmail::{self, Fetched, Lieer, MessageId};
+use crate::mailbox::dedup::canonical_hash;
+use crate::plugged::Mailboxes;
 use crate::sync::{read_sync_state, state_file, write_sync_state};
 use suzatary_io_access::http::Http;
 use suzatary_io_access::tokens::{Bearer, unix_now};
-use suzatary_plugin::Received;
-use suzatary_plugin::land::{Folder, Leaf};
+use suzatary_plugin::land::{Folder, Leaf, Mailbox};
+use suzatary_plugin::{Ask, Received};
 
 /// What a Gmail account's search covers: every label but Spam and Trash, as the API searches.
 pub const GMAIL_FOLDER: &str = "All Mail";
@@ -112,7 +117,8 @@ pub struct Servers<C, H, I> {
     dial: C,
     http: H,
     index: I,
-    google: std::sync::Arc<dyn GoogleTokens + Send + std::marker::Sync>,
+    google: Arc<dyn GoogleTokens + Send + std::marker::Sync>,
+    mailboxes: Arc<dyn Mailboxes>,
 }
 
 impl<C, H, I> std::fmt::Debug for Servers<C, H, I> {
@@ -132,7 +138,8 @@ struct Landed {
     unnamed: usize,
     too_large: usize,
     beyond: usize,
-    leaf: String,
+    /// The index query of where it landed.
+    local: String,
 }
 
 impl Landed {
@@ -161,12 +168,8 @@ impl<'a> Noting<'a> {
 impl Maildir for Noting<'_> {
     fn write(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
         self.leaf.write(name, unread, raw)?;
-        match mail_parser::MessageParser::default()
-            .parse_headers(raw)
-            .as_ref()
-            .and_then(mail_parser::Message::message_id)
-        {
-            Some(id) => self.ids.borrow_mut().push(id.to_owned()),
+        match message_id(raw) {
+            Some(id) => self.ids.borrow_mut().push(id),
             None => *self.unnamed.borrow_mut() += 1,
         }
         Ok(())
@@ -175,6 +178,14 @@ impl Maildir for Noting<'_> {
     fn file_names(&self) -> Result<Vec<String>, ImapError> {
         self.leaf.file_names()
     }
+}
+
+fn message_id(raw: &[u8]) -> Option<String> {
+    mail_parser::MessageParser::default()
+        .parse_headers(raw)
+        .as_ref()
+        .and_then(mail_parser::Message::message_id)
+        .map(str::to_owned)
 }
 
 fn failed(why: impl std::fmt::Display) -> Unsearched {
@@ -202,7 +213,10 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
         dial: C,
         http: H,
         index: I,
-        google: std::sync::Arc<dyn GoogleTokens + Send + std::marker::Sync>,
+        (google, mailboxes): (
+            Arc<dyn GoogleTokens + Send + std::marker::Sync>,
+            Arc<dyn Mailboxes>,
+        ),
     ) -> Self {
         Self {
             roster,
@@ -212,6 +226,7 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             http,
             index,
             google,
+            mailboxes,
         }
     }
 
@@ -233,17 +248,51 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
                 let token = self.google.token(account.email.address())?;
                 self.gmail(account, &token, query, range)
             }
-            Sync::Proton(_) | Sync::Plugin(_) => {
-                Err(Unsearched::NoServerSearch(account.email.to_string()))
-            }
+            Sync::Plugin(plugged) => self.plugged((account, plugged), query, range),
+            Sync::Proton(_) => Err(Unsearched::NoServerSearch(account.email.to_string())),
         }
     }
 
+    /// The local query of an older leaf, with its folder.
     fn leaf(&self, account: &MailAccount, folder: &str) -> Result<(Folder, String), Unsearched> {
-        let name = older::leaf(folder);
+        let name = older_leaf(folder);
         let leaf = Folder::new(self.mail_root.join(&account.subdir).join(&name));
         leaf.ensure().map_err(failed)?;
-        Ok((leaf, format!("{}/{name}", account.subdir)))
+        Ok((leaf, format!("path:{}/{name}/**", account.subdir)))
+    }
+
+    /// Ask the account's plugin, and land the newest [`MAX_MATCHES`] of its answer in the older
+    /// leaves. The answer says nothing of what the server matched beyond it.
+    fn plugged(
+        &self,
+        (account, plugged): (&MailAccount, &ByPlugin),
+        query: &OlderQuery,
+        range: Range,
+    ) -> Result<Landed, Unsearched> {
+        let ask = Ask::Older(older::imap_criteria(query, range)?.keys().to_vec());
+        let answer = crate::plugged::ask(self.mailboxes.as_ref(), (account, plugged), &ask, None)
+            .map_err(failed)?;
+        let matched = Matched::AtLeast(answer.count());
+        let (newest, beyond) = answer.newest(MAX_MATCHES);
+        let older = Mailbox::of(&self.mail_root, account).older();
+        let admitted = newest.admit_older(&older).map_err(failed)?;
+        let (mut ids, mut unnamed) = (Vec::new(), 0);
+        let wrote = (admitted.batch)
+            .write(canonical_hash, |raw| match message_id(raw) {
+                Some(id) => ids.push(id),
+                None => unnamed += 1,
+            })
+            .map_err(failed)?;
+        Ok(Landed {
+            folders: admitted.searched,
+            matched,
+            already: wrote.held,
+            ids,
+            unnamed,
+            too_large: 0,
+            beyond,
+            local: older.query(),
+        })
     }
 
     fn imap(
@@ -257,13 +306,13 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
         let mut session = dialled
             .session()
             .map_err(|failed| imap_failed(failed.into()))?;
-        let (folder, leaf) = self.leaf(account, IMAP_FOLDER)?;
+        let (folder, local) = self.leaf(account, IMAP_FOLDER)?;
         let received = session.received().clone();
         let door = folder.leaf(&received);
         let noting = Noting::new(&door);
         let routine =
             read_sync_state(&state_file(&self.state_dir, account, None)).map_err(imap_failed)?;
-        let path = state_file(&self.state_dir, account, Some(&older::leaf(IMAP_FOLDER)));
+        let path = state_file(&self.state_dir, account, Some(&older_leaf(IMAP_FOLDER)));
         let state = read_sync_state(&path).map_err(imap_failed)?;
         let done = older::pull(
             &mut session,
@@ -286,7 +335,7 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             unnamed: noting.unnamed.into_inner(),
             too_large: done.too_large,
             beyond: done.beyond,
-            leaf,
+            local,
         })
     }
 
@@ -300,7 +349,7 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
         let lieer = self.mail_root.join(&account.subdir);
         let http = &self.http;
         let listed = gmail::list(http, token, &older::gmail_q(query, range)).map_err(failed)?;
-        let (folder, leaf) = self.leaf(account, GMAIL_FOLDER)?;
+        let (folder, local) = self.leaf(account, GMAIL_FOLDER)?;
         // lieer names each message's file by its Gmail id, and so does this leaf.
         let mut held: BTreeSet<MessageId> = gmail_ids(&Folder::new(lieer.join("mail")))?;
         held.extend(gmail_ids(&folder)?);
@@ -334,7 +383,7 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             unnamed: noting.unnamed.into_inner(),
             too_large,
             beyond,
-            leaf,
+            local,
         })
     }
 
@@ -345,7 +394,7 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             return Outcome::NotSearched(failed(format!(
                 "{} messages were pulled into {} and the index could not take them: {why}",
                 landed.count(),
-                landed.leaf
+                landed.local
             )));
         }
         match self.index.rows(&landed.ids) {
@@ -357,12 +406,12 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
                 unnamed: landed.unnamed,
                 too_large: landed.too_large,
                 beyond_cap: landed.beyond,
-                local: format!("path:{}/**", landed.leaf),
+                local: landed.local,
             }),
             Err(why) => Outcome::NotSearched(failed(format!(
                 "{} messages were pulled into {} and could not be read back: {why}",
                 landed.count(),
-                landed.leaf
+                landed.local
             ))),
         }
     }
@@ -579,7 +628,7 @@ mod tests {
             imap,
             http,
             index,
-            Arc::new(Minted),
+            (Arc::new(Minted), Arc::new(crate::plugged::NoPlugin)),
         )
     }
 
@@ -844,7 +893,7 @@ mod tests {
                 "network is unreachable".to_owned(),
             ))),
             Logged::default(),
-            Arc::new(Minted),
+            (Arc::new(Minted), Arc::new(crate::plugged::NoPlugin)),
         );
         let answer = older.search_older(
             &[ADA.to_owned(), GMAIL.to_owned()],

@@ -8,11 +8,15 @@ use std::sync::Arc;
 use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::account::{ByPlugin, MailAccount};
 use suzatary_mail::mail::fault::Fault;
+use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::puller::Unpulled;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_os::present::Present as _;
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::{Ask, Credential, Effects, MailSource, Pulled};
 use suzatary_services::plugin::{self, Admitted, Grant, Places};
+
+use crate::tables::{SIGN_IN_WITHIN, Tables, slot_grant};
 
 /// The mailbox plugins of an instance, by table name, as a sync runs them.
 pub trait Mailboxes: Send + std::marker::Sync {
@@ -21,6 +25,17 @@ pub trait Mailboxes: Send + std::marker::Sync {
     /// # Errors
     /// No such table, a bundle that does not match its pin, or a component the host refuses.
     fn load(&self, table: &str) -> Result<(MailSource, Effects), String>;
+}
+
+/// An instance with no mailbox plugin, for a test whose roster has no plugin account.
+#[cfg(test)]
+pub(crate) struct NoPlugin;
+
+#[cfg(test)]
+impl Mailboxes for NoPlugin {
+    fn load(&self, table: &str) -> Result<(MailSource, Effects), String> {
+        Err(format!("no plugin {table}"))
+    }
 }
 
 /// One account's pull, answered and not yet landed.
@@ -42,23 +57,69 @@ impl Plugged {
             class: Fault::Unclassified,
             said: suzatary_plugin::land::tail(&said),
         };
-        let (source, effects) = mailboxes.load(&plugged.plugin).map_err(unpulled)?;
         let cursor = cursor_file(state_dir, account, &plugged.plugin);
         let held = std::fs::read(&cursor)
             .present()
             .map_err(|failed| unpulled(format!("its cursor could not be read: {failed}")))?;
-        let opens = Arc::new(Servers {
-            user: account.email.to_string(),
-        });
-        let run = source.pull(&effects, opens, &Ask::Routine(since), held.as_deref());
-        for said in &run.said {
-            eprintln!("plugin {} said: {said}", plugged.plugin);
-        }
+        let asked = ask(
+            mailboxes,
+            (account, plugged),
+            &Ask::Routine(since),
+            held.as_deref(),
+        );
         Ok(Self {
-            pulled: run.result.map_err(|failed| unpulled(failed.to_string()))?,
+            pulled: asked.map_err(unpulled)?,
             cursor,
         })
     }
+}
+
+/// Run `account`'s table, which `plugged` names, on `ask` from `cursor`.
+///
+/// # Errors
+/// The table could not be loaded, or the run failed, in the host's words.
+pub(crate) fn ask(
+    mailboxes: &dyn Mailboxes,
+    (account, plugged): (&MailAccount, &ByPlugin),
+    ask: &Ask,
+    cursor: Option<&[u8]>,
+) -> Result<Pulled, String> {
+    let (source, effects) = mailboxes.load(&plugged.plugin)?;
+    let opens = Arc::new(Servers {
+        user: account.email.to_string(),
+    });
+    let run = source.pull(&effects, opens, ask, cursor);
+    for said in &run.said {
+        eprintln!("plugin {} said: {said}", plugged.plugin);
+    }
+    run.result.map_err(|failed| failed.to_string())
+}
+
+/// What `mail idle` waits on for `account`: a session on the server of the grant of `plugged`'s
+/// table that takes the `imap` slot, signed in as the account, with INBOX examined. No plugin
+/// runs.
+///
+/// # Errors
+/// The table declares no such grant, or the session could not be opened.
+pub fn watch(
+    tables: &Tables,
+    account: &MailAccount,
+    plugged: &ByPlugin,
+) -> Result<Box<dyn Reading>, String> {
+    let grant = (tables.of(&plugged.plugin))
+        .and_then(|table| slot_grant(table, Slot::Imap))
+        .ok_or_else(|| format!("the plugin {} declares no imap grant", plugged.plugin))?;
+    let servers = Servers {
+        user: account.email.to_string(),
+    };
+    let signed_in = |admitted: &Admitted<plugin::Reads>| {
+        suzatary_plugin::credential(admitted, tables.effects(), SIGN_IN_WITHIN)
+    };
+    let mut session = (servers.open(grant, &signed_in)).map_err(|failed| failed.to_string())?;
+    session
+        .examine(INBOX)
+        .map_err(|failed| failed.to_string())?;
+    Ok(session)
 }
 
 /// Where the cursor of `table`'s reading of `account` is kept: by both, so an account moved to

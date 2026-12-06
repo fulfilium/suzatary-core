@@ -29,14 +29,6 @@ pub(crate) const MAX_TERMS: usize = 12;
 /// Sent is not searched: the routine sync already keeps the whole of it on the box.
 pub const IMAP_FOLDER: &str = suzatary_mail::mail::imap::INBOX;
 
-#[must_use]
-pub fn leaf(folder: &str) -> String {
-    format!(
-        "older-{}",
-        suzatary_mail::mail::account::folder_slug(folder)
-    )
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QueryError {
     /// A search for everything is not a search.
