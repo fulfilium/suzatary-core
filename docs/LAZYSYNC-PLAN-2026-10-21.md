@@ -1,9 +1,8 @@
 # LAZYSYNC — a store's skeleton eagerly, its content by hash on demand
 
-*Status: OPEN for roadmap `lazysync`, in one part of stage 6 (§12 item 6, §19). Stages 1 to 5 (the
-lines, the inbox and the chains) have landed, and stage 6 has deleted the chains' and the inbox's
-whole pulls. `GET /api/stores/<store>/objects` stays, because the tab still calls it for the topics,
-the topic aliases and the asks. Parents stay names: they are at most 39% of an answer (§19). What a new device's first load measures of them, and what
+*Status: DONE for roadmap `lazysync`. Stages 1 to 6 have landed: stage 6 deleted the chains' and the
+inbox's whole pulls. `GET /api/stores/<store>/objects` is kept as the pull of the small whole stores
+(the topics, the topic aliases and the asks). Parents stay names: they are at most 39% of an answer (§19). What a new device's first load measures of them, and what
 is left of the lines by need, is `docs/COLDSYNC-PLAN-2026-11-24.md`. `coreskeleton` (§16) is designed and built by
 `docs/ONEOWNER-PLAN-2026-11-02.md` stage 3. Section numbers are kept because
 other plans cite them.*
@@ -210,12 +209,11 @@ Each stage is one PR, a series of commits, each buildable and tested.
    §11's upgrade.
 5. Stage 5 (the chains): landed (§18). Their skeleton, the content of every register's
    frontier fetched first, and the upgrade of §11 that never drops an unsent act.
-6. **Deletion and compaction.** Landed in part (§19). The chains' whole pull and
+6. **Deletion and compaction.** Landed (§19). The chains' whole pull and
    the inbox's are deleted with their tests. `GET /api/stores/<store>/objects`
-   stays for the topics, the topic aliases and the asks, which the tab still
-   pulls whole, so item 6 is done when those stores move to a skeleton or the
-   route is the last one left. Parents are not sent as indices: the
-   measurement shows names are at most 39% of an answer.
+   is kept by decision: it is the pull of the small whole stores (the topics,
+   the topic aliases and the asks), which need no skeleton. Parents are not
+   sent as indices: the measurement shows names are at most 39% of an answer.
 
 ## 14. Stage 2 as built
 
@@ -312,9 +310,7 @@ Stays: `GET /api/stores/<store>/objects` for `topics`, `topic-aliases` and `asks
 `storeset.ts` (`objectStore`) pulls through `storereads.objectsText`, and its generic function
 `routes::store_objects_since`, which the pull laws of `app/api/tests/frontiers.rs` and
 `pieces.rs` run over the lines' store as any store. `Cut::Whole` stays as the tests' "no cut" of
-the skeleton routes. `StorePayload.keys` and `.erased` are always empty since the lines left this
-route, and nothing reads them: the next deletion, about 12 lines across `wire.rs`, `routes.rs`, the
-vectors and three web tests.
+the skeleton routes. `StorePayload` lost its `keys` and `erased`, empty since the lines left this route.
 
 `Skeleton<H>` (the inbox's replica, `suzatary_skeleton::replica`, 125 lines with its snapshot form 3 and
 frames) stays and is not made an `Objects<Skeletal<H>>`. That type carries what the inbox does not

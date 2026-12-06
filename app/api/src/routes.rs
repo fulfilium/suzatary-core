@@ -536,11 +536,9 @@ fn store_answer<E: Store>(
     Ok((
         wire::StorePayload {
             objects: snapshot.payload(objects),
-            keys: BTreeMap::new(),
             rest,
             size,
             weight,
-            erased: Vec::new(),
         },
         sent,
         graph,

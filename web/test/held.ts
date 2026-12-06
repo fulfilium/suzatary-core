@@ -37,7 +37,7 @@ export const answerOf = (objects: readonly StoredObject[]): Pick<StorePayload, "
 })
 
 export const storeOf = <S extends ObjectStore>(store: S, objects: readonly StoredObject[]): S => {
-  const answer: StorePayload = { ...answerOf(objects), keys: {}, rest: 0, size: 0, weight: 0, erased: [] }
+  const answer: StorePayload = { ...answerOf(objects), rest: 0, size: 0, weight: 0 }
   store.piece(JSON.stringify(answer), 1)
   store.land().free()
   return store

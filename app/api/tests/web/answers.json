@@ -5625,7 +5625,6 @@
     {
       "value": {
         "epoch": 1788350400,
-        "erased": [],
         "frontier": {
           "count": 2,
           "digest": "096afe015d96f86bcb549b213e60e2dd83dbab95e301314a7b6ded89bed3ed1d"
@@ -5636,7 +5635,6 @@
         "heads": [
           "6ce7bcf5c0cced6735deb0239d97d9000350d4fbb0f92a81cbc767993c09b40e"
         ],
-        "keys": {},
         "objects": [
           {
             "hash": "7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38",
@@ -5652,11 +5650,7 @@
         "size": 845,
         "weight": 845
       },
-      "maps": [
-        [
-          "keys"
-        ]
-      ]
+      "maps": []
     }
   ],
   "StreamPayload": [
