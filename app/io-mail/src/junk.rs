@@ -1,21 +1,28 @@
-//! A Microsoft account's Junk folder, read-only: the interpreter of
-//! `suzatary_triage::mail::junk_folder::Junk`, over the host's read-only IMAP session.
+//! An account's Junk folder, read-only: the interpreter of
+//! `suzatary_triage::mail::junk_folder::Junk`.
 //!
-//! The token is minted silently or the read is [`JunkFailure::NeedsLogin`].
+//! - A Microsoft account is read over the host's read-only IMAP session, its token minted
+//!   silently or the read is [`JunkFailure::NeedsLogin`]. A message's handle is its UID.
+//! - An account a plugin reads is asked [`Ask::Junk`]. Its answer is held to the provenance law
+//!   and never landed, and a message's handle is the digest of its bytes ([`JunkId::Digest`]).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use chrono::NaiveDate;
 use mail_parser::{HeaderName, Message, MessageParser, PartType};
+use sha2::{Digest as _, Sha256};
 use suzatary_base::spelling::clip;
 use suzatary_mail::mail::MAX_BODY_CHARS;
-use suzatary_mail::mail::account::{MailAccount, Roster};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync};
 use suzatary_mail::mail::imap::{Criteria, ImapError, Key};
+use suzatary_plugin::Ask;
 use suzatary_plugin::imap::{Field, Peek, Session};
-use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkMessage, Uid, junk_folder};
+use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, JunkMessage, junk_folder};
 use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 
 use crate::dial::Dial;
+use crate::plugged::Mailboxes;
 
 /// UIDs per header `FETCH`.
 const FETCH_CHUNK: usize = 200;
@@ -32,44 +39,72 @@ fn read_seed(path: &std::path::Path) -> std::io::Result<Vec<String>> {
         .collect())
 }
 
-/// Every Microsoft account's Junk, through one [`Dial`].
-#[derive(Debug, Clone)]
-pub struct OutlookJunk<D> {
-    accounts: Vec<MailAccount>,
+/// Every Junk the box reads: a Microsoft account's through one [`Dial`], and a plugin account's
+/// through its table.
+pub struct JunkFolders<D> {
+    accounts: Vec<(MailAccount, Reader)>,
     churn: ChurnList,
     seed_path: Option<PathBuf>,
     dial: D,
+    mailboxes: Arc<dyn Mailboxes>,
 }
 
-impl<D: Dial> OutlookJunk<D> {
+/// How one account's Junk is read.
+enum Reader {
+    Dialled,
+    Plugged(ByPlugin),
+}
+
+impl<D: Dial> JunkFolders<D> {
     #[must_use]
-    pub fn new(roster: &Roster, churn: ChurnList, seed_path: Option<PathBuf>, dial: D) -> Self {
+    pub fn new(
+        roster: &Roster,
+        (churn, seed_path): (ChurnList, Option<PathBuf>),
+        dial: D,
+        mailboxes: Arc<dyn Mailboxes>,
+    ) -> Self {
         Self {
-            accounts: roster
-                .accounts()
-                .iter()
-                .filter(|account| account.microsoft().is_some())
-                .cloned()
+            accounts: (roster.accounts().iter())
+                .filter_map(|account| {
+                    let reader = match &account.sync {
+                        Sync::MsImap(_) => Reader::Dialled,
+                        Sync::Plugin(plugged) => Reader::Plugged(plugged.clone()),
+                        Sync::Gmail | Sync::Google | Sync::Proton(_) => return None,
+                    };
+                    Some((account.clone(), reader))
+                })
                 .collect(),
             churn,
             seed_path,
             dial,
+            mailboxes,
         }
     }
 
-    fn account(&self, email: &str) -> Result<&MailAccount, JunkFailure> {
+    fn account(&self, email: &str) -> Result<&(MailAccount, Reader), JunkFailure> {
         self.accounts
             .iter()
-            .find(|account| account.email.as_str() == email)
+            .find(|(account, _)| account.email.as_str() == email)
             .ok_or_else(|| JunkFailure::Unknown(email.to_owned()))
+    }
+
+    /// Every message of a plugin account's answer to [`Ask::Junk`], in its order.
+    fn asked(
+        &self,
+        account: &MailAccount,
+        plugged: &ByPlugin,
+    ) -> Result<Vec<Vec<u8>>, JunkFailure> {
+        let asked = crate::plugged::ask(&*self.mailboxes, (account, plugged), &Ask::Junk, None);
+        asked
+            .and_then(|pulled| pulled.read().map_err(|forged| forged.to_string()))
+            .map_err(|failed| unreachable(account, &failed))
     }
 
     fn reading<T>(
         &self,
-        email: &str,
+        account: &MailAccount,
         read: impl FnOnce(&mut Examined<D::Stream>) -> Result<T, JunkFailure>,
     ) -> Result<T, JunkFailure> {
-        let account = self.account(email)?;
         let dialled = self.dial.dial(account).map_err(|failed| match failed {
             ImapError::NeedsLogin(needs) => JunkFailure::NeedsLogin(needs),
             other => unreachable(account, &other),
@@ -84,11 +119,11 @@ impl<D: Dial> OutlookJunk<D> {
     }
 }
 
-impl<D: Dial + Sync> Junk for OutlookJunk<D> {
+impl<D: Dial + std::marker::Sync> Junk for JunkFolders<D> {
     fn junk_accounts(&self) -> Vec<String> {
         self.accounts
             .iter()
-            .map(|account| account.email.to_string())
+            .map(|(account, _)| account.email.to_string())
             .collect()
     }
 
@@ -107,17 +142,51 @@ impl<D: Dial + Sync> Junk for OutlookJunk<D> {
         }
     }
 
-    fn junk_headers(
-        &self,
-        account: &str,
-        since: NaiveDate,
-    ) -> Result<Vec<JunkHeader>, JunkFailure> {
-        self.reading(account, |examined| examined.headers(since))
+    /// A plugin account's answer carries no arrival, so a message counts by its `Date`, and one
+    /// with no readable `Date` counts.
+    fn junk_headers(&self, email: &str, since: NaiveDate) -> Result<Vec<JunkHeader>, JunkFailure> {
+        match self.account(email)? {
+            (account, Reader::Dialled) => self.reading(account, |examined| examined.headers(since)),
+            (account, Reader::Plugged(plugged)) => Ok((self.asked(account, plugged)?.iter())
+                .filter_map(|raw| {
+                    let parsed = MessageParser::default().parse_headers(raw);
+                    let sent = parsed.as_ref().and_then(Message::date);
+                    let day = sent
+                        .and_then(|date| chrono::DateTime::from_timestamp(date.to_timestamp(), 0));
+                    (day.is_none_or(|day| day.date_naive() >= since))
+                        .then(|| header_from(digest(raw), parsed.as_ref()))
+                })
+                .collect()),
+        }
     }
 
-    fn junk_message(&self, account: &str, uid: Uid) -> Result<JunkMessage, JunkFailure> {
-        self.reading(account, |examined| examined.message(uid))
+    fn junk_message(&self, email: &str, id: JunkId) -> Result<JunkMessage, JunkFailure> {
+        let missing = || JunkFailure::Missing {
+            account: email.to_owned(),
+            id,
+        };
+        match (self.account(email)?, id) {
+            ((account, Reader::Dialled), JunkId::Uid(uid)) => {
+                self.reading(account, |examined| examined.message(uid))
+            }
+            ((account, Reader::Plugged(plugged)), JunkId::Digest(_)) => {
+                (self.asked(account, plugged)?.into_iter())
+                    .find(|raw| digest(raw) == id)
+                    .map(|raw| message_of(email, id, &raw))
+                    .ok_or_else(missing)
+            }
+            ((_, Reader::Dialled), JunkId::Digest(_))
+            | ((_, Reader::Plugged(_)), JunkId::Uid(_)) => Err(missing()),
+        }
     }
+}
+
+/// A plugin account's handle of a message: the first 64 bits of the sha256 of its bytes.
+fn digest(raw: &[u8]) -> JunkId {
+    let digest: [u8; 32] = Sha256::digest(raw).into();
+    let mut first = [0; 8];
+    first.copy_from_slice(&digest[..8]);
+    JunkId::Digest(u64::from_be_bytes(first))
 }
 
 /// A session whose Junk folder is examined; these methods are all that reach it.
@@ -154,21 +223,28 @@ impl<S: std::io::Read + std::io::Write> Examined<S> {
                 .session
                 .fetch_peek(chunk, HEADERS)
                 .map_err(|failed| unreachable(&self.account, &failed))?;
-            headers.extend(peeked.iter().map(|one| header_of(Uid(one.uid), &one.bytes)));
+            headers.extend(
+                peeked
+                    .iter()
+                    .map(|one| (one.uid, header_of(one.uid, &one.bytes))),
+            );
         }
-        Ok(headers)
+        // A server may answer a FETCH in any order, and a UID's order is the folder's.
+        headers.sort_by_key(|(uid, _)| *uid);
+        Ok(headers.into_iter().map(|(_, header)| header).collect())
     }
 
-    fn message(&mut self, uid: Uid) -> Result<JunkMessage, JunkFailure> {
+    fn message(&mut self, uid: u32) -> Result<JunkMessage, JunkFailure> {
+        let id = JunkId::Uid(uid);
         let peeked = self
             .session
-            .fetch_peek(&[uid.0], Peek::Message)
+            .fetch_peek(&[uid], Peek::Message)
             .map_err(|failed| unreachable(&self.account, &failed))?;
         let raw = peeked.first().ok_or_else(|| JunkFailure::Missing {
             account: self.account.email.to_string(),
-            uid: uid.0,
+            id,
         })?;
-        Ok(message_of(self.account.email.as_str(), uid, &raw.bytes))
+        Ok(message_of(self.account.email.as_str(), id, &raw.bytes))
     }
 
     /// A close the server fumbles changes nothing already read.
@@ -184,15 +260,15 @@ fn unreachable(account: &MailAccount, failed: &impl std::fmt::Display) -> JunkFa
     }
 }
 
-fn header_of(uid: Uid, bytes: &[u8]) -> JunkHeader {
+fn header_of(uid: u32, bytes: &[u8]) -> JunkHeader {
     let parsed = MessageParser::default().parse(bytes);
-    header_from(uid, parsed.as_ref())
+    header_from(JunkId::Uid(uid), parsed.as_ref())
 }
 
-fn header_from(uid: Uid, parsed: Option<&Message<'_>>) -> JunkHeader {
+fn header_from(id: JunkId, parsed: Option<&Message<'_>>) -> JunkHeader {
     let first = parsed.and_then(Message::from).and_then(|from| from.first());
     JunkHeader::new(
-        uid,
+        id,
         first.and_then(|addr| addr.name()),
         first.and_then(|addr| addr.address()),
         parsed.and_then(Message::subject).unwrap_or_default(),
@@ -204,7 +280,7 @@ fn header_from(uid: Uid, parsed: Option<&Message<'_>>) -> JunkHeader {
 
 /// A whole message as a [`JunkMessage`], its plain body or its HTML as text, cut at
 /// [`MAX_BODY_CHARS`].
-fn message_of(account: &str, uid: Uid, raw: &[u8]) -> JunkMessage {
+fn message_of(account: &str, id: JunkId, raw: &[u8]) -> JunkMessage {
     let parsed = MessageParser::default().parse(raw);
     let parts = |ids: &[u32], plain: bool| -> String {
         let message = parsed.as_ref();
@@ -232,7 +308,7 @@ fn message_of(account: &str, uid: Uid, raw: &[u8]) -> JunkMessage {
     let (body, truncated) = clip(&text, MAX_BODY_CHARS);
     JunkMessage {
         account: account.to_owned(),
-        header: header_from(uid, parsed.as_ref()),
+        header: header_from(id, parsed.as_ref()),
         body,
         truncated,
     }
@@ -343,13 +419,18 @@ mod tests {
             suzatary_triage::mail::junk::KeepList::default(),
         )
         .expect("a list");
-        let junk = OutlookJunk::new(&roster(), churn, None, fake);
+        let junk = JunkFolders::new(
+            &roster(),
+            (churn, None),
+            fake,
+            Arc::new(crate::plugged::NoPlugin),
+        );
         let headers = junk
             .junk_headers(CAST.owner.email, since())
             .expect("headers");
         assert_eq!(headers.len(), 3);
         let shown = junk
-            .junk_message(CAST.owner.email, Uid(9))
+            .junk_message(CAST.owner.email, JunkId::Uid(9))
             .expect("a message");
         assert_eq!(shown.body, "Will you come?");
 
@@ -368,11 +449,11 @@ mod tests {
     #[test]
     fn a_missing_grant_is_needs_login_and_nothing_is_dialled() {
         let dir = suzatary_testkit::this_test().join("junk-no-grant");
-        let junk = OutlookJunk::new(
+        let junk = JunkFolders::new(
             &roster(),
-            ChurnList::default(),
-            None,
+            (ChurnList::default(), None),
             Granted::new(TokenStore::new(&dir)),
+            Arc::new(crate::plugged::NoPlugin),
         );
         let failed = junk
             .junk_headers(CAST.owner.email, since())
