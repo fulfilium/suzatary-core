@@ -5,5 +5,5 @@
   table's grants, which a grant takes by the last word of its name (`PLUGIN_MICROSOFT_IMAP` is the
   account's `imap`), so the card that asks for a sign-in no longer reads a token file for it. A
   table named for a calendar provider keeps that provider's calendars: a table named `microsoft`
-  reads the account's Graph calendars and writes a tapped event under its `calendar` grant. A
+  reads the account's Graph calendars under its `calendar` grant and writes a tapped event under it too, which then must be declared for sending as well as reading. A
   table that names no provider keeps its calendars at Google.

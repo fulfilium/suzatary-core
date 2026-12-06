@@ -628,7 +628,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       read the grants of the table, and no longer a token file). Its calendar is the provider its
       table is named for (`Provider::of_table`, `Provider::is_microsoft`), read and written under
       the table's `calendar` grant (`Tables::calendar_access`), and `calendar_account` asks the
-      same. A table that names no provider keeps its calendar at Google, as a Gmail account does.
+      same. The grant must declare `read` and `send`, since the tapped write sends data out. A plugin
+      account with no calendar grant set is refused by name until b3 hosts the sign-in. A table that names no provider keeps its calendar at Google, as a Gmail account does.
       Left for b3: a sign-in that fails for an administrator's approval reads as a failure, not
       as the administrator class.
     - **b2: the host's session for the rest.** `mail idle` waits on every plugin account through

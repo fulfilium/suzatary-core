@@ -1764,6 +1764,7 @@ fn calendar_account(
     (secrets, settables): (&dyn Secrets, &Settables),
     (account, provider): (&EmailAddress, Provider),
 ) -> Result<(), Tried> {
+    use suzatary_mail::mail::account::Sync;
     let declared = edits.declared().map_err(|failed| Tried::NotSent {
         reason: format!("nothing was written: the instance file does not read ({failed})"),
     })?;
@@ -1789,12 +1790,24 @@ fn calendar_account(
         {
             Ok(())
         }
-        (Provider::Microsoft, _) => Err(Tried::Lacks(Lacking::Grant {
-            account: account.clone(),
-            grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                suzatary_mail::mail::slot::Slot::Calendar,
+        // The card for a missing grant signs in through the token store, which a plugin account
+        // is not in.
+        (Provider::Microsoft, Sync::Plugin(by)) => Err(Tried::Refused {
+            reason: format!(
+                "nothing was written: {account} is not signed in to the calendar grant of the \
+                 plugin {} (PLUGIN_{}_CALENDAR)",
+                by.plugin,
+                by.plugin.to_ascii_uppercase()
             ),
-        })),
+        }),
+        (Provider::Microsoft, Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_)) => {
+            Err(Tried::Lacks(Lacking::Grant {
+                account: account.clone(),
+                grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                    suzatary_mail::mail::slot::Slot::Calendar,
+                ),
+            }))
+        }
         (Provider::Google, sync) => {
             let held = secrets.google_grant(account);
             if Provider::held(sync, &held, false).contains(&Provider::Google) {

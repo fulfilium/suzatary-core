@@ -14,12 +14,12 @@ use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{Calendar, NeedsLogin, OauthError, Protocol as _, Silent};
 use suzatary_mail::mail::slot::Slot;
 use suzatary_plugin::{Credential, Effects, credential};
-use suzatary_services::plugin::{Allowed, Grant, Manifest, Place, Reads};
+use suzatary_services::plugin::{Allowed, Grant, Manifest, Place, Reads, Sends};
 
 use crate::oauth::TokenStore;
 
 /// How long one sign-in of a grant may take.
-const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
+pub(crate) const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
 
 /// The reason the secret store's audit records when a table's grant is looked up.
 const ASKING: &str = "the sign-in state of a plugin account's grant";
@@ -63,15 +63,12 @@ impl Tables {
 
     /// A token for the calendar of `account` toward `towards`: the token store's for an account
     /// that signs in to Microsoft over IMAP, and a plugin account's table's grant for the
-    /// calendar slot, sent only to a url that grant reaches. A grant has no purpose word for
-    /// editing a calendar, so a write asks the grant for a read at the url it writes to.
+    /// calendar slot, sent only to a url that grant reaches. A read asks the grant for a read, and a
+    /// write asks it for a send, so a grant declared for reading alone never writes an event.
     ///
     /// # Errors
     /// The token store's, or [`OauthError::Refused`] naming why a table's grant gave none: no such
     /// grant, a url it does not reach, or a sign-in the provider or the store refused.
-    ///
-    /// A grant has no purpose word for editing a calendar, so a write asks the grant for a read
-    /// at the url it writes to.
     pub fn calendar_access(
         &self,
         tokens: &TokenStore,
@@ -81,7 +78,7 @@ impl Tables {
         match &account.sync {
             Sync::Plugin(by) => {
                 let url = towards.url(&tokens.graph());
-                self.through_grant(by, (account.email.address(), &url))
+                self.through_grant(by, towards, (account.email.address(), &url))
             }
             Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_) => {
                 tokens.access::<Calendar>(account)
@@ -92,6 +89,7 @@ impl Tables {
     fn through_grant(
         &self,
         by: &ByPlugin,
+        towards: Towards,
         (account, url): (&EmailAddress, &str),
     ) -> Result<Silent<CalendarToken>, OauthError> {
         let refused = |why: String| OauthError::Refused {
@@ -108,9 +106,17 @@ impl Tables {
                 ))
             })?;
         let place = PluginUrl::parse(url).ok_or_else(|| refused(format!("{url} is not a url")))?;
-        let admitted = (grant.admit::<Reads>(Place::Url(&place)))
-            .map_err(|unadmitted| refused(unadmitted.to_string()))?;
-        match credential(&admitted, &self.effects, SIGN_IN_WITHIN) {
+        let at = Place::Url(&place);
+        let signed = match towards {
+            Towards::Read => grant
+                .admit::<Reads>(at)
+                .map(|admitted| credential(&admitted, &self.effects, SIGN_IN_WITHIN)),
+            Towards::Write => grant
+                .admit::<Sends>(at)
+                .map(|admitted| credential(&admitted, &self.effects, SIGN_IN_WITHIN)),
+        }
+        .map_err(|unadmitted| refused(unadmitted.to_string()))?;
+        match signed {
             Ok(Credential::Bearer(token)) => Ok(Silent::Token(CalendarToken::from_refresh(token))),
             Ok(Credential::Password(_)) => Err(refused(format!(
                 "{} signs in with a password",
@@ -226,14 +232,14 @@ mod tests {
         let calendars = "https://graph.example.test/v1.0/me/calendars";
 
         let (signed_in, http) = tables(vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")]);
-        let token = signed_in.through_grant(&by, (&account, calendars));
+        let token = signed_in.through_grant(&by, Towards::Read, (&account, calendars));
         assert!(matches!(token, Ok(Silent::Token(_))), "{token:?}");
         assert_eq!(http.sent().len(), 1);
         for elsewhere in [
             "https://elsewhere.example.test/v1.0/me/calendars",
             "https://graph.example.test/v1.0/other",
         ] {
-            let refused = signed_in.through_grant(&by, (&account, elsewhere));
+            let refused = signed_in.through_grant(&by, Towards::Read, (&account, elsewhere));
             assert!(
                 matches!(refused, Err(OauthError::Refused { .. })),
                 "{elsewhere}: {refused:?}"
@@ -244,10 +250,20 @@ mod tests {
             1,
             "no sign-in was asked for a url the grant does not reach"
         );
+        let written = signed_in.through_grant(&by, Towards::Write, (&account, calendars));
+        assert!(
+            matches!(written, Err(OauthError::Refused { .. })),
+            "a grant declared for reading alone writes no event: {written:?}"
+        );
+        assert_eq!(
+            http.sent().len(),
+            1,
+            "and nothing was sent to the token endpoint"
+        );
 
         let (never, http) = tables(Vec::new());
         assert!(matches!(
-            never.through_grant(&by, (&account, calendars)),
+            never.through_grant(&by, Towards::Read, (&account, calendars)),
             Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted { .. }))
         ));
         assert!(http.sent().is_empty());

@@ -30,10 +30,7 @@ use suzatary_io_access::tokens::{Bearer, unix_now};
 use suzatary_mail::mail::oauth::Smtp;
 
 use crate::oauth::device_code;
-use crate::tables::Tables;
-
-/// How long the sign-in of a declared submission's grant may take.
-const SIGN_IN_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+use crate::tables::{SIGN_IN_WITHIN, Tables};
 
 const MICROSOFT_HOST: &str = "smtp.office365.com";
 /// The submission port, which takes STARTTLS and not implicit TLS, as Microsoft requires.
