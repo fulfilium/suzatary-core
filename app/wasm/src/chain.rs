@@ -158,14 +158,14 @@ impl EarlierChain {
         self.0.load(bytes, frames).map(|_| ())
     }
 
-    /// `[{literal, answer}]`: every write this tab made, with the box's answer to it.
+    /// `[{hash, literal, answer}]`: every write this tab made, with the box's answer to it.
     pub fn own_writes(&self) -> Result<String, JsError> {
         json(
             &self
                 .0
                 .replica()
                 .own()
-                .map(|own| serde_json::json!({ "literal": own.node.literal(), "answer": own.answer }))
+                .map(|own| serde_json::json!({ "hash": own.node.name().as_str(), "literal": own.node.literal(), "answer": own.answer }))
                 .collect::<Vec<_>>(),
         )
     }
@@ -515,6 +515,94 @@ mod tests {
             ])
         );
         assert_eq!(signing(&[]), Vec::<String>::new());
+    }
+
+    /// The snapshot of the form before the skeleton, pinned in `web/test/earlier-chain.hex`, which the
+    /// browser's upgrade test reads: it is written only where `SUZATARY_WRITE_VECTORS` is set.
+    fn pinned(bytes: &[u8]) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/test/earlier-chain.hex");
+        let printed = format!(
+            "{}\n",
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        if std::env::var_os("SUZATARY_WRITE_VECTORS").is_some() {
+            std::fs::write(&path, &printed).expect("the test directory is writable");
+        } else {
+            let stored =
+                std::fs::read_to_string(&path).expect("the earlier form's snapshot is committed");
+            assert_eq!(
+                stored, printed,
+                "the form before the skeleton is fixed: a change here is a finding"
+            );
+        }
+    }
+
+    /// A copy of the form before the skeleton holds writes the box has not taken, one refused for
+    /// good in the box's words. Carried into a chain of this form, each is held again with its
+    /// answer: nothing a device had not sent is lost, and the refusal is still named.
+    #[test]
+    fn an_earlier_copy_is_carried_with_every_answer() {
+        let genesis = format!("Genesis(label='life', nonce='{}')", "0".repeat(32));
+        let schema = suzatary_record::record::chain_vocabulary();
+        let hash = Object::read::<Event>(&schema, genesis.clone())
+            .name()
+            .as_str()
+            .to_owned();
+        let answer = serde_json::json!({
+            "objects": [{ "hash": hash, "literal": genesis }], "heads": [hash], "untrusted": [],
+            "root": null, "geneses": [hash], "epoch": 1, "since": "Known",
+            "frontier": { "digest": "9".repeat(64), "count": 1 },
+        });
+        let mut old = super::EarlierChain::new();
+        old.0.piece(&answer.to_string(), 1.0).expect("a piece");
+        old.0.land().expect("landed");
+        for (todo, note) in [("alpha", "act 1"), ("beta", "act 2")] {
+            let event = lifecycle("Completed", todo, "2026-11-20T09:00:00", "owner", note)
+                .expect("an event");
+            let made: Vec<serde_json::Value> = serde_json::from_str(
+                &old.0
+                    .append(&serde_json::json!([event]).to_string())
+                    .expect("sealed"),
+            )
+            .expect("json");
+            let literals = serde_json::json!([made[0]["literal"]]).to_string();
+            let frame = old.0.writing(&literals).expect("a frame");
+            old.0.apply(&frame).expect("kept");
+        }
+        let refused: Vec<String> = serde_json::from_str(&old.0.unsent().expect("unsent"))
+            .map(|posts: Vec<Vec<serde_json::Value>>| {
+                posts
+                    .iter()
+                    .flatten()
+                    .filter(|o| {
+                        o["literal"]
+                            .as_str()
+                            .is_some_and(|l| l.contains("note='act 2'"))
+                    })
+                    .map(|o| o["hash"].as_str().expect("a name").to_owned())
+                    .collect()
+            })
+            .expect("json");
+        old.0
+            .refuse(&serde_json::json!(refused).to_string(), "no")
+            .expect("refused");
+        let bytes = old.0.snapshot().expect("a snapshot");
+        pinned(&bytes);
+
+        let mut read = super::EarlierChain::new();
+        read.load(Some(bytes), &[]).expect("the earlier form reads");
+        let own = read.own_writes().expect("own writes");
+        let mut chain = begun();
+        let frame = chain.carry(&own).expect("a frame");
+        chain.apply(&frame).expect("kept");
+        let read = reading(&chain);
+        assert_eq!(
+            read["todos"],
+            serde_json::json!({ "alpha": "Sending", "beta": "Refused" })
+        );
+        assert_eq!(read["refused"], serde_json::json!(["no"]));
+        assert_eq!(read["losses"].as_array().expect("losses").len(), 2);
     }
 
     proptest::proptest! {
