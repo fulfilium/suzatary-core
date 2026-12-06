@@ -85,9 +85,11 @@ impl Declared {
 }
 
 impl RawGrant {
-    /// Whether this grant is the credential `name`.
+    /// Whether the credential `name` belongs to this grant: its own name, or the client id or
+    /// secret its flow signs in with. A manifest does not lend these to the component, so a tape
+    /// does not either.
     #[must_use]
-    pub fn is_named(&self, name: &str) -> bool {
-        self.name == name
+    pub fn owns(&self, name: &str) -> bool {
+        self.name == name || self.flow.names_client(name)
     }
 }
