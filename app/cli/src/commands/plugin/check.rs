@@ -2,9 +2,10 @@
 //! and the admission record they print. It reads no instance file, store or secret store.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, bail};
-use suzatary_plugin::{Budget, Host, Law, Tape, Trial};
+use suzatary_plugin::{Budget, Host, Law, Tape, hold};
 use suzatary_services::plugin::{Digest, Whence};
 
 use super::bundled::Files;
@@ -77,8 +78,8 @@ pub fn admitted(dir: &Path, files: &Files) -> anyhow::Result<Admitted> {
     })
 }
 
-/// Load the component under the tape at `path`'s grant and hold it to the Trial laws: the
-/// contract it was linked at, and the record's line for the tape.
+/// Load the component under the tape at `path`'s grant and hold it to the laws of the world it
+/// exports: the contract it was linked at, and the record's line for the tape.
 fn trial(
     host: &Host,
     dir: &Path,
@@ -88,21 +89,16 @@ fn trial(
     let name = files.bundle.name();
     let shown = path.strip_prefix(dir).unwrap_or(path).display();
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {shown}"))?;
-    let tape = Tape::parse(&text)
+    let tape = Tape::parse(name, &text)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
-    let grant = (files.bundle)
-        .allowed(tape.origins(), tape.credentials())
-        .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}'s grant: {refused}"))?;
-    let source = host
-        .load(grant, &files.component, &files.schema)
+    let hosted = host
+        .load_hosted(tape.allowed().clone(), &files.component, &files.schema)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: not loaded: {refused}"))?;
-    let trial = Trial::of(&source, &tape.effects());
-    let synced = trial
-        .laws(&source)
-        .map_err(|broken| anyhow::anyhow!("plugin {name}: {shown}: {broken}"))?;
-    let laws = Law::ALL.map(Law::as_str).join(", ");
-    let line = format!("  tape {shown}: {laws} ({} items)", synced.items.len());
-    Ok((source.contract(), line))
+    let held = hold(&hosted, &Arc::new(tape))
+        .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
+    let laws = held.laws().map(Law::as_str).collect::<Vec<_>>().join(", ");
+    let line = format!("  tape {shown}: {laws} ({} items)", held.items);
+    Ok((hosted.contract(), line))
 }
 
 /// Every `.tape` file directly in `dir`, by name; none when there is no such directory.

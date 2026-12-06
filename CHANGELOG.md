@@ -8,6 +8,40 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.351] - 2026-12-05
+
+### Changed
+- **`plugin check` hosts every world a bundle uses, and a tape declares its grant.** The check reads
+  the world from the component: a `sync` export runs as a `source`, a `pull` export as a
+  `mailbox`. A tape may declare the grant a run is given (`reach`, `headers`, `servers` and
+  `[[grants]]`, read by the code that reads an instance's `[[plugins]]` table), a `[mailbox]` (the
+  user, the ask and the folders a scripted IMAP server holds) and `[[steps]]`, further runs from
+  the cursor the one before left, each with the `items` it answers or the `fails` words its error
+  says. A grant's token endpoint is answered by an ordinary `[[answers]]` entry. The four laws
+  hold for a mailbox, with a message admitted by the provenance law in place of an item admitted by
+  a schema; a new law, `steps`, holds a tape's scripted runs. Every tape that existed still reads.
+  The scripted IMAP server is always built now, so the `scripted` cargo feature is gone.
+- **A day that does not read is refused in one wording.** The routes and the secretary's verbs that
+  take a day (`day`, `since`, `from`, a deadline) say `<name> must be YYYY-MM-DD, got <text>`.
+- **A page's asks stay in the views module.** The module keeps each ask a page
+  writes and gives the host a number. The host hands the number back with the
+  answer. Handing back a number the page no longer holds, such as an answer
+  that arrives after its source stopped, steps nothing. The module no longer
+  prints or reads a page's asks, so the views module is smaller and loads
+  faster.
+
+### Removed
+- **The private merge train is gone.** `scripts/train.sh` keeps four verbs: `nightly`, `live`,
+  `live --ruleset` and `admit`. `build`, `land`, `record`, `publish`, `check`, `gate`, `bisect` and
+  `set-aside` are deleted with the gate branches, the publication of landed commits and their
+  guards. A pull request lands through core's merge queue, and the box judges its live half.
+
+### Fixed
+- **A test of a lost round no longer fails when the conversation's task reads early.** The task
+  that opens a conversation keeps reading it, so it may retry a dead holder's round before a
+  tab's next question lands; the test now asserts that each answer follows its question rather
+  than one fixed order.
+
 ## [2.1.350] - 2026-12-05
 
 ### Changed

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The settings that let core (the public repository the train publishes to) run the gate, set
+# The settings that let core (the public repository) run the gate and its merge queue, set
 # once by the operator at a terminal; the train never runs this.
 #
 #   scripts/core-settings.sh [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
