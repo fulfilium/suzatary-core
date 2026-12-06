@@ -94,7 +94,6 @@ impl RawPost {
         &self.url
     }
 
-    /// The name of the body's one field.
     #[must_use]
     pub fn field(&self) -> &str {
         &self.field

@@ -149,7 +149,7 @@ impl Allowed {
     /// This plugin with the submission `raw` declares, through the grants it already holds.
     ///
     /// # Errors
-    /// The [`ManifestError`] [`Submitting::declare`] refuses it with.
+    /// The [`ManifestError`] that `Submitting::declare` refuses it with.
     pub fn with_submission(&self, raw: RawSubmission) -> Result<Self, ManifestError> {
         Ok(Self {
             submission: Some(Submitting::declare(self, raw)?),

@@ -62,7 +62,6 @@ impl<'de> Deserialize<'de> for RawSubmission {
 /// A submission whose grant is declared, for sending, at the place it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Submitting {
-    /// One SMTP server.
     Smtp {
         server: Server,
         security: Security,
