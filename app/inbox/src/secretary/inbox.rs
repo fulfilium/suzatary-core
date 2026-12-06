@@ -855,7 +855,9 @@ fn checking(object: &Object) -> Result<Step, Refusal> {
         None
         | Some(
             Responded::Tried { .. }
-            | Responded::Done(Done::Sent { .. } | Done::Applied { .. } | Done::Acted { .. })
+            | Responded::Done(
+                Done::Sent { .. } | Done::Found { .. } | Done::Applied { .. } | Done::Acted { .. },
+            )
             | Responded::Dismissed { .. }
             | Responded::Withdrawn(_),
         ) => Err(Refusal::conflict(format!(
