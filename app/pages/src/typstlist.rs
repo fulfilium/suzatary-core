@@ -11,6 +11,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::Folded;
+use crate::needs::{Needs, Raise};
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{
@@ -97,7 +98,7 @@ pub(crate) struct Row {
     reference: String,
     title: Text,
     category: String,
-    /// The whole percent the fold holds, none for `∅` or a value that does not link.
+    /// The price the list shows (`needs::Needs`), none for `∅` or a value that does not link.
     value: Option<f64>,
     unconfirmed: bool,
     /// Whether the complete intent applies now: open, and this login writes.
@@ -130,7 +131,7 @@ fn text(markup: &str, rendered: Option<&String>) -> Text {
     }
 }
 
-fn row(chain: &str, writes: bool, e: &Entry) -> Row {
+fn row(chain: &str, writes: bool, needs: &Needs, e: &Entry) -> Row {
     let a = e.authored.as_ref();
     let body = a.map_or("", |a| a.body.as_str());
     Row {
@@ -143,25 +144,31 @@ fn row(chain: &str, writes: bool, e: &Entry) -> Row {
             text(body, a.and_then(|a| a.rich.body.as_ref()))
         },
         category: a.map(|a| a.category.clone()).unwrap_or_default(),
-        value: match e.value {
+        value: needs.raise(&e.todo).map(|r| r.value).or(match e.value {
             Some(Fulfillment::Number(v)) => Some(v),
             Some(Fulfillment::Absent(_)) | None => None,
-        },
+        }),
         unconfirmed: e.unconfirmed,
         complete: writes && is_open(e),
     }
 }
 
 /// The rows the list shows by default (`todos::Filter`), ordered as the list page orders its
-/// lines (`todos::Worth`), ties by reference so a redraw never shuffles.
+/// lines (`todos::Worth`, at the shown price), ties by reference so a redraw never shuffles.
 #[must_use]
-pub(crate) fn shown(f: &Folded) -> Vec<&Entry> {
+pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
+    let needs = f.needs(chain);
+    let worth = |e: &Entry| {
+        needs
+            .raise(&e.todo)
+            .map_or_else(|| Worth::of(e), Raise::worth)
+    };
     let filter = Filter::default();
     let now = ms(&f.at).unwrap_or_default();
     let mut rows: Vec<&Entry> = f.entries.iter().filter(|e| filter.takes(e, now)).collect();
     rows.sort_by(|a, b| {
-        Worth::of(a)
-            .by_urgency(&Worth::of(b))
+        worth(a)
+            .by_urgency(&worth(b))
             .then_with(|| a.todo.cmp(&b.todo))
     });
     rows
@@ -172,7 +179,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State 
     let opened = f.entry(open).map_or(Opened::None, |e| {
         let a = e.authored.as_ref();
         Opened::Todo {
-            row: row(chain, writes, e),
+            row: row(chain, writes, f.needs(chain), e),
             created: a.map(|a| a.created.clone()).unwrap_or_default(),
             detail: text(
                 a.map_or("", |a| a.detail.as_str()),
@@ -194,9 +201,9 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State 
         schema: "suzatary.view/1",
         at: f.at.clone(),
         chain: chain.to_owned(),
-        rows: shown(f)
+        rows: shown(f, chain)
             .into_iter()
-            .map(|e| row(chain, writes, e))
+            .map(|e| row(chain, writes, f.needs(chain), e))
             .collect(),
         open: opened,
     }
@@ -409,7 +416,7 @@ mod tests {
             reversed.reverse();
             let g = fold(&reversed);
             prop_assert_eq!(shown_ids(&f), shown_ids(&g));
-            for w in shown(&f).windows(2) {
+            for w in shown(&f, "life").windows(2) {
                 let (a, b) = (Worth::of(w[0]), Worth::of(w[1]));
                 prop_assert_ne!(a.by_urgency(&b), std::cmp::Ordering::Greater);
                 if a.by_urgency(&b) == std::cmp::Ordering::Equal {
@@ -454,7 +461,7 @@ mod tests {
         #[test]
         fn the_filter_keeps_what_it_kept(entries in proptest::collection::vec(entry(), 0..10)) {
             let f = fold(&entries);
-            let kept: Vec<Value> = shown(&f)
+            let kept: Vec<Value> = shown(&f, "life")
                 .iter()
                 .map(|e| serde_json::to_value(e).expect("an entry prints"))
                 .collect();
@@ -484,10 +491,41 @@ mod tests {
         let want: Answer =
             serde_json::from_str(&read("fold.answer.json")).expect("its answer reads");
         assert_eq!(shown_ids(&folded), want.open_ascending);
-        assert_eq!(shown(&folded).len(), want.count);
+        assert_eq!(shown(&folded, "life").len(), want.count);
+    }
+
+    /// The order a raised todo is listed in: at the price of the todo that waits on it, then by
+    /// reference, as `todos open` orders it; a wait into another chain moves nothing.
+    #[test]
+    fn a_todo_is_listed_at_the_price_of_the_todo_that_waits_on_it() {
+        let todo = |id: &str, value: f64, waiting_on: &str| {
+            json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "",
+                "value": value, "unlinked": "", "recurring": false, "unconfirmed": false, "conflicts": {},
+                "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
+                        "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
+                    "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,
+                    "detail": "", "category": "home", "waiting_on": waiting_on, "rationale": [],
+                    "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
+                "candidates": [], "stream": []})
+        };
+        let f = fold(&[
+            todo("mid", 0.5, ""),
+            todo("need", 0.9, ""),
+            todo("urgent", 0.1, "todo:life/need"),
+            todo("elsewhere", 0.8, ""),
+            todo("other", 0.05, "todo:upkeep/elsewhere"),
+        ]);
+        assert_eq!(
+            shown_ids(&f),
+            ["other", "need", "urgent", "mid", "elsewhere"]
+        );
+        assert_eq!(
+            f.needs("life").raise("need").map(|r| r.by.as_str()),
+            Some("urgent")
+        );
     }
 
     fn shown_ids(f: &Folded) -> Vec<&str> {
-        shown(f).iter().map(|e| e.todo.as_str()).collect()
+        shown(f, "life").iter().map(|e| e.todo.as_str()).collect()
     }
 }

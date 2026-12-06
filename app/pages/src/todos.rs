@@ -26,6 +26,7 @@ use crate::authoring::{author, sealed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, pie};
 use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Unsent, Unsents};
+use crate::needs::{Needs, Raise};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
@@ -34,7 +35,7 @@ use crate::runtime::{
 };
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, conflicts, finish,
-    headline, is_open, kind, mark as value_mark, said, title,
+    headline, is_open, kind, mark as value_mark, said, title, worded,
 };
 use crate::zone::{day_ms, ms as ms_of};
 
@@ -388,6 +389,8 @@ pub(crate) fn whole(v: f64) -> f64 {
 struct Line {
     place: Place,
     worth: Worth,
+    /// Set where a todo is shown at the price of a todo that waits on it: `worth` is that price.
+    raise: Option<Raise>,
 }
 
 /// Where a node stands, as the core's tree names it: the root, a group or a todo.
@@ -473,6 +476,8 @@ struct Asked {
     /// The todos owed an act when this was asked: a tree drawn from it keeps their cards open, so
     /// a reading that settles an act keeps the line in sight until the tree it prices is drawn.
     owed: BTreeSet<String>,
+    /// What the todos wait on: a wait that moves draws the tree again.
+    needs: Needs,
 }
 
 /// A term's price: its value (`None` for `∅`), or why it does not link (`questions.Priced`).
@@ -838,6 +843,13 @@ impl Model {
         self.fold.as_ref().map_or(&[][..], |f| f.entries.as_slice())
     }
 
+    /// Whether an open todo of the chain has a need that is open.
+    fn waits(&self, todo: &str) -> bool {
+        self.fold
+            .as_ref()
+            .is_some_and(|f| f.needs(&self.chain).waits(todo))
+    }
+
     fn entry(&self, todo: &str) -> Option<&Entry> {
         self.entries().iter().find(|e| e.todo == todo)
     }
@@ -902,6 +914,11 @@ impl Model {
             members: self.members(&owed),
             by: self.by,
             owed,
+            needs: self
+                .fold
+                .as_ref()
+                .map(|f| f.needs(&self.chain).clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -919,20 +936,29 @@ impl Model {
 
     /// The worker's tree as the list draws it: each node's worth, children ascending. A todo's
     /// line is its row's loop where it is on one, since its term `Ref(todo)` reads the loop as `∅`.
-    fn lines(&self, g: Grown) -> Tree<Line> {
+    fn lines(&self, g: Grown, needs: &Needs) -> Tree<Line> {
         let on_loop = todo_of(&g.place)
             .and_then(|todo| self.entry(todo))
             .and_then(|e| e.on_loop.as_ref());
-        let worth = match on_loop {
-            Some(on_loop) => Worth::OnLoop(on_loop.text.clone()),
-            None => self.worth(g.priced, &g.term),
+        let raise = todo_of(&g.place)
+            .and_then(|todo| needs.raise(todo))
+            .cloned();
+        let worth = match (&raise, on_loop) {
+            (Some(raise), _) => raise.worth(),
+            (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
+            (None, None) => self.worth(g.priced, &g.term),
         };
-        let mut children: Vec<Tree<Line>> = g.children.into_iter().map(|c| self.lines(c)).collect();
+        let mut children: Vec<Tree<Line>> = g
+            .children
+            .into_iter()
+            .map(|c| self.lines(c, needs))
+            .collect();
         children.sort_by(|a, b| a.node.worth.by_urgency(&b.node.worth));
         Tree {
             node: Line {
                 place: g.place,
                 worth,
+                raise,
             },
             children,
         }
@@ -1577,7 +1603,7 @@ impl Model {
                     Basis::Read(r) => PricedBy::Read(r.at.clone()),
                     Basis::Rows => PricedBy::Rows,
                 };
-                self.grown = Drawn::Tree(self.lines(g), priced, Box::new(q));
+                self.grown = Drawn::Tree(self.lines(g, &q.needs), priced, Box::new(q));
             }
             Err(why) => self.problem = Some(why),
         }
@@ -1733,6 +1759,7 @@ struct Card<'a> {
 struct Shown {
     place: Place,
     worth: Worth,
+    raise: Option<Raise>,
     depth: usize,
     key: String,
     parent: String,
@@ -1817,6 +1844,7 @@ fn visible(
         out.push(Shown {
             place: k.node.place.clone(),
             worth: k.node.worth.clone(),
+            raise: k.node.raise.clone(),
             depth,
             key: at.clone(),
             parent: parent.to_owned(),
@@ -1838,6 +1866,12 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
             Some(b) if b.worth.urgency() <= n.worth.urgency() => Some(b),
             Some(_) | None => Some(n),
         })
+}
+
+/// The note on a line shown at a price it does not own: the todo that waits on it, and its own price.
+fn raised_chip(raise: &Raise, e: &Entry, id: &str) -> Node<Msg> {
+    let own = worded(Standing::of_entry(e));
+    view! { Span "chip raised" {Title => format!("{id} is shown at {}. Its own price is {own}.", percent(whole(raise.value)))} [format!("raised by {}", raise.by)] }
 }
 
 /// A node's mark: its pie with its number on hover, or the words for one with no number.
@@ -1899,6 +1933,8 @@ impl Model {
         let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => if opened { "true" } else { "false" }} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
             worth_mark(&l.worth),
             title(e, id),
+            l.raise.as_ref().zip(e).map(|(r, e)| raised_chip(r, e, id)),
+            self.waits(id).then(|| chip("waiting", "")),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
             e.filter(|e| !conflicts(e).is_empty()).map(|_| chip("conflict", "prov")),
             pending.map(|u| chip(Self::said(u, e), "queuedmark")),

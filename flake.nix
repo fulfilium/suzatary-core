@@ -135,7 +135,7 @@
         library = part: map (crate: ./app + "/${crate}${part}") libraryCrates;
         # The library crates no wasm module depends on, so a change to one rebuilds no wasm layer
         # (`wasm_closure.rs` checks this list against `cargo metadata`).
-        outsideWasm = [ "plan" "secretary" ];
+        outsideWasm = [ "secretary" ];
         wasmLibrary = part: map (crate: ./app + "/${crate}${part}") (lib.subtractLists outsideWasm libraryCrates);
         # The test supports their libraries include, of the crates that have one.
         supports = lib.filter builtins.pathExists (library "/tests/support");
