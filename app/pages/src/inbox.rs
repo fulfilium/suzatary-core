@@ -353,6 +353,7 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                 placed,
                 reach: &m.context.reach,
                 intents: &m.intents,
+                offsets: &m.context.offsets,
                 names: m.known.names(None),
                 opened,
             };

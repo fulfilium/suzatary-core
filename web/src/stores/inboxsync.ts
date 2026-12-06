@@ -28,7 +28,7 @@ export namespace inboxsync {
   }
 
   export type T = {
-    readonly engine: replicasync.Store
+    readonly engine: replicasync.T
     // What the inbox keeps of the device's content: every object its skeleton names, and the prints the core holds.
     readonly owner: content.Owner
     // Settles once the core holds the literal of every object a reading reads; rejects where the box cannot be asked.
@@ -60,8 +60,8 @@ export namespace inboxsync {
         held,
         ask: storereads.inboxSkeletonText,
         form,
-        // The tab writes no inbox object yet; a copy of an earlier build's is kept aside all the same, never dropped, so
-        // that a write kept in it is not lost to the form's change (`LOCALWRITES` §5.5).
+        // A tap this tab kept is not lost to a change of the form: a copy of an earlier build's is kept aside, never
+        // dropped (`LOCALWRITES` §5.5).
         holds: "OwnWrites",
         // After the last landing the content no skeleton names is let go, like the lines' landing, and the content the
         // landing named is fetched at once: a reading then finds it held, and does not queue behind the lines' content on

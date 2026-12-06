@@ -2,18 +2,18 @@
 // A monotone act is sealed into the tab's own replica; every other is a request the box answers under its lock.
 
 import type { ConversationPayload, FactId, ProposalRow } from "../wire/generated/wire"
-import { acknowledgeProposal, dismissProposal, dropSession, eraseLines, fixProposal, forgetFact, retractSummary, tapProposal } from "../wire/api"
+import { eraseLines, fixProposal, forgetFact, retractSummary, tapProposal } from "../wire/api"
+import type storeset from "./storeset"
 import type vouch from "./vouch"
 import type topics from "./topics"
 
 export namespace asks {
   // `from` is the signature the card saw; any later climb of the machine holds the ask.
-  export type Proposal = { readonly conversation: string; readonly index: number; readonly from: string }
+  export type Proposal = { readonly conversation: string; readonly index: number; readonly proposal: string; readonly from: string }
   // Each performed at most once under the inbox's lock.
   export type Answer =
     | { readonly type: "Tap"; readonly note: string; readonly always: boolean; readonly endorsement?: vouch.Endorsement }
     | { readonly type: "Dismiss"; readonly reason: string }
-    | { readonly type: "Acknowledge" }
     | { readonly type: "Drop"; readonly reason: string }
     | { readonly type: "Fix" }
 
@@ -80,12 +80,18 @@ export namespace asks {
     Erase: a => a.conversation,
   })
 
+  // The tap object an answer is, where it is one: a tap that carries no value and no endorsement, a dismissal and a drop.
+  // A value, an endorsement and a fix are still the box's routes.
+  export const tapped = (a: Answer, secret: string | undefined): storeset.Tap | null =>
+    a.type === "Tap" ? (secret === undefined && a.endorsement === undefined ? { type: "Perform", note: a.note, always: a.always } : null)
+    : a.type === "Dismiss" ? { type: "Dismiss", reason: a.reason }
+    : a.type === "Drop" ? { type: "Drop", reason: a.reason }
+    : null
+
   const answered = ({ conversation: c, index: i }: Proposal, a: Answer, secret?: string): Promise<unknown> =>
-    a.type === "Tap" ? tapProposal(c, i, a.note, secret, a.always, a.endorsement)
-    : a.type === "Dismiss" ? dismissProposal(c, i, a.reason)
-    : a.type === "Acknowledge" ? acknowledgeProposal(c, i)
-    : a.type === "Fix" ? fixProposal(c, i)
-    : dropSession(c, i, a.reason)
+    a.type === "Fix" ? fixProposal(c, i)
+    : a.type === "Tap" ? tapProposal(c, i, a.note, secret, a.always, a.endorsement)
+    : Promise.reject(new Error(`a ${a.type} is a tap object, which the tab seals`))
 
   // A secret's value travels beside the ask, never in it, so no key, set or log holds it. A seal, a topic and a rename
   // are the shell's, since each writes the tab's own replica.

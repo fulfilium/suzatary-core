@@ -658,6 +658,7 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         placed: Placed::Settings,
         reach: &m.context.reach,
         intents: &m.intents,
+        offsets: &m.context.offsets,
         names: crate::named::Names::of(&NO_TITLES, None),
         opened: false,
     };
