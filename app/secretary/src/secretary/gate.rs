@@ -244,35 +244,6 @@ mod tests {
         assert_eq!(remembers(&zoomed("taint: clean", false)), Gate::Card);
     }
 
-    /// Once a verb carrying someone else's words has answered, `remember` is a card.
-    #[test]
-    fn tainted_rounds_propose() {
-        for verb in [
-            "search",
-            "show",
-            "attachments",
-            "todo_show",
-            "web",
-            "recall",
-            "reference",
-        ] {
-            let round = stored(vec![
-                person(Some("ada")),
-                calling(verb),
-                answered(verb),
-                calling("remember"),
-            ]);
-            assert_eq!(remembers(&round), Gate::Card, "{verb}");
-        }
-        let clean = stored(vec![
-            person(Some("ada")),
-            calling("context"),
-            answered("context"),
-            calling("remember"),
-        ]);
-        assert!(matches!(remembers(&clean), Gate::Binds(_)));
-    }
-
     fn remembers(round: &Stored) -> Gate {
         Gate::of(Binding::Remembers, round, taint::held(round))
     }

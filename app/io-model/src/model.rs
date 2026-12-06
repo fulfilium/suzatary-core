@@ -701,12 +701,7 @@ mod tests {
                 ),
             );
             let cli = ClaudeCli::new("m", shipped()).with_binary(script.display().to_string());
-            let conversation = Conversation {
-                system: String::new(),
-                context: suzatary_conversations::secretary::model::Context::default(),
-                earlier: Vec::new(),
-                turns: vec![person_with(Vec::new())],
-            };
+            let conversation = lone();
             let failures = [
                 cli.turn(&conversation, &serde_json::json!([]))
                     .expect_err("exit 1"),
@@ -726,6 +721,10 @@ mod tests {
             references: Vec::new(),
             attachments: photos,
         }
+    }
+
+    fn lone() -> Conversation {
+        Conversation::bare("", vec![person_with(Vec::new())])
     }
 
     fn message_of(fed: &Stdin) -> serde_json::Value {
@@ -915,15 +914,7 @@ mod tests {
         let cli = ClaudeCli::new("m", Fence::at("/nonexistent/secretary-settings.json"))
             .with_binary("/nonexistent/claude-must-not-run");
         let refused = cli
-            .turn(
-                &Conversation {
-                    system: String::new(),
-                    context: suzatary_conversations::secretary::model::Context::default(),
-                    earlier: Vec::new(),
-                    turns: vec![person_with(Vec::new())],
-                },
-                &serde_json::json!([]),
-            )
+            .turn(&lone(), &serde_json::json!([]))
             .expect_err("refused");
         assert!(
             matches!(&refused, ModelError::Unreachable(why) if why.contains("fence")),
@@ -975,16 +966,8 @@ mod tests {
             ),
         );
         let cli = ClaudeCli::new("m", shipped()).with_binary(script.display().to_string());
-        cli.turn(
-            &Conversation {
-                system: String::new(),
-                context: suzatary_conversations::secretary::model::Context::default(),
-                earlier: Vec::new(),
-                turns: vec![person_with(Vec::new())],
-            },
-            &serde_json::json!([]),
-        )
-        .expect("an answer");
+        cli.turn(&lone(), &serde_json::json!([]))
+            .expect("an answer");
         let env = std::fs::read_to_string(&seen).expect("the child's environment");
         for (name, value) in QUIET {
             assert!(
@@ -1010,15 +993,7 @@ mod tests {
         let _ = ClaudeCli::new("m", shipped())
             .with_binary(script.display().to_string())
             .with_config_dir(config.clone())
-            .turn(
-                &Conversation {
-                    system: String::new(),
-                    context: suzatary_conversations::secretary::model::Context::default(),
-                    earlier: Vec::new(),
-                    turns: vec![person_with(Vec::new())],
-                },
-                &serde_json::json!([]),
-            );
+            .turn(&lone(), &serde_json::json!([]));
         let env = std::fs::read_to_string(&seen).expect("the child wrote its environment");
         let vars: Vec<(&str, &str)> = env
             .lines()
@@ -1056,35 +1031,10 @@ mod tests {
         assert!(unlisted.is_empty(), "the child saw {unlisted:?}");
     }
 
-    /// A locked store never runs the model under the box's own credentials in its place.
+    /// A locked store never runs the model under the box's own credentials in its place, and an
+    /// unlocked one counts at the next call.
     #[test]
-    fn a_locked_token_refuses_the_turn_and_runs_nothing() {
-        let cli = ClaudeCli::new("m", shipped())
-            .with_binary("/nonexistent/claude-must-not-run")
-            .with_token(TokenSource::new(|| {
-                Err(SecretError::Timeout {
-                    name: TOKEN.to_owned(),
-                })
-            }));
-        let refused = cli
-            .turn(
-                &Conversation {
-                    system: String::new(),
-                    context: suzatary_conversations::secretary::model::Context::default(),
-                    earlier: Vec::new(),
-                    turns: vec![person_with(Vec::new())],
-                },
-                &serde_json::json!([]),
-            )
-            .expect_err("refused");
-        assert!(
-            matches!(&refused, ModelError::Unreachable(why) if why.contains("locked")),
-            "{refused:?}"
-        );
-    }
-
-    #[test]
-    fn an_unlocked_store_counts_at_the_next_call() {
+    fn a_locked_token_refuses_the_turn_and_runs_nothing_until_unlocked() {
         let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let seen = Arc::clone(&unlocked);
         let cli = ClaudeCli::new("m", shipped())
@@ -1098,21 +1048,18 @@ mod tests {
                     })
                 }
             }));
-        let locked = cli
-            .plain(&ForModel::of(""), ForModel::of("hi"))
-            .expect_err("refused");
-        assert!(
-            matches!(&locked, ModelError::Unreachable(why) if why.contains("locked")),
-            "{locked:?}"
-        );
+        let calls = || {
+            [
+                cli.turn(&lone(), &serde_json::json!([]))
+                    .expect_err("no such binary"),
+                cli.plain(&ForModel::of(""), ForModel::of("hi"))
+                    .expect_err("no such binary"),
+            ]
+        };
+        let is_locked = |failed: &ModelError| matches!(failed, ModelError::Unreachable(why) if why.contains("locked"));
+        assert!(calls().iter().all(is_locked), "{:?}", calls());
         unlocked.store(true, std::sync::atomic::Ordering::SeqCst);
-        let ran = cli
-            .plain(&ForModel::of(""), ForModel::of("hi"))
-            .expect_err("no such binary");
-        assert!(
-            !matches!(&ran, ModelError::Unreachable(why) if why.contains("locked")),
-            "{ran:?}"
-        );
+        assert!(!calls().iter().any(is_locked), "{:?}", calls());
     }
 
     /// A turn's call moves the per-machine sections out of the system prompt and keeps its cache

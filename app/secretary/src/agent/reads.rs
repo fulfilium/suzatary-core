@@ -405,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_fits_the_cap_however_large_the_repository_grows() {
+    fn the_answer_fits_the_cap_and_an_ordinary_repository_is_carried_whole() {
         let library = Library {
             operator: paragraphs(20_000),
         };
@@ -424,10 +424,7 @@ mod tests {
         );
         let head = operator.split("\n\n(… cut here").next().expect("a head");
         assert!(head.ends_with("going, and going.\n"), "{head:.120}");
-    }
 
-    #[test]
-    fn an_ordinary_repository_is_carried_whole_and_names_the_constitution() {
         let library = Library {
             operator: paragraphs(120),
         };

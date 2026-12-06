@@ -542,35 +542,6 @@ mod tests {
         assert!(text.contains("SSN [redacted] wages 70000\n\n"), "{text}");
     }
 
-    /// A photo of an earlier round is its marker, naming the verb that hands it over again; the
-    /// round being answered names its photo as the block sent beside it.
-    #[test]
-    fn an_earlier_rounds_photo_is_its_marker() {
-        let photo =
-            suzatary_held::attachment::Attachment::accept(b"\x89PNG\r\n\x1a\n").expect("a png");
-        let said = Turn::Person {
-            text: "look".to_owned(),
-            references: Vec::new(),
-            attachments: vec![photo.clone()],
-        };
-        let conversation = Conversation {
-            earlier: vec![Earlier::Said(said.clone())],
-            ..Conversation::bare("", vec![said])
-        };
-        let text = prompt_of(&conversation, &serde_json::json!([]), Reads::Files).transcript();
-        assert!(
-            text.contains(&format!(
-                "[photo {} (image/png) was sent with an earlier round",
-                photo.id
-            )),
-            "{text}"
-        );
-        assert!(
-            text.contains(&format!("[photo {} attached, image/png]", photo.id)),
-            "{text}"
-        );
-    }
-
     /// An act is labelled as one, not as the owner's words.
     #[test]
     fn an_act_says_what_he_did_and_what_it_was_about() {

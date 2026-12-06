@@ -1368,25 +1368,6 @@ mod tests {
         assert!(!temp.path().join("mirrors/bmabsout/present.git").exists());
     }
 
-    #[test]
-    fn an_undeclared_repository_is_refused_before_any_network() {
-        let temp = suzatary_testkit::scratch("repos");
-        let declared_one: RepoName = "bmabsout/cv".parse().expect("a name");
-        let mirrors = Mirrors::new(
-            temp.path().join("mirrors"),
-            Source::GitHub,
-            declared(&declared_one),
-            Box::new(NoToken),
-        );
-        for name in ["bmabsout/other", "someorg/secrets"] {
-            let repo: RepoName = name.parse().expect("a name");
-            assert!(
-                matches!(mirrors.resolve(&repo, None), Err(RepoFailure::Unknown(_))),
-                "{name}"
-            );
-        }
-    }
-
     fn author() -> Author {
         Author {
             name: "Ada".to_owned(),

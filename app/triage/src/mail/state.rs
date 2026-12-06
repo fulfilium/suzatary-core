@@ -240,6 +240,10 @@ mod tests {
     /// The file's text is the contract, byte for byte.
     #[test]
     fn the_printed_document_is_its_shape_byte_for_byte() {
+        assert_eq!(
+            TriageState::empty().print(),
+            "{\n  \"version\": 4,\n  \"seen\": {}\n}\n"
+        );
         let state = TriageState::empty()
             .mark(&key(), "bbbb", todo("renewinsurance"))
             .mark(&key(), "aaaa", Decision::Skip);
@@ -265,14 +269,6 @@ mod tests {
                 entry(&first),
                 entry(&second)
             )
-        );
-    }
-
-    #[test]
-    fn an_empty_state_prints_the_empty_document() {
-        assert_eq!(
-            TriageState::empty().print(),
-            "{\n  \"version\": 4,\n  \"seen\": {}\n}\n"
         );
     }
 

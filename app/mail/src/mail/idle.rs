@@ -97,26 +97,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wakes_inside_an_open_window_are_absorbed_and_extend_nothing() {
-        let mut debounce = Debounce::new(Duration::from_secs(30));
-        let first = Instant::now();
-        assert!(debounce.wake(first));
-        let original_deadline = debounce.deadline();
-
-        let later = first + Duration::from_secs(20);
-        assert!(!debounce.wake(later), "absorbed, not a new window");
-        assert_eq!(
-            debounce.deadline(),
-            original_deadline,
-            "the deadline did not move"
-        );
-    }
-
-    #[test]
-    fn the_window_fires_once_at_its_end() {
+    fn a_window_absorbs_wakes_fires_once_at_its_end_and_reopens_on_the_next_wake() {
         let mut debounce = Debounce::new(Duration::from_secs(30));
         let opened = Instant::now();
-        debounce.wake(opened);
+        assert!(debounce.wake(opened));
+        let deadline = debounce.deadline();
+
+        assert!(
+            !debounce.wake(opened + Duration::from_secs(20)),
+            "absorbed, not a new window"
+        );
+        assert_eq!(debounce.deadline(), deadline, "the deadline did not move");
 
         assert!(
             !debounce.poll(opened + Duration::from_secs(29)),
@@ -128,17 +119,9 @@ mod tests {
         );
         assert!(
             !debounce.poll(opened + Duration::from_secs(31)),
-            "already fired — the window is closed"
+            "already fired: the window is closed"
         );
         assert_eq!(debounce.deadline(), None);
-    }
-
-    #[test]
-    fn a_wake_after_firing_opens_a_fresh_window() {
-        let mut debounce = Debounce::new(Duration::from_secs(30));
-        let opened = Instant::now();
-        debounce.wake(opened);
-        assert!(debounce.poll(opened + Duration::from_secs(30)));
 
         let second = opened + Duration::from_secs(90);
         assert!(debounce.wake(second), "a fresh window, not absorbed");

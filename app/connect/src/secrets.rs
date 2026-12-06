@@ -306,7 +306,7 @@ mod tests {
     const ALL: [SecretState; 4] = [Missing, Failed, Locked, Set];
 
     #[test]
-    fn and_is_a_meet_with_set_its_unit() {
+    fn and_is_a_meet_with_set_its_unit_and_a_locked_store_is_never_set() {
         for a in ALL {
             assert_eq!(a.and(Set), a);
             assert_eq!(a.and(a), a);
@@ -318,10 +318,6 @@ mod tests {
             }
         }
         assert_eq!(SecretState::all([]), Set);
-    }
-
-    #[test]
-    fn one_missing_decides_and_a_locked_store_is_never_read_as_set() {
         assert_eq!(SecretState::all([Set, Locked, Missing]), Missing);
         assert_eq!(SecretState::all([Set, Locked]), Locked);
         assert!(!Locked.is_set());

@@ -88,6 +88,16 @@ mod tests {
             site: Some("same-origin"),
         };
         assert_eq!(check_csrf(&good), Ok(()));
+        let parameterised = ActHeaders {
+            content_type: Some("Application/JSON; charset=utf-8"),
+            site: None,
+            ..good.clone()
+        };
+        assert_eq!(
+            check_csrf(&parameterised),
+            Ok(()),
+            "a charset is still json, and no site label passes"
+        );
 
         let no_header = ActHeaders {
             act: None,
@@ -114,19 +124,6 @@ mod tests {
         assert_eq!(
             check_csrf(&cross).unwrap_err().message(),
             "a write must be same-origin; the browser called this 'cross-site'"
-        );
-    }
-    /// Content-type parameters are ignored and a missing `Sec-Fetch-Site` passes.
-    #[test]
-    fn a_charset_is_still_json_and_an_absent_site_label_passes() {
-        assert_eq!(
-            check_csrf(&ActHeaders {
-                act: Some("1"),
-                client: None,
-                content_type: Some("Application/JSON; charset=utf-8"),
-                site: None,
-            }),
-            Ok(())
         );
     }
     /// A page older than the box's minimum is told to upgrade; a client that is not a page is not
