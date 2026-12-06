@@ -381,28 +381,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_one_provider_held_is_the_default() {
+    fn a_provider_is_the_one_held_or_the_default_and_never_a_guess_between_two() {
         assert_eq!(
             only_provider(&[Provider::Microsoft], Provider::Google),
             Ok(Provider::Microsoft)
         );
-    }
-
-    #[test]
-    fn an_account_holding_both_providers_is_refused_with_both_named() {
+        assert_eq!(
+            only_provider(&[], Provider::Microsoft),
+            Ok(Provider::Microsoft)
+        );
         let said = only_provider(&[Provider::Google, Provider::Microsoft], Provider::Google)
             .expect_err("both");
         assert!(
             said.contains("Google") && said.contains("Microsoft"),
             "{said}"
-        );
-    }
-
-    #[test]
-    fn an_account_holding_none_goes_where_its_mail_is() {
-        assert_eq!(
-            only_provider(&[], Provider::Microsoft),
-            Ok(Provider::Microsoft)
         );
     }
 }

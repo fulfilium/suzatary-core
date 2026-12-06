@@ -315,21 +315,14 @@ pub(crate) fn tools_of(verbs: impl Iterator<Item = SecretaryVerb>) -> Value {
 mod tests {
     use super::*;
 
-    /// Each verb maps to the `VerbName` of its own name, and every `VerbName` is some verb's, so
-    /// the two lists are one.
+    /// Each verb maps to the `VerbName` of its own name, every `VerbName` is some verb's, `named`
+    /// inverts `name`, and the tool a model is shown carries the same name.
     #[test]
     fn the_verbs_and_their_names_are_one_list() {
         let mapped: Vec<VerbName> = SecretaryVerb::ALL.iter().map(|verb| verb.class()).collect();
         assert_eq!(mapped, VerbName::ALL);
         for &verb in SecretaryVerb::ALL {
             assert_eq!(verb.class().name(), verb.name());
-        }
-    }
-
-    /// `named` inverts `name`, and the tool a model is shown carries the same name.
-    #[test]
-    fn a_verb_is_named_by_its_name_and_its_tool() {
-        for &verb in SecretaryVerb::ALL {
             assert_eq!(SecretaryVerb::named(verb.name()), Some(verb));
             assert_eq!(verb.tool()["name"], verb.name());
         }
