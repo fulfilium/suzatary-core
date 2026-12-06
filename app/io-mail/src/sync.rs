@@ -261,23 +261,12 @@ pub(crate) use suzatary_plugin::land::tail;
 mod tests {
     use super::*;
 
-    /// An unreadable state must not read as a first sync, which would refetch the whole folder.
+    /// A sync state round-trips, and only a missing one is a first sync: an unreadable state
+    /// must not read as one, which would refetch the whole folder.
     #[test]
-    fn only_a_missing_sync_state_is_a_first_sync() {
+    fn a_sync_state_round_trips_and_only_a_missing_one_is_a_first_sync() {
         let dir = suzatary_testkit::scratch("sync");
-        let path = dir.path().join("account.json");
-        assert_eq!(
-            read_sync_state(&path).expect("a first sync"),
-            SyncState::default()
-        );
-        std::fs::create_dir(&path).expect("a directory where the file belongs");
-        assert!(read_sync_state(&path).is_err());
-    }
-
-    #[test]
-    fn a_sync_state_file_round_trips_and_an_absent_one_is_a_first_sync() {
-        let dir = suzatary_testkit::this_test().join("sync");
-        let path = dir.join("her-at-example-test.json");
+        let path = dir.path().join("her-at-example-test.json");
         assert_eq!(
             read_sync_state(&path).expect("a first sync"),
             SyncState::default()
@@ -290,5 +279,9 @@ mod tests {
         };
         write_sync_state(&path, &state).expect("writes");
         assert_eq!(read_sync_state(&path).expect("reads"), state);
+
+        let unreadable = dir.path().join("account.json");
+        std::fs::create_dir(&unreadable).expect("a directory where the file belongs");
+        assert!(read_sync_state(&unreadable).is_err());
     }
 }

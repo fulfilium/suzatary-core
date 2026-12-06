@@ -149,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn no_report_and_a_half_written_one_read_as_none() {
+    fn no_report_and_a_half_written_one_read_as_none_and_an_unreadable_one_fails() {
         let dir = scratch("none");
         let timer = timer(&dir, "true");
         assert_eq!(timer.last().expect("read"), None);
@@ -158,14 +158,11 @@ mod tests {
         std::fs::write(dir.join("last-sync.json"), report("done")).expect("written");
         let read = timer.last().expect("read").expect("a report");
         assert_eq!(read.report.synced[0].tail, "done");
-    }
 
-    #[test]
-    fn an_unreadable_report_is_a_failure() {
-        let dir = scratch("unreadable");
-        std::fs::create_dir(dir.join("last-sync.json")).expect("a directory");
-        assert!(timer(&dir, "true").last().is_err());
-        assert!(read_report(&dir.join("last-sync.json")).is_err());
+        let unreadable = scratch("unreadable");
+        std::fs::create_dir(unreadable.join("last-sync.json")).expect("a directory");
+        assert!(self::timer(&unreadable, "true").last().is_err());
+        assert!(read_report(&unreadable.join("last-sync.json")).is_err());
     }
 
     #[test]
