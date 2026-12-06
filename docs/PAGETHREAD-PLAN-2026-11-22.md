@@ -330,7 +330,8 @@ before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed bef
    because `refetchFold` in the page's `stores/sync.ts` calls `/api/fold` and `boxFolds` (`sync.ts:138`) keeps
    it; and the worker does not open the stores' event stream, because `storesync.listen`
    (`stores/storesync.ts`, started from `main.ts`) opens `/api/stores/events` on the page and decodes each
-   frame. Deleting `boxFolds` here is also `docs/ONEOWNER-PLAN-2026-11-02.md` stage 8.
+   frame. Deleting `boxFolds` here is also `docs/ONEOWNER-PLAN-2026-11-02.md` stage 8, which was measured on
+   2026-12-06 and keeps it: the core alone draws the warm todo list 1.9 times later. All of this stage's work stays.
 3. **The due pass in the core: moved to `streamfirstcompile`**, which says its stages 3 to 5 are not started
    unless a real device shows a delay a person notices. The plan's own form is gone, because
    `app/due.ts`, `todo/todos.ts` and `todo/term.ts` are deleted (`8f2c88b`, `d52bee5`, 2026-12-03): the rule is
