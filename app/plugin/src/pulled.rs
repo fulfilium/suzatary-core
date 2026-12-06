@@ -1,5 +1,5 @@
-use crate::Received;
-use crate::land::{Batch, Mailbox, Message, Refused};
+use crate::land::{Batch, Mailbox, Message, Older, Refused};
+use crate::{Forged, Received};
 
 /// What a `mailbox` call answered, held with what the host received in that call. Its messages
 /// reach a file through [`Pulled::admit`] and nowhere else.
@@ -52,6 +52,38 @@ impl Pulled {
             cursor: self.cursor,
             searched: self.searched,
         })
+    }
+
+    /// [`Pulled::admit`] for an answer to [`crate::Ask::Older`], which lands in `older`.
+    pub fn admit_older(self, older: &Older) -> Result<Admitted<'_>, Refused> {
+        Ok(Admitted {
+            batch: older.batch(&self.received, self.messages)?,
+            cursor: self.cursor,
+            searched: self.searched,
+        })
+    }
+
+    /// The last `cap` messages of the answer, and how many came before them.
+    #[must_use]
+    pub fn newest(mut self, cap: usize) -> (Self, usize) {
+        let before = self.messages.len().saturating_sub(cap);
+        self.messages.drain(..before);
+        (self, before)
+    }
+
+    /// The bytes of every message, for an answer that is read and never landed, such as one to
+    /// [`crate::Ask::Junk`]. A message the host did not receive in the call refuses them all.
+    pub fn read(self) -> Result<Vec<Vec<u8>>, Forged> {
+        self.received.admit(
+            &(self.messages.iter())
+                .map(|message| &message.raw)
+                .collect::<Vec<_>>(),
+        )?;
+        Ok(self
+            .messages
+            .into_iter()
+            .map(|message| message.raw)
+            .collect())
     }
 }
 

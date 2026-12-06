@@ -487,7 +487,8 @@ pub fn junk(instance: &Instance) -> Junk {
 pub type Older = Servers<Granted, Ureq, Notmuched>;
 
 /// The mail servers an older search reaches: Microsoft IMAP signed in silently, Gmail's API on
-/// lieer's grant or a Google account's own; leaves under the mail root, indexed as a sync does.
+/// lieer's grant or a Google account's own, and each account's mailbox plugin; leaves under the
+/// mail root, indexed as a sync does.
 #[must_use]
 pub fn older(instance: &Instance) -> Older {
     Servers::new(
@@ -502,7 +503,10 @@ pub fn older(instance: &Instance) -> Older {
             crate::commands::mail::syncer(instance),
             crate::commands::mail::notmuch(instance),
         ),
-        std::sync::Arc::new(crate::commands::mail::google_grants(instance)),
+        (
+            std::sync::Arc::new(crate::commands::mail::google_grants(instance)),
+            std::sync::Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
+        ),
     )
 }
 
