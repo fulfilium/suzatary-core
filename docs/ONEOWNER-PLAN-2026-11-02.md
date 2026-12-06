@@ -1,7 +1,7 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again at 2.1.358:
-not met, the lines' restore is the step left, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again inside the lines' restore
+at 72b0457: not met, the core's `load` of the lines' snapshot is the step left, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -269,6 +269,28 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    (`log.read` and `log.take` of the lines' 13,000-line log), which is alone near 1 s. Its inside is not
    marked, so the next measure is a mark between the two. The chains' restores (2.2 to 2.6 s) start after
    the stream is drawn and are not in its path. The change is not made here.
+
+   *Measured at 72b0457 plus the two marks, inside the lines' restore* (master at `72b0457`; the same
+   scene, two runs of three warm loads, the wasm as `build-web.sh` ships it, the debug fixture build,
+   a 4-core cloud container; the first run shared the host with the end of a build, so it is slower
+   than the second): the first draw 5.11, 5.09, 5.40 s in the first run and 3.59, 4.00, 2.76 s in the
+   second (median 4.5 s; none under 2.5 s); the stream answered 3.52, 3.70, 4.19 and 1.93, 2.70,
+   1.82 s from asked. Not met on either figure, and the spread between the runs is larger than any
+   step below, so the figures show where the time lies, not whether it is 2.1.358's. The lines'
+   restore is cut by the new marks `lines restore read` and `lines restore taken`. In seconds, per
+   load, first run then second: the log read (`log.read`, IndexedDB) 0.11, 0.29, 0.20 and 0.49, 0.62,
+   0.11; the take (`log.take`) 0.99, 0.73, 0.94 and 0.42, 0.81, 0.51; after the take (the
+   `Restored` report and `own.restored`) 0.19, 0.19, 0.19 and 0.12, 0.09, 0.11. The take holds most:
+   0.42 to 0.99 s (median 0.77) of a restore of 0.72 to 1.53 s. The read is the next, 0.11 to 0.62 s
+   (median 0.25). The cause of the take is not in the page's log code. The scene's log has a
+   snapshot kept and no frames after it, so `take` makes one `reader.load` call, whose TypeScript
+   side is `framed` over no frames and one call into the wasm, and the call is
+   `LineRows::load` in `app/wasm/src/line_rows.rs`, which decodes the snapshot with
+   `snapshot::from_snapshot` and replaces the replica. Nothing in `web/src/prodrome` applies frames
+   one by one or reads more than the snapshot and the frames after it. The change that remains is
+   to `from_snapshot` and the core's `load` of 13,000 lines (`app/store`, `app/wasm`), a change
+   outside `web/src/prodrome`, and it is not made here. The next measure is a mark or a timing inside
+   that load, in two parts: the snapshot's decode, and the replica's indexes built from it.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
