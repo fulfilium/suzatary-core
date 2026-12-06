@@ -221,7 +221,7 @@ mod tests {
                 r#"
                 [[plugins.grants]]
                 name = "PLUGIN_MICROSOFT_{word}"
-                flow = {{ kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "mail" }}
+                flow = {{ kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "mail" }}
                 purpose = {purpose}
                 origin = "https://graph.example.test"
                 paths = ["/v1.0/me/"]

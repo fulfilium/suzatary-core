@@ -104,7 +104,6 @@ impl Endpoints {
         &self.graph
     }
 
-    /// The device-code endpoint of `authority`.
     #[must_use]
     pub fn devicecode(&self, authority: Authority) -> String {
         format!("{}/{authority}/oauth2/v2.0/devicecode", self.login)
@@ -392,9 +391,8 @@ pub fn poll_request(endpoints: &Endpoints, authority: Authority, code: &DeviceCo
     }
 }
 
-/// Polls until the owner types `code`, the code expires or the endpoint refuses, and gives what
-/// `read` makes of the answer that is not a wait. `ask` sends one poll; `wait` sleeps between
-/// polls. An expired code is [`OauthError::Refused`] with the code `expired_token`.
+/// Polls with `ask`, sleeping with `wait`, until `read` gives a grant, an error, or the code expires
+/// (`expired_token`).
 ///
 /// # Errors
 /// The first error of `ask` or `read`, or the expiry.
@@ -454,11 +452,10 @@ pub fn read_poll<P: Protocol>(
     }
 }
 
-/// How long to wait before the next poll when nobody has typed the code yet, or `None` when the
-/// endpoint answered with a grant.
+/// Seconds to wait before the next poll, or `None` when the answer is no wait.
 ///
 /// # Errors
-/// The endpoint's refusal, which ends the flow.
+/// The endpoint's refusal.
 pub fn pending(answered: &Answered, interval_seconds: u64) -> Result<Option<u64>, OauthError> {
     let Some(code) = error_code(answered) else {
         return Ok(None);

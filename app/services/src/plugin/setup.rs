@@ -41,15 +41,15 @@ pub struct Asked {
 /// A parameter chosen from a closed list, and the step that asks for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
-    name: String,
-    options: Vec<String>,
+    pub name: String,
+    pub options: Vec<String>,
 }
 
 /// A sign-in to the grant that takes `slot`, by its name's last word.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignIn {
-    slot: Slot,
-    grant: CredentialName,
+    pub slot: Slot,
+    pub grant: CredentialName,
 }
 
 impl Asked {
@@ -61,30 +61,6 @@ impl Asked {
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text
-    }
-}
-
-impl Choice {
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    #[must_use]
-    pub fn options(&self) -> &[String] {
-        &self.options
-    }
-}
-
-impl SignIn {
-    #[must_use]
-    pub fn slot(&self) -> Slot {
-        self.slot
-    }
-
-    #[must_use]
-    pub fn grant(&self) -> &CredentialName {
-        &self.grant
     }
 }
 
@@ -568,11 +544,11 @@ mod tests {
         let Steps::Account { choice, consents } = setup.steps() else {
             panic!("an account setup");
         };
-        assert_eq!(choice.name(), "authority");
-        assert_eq!(choice.options(), ["organizations", "consumers"]);
+        assert_eq!(choice.name, "authority");
+        assert_eq!(choice.options, ["organizations", "consumers"]);
         let slots: Vec<(Slot, &str)> = consents
             .iter()
-            .map(|consent| (consent.slot(), consent.grant().as_str()))
+            .map(|consent| (consent.slot, consent.grant.as_str()))
             .collect();
         assert_eq!(
             slots,

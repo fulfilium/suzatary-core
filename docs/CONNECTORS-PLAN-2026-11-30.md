@@ -601,7 +601,7 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 **Stage 5. Microsoft.**
 
 - Done (core half): `Flow::DeviceCode` is data, as the other flows are: `kind = "device-code"`,
-  `token`, `client-id` (a public client, so no secret) and `scope`. `bearer::mint` trades the
+  `device`, `token`, `client-id` (a public client, so no secret) and `scope`. `bearer::mint` trades the
   grant's value, read whole as a refresh token, for an access token. The IMAP and SMTP doors take
   a `Credential`, a password or a bearer, and `credential(grant)` is the one reading of a stored
   value into one, so a device-code grant signs in with a minted bearer. A refresh token the token
@@ -671,6 +671,10 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
         (`Template::of_setup` is `None` for one), and no table writes a plugin account, so the
         chosen `authority` is not yet put into the grant's `token` and `device` URLs. The two
         come together when a setup writes the `[[plugins]]` table, before stage c.
+        Four roadmap tasks, each to be filed in the roadmap chain with a price (none has an id
+        yet): the setup that writes a plugin account's `[[plugins]]` table; the authority in
+        the grant's `token` and `device` URLs; the Settings account setup; and the card check
+        when the table declares no calendar grant. Stage 5 stays open until they are done.
     - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
       reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
       slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or
