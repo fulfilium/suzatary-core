@@ -262,7 +262,7 @@ scripts = []
 name = "services"
 path = "app/services"
 shape = "crate"
-depends = ["base", "grant", "health", "held", "prodrome-data", "prodrome-declared", "prodrome-json"]
+depends = ["base", "grant", "health", "held", "mail", "prodrome-data", "prodrome-declared", "prodrome-json"]
 scripts = []
 
 [[unit]]

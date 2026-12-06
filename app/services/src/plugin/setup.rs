@@ -10,8 +10,7 @@ use suzatary_health::health::plugin::{
 };
 use suzatary_mail::mail::slot::Slot;
 
-/// `[setup]`, parsed. A setup is one of two shapes, each with the parameters and the steps that go
-/// with it, so a manifest holds no other step, parameter or purpose.
+/// `[setup]`, parsed: one of the two shapes of [`Steps`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setup {
     group: Group,
@@ -20,16 +19,14 @@ pub struct Setup {
     steps: Steps,
 }
 
-/// What a setup asks of the owner.
+/// What a setup asks, by the parameters it declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Steps {
-    /// One link per label, set in one secret step: the parameter is `label`.
+    /// One secret step per label.
     Link(Asked),
-    /// An account the owner signs in at the provider: the parameters are the account's `address`
-    /// and one choice, which the owner makes first, and then one consent for each grant.
+    /// An account's `address`, one choice, then a sign-in for each grant.
     Account {
         choice: Choice,
-        /// At least one, each for a slot of its own.
         consents: Vec<SignIn>,
     },
 }
@@ -41,26 +38,21 @@ pub struct Asked {
     text: String,
 }
 
-/// A parameter the owner chooses from a closed list, `{ name, kind = "choice", options }`, and the
-/// step that asks for it.
+/// A parameter chosen from a closed list, and the step that asks for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     name: String,
     options: Vec<String>,
-    asked: Asked,
 }
 
-/// The owner's sign-in to one grant of the bundle, at the provider's page. The grant
-/// takes the slot its name ends in, `PLUGIN_MICROSOFT_IMAP` the `imap` slot.
+/// A sign-in to the grant that takes `slot`, by its name's last word.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignIn {
     slot: Slot,
     grant: CredentialName,
-    asked: Asked,
 }
 
 impl Asked {
-    /// What the owner calls what is asked for; `{label}` stands for the connection's label.
     #[must_use]
     pub fn label(&self) -> &str {
         &self.label
@@ -73,21 +65,14 @@ impl Asked {
 }
 
 impl Choice {
-    /// The parameter's name, which a grant's declaration may name in braces.
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// The values the owner may choose, in the order the bundle lists them.
     #[must_use]
     pub fn options(&self) -> &[String] {
         &self.options
-    }
-
-    #[must_use]
-    pub fn asked(&self) -> &Asked {
-        &self.asked
     }
 }
 
@@ -97,15 +82,9 @@ impl SignIn {
         self.slot
     }
 
-    /// The grant the sign-in keeps its refresh token under.
     #[must_use]
     pub fn grant(&self) -> &CredentialName {
         &self.grant
-    }
-
-    #[must_use]
-    pub fn asked(&self) -> &Asked {
-        &self.asked
     }
 }
 
@@ -420,16 +399,12 @@ fn account(
             Step::Consent(consent) => consents.push(consent),
         }
     }
-    let asked = choice.ok_or(ManifestError::SetupMissing("choice step"))?;
+    choice.ok_or(ManifestError::SetupMissing("choice step"))?;
     if consents.is_empty() {
         return Err(ManifestError::SetupMissing("consent step"));
     }
     Ok(Steps::Account {
-        choice: Choice {
-            name,
-            options,
-            asked,
-        },
+        choice: Choice { name, options },
         consents,
     })
 }
@@ -456,11 +431,8 @@ fn consent(plugin: &PluginName, step: &mut Table) -> Result<SignIn, ManifestErro
         .into_iter()
         .find(|slot| grant.label().eq_ignore_ascii_case(slot.name()))
         .ok_or(ManifestError::SetupKey(named))?;
-    Ok(SignIn {
-        slot,
-        grant,
-        asked: asked(step)?,
-    })
+    asked(step)?;
+    Ok(SignIn { slot, grant })
 }
 
 /// A secret step: its name is the link its label names, under the plugin's namespace, and its
