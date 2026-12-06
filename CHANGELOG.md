@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.367] - 2026-12-06
+
+### Added
+- **`suzatary mail move-grants` moves a plugin account's stored sign-ins.** For each account on
+  `sync = "plugin"` it writes the refresh token of each slot of its token file under the grant its
+  table declares for that slot, unless that name is already set. It prints names and counts, never
+  a value, and a second run writes nothing. A calendar grant not declared for `send` is named.
+
+### Changed
+- **The stream's first answer waits for less.** The worker ends a task after it starts each question, so a later question's decode no longer delays the lines' restore; the lines' log is read from the device while the core loads; and the stream's blocks are stamped as used after they are read, not before the answer.
+
 ## [2.1.366] - 2026-12-06
 
 ### Added
