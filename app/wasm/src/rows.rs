@@ -60,8 +60,7 @@ pub(crate) trait Rows<E: Opened>: Printed {
     fn lacking<'r>(rows: Vec<&'r Self>, prints: &'r Prints) -> (Vec<Lack<'r>>, Vec<Lack<'r>>);
 }
 
-/// What a store's answer says of the pull beside its objects; a chain's whole answer has nothing
-/// behind it.
+/// What a store's answer says of the pull beside its objects.
 #[derive(serde::Deserialize)]
 struct Behind {
     #[serde(default)]
@@ -100,12 +99,8 @@ impl<E: Opened> Rows<E> for Object {
         answer: ObjectsPayload,
         _: impl FnOnce() -> BTreeSet<Hash>,
     ) -> Result<(Said<Object>, Policy), String> {
-        let policy = Policy {
-            untrusted: answer.untrusted.iter().cloned().collect(),
-            root: answer.root.clone(),
-        };
         let said = object_stores::said::<E>(schema, answer).map_err(|e| e.to_string())?;
-        Ok((said, policy))
+        Ok((said, Policy::default()))
     }
 
     fn reads(&self, signatures: bool) -> bool {

@@ -1975,8 +1975,6 @@ fn the_answers_vector_holds_every_answer() {
     let kept = Kept::remembered();
     let books = kept.books();
     let nothing = frontier::Since::Nothing;
-    samples
-        .add([routes::objects_since(&bundle, &policy, &nothing, books, at).expect("the objects")]);
     let lines = Conversations::default();
     transcript::start(
         lines.conversations(),

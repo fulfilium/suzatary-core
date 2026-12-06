@@ -78,7 +78,7 @@ const objectsOf = (objects: readonly StoredObject[], since: string): StorePayloa
   const frontier = { digest: "9".repeat(64), count: objects.length }
   const sent = since === frontier.digest ? [] : [...objects]
   const size = sent.reduce((n, o) => n + o.literal.length, 0)
-  return { objects: sent, heads: objectHeads(objects), untrusted: [], root: null, geneses: prodromes(objects), epoch: 1, since: "Known", frontier, keys: {}, rest: 0, size, weight: size, erased: [] }
+  return { objects: sent, heads: objectHeads(objects), geneses: prodromes(objects), epoch: 1, since: "Known", frontier, rest: 0, size, weight: size }
 }
 
 // The box as `fetch` reaches it, serving its lines before the erasure or after it (the answers queued first, then the
