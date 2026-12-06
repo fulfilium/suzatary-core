@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::{Allowed, BundlePath, Setup};
+use super::{BundlePath, Setup};
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 /// `plugin.toml`, parsed: the plugin's name, its component and its schema, each a path under
@@ -65,22 +65,5 @@ impl Bundle {
     #[must_use]
     pub fn setup(&self) -> Option<&Setup> {
         self.setup.as_ref()
-    }
-
-    /// This bundle's plugin given `origins` and `credentials`, through the checks the instance
-    /// file's tables go through.
-    ///
-    /// # Errors
-    /// The [`ManifestError`] the instance file's table would be refused with.
-    pub fn allowed<'c>(
-        &self,
-        origins: &[String],
-        credentials: impl IntoIterator<Item = &'c str>,
-    ) -> Result<Allowed, ManifestError> {
-        let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
-        credentials.into_iter().try_fold(
-            Allowed::new(self.name.as_str(), &origins)?,
-            |allowed, credential| allowed.with_link(credential),
-        )
     }
 }

@@ -6,6 +6,7 @@
 mod allowed;
 mod bundle;
 mod bundle_path;
+mod declared;
 mod digest;
 mod fetch;
 mod grant;
@@ -26,6 +27,7 @@ mod whence;
 pub use allowed::Allowed;
 pub use bundle::Bundle;
 pub(crate) use bundle_path::BundlePath;
+pub use declared::{Declared, RawGrant, RawReach};
 pub use digest::Digest;
 pub use fetch::{MAX_RESPONSE, Outgoing, Request, Target};
 pub use grant::{Admitted, Grant, Unadmitted};

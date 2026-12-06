@@ -1,6 +1,5 @@
-//! The tree half on GitHub's runners, for a pull request and for a train's gate branch: the box's
-//! runs (`app/tooling/src/gating.rs`) and `.github/workflows/gate.yml`'s jobs hold every tree step,
-//! and a pull request's `pr-` lanes run what the box runs for a train.
+//! The tree half on GitHub's runners, for a pull request: `.github/workflows/gate.yml`'s jobs and
+//! its `pr-` lanes hold every tree step once, and the live half is one set of steps the box runs.
 
 use super::gate_list::steps;
 use super::merge_gate::MADE_AND_READ;
@@ -40,10 +39,6 @@ fn jobs() -> BTreeMap<String, (Vec<String>, String)> {
         .collect()
 }
 
-fn box_runs() -> Vec<(&'static str, Vec<String>)> {
-    train_lists(&["BOX_BEFORE", "BOX_AFTER"])
-}
-
 /// The step lists the train's tool names, each `pub const <NAME>: &str = "<step>,<step>...";`.
 fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
     let train = read("app/tooling/src/gating.rs");
@@ -66,9 +61,8 @@ fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
 
 const PR: &str = "pr-";
 
-/// Each step runs on the box or in a job, never both, beside what it reads from another; a step in
-/// more than one job is a job's own reader's read or an e2e part. A pull request's `pr-` lanes run
-/// exactly the box's steps.
+/// Each step runs in a `pr-` lane or in a job, never both, beside what it reads from another; a step in
+/// more than one job is a job's own reader's read or an e2e part.
 #[test]
 fn gate_yml_and_the_box_run_every_tree_step() {
     let tree: BTreeSet<String> = steps()
@@ -80,12 +74,12 @@ fn gate_yml_and_the_box_run_every_tree_step() {
         .into_iter()
         .partition(|(lane, _)| lane.starts_with(PR));
     assert!(!jobs.is_empty(), "gate.yml names its jobs");
-    let runs = box_runs();
-    let on_box: BTreeSet<String> = runs.iter().flat_map(|(_, s)| s.clone()).collect();
+    let in_pr: Vec<String> = pr.values().flat_map(|(s, _)| s.clone()).collect();
+    let on_box: BTreeSet<String> = in_pr.iter().cloned().collect();
     assert_eq!(
         on_box.len(),
-        runs.iter().map(|(_, s)| s.len()).sum::<usize>(),
-        "the box runs each step once"
+        in_pr.len(),
+        "a pull request runs each box step once"
     );
     let in_jobs: BTreeSet<String> = jobs.values().flat_map(|(s, _)| s.clone()).collect();
     for name in on_box.iter().chain(&in_jobs) {
@@ -101,18 +95,10 @@ fn gate_yml_and_the_box_run_every_tree_step() {
         0,
         "no step runs both on the box and in a job"
     );
-    let in_pr: Vec<String> = pr.values().flat_map(|(s, _)| s.clone()).collect();
-    assert_eq!(
-        in_pr.iter().cloned().collect::<BTreeSet<_>>(),
-        on_box,
-        "a pull request's lanes run the box's steps"
-    );
-    assert_eq!(in_pr.len(), on_box.len(), "each once");
     let places = jobs
         .iter()
         .chain(&pr)
-        .map(|(lane, (s, _))| (lane.as_str(), s.clone()))
-        .chain(runs);
+        .map(|(lane, (s, _))| (lane.as_str(), s.clone()));
     for (place, held) in places {
         for &(made, reader) in MADE_AND_READ {
             assert!(

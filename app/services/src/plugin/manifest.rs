@@ -3,8 +3,8 @@
 
 use serde::Deserialize;
 
-use super::{Allowed, Digest, Places, Whence};
-use suzatary_grant::RawFlow;
+use super::declared::{Declared, RawGrant, RawReach};
+use super::{Allowed, Digest, Whence};
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
 
@@ -50,59 +50,19 @@ struct Raw {
     grants: Vec<RawGrant>,
 }
 
-/// One `[[plugins.reach]]` table as the file spells it: an origin and the paths under which a
-/// plugin may reach it.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawReach {
-    origin: String,
-    paths: Vec<String>,
-}
-
-/// One `[[plugins.grants]]` table as the file spells it.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawGrant {
-    name: String,
-    flow: RawFlow,
-    purpose: Vec<String>,
-    server: Option<String>,
-    origin: Option<String>,
-    #[serde(default)]
-    paths: Vec<String>,
-}
-
 impl TryFrom<Raw> for Manifest {
     type Error = ManifestError;
 
     fn try_from(raw: Raw) -> Result<Self, Self::Error> {
-        let origins: Vec<&str> = raw.origins.iter().map(String::as_str).collect();
-        let allowed = Allowed::new(&raw.name, &origins)?;
-        let allowed = raw.reach.iter().try_fold(allowed, |allowed, reach| {
-            allowed.with_reach(&reach.origin, Some(&reach.paths))
-        })?;
-        let allowed = raw
-            .headers
-            .iter()
-            .try_fold(allowed, |allowed, header| allowed.with_header(header))?;
-        let allowed = raw
-            .servers
-            .iter()
-            .try_fold(allowed, |allowed, server| allowed.with_server(server))?;
-        let allowed = raw
-            .credentials
-            .iter()
-            .try_fold(allowed, |allowed, credential| allowed.with_link(credential))?;
-        let allowed = raw.grants.into_iter().try_fold(allowed, |allowed, grant| {
-            let places = Places::parse(
-                &grant.name,
-                grant.server.as_deref(),
-                grant.origin.as_deref(),
-                &grant.paths,
-            )?;
-            let flow = grant.flow.declare(allowed.name(), &grant.name)?;
-            allowed.with_grant(&grant.name, flow, &grant.purpose, places)
-        })?;
+        let allowed = Declared {
+            origins: raw.origins,
+            reach: raw.reach,
+            headers: raw.headers,
+            servers: raw.servers,
+            credentials: raw.credentials,
+            grants: raw.grants,
+        }
+        .allowed(&raw.name)?;
         let pin = Pin {
             from: Whence::parse(&raw.from)?,
             component: Digest::parse(&raw.component)?,

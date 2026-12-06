@@ -59,7 +59,10 @@ pub(crate) fn poll(
             .map_or(Reading::Unjudged, |(_, reading)| *reading)
     });
     for posting in &poll.posts {
-        let to = Post::Status(posting.head.commit.clone(), posting.state);
+        let to = Post {
+            head: posting.head.commit.clone(),
+            state: posting.state,
+        };
         let status = outbound::text(
             matcher,
             Text::new(posting.why.to_string(), to),
@@ -198,7 +201,7 @@ impl Train {
             }
             let ended = self.judge(&head, data, &entries);
             self.lock = None;
-            if let Ended::Unjudged | Ended::Refused(_) = ended? {
+            if let Ended::Unjudged = ended? {
                 eprintln!(
                     "train: the live half gave no verdict on {short}: the next poll asks again"
                 );
@@ -264,7 +267,7 @@ mod tests {
     use super::{Touch, poll};
     use crate::github::GitHub;
     use crate::matcher::Matcher;
-    use crate::outbound::{Checked, Text};
+    use crate::outbound::Checked;
     use crate::poll::Next;
     use crate::public_tree::Script;
     use crate::{Error, Outcome, Reading};
@@ -280,14 +283,14 @@ mod tests {
             Ok(self.answer.clone())
         }
 
-        fn post(&mut self, status: &Checked<Text>) -> Result<(), Error> {
-            self.posted.push(status.status("example/core")?);
+        fn post(&mut self, status: &Checked) -> Result<(), Error> {
+            self.posted.push(status.status("example/core"));
             Ok(())
         }
     }
 
     /// `train live --dry` posts nothing, and a poll that posts sends statuses alone: each write
-    /// is a commit status on a queue head, which `Checked<Text>::status` alone builds.
+    /// is a commit status on a queue head, which `Checked::status` alone builds.
     #[test]
     fn a_dry_poll_posts_nothing_and_a_poll_posts_only_statuses() {
         let clean = Script::stub("/bin/true".into());
