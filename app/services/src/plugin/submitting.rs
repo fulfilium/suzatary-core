@@ -7,8 +7,8 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
-use super::{Allowed, Place, Sends};
-use suzatary_health::health::plugin::{CredentialName, ManifestError, PluginUrl, Server};
+use super::{Allowed, Grant, Place, Sends};
+use suzatary_health::health::plugin::{ManifestError, PluginUrl, Server};
 
 /// How a connection to a mail server becomes private. The endpoint's trust says which
 /// certificate it must present.
@@ -65,14 +65,14 @@ pub enum Submitting {
     Smtp {
         server: Server,
         security: Security,
-        grant: CredentialName,
+        grant: Grant,
     },
     /// The message, encoded, as `field` of a JSON body posted to `url`.
     RawPost {
         url: PluginUrl,
         field: String,
         encoding: Encoding,
-        grant: CredentialName,
+        grant: Grant,
     },
 }
 
@@ -131,16 +131,12 @@ impl Submitting {
 }
 
 /// The name of the grant `name`, once `allowed` declares it and it admits a send at `place`.
-fn admitted(
-    allowed: &Allowed,
-    name: &str,
-    place: Place<'_>,
-) -> Result<CredentialName, ManifestError> {
+fn admitted(allowed: &Allowed, name: &str, place: Place<'_>) -> Result<Grant, ManifestError> {
     let grant = allowed
         .granted(name)
         .ok_or_else(|| ManifestError::SubmissionGrant(name.to_owned()))?;
     grant
         .admit::<Sends>(place)
         .map_err(|why| ManifestError::SubmissionRefused(why.to_string()))?;
-    Ok(grant.name().clone())
+    Ok(grant.clone())
 }
