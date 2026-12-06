@@ -842,13 +842,12 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
     let shell = common::start(Arc::new(fakes), deployment, common::loopback_is_this_box());
 
     for (who, base) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
-        for (path, body) in [(
-            "/api/secretary/conversations/anything/proposals/0/tap",
-            serde_json::json!({"value": "a value"}),
-        )] {
-            let response = common::act(&format!("{base}{path}"), &body);
-            assert_eq!(common::status(&response), 403, "{path} let {who} through");
-        }
+        let path = "/api/secretary/conversations/anything/proposals/0/tap";
+        let response = common::act(
+            &format!("{base}{path}"),
+            &serde_json::json!({"value": "a value"}),
+        );
+        assert_eq!(common::status(&response), 403, "{path} let {who} through");
     }
 }
 

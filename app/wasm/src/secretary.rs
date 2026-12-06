@@ -315,7 +315,7 @@ impl Lines {
         let memory = memory_of(memory)?;
         json(&self.payload(
             &id,
-            (&inbox.fold()?, &inbox.here()?),
+            (&inbox.fold()?, &inbox.here()),
             &window,
             memory.as_ref(),
         )?)
@@ -344,7 +344,7 @@ impl Lines {
         let given: HashMap<String, serde_json::Value> =
             given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
-        let (fold, here) = (inbox.fold()?, inbox.here()?);
+        let (fold, here) = (inbox.fold()?, inbox.here());
         let about = match query::about(asked.about.as_deref()).map_err(|r| said(&r))? {
             None => (About::Asked, None),
             Some(r) if self.touches(&id, &r) => (About::Asked, Some(r)),
@@ -752,7 +752,7 @@ impl Proposals {
     }
 
     /// The taps this device wrote, those the box does not hold among them.
-    pub(crate) fn here(&self) -> Result<Here, JsError> {
+    pub(crate) fn here(&self) -> Here {
         let replica = self.0.replica();
         let unsent = replica
             .unsent()
@@ -785,7 +785,7 @@ impl Proposals {
                 })
             })
             .collect();
-        Ok(Here { unsent, own })
+        Here { unsent, own }
     }
 }
 

@@ -209,15 +209,25 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
 /// to nothing where a response settles the card.
 fn may_follow(was: &TapDrawn, now: &TapDrawn) -> bool {
     use TapDrawn::{AtBox, Held, Quiet, Refused};
-    match (was, now) {
-        (Quiet {}, Quiet {}) => true,
-        (Held { at: a }, Held { at: b } | AtBox { at: b }) => a == b,
-        (Held { .. }, Refused { .. } | Quiet {}) => true,
-        (AtBox { at: a }, AtBox { at: b }) => a == b,
-        (AtBox { .. }, Quiet {}) => true,
-        (Refused { at: a, why: x }, Refused { at: b, why: y }) => a == b && x == y,
-        (Refused { .. }, Quiet {}) => true,
-        _ => false,
+    match was {
+        Quiet {} => matches!(now, Quiet {}),
+        Held { at } => match now {
+            Held { at: then } | AtBox { at: then } => at == then,
+            Refused { .. } | Quiet {} => true,
+        },
+        AtBox { at } => match now {
+            AtBox { at: then } => at == then,
+            Quiet {} => true,
+            Held { .. } | Refused { .. } => false,
+        },
+        Refused { at, why } => match now {
+            Refused {
+                at: then,
+                why: said,
+            } => at == then && why == said,
+            Quiet {} => true,
+            Held { .. } | AtBox { .. } => false,
+        },
     }
 }
 

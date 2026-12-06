@@ -1039,6 +1039,21 @@ fn details(d: Drawn<'_>, ui: &Ui, carried: usize) -> Node<Ev> {
     ] }
 }
 
+/// What the page asked of the card and what the replica holds of its tap, as one line.
+fn shown(d: Drawn<'_>, index: u32, signed: &str) -> Shown {
+    let asked = d.intents.about(
+        |a| matches!(a, Act::Answer { at, .. } if at.conversation == d.conversation && at.index == index),
+        |a| matches!(a, Act::Answer { at, .. } if at.from != signed),
+    );
+    // A tap the box refused at its door is drawn like an ask it refused, until the person taps again.
+    match (asked, &d.row.tapped) {
+        (Shown::Absent, TapDrawn::Refused { why, .. }) => Shown::Refused {
+            e: format!("Not taken by the box: {why}"),
+        },
+        (shown, _) => shown,
+    }
+}
+
 /// A card's parts in their places, each present or not.
 type Parts = Vec<Option<Node<Ev>>>;
 
@@ -1046,17 +1061,7 @@ fn view(d: Drawn<'_>, ui: &Ui, key: &Key) -> (Vec<(viewtree::Attr, String)>, Par
     let row = d.row;
     let card = &row.card;
     let signed = signature(row);
-    let shown = d.intents.about(
-        |a| matches!(a, Act::Answer { at, .. } if at.conversation == d.conversation && at.index == key.index),
-        |a| matches!(a, Act::Answer { at, .. } if at.from != signed),
-    );
-    // A tap the box refused at its door is drawn like an ask it refused, until the person taps again.
-    let shown = match (shown, &row.tapped) {
-        (Shown::Absent, TapDrawn::Refused { why, .. }) => Shown::Refused {
-            e: format!("Not taken by the box: {why}"),
-        },
-        (shown, _) => shown,
-    };
+    let shown = shown(d, key.index, &signed);
     let writes = matches!(d.reach, Reach::Writes);
     let tag = match d.placed {
         Placed::Setup => None,
