@@ -5,7 +5,6 @@ import lo from "../algebra/lo"
 import payload from "./generated/payload"
 import lease from "../app/lease"
 import inflight from "../app/inflight"
-import primed from "../app/primed"
 import wait from "./wait"
 import text from "./text"
 import { measure } from "../app/perf"
@@ -153,11 +152,7 @@ export namespace http {
     }
   }
 
-  // The loader's read of this path, else this read's own.
   const answer = async (path: string, signal: AbortSignal): Promise<[Response, Kept | undefined]> => {
-    const early = await primed.take(path)
-    if (early?.type === "Answered" && early.r.ok) return [early.r, undefined]
-    if (early?.type === "Failed") wait.waited(path)(early.e)
     const had = kept.get(path)
     const [init] = await signed(path, {
       method: "GET",
@@ -192,13 +187,31 @@ export namespace http {
   export const ahead = (): number | null => skew
 
   // A read is signed too, so a device whose key was revoked is told to wipe itself however it next asks.
+  const parsed = <A>(path: string, decoder: d.Decoder<A>, t: string): A => {
+    const start = performance.now()
+    const a = decoded(path, decoder, JSON.parse(t))
+    measure("http:decode", start, { path: path.split("?")[0], bytes: t.length })
+    return a
+  }
+
   export const get = <A>(path: string, decoder: d.Decoder<A>, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<A> =>
-    body(path, bound, keeping).then(t => {
-      const start = performance.now()
-      const a = decoded(path, decoder, JSON.parse(t))
-      measure("http:decode", start, { path: path.split("?")[0], bytes: t.length })
-      return a
-    })
+    body(path, bound, keeping).then(t => parsed(path, decoder, t))
+
+  export type Early = { readonly bytes: Uint8Array; readonly tag: string | null }
+
+  // A read the decoder has accepted, handed on as the bytes the box sent. An `early` body stands for the first read, and
+  // its tag is sent with the next.
+  export const checked = async <A>(path: string, decoder: d.Decoder<A>, early: Early | null): Promise<text.Text<A>> => {
+    if (early === null) {
+      const t = await body(path, WALL, "Kept")
+      parsed(path, decoder, t)
+      return text.said(t)
+    }
+    const t = new TextDecoder().decode(early.bytes)
+    parsed(path, decoder, t)
+    if (early.tag !== null) keep(path, { tag: early.tag, text: t })
+    return text.of(early.bytes)
+  }
 
   // The box's body as it came, for a reader that parses it itself.
   export const read = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<text.Text<unknown>> => body(path, bound, keeping).then(text.said)

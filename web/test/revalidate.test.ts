@@ -1,5 +1,5 @@
 // The page's half of revalidation: a read sends the tag of the answer it holds, a 304 is that answer again, a changed
-// answer replaces it, and the loader's first read is taken once by the app's first ask of its path.
+// answer replaces it, and the loader's first read is taken once, as bytes, with its tag.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -60,12 +60,16 @@ test("only the most recently asked paths are held, and a path let go is asked wi
   assert.deepEqual(b.sent, [["/api/p0", null]])
 })
 
-test("the loader's first read is the app's first answer of its path, taken once", async () => {
+const text = (t: { readonly bytes: Uint8Array }): string => new TextDecoder().decode(t.bytes)
+
+test("the loader's first read is taken once as bytes, and its tag is the next ask's", async () => {
   const b = box()
   b.answers.set("/api/life/fold", `{"entries":[]}`)
   primed.start("/api/life/fold", b.fetch)
-  assert.deepEqual(await http.get("/api/life/fold", d.unknown), { entries: [] })
+  const early = await primed.body("/api/life/fold")
+  assert.equal(text(await http.checked("/api/life/fold", d.unknown, early)), `{"entries":[]}`)
   assert.equal(b.sent.length, 1, "asked once, by the loader")
+  assert.equal(await primed.body("/api/life/fold"), null, "taken once")
   await http.get("/api/life/fold", d.unknown)
   assert.equal(b.sent.length, 2, "the next ask is the app's own")
   assert.notEqual(b.sent[1]?.[1], null, "with the tag of the loader's answer")
@@ -74,14 +78,15 @@ test("the loader's first read is the app's first answer of its path, taken once"
 // Why a read failed, "" when it did not.
 const failed = (p: Promise<unknown>): Promise<string> => p.then(() => "", (e: unknown) => String(e))
 
-test("a loader's read the box refused is asked again by the app, and one that failed fails the app's ask", async () => {
+test("a loader's read the box refused is asked again, and one that failed fails the ask", async () => {
   const b = box()
   b.answers.set("/api/x/fold", `{"entries":[1]}`)
   primed.start("/api/x/fold", () => Promise.resolve(new Response("{}", { status: 500 })))
-  assert.deepEqual(await http.get("/api/x/fold", d.unknown), { entries: [1] })
+  assert.equal(await primed.body("/api/x/fold"), null)
+  assert.equal(text(await http.checked("/api/x/fold", d.unknown, null)), `{"entries":[1]}`)
   assert.equal(b.sent.length, 1, "asked again, signed")
   primed.start("/api/x/fold", () => Promise.reject(new Error("offline")))
-  assert.match(await failed(http.get("/api/x/fold", d.unknown)), /offline/)
+  assert.match(await failed(primed.body("/api/x/fold")), /offline/)
   assert.equal(b.sent.length, 1)
 })
 
@@ -91,6 +96,7 @@ test("a loader's read the box never answers ends in the read's own timeout, and 
   const silent = (_: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
     new Promise((_, no) => init?.signal?.addEventListener("abort", () => no(init.signal?.reason)))
   primed.start("/api/y/fold", silent, 50)
-  assert.match(await failed(http.get("/api/y/fold", d.unknown)), /the box did not answer in 30 s/)
-  assert.deepEqual(await http.get("/api/y/fold", d.unknown), { entries: [2] })
+  assert.match(await failed(primed.body("/api/y/fold")), /the box did not answer in 30 s/)
+  assert.equal(await primed.body("/api/y/fold"), null)
+  assert.equal(text(await http.checked("/api/y/fold", d.unknown, null)), `{"entries":[2]}`)
 })

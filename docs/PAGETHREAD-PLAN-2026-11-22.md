@@ -309,7 +309,7 @@ before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed bef
      messages are 4.6 KB. The bench puts no long task on them: its long tasks go to `web/src/wire`. The bytes measure
      opens again only if a bench puts a task over 50 ms on posting or cloning those messages. Section 4.3's table has
      no `Blocks` row, so the earlier total of 1.35 MB cannot be compared with this one beyond `KeepBlocks` and `Heard`.
-   - **Samples in `web/src/wire`: placed in page-thread stage 2, under the roadmap task `pagethreadrest`.** the stage expected no task with more than 10 ms of samples in `web/src/prodrome` or
+   - **Samples in `web/src/wire`: placed in page-thread stage 2, under the roadmap task `pagethreadrest`; closed by its measure below.** The stage expected no task with more than 10 ms of samples in `web/src/prodrome` or
      `web/src/wire`. In `web/src/wire` the longest task has more, in 40 of 100 warm visits at idle (up to 27.5 ms)
      and in 44 of 100 at a throttle of 4 (up to 61.3 ms warm and 140.2 ms cold). These are the decode of the box's
      fold (`wire/http.ts`, `wire/decoder.ts`) that `boxFolds` runs on the page. Stage 2 makes the worker fetch `/api/fold`, so the page does not decode it.
@@ -323,15 +323,43 @@ before `9b4cfcf` (2026-11-30) is one squashed commit, so a stage that landed bef
      printed by the bench and is not retaken. The earlier figures come from another session on a slower CPU and
      another tree, and no run from before the stage exists to alternate with, so the comparison is across sessions
      (`alternatebenchruns`).
-2. **Every answer is bytes: left in part.** Landed: `Reading`, `Tree`, `Thirty` and `Proposals` answer
-   `Text<T>` (`web/src/stores/questions.ts`), and `Stream` carries its words as `Text`. Moved to `wirecodec`:
-   the answers that are still decoded values (`Conversations`, `Conversation`, `Window`, `Search`) and the
-   type-level law, which no test in `web/test` states. Left here: the worker does not fetch the box's fold,
-   because `refetchFold` in the page's `stores/sync.ts` calls `/api/fold` and `boxFolds` (`sync.ts:138`) keeps
-   it; and the worker does not open the stores' event stream, because `storesync.listen`
-   (`stores/storesync.ts`, started from `main.ts`) opens `/api/stores/events` on the page and decodes each
-   frame. Deleting `boxFolds` here is also `docs/ONEOWNER-PLAN-2026-11-02.md` stage 8, which was measured on
-   2026-12-06 and keeps it: the core alone draws the warm todo list 1.9 times later. All of this stage's work stays.
+2. **Every answer is bytes: done, the rest moved to `wirecodec`** (2026-12-06). Landed: `Reading`, `Tree`, `Thirty` and
+   `Proposals` answer `Text<T>` (`web/src/stores/questions.ts`), and `Stream` carries its words as `Text`. The
+   worker now fetches and checks the box's fold: the `Fold` question answers the box's text as `Text<FoldPayload>`
+   (`http.checked`), and the page parses it once in `fetchFold` (`stores/sync.ts`), which `boxFolds` and `refetchFold`
+   both ask. The loader's early read of the fold is taken once on the page (`primed.body`), as bytes and the tag,
+   and handed to the worker, so the box is asked once and the next ask is still a 304. The worker also opens the
+   stores' event stream (`Events`, `stores/storeevents.ts`) and says each frame to the page as a store name and whether
+   its heads moved, so the page decodes no frame. Moved to `wirecodec`: the answers that are still decoded values
+   (`Conversations`, `Conversation`, `Window`, `Search`) and the type-level law, which no test in `web/test` states.
+   `boxFolds`, L1 and `primed` stay (`docs/ONEOWNER-PLAN-2026-11-02.md` stage 8).
+
+   **Measure (2026-12-06).** Three trees, run alternately on one host (4 cores, Chromium 154, debug fixture server, one
+   run after another; `alternatebenchruns`): M is master at `3421050`; A is M with the fold fetched by the worker; B is A
+   with the stores' stream opened by the worker. `SUZATARY_OPENPROF_PHASE=first SUZATARY_OPENPROF_RATE=4
+   SUZATARY_OPENPROF_VISITS=10 scripts/web-e2e.sh openprof`, six rounds of M, A, B, of which the first is dropped
+   because another job ran beside it: five runs each, 5 cold and 50 warm visits per tree. `scripts/web-e2e.sh
+   bootbench`, five rounds, the first dropped: four runs of three starts each way. Own time in `web/src/wire/decoder.ts`
+   and in the decode of `wire/http.ts` (`get`) in the longest task:
+
+   | Throttle 4, first page | M | A | B |
+   |---|---|---|---|
+   | Warm visits with over 10 ms of decode samples | 9 of 50 (up to 48.9 ms) | 0 of 50 | 0 of 50 |
+   | Cold visits with over 10 ms of decode samples | 2 of 5 (up to 98.6 ms) | 0 of 5 | 0 of 5 |
+   | Warm longest task, median / 90th percentile, ms | 97.3 / 178 | 93.6 / 129 | 91.1 / 129 |
+   | Warm visits whose longest task is over 100 ms | 23 of 50 | 20 of 50 | 14 of 50 |
+   | Cold longest task, median, ms (5 visits) | 203 | 163 | 230 |
+   | `bootbench` first row, warm, median of the starts, ms | 512 | 509 | 410 |
+   | `bootbench` first row, cold, median of the starts, ms | 2189 | 2177 | 2188 |
+
+   The decoder's samples are gone from the longest task in every visit with the fold fetched by the worker. The page's one parse of the fold shows as at most 9.1 ms (A) and 18.1 ms (B) in
+   `stores/sync.ts`. The warm longest task falls in its upper half (the 90th percentile from 178 to 129 ms) and not in its
+   median, which the spread of the runs covers (M's run medians of the first row were 489 to 550 ms warm). Cold, five
+   visits cannot tell 163 from 230 ms: the runs of each tree overlap. The first row is no later than M's, warm or cold,
+   beyond the runs' spread. The cold visits of A and B show 20 to 37 ms in `wire/wait.ts` and `wire/http.ts:155` in 1 and
+   3 of 5, the page's own first signed reads (`me`), which the fold's decode hid in M; the bench's sample lists keep the
+   16 functions with the most own time, so this is a lower bound. Stage 2 is done as far as `web/src/wire` goes; what
+   is left in the longest task is not the fold's decode.
 3. **The due pass in the core: moved to `streamfirstcompile`**, which says its stages 3 to 5 are not started
    unless a real device shows a delay a person notices. The plan's own form is gone, because
    `app/due.ts`, `todo/todos.ts` and `todo/term.ts` are deleted (`8f2c88b`, `d52bee5`, 2026-12-03): the rule is
