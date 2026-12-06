@@ -216,6 +216,39 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   `submit.lock`'s hold over an effect, and `MayHaveGone` and `Checked` as things written
   (stored ones are read forever). The setup cards are taps, so the settings page's writes move
   here.
+
+  **The cut, five pull requests, each landing alone with the laws it makes true.** The routes
+  stay until the page that replaces them ships, so every pull request leaves a working tap.
+  1. **The door** (built first). `Said::Tapped` in the inbox schema, in a register of its own
+     (`InboxRegister::Tap`), as three constructors, `Tapped` (perform, with the note and
+     `always`), `TappedDismiss` and `TappedDrop` (each with a reason); the inbox as a store the
+     tab writes (`InboxRule`, `WrittenName::Inbox`); the rule's refusals: anything but a tap, a
+     tap of a proposal the store does not hold, and a perform of a card that sends mail under the
+     root key. Law 6 (only the owner's device sends: `inbox_rule::only_the_owners_device_sends`).
+     Law 3 (a retry is the same request) is the shared door's: `lines_rule::a_tab_s_lines_sealed_as_the_box_seals_them_are_taken_once`
+     tests it, and `cli/tests/stores.rs` posts a tap twice. Only a
+     perform is refused to the root key, as the route refuses it today: a dismissal sends nothing.
+     No route, body or page changes; the web's `stores.Written` leaves the inbox out until the tab
+     seals a tap (3). The outcome objects need nothing new here: the inbox already
+     writes each outcome as a `Responded` (`Sent`, `Applied`, `Acted`, `NotSent`, `Refused`,
+     `Dismissed`), the box appends them past the door, and the door refuses every one posted. A
+     tab has no right to write an outcome, so the plan's "an outcome from the root key alone"
+     is the same refusal, and no clause of the rule holds the root key for it.
+  2. **The executor.** One performer on the fetcher that reads the taps no response answers,
+     performs each through the `Perform` the tap route calls today, and starts with the look at
+     the sink's input (§4.2) for a tap it finds held at its start; each sink takes its
+     `EffectName`, the mail's Message-ID first. The tap route keeps working beside it and writes
+     a `Tapped` before it performs, so the executor is the only code that performs. Laws 1 and 2.
+     The `found` response is added here, with the reference that found it.
+  3. **The tab taps.** The wasm module seals a `Tapped` over the proposal's heads, signed in the
+     device's row and drawn at once; the exchange posts it; the card is the fold of §3. Goes:
+     `…/tap`, `…/dismiss`, `…/drop`, `…/acknowledge`, `Tapping`, `Reasoning`, the tap half of
+     `intents.ts`, `Tap::performs` and `Tap::of` for these routes. Laws 4 and 5.
+  4. **Secrets and endorsements as taps.** The value sealed to the card's one-time key, a
+     Device card's endorsement, and the card's fix as constructors of the tap. Goes: `Endorsing`,
+     the value in `Tapping`, the settings page's last write. Law 7.
+  5. **The hold goes.** `submit.lock` no longer spans an effect, and `MayHaveGone` and `Checked`
+     are no longer written (stored ones are read forever). `proposals.rs` is deleted whole.
 - **Stage 5, asks.** Forget, retract, cancel a watch, build, the push token: `Asked` and
   `Answered` in the asks store. Erase: an `Erased` line. Goes: their five routes,
   `POST /api/act/device`, `Registering`, `Erasing`, and `intents.ts`, `intentsync.ts`,

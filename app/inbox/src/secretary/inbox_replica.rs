@@ -67,9 +67,9 @@ impl InboxReplica {
             .into_iter()
             .partition(|node| match node.header() {
                 InboxHeader::Structure { .. } => true,
-                InboxHeader::Asked { proposal } | InboxHeader::Responded { proposal, .. } => {
-                    open.contains(proposal)
-                }
+                InboxHeader::Asked { proposal }
+                | InboxHeader::Responded { proposal, .. }
+                | InboxHeader::Tapped { proposal } => open.contains(proposal),
             })
     }
 
@@ -95,7 +95,7 @@ impl InboxReplica {
                     .entry(proposal)
                     .or_default()
                     .push((node_name(node), *phase)),
-                InboxHeader::Structure { .. } => {}
+                InboxHeader::Structure { .. } | InboxHeader::Tapped { .. } => {}
             }
         }
         asked

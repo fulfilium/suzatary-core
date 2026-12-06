@@ -93,7 +93,7 @@ fn phases(store: &Store) -> HashSet<Phase> {
                 .into_iter()
                 .filter_map(|stamp| match &stamp.event.said {
                     Said::Responded(responded) => Some(responded.phase()),
-                    Said::Asked(_) => None,
+                    Said::Asked(_) | Said::Tapped(_) => None,
                 })
                 .collect()
         })

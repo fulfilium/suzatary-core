@@ -505,15 +505,12 @@ fn added(
     )
 }
 
-fn signed_by(
-    change: &prodrome_data::event::Envelope<
-        suzatary_topics::secretary::topics::reading::MembershipEvent,
-    >,
+fn signed_by<E: prodrome_data::schema::Schema>(
+    change: &prodrome_data::event::Envelope<E>,
     key: &prodrome_dag::sign::Secret,
 ) -> Vec<String> {
-    let signature: prodrome_data::event::Envelope<
-        suzatary_topics::secretary::topics::reading::MembershipEvent,
-    > = prodrome_data::event::Envelope::Signed(key.sign(&prodrome_data::event::seal_hash(change)));
+    let signature: prodrome_data::event::Envelope<E> =
+        prodrome_data::event::Envelope::Signed(key.sign(&prodrome_data::event::seal_hash(change)));
     vec![
         prodrome_data::event::canonical_envelope(change),
         prodrome_data::event::canonical_envelope(&signature),
@@ -655,16 +652,13 @@ fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
         objects(&base, "topics", "")["heads"],
         serde_json::json!(heads)
     );
-    for store in ["inbox", "asks"] {
-        assert_eq!(
-            common::status(&common::act(
-                &format!("{base}/api/stores/{store}/objects"),
-                &serde_json::json!({"objects": []})
-            )),
-            405,
-            "{store}"
-        );
-    }
+    assert_eq!(
+        common::status(&common::act(
+            &format!("{base}/api/stores/asks/objects"),
+            &serde_json::json!({"objects": []})
+        )),
+        405
+    );
 }
 
 /// Each key one more than the last.
@@ -881,4 +875,67 @@ fn every_fault_of_a_post_is_413_or_422() {
         let said = common::body_json(&mut answer);
         assert_eq!(got, status, "{fault}: {said}");
     }
+}
+
+/// A trusted tab's dismissal of the card the box filed is taken at the inbox's door beside its
+/// signature, and the same bytes posted again are answered as held.
+#[test]
+fn a_trusted_tab_taps_a_filed_card_and_a_retry_is_held() {
+    use prodrome_data::event::{Envelope, Hash};
+    use suzatary_inbox::secretary::inbox::ProposalId;
+    use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
+    use suzatary_inbox::secretary::tap_answer::TapAnswer;
+    let base = writing("stores-tap");
+    let _ = answered(&base);
+    let mut answer = common::get(&format!("{base}/api/stores/inbox/skeleton"));
+    let skeleton = common::body_json(&mut answer);
+    let genesis =
+        Hash::new(skeleton["geneses"][0].as_str().expect("the inbox began")).expect("a name");
+    let asking = skeleton["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .find(|node| node["header"]["node"] == "asked")
+        .expect("the box filed a card");
+    let tap: Envelope<InboxEvent> = Envelope::Change(
+        prodrome_data::change::mk_change(
+            genesis,
+            vec![Hash::new(asking["hash"].as_str().expect("a name")).expect("a name")],
+            InboxEvent {
+                proposal: ProposalId::new(asking["header"]["proposal"].as_str().expect("an id"))
+                    .expect("an id"),
+                at: prodrome_data::literal::Datetime::new(2026, 12, 1, 9, 0, 0, 0)
+                    .expect("an instant"),
+                actor: common::actor("ada"),
+                said: Said::Tapped(TapAnswer::Dismiss {
+                    reason: "not now".to_owned(),
+                }),
+            },
+        )
+        .expect("a change"),
+    );
+    let post = || {
+        let mut answer = common::act(
+            &format!("{base}/api/stores/inbox/objects"),
+            &serde_json::json!({ "objects": signed_by(&tap, &phone()) }),
+        );
+        assert_eq!(common::status(&answer), 200);
+        common::body_json(&mut answer)
+    };
+    let (first, again) = (post(), post());
+    assert_eq!(
+        first["adopted"].as_array().map(Vec::len),
+        Some(2),
+        "{first}"
+    );
+    assert_eq!(
+        again["adopted"].as_array().map(Vec::len),
+        Some(0),
+        "{again}"
+    );
+    assert_eq!(
+        again["already"].as_array().map(Vec::len),
+        Some(2),
+        "{again}"
+    );
 }
