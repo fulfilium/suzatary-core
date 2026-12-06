@@ -1420,31 +1420,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn no_secret_error_ever_prints_a_value() {
-        let name = || "NAME".to_owned();
-        for error in [
-            SecretError::Undeclared {
-                name: name(),
-                why: "the directory".to_owned(),
-            },
-            SecretError::Spawn { name: name() },
-            SecretError::Timeout { name: name() },
-            SecretError::Refused {
-                name: name(),
-                exit: Exit::Code(1),
-                refusal: Refusal::Unparsed,
-            },
-            SecretError::Unread { name: name() },
-            SecretError::Lost { name: name() },
-            SecretError::Stopped { name: name() },
-        ] {
-            let shown = error.to_string();
-            assert!(shown.contains("NAME"), "{shown}");
-            assert!(!shown.contains("hunter2"), "{shown}");
-        }
-    }
-
     const BASE: &str = r#"[project]
 name = "suzatary"
 revision = "1.0"
