@@ -1,7 +1,8 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured again inside the core's load at
-a6880fb: not met, the replacement and `of_given` in `app/lines` hold the take, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured inside `app/lines` at 90da803: not
+met; `Outlines::hold` is fixed and takes 91 ms less per load, and `row_of`'s median 315 ms is the next
+cause, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -312,6 +313,38 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    over every husk). The next measure is a mark inside each, in that crate: whether `moving`'s
    comparison of the old and new rows or `hold_husks` holds the 0.29 s of the replacement, and
    whether `row_of` or `husked` holds the 0.18 s of `of_given`. Not met on either target.
+
+   *Measured at 90da803 plus marks, inside app/lines* (master at `90da803`, then the fix at `ffd4994`;
+   the same scene, three runs of three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the wasm as
+   `build-web.sh` ships it, the debug fixture build, a 4-core cloud container with nothing else
+   running; `performance.mark` calls added through a wasm-bindgen import for the measure and removed
+   again, so no run-time cost stays). In this scene the husks are none (`hold_husks` and the
+   husks' `Husk::read` took 0 to 7 ms per load), so they are not it. Per load, in milliseconds, the
+   nine loads of the three runs in order, before the fix: `row_of` of the landed row (the part of
+   `of_given` that holds it) 312, 318, 387, 323, 393, 204, 231, 236, 399 (median 318), of which
+   `node_of` 28, 33, 162, 28, 108, 83, 95, 95, 26 (median 83) and `Parsed::of` 112, 180, 121, 191,
+   175, 32, 91, 49, 140 (median 121); in `moving`, the clone of the nodes that came 10 to 77
+   (median 11), `Outlines::hold`'s loop 183, 224, 129, 129, 279, 200, 179, 119, 217 (median 183)
+   and its `restand` 24, 21, 74, 81, 28, 24, 23, 19, 68 (median 24), the keys 12 to 80 (median 22).
+   So the replacement's 0.29 s is `Outlines::hold` (median 210 with `restand`), not the comparison
+   of old and new rows: a load into an empty replica compares nothing, but `hold` collected a set
+   of every name it touched (two clones and a set insert for each line and each parent) only for
+   `restand` to place them again. The fix is `Touched::Everything` in `Outlines::hold`, for a hold
+   into an empty skeleton, which places each line as a head unless a line rests on it and each
+   unheld parent as lacking, with no set (`app/lines/src/secretary/outlines.rs`, 73 lines added,
+   18 deleted; the frontier law covers the first move into an empty skeleton). After it, the same
+   nine loads: the loop 39, 44, 131, 115, 92, 159, 98, 100, 97 (median 98), `restand` 72, 67, 22,
+   76, 18, 19, 19, 23, 22 (median 22), the two together a median of 119 against 210: 91 ms less
+   per load. `row_of` is unchanged, 229, 414, 315, 414, 393, 325, 233, 276, 207 (median 315). The
+   first draw medians per run were 3.29, 3.80 and 3.39 s before and 3.50, 3.18 and 3.31 s after
+   (the spread of a run is wider than the 0.09 s the fix takes), so **the targets are not met**:
+   the first draw is still over 2.5 s, and the stream's answer is not measured again. The next cause
+   is `row_of`, a median of 315 ms of the 0.46 s left in `app/lines`: `node_of` (median 76) writes
+   each name, parent and key as a hex string, `Parsed::of` (median 114) parses each back into a
+   `Hash` and keeps both forms, and the remaining 125 or so is `form::row_of`'s `Held::of` in
+   `app/store`, which clones every name into a map. A direct `Parsed` from the form's bytes needs
+   a public `Hash` of 32 bytes in the Prodrome (`Hash::of_digest` is `doc(hidden)`), and
+   `Held::of` is outside the files this step may change.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
