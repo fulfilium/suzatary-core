@@ -44,6 +44,8 @@ pub struct ProposeActArgs {
     #[serde(default)]
     provider: Caught<Option<String>>,
     #[serde(default)]
+    attendees: Caught<Option<Vec<String>>>,
+    #[serde(default)]
     handle: Caught<Option<String>>,
     #[serde(flatten)]
     filing: FilingArgs,
@@ -92,6 +94,9 @@ impl Verb for ProposeAct {
         `place` asks the owner to add that event to the account's own calendar. Name \
         `provider=google` or `provider=microsoft` only when the account holds calendar \
         sign-ins at both; otherwise the one it holds is used. \
+        With `attendees=[<address>, ...]` (a Google calendar only) the owner's tap also \
+        invites those people from the account and adds a Google Meet link; the card lists \
+        them before the tap. \
         Nothing is written to any calendar unless the owner taps it.\n\n\
         `act=\"retract\"` with `handle=<first+lines>` (a summary the record or `zoom` \
         showed you) asks the owner to mark that summary wrong, when it misstates what was \
@@ -255,10 +260,26 @@ fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal
         })?,
         None => default_provider(&account, call)?,
     };
+    let attendees = args
+        .attendees
+        .read()?
+        .iter()
+        .flatten()
+        .map(|text| {
+            EmailAddress::new(text).map_err(|_| {
+                Refusal::bad_request(format!("{} is not an email address", shown(text)))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if provider == Provider::Microsoft && !attendees.is_empty() {
+        return Err(Refusal::bad_request(
+            "attendees are invited on a Google calendar only",
+        ));
+    }
     Ok(Act::CalendarEvent {
         account,
         provider,
-        event,
+        event: event.inviting(attendees),
     })
 }
 

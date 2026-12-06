@@ -55,6 +55,7 @@ pub const SIGNATURES: &[Constructor] = &[
     acts::GOOGLE_CLIENT,
     acts::GOOGLE_SIGN_IN,
     acts::CALENDAR_EVENT,
+    acts::CALENDAR_INVITE,
     acts::MICROSOFT_CALENDAR_EVENT,
     suzatary_services::web::SEARCH,
     suzatary_services::web::FETCH,
@@ -130,6 +131,7 @@ mod tests {
             GoogleClient(redirect)
             GoogleSignIn(account, scopes)
             CalendarEvent(account, title, when, place)
+            CalendarInvite(account, title, when, place, attendees)
             MicrosoftCalendarEvent(account, title, when, place)
             Search(query)
             Fetch(url)
