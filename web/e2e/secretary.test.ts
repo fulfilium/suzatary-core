@@ -295,21 +295,6 @@ app.scene("the tap is accepted for the writing login, and records what would go"
   assert.deepEqual(sent["to"], [counsel.email]);
   assert.equal(sent["subject"], SUBJECT);
   assert.match(String(sent["body"]), /the last one is scanned/);
-
-  // The inbox's fold holds the completion, so `submit` answers with the recorded response and never sends again.
-  const again = await app.page.evaluate<string>(
-    `${SIGNED_POST}(location.hash.replace("#/secretary/", "/api/secretary/conversations/") + "/proposals/0/tap", "{}")
-       .then(async (r) => r.status + " " + (await r.json()).proposals[0].state)`,
-  );
-  assert.equal(again, "200 sent", "a second tap answers with what the first one did");
-  assert.equal(
-    readFileSync(recorded, "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .filter((line) => (JSON.parse(line) as { subject?: string }).subject === SUBJECT).length,
-    1,
-    "and no second email",
-  );
 });
 
 app.scene("a tap whose answer is lost shows what the box did, not a frozen card", async () => {

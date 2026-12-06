@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, opened } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, opened } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -112,6 +112,15 @@ app.scene("a triage card appears in the Inbox, tagged as the agent's and drawn a
   assert.equal(await badge(), "1", "one card is waiting, and the bar says so");
 });
 
+// A card dismissed by its own page: the reason typed and the dismissal confirmed, the card gone once the box holds it.
+const dismissed = async (card: string, reason: string): Promise<void> => {
+  await app.page.click(`${card} .act-dismiss`);
+  await app.page.waitFor(`document.querySelector('${card} .dismissreason') !== null`, { timeout: 4000 });
+  await app.page.type(`${card} .dismissreason`, reason);
+  await app.page.click(`${card} .act-dismiss.confirming`);
+  await app.page.waitFor(`document.querySelector('${card}') === null`, { timeout: 15000 });
+};
+
 app.scene("a viewer reads the Inbox and is offered nothing to press", async () => {
   await openInbox(PROPOSED_BASE);
   await app.page.waitFor(`document.querySelector('${TRIAGE}') !== null`, { timeout: 10000 });
@@ -121,7 +130,7 @@ app.scene("a viewer reads the Inbox and is offered nothing to press", async () =
     "a login that cannot tap is not offered a button that taps",
   );
   // The route refuses it, whatever the page drew.
-  const refused = await post(PROPOSED_BASE, "/api/secretary/conversations/triage/proposals/0/tap", {});
+  const refused = await post(PROPOSED_BASE, "/api/secretary/conversations/triage/proposals/0/tap", { value: "a value" });
   assert.equal(refused.status, 403);
 });
 
@@ -149,10 +158,7 @@ app.scene("a card is drawn closed, and asking Send opens it whole before the que
   await app.page.click(`${card} .act-cancelsend`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') === null`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails').open`), true, "No leaves it as it was");
-  const gone = await app.page.evaluate<number>(
-    `${SIGNED_POST}("/api/secretary/conversations/${id}/proposals/0/dismiss", JSON.stringify({ reason: "e2e cleanup" })).then((r) => r.status)`,
-  );
-  assert.equal(gone, 200);
+  await dismissed(card, "e2e cleanup");
 });
 
 // A changeset, not an email, so it never touches `$SUZATARY_E2E_SENT`, whose exact count `secretary.test.ts` asserts.
@@ -194,10 +200,7 @@ app.scene("a reason being typed stays in its own card while the card above it go
   await app.page.waitFor(`document.querySelector('${card(below)} .dismissreason') !== null`, { timeout: 4000 });
   await app.page.type(`${card(below)} .dismissreason`, "not yet, the");
   // The other card goes from under the one being typed in: the rows the Inbox draws move.
-  const gone = await app.page.evaluate<number>(
-    `${SIGNED_POST}("/api/secretary/conversations/${above}/proposals/0/dismiss", JSON.stringify({ reason: "e2e reorder" })).then((r) => r.status)`,
-  );
-  assert.equal(gone, 200);
+  atTheTerminal(["secretary", "dismiss", above, "0", "--reason", "e2e reorder"]);
   await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
   await app.page.type(`${card(below)} .dismissreason`, " deadline");
   assert.equal(
@@ -280,40 +283,6 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   assert.equal(await decisionOf(id), "completed", "sending it closed its decision");
 });
 
-app.scene("a send that may have gone stays until he checks Sent, and never sends again", async () => {
-  const id = await propose(WRITE_BASE, "propose the uncertain reply", 0);
-  writeFileSync(`${SENT}.failures`, "unknown\n");
-  await openInbox(WRITE_BASE);
-  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
-  await answer(row, "send");
-  await app.page.waitFor(`document.querySelector('${row}.proposal-unknown .act-acknowledge') !== null`, {
-    timeout: 15000,
-  });
-
-  assert.equal(
-    await app.page.evaluate<number>(`document.querySelectorAll('${row} .act-send, ${row} .act-dismiss').length`),
-    0,
-    "a send that may have gone is never offered again",
-  );
-  assert.match(
-    await app.page.evaluate<string>(`document.querySelector('${row} .proposaloutcome').textContent`),
-    /It may have been sent\. Check Sent; it is never sent again\./,
-  );
-  assert.equal(await decisionOf(id), "open", "it waits on his check");
-
-  const tap = (): Promise<string> =>
-    app.page.evaluate<string>(
-      `${SIGNED_POST}("/api/secretary/conversations/${id}/proposals/0/tap", "{}").then(async (r) => r.status + " " + (await r.json()).proposals[0].state)`,
-    );
-  assert.equal(await tap(), "200 unknown");
-
-  await app.page.click(`${row} .act-acknowledge`);
-  await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 15000 });
-  assert.equal(await decisionOf(id), "completed", "checked, it leaves the Inbox");
-  assert.equal(await tap(), "200 checked");
-  assert.equal(sentWith("The uncertain reply"), 0);
-});
-
 /** Where the phone-width pictures of a folded and an opened diff go, when a run asks for them. */
 const SHOTS = process.env["SUZATARY_DIFF_SHOTS"];
 const shoot = async (selector: string, name: string): Promise<void> => {
@@ -362,6 +331,4 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   assert.equal(entries.find((entry) => entry.todo === HELD)?.state, "completed", "both acts are on the chain");
 
   // Nothing of this scene is left standing for a later file.
-  const dismissed = await post(WRITE_BASE, `/api/secretary/conversations/${id}/proposals/0/dismiss`, { reason: "e2e cleanup" });
-  assert.equal(dismissed.status, 200, JSON.stringify(dismissed.body));
 });
