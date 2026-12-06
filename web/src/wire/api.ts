@@ -1,16 +1,13 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, FoldPayload, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MailSearchPayload, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
 
-// Every ordinary page asks about the chain it is on; the Inbox asks every chain, so it names one.
-const onChain = (route: string, chain?: string): string =>
-  chain === undefined ? `${app.apiBase(app.now())}/${route}` : `/api/${encodeURIComponent(chain)}/${route}`;
-
-export const fold = (chain?: string): Promise<FoldPayload> => http.get(onChain("fold", chain), payload.FoldPayload);
+// Every ordinary page asks about the chain it is on.
+const onChain = (route: string): string => `${app.apiBase(app.now())}/${route}`;
 
 /** `actor: null` is a viewer, who gets no act buttons. */
 export const me = (): Promise<MePayload> => http.get(onChain("me"), payload.MePayload);

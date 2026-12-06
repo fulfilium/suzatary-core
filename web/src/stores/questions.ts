@@ -55,6 +55,9 @@ import rendered from "../app/rendered"
 import time from "../app/time"
 import { measure } from "../app/perf"
 import text from "../wire/text"
+import http from "../wire/http"
+import payload from "../wire/generated/payload"
+import primed from "../app/primed"
 
 export namespace questions {
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
@@ -94,6 +97,8 @@ export namespace questions {
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
     List: { q: { readonly chain: string; readonly at: string | null }; a: Listed }
+    // The box's `GET …/fold` as it sent it, checked here; `early` is the body the loader's read of the same path already brought.
+    Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
     // What the tab wrote that the box has not taken.
@@ -330,6 +335,8 @@ export namespace questions {
           return null
         case "List":
           return chain(q.chain).then(c => listed(c, q.at))
+        case "Fold":
+          return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Act":
           // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's
           // next move, never that nothing was recorded.

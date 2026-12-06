@@ -1,6 +1,7 @@
 // The first read, started by the loader while the app is on its way and taken by the app's first ask of the same path
 // (`wire/http.ts`). The loader and the app are two bundles, so the one thing they share is a property of the window.
 
+import type http from "../wire/http"
 import wait from "../wire/wait"
 
 declare global {
@@ -36,6 +37,14 @@ export namespace primed {
     const started = held?.get(path) ?? null
     held?.delete(path)
     return started === null ? null : started.read
+  }
+
+  // The body of the read started for `path`, once, as bytes nothing has decoded: none where nothing
+  // started or the box answered with a refusal, which the app asks again as a read of its own. A read that failed fails here.
+  export const body = async (path: string): Promise<http.Early | null> => {
+    const early = await take(path)
+    if (early?.type === "Failed") wait.waited(path)(early.e)
+    return early?.type === "Answered" && early.r.ok ? { bytes: new Uint8Array(await early.r.arrayBuffer()), tag: early.r.headers.get("etag") } : null
   }
 
   // The read started for `path` given up, its answer unread: the app read what the device holds instead, and an answer
