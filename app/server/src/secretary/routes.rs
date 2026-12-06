@@ -1764,7 +1764,6 @@ fn calendar_account(
     (secrets, settables): (&dyn Secrets, &Settables),
     (account, provider): (&EmailAddress, Provider),
 ) -> Result<(), Tried> {
-    use suzatary_mail::mail::account::Sync;
     let declared = edits.declared().map_err(|failed| Tried::NotSent {
         reason: format!("nothing was written: the instance file does not read ({failed})"),
     })?;
@@ -1780,24 +1779,22 @@ fn calendar_account(
         });
     };
     match (provider, &declared.sync) {
-        (Provider::Microsoft, Sync::MsImap(_))
+        (Provider::Microsoft, sync) if !Provider::is_microsoft(sync) => Err(Tried::Refused {
+            reason: format!("nothing was written: {account} is no Microsoft account"),
+        }),
+        (Provider::Microsoft, _)
             if secrets
                 .mail_grants(declared)
                 .holds(suzatary_mail::mail::slot::Slot::Calendar) =>
         {
             Ok(())
         }
-        (Provider::Microsoft, Sync::MsImap(_)) => Err(Tried::Lacks(Lacking::Grant {
+        (Provider::Microsoft, _) => Err(Tried::Lacks(Lacking::Grant {
             account: account.clone(),
             grant: suzatary_mail::mail::lacking::Grant::Microsoft(
                 suzatary_mail::mail::slot::Slot::Calendar,
             ),
         })),
-        (Provider::Microsoft, Sync::Google | Sync::Gmail | Sync::Proton(_) | Sync::Plugin(_)) => {
-            Err(Tried::Refused {
-                reason: format!("nothing was written: {account} is no Microsoft account"),
-            })
-        }
         (Provider::Google, sync) => {
             let held = secrets.google_grant(account);
             if Provider::held(sync, &held, false).contains(&Provider::Google) {

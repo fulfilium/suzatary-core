@@ -498,6 +498,17 @@ pub fn deliver(
             }
             .send(out, message_id, at)
         }
+        Sender::Plugin { plugin, from } => {
+            let tables = crate::commands::plugin::tables(instance);
+            let submission = smtp::plugged(&tables, plugin)?;
+            Submit {
+                submission: &submission,
+                user: from,
+                identity: Identity::Account,
+                credential: &|| smtp::plugged_credential(&submission, &tables),
+            }
+            .send(out, message_id, at)
+        }
         Sender::Google { from } => {
             let auth = |why: String| SendError::Transport {
                 step: Step::Auth,

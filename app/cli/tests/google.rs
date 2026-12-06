@@ -1221,6 +1221,7 @@ fn calendars_are_read(serving: &Serving, sync: &Sync) {
         suzatary_cli::commands::calendars::Providers {
             google: &grants,
             microsoft: &suzatary_io_mail::oauth::TokenStore::new(root.join("oauth")),
+            tables: &common::no_tables(),
         },
         |account| root.join(&account.subdir),
         at,

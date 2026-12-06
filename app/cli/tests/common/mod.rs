@@ -3535,6 +3535,7 @@ fn performer(
                 }),
                 conversations,
                 tokens,
+                tables: no_tables(),
                 // The same store `caps` reads, so an act's end lands where
                 // the test's own reads find it.
                 inbox: &caps.inbox,
@@ -3987,6 +3988,29 @@ impl suzatary_io_access::secrets::Resolves for NoSecrets {
     {
         Ok(None)
     }
+}
+
+/// A store that holds nothing never rotates anything.
+impl suzatary_plugin::Keeps for NoSecrets {
+    fn keep(
+        &self,
+        _rotated: suzatary_plugin::Rotated,
+    ) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        Ok(())
+    }
+}
+
+/// The plugin tables of an instance that declares none.
+#[must_use]
+pub fn no_tables() -> suzatary_io_mail::tables::Tables {
+    suzatary_io_mail::tables::Tables::new(
+        Vec::new(),
+        suzatary_plugin::Effects {
+            http: Arc::new(suzatary_io_access::http::Ureq::public_only()),
+            secrets: Arc::new(NoSecrets),
+            wall: suzatary_plugin::Wall::System,
+        },
+    )
 }
 
 /// The compiled CV in [`local_repos`]: binary, so only an attachment carries it.

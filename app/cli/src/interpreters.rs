@@ -132,6 +132,8 @@ impl Weather for Forecast {
 pub struct Declared {
     pub secrets: Secretspec,
     pub tokens: suzatary_io_mail::oauth::TokenStore,
+    /// The tables of the plugins that read accounts, whose grants those accounts hold.
+    pub tables: suzatary_io_mail::tables::Tables,
     /// The reason the store's audit records for each question.
     pub asking: &'static str,
 }
@@ -148,6 +150,7 @@ impl suzatary_connect::secrets::Secrets for Declared {
 
     fn mail_grants(&self, account: &suzatary_mail::mail::account::MailAccount) -> MailGrants {
         use suzatary_mail::mail::account::Sync;
+        use suzatary_mail::mail::slot::Slot;
         match account.sync {
             // A Google account's reading grant is its sign-in with Google, in the secret store.
             Sync::Google => MailGrants {
@@ -155,8 +158,11 @@ impl suzatary_connect::secrets::Secrets for Declared {
                 smtp: false,
                 calendar: false,
             },
-            // Its grants are its plugin table's, which the plugin's health reports.
-            Sync::Plugin(_) => MailGrants::default(),
+            Sync::Plugin(ref by) => MailGrants {
+                imap: self.tables.holds(by, Slot::Imap),
+                smtp: self.tables.holds(by, Slot::Smtp),
+                calendar: self.tables.holds(by, Slot::Calendar),
+            },
             Sync::MsImap(_) | Sync::Gmail | Sync::Proton(_) => {
                 let held = self
                     .tokens

@@ -8,7 +8,10 @@ use suzatary_health::health::SourceKey;
 use suzatary_health::health::{Healths, Outcome};
 use suzatary_io_mail::calendar::ReadError;
 use suzatary_io_mail::oauth::TokenStore;
-use suzatary_mail::mail::oauth::{Calendar, NeedsLogin, OauthError, Protocol as _, Silent};
+use suzatary_io_mail::tables::{Tables, Towards};
+use suzatary_mail::mail::account::Sync;
+use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
+use suzatary_mail::mail::slot::Slot;
 
 use crate::instance::Instance;
 
@@ -17,6 +20,8 @@ use crate::instance::Instance;
 pub struct Providers<'a> {
     pub google: &'a suzatary_io_mail::google::Grants,
     pub microsoft: &'a TokenStore,
+    /// The tables of the plugins that read accounts.
+    pub tables: &'a Tables,
 }
 
 /// Sync the calendars of every account the box reads them for: one line each, and whether every
@@ -33,12 +38,14 @@ pub fn sync_calendars(
     let accounts: Vec<&str> = (instance.mail.accounts.accounts().iter())
         .map(|account| account.subdir.as_str())
         .collect();
+    let tables = crate::commands::plugin::tables(instance);
     let removed = remove_unowned(&instance.google_calendars(), &accounts);
     let (mut lines, healths, stored) = read_calendars(
         instance.mail.accounts.accounts(),
         Providers {
             google: &grants,
             microsoft,
+            tables: &tables,
         },
         |account| instance.google_calendar(account),
         suzatary_io_local::clock::SystemClock.now(),
@@ -84,10 +91,13 @@ pub fn read_calendars(
             .google
             .held(account.email.address())
             .unwrap_or(suzatary_google::google::Held::NotSignedIn);
-        let microsoft = providers
-            .microsoft
-            .granted(account)
-            .is_ok_and(|slots| slots.contains(&Calendar::SLOT));
+        let microsoft = match &account.sync {
+            Sync::Plugin(by) => providers.tables.holds(by, Slot::Calendar),
+            Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_) => providers
+                .microsoft
+                .granted(account)
+                .is_ok_and(|slots| slots.contains(&Slot::Calendar.name())),
+        };
         for provider in Provider::held(&account.sync, &google, microsoft) {
             let said = occurrences(provider, account, providers, at).and_then(|occurrences| {
                 suzatary_io_mail::calendar::learn(&store_of(account), provider, &occurrences, now)
@@ -144,22 +154,27 @@ fn occurrences(
                 .occurrences(&grant, at)
                 .map_err(read_error)
         }
-        Provider::Microsoft => match providers.microsoft.access::<Calendar>(account) {
-            Ok(Silent::Token(token)) => providers
-                .microsoft
-                .graph()
-                .occurrences(&token, account.email.address(), at)
-                .map_err(read_error),
-            // The administrator's refusal is its own class: no sign-in and no retry mends it.
-            Ok(Silent::NeedsLogin(needs @ NeedsLogin::AdminApproval { .. })) => {
-                Err((Failure::NeedsAdministrator, needs.to_string()))
+        Provider::Microsoft => {
+            match providers
+                .tables
+                .calendar_access(providers.microsoft, account, Towards::Read)
+            {
+                Ok(Silent::Token(token)) => providers
+                    .microsoft
+                    .graph()
+                    .occurrences(&token, account.email.address(), at)
+                    .map_err(read_error),
+                // The administrator's refusal is its own class: no sign-in and no retry mends it.
+                Ok(Silent::NeedsLogin(needs @ NeedsLogin::AdminApproval { .. })) => {
+                    Err((Failure::NeedsAdministrator, needs.to_string()))
+                }
+                Ok(Silent::NeedsLogin(needs)) => Err((Failure::NeedsLogin, needs.to_string())),
+                Err(failed @ OauthError::AdminApproval { .. }) => {
+                    Err((Failure::NeedsAdministrator, failed.to_string()))
+                }
+                Err(failed) => Err((Failure::Unclassified, failed.to_string())),
             }
-            Ok(Silent::NeedsLogin(needs)) => Err((Failure::NeedsLogin, needs.to_string())),
-            Err(failed @ OauthError::AdminApproval { .. }) => {
-                Err((Failure::NeedsAdministrator, failed.to_string()))
-            }
-            Err(failed) => Err((Failure::Unclassified, failed.to_string())),
-        },
+        }
     }
 }
 
