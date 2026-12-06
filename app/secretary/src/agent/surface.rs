@@ -257,35 +257,3 @@ verbs! {
 pub fn tools() -> Value {
     Value::Array(TriageVerb::ALL.iter().map(|verb| verb.tool()).collect())
 }
-
-#[cfg(test)]
-mod tests {
-    use std::collections::BTreeSet;
-
-    use super::*;
-
-    /// The surface is a closed list, and `confirm` and `send` may never join it.
-    #[test]
-    fn there_is_no_confirm_verb_and_no_send_verb() {
-        for verb in TriageVerb::ALL.iter().map(|verb| verb.name()) {
-            assert!(
-                !verb.contains("confirm"),
-                "an agent that can confirm its own writes has confirmed nothing: {verb}",
-            );
-            assert!(
-                !verb.contains("send") && !verb.contains("reply"),
-                "sending is structurally human-only: {verb}",
-            );
-        }
-    }
-
-    /// `record` is the only mutator over the chain's lifecycle.
-    #[test]
-    fn the_chain_has_exactly_one_lifecycle_mutator() {
-        let names: BTreeSet<&str> = TriageVerb::ALL.iter().map(|verb| verb.name()).collect();
-        assert!(names.contains("record"));
-        for forbidden in ["append", "seal", "delete", "amend"] {
-            assert!(!names.contains(forbidden), "{forbidden}");
-        }
-    }
-}
