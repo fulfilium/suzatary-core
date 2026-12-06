@@ -11,13 +11,14 @@ use proptest::prelude::*;
 use suzatary_inbox::drawn;
 use suzatary_inbox::secretary::inbox::{Asked, Fold, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
-use suzatary_inbox::secretary::inbox_replica::{InboxReplica, Standing};
+use suzatary_inbox::secretary::inbox_replica::{self, Standing};
 use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal};
 use suzatary_inbox::secretary::responded::Responded;
 use suzatary_inbox::wire::skeleton::{InboxHeader, inbox_node};
 use suzatary_skeleton::node::Parts;
-use suzatary_skeleton::replica::Answer;
+use suzatary_skeleton::prints::Prints;
+use suzatary_skeleton::replica::{Answer, Skeleton};
 use suzatary_skeleton::wire::{Frontier, Heads, SinceRead};
 
 const PROPOSALS: u32 = 3;
@@ -109,8 +110,24 @@ fn objects(acts: &[(u32, Act, usize)]) -> Vec<(Hash, Envelope<InboxEvent>)> {
     made
 }
 
+/// The skeleton a device heard and the literals it holds.
+struct Device {
+    skeleton: Skeleton<InboxHeader>,
+    prints: Prints,
+}
+
+impl Device {
+    fn standing(&self) -> Standing<'_> {
+        inbox_replica::standing(&self.skeleton.landed(), &self.prints)
+    }
+
+    fn open(&self) -> BTreeSet<String> {
+        inbox_replica::open(&self.skeleton.landed())
+    }
+}
+
 /// The device that heard the box's whole skeleton, holding the literals `held` says.
-fn device(objects: &[(Hash, Envelope<InboxEvent>)], held: &[bool]) -> InboxReplica {
+fn device(objects: &[(Hash, Envelope<InboxEvent>)], held: &[bool]) -> Device {
     let named: BTreeSet<Hash> = objects
         .iter()
         .flat_map(|(_, o)| prodrome_data::event::parents_of(o).clone())
@@ -133,7 +150,10 @@ fn device(objects: &[(Hash, Envelope<InboxEvent>)], held: &[bool]) -> InboxRepli
             }
         })
         .collect();
-    let mut replica = InboxReplica::default();
+    let mut replica = Device {
+        skeleton: Skeleton::default(),
+        prints: Prints::default(),
+    };
     replica
         .skeleton
         .piece(

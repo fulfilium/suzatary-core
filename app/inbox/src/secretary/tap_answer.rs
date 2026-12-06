@@ -14,7 +14,8 @@ pub(crate) const TAPPED: Constructor = ("Tapped", &["note", "always"]);
 pub(crate) const TAPPED_DISMISS: Constructor = ("TappedDismiss", &["reason"]);
 pub(crate) const TAPPED_DROP: Constructor = ("TappedDrop", &["reason"]);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
 pub enum TapAnswer {
     /// Perform the card.
     Perform {
