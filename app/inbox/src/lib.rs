@@ -20,6 +20,7 @@ pub mod secretary {
     pub mod inbox_reading;
     pub mod inbox_registers;
     pub mod inbox_replica;
+    pub mod inbox_rule;
     pub mod need;
     pub mod own_round;
     pub mod phase;
@@ -30,6 +31,7 @@ pub mod secretary {
     pub mod sending;
     pub mod sign_in;
     pub mod stamp;
+    pub mod tap_answer;
     pub mod tapped;
 }
 pub mod verb {

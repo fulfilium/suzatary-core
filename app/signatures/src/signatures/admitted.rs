@@ -36,6 +36,20 @@ pub enum Seat {
 }
 
 impl Seat {
+    /// The seat a signature by `signer` speaks from: the operator's for the deployment's `root` key,
+    /// a device's for any other.
+    #[must_use]
+    pub fn of_signer(
+        signer: &prodrome_data::sign::PublicKey,
+        root: &prodrome_data::sign::PublicKey,
+    ) -> Self {
+        if signer == root {
+            Seat::Operator
+        } else {
+            Seat::Device
+        }
+    }
+
     #[must_use]
     pub fn of(admitted: &Admitted) -> Self {
         match admitted {

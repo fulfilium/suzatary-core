@@ -189,6 +189,8 @@ impl StoreName {
 /// holds it to the rows whose writer is `Tab`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, TS)]
 pub enum WrittenName {
+    #[serde(rename = "inbox")]
+    Inbox,
     #[serde(rename = "lines")]
     Lines,
     #[serde(rename = "topics")]
@@ -198,7 +200,8 @@ pub enum WrittenName {
 }
 
 impl WrittenName {
-    pub const ALL: [WrittenName; 3] = [
+    pub const ALL: [WrittenName; 4] = [
+        WrittenName::Inbox,
         WrittenName::Lines,
         WrittenName::Topics,
         WrittenName::TopicAliases,
@@ -215,6 +218,7 @@ impl WrittenName {
     #[must_use]
     pub const fn store(self) -> StoreName {
         match self {
+            WrittenName::Inbox => StoreName::Inbox,
             WrittenName::Lines => StoreName::Lines,
             WrittenName::Topics => StoreName::Topics,
             WrittenName::TopicAliases => StoreName::TopicAliases,

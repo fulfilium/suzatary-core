@@ -15,6 +15,7 @@ use prodrome_term::term::Term;
 use crate::secretary::inbox::{Asked, ProposalId};
 use crate::secretary::inbox_registers::{InboxRegister, InboxRegisters};
 use crate::secretary::responded::{Done, Responded, Tried, Withdrawal};
+use crate::secretary::tap_answer::TapAnswer;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal as _, headed};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +31,8 @@ pub struct InboxEvent {
 pub enum Said {
     Asked(Box<Asked>),
     Responded(Responded),
+    /// The owner's tap, which a tab writes; every other kind is the box's.
+    Tapped(TapAnswer),
 }
 
 /// The constructors and their declared fields, in print order.
@@ -81,6 +84,9 @@ pub const SIGNATURES: &[Constructor] = &[
     ("Superseded", &["proposal", "at", "actor"]),
     ("NoLongerNeeded", &["proposal", "at", "actor", "why"]),
     ("DoneElsewhere", &["proposal", "at", "actor", "what"]),
+    ("Tapped", &["proposal", "at", "actor", "note", "always"]),
+    ("TappedDismiss", &["proposal", "at", "actor", "reason"]),
+    ("TappedDrop", &["proposal", "at", "actor", "reason"]),
 ];
 
 /// The inbox's whitelist: its constructors, an act's, then §7's terms for a spec.
@@ -101,6 +107,7 @@ impl InboxEvent {
         match &self.said {
             Said::Asked(asked) => asked.body(),
             Said::Responded(responded) => responded.body(),
+            Said::Tapped(answer) => answer.body(),
         }
     }
 
@@ -178,6 +185,9 @@ impl InboxEvent {
                     why: fields.get("why")?,
                 },
             ))),
+            "Tapped" | "TappedDismiss" | "TappedDrop" => {
+                Ok(Said::Tapped(TapAnswer::of_fields(fields)?))
+            }
             other => Err(prodrome_data::literal::codec::no_arm("InboxEvent", other)),
         }
     }
@@ -190,7 +200,11 @@ impl Schema for InboxEvent {
     type Register = InboxRegister;
 
     fn registers(_: &InboxVocabulary) -> Vec<InboxRegister> {
-        vec![InboxRegister::Content, InboxRegister::State]
+        vec![
+            InboxRegister::Content,
+            InboxRegister::State,
+            InboxRegister::Tap,
+        ]
     }
 
     type Registers<'a> = InboxRegisters<'a>;
@@ -234,6 +248,7 @@ impl Schema for InboxEvent {
         std::iter::once(match self.said {
             Said::Asked(_) => InboxRegister::Content,
             Said::Responded(_) => InboxRegister::State,
+            Said::Tapped(_) => InboxRegister::Tap,
         })
     }
 }
@@ -246,7 +261,7 @@ impl Price for InboxEvent {
             .into_iter()
             .filter_map(|stamp| match &stamp.event.said {
                 Said::Asked(asked) => Some(asked.price.term()),
-                Said::Responded(_) => None,
+                Said::Responded(_) | Said::Tapped(_) => None,
             })
             .collect())
     }

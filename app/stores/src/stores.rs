@@ -18,6 +18,7 @@ use prodrome_declared::Declared;
 use crate::asks::AskEvent;
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
+use suzatary_inbox::secretary::inbox_rule::InboxRule;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::lines_rule::LinesRule;
 use suzatary_memory::secretary::memory_event::MemoryEvent;
@@ -153,7 +154,7 @@ stores! {
     /// A todo chain.
     Chain = "chain", Pushed, Chain: ChainEvent, Hold::Reentrant, GENESIS;
     /// The proposals a person taps.
-    Inbox = "inbox", Pushed, Objects: InboxEvent, Hold::File("submit.lock");
+    Inbox = "inbox", Pushed, Objects: InboxEvent, Hold::File("submit.lock") => InboxRule;
     /// The secretary's conversations, every word locked.
     Lines = "lines", Pushed, Objects: LineEvent, Hold::File("lines.lock") => LinesRule;
     /// The keys of the lines' words, destroyed by the lines' sweep.
