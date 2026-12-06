@@ -1,5 +1,5 @@
 //! The lines' replica in the device's form: its snapshot and its frames, each name printed as its
-//! 32 bytes rather than 64 hex characters. A node reads back through [`Parsed::of`], as the box's
+//! 32 bytes rather than 64 hex characters. A node reads back through [`Parsed`], as the box's
 //! are read, so a snapshot holds nothing a pull could not; a husk reads back through
 //! [`Husk::read`], which reads no words.
 
@@ -13,6 +13,7 @@ use crate::secretary::outlines::Parsed;
 use crate::secretary::step::Step;
 use crate::wire::lines::{LineWriter, NodeHeader, SkeletonNode};
 use prodrome_data::husk::Husk;
+use suzatary_base::interned::Interned;
 use suzatary_conversations::secretary::store::RunId;
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::locked_text::{KEY_BYTES, KeyName};
@@ -221,13 +222,14 @@ fn row_form(row: &Row<Parsed, KeyRing>) -> LineRowForm {
 }
 
 fn row_of(form: LineRowForm) -> Result<Row<Parsed, KeyRing>, String> {
+    let (hashes, key_names) = (Interned::default(), Interned::default());
     form::row_of(
         form,
-        |n| Parsed::of(node_of(n)?).map_err(|e| e.to_string()),
+        |n| parsed(n, &hashes, &key_names),
         |keys| {
             let keys: BTreeMap<KeyName, [u8; KEY_BYTES]> = keys
                 .iter()
-                .map(|(name, key)| Ok((key_name(name)?, *key)))
+                .map(|(name, key)| Ok((key_names.of(name, key_name)?, *key)))
                 .collect::<Result<_, String>>()?;
             KeyRing::try_from(keys).map_err(|e| e.to_string())
         },
@@ -263,33 +265,53 @@ fn node_form(node: &SkeletonNode) -> NodeForm {
     }
 }
 
-fn node_of(form: NodeForm) -> Result<SkeletonNode, String> {
-    Ok(SkeletonNode {
-        hash: hex::encode(form.name),
-        parents: form.parents.iter().map(hex::encode).collect(),
-        size: form.size,
-        header: match form.header {
-            HeaderForm::Structure { kind } => NodeHeader::Structure { kind },
-            HeaderForm::Line {
+fn parsed(
+    form: NodeForm,
+    hashes: &Interned<Name, Hash>,
+    key_names: &Interned<Name, KeyName>,
+) -> Result<Parsed, String> {
+    let name = hashes.of(&form.name, hash)?;
+    let parents: Vec<Hash> = form
+        .parents
+        .iter()
+        .map(|parent| hashes.of(parent, hash))
+        .collect::<Result<_, _>>()?;
+    let text = |hashes: &[Hash]| hashes.iter().map(|h| h.as_str().to_owned()).collect();
+    let (keys, header) = match form.header {
+        HeaderForm::Structure { kind } => (Vec::new(), NodeHeader::Structure { kind }),
+        HeaderForm::Line {
+            conversation,
+            at,
+            kind,
+            keys,
+            step,
+            writer,
+        } => {
+            let keys: Vec<KeyName> = keys
+                .iter()
+                .map(|key| key_names.of(key, key_name))
+                .collect::<Result<_, _>>()?;
+            let header = NodeHeader::Line {
                 conversation,
                 at,
                 kind,
-                keys,
-                step,
-                writer,
-            } => NodeHeader::Line {
-                conversation,
-                at,
-                kind,
-                keys: keys.iter().map(hex::encode).collect(),
+                keys: keys.iter().map(|k| k.as_str().to_owned()).collect(),
                 step: step_of(step)?,
                 writer: match writer {
                     WriterForm::Box => LineWriter::Box,
                     WriterForm::Other => LineWriter::Other,
                 },
-            },
-        },
-    })
+            };
+            (keys, header)
+        }
+    };
+    let node = SkeletonNode {
+        hash: name.as_str().to_owned(),
+        parents: text(&parents),
+        size: form.size,
+        header,
+    };
+    Parsed::named(name, parents, keys, node).map_err(|e| e.to_string())
 }
 
 fn step_form(step: &Step) -> StepForm {

@@ -23,7 +23,8 @@ pub trait Node: Clone {
 pub struct Held<N> {
     /// How many resets came before it; no copy from before a reset reaches a later generation.
     generation: u64,
-    nodes: BTreeMap<Hash, N>,
+    /// By name, one for each name.
+    nodes: Vec<N>,
     /// One per key, in key order, all of the latest epoch, less each word whose heads rest
     /// strictly under another's.
     words: Vec<Word>,
@@ -53,7 +54,7 @@ impl<N: Node> Held<N> {
     pub fn standing(generation: u64, frontier: Frontier) -> Self {
         Held {
             generation,
-            nodes: BTreeMap::new(),
+            nodes: Vec::new(),
             words: Vec::new(),
             frontier,
         }
@@ -67,10 +68,15 @@ impl<N: Node> Held<N> {
         words: Vec<Word>,
         frontier: Frontier,
     ) -> Self {
-        let nodes: BTreeMap<Hash, N> = nodes
-            .into_iter()
-            .map(|node| (node.name().clone(), node))
-            .collect();
+        let mut nodes: Vec<N> = nodes.into_iter().collect();
+        nodes.sort_by(|a, b| a.name().cmp(b.name()));
+        nodes.dedup_by(|later, kept| {
+            let same = later.name() == kept.name();
+            if same {
+                std::mem::swap(later, kept);
+            }
+            same
+        });
         let words = spoken_both(&nodes, words);
         Held {
             generation,
@@ -87,13 +93,13 @@ impl<N: Node> Held<N> {
 
     /// Every node held, read or not.
     pub fn nodes(&self) -> impl Iterator<Item = &N> {
-        self.nodes.values()
+        self.nodes.iter()
     }
 
     /// Whether the node `name` is held, read or not.
     #[must_use]
     pub fn contains(&self, name: &Hash) -> bool {
-        self.nodes.contains_key(name)
+        find(&self.nodes, name).is_some()
     }
 
     #[must_use]
@@ -126,8 +132,15 @@ impl<N: Node> Held<N> {
             Ordering::Greater => self,
             Ordering::Equal => {
                 let mut nodes = self.nodes;
-                for (name, node) in &other.nodes {
-                    nodes.entry(name.clone()).or_insert_with(|| node.clone());
+                let missing: Vec<N> = other
+                    .nodes
+                    .iter()
+                    .filter(|node| find(&nodes, node.name()).is_none())
+                    .cloned()
+                    .collect();
+                if !missing.is_empty() {
+                    nodes.extend(missing);
+                    nodes.sort_by(|a, b| a.name().cmp(b.name()));
                 }
                 let words = spoken_both(
                     &nodes,
@@ -192,7 +205,7 @@ impl<N: Node> Held<N> {
             None => BTreeSet::new(),
             Some(word) => self
                 .nodes
-                .values()
+                .iter()
                 .filter_map(Node::prodrome)
                 .filter(|genesis| !word.geneses.contains(*genesis))
                 .cloned()
@@ -230,13 +243,13 @@ impl<'h, N: Node> Reading<'h, N> {
     pub fn nodes(&self) -> impl Iterator<Item = &'h N> + '_ {
         self.held
             .nodes
-            .values()
+            .iter()
             .filter(|node| !self.lost.contains(node.name()))
     }
 
     #[must_use]
     pub fn holds(&self, name: &Hash) -> bool {
-        self.held.nodes.contains_key(name) && !self.lost.contains(name)
+        find(&self.held.nodes, name).is_some() && !self.lost.contains(name)
     }
 
     #[must_use]
@@ -257,17 +270,14 @@ impl<'h, N: Node> Reading<'h, N> {
 }
 
 /// Every node `names` rest on, themselves included, or none when one of them is not held.
-fn under<'n, N: Node>(
-    nodes: &'n BTreeMap<Hash, N>,
-    names: &'n BTreeSet<Hash>,
-) -> Option<BTreeSet<&'n Hash>> {
+fn under<'n, N: Node>(nodes: &'n [N], names: &'n BTreeSet<Hash>) -> Option<BTreeSet<&'n Hash>> {
     let mut seen = BTreeSet::new();
     let mut left: Vec<&Hash> = names.iter().collect();
     while let Some(name) = left.pop() {
         if seen.contains(name) {
             continue;
         }
-        let node = nodes.get(name)?;
+        let node = find(nodes, name)?;
         seen.insert(node.name());
         left.extend(node.rests_on());
     }
@@ -275,14 +285,14 @@ fn under<'n, N: Node>(
 }
 
 /// How many held nodes `names` rest on, themselves included, passing over what is not held.
-fn reached<N: Node>(nodes: &BTreeMap<Hash, N>, names: &BTreeSet<Hash>) -> usize {
+fn reached<N: Node>(nodes: &[N], names: &BTreeSet<Hash>) -> usize {
     let mut seen = BTreeSet::new();
     let mut left: Vec<&Hash> = names.iter().collect();
     while let Some(name) = left.pop() {
         if seen.contains(name) {
             continue;
         }
-        if let Some(node) = nodes.get(name) {
+        if let Some(node) = find(nodes, name) {
             seen.insert(node.name());
             left.extend(node.rests_on());
         }
@@ -291,7 +301,7 @@ fn reached<N: Node>(nodes: &BTreeMap<Hash, N>, names: &BTreeSet<Hash>) -> usize 
 }
 
 /// Whether `a` differs from `b` and `b` rests on every name of `a`, read off nodes held.
-fn below<N: Node>(nodes: &BTreeMap<Hash, N>, a: &BTreeSet<Hash>, b: &BTreeSet<Hash>) -> bool {
+fn below<N: Node>(nodes: &[N], a: &BTreeSet<Hash>, b: &BTreeSet<Hash>) -> bool {
     a != b
         && under(nodes, a).is_some()
         && under(nodes, b).is_some_and(|y| a.iter().all(|name| y.contains(name)))
@@ -300,10 +310,7 @@ fn below<N: Node>(nodes: &BTreeMap<Hash, N>, a: &BTreeSet<Hash>, b: &BTreeSet<Ha
 /// The latest epoch's words, one per key at its latest contact, less each whose heads rest strictly
 /// under another's. Nodes only grow, so a word once under another stays under it, and the union
 /// stays associative.
-fn spoken_both<N: Node>(
-    nodes: &BTreeMap<Hash, N>,
-    words: impl IntoIterator<Item = Word>,
-) -> Vec<Word> {
+fn spoken_both<N: Node>(nodes: &[N], words: impl IntoIterator<Item = Word>) -> Vec<Word> {
     let words: Vec<Word> = words.into_iter().collect();
     let Some(latest) = words.iter().map(|w| w.epoch).max() else {
         return words;
@@ -324,19 +331,19 @@ fn spoken_both<N: Node>(
         .collect()
 }
 
-fn forgotten<N: Node>(nodes: &BTreeMap<Hash, N>, gone: &BTreeSet<Hash>) -> BTreeSet<Hash> {
+fn forgotten<N: Node>(nodes: &[N], gone: &BTreeSet<Hash>) -> BTreeSet<Hash> {
     let mut lost = BTreeSet::new();
     if gone.is_empty() {
         return lost;
     }
     let mut children: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
-    for node in nodes.values() {
+    for node in nodes {
         for parent in node.rests_on() {
             children.entry(parent).or_default().push(node.name());
         }
     }
     let mut left: Vec<&Hash> = nodes
-        .values()
+        .iter()
         .filter(|node| node.prodrome().is_some_and(|p| gone.contains(p)))
         .map(Node::name)
         .collect();
@@ -346,4 +353,12 @@ fn forgotten<N: Node>(nodes: &BTreeMap<Hash, N>, gone: &BTreeSet<Hash>) -> BTree
         }
     }
     lost
+}
+
+/// The node named `name`, in nodes sorted by name.
+fn find<'n, N: Node>(nodes: &'n [N], name: &Hash) -> Option<&'n N> {
+    nodes
+        .binary_search_by(|node| node.name().cmp(name))
+        .ok()
+        .map(|at| &nodes[at])
 }
