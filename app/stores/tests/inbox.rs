@@ -18,9 +18,9 @@ use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_stores::stores::InMemory;
 
 /// The inbox, in memory; its hold is the one lock the law is about.
-type Memory = InMemory<suzatary_inbox::secretary::inbox_event::InboxEvent>;
+pub(crate) type Memory = InMemory<suzatary_inbox::secretary::inbox_event::InboxEvent>;
 
-fn now() -> Datetime {
+pub(crate) fn now() -> Datetime {
     Datetime::new(2026, 9, 28, 9, 0, 0, 0).expect("an instant")
 }
 
@@ -58,7 +58,7 @@ fn proposal(n: usize) -> Proposal {
     })
 }
 
-fn filed(memory: &Memory, n: usize) -> ProposalId {
+pub(crate) fn filed(memory: &Memory, n: usize) -> ProposalId {
     let asked = inbox::Asked {
         proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
         proposal: proposal(n),
