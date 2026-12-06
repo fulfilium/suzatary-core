@@ -1,2 +1,0 @@
-### Changed
-- **The Typst part's keyed placement takes its moves from the painter's rule.** `viewtree::stays` is the painter's longest-run rule over keys, the views module exports it as `keyed_stays`, and `web/src/typst/place.ts` moves only the nodes it does not name. The TypeScript copy (`algebra/reconcile.ts`), its two test files and the unused `instant` and `daysBetween` of `app/time.ts` are deleted.

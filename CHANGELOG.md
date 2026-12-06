@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.359] - 2026-12-06
+
+### Changed
+- **The Typst part's keyed placement takes its moves from the painter's rule.** `viewtree::stays` is the painter's longest-run rule over keys, the views module exports it as `keyed_stays`, and `web/src/typst/place.ts` moves only the nodes it does not name. The TypeScript copy (`algebra/reconcile.ts`), its two test files and the unused `instant` and `daysBetween` of `app/time.ts` are deleted.
+
 ## [2.1.358] - 2026-12-06
 
 - Completes `inheritedprice`: A todo can name the todos it needs, and a needed todo is never shown as less urgent than a todo that waits on it: its price in the list is the lowest of its own and of every todo that needs it, through any number of steps. A todo whose needs are open is shown as waiting, and its urgency goes to what it waits on. The total fulfillment still counts each todo at its own price. A cycle of needs is refused when it is written.
