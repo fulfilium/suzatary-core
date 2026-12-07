@@ -11,6 +11,7 @@ use suzatary_pages::desk::{Area, Drawing, Model, Scroller, share};
 
 use super::desk::Host;
 use suzatary_pages::route::Route;
+use suzatary_pages::settings::Section;
 use tiles::{Address, Home, Policy, Px, Viewport};
 
 /// The end of `r`'s `home` chain, followed at most the default policy's `most` steps.
@@ -55,7 +56,10 @@ fn route() -> impl Strategy<Value = Route> {
         w().prop_map(|id| Route::Message { id }),
         w().prop_map(|id| Route::Thread { id }),
         Just(Route::About),
-        Just(Route::Settings),
+        Just(Route::Settings { at: Section::Top }),
+        Just(Route::Settings {
+            at: Section::Device
+        }),
         Just(Route::Briefings),
         w().prop_map(|date| Route::Briefing { date }),
         w().prop_map(|date| Route::Calendar { date }),
@@ -96,7 +100,7 @@ fn every_variant_is_drawn() {
         | Route::Message { .. }
         | Route::Thread { .. }
         | Route::About
-        | Route::Settings
+        | Route::Settings { .. }
         | Route::Briefings
         | Route::Briefing { .. }
         | Route::Calendar { .. }

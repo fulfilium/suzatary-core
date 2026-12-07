@@ -190,7 +190,7 @@ test("law: the live line says what it said, and the heads it names are the sente
 test("law: the bar and the More sheet are drawn from the desk's tabs as they were", () => {
   forAll(CASES, r => {
     const tab = (): Tab => {
-      const route = r.pick<Tab["route"]>([{ type: "inbox", open: null }, { type: "settings" }, { type: "about" }])
+      const route = r.pick<Tab["route"]>([{ type: "inbox", open: null }, { type: "settings", at: { type: "Top" } }, { type: "about" }])
       return { label: r.string("abcdefg", 1 + r.int(8)), href: `#/${route.type}`, route, part: r.pick(["Places", "App"] as const), active: r.bool(0.2) }
     }
     const bar: Bar = { shown: r.array(1 + r.int(5), tab), more: r.array(r.int(5), tab) }

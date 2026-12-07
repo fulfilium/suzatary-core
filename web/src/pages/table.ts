@@ -22,7 +22,7 @@ export namespace pages {
     message: (s, at) => program.mount("MessagePage", { id: s.id, chain: app.now().chain }, at),
     thread: (s, at) => program.mount("ThreadPage", { id: s.id }, at),
     about: (_, at) => program.mount("AboutPage", {}, at),
-    settings: (_, at) => program.mount("SettingsPage", {}, at),
+    settings: (s, at) => program.mount("SettingsPage", { at: s.at }, at),
     memory: (_, at) => program.mount("MemoryPage", {}, at),
     briefings: (_, at) => program.mount("BriefingsPage", {}, at),
     briefing: (s, at) => program.mount("BriefingPage", { date: s.date }, at),

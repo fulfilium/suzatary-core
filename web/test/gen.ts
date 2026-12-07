@@ -174,7 +174,7 @@ export function route(r: Rng): Route {
     case 8:
       return { type: "calendar", date: r.bool() ? "" : day(r) };
     case 9:
-      return { type: "settings" };
+      return { type: "settings", at: { type: "Top" } };
     case 10:
       return { type: "memory" };
     case 11:

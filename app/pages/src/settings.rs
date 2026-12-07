@@ -28,10 +28,33 @@ use crate::zone::when;
 use prosopon::{Held, Slot, hold, read, watch};
 use viewtree::Answer;
 
+/// Where on the page it opens: a link to `Device` brings the device controls into view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, FromJson, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "SettingsSection")]
+pub enum Section {
+    Top,
+    Device,
+}
+
+impl Section {
+    /// The address's `at` word, empty for the top.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Section::Top => "",
+            Section::Device => "device",
+        }
+    }
+}
+
+/// The `data-field` of the device section's first control.
+const FIRST_CONTROL: &str = "device";
+
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "SettingsFlags")]
 pub struct Flags {
     pub context: Context,
+    pub at: Section,
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
@@ -169,6 +192,8 @@ pub enum Pairing {
 #[derive(Debug, Clone)]
 pub struct Model {
     context: Context,
+    /// The section still to be brought into view: `Top` once it has been.
+    arriving: Section,
     overview: Held<Overview>,
     device: Reading<Option<Device>>,
     rows: Readings,
@@ -209,6 +234,7 @@ impl Program for Settings {
         let rows = Readings::of(&[]);
         let model = Model {
             context: flags.context,
+            arriving: flags.at,
             overview: Held::loading(),
             device: Reading::Loading,
             rows,
@@ -258,11 +284,11 @@ impl Program for Settings {
                         Hold::Overview => {
                             m.overview = Held::of(reading, behind);
                             m.pair();
-                            Vec::new()
+                            arrived(m)
                         }
                         Hold::Device => {
                             m.device = read(reading);
-                            Vec::new()
+                            arrived(m)
                         }
                         // A card the box files changes which line asks for what.
                         Hold::Rows(w) => {
@@ -362,6 +388,21 @@ impl Program for Settings {
             Reading::Loading | Reading::Error { .. } => Vec::new(),
         };
         chrome::page(c, status, body)
+    }
+}
+
+/// Focuses the device section's first control once the page draws it, for a page opened at it.
+fn arrived(m: &mut Model) -> Vec<Effect> {
+    let drawn = matches!(m.overview.reading, Reading::Val { .. })
+        && matches!(m.device, Reading::Val { v: Some(_) });
+    match (m.arriving, drawn) {
+        (Section::Device, true) => {
+            m.arriving = Section::Top;
+            vec![Effect::Focus {
+                field: FIRST_CONTROL.to_owned(),
+            }]
+        }
+        (Section::Top, _) | (Section::Device, false) => Vec::new(),
     }
 }
 
@@ -932,15 +973,20 @@ fn pairing(m: &Model) -> Node<Msg> {
     let sending = m.running.iter().any(|a| matches!(a, Act::Pair { .. }));
     match &m.pairing {
         Pairing::Closed => {
-            view! { Div "pairing" [button("act act-pair", "Enter the code from the box", code(String::new()), false)] }
+            view! { Div "pairing" [leading("act act-pair", "Enter the code from the box", code(String::new()), false)] }
         }
         Pairing::Open { code: typed } => view! { Div "pairing" [
             para("settingsmeta", "At the box, run suzatary device pair, then type the code it prints. It works once, for 10 minutes."),
-            view! { Input "paircode" {Type => "text", Value => typed, Autocomplete => "off", Autocapitalize => "characters", Spellcheck => "false", Placeholder => "BCDF-GHJK", AriaLabel => "The code from the box"} @input(code) },
+            view! { Input "paircode" {Type => "text", Value => typed, Autocomplete => "off", Autocapitalize => "characters", Spellcheck => "false", Placeholder => "BCDF-GHJK", AriaLabel => "The code from the box", Data("field") => FIRST_CONTROL} @input(code) },
             button("act act-paircode", "Trust this device", Msg::Run(Act::Pair { code: typed.clone() }), typed.trim().is_empty() || sending),
             button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed), false),
         ] },
     }
+}
+
+/// A button that is the first control of the device section, so a link to it can focus it.
+fn leading(class: &str, label: &str, msg: Msg, busy: bool) -> Node<Msg> {
+    view! { Button {Type => "button", Class => class.to_owned(), viewtree::Attr::Disabled => busy, Data("field") => FIRST_CONTROL} @click(msg) [label] }
 }
 
 fn device(m: &Model, d: &Device) -> Node<Msg> {
@@ -960,6 +1006,14 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
         )
     };
     let renew = |label| run("act act-renewkey", label, Act::Renew);
+    let first_renew = |label| {
+        leading(
+            "act act-renewkey",
+            label,
+            Msg::Run(Act::Renew),
+            m.running.contains(&Act::Renew),
+        )
+    };
     let (key, acts) = match &d.signing {
         Signing::Keyed {
             key,
@@ -980,15 +1034,18 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             standing: KeyStanding::Trusted,
         } => (
             key.as_str(),
-            vec![renew(
+            vec![first_renew(
                 "Use a new key on this device (it must be trusted again)",
             )],
         ),
         Signing::Keyed {
             key,
             standing: KeyStanding::Revoked,
-        } => (key.as_str(), vec![renew("Use a new key on this device")]),
-        Signing::Unreadable { .. } => ("", vec![renew("Use a new key on this device")]),
+        } => (
+            key.as_str(),
+            vec![first_renew("Use a new key on this device")],
+        ),
+        Signing::Unreadable { .. } => ("", vec![first_renew("Use a new key on this device")]),
         Signing::Unheard | Signing::Reads | Signing::Unsupported { .. } => ("", Vec::new()),
     };
     let kept = format!(

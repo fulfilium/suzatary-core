@@ -4,6 +4,8 @@
 use suzatary_base::reference::Reference;
 use suzatary_base::topic_target::Target;
 
+use crate::route::Route;
+use crate::settings::Section;
 use prosopon::{component, search};
 
 /// The box's own cap on mail rows per page (`MAX_MAIL`).
@@ -31,7 +33,7 @@ pub(crate) enum Place<'a> {
     Memory,
     Conversations,
     Inbox(&'a str),
-    Settings,
+    Settings(Section),
     Todo(&'a str),
     Todos,
     /// A todo open, `""` for none.
@@ -77,7 +79,7 @@ impl<'a> Place<'a> {
             Place::Memory => "#/secretary/memory".to_owned(),
             Place::Conversations => "#/conversations".to_owned(),
             Place::Inbox(open) => format!("#/inbox{}", search(&[("open", open)])),
-            Place::Settings => "#/settings".to_owned(),
+            Place::Settings(at) => Route::Settings { at }.href(),
             Place::Todo(id) => format!("#/todo/{}", component(id)),
             Place::Todos => "#/".to_owned(),
             Place::Typst("") => "#/typst".to_owned(),

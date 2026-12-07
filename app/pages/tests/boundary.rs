@@ -3,7 +3,7 @@ use ts_rs::TypeVisitor;
 use viewtree::Runtime;
 
 use suzatary_pages::runtime::{Context, Effect, Gate, Input, Reach};
-use suzatary_pages::settings::{Act, Ask, Flags, Msg, Settings};
+use suzatary_pages::settings::{Act, Ask, Flags, Msg, Section, Settings};
 use viewtree::Answer;
 
 /// `web/src/wire/generated/pages.ts` is declared here, once.
@@ -79,6 +79,7 @@ fn generates_the_pages_boundary_types() {
 #[test]
 fn an_act_runs_once_until_it_is_answered() {
     let (mut rt, _) = Runtime::<Settings>::start(Flags {
+        at: Section::Top,
         context: Context {
             gate: Gate::Writes,
             reach: Reach::Writes,

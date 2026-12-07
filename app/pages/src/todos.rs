@@ -33,6 +33,7 @@ use crate::runtime::{
     self, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening, Local,
     Opens, Outcome, Placed, PlacedWorth, Register, Said,
 };
+use crate::settings::Section;
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, conflicts, finish,
     headline, is_open, kind, mark as value_mark, said, title, worded,
@@ -2216,7 +2217,7 @@ impl Model {
         // list, which would be drawn anew with its focused cursor.
         let notes: Vec<Node<Msg>> = [
             match &self.setup {
-                Setup::Unfinished { done, of } => Some(view! { P "setupunfinished" [view! { A {Href => To::Settings.href()} [format!("Finish setting up · {done} of {of} done"), mark(Mark::Chevron)] }] }),
+                Setup::Unfinished { done, of } => Some(view! { P "setupunfinished" [view! { A {Href => To::Settings(Section::Top).href()} [format!("Finish setting up · {done} of {of} done"), mark(Mark::Chevron)] }] }),
                 Setup::Unknown | Setup::Finished => None,
             },
             match &self.today {

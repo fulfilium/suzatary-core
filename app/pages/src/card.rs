@@ -29,6 +29,7 @@ use crate::places::Place;
 use crate::runtime::{
     Act, Answering, AppEffect, Asked, Local, Outcome, Reach, Register, Said, Secret, Untrusted,
 };
+use crate::settings::Section;
 use crate::zone::{Offset, when};
 use prosopon::answered;
 use viewtree::Answer;
@@ -822,7 +823,7 @@ fn readonly(d: Drawn<'_>) -> Node<Ev> {
     };
     match readonly {
         Some((words, go)) => {
-            view! { Div "proposaloutcome readonly" [words, " ", link("act act-trustit", Place::Settings, go)] }
+            view! { Div "proposaloutcome readonly" [words, " ", link("act act-trustit", Place::Settings(Section::Device), go)] }
         }
         None => view! { Div "proposaloutcome readonly" [d.row.card.readonly.as_str()] },
     }

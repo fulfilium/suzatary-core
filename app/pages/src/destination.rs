@@ -6,6 +6,7 @@ use ts_rs::TS;
 use tiles::Page;
 
 use crate::route::{Kind, Route};
+use crate::settings::Section;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Destination {
@@ -81,7 +82,12 @@ pub(crate) fn all() -> [Destination; 8] {
             Part::Places,
             None,
         ),
-        at(Route::Settings, ("settings", "Settings"), Part::App, None),
+        at(
+            Route::Settings { at: Section::Top },
+            ("settings", "Settings"),
+            Part::App,
+            None,
+        ),
         at(Route::About, ("about", "About"), Part::App, None),
     ]
 }
@@ -138,7 +144,7 @@ pub(crate) fn word(route: &Route) -> &'static str {
         | Route::Inbox { .. }
         | Route::Mail { .. }
         | Route::About
-        | Route::Settings
+        | Route::Settings { .. }
         | Route::Briefings
         | Route::Calendar { .. }
         | Route::Secretary { .. }
