@@ -14,6 +14,7 @@ use viewtree::{Node, view};
 use crate::chrome::{self, Shape, link};
 use crate::places::Place;
 use crate::runtime::{Effect, Listens, Local, Reach};
+use crate::settings::Section;
 use crate::zone::{Offset, recent};
 use prosopon::{read, watch};
 
@@ -181,7 +182,7 @@ pub(crate) fn readonly<M>(reach: &Reach) -> Node<M> {
     match reach {
         Reach::Reads { said, settings, .. } => view! { P "readonly" {Role => "status"} [
             said.as_str(),
-            settings.then(|| vec![viewtree::node::text(" "), link("", Place::Settings, "Open Settings")]),
+            settings.then(|| vec![viewtree::node::text(" "), link("", Place::Settings(Section::Top), "Open Settings")]),
         ] },
         Reach::Writes | Reach::Waits => viewtree::node::text(""),
     }

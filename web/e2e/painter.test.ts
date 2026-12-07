@@ -123,7 +123,7 @@ app.scene("a patch applied equals a fresh draw, the same steps paint the same DO
   for (let seed = 1; seed <= RUNS; seed++) {
     const r = rng(seed);
     const lines = pool(r);
-    const flags: SettingsFlags = { context: context(r) };
+    const flags: SettingsFlags = { context: context(r), at: { type: "Top" } };
     // The overview first, so most runs draw the page's body.
     const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: OVERVIEW, reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null } };
     const report = await app.page.evaluate<painterlaws.Report>(
