@@ -91,8 +91,9 @@ confirm. Everything below derives from this.
   `Change` rests on its todo's HEADS (→ `changeheads`).
 - **The inbox is a schema of its own, a machine that only climbs**: one
   inflationary state register, a `Phase` ordered by "further along"; a
-  proposal in conflict performs nothing, and `submit.lock` guards the one
-  non-monotone question (→ `inboxschema`). A proposal is priced by the todo
+  proposal in conflict performs nothing, and `submit.lock` covers only the
+  append of an outcome to a card that still takes it, never an effect (→
+  `inboxschema`). A proposal is priced by the todo
   it serves, through `chain_set::ChainSet` (→ `proposalpriced`). A remember
   card names its words and never holds them (→ `remembercard`).
 - **A register holds its frontier** (`prodrome_core::fold`): the writes to one

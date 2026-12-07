@@ -739,21 +739,20 @@ pub fn ask_held<C: Prodrome<InboxEvent> + ?Sized>(
     Ok(id)
 }
 
-/// Perform the proposal while the tap's rule ([`Tapped`]) holds, and record what it answered.
+/// Record what performing the proposal came to, while the tap's rule ([`Tapped`]) still holds.
+/// The effect has run before this call and holds no lock; the lock covers this read and append alone.
 pub fn submit<C: Prodrome<InboxEvent> + ?Sized>(
     caps: &C,
     id: &ProposalId,
     by: &Actor,
     at: Datetime,
-    perform: impl FnOnce(&Asked) -> Result<Performed, Refusal>,
+    performed: Performed,
 ) -> Result<Response, Refusal> {
     use suzatary_triage::rule::Rule as _;
     transition(caps, id, by, at, |object| {
         Ok(if (Tapped { now: at }).holds(object) {
-            Step::Record(Responded::performed(
-                perform(&object.asked)?,
-                object.reading.next_attempt(),
-            ))
+            Responded::performed(performed, object.reading.next_attempt())
+                .map_or(Step::Answer, Step::Record)
         } else {
             Step::Answer
         })
@@ -812,16 +811,6 @@ pub fn withdraw_held<C: Prodrome<InboxEvent> + ?Sized>(
     transition_held(caps, id, by, at, |object| withdrawing(object, withdrawal))
 }
 
-/// Record the owner's check of a send that may have gone; performs nothing.
-pub fn acknowledge<C: Prodrome<InboxEvent> + ?Sized>(
-    caps: &C,
-    id: &ProposalId,
-    by: &Actor,
-    at: Datetime,
-) -> Result<Response, Refusal> {
-    transition(caps, id, by, at, checking)
-}
-
 /// End a running act with what its flow came to; `false` for one no longer running.
 pub fn end<C: Prodrome<InboxEvent> + ?Sized>(
     caps: &C,
@@ -831,18 +820,6 @@ pub fn end<C: Prodrome<InboxEvent> + ?Sized>(
     ended: Performed,
 ) -> Result<bool, Refusal> {
     transition(caps, id, by, at, |object| Ok(ending(object, ended)))
-        .map(|response| matches!(response, Response::Ran(_)))
-}
-
-/// [`end`] under the inbox's lock, which the caller has taken.
-pub fn end_held<C: Prodrome<InboxEvent> + ?Sized>(
-    caps: &C,
-    id: &ProposalId,
-    by: &Actor,
-    at: Datetime,
-    ended: Performed,
-) -> Result<bool, Refusal> {
-    transition_held(caps, id, by, at, |object| Ok(ending(object, ended)))
         .map(|response| matches!(response, Response::Ran(_)))
 }
 
@@ -890,28 +867,10 @@ fn closing(object: &Object, closed: Responded) -> Result<Step, Refusal> {
     }
 }
 
-fn checking(object: &Object) -> Result<Step, Refusal> {
-    match shown(object) {
-        Some(Responded::Done(Done::MayHaveGone { .. })) => Ok(Step::Record(Responded::Checked(()))),
-        Some(Responded::Checked(_)) => Ok(Step::Answer),
-        None
-        | Some(
-            Responded::Tried { .. }
-            | Responded::Done(
-                Done::Sent { .. } | Done::Found { .. } | Done::Applied { .. } | Done::Acted { .. },
-            )
-            | Responded::Dismissed { .. }
-            | Responded::Withdrawn(_),
-        ) => Err(Refusal::conflict(format!(
-            "proposal {} is no send that may have gone; there is nothing to acknowledge",
-            object.id
-        ))),
-    }
-}
-
 fn ending(object: &Object, ended: Performed) -> Step {
     if object.reading.running() {
-        Step::Record(Responded::performed(ended, object.reading.next_attempt()))
+        Responded::performed(ended, object.reading.next_attempt())
+            .map_or(Step::Answer, Step::Record)
     } else {
         Step::Answer
     }
@@ -1228,9 +1187,6 @@ mod tests {
                 expires_at: "2026-09-28T09:15:00".to_owned(),
             },
         };
-        let gone = Responded::Done(Done::MayHaveGone {
-            reason: "no answer".to_owned(),
-        });
         let sent = Responded::Done(Done::Sent {
             recipients: Vec::new(),
             message_id: "<1@box>".to_owned(),
@@ -1273,15 +1229,6 @@ mod tests {
         }
         assert!(withdrawing(&object(std::slice::from_ref(&running)), replaced()).is_err());
         assert!(withdrawing(&object(std::slice::from_ref(&sent)), replaced()).is_err());
-        assert!(matches!(
-            checking(&object(std::slice::from_ref(&gone))),
-            Ok(Step::Record(Responded::Checked(())))
-        ));
-        assert!(matches!(
-            checking(&object(&[gone, Responded::Checked(())])),
-            Ok(Step::Answer)
-        ));
-        assert!(checking(&object(&[sent])).is_err());
         let acted = Performed::Done(Done::Acted {
             what: "signed in".to_owned(),
         });

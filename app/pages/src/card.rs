@@ -107,7 +107,6 @@ pub enum Ev {
     Details(bool),
     Yes(usize),
     Dismiss,
-    Acknowledge,
     Drop,
     Reply,
     Fix,
@@ -503,11 +502,6 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         },
         Ev::Dismiss => reason(|reason| Answering::Dismiss { reason }, "dismissed"),
         Ev::Drop => reason(|reason| Answering::Drop { reason }, "Dropped"),
-        Ev::Acknowledge => Wants::Answer(
-            Answering::Acknowledge,
-            After::toast(row.card.check.clone()),
-            Secret::None,
-        ),
         Ev::Reply => Wants::Out(Out::Reply(key.clone())),
         Ev::Fix => match &row.card.link {
             Some(CardLink::Fix { then, .. }) => Wants::Answer(
@@ -925,21 +919,9 @@ fn acts(
     let card = &row.card;
     let parts: Vec<Node<Ev>> = match acting {
         Acting::Settled => {
-            let checking = (row.state == ProposalState::Unknown
-                && matches!(d.reach, Reach::Writes))
-            .then(|| {
-                let line = asked_line(shown);
-                if shown.waits() {
-                    vec![line]
-                } else {
-                    vec![
-                        line,
-                        Some(button("act act-acknowledge", &card.check, Ev::Acknowledge)),
-                    ]
-                }
-            });
-            return (checking.is_some() || reply.is_some())
-                .then(|| view! { Div "proposalact-row" [checking, reply.cloned()] });
+            return reply
+                .is_some()
+                .then(|| view! { Div "proposalact-row" [reply.cloned()] });
         }
         Acting::Readonly => return Some(readonly(d)),
         Acting::Waiting => {
@@ -1366,7 +1348,7 @@ mod tests {
             "announced": null, "revises": null,
             "card": {"title": "Sign in", "by": {"kind": "setup"}, "sentence": "Sign in.",
                 "fields": [], "body": "", "rows": [], "files": [], "problem": "",
-                "answers": [], "uncertain": "", "check": "", "failed": "Not done",
+                "answers": [], "uncertain": "", "failed": "Not done",
                 "readonly": "", "link": null, "reaches": {"kind": "nobody"}}
         }))
         .expect("a row")

@@ -94,7 +94,7 @@ impl Outcome {
         match (taken, performed) {
             (Taken::Lapsed(_), _) => Outcome::NotOpen,
             (_, Performed::Done(_)) => Outcome::Done,
-            (_, Performed::Tried(_)) => Outcome::Refused,
+            (_, Performed::Tried(_) | Performed::Unknown { .. }) => Outcome::Refused,
         }
     }
 
@@ -346,9 +346,9 @@ pub fn end(
             format!("Not signed in: {reason}.")
         }
         Performed::Tried(Tried::Lacks(lacking)) => format!("Not signed in. {}", lacking.sentence()),
-        Performed::Done(_) | Performed::Tried(Tried::Running { .. } | Tried::Unfinished { .. }) => {
-            String::new()
-        }
+        Performed::Done(_)
+        | Performed::Unknown { .. }
+        | Performed::Tried(Tried::Running { .. } | Tried::Unfinished { .. }) => String::new(),
     };
     suzatary_inbox::secretary::inbox::end(inbox, card, &transcript::writer(), at, performed)?;
     let fold = suzatary_inbox::secretary::inbox::fold(inbox)?;

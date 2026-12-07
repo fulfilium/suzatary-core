@@ -641,7 +641,6 @@ fn patch(
         uncertain: format!(
             "A pull request may be open. Check {repo}'s pull requests; it is never opened again."
         ),
-        check: format!("I checked {repo}'s pull requests"),
         failed: "Not published".to_owned(),
         ..card(
             "Proposed change",
@@ -841,7 +840,6 @@ fn email(
             ..answer("send", "Send")
         }],
         uncertain: "It may have been sent. Check Sent; it is never sent again.".to_owned(),
-        check: "I checked Sent".to_owned(),
         failed: "Not sent".to_owned(),
         sentence,
         reaches: envelope.reaches(heading),
@@ -899,7 +897,6 @@ fn card(title: &str, sentence: &str, fields: Vec<CardField>, verb: &str) -> Card
         problem: String::new(),
         answers: Vec::new(),
         uncertain: "It may have gone through; it is never done again.".to_owned(),
-        check: "I checked".to_owned(),
         failed: "Not done".to_owned(),
         readonly: format!(
             "This device can read this but not {verb} it. Use one of your own devices."

@@ -84,7 +84,7 @@ fn tapped(store: &InMemory, id: &ConversationId, act: Act, performed: Performed)
     )
     .expect("proposes");
     let owner = prodrome_data::event::Actor::new("ada").expect("an actor");
-    inbox::submit(&store.inbox, &object, &owner, now(), |_| Ok(performed)).expect("taps");
+    inbox::submit(&store.inbox, &object, &owner, now(), performed).expect("taps");
 }
 
 fn with_one_started(store: &InMemory) -> ConversationId {

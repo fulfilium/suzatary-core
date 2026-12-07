@@ -7,13 +7,10 @@
 
 use prodrome_data::literal::Datetime;
 
-use crate::secretary::inbox::{self, Object, ProposalId, Response};
-use crate::secretary::inbox_event::InboxEvent;
+use crate::secretary::inbox::{Object, ProposalId};
 use crate::secretary::inbox_reading::Reading;
-use crate::secretary::responded::{Performed, Responded};
-use suzatary_base::refusal::Refusal;
+use crate::secretary::responded::Responded;
 use suzatary_signatures::signatures::Tap;
-use suzatary_store::store::Prodrome;
 use suzatary_triage::rule::{Named, ReadingName, Rule};
 
 #[derive(Debug, Clone, Copy)]
@@ -62,20 +59,5 @@ impl Rule for Tapped {
             },
             Reading::Conflict(_) | Reading::Unreadable(_) => false,
         }
-    }
-}
-
-impl Tapped {
-    /// Fire on proposal `id`, presented with the owner's tap: under the inbox's hold the reading
-    /// decides, `perform` runs only while the rule holds, and its outcome is recorded as `tap`'s
-    /// before the hold is let go, so a second tap reads the first's response.
-    pub fn fire<C: Prodrome<InboxEvent> + ?Sized>(
-        &self,
-        inbox: &C,
-        id: &ProposalId,
-        tap: &Tap,
-        perform: impl FnOnce(&inbox::Asked) -> Result<Performed, Refusal>,
-    ) -> Result<Response, Refusal> {
-        inbox::submit(inbox, id, tap.who(), self.now, perform)
     }
 }

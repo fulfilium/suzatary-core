@@ -944,11 +944,21 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
         let object: ProposalId = object.clone();
         entries.push(line);
         if index == checked {
-            inbox::submit(&bundle.inbox, &object, &ada, now(), |_| {
-                Ok(uncertain.clone())
-            })
-            .expect("submitted");
-            inbox::acknowledge(&bundle.inbox, &object, &ada, now()).expect("checked");
+            inbox::submit(&bundle.inbox, &object, &ada, now(), uncertain.clone())
+                .expect("submitted");
+            // A check of Sent is no longer written, and a stored one is read forever.
+            suzatary_store::store::Prodrome::append(
+                &bundle.inbox,
+                suzatary_inbox::secretary::inbox_event::InboxEvent {
+                    proposal: object.clone(),
+                    at: now(),
+                    actor: ada.clone(),
+                    said: suzatary_inbox::secretary::inbox_event::Said::Responded(
+                        suzatary_inbox::secretary::responded::Responded::Checked(()),
+                    ),
+                },
+            )
+            .expect("checked");
             continue;
         }
         match index.checked_sub(1).map(|at| given[at].clone()) {
@@ -958,8 +968,7 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
                     .expect("dismissed");
             }
             Some(Some(performed)) => {
-                inbox::submit(&bundle.inbox, &object, &ada, now(), |_| Ok(performed))
-                    .expect("submitted");
+                inbox::submit(&bundle.inbox, &object, &ada, now(), performed).expect("submitted");
             }
         }
     }
@@ -1195,18 +1204,28 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
     );
     let ada = actor("ada");
     assert!(
-        inbox::submit(&bundle.inbox, &bad_id, &ada, now(), |_| unreachable!(
-            "never performed"
-        ))
+        inbox::submit(
+            &bundle.inbox,
+            &bad_id,
+            &ada,
+            now(),
+            Performed::Done(Done::Acted {
+                what: "nothing".to_owned()
+            })
+        )
         .is_err()
     );
     assert!(matches!(
-        inbox::submit(&bundle.inbox, &good_id, &ada, now(), |_| {
-            Ok(Performed::Done(Done::Sent {
+        inbox::submit(
+            &bundle.inbox,
+            &good_id,
+            &ada,
+            now(),
+            Performed::Done(Done::Sent {
                 recipients: vec![CAST.counsel.email.to_owned()],
                 message_id: "<lease@box.example>".to_owned(),
-            }))
-        }),
+            })
+        ),
         Ok(inbox::Response::Ran(_))
     ));
     let key = prodrome_dag::sign::Secret::new(&"1".repeat(64))
@@ -2158,7 +2177,6 @@ fn the_answers_vector_holds_every_answer() {
                 problem: String::new(),
                 answers: Vec::new(),
                 uncertain: String::new(),
-                check: String::new(),
                 failed: String::new(),
                 readonly: String::new(),
                 link: None,

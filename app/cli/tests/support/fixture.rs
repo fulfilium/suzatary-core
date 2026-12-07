@@ -737,12 +737,11 @@ fn a_coding_session(root: &Path) -> anyhow::Result<()> {
         .context("the round proposed the session")?
         .object;
     let owner = prodrome_data::event::Actor::new(CAST.owner.actor)?;
-    inbox::submit(&inbox, object, &owner, now, |_| {
-        Ok(Performed::Done(Done::Acted {
-            what: format!("started a coding session; its branch carries the link {link}"),
-        }))
-    })
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let started = Performed::Done(Done::Acted {
+        what: format!("started a coding session; its branch carries the link {link}"),
+    });
+    inbox::submit(&inbox, object, &owner, now, started)
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     let fired = Fired {
         id: "cse_01fixture".parse()?,
         url: url.parse()?,

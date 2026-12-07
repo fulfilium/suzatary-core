@@ -179,8 +179,9 @@ change is wrong, not the mechanism.
   (`app/wasm`). The browser computes no fulfillment of its own. The conformance vectors are
   frozen. Held by `web/test/wasm.test.ts` and the Prodrome's conformance tests.
 - Low fulfillment is urgent. Never flip the renderer.
-- The inbox's phase only climbs, and `inbox::submit` under `submit.lock` is the only door that
-  performs a proposal. Held by `app/stores/tests/inbox.rs` and `inbox_schema.rs`.
+- The inbox's phase only climbs. The executor is the one performer of a tap, and `inbox::submit`
+  records an outcome under `submit.lock` and runs no effect. Held by
+  `app/stores/tests/executor.rs` and `inbox_schema.rs`.
 - Every stored format is frozen once shipped; evolution adds kinds. Held by the stored
   vocabulary snapshots under `app/secretary/tests/` and `suzatary verify --pins`.
 

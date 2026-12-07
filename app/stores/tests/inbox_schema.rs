@@ -309,19 +309,15 @@ fn a_check_over_nothing_never_lets_a_tap_perform_unrecorded() {
     for object in fold.objects() {
         let _ = (object.reading.to_string(), object.reading.open());
     }
-    let mut performed = 0;
     let owner = Actor::new("ada").expect("an actor");
-    let tapped = inbox::submit(&held, &id(), &owner, at(2), |_| {
-        performed += 1;
-        Ok(Done::Sent {
-            recipients: vec!["mira@example.com".to_owned()],
-            message_id: "<1@box>".to_owned(),
-        }
-        .into())
-    });
+    let sent = Done::Sent {
+        recipients: vec!["mira@example.com".to_owned()],
+        message_id: "<1@box>".to_owned(),
+    };
+    let tapped = inbox::submit(&held, &id(), &owner, at(2), sent.into());
     assert!(
-        performed == 0 || tapped.is_ok(),
-        "the tap performed and recorded nothing: {tapped:?}"
+        tapped.is_err(),
+        "a card read over nothing records nothing: {tapped:?}"
     );
 }
 
@@ -375,21 +371,21 @@ fn one_unreadable_proposal_leaves_every_other_tappable() {
     );
     assert!(fold.get(&standing).is_some(), "the other proposal reads");
     let owner = Actor::new("ada").expect("an actor");
-    let sent = || -> Result<suzatary_inbox::secretary::responded::Performed, _> {
-        Ok(Done::Sent {
+    let sent = || -> suzatary_inbox::secretary::responded::Performed {
+        Done::Sent {
             recipients: vec!["mira@example.com".to_owned()],
             message_id: "<2@box>".to_owned(),
         }
-        .into())
+        .into()
     };
-    let refused = inbox::submit(&held, &id(), &owner, at(3), |_| sent()).expect_err("unreadable");
+    let refused = inbox::submit(&held, &id(), &owner, at(3), sent()).expect_err("unreadable");
     assert!(
         refused.message().contains("cannot be read"),
         "{}",
         refused.message()
     );
     assert!(matches!(
-        inbox::submit(&held, &standing, &owner, at(4), |_| sent()),
+        inbox::submit(&held, &standing, &owner, at(4), sent()),
         Ok(inbox::Response::Ran(_))
     ));
     let findings = inbox::fold(&held).expect("the inbox reads").findings();

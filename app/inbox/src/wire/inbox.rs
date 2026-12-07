@@ -435,8 +435,6 @@ pub struct Card {
     /// The first is the main one.
     pub answers: Vec<CardAnswer>,
     pub uncertain: String,
-    /// The answer that says the owner did that check.
-    pub check: String,
     /// What a tap that did nothing is called before its reason: "Not sent" for mail.
     pub failed: String,
     pub readonly: String,
