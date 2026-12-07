@@ -61,26 +61,7 @@ impl Tailscaled {
     fn get(&self, path: &str, peer: IpAddr) -> Result<String, WhoisError> {
         let fail = |reason: String| WhoisError::Unreachable { peer, reason };
 
-        let mut stream = UnixStream::connect(&self.socket)
-            .map_err(|e| fail(format!("connecting to {}: {e}", self.socket.display())))?;
-        stream
-            .set_read_timeout(Some(self.timeout))
-            .map_err(|e| fail(format!("setting a read timeout: {e}")))?;
-        stream
-            .set_write_timeout(Some(self.timeout))
-            .map_err(|e| fail(format!("setting a write timeout: {e}")))?;
-
-        let request = format!("GET {path} HTTP/1.0\r\nHost: local-tailscaled.sock\r\n\r\n");
-        stream
-            .write_all(request.as_bytes())
-            .map_err(|e| fail(format!("writing the request: {e}")))?;
-
-        // An HTTP/1.0 server closes after one response, so reading to EOF reads exactly it.
-        let mut raw = Vec::new();
-        stream
-            .read_to_end(&mut raw)
-            .map_err(|e| fail(format!("reading the response: {e}")))?;
-
+        let raw = self.exchange(path).map_err(|e| fail(e.to_string()))?;
         let (head, body) = split_head_body(&raw).ok_or_else(|| {
             fail("the response had no blank line separating header from body".to_string())
         })?;
@@ -90,6 +71,19 @@ impl Tailscaled {
         }
         String::from_utf8(body.to_vec())
             .map_err(|e| fail(format!("the response body was not utf-8: {e}")))
+    }
+
+    /// One GET over the daemon's socket, and everything it sends back.
+    fn exchange(&self, path: &str) -> std::io::Result<Vec<u8>> {
+        let mut stream = UnixStream::connect(&self.socket)?;
+        stream.set_read_timeout(Some(self.timeout))?;
+        stream.set_write_timeout(Some(self.timeout))?;
+        let request = format!("GET {path} HTTP/1.0\r\nHost: local-tailscaled.sock\r\n\r\n");
+        stream.write_all(request.as_bytes())?;
+        // An HTTP/1.0 server closes after one response, so reading to EOF reads exactly it.
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw)?;
+        Ok(raw)
     }
 }
 

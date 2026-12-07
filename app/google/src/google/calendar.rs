@@ -23,6 +23,10 @@ pub fn list_url(endpoints: &Endpoints) -> String {
     )
 }
 
+/// The fields of an event that [`read_events`] reads. Without this, Google answers whole events,
+/// and their descriptions and attachments pass the answer's size limit.
+const EVENT_FIELDS: &str = "items(id,iCalUID,status,summary,location,start(date,dateTime),end(date,dateTime),originalStartTime(date,dateTime),attendees(displayName))";
+
 /// The request for one calendar's events in `(from, to)`, each recurring event read as its
 /// occurrences.
 #[must_use]
@@ -40,6 +44,7 @@ pub fn events_url(
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
             ("maxResults", &EVENTS.to_string()),
+            ("fields", EVENT_FIELDS),
             ("timeMin", &instant(from)),
             ("timeMax", &instant(to)),
         ])
