@@ -4678,6 +4678,7 @@ name = "suzatary-inbox"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "curve25519-dalek",
  "hex",
  "prodrome-dag",
  "prodrome-data",
@@ -4709,6 +4710,7 @@ dependencies = [
  "suzatary-triage",
  "thiserror",
  "ts-rs",
+ "zeroize",
 ]
 
 [[package]]

@@ -393,13 +393,8 @@ fn an_operators_tap_starts_a_session() {
         conversation: id,
         index: 0,
     };
-    tap::tap(
-        &operator,
-        &card,
-        "",
-        &suzatary_server::secretary::routes::TapAnswer::Plain,
-    )
-    .expect("the operator taps");
+    tap::tap(&operator, &card, "", &tap::Given::Plain { always: false })
+        .expect("the operator taps");
     let proposal = &conversation(base, card.conversation.as_str())["proposals"][0];
     assert_eq!(proposal["state"], "acted", "{proposal}");
     assert_eq!(proposal["coding"]["state"], "fired");
@@ -852,7 +847,7 @@ fn a_refused_session_starts_again_in_a_fresh_conversation() {
         conversation,
         index: 0,
     };
-    let plain = suzatary_server::secretary::routes::TapAnswer::Plain;
+    let plain = tap::Given::Plain { always: false };
     tap::tap(&operator, &card(old.clone()), "", &plain).expect("the operator taps");
     assert_eq!(
         conversation(base, old.as_str())["proposals"][0]["state"],

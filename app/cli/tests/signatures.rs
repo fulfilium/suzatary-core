@@ -90,8 +90,9 @@ fn hand(live: &Live, prints: &[String]) -> Reply {
     live.post("objects", "/api/objects", &json!({ "objects": prints }))
 }
 
-/// A tap of card `index` by `key`, endorsing `new`: its status and the name of its request.
-fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
+/// A tap of card `index` by `key`, endorsing `new`: the status of the object the door took or
+/// refused.
+fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> u16 {
     let history: Dag<ChainEvent> = live
         .fakes
         .chain
@@ -107,19 +108,14 @@ fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
     .expect("a prodrome");
     let signed = key.sign(&seal_hash(&added));
     let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
-    let path = format!("/api/secretary/conversations/{default}/proposals/{index}/tap");
+    let url = format!(
+        "{}/api/secretary/conversations/{default}/proposals/{index}/tap",
+        live.base
+    );
     let body = json!({
         "endorsement": {"key": signed.key.as_str(), "signature": signed.signature.as_str()}
     });
-    (
-        live.post_as("tap", &path, &body, key).status,
-        common::request_named(
-            &format!("{}{path}", live.base),
-            &body,
-            common::STAMPED,
-            &key.public(),
-        ),
-    )
+    common::status(&common::act_card_signed(&url, &body, key))
 }
 
 /// `new` asks to be trusted: the answer.
@@ -162,35 +158,25 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
     let index = asked.body["proposed"].as_u64().expect("an index");
 
     assert_eq!(
-        tap(&live, index, &new, &new).0,
+        tap(&live, index, &new, &new),
         403,
         "a device cannot vouch for itself"
     );
     hand(&live, &theirs).expect(200, &[("/adopted", Len(0))]);
-    let (tapped, request) = tap(&live, index, &phone, &new);
-    assert_eq!(tapped, 200);
-    let record = live
-        .requests
-        .get(&request)
-        .expect("the record reads")
-        .expect("kept");
-    assert_eq!(record.key, phone.public().as_str());
-    assert!(record.verifies());
+    assert_eq!(tap(&live, index, &phone, &new), 200);
     let written: Vec<Envelope<ChainEvent>> = live
         .fakes
         .chain
         .objects()
         .expect("reads")
         .into_iter()
-        .filter(|(name, _)| record.wrote.contains(&name.as_str().to_owned()))
         .map(|(_, object)| object)
         .collect();
     assert!(
         written
             .iter()
             .any(|object| matches!(object, Envelope::KeyAdded(added) if added.key == new.public())),
-        "the record names the key object the tap wrote: {:?}",
-        record.wrote
+        "the tap wrote the key object"
     );
     hand(&live, &theirs).expect(200, &[("/adopted", Len(2))]);
 }
@@ -226,8 +212,8 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
 fn a_box_route_is_held_to_the_key_that_asked() {
     let phone = phone();
     let live = signing("signatures-requests").start();
-    let accept = "/api/secretary/conversations/nothing/proposals/0/tap";
-    let body = json!({ "value": "not now" });
+    let accept = "/api/secretary/conversations/nothing/erase";
+    let body = json!({ "lines": ["a".repeat(64)] });
 
     let passed = live.post_as("a trusted phone", accept, &body, &phone);
     assert_ne!(
@@ -510,23 +496,12 @@ fn twice(live: &Live, path: &str, body: &Value, ok: u16) -> Value {
 /// effect is not repeated.
 #[test]
 fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
-    let (live, secrets) = replaying("signatures-replay");
-    let carded = common::opened(&live.base, "A key");
-    let _ = common::say(&live.base, &carded, "the notifications topic is missing");
-    assert_eq!(
-        common::settled(&live.base, &carded)["proposals"][0]["act"]["kind"],
-        "secret"
-    );
+    let (live, _) = replaying("signatures-replay");
     twice(
         &live,
-        &format!("/api/secretary/conversations/{carded}/proposals/0/tap"),
-        &json!({ "value": "sk-tapped-once" }),
-        200,
-    );
-    assert_eq!(
-        secrets.calls(),
-        vec![("NTFY_TOPIC".to_owned(), "sk-tapped-once".to_owned())],
-        "the tapped secret was set exactly once"
+        "/api/secretary/conversations/nothing/erase",
+        &json!({ "lines": ["a".repeat(64)] }),
+        404,
     );
 }
 
@@ -643,9 +618,6 @@ fn performed_body(route: &str) -> (Value, Secret) {
             })
         }
         "secretary/conversations/{conversation}/erase" => json!({ "lines": ["a".repeat(64)] }),
-        "secretary/conversations/{conversation}/proposals/{index}/tap" => {
-            json!({ "value": SECRET })
-        }
         // The rest read no body, and each request still signs the bytes it carries.
         _ => json!({ "said": MARKER }),
     };
@@ -723,9 +695,6 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     let remembered = common::opened(base, "Remember");
     let _ = common::say(base, &remembered, "remember both");
     common::settled(base, &remembered);
-    let carded = common::opened(base, "A key");
-    let _ = common::say(base, &carded, "the notifications topic is missing");
-    common::settled(base, &carded);
     sent.send(
         &live,
         "/api/secretary/memory/2/forget",
@@ -741,11 +710,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         }
         listed += 1;
         let route = words[1];
-        let conversation = if route.ends_with("/tap") {
-            &carded
-        } else {
-            &remembered
-        };
+        let conversation = &remembered;
         let path = route
             .replace("{chain}", "life")
             .replace("{conversation}", conversation)
@@ -761,7 +726,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 15, "the route list was read: {listed}");
+    assert!(listed >= 14, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests

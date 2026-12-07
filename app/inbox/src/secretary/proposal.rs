@@ -47,6 +47,20 @@ pub enum Proposal {
 }
 
 impl Proposal {
+    /// Whether the card asks the owner for a value: a secret, a sign-in's code or the Google
+    /// client's file, which the owner's tap carries sealed to the card's key.
+    #[must_use]
+    pub fn takes_value(&self) -> bool {
+        matches!(
+            self,
+            Proposal::Act(
+                crate::secretary::acts::Act::Secret { .. }
+                    | crate::secretary::acts::Act::SignInCode { .. }
+                    | crate::secretary::acts::Act::GoogleClient { .. }
+            )
+        )
+    }
+
     /// Whether the box's own card for it is asked again in a new episode, so is its instant as
     /// well as its content.
     #[must_use]

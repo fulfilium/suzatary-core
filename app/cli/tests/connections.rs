@@ -529,25 +529,6 @@ fn only_a_mail_account_s_removal_may_delete_its_mail() {
         .expect(200, &[("/proposals/0/state", is("failed"))]);
 }
 
-#[test]
-fn a_tap_naming_two_answers_is_refused_and_the_card_stands() {
-    let s = plain("two-answers").asking(disconnect(lieer()));
-    let before = s.file();
-    let endorsement = json!({
-        "key": suzatary_connect::cast::keys::root().as_str(),
-        "signature": "00".repeat(64),
-    });
-    for body in [
-        json!({ "always": true, "value": "a value" }),
-        json!({ "value": "a value", "endorsement": endorsement }),
-        json!({ "always": true, "endorsement": endorsement }),
-    ] {
-        s.tap(CONNECT, 0, &body).expect(400, &[]);
-        assert_eq!(s.file(), before);
-    }
-    s.tapped(CONNECT, 0, &json!({ "always": true }), "acted");
-}
-
 /// Each paste is the owner asking, so the box's card has an episode, never a final no.
 #[test]
 fn a_dismissed_grant_is_asked_again_when_the_link_is_pasted_again() {

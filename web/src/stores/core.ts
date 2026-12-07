@@ -91,6 +91,8 @@ export interface Core {
   erase_warning: () => string;
   /** The print of the owner's tap `answer` (`TapAnswer` JSON) of the proposal `proposal`, an event for `Proposals.append`. */
   tap_event: (proposal: string, at: string, actor: string, answer: string) => string;
+  /** `value` sealed to the card `proposal`'s one-time key `to`, with the 32 bytes `entropy` drew: a value tap's `sealed`. */
+  seal_value: (proposal: string, to: string, value: string, entropy: Uint8Array) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */

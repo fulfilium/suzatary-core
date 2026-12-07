@@ -32,7 +32,7 @@ use crate::told::Told;
 use crate::{json, parsed, refused};
 
 /// Bytes the worker drew, handed out once each; a seal that needs more is refused.
-struct Drawn(Mutex<Vec<u8>>);
+pub(crate) struct Drawn(pub(crate) Mutex<Vec<u8>>);
 
 impl Entropy for Drawn {
     fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {

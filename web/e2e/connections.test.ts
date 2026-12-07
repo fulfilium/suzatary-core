@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { suite, trustThisDevice, opened } from "./harness";
+import { notInTheClear, suite, trustThisDevice, opened } from "./harness";
 
 const app = await suite("connections");
 
@@ -41,16 +41,14 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere, a
   await app.page.click(".inboxpage .setupgroup > summary");
   await app.page.waitFor(`document.querySelector(".inboxpage .setupgroup").open === true`);
 
-  const stopCapture = await app.page.captureNetwork(["/tap", "/api/"]);
+  const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${card} .proposalsecretfield input`, LINK);
   await app.page.click(`${card} .act-store`);
   const grant = '.inboxpage .proposal.proposal-act-grant[data-conversation="setup"]';
   await app.page.waitFor(`document.querySelector('${grant}') !== null`, { timeout: 20000 });
   const traffic = await stopCapture();
 
-  const carrying = traffic.filter((exchange) => exchange.requestBody.includes(LINK));
-  assert.equal(carrying.length, 1, `one request carried the link: ${JSON.stringify(traffic.map((e) => e.url))}`);
-  assert.match(carrying[0]?.url ?? "", /\/tap$/, "the one that carried it is the card's tap");
+  notInTheClear(traffic, LINK)
   for (const exchange of traffic) {
     assert.equal(exchange.responseBody.includes("private-e2e-9b1c"), false, `a response carried the link: ${exchange.url}`);
   }

@@ -29,6 +29,7 @@ use suzatary_stores::asks::AskEvent;
 pub mod asked;
 mod body;
 mod call;
+pub mod card_keys;
 mod chain;
 pub mod checks;
 pub mod compaction;
@@ -165,6 +166,8 @@ pub struct Inner {
     pub reach: Arc<Reach>,
     /// `None` refuses an upload by name.
     pub uploads: Option<Arc<Uploads>>,
+    /// The one-time keys of the cards that take a value; `None` where a box keeps none.
+    pub card_keys: Option<Arc<card_keys::CardKeys>>,
     /// `None` names a topic with the record's model.
     pub titler: Option<Arc<dyn model::Picker + Send + Sync>>,
     pub compactor: Option<Arc<compaction::Compactor>>,
@@ -419,6 +422,7 @@ impl State {
             checks: Arc::new(checks::Unsynced),
             reach: Arc::new(suzatary_connect::connect::PLAIN.clone()),
             uploads: None,
+            card_keys: None,
             titler: None,
             compactor: None,
             presence: Presence::default(),
@@ -658,6 +662,12 @@ impl State {
     #[must_use]
     pub fn with_uploads(mut self, store: AttachmentStore, vault: Arc<dyn Vault>) -> Self {
         self.building().uploads = Some(Arc::new(Uploads { store, vault }));
+        self
+    }
+
+    #[must_use]
+    pub fn with_card_keys(mut self, keys: card_keys::CardKeys) -> Self {
+        self.building().card_keys = Some(Arc::new(keys));
         self
     }
 

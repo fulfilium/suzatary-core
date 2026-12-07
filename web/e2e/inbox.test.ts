@@ -129,8 +129,8 @@ app.scene("a viewer reads the Inbox and is offered nothing to press", async () =
     0,
     "a login that cannot tap is not offered a button that taps",
   );
-  // The route refuses it, whatever the page drew.
-  const refused = await post(PROPOSED_BASE, "/api/secretary/conversations/triage/proposals/0/tap", { value: "a value" });
+  // The door refuses its objects, whatever the page drew.
+  const refused = await post(PROPOSED_BASE, "/api/stores/inbox/objects", { objects: [], since: "", keys: {} });
   assert.equal(refused.status, 403);
 });
 

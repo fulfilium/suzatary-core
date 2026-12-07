@@ -155,6 +155,19 @@ export async function trustThisDevice(page: Page, base: string, instance?: strin
  * A write as the app sends it (`web/src/wire/http.ts`), stamped, named by its content and signed by this browser's
  * device key: an expression of a function of the path and the body's text, answering the `fetch`'s promise.
  */
+/**
+ * A value typed into a card is sealed in the tab, and the object that holds it is posted by the core's worker, whose
+ * requests the page's capture does not see. What the capture does see must hold the value in no request and no answer;
+ * `app/cli/tests/secretary.rs` pins that the stored tap holds it only sealed.
+ */
+export function notInTheClear(traffic: readonly { url: string; requestBody: string; responseBody: string }[], value: string): void {
+  assert.deepEqual(
+    traffic.filter((exchange) => exchange.requestBody.includes(value) || exchange.responseBody.includes(value)).map((exchange) => exchange.url),
+    [],
+    "a request or an answer carried the value in the clear",
+  );
+}
+
 export const SIGNED_POST = `(async (path, body) => {
   const request = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const opening = indexedDB.open("suzatary-keys", 1);

@@ -2398,6 +2398,9 @@ fn the_answers_vector_holds_every_answer() {
             folder: "Private".to_owned(),
         },
     ]);
+    samples.add([api::SealTo {
+        key: "ab".repeat(32),
+    }]);
 
     let block = wire::BlockRow {
         source: "= Plan".to_owned(),

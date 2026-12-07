@@ -7,6 +7,7 @@ import storesync from "./storesync"
 import { appendAct } from "./sync"
 import time from "../app/time"
 import http from "../wire/http"
+import { cardKey } from "../wire/api"
 import sources from "../algebra/source"
 import beacon from "../app/beacon"
 import lo from "../algebra/lo"
@@ -47,6 +48,24 @@ export namespace intentsync {
     retract(asks.holds(id => read.get(id) ?? null))
   }
 
+  // A typed value is sealed to the key the box keeps for the card, which it gives to a device that may tap it.
+  const valued = async ({ conversation, index }: asks.Proposal, secret: string | undefined): Promise<asks.Value | undefined> =>
+    secret === undefined ? undefined : { text: secret, to: (await cardKey(conversation, index)).key }
+
+  // A fix goes on to the place it continues on, which the box serves only once it has performed the fix: the card's own
+  // reading moves when it has. A box that does not answer in time is followed anyway.
+  const FIX_WAIT_MS = 30_000
+  const FIX_POLL_MS = 500
+  const performed = async (a: Extract<asks.Ask, { readonly type: "Answer" }>): Promise<void> => {
+    const until = Date.now() + FIX_WAIT_MS
+    while (Date.now() < until) {
+      await storesync.asked().catch(told)
+      const one = await storesync.conversation(a.at.conversation, {}, null)
+      if (one.type === "Held" && asks.holds(() => one.payload)(a)) return
+      await new Promise(done => setTimeout(done, FIX_POLL_MS))
+    }
+  }
+
   // One ask: nothing if it is already asked; otherwise sent, answered (told to `heard`), and read back. A seal, a topic, a
   // rename or a tap object is held once the tab's replica has it, and a forgotten fact or a retracted summary by the box's answer, since no
   // replica carries the memory's words or the record's.
@@ -55,7 +74,7 @@ export namespace intentsync {
     if (!intents.wants(source.state(), key)) return { type: "Already" }
     source.dispatch({ type: "Asked", key, act: a })
     const asked = source.state().asked.get(key)?.asks ?? 0
-    const sealed = a.type === "Answer" && asks.taking(a.answer, secret).type === "Seal"
+    const sealed = a.type === "Answer"
     const delivered = (): Promise<unknown> => {
       switch (a.type) {
         case "Seal":
@@ -64,10 +83,10 @@ export namespace intentsync {
           return storesync.write(a.write, a.at)
         case "Rename":
           return storesync.seal({ type: "Rename", conversation: a.conversation, title: a.title }, time.moment())
-        case "Answer": {
-          const taking = asks.taking(a.answer, secret)
-          return taking.type === "Seal" ? storesync.tap(a.at.proposal, taking.tap, time.moment()) : asks.route(a.at, taking.answer, secret)
-        }
+        case "Answer":
+          return valued(a.at, secret)
+            .then(value => storesync.tap(a.at.proposal, asks.taking(a.answer, value), time.moment()))
+            .then(() => (a.answer.type === "Fix" ? performed(a) : undefined))
         case "Erase":
         case "Retract":
         case "Forget":
