@@ -11,7 +11,6 @@ use suzatary_base::refusal::{Refusal, Status};
 use suzatary_lines::secretary::act_lines;
 use suzatary_lines::secretary::act_lines::ActLine;
 use suzatary_signatures::signatures::Seat;
-use suzatary_signatures::signatures::Tap;
 
 use super::body::{Body, MAX_ACT_BYTES};
 use super::call::Call;
@@ -213,20 +212,6 @@ pub(crate) fn todo(call: &Call<Reader, TodoAt, ()>) -> Result<Json<wire::TodoPay
         builder,
     )
     .map(Json)
-}
-
-/// `POST …/todo/<id>/build`: the owner asks for the todo to be built, and the box files the
-/// coding-session card that serves it; only his tap on that card fires a session.
-pub(crate) fn build(
-    call: &Call<Tap, TodoRef, ()>,
-) -> Result<Json<suzatary_topics::wire::topics::ConversationPayload>, Refusal> {
-    let project = call.state.project()?;
-    let plan_store = project.as_ref().map(|project| &project.chain);
-    call.state
-        .with_cards(|caps, cards| {
-            crate::secretary::routes::build(caps, &call.guard, cards, &call.params, plan_store)
-        })
-        .map(Json)
 }
 
 /// `GET …/tree`: the open list as a tree.

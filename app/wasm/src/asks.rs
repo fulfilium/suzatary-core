@@ -31,6 +31,9 @@ enum Spelled {
         platform: suzatary_signatures::devices::Platform,
         token: String,
     },
+    Build {
+        todo: String,
+    },
 }
 
 /// Where an ask stands, as the web reads it.
@@ -59,6 +62,9 @@ pub fn ask_event(ask: &str, at: &str, actor: &str) -> Result<String, JsError> {
         Spelled::Register { platform, token } => Ask::Register {
             platform,
             token: PushToken::new(&token).map_err(|e| refused(format!("token: {e}")))?,
+        },
+        Spelled::Build { todo } => Ask::Build {
+            todo: todo.parse().map_err(|e| refused(format!("todo: {e}")))?,
         },
     };
     let at = parse_instant("at", at).map_err(refused)?;

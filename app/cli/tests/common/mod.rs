@@ -3643,6 +3643,16 @@ pub fn box_asked_as(
     ask: suzatary_stores::asks::Ask,
     key: &prodrome_dag::sign::Secret,
 ) -> String {
+    box_asked_named(base, ask, key).1
+}
+
+/// [`box_asked_as`], with the name the ask holds before the print of the box's answer.
+#[must_use]
+pub fn box_asked_named(
+    base: &str,
+    ask: suzatary_stores::asks::Ask,
+    key: &prodrome_dag::sign::Secret,
+) -> (String, String) {
     use prodrome_data::schema::Schema as _;
     use suzatary_stores::asks::AskEvent;
     static AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -3686,7 +3696,7 @@ pub fn box_asked_as(
             .filter_map(|o| o["literal"].as_str())
             .find(|literal| literal.contains("Answered") && literal.contains(&name));
         if let Some(answer) = answer {
-            return answer.to_owned();
+            return (name, answer.to_owned());
         }
         assert!(
             std::time::Instant::now() < deadline,

@@ -3,6 +3,7 @@
 use prodrome_data::event::Hash;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal as _};
 use prodrome_data::literal::{ProdromeError, Value};
+use suzatary_base::reference::TodoRef;
 use suzatary_memory::secretary::memory::FactId;
 use suzatary_signatures::devices::{Platform, PushToken};
 use suzatary_triage::mail::watch::WatchId;
@@ -12,6 +13,7 @@ const FORGET: Constructor = ("AskedForget", &["fact"]);
 const RETRACT: Constructor = ("AskedRetract", &["node"]);
 const CANCEL_WATCH: Constructor = ("AskedCancelWatch", &["watch"]);
 const REGISTER: Constructor = ("AskedRegister", &["platform", "token"]);
+const BUILD: Constructor = ("AskedBuild", &["todo"]);
 
 /// The effects a tab may ask of the box. A kind is added by a constructor of its own, never by a
 /// field on one stored.
@@ -29,6 +31,9 @@ pub enum Ask {
         platform: Platform,
         token: PushToken,
     },
+    /// File the card whose tap fires a coding session for a todo. The card carries the ask's
+    /// name, so asking once files one card.
+    Build { todo: TodoRef },
 }
 
 impl Ask {
@@ -40,6 +45,7 @@ impl Ask {
             Ask::Register { platform, token } => {
                 (REGISTER, vec![platform.to_value(), token.to_value()])
             }
+            Ask::Build { todo } => (BUILD, vec![todo.to_value()]),
         }
     }
 
@@ -54,6 +60,7 @@ impl Ask {
                     .get("token")
                     .map(|token| Ask::Register { platform, token })
             }),
+            "AskedBuild" => fields.get("todo").map(|todo| Ask::Build { todo }),
             _ => return None,
         })
     }

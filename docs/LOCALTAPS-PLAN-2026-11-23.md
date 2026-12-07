@@ -11,7 +11,7 @@ they disagree, and says so. Paths are relative to the repository root, measured 
 |---|---|---|---|---|
 | tap a card (and a card's fix) | `POST …/proposals/{n}/tap` (`app/server/src/serve/proposals.rs`) | `api.ts` `tapProposal`, `fixProposal` | a `Tap` minted by `Tap::of` from the request's device signature and the CSRF triple (`app/signatures/src/signatures/tap.rs`) | the request's name (`request_name`: method, target, `at`, nonce, body digest, key) answered from `requests/` within `WINDOW_SECONDS` (600 s) |
 | dismiss, acknowledge, drop | `…/dismiss`, `…/acknowledge`, `…/drop` | `api.ts` | the same door | the same record |
-| forget a fact, retract a summary, cancel a watch, erase, build a coding card | five routes under `/api/secretary`, `/api/mail`, `/todo/{id}/build` | `api.ts`, `pages/` | the door's signed request | the same record |
+| forget a fact, retract a summary, cancel a watch, erase, build a coding card | five routes under `/api/secretary`, `/api/mail`, `/todo/{id}/build` (build: now an ask) | `api.ts`, `pages/` | the door's signed request | the same record |
 | push token | `POST /api/act/device` | the page inside the APK's WebView (`app/pushtoken.ts`); the APK's Java posts nothing | the page's device signature | the token is a register: posting it again changes nothing |
 | ask to trust this device; a pairing code | `POST /api/act/key`, `POST /api/act/pair` | `pages/settings.ts`, `app/pairing.ts` | nothing yet: the device is untrusted, and the code or the owner's tap on the filed card proves it | the pairing file's lock: one use, five tries |
 
@@ -377,8 +377,23 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      `Found`, and no longer refreshes the day the log keeps for a phone, which nothing reads. The
      bench's push-token line went with the route. `CLIENT_MIN` is 23: a page of 22 posts the
      removed route.
-  4. **Build.** `Ask::Build { todo }`; the box files the card that serves the todo under a name
-     the ask gives it, so a repeat finds the card it filed. Goes: `…/todo/{id}/build`.
+  4. **Build** (built). `Ask::Build { todo }`; the box files the card that serves the todo under a name
+     the ask gives it, so a repeat finds the card it filed. Goes: `…/todo/{id}/build`, `Body::Build`
+     and `Question::Build`; `CLIENT_MIN` is 24.
+
+     Revised by the code (4): the card is named by the first sentence of its task, `Build <todo>,
+     asked as <name>.`, since a `CodingSession` act holds nothing else a name can enter without a
+     new constructor of a stored kind. `build::filed_by` reads that sentence and the performer
+     writes it from one function, so `look` answers `Stands` for a card filed by an earlier run, and
+     a crash between the card and the answer writes the answer and files nothing. The route's
+     counted "attempt N" is gone: an ask's name tells one request from the next with no count, and
+     two asks of one todo are two cards. The route took the filing lock itself to number attempts;
+     the performer calls `filed::file`, which takes the inbox's hold as every filer does. The
+     page waits for the answer as a forget does (`Told::Held`); a second tap is
+     answered `Already` and does nothing; it goes to the build conversation on `Done` or `Found`; a refusal (`Declined`) is
+     a toast in the box's words, as the route's 409 was. The route's integration test keeps its
+     laws (a closed todo and another chain's are refused, two at once, a dismissed card frees a
+     slot, a dropped session builds again) and asks through the asks store.
   5. **Erase.** An `Erased` line in the lines, sealed in the tab, and the box deletes the keys
      when it holds the line. Goes: `…/{id}/erase`, `Erasing`. The line, not an ask, because the
      erasure is a fact about a conversation's words and the device deletes its keys when it

@@ -28,12 +28,15 @@ export namespace asks {
     | { readonly type: "CancelWatch"; readonly watch: string }
     // The push token a native shell hands the page, which the box keeps for this device.
     | { readonly type: "Register"; readonly platform: "android" | "ios"; readonly token: string }
+    // A todo the box files a coding-session card for; the owner's tap on that card fires the session.
+    | { readonly type: "Build"; readonly todo: string }
     | { readonly type: "Erase"; readonly conversation: string; readonly lines: readonly string[] }
 
-  // The asks the box performs: forget, retract, cancel a watch and register a token, sealed into the asks store.
-  export type Boxed = Extract<Ask, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Register" }>
+  // The asks the box performs: forget, retract, cancel a watch, register a token and build a todo, sealed into the asks store.
+  export type Boxed = Extract<Ask, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Register" | "Build" }>
 
-  export const boxed = (a: Ask): a is Boxed => a.type === "Forget" || a.type === "Retract" || a.type === "CancelWatch" || a.type === "Register"
+  export const boxed = (a: Ask): a is Boxed =>
+    a.type === "Forget" || a.type === "Retract" || a.type === "CancelWatch" || a.type === "Register" || a.type === "Build"
 
   type Of<K extends Ask["type"]> = Extract<Ask, { type: K }>
   export type Alg<R> = { readonly [K in Ask["type"]]: (a: Of<K>) => R }
@@ -48,6 +51,7 @@ export namespace asks {
       case "Retract": return alg.Retract(a)
       case "CancelWatch": return alg.CancelWatch(a)
       case "Register": return alg.Register(a)
+      case "Build": return alg.Build(a)
       case "Erase": return alg.Erase(a)
     }
   }
@@ -60,7 +64,7 @@ export namespace asks {
 
   const moved = (at: Proposal, row: ProposalRow | undefined): boolean => row !== undefined && signature(row) !== at.from
 
-  // A request whose record no replica carries (a forgotten fact, a retracted summary, a cancelled watch, a kept token) is held only by the box's answer.
+  // A request whose record no replica carries (a forgotten fact, a retracted summary, a cancelled watch, a kept token, a filed card) is held only by the box's answer.
   export const holds = (read: Reading): ((a: Ask) => boolean) =>
     fold<boolean>({
       Seal: () => false,
@@ -71,6 +75,7 @@ export namespace asks {
       Retract: () => false,
       CancelWatch: () => false,
       Register: () => false,
+      Build: () => false,
       Erase: a => {
         const p = read(a.conversation)
         if (p === null) return false
@@ -91,6 +96,7 @@ export namespace asks {
     Retract: () => null,
     CancelWatch: () => null,
     Register: () => null,
+    Build: () => null,
     Erase: a => a.conversation,
   })
 

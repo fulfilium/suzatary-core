@@ -63,6 +63,7 @@ const SIGNATURES: &[Constructor] = &[
         "AskedRegister",
         &["ask", "at", "actor", "platform", "token"],
     ),
+    ("AskedBuild", &["ask", "at", "actor", "todo"]),
     ("AnsweredDone", &["ask", "at", "actor"]),
     ("AnsweredFound", &["ask", "at", "actor"]),
     ("AnsweredDeclined", &["ask", "at", "actor", "reason"]),

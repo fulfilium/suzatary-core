@@ -1220,6 +1220,7 @@ pub(crate) fn effects<A>(
                     | Act::Forget { .. }
                     | Act::Retract { .. }
                     | Act::CancelWatch { .. }
+                    | Act::Build { .. }
                     | Act::Erase { .. }
                     | Act::Topic { .. }
                     | Act::Seal { .. }
