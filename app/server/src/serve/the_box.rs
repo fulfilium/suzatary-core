@@ -9,7 +9,6 @@ use suzatary_api::clienterror::{MAX_BODY_BYTES, Report, Sent};
 use suzatary_api::{routes, wire};
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::refusal::Refusal;
-use suzatary_signatures::devices;
 use suzatary_signatures::signatures::Code;
 
 use super::body::{Body, MAX_ACT_BYTES};

@@ -1,15 +1,8 @@
-//! The small routes: chain segments, `/api/tip`, device tokens and a read's tag.
+//! The small routes: chain segments, `/api/tip` and a read's tag.
 
 use crate::common;
 
-use common::{Fakes, actor, deployment, login, v4};
-use suzatary_store::store::Reads as _;
-
-fn writer() -> (String, Fakes) {
-    let fakes =
-        Fakes::new("routes").whois(common::FakeWhois::new().naming(v4(), login("her@x.test")));
-    (String::new(), fakes)
-}
+use common::{Fakes, actor, deployment};
 
 /// A bare path means the first chain, answering byte for byte as its named path does.
 #[test]

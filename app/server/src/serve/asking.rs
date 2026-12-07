@@ -102,7 +102,7 @@ fn perform(state: &State, held: &Held) -> Result<(), Refusal> {
         Ask::Register { platform, token } => {
             let key = signing_key(state, held)
                 .ok_or_else(|| Refusal::forbidden("the ask carries no signature of a device"))?;
-            devices::register(caps.devices, by, *platform, token, now, &key).map_err(Refusal::from)
+            devices::register(caps.devices, by, *platform, token, now, &key)
         }
     }
 }
