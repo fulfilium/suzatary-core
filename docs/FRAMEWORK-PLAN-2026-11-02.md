@@ -599,9 +599,8 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        (`prosopon/awaited.ts`, which `app/blocks.ts` now uses) and the verdicts of the framework's own effects
        (`prosopon::verdict`, generated into `prosopon.ts` as `VERDICTS`). The scene `web/e2e/example.test.ts` opens the
        served example, counts, adds two rows, types, reorders, and checks each row kept its words.
-       *Left:* `app/pages/src/verdict.rs` still holds the sixteen rows that `prosopon::verdict` now declares: it keeps
-       its own cases and takes the rest from the framework (step 5's first commit, since `app/pages` was not touched
-       here); a Typst compiler as a port of the page, so the block shows Typst's HTML.
+       `app/pages/src/verdict.rs` declares only the application's ten effects and takes the framework's sixteen
+       from `prosopon::verdict`.
     5. *Left:* the repository `fulfilium/prosopon` taken by revision, as the Prodrome is: the framework's units
        (`app/viewtree`, `app/tiles`, `app/prosopon`, `app/prosopon-example`), `web/src/prosopon/`,
        `web/src/example/`, and `web/example/` move; Suzatary takes it in `app/Cargo.toml`
