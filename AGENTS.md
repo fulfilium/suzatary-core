@@ -102,7 +102,7 @@ The maintainer runs three commands:
    `nix develop .#triage -c scripts/pr-scan.sh <pr>`. It prints the place of each private term
    that the pull request's commits or description hold. Merge only when it ends with "clean".
 2. Merge the pull request on GitHub when every required check is green.
-3. Before a deploy, on the box, run `nix develop .#triage -c scripts/release.sh`. It cuts the
+3. Before a deploy, on the box, run `nix develop .#triage -c scripts/train.sh release`. It cuts the
    release of what `master` holds, tags it and records it on the roadmap. It prints the
    command for the next step, `scripts/deploy.sh <rev>`. The deploy runs the live half at that
    revision and moves nothing unless the live half is green.
@@ -475,7 +475,7 @@ changes and one line on how you tested them.
 
 ## Releases and `Completes:`
 
-The version is read from the public roadmap store and its `releases.toml`, and `scripts/release.sh`
+The version is read from the public roadmap store and its `releases.toml`, and `scripts/train.sh release`
 writes it. Never change the version in `app/release.toml` or `app/Cargo.toml` (fixed at 0.0.0), and
 never edit `CHANGELOG.md`. A release writes both files in one release commit, whose `Tasks:` trailer
 names the roadmap commit it was cut from.

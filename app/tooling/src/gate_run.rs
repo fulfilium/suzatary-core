@@ -369,7 +369,7 @@ fn slot(half: Half) -> usize {
 }
 
 /// `owner/name` of a GitHub remote's address.
-fn github_repo(url: &str) -> Option<String> {
+pub(crate) fn github_repo(url: &str) -> Option<String> {
     let path = url.split_once("github.com")?.1.strip_prefix([':', '/'])?;
     let path = path.strip_suffix(".git").unwrap_or(path);
     let plain = |part: &str| {

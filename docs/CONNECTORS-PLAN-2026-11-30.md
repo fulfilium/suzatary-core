@@ -245,7 +245,7 @@ The contract is two things, versioned together as the WIT package's version
 
 Publication:
 
-- Development happens in this repository, and `scripts/release.sh` cuts each release as a
+- Development happens in this repository, and `scripts/train.sh release` cuts each release as a
   `v<version>` tag on master. The contract needs no channel of its own: a plugin pins it by
   that tag and the sha256 of the tree `app/wit/` (the WIT and the reading schemas), read from
   the tagged commit by git. `publication.yml` fills the binary cache with the builds of each
@@ -667,14 +667,21 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
         and no other (`Tables::begin_sign_in`). A calendar write that lacks the grant offers
         that card. A refusal that needs an administrator is `Refusal::NeedsAdministrator` and
         reads as `NeedsLogin::AdminApproval` for a plugin grant.
-      - **Left, so b3 is not done:** Settings offers no account setup yet
-        (`Template::of_setup` is `None` for one), and no table writes a plugin account, so the
-        chosen `authority` is not yet put into the grant's `token` and `device` URLs. The two
-        come together when a setup writes the `[[plugins]]` table, before stage c.
-        Four roadmap tasks, each to be filed in the roadmap chain with a price (none has an id
-        yet): the setup that writes a plugin account's `[[plugins]]` table; the authority in
-        the grant's `token` and `device` URLs; the Settings account setup; and the card check
-        when the table declares no calendar grant. Stage 5 stays open until they are done.
+      - **Done: Settings offers the account setup and writes its table.** A setup's `consent`
+        steps carry each grant's `flow`, `purpose` and place, and the setup carries the plugin's
+        `servers` and `submission`. `{<choice name>}` in any of these texts becomes the option
+        the owner chose, so the option lands in each grant's `token` and `device` URLs.
+        `Account::table` spells the `[[plugins]]` table, and the setup's parse reads each
+        option's table through the manifest parser, so a table written for any listed option
+        reads back. `Template::of_setup` gives `Table::Plugin`, which writes that table and a
+        `[[mail.accounts]]` entry with `sync = "plugin"`; a text outside the options, an address
+        already on the roster and a plugin whose table the file already declares are refused by
+        name. The account reads back as a connection whose choice is the option whose table
+        equals the one held. `calendar_account` offers the calendar sign-in card only when the
+        table declares a calendar grant, and refuses by name when it does not.
+      - **Not yet:** a plugin has one table, so one account per bundle; the roster entry holds no
+        `kept_folders`, since the Sent folder's name follows the tenant and is stage c's.
+        b3 is closed.
     - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
       reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
       slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or

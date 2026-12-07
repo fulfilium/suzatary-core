@@ -160,18 +160,19 @@ export namespace ownlines {
 
   // SETTLING, whole under the device's lock: the row read into `core`, then the cleanup: `before` (the taken lines'
   // prints kept for reading), the refused names it lets go joined to the acted ones, and the records the core names let go. A
-  // record another tab kept is in the core before it decides, so nothing a kept line rests on goes.
+  // record another tab kept is in the core before it decides, so nothing a kept line rests on goes. The told set is
+  // read beside the row, so the two device reads share one wait.
   export const settle = <R>(rules: Rules, core: Core<R>, before: () => Promise<void>): Promise<Settling<R>> =>
     device(LOCK, async () => {
-      const reading = await read(core)
+      const [reading, seen] = await Promise.all([read(core), told()])
       if (reading.type === "Error") return { reading, cleanup: null }
-      const cleanup = await letGo(rules, core, before).catch((e: unknown) => lo.reason(e))
+      const cleanup = await letGo(rules, core, before, seen).catch((e: unknown) => lo.reason(e))
       return { reading, cleanup }
     })
 
-  const letGo = async <R>(rules: Rules, core: Core<R>, before: () => Promise<void>): Promise<string | null> => {
+  const letGo = async <R>(rules: Rules, core: Core<R>, before: () => Promise<void>, seen: ReadonlySet<string>): Promise<string | null> => {
     await before()
-    const released = core.releasable(await told())
+    const released = core.releasable(seen)
     if (released.refused.length > 0) {
       const kept = await holdRow(textsOf(rules), ACTED, { literals: released.refused })
       // Not let go unless joined to the acted ones: a tab still holding one unsent would post it again.
