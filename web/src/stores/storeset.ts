@@ -2,7 +2,7 @@
 // and what moved. The page holds none of it.
 
 import { barsToldIn, CoreError } from "./core"
-import type { BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
+import type { AskStore, BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
@@ -53,6 +53,11 @@ export namespace storeset {
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "All"]
 
+  // What the asks store holds of an ask: no answer rests on it yet, or the box's.
+  export type Standing =
+    | { readonly type: "Waiting" | "Done" | "Found" | "Conflict" }
+    | { readonly type: "Declined"; readonly reason: string }
+
   // A topic write and the names of the objects its events made, kept while the box has not taken them.
   type Kept = { readonly write: topics.Write; readonly at: string; readonly actor: string; readonly names: readonly string[] }
   const Unsent = d.json(d.arr(d.arr(d.obj<{ hash: string; literal: string; keys: readonly string[] }>({ hash: d.str, literal: d.str, keys: d.arr(d.str) }))))
@@ -84,6 +89,11 @@ export namespace storeset {
     // The owner's `tap` of the proposal `proposal`, sealed over the heads of its register as the tab holds them, signed,
     // kept and read at once, handed over behind the answer. The card's outcome is the box's, never this tab's.
     readonly tap: (proposal: string, tap: Tap, at: string, actor: string) => Promise<void>
+    // The ask `ask` (an `asks.Ask` as JSON) sealed as `actor`'s, signed and kept, handed over behind the answer: the name
+    // it holds in the asks store.
+    readonly ask: (ask: string, at: string, actor: string) => Promise<string>
+    // Where the ask named `name` stands in this tab's asks store.
+    readonly standing: (name: string) => Standing
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
@@ -113,6 +123,9 @@ export namespace storeset {
   // The topic stores this tab writes, each with the noun a refusal names.
   const NOUNS: { readonly [N in topics.Store]: string } = { topics: "topic", "topic-aliases": "topic's new name" }
   const TAP = "tap"
+  const ASK = "ask"
+  const Spelled = d.json(d.obj<{ name: string; event: string }>({ name: d.str, event: d.str }))
+  const Standing = d.json(d.sum<Standing, "type">("type", { Waiting: {}, Done: {}, Found: {}, Conflict: {}, Declined: { reason: d.str } }))
   const listed = <const L extends readonly topics.Store[]>(names: L): L => names
   const WRITTEN = listed(["topics", "topic-aliases"])
   // Every topic store is in the list: a name left out fails to compile here.
@@ -148,7 +161,7 @@ export namespace storeset {
           ask: since => storereads.objectsText(name, since),
           form: bytes => replicalog.formOf(core.objects_form(bytes)),
           // A store this tab writes may hold a write not yet sent; the box alone writes the rest.
-          holds: WRITTEN.some(w => w === name) ? "OwnWrites" : "BoxAlone",
+          holds: name === "asks" || WRITTEN.some(w => w === name) ? "OwnWrites" : "BoxAlone",
           now: time.now,
           device: DEVICE,
         },
@@ -194,7 +207,7 @@ export namespace storeset {
       for (const name of WRITTEN) await writes.settled(name, () => topicStores[name].store.refused_in(asks))
       await writes.settled("lines", () => held.refused_in(asks))
     }
-    const asks: { readonly store: ObjectStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => void refusedIn(asks.store))
+    const asks: { readonly store: AskStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => void refusedIn(asks.store))
     const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, inbox: inbox.engine, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
 
     const reading = last.of<string, TopicReading>(
@@ -221,11 +234,12 @@ export namespace storeset {
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
       lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
       inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs" },
+      asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs" },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }))
     // A hand-over that failed is said, and the next sync tries it again.
     const failed = (name: stores.Written) => (e: unknown): void =>
-      say({ type: "Refused", why: `This tab's ${name === "lines" ? LINE : name === "inbox" ? TAP : NOUNS[name]} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
+      say({ type: "Refused", why: `This tab's ${name === "lines" ? LINE : name === "inbox" ? TAP : name === "asks" ? ASK : NOUNS[name]} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
     // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
@@ -248,7 +262,14 @@ export namespace storeset {
             .then(() => topicStores[name].sync.want()),
         ),
       )
-      const asked = topicPulls.then(ts => asks.sync.want().then(a => ts.every(t => t) && a))
+      const asked = topicPulls.then(ts =>
+        asks.sync.sync.restored
+          .get()
+          .then(() => writes.handOver("asks"))
+          .catch(failed("asks"))
+          .then(() => asks.sync.want())
+          .then(a => ts.every(t => t) && a),
+      )
       // A refusal the load found that the person was not told of yet is said once the lines are pulled, their words with it.
       const linesPulled = lines.engine.sync.restored
         .get()
@@ -417,6 +438,24 @@ export namespace storeset {
       void writes.handOver("inbox").catch(failed("inbox"))
     }
 
+    // The ask, signed and kept in one move of the asks' turn; the box performs it once and answers it, and the answer is
+    // read from the store. Handed over behind the answer.
+    const ask = async (text: string, at: string, actor: string): Promise<string> => {
+      await asks.sync.sync.restored.get()
+      const spelled = Spelled(core.ask_event(text, at, actor))
+      if (spelled.type === "Error") throw new CoreError(`an ask: unexpected shape (${spelled.e})`)
+      const signed = await asks.sync.exclusive(() => writes.own("asks", asks.store, [spelled.v.event], frame => asks.sync.kept(frame)))
+      if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${ASK} was kept unsigned (${signed.why}); the next sync signs it.` })
+      void writes.handOver("asks").catch(failed("asks"))
+      return spelled.v.name
+    }
+
+    const standing = (name: string): Standing => {
+      const said = Standing(asks.store.standing(name))
+      if (said.type === "Error") throw new CoreError(`an ask's standing: unexpected shape (${said.e})`)
+      return said.v
+    }
+
     // The acts kept on the device, a write it could not keep said as a keep's is, and heard at once in this tab.
     const acted = async (names: readonly string[]): Promise<void> => {
       const kept = await ownlines.acted(core, names)
@@ -439,18 +478,21 @@ export namespace storeset {
       write,
       seal,
       tap,
+      ask,
+      standing,
       acted,
       owed: async () => {
-        await Promise.all(WRITTEN.map(name => topicStores[name].sync.sync.restored.get()))
+        await Promise.all([...WRITTEN.map(name => topicStores[name].sync.sync.restored.get()), asks.sync.sync.restored.get()])
         await lines.ownHeard()
         await inbox.engine.sync.restored.get()
-        const names: readonly stores.Written[] = [...WRITTEN, "lines", "inbox"]
+        const names: readonly stores.Written[] = [...WRITTEN, "asks", "lines", "inbox"]
         return names.reduce((n, name) => n + writes.owed(name), 0)
       },
       earlier: async () => {
         const kept = await Promise.all([
           lines.earlier().then((e): stores.Written[] => (e ? ["lines"] : [])),
           inbox.engine.earlier().then((e): stores.Written[] => (e ? ["inbox"] : [])),
+          asks.sync.earlier().then((e): stores.Written[] => (e ? ["asks"] : [])),
           ...WRITTEN.map(name => topicStores[name].sync.earlier().then(e => (e ? [name] : []))),
         ])
         return kept.flat()

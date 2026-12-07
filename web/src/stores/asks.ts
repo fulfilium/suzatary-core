@@ -2,7 +2,7 @@
 // A monotone act is sealed into the tab's own replica; every other is a request the box answers under its lock.
 
 import type { ConversationPayload, FactId, ProposalRow } from "../wire/generated/wire"
-import { eraseLines, forgetFact, retractSummary } from "../wire/api"
+import { eraseLines } from "../wire/api"
 import type storeset from "./storeset"
 import type vouch from "./vouch"
 import type topics from "./topics"
@@ -25,7 +25,13 @@ export namespace asks {
     | { readonly type: "Rename"; readonly conversation: string; readonly title: string }
     | { readonly type: "Forget"; readonly fact: FactId }
     | { readonly type: "Retract"; readonly node: string }
+    | { readonly type: "CancelWatch"; readonly watch: string }
     | { readonly type: "Erase"; readonly conversation: string; readonly lines: readonly string[] }
+
+  // The asks the box performs: forget, retract and cancel a watch, sealed into the asks store.
+  export type Boxed = Extract<Ask, { readonly type: "Forget" | "Retract" | "CancelWatch" }>
+
+  export const boxed = (a: Ask): a is Boxed => a.type === "Forget" || a.type === "Retract" || a.type === "CancelWatch"
 
   type Of<K extends Ask["type"]> = Extract<Ask, { type: K }>
   export type Alg<R> = { readonly [K in Ask["type"]]: (a: Of<K>) => R }
@@ -38,6 +44,7 @@ export namespace asks {
       case "Rename": return alg.Rename(a)
       case "Forget": return alg.Forget(a)
       case "Retract": return alg.Retract(a)
+      case "CancelWatch": return alg.CancelWatch(a)
       case "Erase": return alg.Erase(a)
     }
   }
@@ -50,7 +57,7 @@ export namespace asks {
 
   const moved = (at: Proposal, row: ProposalRow | undefined): boolean => row !== undefined && signature(row) !== at.from
 
-  // A request whose record no replica carries (a forgotten fact, a retracted summary) is held only by the box's answer.
+  // A request whose record no replica carries (a forgotten fact, a retracted summary, a cancelled watch) is held only by the box's answer.
   export const holds = (read: Reading): ((a: Ask) => boolean) =>
     fold<boolean>({
       Seal: () => false,
@@ -59,6 +66,7 @@ export namespace asks {
       Rename: a => read(a.conversation)?.title === a.title,
       Forget: () => false,
       Retract: () => false,
+      CancelWatch: () => false,
       Erase: a => {
         const p = read(a.conversation)
         if (p === null) return false
@@ -77,6 +85,7 @@ export namespace asks {
     Rename: a => a.conversation,
     Forget: () => null,
     Retract: () => null,
+    CancelWatch: () => null,
     Erase: a => a.conversation,
   })
 
@@ -95,11 +104,8 @@ export namespace asks {
     : a.endorsement !== undefined ? { type: "Endorse", note: a.note, key: a.endorsement.key, signature: a.endorsement.signature }
     : { type: "Perform", note: a.note, always: a.always }
 
-  // A secret's value travels beside the ask, never in it, so no key, set or log holds it. A seal, a topic, a rename and an
-  // answer are the shell's: each writes the tab's own replica.
-  export const send = (a: Exclude<Ask, { type: "Seal" | "Topic" | "Rename" | "Answer" }>): Promise<unknown> =>
-    a.type === "Erase" ? eraseLines(a.conversation, a.lines)
-    : a.type === "Retract" ? retractSummary(a.node)
-    : forgetFact(a.fact)
+  // A secret's value travels beside the ask, never in it, so no key, set or log holds it. Every ask but an erasure writes the
+  // tab's own replica.
+  export const send = (a: Extract<Ask, { type: "Erase" }>): Promise<unknown> => eraseLines(a.conversation, a.lines)
 }
 export default asks

@@ -29,7 +29,7 @@ export namespace intentsync {
 
   // An answer the box decided is a refusal in its own words; one it may not have decided may have reached it or not.
   const answerOf = (a: asks.Ask, tapped: boolean) => (e: unknown): intents.Answer =>
-    a.type === "Seal" || a.type === "Topic" || a.type === "Rename" || tapped || !http.unanswered(e)
+    a.type === "Seal" || a.type === "Topic" || a.type === "Rename" || asks.boxed(a) || tapped || !http.unanswered(e)
       ? { type: "Refused", e: lo.reason(e) }
       : { type: "Lost", e: lo.reason(e) }
 
@@ -66,16 +66,40 @@ export namespace intentsync {
     }
   }
 
+  // An ask sealed into the asks store ends with the answer the store holds once the box has performed it. A box that does
+  // not answer in time may still perform it, so the draw says so and the person may ask again.
+  const UNANSWERED = "The box has not answered yet; it may still do this."
+  const answeredBy = async (a: asks.Boxed): Promise<intents.Answer | undefined> => {
+    const name = await storesync.ask(a, time.moment())
+    const until = Date.now() + FIX_WAIT_MS
+    while (Date.now() < until) {
+      await storesync.asked().catch(told)
+      const standing = await storesync.standing(name)
+      switch (standing.type) {
+        case "Done":
+        case "Found":
+          return undefined
+        case "Declined":
+          return { type: "Refused", e: standing.reason }
+        case "Conflict":
+          return { type: "Refused", e: "The box answered this two ways; the owner reads both." }
+        case "Waiting":
+          await new Promise(done => setTimeout(done, FIX_POLL_MS))
+      }
+    }
+    return { type: "Lost", e: UNANSWERED }
+  }
+
   // One ask: nothing if it is already asked; otherwise sent, answered (told to `heard`), and read back. A seal, a topic, a
-  // rename or a tap object is held once the tab's replica has it, and a forgotten fact or a retracted summary by the box's answer, since no
-  // replica carries the memory's words or the record's.
+  // rename or a tap object is held once the tab's replica has it, and a forgotten fact, a retracted summary or a cancelled watch by the box's
+  // answer, which the asks store holds.
   export const ask = async (a: asks.Ask, secret?: string, heard: (answer: intents.Answer) => void = () => {}): Promise<Outcome> => {
     const key = intents.key(a)
     if (!intents.wants(source.state(), key)) return { type: "Already" }
     source.dispatch({ type: "Asked", key, act: a })
     const asked = source.state().asked.get(key)?.asks ?? 0
     const sealed = a.type === "Answer"
-    const delivered = (): Promise<unknown> => {
+    const delivered = (a: Exclude<asks.Ask, asks.Boxed>): Promise<unknown> => {
       switch (a.type) {
         case "Seal":
           return appendAct(a.event)
@@ -88,15 +112,13 @@ export namespace intentsync {
             .then(value => storesync.tap(a.at.proposal, asks.taking(a.answer, value), time.moment()))
             .then(() => (a.answer.type === "Fix" ? performed(a) : undefined))
         case "Erase":
-        case "Retract":
-        case "Forget":
           return asks.send(a)
       }
     }
-    const answer = await delivered().then(() => TAKEN, answerOf(a, sealed))
+    const answer = await (asks.boxed(a) ? answeredBy(a).then(said => said ?? TAKEN, answerOf(a, sealed)) : delivered(a).then(() => TAKEN, answerOf(a, sealed)))
     source.dispatch({ type: "Answered", key, asks: asked, answer })
     heard(answer)
-    if (answer.type === "Taken" && (a.type === "Seal" || a.type === "Topic" || a.type === "Rename" || a.type === "Forget" || a.type === "Retract" || sealed)) source.dispatch({ type: "Subsumed", key })
+    if (answer.type === "Taken" && (a.type === "Seal" || a.type === "Topic" || a.type === "Rename" || asks.boxed(a) || sealed)) source.dispatch({ type: "Subsumed", key })
     else if (answer.type === "Taken") {
       // A pull asked after the box's answer holds what it wrote, whatever the record's words became on the way in; a pull
       // that did not reach the box leaves the ask in view, and the next sync retracts it.

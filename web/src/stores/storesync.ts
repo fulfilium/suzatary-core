@@ -6,6 +6,7 @@ import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
 import type linesync from "./linesync"
+import type asks from "./asks"
 import lanes from "../prodrome/lanes"
 import type storeset from "./storeset"
 import chains, { heardChain } from "./sync"
@@ -117,6 +118,16 @@ export namespace storesync {
     if (actor === null) throw new Error("this device only reads, so it taps nothing")
     await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor }, "Page"))
   }
+
+  // The ask `ask` sealed by the worker as this tab's actor and kept before this answers; the box performs it behind the
+  // answer. The name it holds in the asks store, which `standing` reads.
+  export const ask = async (ask: asks.Boxed, at: string): Promise<string> => {
+    const actor = app.actor(app.now())
+    if (actor === null) throw new Error("this device only reads, so it asks nothing")
+    return inflight.held(remote.ask({ type: "Ask", ask: JSON.stringify(ask), at, actor }, "Page"))
+  }
+
+  export const standing = (name: string): Promise<storeset.Standing> => remote.ask({ type: "Standing", name }, "Page")
 
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
