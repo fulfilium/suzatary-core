@@ -848,9 +848,6 @@ fn disconnect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: Strin
             .iter()
             .map(|name| suzatary_connect::settings::Help::label(name, draws.release()))
             .chain(match &connection.template().table {
-                Table::Account(AccountKind::Microsoft) => {
-                    Some("its sign-in to read and send mail".to_owned())
-                }
                 Table::Account(AccountKind::Google) => Some("its sign-in with Google".to_owned()),
                 _ => None,
             })

@@ -91,7 +91,6 @@ fn a_tapped_patch_opens_a_pull_request_and_nothing_before() {
     );
     let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .real_acts(
-            "repos-publish",
             "her@study.test",
             common::again(&fakes.conversations),
             common::ScriptedOauth::new(Vec::new()),
@@ -447,7 +446,6 @@ fn a_pushed_branch_without_a_pull_request_is_finished_by_a_tap_again() {
     );
     let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
         .real_acts(
-            "repos-nopull",
             "her@study.test",
             common::again(&fakes.conversations),
             common::ScriptedOauth::new(Vec::new()),

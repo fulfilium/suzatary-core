@@ -1,8 +1,6 @@
 //! Searching each account's mail server for mail older than the routine sync's window: the
 //! interpreter of `suzatary_triage::mail::older_mail::OlderMail`.
 //!
-//! - A Microsoft account is `EXAMINE`d over IMAP into `<subdir>/older-inbox`, with a state file
-//!   of its own beside the routine pull's.
 //! - A Gmail or Google account is searched through the Gmail API into `<subdir>/older-all-mail`,
 //!   each file named by its Gmail id as lieer names its own, so one lieer holds is never fetched.
 //! - A Proton account is not searched: the Bridge offers no server search.
@@ -20,17 +18,15 @@ use std::sync::Arc;
 use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync, older_leaf};
 use suzatary_mail::mail::imap::{ImapError, Maildir};
 use suzatary_triage::mail::older::{
-    self, AccountOlder, Found, IMAP_FOLDER, MAX_MATCHES, MAX_MESSAGE_BYTES, Matched, OlderQuery,
-    Outcome, Plan, Range, Unsearched,
+    self, AccountOlder, Found, MAX_MATCHES, MAX_MESSAGE_BYTES, Matched, OlderQuery, Outcome, Plan,
+    Range, Unsearched,
 };
 use suzatary_triage::mail::older_mail::OlderMail;
 use suzatary_triage::mail::verbs::Summary;
 
-use crate::dial::Dial;
 use crate::gmail::{self, Fetched, Lieer, MessageId};
 use crate::mailbox::dedup::canonical_hash;
 use crate::plugged::Mailboxes;
-use crate::sync::{read_sync_state, state_file, write_sync_state};
 use suzatary_io_access::http::Http;
 use suzatary_io_access::tokens::{Bearer, unix_now};
 use suzatary_plugin::land::{Folder, Leaf, Mailbox};
@@ -110,18 +106,17 @@ impl GoogleTokens for crate::google::Grants {
 }
 
 /// Every account's server, its leaves under `mail_root`, its states under `state_dir`.
-pub struct Servers<C, H, I> {
+pub struct Servers<H, I> {
     roster: Roster,
     mail_root: PathBuf,
     state_dir: PathBuf,
-    dial: C,
     http: H,
     index: I,
     google: Arc<dyn GoogleTokens + Send + std::marker::Sync>,
     mailboxes: Arc<dyn Mailboxes>,
 }
 
-impl<C, H, I> std::fmt::Debug for Servers<C, H, I> {
+impl<H, I> std::fmt::Debug for Servers<H, I> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Servers")
             .field("mail_root", &self.mail_root)
@@ -192,25 +187,11 @@ fn failed(why: impl std::fmt::Display) -> Unsearched {
     Unsearched::Failed(why.to_string())
 }
 
-fn imap_failed(failure: ImapError) -> Unsearched {
-    match failure {
-        ImapError::NeedsLogin(needs) => Unsearched::NeedsLogin(needs.to_string()),
-        other @ (ImapError::Server { .. }
-        | ImapError::Unopened(_)
-        | ImapError::Generation(_)
-        | ImapError::NoUidValidity(_)
-        | ImapError::Maildir { .. }
-        | ImapError::State { .. }
-        | ImapError::Unauthorised(_)) => failed(other),
-    }
-}
-
-impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
+impl<H: Http, I: Index> Servers<H, I> {
     #[must_use]
     pub fn new(
         roster: Roster,
         (mail_root, state_dir): (impl Into<PathBuf>, impl Into<PathBuf>),
-        dial: C,
         http: H,
         index: I,
         (google, mailboxes): (
@@ -222,7 +203,6 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             roster,
             mail_root: mail_root.into(),
             state_dir: state_dir.into(),
-            dial,
             http,
             index,
             google,
@@ -236,7 +216,6 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             .named(email)
             .ok_or_else(|| failed(format!("{email} is not on this deployment's roster")))?;
         match &account.sync {
-            Sync::MsImap(_) => self.imap(account, query, range),
             Sync::Gmail => {
                 let grant = Lieer::read(&self.mail_root.join(&account.subdir)).map_err(failed)?;
                 let token = Bearer::new(grant)
@@ -292,50 +271,6 @@ impl<C: Dial, H: Http, I: Index> Servers<C, H, I> {
             too_large: 0,
             beyond,
             local: older.query(),
-        })
-    }
-
-    fn imap(
-        &self,
-        account: &MailAccount,
-        query: &OlderQuery,
-        range: Range,
-    ) -> Result<Landed, Unsearched> {
-        let criteria = older::imap_criteria(query, range)?;
-        let dialled = self.dial.dial(account).map_err(imap_failed)?;
-        let mut session = dialled
-            .session()
-            .map_err(|failed| imap_failed(failed.into()))?;
-        let (folder, local) = self.leaf(account, IMAP_FOLDER)?;
-        let received = session.received().clone();
-        let door = folder.leaf(&received);
-        let noting = Noting::new(&door);
-        let routine =
-            read_sync_state(&state_file(&self.state_dir, account, None)).map_err(imap_failed)?;
-        let path = state_file(&self.state_dir, account, Some(&older_leaf(IMAP_FOLDER)));
-        let state = read_sync_state(&path).map_err(imap_failed)?;
-        let done = older::pull(
-            &mut session,
-            &noting,
-            &routine,
-            state,
-            IMAP_FOLDER,
-            &criteria,
-        )
-        .map_err(imap_failed)?;
-        write_sync_state(&path, &done.state).map_err(imap_failed)?;
-        session
-            .logout()
-            .map_err(|failed| imap_failed(failed.into()))?;
-        Ok(Landed {
-            folders: vec![IMAP_FOLDER.to_owned()],
-            matched: Matched::Exactly(done.matched),
-            already: done.already,
-            ids: noting.ids.into_inner(),
-            unnamed: noting.unnamed.into_inner(),
-            too_large: done.too_large,
-            beyond: done.beyond,
-            local,
         })
     }
 
@@ -427,7 +362,7 @@ fn gmail_ids(folder: &Folder) -> Result<BTreeSet<MessageId>, Unsearched> {
         .collect())
 }
 
-impl<C: Dial + std::marker::Sync, H: Http, I: Index> OlderMail for Servers<C, H, I> {
+impl<H: Http, I: Index> OlderMail for Servers<H, I> {
     fn search_older(
         &self,
         accounts: &[String],
@@ -474,12 +409,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use chrono::NaiveDate;
-    use suzatary_base::capability::ImapToken;
-    use suzatary_mail::mail::account::{Authority, MsImap, Proton};
-    use suzatary_mail::mail::imap::{INBOX, SyncState};
-    use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
-
-    use crate::dial::Dialled;
+    use suzatary_mail::mail::account::Proton;
 
     use super::*;
     use suzatary_io_access::http::{Resp, Scripted as Answers};
@@ -516,10 +446,10 @@ mod tests {
             MailAccount {
                 email: AccountEmail::new(ADA).expect("a lower-case address"),
                 subdir: "ada".to_owned(),
-                sync: Sync::MsImap(MsImap {
-                    authority: Authority::Consumers,
+                sync: Sync::Plugin(ByPlugin {
+                    plugin: "microsoft".to_owned(),
                     inbox_folders: Folders::inbox(),
-                    sent_folder: "Sent".to_owned(),
+                    kept_folders: Vec::new(),
                 }),
             },
             MailAccount {
@@ -566,27 +496,6 @@ mod tests {
         text.parse().expect("a query")
     }
 
-    /// Dials a fresh scripted server whose INBOX is `inbox`.
-    struct Fake {
-        log: Log,
-        inbox: Mailbox,
-    }
-
-    impl Dial for Fake {
-        type Stream = Scripted;
-
-        fn dial(&self, account: &MailAccount) -> Result<Dialled<Scripted>, ImapError> {
-            let server = Scripted::new(self.log.clone(), vec![self.inbox.clone()]);
-            let token = ImapToken::from_refresh(suzatary_base::capability::Secret::new("t"));
-            let (endpoint, grant) = crate::dial::outlook()?;
-            Ok(Dialled::new(
-                server.connected(&endpoint, &grant)?,
-                &account.email,
-                token,
-            ))
-        }
-    }
-
     /// The index as a log of its runs, answering a row per Message-ID it is asked for.
     #[derive(Default)]
     struct Logged {
@@ -616,16 +525,10 @@ mod tests {
         }
     }
 
-    fn servers<I: Index>(
-        root: &Path,
-        imap: Fake,
-        http: Answers,
-        index: I,
-    ) -> Servers<Fake, Answers, I> {
+    fn servers<I: Index>(root: &Path, http: Answers, index: I) -> Servers<Answers, I> {
         Servers::new(
             roster(),
             (root.join("Mail"), root.join("state")),
-            imap,
             http,
             index,
             (Arc::new(Minted), Arc::new(crate::plugged::NoPlugin)),
@@ -643,171 +546,12 @@ mod tests {
         Answers::new(|req| panic!("no request: {req:?}"))
     }
 
-    /// The scene: two invites from 2023 and 2024 that the box never fetched, and one recent
-    /// message the routine pull already holds.
-    fn invites(log: &Arc<Mutex<Vec<String>>>) -> Fake {
-        Fake {
-            log: log.clone(),
-            inbox: Mailbox::holding(
-                INBOX,
-                [
-                    (
-                        1,
-                        mail(
-                            "invite-2023",
-                            "Team invite",
-                            "Mon, 06 Mar 2023 10:00:00 +0000",
-                        ),
-                    ),
-                    (
-                        2,
-                        mail(
-                            "invite-2024",
-                            "Team invite",
-                            "Tue, 09 Apr 2024 10:00:00 +0000",
-                        ),
-                    ),
-                    (
-                        3,
-                        mail("recent", "Team invite", "Thu, 08 Oct 2026 10:00:00 +0000"),
-                    ),
-                ]
-                .map(|(uid, raw): (u32, String)| (uid, raw.into_bytes())),
-            ),
-        }
-    }
-
-    fn routine_holds(root: &Path, uids: &[u32]) {
-        let account = roster().named(ADA).cloned().expect("ada");
-        write_sync_state(
-            &state_file(&root.join("state"), &account, None),
-            &SyncState {
-                uidvalidity: Some("7".to_owned()),
-                synced: uids.iter().copied().collect(),
-                seen_pushed: BTreeSet::new(),
-            },
-        )
-        .expect("a routine state");
-    }
-
-    /// What the routine pull holds is skipped, the rest lands read in `older-inbox`, and the
-    /// index runs once.
-    #[test]
-    fn an_imap_search_pulls_what_the_box_never_fetched() {
-        let root = scratch("imap");
-        routine_holds(&root, &[3]);
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let index = Logged::default();
-        let older = servers(&root, invites(&log), no_http(), index);
-        let answer = older.search_older(&[ADA.to_owned()], &query("subject:invite"), range());
-        let found = found(&answer[0].outcome);
-        assert_eq!(found.folders, ["INBOX"]);
-        assert_eq!(found.matched, Matched::Exactly(3));
-        assert_eq!(found.already_here, 1);
-        let ids: Vec<&str> = found.pulled.iter().map(|row| row.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            ["invite-2024@example.test", "invite-2023@example.test"]
-        );
-        assert_eq!(found.local, "path:ada/older-inbox/**");
-        assert_eq!(*older.index.runs.lock().expect("runs"), 1);
-
-        let commands = log.lock().expect("the log").clone();
-        assert!(
-            commands.contains(&"EXAMINE \"INBOX\"".to_owned()),
-            "{commands:?}"
-        );
-        assert!(
-            commands.contains(
-                &"UID SEARCH SINCE 01-Jan-2023 BEFORE 10-Oct-2026 SUBJECT \"invite\"".to_owned()
-            ),
-            "{commands:?}"
-        );
-        for forbidden in ["SELECT", "STORE", "COPY", "MOVE", "EXPUNGE", "APPEND"] {
-            assert!(
-                commands
-                    .iter()
-                    .all(|command| !command.starts_with(forbidden)),
-                "{forbidden} in {commands:?}"
-            );
-        }
-        let cur: Vec<String> = std::fs::read_dir(root.join("Mail/ada/older-inbox/cur"))
-            .expect("the leaf")
-            .map(|entry| {
-                entry
-                    .expect("an entry")
-                    .file_name()
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
-        assert_eq!(cur.len(), 2);
-        assert!(
-            cur.iter().all(|name| name.ends_with(":2,S")),
-            "lands read: {cur:?}"
-        );
-    }
-
-    #[test]
-    fn a_second_search_fetches_nothing_again() {
-        let root = scratch("again");
-        routine_holds(&root, &[3]);
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let older = servers(&root, invites(&log), no_http(), Logged::default());
-        older.search_older(&[ADA.to_owned()], &query("invite"), range());
-        log.lock().expect("the log").clear();
-        let again = older.search_older(&[ADA.to_owned()], &query("invite"), range());
-        let found = found(&again[0].outcome);
-        assert_eq!((found.already_here, found.pulled.len()), (3, 0));
-        assert!(
-            log.lock()
-                .expect("the log")
-                .iter()
-                .all(|command| !command.starts_with("UID FETCH")),
-            "nothing fetched twice"
-        );
-        assert_eq!(
-            *older.index.runs.lock().expect("runs"),
-            1,
-            "no second index"
-        );
-    }
-
-    /// Thirty matches, twenty-five pulled, five counted on the server.
-    #[test]
-    fn an_imap_search_pulls_at_most_the_cap() {
-        let root = scratch("cap");
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let messages = (1..=30).map(|uid| {
-            let raw = mail(
-                &format!("m{uid}"),
-                "Team",
-                "Mon, 06 Mar 2023 10:00:00 +0000",
-            );
-            (uid, raw.into_bytes())
-        });
-        let fake = Fake {
-            log,
-            inbox: Mailbox::holding(INBOX, messages),
-        };
-        let older = servers(&root, fake, no_http(), Logged::default());
-        let answer = older.search_older(&[ADA.to_owned()], &query("team"), range());
-        let found = found(&answer[0].outcome);
-        assert_eq!((found.pulled.len(), found.beyond_cap), (MAX_MATCHES, 5));
-        let said = older::coverage(range(), &answer);
-        assert!(
-            said.contains("5 more left on the server past the cap of 25"),
-            "{said}"
-        );
-    }
-
-    /// A non-ASCII term is not put to an IMAP server, and a Proton account is not searched;
-    /// neither opens a session.
+    /// A non-ASCII term is not put to a plugin's IMAP server, and a Proton account is not
+    /// searched; neither asks a server anything.
     #[test]
     fn what_cannot_be_asked_is_not_searched_and_says_why() {
         let root = scratch("unsearched");
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let older = servers(&root, invites(&log), no_http(), Logged::default());
+        let older = servers(&root, no_http(), Logged::default());
         let answer = older.search_older(
             &[ADA.to_owned(), PROTON.to_owned()],
             &query("subject:équipe"),
@@ -821,7 +565,6 @@ mod tests {
             &answer[1].outcome,
             Outcome::NotSearched(Unsearched::NoServerSearch(_))
         ));
-        assert!(log.lock().expect("the log").is_empty(), "no session opened");
         let said = older::coverage(range(), &answer);
         assert!(said.contains(&format!("{ADA}: not searched")), "{said}");
         assert!(said.contains(&format!("{PROTON}: not searched")), "{said}");
@@ -831,26 +574,32 @@ mod tests {
     #[test]
     fn two_searches_at_once_fetch_each_message_once() {
         let root = scratch("twice");
-        routine_holds(&root, &[3]);
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let older = servers(&root, invites(&log), no_http(), Logged::default());
+        lieer(&root);
+        let raw = mail(
+            "invite-2023",
+            "Team invite",
+            "Mon, 06 Mar 2023 10:00:00 +0000",
+        );
+        let older = servers(&root, gmail_api(&raw), Logged::default());
         let answers: Vec<Vec<AccountOlder>> = std::thread::scope(|scope| {
             let asks: Vec<_> = (0..2)
                 .map(|_| {
-                    scope.spawn(|| older.search_older(&[ADA.to_owned()], &query("invite"), range()))
+                    scope.spawn(|| {
+                        older.search_older(&[GMAIL.to_owned()], &query("invite"), range())
+                    })
                 })
                 .collect();
             asks.into_iter()
                 .map(|ask| ask.join().expect("a search"))
                 .collect()
         });
-        let fetched = log
-            .lock()
-            .expect("the log")
+        let fetched = older
+            .http
+            .sent()
             .iter()
-            .filter(|command| command.starts_with("UID FETCH"))
+            .filter(|req| req.url.ends_with("/b2?format=raw"))
             .count();
-        assert_eq!(fetched, 2, "each of the two invites once");
+        assert_eq!(fetched, 1, "the one message the box did not hold");
         let mut pulled: Vec<usize> = answers
             .iter()
             .map(|answer| found(&answer[0].outcome).pulled.len())
@@ -858,48 +607,26 @@ mod tests {
         pulled.sort_unstable();
         assert_eq!(
             pulled,
-            [0, 2],
-            "one search pulled them, the other found them here"
+            [0, 1],
+            "one search pulled it, the other found it here"
         );
         assert_eq!(
-            std::fs::read_dir(root.join("Mail/ada/older-inbox/cur"))
+            std::fs::read_dir(root.join("Mail/gil/older-all-mail/cur"))
                 .expect("the leaf")
                 .count(),
-            2
+            1
         );
-    }
-
-    struct Down;
-
-    impl Dial for Down {
-        type Stream = Scripted;
-
-        fn dial(&self, _: &MailAccount) -> Result<Dialled<Scripted>, ImapError> {
-            Err(ImapError::Unopened(
-                "connecting to the server: network is unreachable".to_owned(),
-            ))
-        }
     }
 
     #[test]
     fn offline_nothing_is_searched_and_each_account_says_why() {
         let root = scratch("offline");
         lieer(&root);
-        let older = Servers::new(
-            roster(),
-            (root.join("Mail"), root.join("state")),
-            Down,
-            Answers::always(Err(suzatary_io_access::http::HttpError::NotSent(
-                "network is unreachable".to_owned(),
-            ))),
-            Logged::default(),
-            (Arc::new(Minted), Arc::new(crate::plugged::NoPlugin)),
-        );
-        let answer = older.search_older(
-            &[ADA.to_owned(), GMAIL.to_owned()],
-            &query("invite"),
-            range(),
-        );
+        let down = Answers::always(Err(suzatary_io_access::http::HttpError::NotSent(
+            "network is unreachable".to_owned(),
+        )));
+        let older = servers(&root, down, Logged::default());
+        let answer = older.search_older(&[GMAIL.to_owned()], &query("invite"), range());
         for one in &answer {
             let Outcome::NotSearched(Unsearched::Failed(why)) = &one.outcome else {
                 panic!("{} was searched: {:?}", one.account, one.outcome);
@@ -908,7 +635,6 @@ mod tests {
         }
         assert_eq!(*older.index.runs.lock().expect("runs"), 0);
         let said = older::coverage(range(), &answer);
-        assert!(said.contains(&format!("{ADA}: not searched")), "{said}");
         assert!(said.contains(&format!("{GMAIL}: not searched")), "{said}");
     }
 
@@ -951,13 +677,12 @@ mod tests {
     fn a_gmail_search_pulls_what_lieer_does_not_hold() {
         let root = scratch("gmail");
         lieer(&root);
-        let log = Arc::new(Mutex::new(Vec::new()));
         let raw = mail(
             "invite-2023",
             "Team invite",
             "Mon, 06 Mar 2023 10:00:00 +0000",
         );
-        let older = servers(&root, invites(&log), gmail_api(&raw), Logged::default());
+        let older = servers(&root, gmail_api(&raw), Logged::default());
         let answer = older.search_older(
             &[GMAIL.to_owned()],
             &query("subject:\"Team invite\""),
@@ -990,13 +715,12 @@ mod tests {
     fn a_google_account_is_searched_on_the_boxs_own_token() {
         let root = scratch("google");
         std::fs::create_dir_all(root.join("Mail/gwen/mail/cur")).expect("lieer's maildir");
-        let log = Arc::new(Mutex::new(Vec::new()));
         let raw = mail(
             "invite-2024",
             "Team invite",
             "Mon, 04 Mar 2024 10:00:00 +0000",
         );
-        let older = servers(&root, invites(&log), gmail_api(&raw), Logged::default());
+        let older = servers(&root, gmail_api(&raw), Logged::default());
         let answer = older.search_older(&[GOOGLE.to_owned()], &query("invite"), range());
         let found = found(&answer[0].outcome);
         assert_eq!(found.folders, [GMAIL_FOLDER]);
@@ -1064,8 +788,8 @@ mod tests {
             return;
         }
         let root = scratch("notmuch");
+        lieer(&root);
         let mail_root = root.join("Mail");
-        std::fs::create_dir_all(&mail_root).expect("the mail root");
         let config = root.join("notmuch-config");
         std::fs::write(
             &config,
@@ -1083,17 +807,20 @@ mod tests {
             roster(),
         )
         .with_config(&config);
-        let log = Arc::new(Mutex::new(Vec::new()));
+        let raw = mail(
+            "invite-2023",
+            "Team invite",
+            "Mon, 06 Mar 2023 10:00:00 +0000",
+        );
         let older = servers(
             &root,
-            invites(&log),
-            no_http(),
+            gmail_api(&raw),
             Real {
                 config: config.clone(),
                 mail: corpus,
             },
         );
-        let answer = older.search_older(&[ADA.to_owned()], &query("subject:invite"), range());
+        let answer = older.search_older(&[GMAIL.to_owned()], &query("subject:invite"), range());
         let found = found(&answer[0].outcome);
         let first = found
             .pulled
@@ -1109,7 +836,7 @@ mod tests {
         assert!(shown.body.contains("You are invited"), "{}", shown.body);
 
         // The routine sync lands the same message in Inbox later: one message, two files.
-        let inbox = Folder::new(mail_root.join("ada/Inbox"));
+        let inbox = Folder::new(mail_root.join("gil/Inbox"));
         inbox.ensure().expect("the inbox leaf");
         let copy = mail(
             "invite-2023",

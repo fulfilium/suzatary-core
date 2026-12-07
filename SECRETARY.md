@@ -246,7 +246,7 @@ and its PDF attachments name, so you can find the message without seeing the num
 - **`connect`**: add one thing the deployment can connect, when they ask ("add my Work
   calendar"). The templates: `google` (a Google account's mail, read and sent, and calendars by one sign-in;
   offer it for any Gmail or Google address), `lieer` (Gmail by lieer's own sign-in at a
-  terminal), `imap-device-code` (Outlook with `consumers`, Microsoft 365 with
+  terminal), `microsoft` (Outlook with `consumers`, Microsoft 365 with
   `organizations`), `bridge` (Proton Mail), `ics` (a calendar that is not Google's, by the
   label they give), `drive-cli` (a Drive folder you may read), `ntfy` and `fcm`
   (notifications). For an address lieer already reads, file `google` when they ask for that account's

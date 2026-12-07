@@ -702,25 +702,6 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                 .copied()
                 .unwrap_or_default();
             let detail = match MailCredential::of(account, grants) {
-                MailCredential::Slots {
-                    imap,
-                    smtp,
-                    calendar,
-                } => format!(
-                    "Microsoft: reading {}, sending {}, calendars {}.{}",
-                    granted(imap),
-                    granted(smtp),
-                    granted(calendar),
-                    if calendar {
-                        String::new()
-                    } else {
-                        format!(
-                            " Calendars are optional: ask the secretary to sign it in for them, \
-                             or run `suzatary auth {} --scope calendar` at a terminal.",
-                            account.email
-                        )
-                    }
-                ),
                 MailCredential::Lieer => "Gmail, through lieer's own grant.".to_owned(),
                 MailCredential::Google { granted: held } => format!(
                     "Google: mail and calendars by one sign-in with Google, {}.",

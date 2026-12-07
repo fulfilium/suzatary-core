@@ -150,7 +150,6 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
         super::calendars::sync_calendars(
             &instance,
             suzatary_io_mail::google::Google::new(suzatary_google::google::Endpoints::google()),
-            &crate::commands::mail::tokens(&instance),
             &health,
         )
     } else {

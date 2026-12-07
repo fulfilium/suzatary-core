@@ -352,7 +352,7 @@ fn providers() -> String {
 }
 
 /// A provider by its number, its name in any case, or why not with the one a common name
-/// means (`outlook` → `microsoft-personal`).
+/// means (`protonmail` → `proton`).
 fn provider_of(answer: &str) -> anyhow::Result<Provider> {
     let variants = Provider::value_variants();
     if let Some(chosen) = answer
@@ -365,10 +365,6 @@ fn provider_of(answer: &str) -> anyhow::Result<Provider> {
     }
     Provider::from_str(answer, true).map_err(|_| {
         let meant = match answer.to_lowercase().as_str() {
-            "outlook" | "hotmail" | "live" | "msn" | "outlook.com" => Some("microsoft-personal"),
-            "office" | "office365" | "microsoft365" | "m365" | "exchange" | "microsoft" => {
-                Some("microsoft-work")
-            }
             "google" | "googlemail" | "google mail" => Some("gmail"),
             "protonmail" | "proton mail" => Some("proton"),
             _ => None,
@@ -613,19 +609,15 @@ mod tests {
             ]
         );
         let mut argv = ADA.to_vec();
-        argv.extend([
-            "--email",
-            "her@study.test",
-            "--mail-provider",
-            "microsoft-work",
-        ]);
+        argv.extend(["--email", "her@study.test", "--mail-provider", "proton"]);
         assert_eq!(
             commands(&argv, &installed),
             [
                 "claude setup-token",
                 "secretspec set CLAUDE_CODE_OAUTH_TOKEN --file \"$(suzatary secretspec)\"",
-                "suzatary auth her@study.test",
-                "suzatary auth her@study.test --scope smtp",
+                "protonmail-bridge --cli",
+                "secretspec set PROTON_BRIDGE_PASSWORD --file \"$(suzatary secretspec)\"",
+                "$EDITOR mbsyncrc",
                 "suzatary doctor"
             ]
         );

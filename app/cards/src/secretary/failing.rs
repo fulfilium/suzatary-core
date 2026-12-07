@@ -10,7 +10,7 @@ use chrono::Duration;
 
 use crate::secretary::bootstrap::Answering;
 use crate::secretary::noticed::Owed;
-use suzatary_connect::connect::{Connection, Declared, Key, Params, Step, Table, TemplateId};
+use suzatary_connect::connect::{Connection, Declared, Key, Step, Table};
 use suzatary_connect::settings::{Settable, Settables};
 use suzatary_google::calendar::CalendarName;
 use suzatary_health::health::SourceKey;
@@ -86,14 +86,10 @@ impl Failing {
                 };
                 (act, None)
             }
-            Remedy::Auth => self
-                .microsoft_calendars()
-                .or_else(|| {
-                    connection
-                        .steps()
-                        .into_iter()
-                        .find_map(|step| self.signs_in(step))
-                })
+            Remedy::Auth => connection
+                .steps()
+                .into_iter()
+                .find_map(|step| self.signs_in(step))
                 .map(|act| (act, None))
                 // Lieer's own sign-in is a terminal step, so a Gmail account is offered the move
                 // onto the box's own Google sign-in, which a card can finish.
@@ -116,32 +112,20 @@ impl Failing {
         )
     }
 
-    /// A Microsoft account's calendars have a consent of their own, which no step of its template
-    /// owes: the card is filed only for calendars that failed for want of it.
-    fn microsoft_calendars(&self) -> Option<Act> {
-        let SourceKey::GoogleCalendar(_) = self.source else {
-            return None;
-        };
-        let Params::Microsoft { email, .. } = self.connection.params() else {
-            return None;
-        };
-        (*self.connection.id() == TemplateId::MsImap).then(|| Act::Consent {
-            slot: Slot::Calendar,
-            account: email.clone(),
-        })
-    }
-
-    /// The sign-in `step` gives the failing source; Google's one grant serves mail and calendars.
+    /// The sign-in `step` gives the failing source; Google's one grant serves mail and calendars,
+    /// and a plugin account's calendars have a consent of their own.
     fn signs_in(&self, step: Step) -> Option<Act> {
-        let calendars = matches!(self.source, SourceKey::GoogleCalendar(_));
+        let wanted = match self.source {
+            SourceKey::GoogleCalendar(_) => Slot::Calendar,
+            SourceKey::Mail(_)
+            | SourceKey::Plugin(_)
+            | SourceKey::Link { .. }
+            | SourceKey::Drive => Slot::Imap,
+        };
         match step {
-            Step::Consent {
-                slot: Slot::Imap,
-                account,
-            } if !calendars => Some(Act::Consent {
-                slot: Slot::Imap,
-                account,
-            }),
+            Step::Consent { slot, account } if slot == wanted => {
+                Some(Act::Consent { slot, account })
+            }
             // A revoked grant, or one a client in Testing ended after 7 days, holds no part any
             // more (Google forgets the whole grant), so the consent asks for all.
             Step::AuthCode { account } => Some(Act::GoogleSignIn {

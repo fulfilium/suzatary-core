@@ -1,7 +1,7 @@
 //! An act the box performs itself when the owner taps its proposal.
 //!
-//! A consent names its slot and has no `scope` field on purpose: each slot of the token store is a
-//! grant of its own, so a leaked read token still cannot send.
+//! A consent names its slot and has no `scope` field on purpose: each slot is a grant of its own in
+//! its plugin's table, so a leaked read token still cannot send.
 
 use prodrome_data::literal::{ProdromeError, Value};
 use serde::{Deserialize, Serialize};
@@ -147,7 +147,8 @@ pub enum Act {
     Restore {
         card: suzatary_base::reference::ProposalRef,
     },
-    /// Authorise a Microsoft account for one slot of the token store, by the device-code flow.
+    /// Authorise a Microsoft account for one slot's grant of its plugin table, by the device-code
+    /// flow.
     /// A slot is a grant of its own: reading, sending and calendars never share a token.
     #[serde(untagged)]
     Consent {

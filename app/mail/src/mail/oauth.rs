@@ -1,82 +1,12 @@
-//! Microsoft `OAuth2` as a sans-I/O state machine; `suzatary_io_mail::oauth` is the transport.
-//!
-//! 1. [`Minted<P>`] carries `P::Token`, so [`ImapToken`], [`SmtpToken`] and [`CalendarToken`]
-//!    cannot be confused.
-//! 2. [`Protocol::SLOT`] keeps grants apart, so a refresh for one scope never yields another.
-//! 3. [`device_request`] needs a [`Consent`], which nothing unattended holds or can build.
-//!
-//! The msal token cache is deliberately not read; the owner re-authorises once instead.
+//! What a device-code sign-in and a refusal are, sans I/O: the answers an endpoint gives, read once
+//! into [`DeviceCode`], [`Polled`] and [`OauthError`]. A sign-in needs a [`Consent`], which nothing
+//! unattended holds or can build.
 
-use crate::mail::account::Authority;
-use suzatary_base::capability::{CalendarToken, ImapToken, Secret, SmtpToken};
+use suzatary_base::capability::Secret;
 
-/// `FairEmail`'s public client id, kept because the existing consents were granted to it.
-pub const CLIENT_ID: &str = "3514cf2c-e7a3-45a2-80d4-6a3c3498eca0";
-
-/// Requested beside the protocol scope so the grant is refreshable without a prompt.
-const OFFLINE_ACCESS: &str = "offline_access";
-
-mod sealed {
-    /// Closed so [`super::Protocol`] has exactly the implementors declared here.
-    pub trait Sealed {}
-}
-
-pub trait Protocol: sealed::Sealed {
-    type Token: std::fmt::Debug + Clone + PartialEq + Eq;
-
-    const SCOPE: &'static str;
-
-    /// The token store's slot for this protocol's refresh grant, one per consent.
-    const SLOT: &'static str;
-
-    fn token(secret: Secret) -> Self::Token;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Imap;
-
-impl sealed::Sealed for Imap {}
-impl Protocol for Imap {
-    type Token = ImapToken;
-    const SCOPE: &'static str = "https://outlook.office.com/IMAP.AccessAsUser.All";
-    const SLOT: &'static str = "imap";
-    fn token(secret: Secret) -> ImapToken {
-        ImapToken::from_refresh(secret)
-    }
-}
-
-/// Sending over SMTP, reachable from nothing the agent is generic over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Smtp;
-
-impl sealed::Sealed for Smtp {}
-impl Protocol for Smtp {
-    type Token = SmtpToken;
-    const SCOPE: &'static str = "https://outlook.office.com/SMTP.Send";
-    const SLOT: &'static str = "smtp";
-    fn token(secret: Secret) -> SmtpToken {
-        SmtpToken::from_refresh(secret)
-    }
-}
-
-/// Reading and editing the account's calendars through Graph, a consent of its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Calendar;
-
-impl sealed::Sealed for Calendar {}
-impl Protocol for Calendar {
-    type Token = CalendarToken;
-    const SCOPE: &'static str = "https://graph.microsoft.com/Calendars.ReadWrite";
-    const SLOT: &'static str = "calendar";
-    fn token(secret: Secret) -> CalendarToken {
-        CalendarToken::from_refresh(secret)
-    }
-}
-
-/// Where Microsoft's sign-in and Graph are; a test serves both on loopback.
+/// Where Microsoft's Graph is; a test serves it on loopback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
-    login: String,
     graph: String,
 }
 
@@ -84,7 +14,6 @@ impl Endpoints {
     #[must_use]
     pub fn microsoft() -> Self {
         Self {
-            login: "https://login.microsoftonline.com".to_owned(),
             graph: "https://graph.microsoft.com/v1.0".to_owned(),
         }
     }
@@ -92,27 +21,14 @@ impl Endpoints {
     /// The same paths under `base`, a fake Microsoft a test serves.
     #[must_use]
     pub fn at(base: &str) -> Self {
-        let base = base.trim_end_matches('/');
         Self {
-            login: format!("{base}/login"),
-            graph: format!("{base}/v1.0"),
+            graph: format!("{}/v1.0", base.trim_end_matches('/')),
         }
     }
 
     #[must_use]
     pub fn graph(&self) -> &str {
         &self.graph
-    }
-
-    #[must_use]
-    pub fn devicecode(&self, authority: Authority) -> String {
-        format!("{}/{authority}/oauth2/v2.0/devicecode", self.login)
-    }
-
-    /// The token endpoint of `authority`.
-    #[must_use]
-    pub fn token(&self, authority: Authority) -> String {
-        format!("{}/{authority}/oauth2/v2.0/token", self.login)
     }
 }
 
@@ -171,8 +87,6 @@ pub enum OauthError {
          sign in ({code}: {description})"
     )]
     AdminApproval { code: String, description: String },
-    #[error("{email} is not a Microsoft account, so it has no sign-in to run")]
-    NotMicrosoft { email: String },
 }
 
 /// What a silent access answers: a token, or that a person must sign in, never a prompt.
@@ -198,16 +112,6 @@ pub enum NeedsLogin {
         "no {slot} authorisation for {email} — run `suzatary auth {email} --scope {slot}` at a terminal"
     )]
     NeverGranted { email: String, slot: &'static str },
-    /// Microsoft refused the stored grant in words only a sign-in answers.
-    #[error(
-        "the {slot} authorisation for {email} has lapsed ({code}: {description}) — run `suzatary auth {email} --scope {slot}` at a terminal"
-    )]
-    Lapsed {
-        email: String,
-        slot: &'static str,
-        code: Lapse,
-        description: String,
-    },
     /// An administrator of the account's organisation must approve the app: a new sign-in does
     /// not mend it, so no re-authorisation is asked.
     #[error(
@@ -293,28 +197,6 @@ impl std::fmt::Display for Lapse {
     }
 }
 
-/// The protocol's own scope plus `offline_access`; one protocol per consent, never two.
-#[must_use]
-pub fn scope<P: Protocol>() -> String {
-    format!("{} {OFFLINE_ACCESS}", P::SCOPE)
-}
-
-/// Step one: ask for a device code, which requires a [`Consent`].
-#[must_use]
-pub fn device_request<P: Protocol>(
-    _consent: &Consent,
-    endpoints: &Endpoints,
-    authority: Authority,
-) -> FormPost {
-    FormPost {
-        url: endpoints.devicecode(authority),
-        form: vec![
-            ("client_id".to_owned(), CLIENT_ID.to_owned()),
-            ("scope".to_owned(), scope::<P>()),
-        ],
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceCode {
     /// The opaque code this machine polls with. Never printed.
@@ -373,24 +255,6 @@ pub fn read_device_code(answered: &Answered) -> Result<DeviceCode, OauthError> {
     })
 }
 
-#[must_use]
-pub fn poll_request(endpoints: &Endpoints, authority: Authority, code: &DeviceCode) -> FormPost {
-    FormPost {
-        url: endpoints.token(authority),
-        form: vec![
-            (
-                "grant_type".to_owned(),
-                "urn:ietf:params:oauth:grant-type:device_code".to_owned(),
-            ),
-            ("client_id".to_owned(), CLIENT_ID.to_owned()),
-            (
-                "device_code".to_owned(),
-                code.device_code.expose().to_owned(),
-            ),
-        ],
-    }
-}
-
 /// Polls with `ask`, sleeping with `wait`, until `read` gives a grant, an error, or the code expires
 /// (`expired_token`).
 ///
@@ -433,25 +297,6 @@ pub enum Polled<G> {
     Granted(G),
 }
 
-/// A grant for one protocol, whose `token` cannot become the other kind.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Minted<P: Protocol> {
-    pub token: P::Token,
-    /// The refresh token to store, when issued; a rotated one replaces the old.
-    pub refresh: Option<Secret>,
-    pub expires_in_seconds: u64,
-}
-
-pub fn read_poll<P: Protocol>(
-    answered: &Answered,
-    interval_seconds: u64,
-) -> Result<Polled<Minted<P>>, OauthError> {
-    match pending(answered, interval_seconds)? {
-        Some(wait_seconds) => Ok(Polled::Pending { wait_seconds }),
-        None => Ok(Polled::Granted(read_grant::<P>(answered)?)),
-    }
-}
-
 /// Seconds to wait before the next poll, or `None` when the answer is no wait.
 ///
 /// # Errors
@@ -469,83 +314,6 @@ pub fn pending(answered: &Answered, interval_seconds: u64) -> Result<Option<u64>
             why: code,
         })),
     }
-}
-
-#[must_use]
-pub fn refresh_request<P: Protocol>(
-    endpoints: &Endpoints,
-    authority: Authority,
-    refresh: &Secret,
-) -> FormPost {
-    FormPost {
-        url: endpoints.token(authority),
-        form: vec![
-            ("grant_type".to_owned(), "refresh_token".to_owned()),
-            ("client_id".to_owned(), CLIENT_ID.to_owned()),
-            ("refresh_token".to_owned(), refresh.expose().to_owned()),
-            ("scope".to_owned(), scope::<P>()),
-        ],
-    }
-}
-
-fn read_refresh<P: Protocol>(answered: &Answered) -> Result<Minted<P>, OauthError> {
-    if let Some(refused) = refusal(answered) {
-        return Err(refused);
-    }
-    read_grant::<P>(answered)
-}
-
-/// Read a silent refresh, turning a lapse into [`NeedsLogin::Lapsed`]; other refusals stay errors.
-pub fn read_silent<P: Protocol>(
-    answered: &Answered,
-    email: &str,
-) -> Result<Silent<Minted<P>>, OauthError> {
-    match read_refresh::<P>(answered) {
-        Ok(minted) => Ok(Silent::Token(minted)),
-        Err(OauthError::AdminApproval { code, description }) => {
-            Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval {
-                email: email.to_owned(),
-                slot: P::SLOT,
-                code,
-                description,
-            }))
-        }
-        Err(OauthError::Refused { code, description }) => match Lapse::of_code(&code) {
-            Some(code) => Ok(Silent::NeedsLogin(NeedsLogin::Lapsed {
-                email: email.to_owned(),
-                slot: P::SLOT,
-                code,
-                description,
-            })),
-            None => Err(OauthError::Refused { code, description }),
-        },
-        Err(failed) => Err(failed),
-    }
-}
-
-/// The half both grant paths share: `access_token` and any rotated refresh token.
-fn read_grant<P: Protocol>(answered: &Answered) -> Result<Minted<P>, OauthError> {
-    let access = answered
-        .body
-        .get("access_token")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| OauthError::Unreadable {
-            step: "token",
-            why: "no access_token".to_owned(),
-        })?;
-    Ok(Minted {
-        token: P::token(Secret::new(access)),
-        refresh: answered
-            .body
-            .get("refresh_token")
-            .and_then(serde_json::Value::as_str)
-            .map(Secret::new),
-        expires_in_seconds: answered
-            .body
-            .get("expires_in")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(3600),
-    })
 }
 
 fn error_code(answered: &Answered) -> Option<String> {
@@ -631,70 +399,6 @@ mod tests {
         Answered { status, body }
     }
 
-    fn field<'a>(post: &'a FormPost, name: &str) -> &'a str {
-        post.form
-            .iter()
-            .find(|(key, _)| key == name)
-            .map_or("", |(_, value)| value.as_str())
-    }
-
-    #[test]
-    fn a_refresh_names_exactly_one_protocols_scope() {
-        let refresh = Secret::new("r-1");
-        let imap =
-            refresh_request::<Imap>(&Endpoints::microsoft(), Authority::Organizations, &refresh);
-        let smtp = refresh_request::<Smtp>(&Endpoints::microsoft(), Authority::Consumers, &refresh);
-
-        assert_eq!(
-            field(&imap, "scope"),
-            "https://outlook.office.com/IMAP.AccessAsUser.All offline_access"
-        );
-        assert!(!field(&imap, "scope").contains("SMTP"));
-        assert_eq!(
-            field(&smtp, "scope"),
-            "https://outlook.office.com/SMTP.Send offline_access"
-        );
-        assert!(!field(&smtp, "scope").contains("IMAP"));
-
-        assert_eq!(
-            imap.url,
-            "https://login.microsoftonline.com/organizations/oauth2/v2.0/token"
-        );
-        assert_eq!(
-            smtp.url,
-            "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
-        );
-        assert_eq!(field(&imap, "grant_type"), "refresh_token");
-        assert_eq!(field(&imap, "client_id"), CLIENT_ID);
-    }
-
-    #[test]
-    fn the_calendar_consent_asks_graph_for_calendars_and_nothing_else() {
-        let post = device_request::<Calendar>(
-            &Consent::given_at_a_terminal(),
-            &Endpoints::microsoft(),
-            Authority::Organizations,
-        );
-        assert_eq!(
-            field(&post, "scope"),
-            "https://graph.microsoft.com/Calendars.ReadWrite offline_access"
-        );
-        assert_eq!(field(&post, "client_id"), CLIENT_ID);
-        let refresh = refresh_request::<Calendar>(
-            &Endpoints::at("http://127.0.0.1:9"),
-            Authority::Organizations,
-            &Secret::new("r-1"),
-        );
-        assert_eq!(
-            refresh.url,
-            "http://127.0.0.1:9/login/organizations/oauth2/v2.0/token"
-        );
-        assert_eq!(field(&refresh, "scope"), scope::<Calendar>());
-        assert_eq!(Calendar::SLOT, "calendar");
-    }
-
-    /// An administrator's approval is a class of its own whichever step meets it, so no step
-    /// reads it as a lapse a new sign-in mends.
     #[test]
     fn a_refusal_that_needs_an_administrator_is_its_own_class() {
         for (code, error_codes) in [
@@ -709,20 +413,7 @@ mod tests {
             });
             let refused = answered(400, body);
             assert!(
-                matches!(
-                    read_poll::<Calendar>(&refused, 5),
-                    Err(OauthError::AdminApproval { .. })
-                ),
-                "{code}"
-            );
-            assert!(
-                matches!(
-                    read_silent::<Calendar>(&refused, "her@study.test"),
-                    Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval {
-                        slot: "calendar",
-                        ..
-                    }))
-                ),
+                matches!(pending(&refused, 5), Err(OauthError::AdminApproval { .. })),
                 "{code}"
             );
             assert!(matches!(
@@ -735,43 +426,9 @@ mod tests {
             json!({"error": "invalid_grant", "error_description": "AADSTS70008: expired"}),
         );
         assert!(matches!(
-            read_poll::<Calendar>(&other, 5),
+            pending(&other, 5),
             Err(OauthError::Refused { .. })
         ));
-    }
-
-    #[test]
-    fn one_response_yields_one_kind_of_token_per_protocol() {
-        let body = serde_json::json!({
-            "access_token": "at-1",
-            "refresh_token": "rt-2",
-            "expires_in": 3599,
-        });
-        let as_imap: Minted<Imap> =
-            read_refresh::<Imap>(&answered(200, body.clone())).expect("a grant");
-        let as_smtp: Minted<Smtp> = read_refresh::<Smtp>(&answered(200, body)).expect("a grant");
-
-        assert_eq!(as_imap.token.secret().expose(), "at-1");
-        assert_eq!(as_smtp.token.secret().expose(), "at-1");
-        assert_eq!(as_imap.refresh.as_ref().map(Secret::expose), Some("rt-2"));
-        assert_eq!(as_imap.expires_in_seconds, 3599);
-
-        assert_eq!(Imap::SLOT, "imap");
-        assert_eq!(Smtp::SLOT, "smtp");
-        assert_ne!(Imap::SLOT, Smtp::SLOT);
-    }
-
-    /// A secret never prints itself in these records.
-    #[test]
-    fn nothing_here_debug_prints_a_secret() {
-        let minted: Minted<Imap> = read_refresh::<Imap>(&answered(
-            200,
-            serde_json::json!({"access_token": "hunter2", "refresh_token": "hunter3"}),
-        ))
-        .expect("a grant");
-        let shown = format!("{minted:?}");
-        assert!(!shown.contains("hunter2"), "{shown}");
-        assert!(!shown.contains("hunter3"), "{shown}");
     }
 
     #[test]
@@ -794,40 +451,5 @@ mod tests {
         assert_eq!(code.interval_seconds, 7);
         assert_eq!(code.expires_in_seconds, 600);
         assert!(!format!("{code:?}").contains("dc-1"));
-    }
-
-    #[test]
-    fn a_lapsed_grant_reads_as_needs_login_and_an_outage_does_not() {
-        for lapse in Lapse::ALL {
-            let read = read_silent::<Imap>(
-                &answered(
-                    400,
-                    serde_json::json!({"error": lapse.code(), "error_description": "AADSTS70008: expired"}),
-                ),
-                "her@study.test",
-            )
-            .expect("a lapse is an answer");
-            assert_eq!(
-                read,
-                Silent::NeedsLogin(NeedsLogin::Lapsed {
-                    email: "her@study.test".to_owned(),
-                    slot: "imap",
-                    code: lapse,
-                    description: "AADSTS70008: expired".to_owned(),
-                })
-            );
-        }
-        let outage = read_silent::<Imap>(
-            &answered(503, serde_json::json!({"error": "temporarily_unavailable"})),
-            "her@study.test",
-        )
-        .expect_err("not the owner's to fix");
-        assert!(matches!(outage, OauthError::Refused { .. }));
-        let minted = read_silent::<Imap>(
-            &answered(200, serde_json::json!({"access_token": "at"})),
-            "her@study.test",
-        )
-        .expect("a grant");
-        assert!(matches!(minted, Silent::Token(_)));
     }
 }

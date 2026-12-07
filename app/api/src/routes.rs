@@ -2262,12 +2262,13 @@ mod tests {
                 subdir: email.replace(['@', '.'], "-"),
                 sync,
             };
-            let ms =
-                suzatary_mail::mail::account::Sync::MsImap(suzatary_mail::mail::account::MsImap {
-                    authority: suzatary_mail::mail::account::Authority::Organizations,
+            let plugged = suzatary_mail::mail::account::Sync::Plugin(
+                suzatary_mail::mail::account::ByPlugin {
+                    plugin: "microsoft".to_owned(),
                     inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-                    sent_folder: "Sent Items".to_owned(),
-                });
+                    kept_folders: Vec::new(),
+                },
+            );
             let chain = ChainPolicy {
                 name: suzatary_base::chains::ChainName::new("life").expect("a slug"),
                 untrusted: Untrusted::of([
@@ -2302,7 +2303,7 @@ mod tests {
                         "ada@example.test",
                         suzatary_mail::mail::account::Sync::Gmail,
                     ),
-                    account("ada@university.example", ms),
+                    account("ada@university.example", plugged),
                 ])
                 .expect("a roster"),
                 jobs: vec![suzatary_cards::settings::overview::ModelJob {

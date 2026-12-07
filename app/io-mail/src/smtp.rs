@@ -27,17 +27,8 @@ use suzatary_services::plugin::{Grant, Places};
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_access::tokens::{Bearer, unix_now};
-use suzatary_mail::mail::oauth::Smtp;
 
-use crate::oauth::device_code;
 use crate::tables::{SIGN_IN_WITHIN, Tables};
-
-const MICROSOFT_HOST: &str = "smtp.office365.com";
-/// The submission port, which takes STARTTLS and not implicit TLS, as Microsoft requires.
-const MICROSOFT_PORT: u16 = 587;
-/// The box's send grant on Microsoft's server. Its value is still kept in the token store's `smtp`
-/// slot, by account, until the Microsoft bundle names it.
-const MICROSOFT_GRANT: &str = "PLUGIN_MICROSOFT_SMTP";
 
 const BRIDGE_HOST: &str = "127.0.0.1";
 const BRIDGE_PORT: u16 = 1025;
@@ -128,25 +119,6 @@ fn same_sender(out: &Outgoing, email: &str) -> Result<(), SendError> {
             account: email.to_owned(),
         })
     }
-}
-
-/// Microsoft's submission, on the box's grant to send there.
-///
-/// # Errors
-/// `Transport` at `Credentials` if the declaration does not hold.
-pub fn microsoft() -> Result<Submission, SendError> {
-    let flow = device_code::<Smtp>(MICROSOFT_GRANT).map_err(|error| SendError::Transport {
-        step: Step::Credentials,
-        why: format!("the microsoft submission: {error}"),
-    })?;
-    declared(
-        "microsoft",
-        MICROSOFT_GRANT,
-        Flow::DeviceCode(flow),
-        (MICROSOFT_HOST, MICROSOFT_PORT),
-        Reach::Public,
-        Trust::Roots,
-    )
 }
 
 /// The submission the plugin table `plugin` declares.
@@ -350,7 +322,7 @@ mod tests {
             ..composed()
         })
         .expect("a sendable message");
-        let submission = microsoft().expect("the declaration holds");
+        let submission = gmail().expect("the declaration holds");
         let asked = Cell::new(false);
         let result = Submit {
             submission: &submission,
@@ -387,7 +359,7 @@ mod tests {
         let dir = suzatary_testkit::scratch("submissions");
         let cert = dir.path().join("bridge-cert.pem");
         std::fs::write(&cert, include_bytes!("../tests/fixtures/bridge-cert.pem")).expect("a pin");
-        assert!(microsoft().is_ok());
+        assert!(gmail().is_ok());
         assert!(bridge(&cert).is_ok());
         let missing = bridge(&dir.path().join("none.pem")).map(|_| ());
         assert!(

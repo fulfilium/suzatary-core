@@ -2,7 +2,6 @@
 
 use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::{Label, Refused};
-use suzatary_mail::mail::account::Authority;
 use suzatary_mail::mail::address::EmailAddress;
 
 /// What a template reads, derived from the table it writes, so a template cannot read one shape
@@ -12,8 +11,6 @@ pub enum Shape {
     Nothing,
     Label,
     Address,
-    /// A Microsoft account's address and tenant.
-    Microsoft,
     /// A plugin account's address and the option its bundle's choice lists.
     Plugin,
     Folder,
@@ -26,7 +23,6 @@ impl Shape {
             Shape::Nothing => "nothing",
             Shape::Label => "a label",
             Shape::Address => "an email address",
-            Shape::Microsoft => "an email address and a tenant (organizations or consumers)",
             Shape::Plugin => "an email address and one option of the bundle's choice",
             Shape::Folder => "a Drive folder",
         }
@@ -41,10 +37,6 @@ impl Shape {
             }
             Shape::Address => {
                 "reply with its email address, and the card that connects it comes next"
-            }
-            Shape::Microsoft => {
-                "reply with its email address and whether it is a work or school account or a \
-                 personal one, and the card that connects it comes next"
             }
             Shape::Plugin => {
                 "reply with its email address and which of the bundle's options it uses, and the \
@@ -65,10 +57,6 @@ pub enum Params {
     Nothing,
     Label(Label),
     Address(EmailAddress),
-    Microsoft {
-        email: EmailAddress,
-        tenant: Authority,
-    },
     /// The option is checked against the bundle's choice where the connection is written.
     Plugin {
         email: EmailAddress,
@@ -84,7 +72,6 @@ impl Params {
             Params::Nothing => Shape::Nothing,
             Params::Label(_) => Shape::Label,
             Params::Address(_) => Shape::Address,
-            Params::Microsoft { .. } => Shape::Microsoft,
             Params::Plugin { .. } => Shape::Plugin,
             Params::Folder(_) => Shape::Folder,
         }
@@ -97,9 +84,6 @@ impl Params {
             Params::Nothing => Vec::new(),
             Params::Label(label) => vec![label.shown()],
             Params::Address(email) => vec![email.as_str().to_owned()],
-            Params::Microsoft { email, tenant } => {
-                vec![email.as_str().to_owned(), tenant.as_str().to_owned()]
-            }
             Params::Plugin { email, choice } => {
                 vec![email.as_str().to_owned(), choice.clone()]
             }
@@ -125,13 +109,6 @@ impl Params {
             (Shape::Nothing, []) => Params::Nothing,
             (Shape::Label, [label]) => Params::Label(Label::parse(label)?),
             (Shape::Address, [address]) => Params::Address(email(address)?),
-            (Shape::Microsoft, [address, tenant]) => Params::Microsoft {
-                email: email(address)?,
-                tenant: Authority::parse(tenant).map_err(|refused| Refused::Param {
-                    param: "tenant",
-                    said: refused.to_string(),
-                })?,
-            },
             (Shape::Plugin, [address, choice]) => Params::Plugin {
                 email: email(address)?,
                 choice: choice.clone(),

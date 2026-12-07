@@ -186,8 +186,8 @@ confirm. Everything below derives from this.
 ## Evidence (the principle applied to claims)
 
 - **"Found nothing" requires "here's what I searched."** The routine sync is
-  INBOX + 7 days; anything older or elsewhere needs `backfill` or the
-  secretary's `search_older` (→ `syncanddeepsearch`). The queue is HASH-gated,
+  INBOX + 7 days; anything older or elsewhere needs the secretary's
+  `search_older` (→ `syncanddeepsearch`). The queue is HASH-gated,
   not read-flag-gated (→ `hashgatedqueue`). Sent = continuous everywhere.
   **Junk syncs only where an account names it in `inbox_folders`** (else the
   monthly `junksweep`). Every folder an account declares syncs on its own, and
@@ -203,8 +203,8 @@ confirm. Everything below derives from this.
   It holds only an HMAC per message; the rest is box-local `local/mail.json`
   (→ `dedupkey`).
 - **Probes never demand logins**, and that is a TYPE: `Consent` has two
-  constructors, `given_at_a_terminal` and `given_by_tap`. A backfill
-  `EXAMINE`s, so it cannot mutate the server (→ `consenttype`).
+  constructors, `given_at_a_terminal` and `given_by_tap`. A search of older
+  mail `EXAMINE`s, so it cannot mutate the server (→ `consenttype`).
 - Facts that look wrong but aren't: `mbsyncrc`'s `Patterns` ↔
   `inbox_folders` must match (test-pinned, `app/cli/tests`); briefing cron
   hour is UTC on purpose (10:03 UTC is the owner's early morning).

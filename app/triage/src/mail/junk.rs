@@ -249,50 +249,32 @@ pub fn normalize_seed_file(text: &str) -> BTreeSet<Domain> {
         .collect()
 }
 
-/// The handle `junk_show` takes back: what finds one message of an account's Junk again. Its one
-/// text form is `uid:<n>` or `sha256:<16 hex digits>`.
+/// The handle `junk_show` takes back: what finds one message of an account's Junk again, the
+/// first 64 bits of the sha256 of the message's bytes. A plugin's answer carries no UID, and the
+/// same message has the same bytes in every answer. Its one text form is `sha256:<16 hex
+/// digits>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JunkId {
-    /// The server's UID, for an account the box reads over its own session.
-    Uid(u32),
-    /// The first 64 bits of the sha256 of the message's bytes, for an account a plugin reads: its
-    /// answer carries no UID, and the same message has the same bytes in every answer.
-    Digest(u64),
-}
+pub struct JunkId(pub u64);
 
 impl std::fmt::Display for JunkId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Uid(uid) => write!(f, "uid:{uid}"),
-            Self::Digest(digest) => write!(f, "sha256:{digest:016x}"),
-        }
+        write!(f, "sha256:{:016x}", self.0)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no junk id: it is uid:<n> or sha256:<16 hex digits>, as a digest row gives it")]
+#[error("{0:?} is no junk id: it is sha256:<16 hex digits>, as a digest row gives it")]
 pub struct NotAJunkId(pub String);
 
 impl std::str::FromStr for JunkId {
     type Err = NotAJunkId;
 
     fn from_str(text: &str) -> Result<Self, NotAJunkId> {
-        let hex = |digits: &str| {
-            (digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
-                .then(|| u64::from_str_radix(digits, 16).ok())
-                .flatten()
-        };
-        let digits = |digits: &str| {
-            (digits.bytes().all(|b| b.is_ascii_digit()))
-                .then(|| digits.parse().ok())
-                .flatten()
-        };
-        match text.split_once(':') {
-            Some(("uid", uid)) => digits(uid).map(Self::Uid),
-            Some(("sha256", digest)) => hex(digest).map(Self::Digest),
-            _ => None,
-        }
-        .ok_or_else(|| NotAJunkId(text.to_owned()))
+        text.strip_prefix("sha256:")
+            .filter(|digits| digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(|digits| u64::from_str_radix(digits, 16).ok())
+            .map(Self)
+            .ok_or_else(|| NotAJunkId(text.to_owned()))
     }
 }
 
@@ -458,25 +440,6 @@ pub struct Listed {
     pub junk: bool,
 }
 
-/// Where the server marks none: personal Outlook's, then Exchange's two.
-pub const JUNK_NAMES: [&str; 3] = ["Junk", "Junk Email", "Junk E-mail"];
-
-/// The one marked `\Junk`, else the first whose name is one of [`JUNK_NAMES`] (any case).
-#[must_use]
-pub fn junk_folder(listed: &[Listed]) -> Option<&str> {
-    listed
-        .iter()
-        .find(|folder| folder.junk)
-        .or_else(|| {
-            JUNK_NAMES.iter().find_map(|wanted| {
-                listed
-                    .iter()
-                    .find(|folder| folder.name.eq_ignore_ascii_case(wanted))
-            })
-        })
-        .map(|folder| folder.name.as_str())
-}
-
 /// Its body cut at [`suzatary_mail::mail::MAX_BODY_CHARS`], saying so.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JunkMessage {
@@ -535,10 +498,10 @@ mod tests {
 
     #[test]
     fn a_large_sweep_is_bounded_and_counts_what_it_left_out() {
-        let headers: Vec<JunkHeader> = (0..5000)
+        let headers: Vec<JunkHeader> = (0..5000u64)
             .map(|n| {
                 JunkHeader::new(
-                    JunkId::Uid(n),
+                    JunkId(n),
                     Some(&"N".repeat(1000)),
                     Some(&format!("a@sender-{}.example.net", n % 300)),
                     &"S".repeat(10_000),
@@ -560,11 +523,7 @@ mod tests {
         assert_eq!(swept.total, 5000);
         assert_eq!(swept.outside_churn.len(), MAX_LISTED);
         assert_eq!(swept.listed_left_out, 5000 - MAX_LISTED);
-        assert_eq!(
-            swept.outside_churn[0].id(),
-            JunkId::Uid(4999),
-            "newest first"
-        );
+        assert_eq!(swept.outside_churn[0].id(), JunkId(4999), "newest first");
         assert_eq!(swept.by_domain.len(), MAX_DOMAINS);
         assert_eq!(swept.domains_left_out, 300 - MAX_DOMAINS);
         let printed = serde_json::json!({"churn": churn.summary(), "account": swept}).to_string();
@@ -612,7 +571,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(at, sender)| JunkHeader::new(
-                    JunkId::Uid(u32::try_from(at).expect("small")), None, sender.as_deref(), "", "",
+                    JunkId(u64::try_from(at).expect("small")), None, sender.as_deref(), "", "",
                 ))
                 .collect();
             let swept = digest("x@example.test", headers, &churn, window());
@@ -635,7 +594,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(at, sender)| JunkHeader::new(
-                    JunkId::Uid(u32::try_from(at).expect("small")), None, sender.as_deref(), "", "",
+                    JunkId(u64::try_from(at).expect("small")), None, sender.as_deref(), "", "",
                 ))
                 .collect();
             let kept = headers.iter().filter(|h| !churn.covers(h.sender())).count();

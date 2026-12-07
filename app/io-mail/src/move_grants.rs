@@ -1,15 +1,19 @@
 //! The one-time step an account takes when it moves to `sync = "plugin"`: its device-code grants
 //! leave the token store's file for the names its table declares, so it stays signed in.
 
+use std::path::PathBuf;
+
 use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::{CredentialName, PluginName};
 use suzatary_io_access::secrets::{Resolves, SecretError, Secretspec};
-use suzatary_mail::mail::account::{AccountName, Roster, Sync};
+#[cfg(test)]
+use suzatary_mail::mail::account::Sync;
+use suzatary_mail::mail::account::{AccountName, MailAccount, Roster};
 use suzatary_mail::mail::oauth::OauthError;
 use suzatary_mail::mail::slot::Slot;
+use suzatary_os::present::Present as _;
 use suzatary_services::plugin::{Purpose, Sends, Use as _};
 
-use crate::oauth::TokenStore;
 use crate::tables::{Tables, slot_grant};
 
 const ASKING: &str = "a grant moved from the token store: is its new name set";
@@ -49,6 +53,45 @@ impl Holds for Secretspec {
     }
 }
 
+/// The token store's files, one `<account>.json` per account, which a move reads and never
+/// writes.
+#[derive(Debug, Clone)]
+pub struct TokenFiles {
+    dir: PathBuf,
+}
+
+impl TokenFiles {
+    #[must_use]
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    /// The refresh token of each slot the account's file holds, in [`Slot::ALL`] order. A file
+    /// that will not parse is an error, never "no grant".
+    fn kept(&self, account: &MailAccount) -> Result<Vec<(Slot, Secret)>, OauthError> {
+        let unreadable = |why: String| OauthError::Unreadable {
+            step: "stored grant",
+            why,
+        };
+        let path = self.dir.join(format!("{}.json", account.slug()));
+        let Some(text) = std::fs::read_to_string(path)
+            .present()
+            .map_err(|error| unreadable(error.to_string()))?
+        else {
+            return Ok(Vec::new());
+        };
+        let file: serde_json::Value =
+            serde_json::from_str(&text).map_err(|error| unreadable(error.to_string()))?;
+        Ok(Slot::ALL
+            .into_iter()
+            .filter_map(|slot| {
+                let token = file.get(slot.name())?.get("refresh_token")?.as_str()?;
+                Some((slot, Secret::new(token)))
+            })
+            .collect())
+    }
+}
+
 /// What became of one slot of the token file.
 #[derive(Debug)]
 pub enum Moved {
@@ -84,10 +127,10 @@ impl Moves {
     ///
     /// # Errors
     /// A token file that does not read.
-    pub fn plan(roster: &Roster, tables: &Tables, tokens: &TokenStore) -> Result<Self, MoveError> {
+    pub fn plan(roster: &Roster, tables: &Tables, tokens: &TokenFiles) -> Result<Self, MoveError> {
         let mut found = Vec::new();
         for (account, mail) in roster.names() {
-            let Sync::Plugin(by) = &mail.sync else {
+            let Some(by) = mail.plugin() else {
                 continue;
             };
             let table = tables.of(&by.plugin);
@@ -280,7 +323,7 @@ mod tests {
         std::fs::write(&file, &text).expect("a token file");
 
         let roster = Roster::new(vec![account]).expect("a roster");
-        let tokens = TokenStore::new(dir.path());
+        let tokens = TokenFiles::at(dir.path());
         let tables = Tables::new(
             declared,
             Effects {

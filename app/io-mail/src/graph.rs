@@ -1,21 +1,17 @@
-//! The transport for `suzatary_google::microsoft`'s Graph requests: a Microsoft account's calendars
-//! read with its calendar token, and the one event a tap writes. A token's bytes go only onto the
-//! wire, never into a log or an error.
+//! The one write a tap makes to Microsoft Graph: an event into the account's default calendar,
+//! signed in with the calendar grant of the account's plugin table. A token's bytes go only onto
+//! the wire, never into a log or an error.
 
 use std::sync::Arc;
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use suzatary_base::capability::CalendarToken;
 use suzatary_base::effect_name::EffectName;
-use suzatary_google::calendar::{CalendarName, NewEvent, Occurrence, Provider, window};
-use suzatary_google::microsoft::{
-    PREFER_UTC, events_url, insert_body, insert_url, list_url, read_calendars, read_events,
-};
+use suzatary_google::calendar::{NewEvent, When};
 use suzatary_io_access::http::{Http, Req, Ureq};
-use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::Endpoints;
 
-use crate::calendar::{Inserted, ReadError, bounded, read};
+use crate::calendar::{Inserted, bounded};
 
 #[derive(Clone)]
 pub struct Graph {
@@ -42,44 +38,10 @@ impl Graph {
         Self { http, endpoints }
     }
 
-    /// The url a read of the calendars begins at, which a grant must reach to sign it in.
-    #[must_use]
-    pub fn read_url(&self) -> String {
-        list_url(&self.endpoints)
-    }
-
-    /// The url an event is written to.
+    /// The url an event is written to, which a grant must reach to sign it in.
     #[must_use]
     pub fn write_url(&self) -> String {
-        insert_url(&self.endpoints)
-    }
-
-    /// The account's calendars' occurrences within the window around `now`, each answer read
-    /// only within `MAX_ANSWER` bytes.
-    pub fn occurrences(
-        &self,
-        token: &CalendarToken,
-        account: &EmailAddress,
-        now: NaiveDateTime,
-    ) -> Result<Vec<Occurrence>, ReadError> {
-        let get = |url: &str| {
-            read(self.http.as_ref(), url, token.secret(), &[PREFER_UTC]).map_err(ReadError::Failed)
-        };
-        let listed = read_calendars(&get(&list_url(&self.endpoints))?)
-            .map_err(|failed| ReadError::Failed(failed.to_string()))?;
-        let window = window(now);
-        let mut occurrences = Vec::new();
-        for calendar in listed.iter() {
-            let Ok(name) = CalendarName::of(Provider::Microsoft, account, calendar) else {
-                continue;
-            };
-            let body = get(&events_url(&self.endpoints, &calendar.id, window))?;
-            occurrences.extend(
-                read_events(&body, &name)
-                    .map_err(|failed| ReadError::Failed(failed.to_string()))?,
-            );
-        }
-        Ok(occurrences)
+        format!("{}/me/calendar/events", self.endpoints.graph())
     }
 
     /// Write `event` into the account's default calendar, its `transactionId` `effect`.
@@ -87,7 +49,7 @@ impl Graph {
     pub fn insert(&self, token: &CalendarToken, event: &NewEvent, effect: &EffectName) -> Inserted {
         Inserted::of(
             self.http.send(bounded(
-                Req::json(insert_url(&self.endpoints), &insert_body(event, effect)),
+                Req::json(self.write_url(), &insert_body(event, effect)),
                 token.secret(),
             )),
             "Microsoft Graph",
@@ -95,75 +57,37 @@ impl Graph {
     }
 }
 
+/// `event` with `effect` as its `transactionId`, which Graph keeps so a second insert of it
+/// writes no second event.
+fn insert_body(event: &NewEvent, effect: &EffectName) -> serde_json::Value {
+    let at = |at: NaiveDateTime| serde_json::json!({"dateTime": at.format("%Y-%m-%dT%H:%M:%S").to_string(), "timeZone": "UTC"});
+    let midnight = |day: NaiveDate| at(day.and_time(chrono::NaiveTime::MIN));
+    let (start, end, all_day) = match event.when {
+        When::Timed { start, end } => (at(start), at(end), false),
+        When::AllDay { start, end } => (midnight(start), midnight(end), true),
+    };
+    let mut body = serde_json::json!({
+        "transactionId": effect.as_str(),
+        "subject": event.title.as_str(),
+        "isAllDay": all_day,
+        "start": start,
+        "end": end,
+    });
+    if !event.place.is_empty() {
+        body["location"] = serde_json::json!({"displayName": event.place});
+    }
+    body
+}
+
 #[cfg(test)]
 mod tests {
     use suzatary_base::capability::Secret;
-    use suzatary_google::calendar::{MAX_ANSWER, When};
-    use suzatary_io_access::http::{HttpError, Resp, Scripted, header};
-    use suzatary_testkit::world::mail::ada_address as ada;
+    use suzatary_io_access::http::{HttpError, Resp, Scripted};
 
     use super::*;
 
     fn token() -> CalendarToken {
         CalendarToken::from_refresh(Secret::new("EwB-fake-access"))
-    }
-
-    fn now() -> NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, 10, 17)
-            .and_then(|day| day.and_hms_opt(9, 0, 0))
-            .expect("an instant")
-    }
-
-    /// Each read is bounded, asks for UTC, and carries the token in the header alone.
-    #[test]
-    fn a_sync_reads_the_list_then_each_calendar_bounded() {
-        let http = Arc::new(Scripted::answering(vec![
-            Ok(Resp::new(
-                200,
-                serde_json::json!({"value": [{"id": "AAMk-own", "isDefaultCalendar": true}]})
-                    .to_string(),
-            )),
-            Ok(Resp::new(
-                200,
-                serde_json::json!({"value": [{
-                    "iCalUId": "e1@example.test",
-                    "subject": "Standup",
-                    "start": {"dateTime": "2026-10-19T09:00:00.0000000", "timeZone": "UTC"},
-                    "end": {"dateTime": "2026-10-19T09:15:00.0000000", "timeZone": "UTC"},
-                }]})
-                .to_string(),
-            )),
-        ]));
-        let graph = Graph::with_http(Endpoints::microsoft(), http.clone());
-        let read = graph
-            .occurrences(&token(), &ada(), now())
-            .expect("occurrences");
-        assert_eq!(read.len(), 1);
-        let sent = http.sent();
-        assert_eq!(sent.len(), 2);
-        for req in &sent {
-            assert_eq!(req.limit, MAX_ANSWER as u64);
-            assert_eq!(
-                header(&req.headers, "authorization"),
-                Some("Bearer EwB-fake-access")
-            );
-            assert_eq!(
-                header(&req.headers, "prefer"),
-                Some("outlook.timezone=\"UTC\"")
-            );
-            assert!(!req.url.contains("EwB"), "{}", req.url);
-        }
-        assert!(sent[1].url.contains("%24top=250") || sent[1].url.contains("$top=250"));
-    }
-
-    #[test]
-    fn a_refused_read_reads_nothing_and_says_so() {
-        let http = Arc::new(Scripted::answering(vec![Ok(Resp::new(403, "{}"))]));
-        let graph = Graph::with_http(Endpoints::microsoft(), http);
-        assert!(matches!(
-            graph.occurrences(&token(), &ada(), now()),
-            Err(ReadError::Failed(_))
-        ));
     }
 
     #[test]
@@ -194,5 +118,46 @@ mod tests {
             answering(Err(HttpError::Lost("reset".to_owned()))),
             Inserted::Unknown(_)
         ));
+    }
+
+    #[test]
+    fn an_event_is_written_as_it_was_shown() {
+        let start = NaiveDate::from_ymd_opt(2026, 10, 20)
+            .and_then(|day| day.and_hms_opt(14, 0, 0))
+            .expect("an instant");
+        let timed = NewEvent::new(
+            "Dentist",
+            When::timed(start, start + chrono::Duration::minutes(45)).expect("a span"),
+            "Main St 4",
+        )
+        .expect("an event");
+        let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");
+        assert_eq!(
+            insert_body(&timed, &effect),
+            serde_json::json!({
+                "transactionId": effect.as_str(),
+                "subject": "Dentist",
+                "isAllDay": false,
+                "location": {"displayName": "Main St 4"},
+                "start": {"dateTime": "2026-10-20T14:00:00", "timeZone": "UTC"},
+                "end": {"dateTime": "2026-10-20T14:45:00", "timeZone": "UTC"},
+            })
+        );
+        let day = NewEvent::new(
+            "Holiday",
+            When::all_day(start.date(), start.date().succ_opt().expect("a day")).expect("a span"),
+            "",
+        )
+        .expect("an event");
+        assert_eq!(
+            insert_body(&day, &effect),
+            serde_json::json!({
+                "transactionId": effect.as_str(),
+                "subject": "Holiday",
+                "isAllDay": true,
+                "start": {"dateTime": "2026-10-20T00:00:00", "timeZone": "UTC"},
+                "end": {"dateTime": "2026-10-21T00:00:00", "timeZone": "UTC"},
+            })
+        );
     }
 }

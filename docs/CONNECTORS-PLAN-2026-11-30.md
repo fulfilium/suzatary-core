@@ -679,9 +679,9 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
         name. The account reads back as a connection whose choice is the option whose table
         equals the one held. `calendar_account` offers the calendar sign-in card only when the
         table declares a calendar grant, and refuses by name when it does not.
-      - **Not yet:** a plugin has one table, so one account per bundle; the roster entry holds no
-        `kept_folders`, since the Sent folder's name follows the tenant and is stage c's.
-        b3 is closed.
+      - **Not yet:** a plugin has one table, so one account per bundle. The roster entry held no
+        `kept_folders`, since the Sent folder's name follows the tenant; piece c gives it
+        `[setup.kept]`. b3 is closed.
     - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
       reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
       slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or
@@ -694,13 +694,36 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       `purpose = ["read", "send"]`; the deploy then runs `suzatary mail move-grants` once. A test
       on a scratch directory holds that the three grants are under the new names with the same
       values, that the token file is unchanged, and that a second run writes nothing.
-  - **c. The deletions.** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
-    `app/google/src/microsoft.rs`, the read half of `app/io-mail/src/graph.rs`, the Microsoft
-    half of `older.rs`, `junk.rs`, `dial.rs`, the token store's file, the `MS_IMAP` template
-    steps, and their tests. The `AuthCalendar` act stays readable, as a shipped constructor,
-    and asks for the `microsoft` table's grant. The one Graph event insert after a tap keeps
-    its write and signs in with that grant until stage 7's `sink` deletes it. `app/api`'s test
-    world names `MsImap` and changes in this piece. The migration step is deleted in stage 6.
+  - **c, done: the deletions.** A Microsoft account lives only as a plugin account.
+    - Deleted: `Sync::MsImap` and its `MsImap` record, `Authority`, `Sender::Microsoft`,
+      `app/google/src/microsoft.rs`, `app/io-mail/src/{dial,server,oauth}.rs`, the read half of
+      `graph.rs`, the Microsoft half of `older.rs`, the Microsoft half of `junk.rs`, the
+      Microsoft puller and the `suzatary mail backfill` verb (a plugin account's older mail is
+      `search_older`), `smtp::microsoft`, `mail::declared`, the `MS_IMAP` template with
+      `TemplateId::MsImap`, `AccountKind::Microsoft`, `Params::Microsoft` and `Shape::Microsoft`,
+      `MailCredential::Slots`, the two Microsoft first-account providers of `suzatary init`, and
+      the token store's removal path (`Removal`, `Revoked`, `Forgotten`: a removed account's
+      sign-in is a secret of its table, cleared with the connection's other secrets). The
+      Microsoft sign-in state machine of `mail::oauth` (`Protocol`, `refresh_request`,
+      `read_silent`, `NeedsLogin::Lapsed`) went with the token store; the device-code reading
+      the plugin sign-in shares stays. `JunkId` is the digest alone, a newtype of `u64`.
+    - Kept: `Slot`, because it is not the token store's. It is the closed list of the three
+      consent acts the inbox stores (`Auth`, `AuthSend`, `AuthCalendar`: shipped constructors)
+      and the word a table's grant name ends in (`slot_grant`). `AuthCalendar` asks for the
+      `microsoft` table's grant. `Provider::Microsoft`, `is_microsoft` and `of_table` stay, for
+      the calendar's actor and the event write.
+    - Kept: the one Graph event insert after a tap (`graph.rs`, now only `insert`, signed in by
+      `Tables::calendar_write` under the table's calendar grant, which must declare `send`), and
+      the token files' reader of `move-grants` (`TokenFiles`, read only), until stage 6.
+    - The host no longer reads Microsoft calendars: the `microsoft` bundle's `graph-calendar`
+      source does, beside the other plugins. `Provider::reads_google` is the read's one test.
+    - The sent folder of a plugin account is the bundle's: `[setup.kept]` names the folders an
+      account keeps for each option of its choice (`organizations = ["Sent Items"]`,
+      `consumers = ["Sent"]`), and the roster entry the setup writes carries them as
+      `kept_folders`.
+    - `app/api`'s test world and the cli's test server declare a plugin account. The
+      `--connections lapsed` fixture and its end-to-end scene (a Microsoft account's consent to
+      send) are deleted with the account they stood on.
 
 - The `microsoft` bundle holds:
   - `imap-mailbox` with the endpoint `outlook.office365.com:993`;

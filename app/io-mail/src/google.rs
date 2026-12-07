@@ -2,6 +2,7 @@
 //! bytes go only onto the wire and into the secret store, never into a log or an error.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::calendar::{Inserted, ReadError};
 use chrono::NaiveDateTime;
@@ -13,10 +14,32 @@ use suzatary_grant::{
     AccessToken, Client, ClientId, ClientSecret, Code, Exchanged, RefreshToken, Refreshed, Verifier,
 };
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
+use suzatary_mail::mail::oauth::{Answered, FormPost, NeedsLogin, OauthError, Silent};
 
 use suzatary_io_access::http::{Http, Req, Ureq};
 use suzatary_io_access::secrets::{Resolves, SecretError};
+
+/// Long enough for a slow server, short enough that a hung endpoint cannot stall the caller.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A 4xx is an answer, not an error: the state machine reads 400 `authorization_pending`.
+fn post(http: &dyn Http, request: &FormPost) -> Result<Answered, OauthError> {
+    let unreadable = |why: String| OauthError::Unreadable { step: "http", why };
+    let fields: Vec<(&str, &str)> = request
+        .form
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    let resp = http
+        .send(Req::form(&request.url, &fields).timeout(REQUEST_TIMEOUT))
+        .map_err(|error| unreadable(error.to_string()))?;
+    let body: serde_json::Value = serde_json::from_slice(&resp.body)
+        .map_err(|error| unreadable(format!("not JSON: {error}")))?;
+    Ok(Answered {
+        status: resp.status,
+        body,
+    })
+}
 
 /// Why the box asks the store, as its audit trail records it.
 const ASKING: &str = "a Google account's sign-in";
@@ -61,7 +84,7 @@ impl Google {
         redirect: &RedirectUri,
         asked: &EmailAddress,
     ) -> Result<Exchanged, OauthError> {
-        let answered = crate::oauth::post(
+        let answered = post(
             self.http.as_ref(),
             &self
                 .endpoints
@@ -78,7 +101,7 @@ impl Google {
         refresh: &RefreshToken,
         account: &EmailAddress,
     ) -> Result<Silent<AccessToken>, OauthError> {
-        let answered = crate::oauth::post(
+        let answered = post(
             self.http.as_ref(),
             &self
                 .endpoints

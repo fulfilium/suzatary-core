@@ -67,12 +67,11 @@ impl Provider {
         Self::of_word(&table.plugin)
     }
 
-    /// Whether the account's calendars are Microsoft's: it signs in to Microsoft over IMAP, or a
-    /// plugin table named for Microsoft reads it.
+    /// Whether the account's calendars are Microsoft's: a plugin table named for Microsoft reads
+    /// it.
     #[must_use]
     pub fn is_microsoft(sync: &Sync) -> bool {
         match sync {
-            Sync::MsImap(_) => true,
             Sync::Plugin(table) => Self::of_table(table) == Some(Provider::Microsoft),
             Sync::Google | Sync::Gmail | Sync::Proton(_) => false,
         }
@@ -89,18 +88,24 @@ impl Provider {
         }
     }
 
-    /// Every provider whose calendar grant the box holds for an account, each read under its own
-    /// names and none replacing another: a Google account's sign-in always reads them (its
-    /// failures its health); any other account's Google grant reads them while it holds the
-    /// calendars; a Microsoft account's calendar consent reads them when held.
+    /// Whether the box reads the account's Google calendars: a Google account's sign-in always
+    /// reads them (its failures its health), and any other account's Google grant reads them while
+    /// it holds the calendars. A Microsoft account's calendars are read by the plugin of its table.
+    #[must_use]
+    pub fn reads_google(sync: &Sync, google: &Held) -> bool {
+        matches!(sync, Sync::Google)
+            || matches!(
+                google,
+                Held::Signed(parts) if parts.contains(crate::google::Scope::Calendar)
+            )
+    }
+
+    /// Every provider whose calendar grant the box holds for an account, each written under its own
+    /// names and none replacing another: a Microsoft account's calendar consent counts when held.
     #[must_use]
     pub fn held(sync: &Sync, google: &Held, microsoft_calendar: bool) -> Vec<Self> {
-        let google_calendar = matches!(
-            google,
-            Held::Signed(parts) if parts.contains(crate::google::Scope::Calendar)
-        );
         let mut held = Vec::new();
-        if matches!(sync, Sync::Google) || google_calendar {
+        if Self::reads_google(sync, google) {
             held.push(Provider::Google);
         }
         if microsoft_calendar && Self::is_microsoft(sync) {
@@ -114,16 +119,16 @@ impl Provider {
 mod tests {
     use super::*;
     use crate::google::{Held, Scope, Scopes};
-    use suzatary_mail::mail::account::{Authority, MsImap};
+    use suzatary_mail::mail::account::ByPlugin;
 
     /// An address keeps calendars at every provider whose grant the box holds, none replacing
     /// another.
     #[test]
     fn every_provider_whose_grant_is_held_is_read() {
-        let ms = Sync::MsImap(MsImap {
-            authority: Authority::Organizations,
+        let ms = Sync::Plugin(ByPlugin {
+            plugin: "microsoft".to_owned(),
             inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-            sent_folder: "Sent Items".to_owned(),
+            kept_folders: Vec::new(),
         });
         let google = Held::Signed(Scopes::of([Scope::Calendar]).expect("a part"));
         assert_eq!(

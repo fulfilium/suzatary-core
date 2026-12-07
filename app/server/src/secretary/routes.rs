@@ -54,7 +54,6 @@ use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::lacking::Lacking;
 use suzatary_mail::mail::oauth::Consent;
-use suzatary_mail::mail::removal::Removal;
 use suzatary_memory::secretary::provenance::Wrote;
 use suzatary_memory::secretary::{erasure, locked_text, memory, salted_text};
 use suzatary_secretary::secretary;
@@ -1170,7 +1169,7 @@ enum Then {
     Retire(Connection),
     Check(PluginName),
     /// What the box kept for a removed account, deleted outside the inbox's hold.
-    Forget(suzatary_mail::mail::account::MailAccount, Removal),
+    Forget(suzatary_mail::mail::account::MailAccount),
     Opened(ConversationId),
 }
 
@@ -1210,8 +1209,8 @@ fn afterwards(
                 .check(&suzatary_health::health::SourceKey::Plugin(plugin));
             Ok(())
         }
-        Some(Then::Forget(account, removal)) => {
-            let said = effectors.forget.forget(&account, removal).sentence();
+        Some(Then::Forget(account)) => {
+            let said = effectors.forget.forget(&account).sentence();
             conversations::append(
                 caps.secretary.conversations,
                 &card.conversation,
@@ -1469,21 +1468,14 @@ fn disconnected(
         ),
     };
     let removed = format!("removed {key}: took out {}{cleared}", connection.writes());
-    // A sign-in is the account's, so it goes with the account whatever the card's wider yes;
-    // both wait on the sync's hold, so they run once the inbox's is let go.
+    // The delete waits on the sync's hold, so it runs once the inbox's is let go.
     let what = match (account, mail) {
-        (Some(account), mail) => {
-            let deleted = mail == KeptMail::Deleted;
-            match Removal::of(account.microsoft().is_some(), deleted) {
-                Some(removal) => {
-                    *then = Some(Then::Forget(account, removal));
-                    format!("{removed}; {}", removal.next())
-                }
-                None => removed,
-            }
+        (Some(account), KeptMail::Deleted) => {
+            *then = Some(Then::Forget(account));
+            format!("{removed}; its mail is deleted next")
         }
         (None, KeptMail::Deleted) => format!("{removed}; no mail was kept for it"),
-        (None, KeptMail::Kept) => removed,
+        (Some(_) | None, KeptMail::Kept) => removed,
     };
     Performed::Done(Done::Acted { what })
 }
@@ -1824,15 +1816,14 @@ fn calendar_account(
         {
             Ok(())
         }
-        (
-            Provider::Microsoft,
-            Sync::Plugin(_) | Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_),
-        ) => Err(Tried::Lacks(Lacking::Grant {
-            account: account.clone(),
-            grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                suzatary_mail::mail::slot::Slot::Calendar,
-            ),
-        })),
+        (Provider::Microsoft, Sync::Plugin(_) | Sync::Google | Sync::Gmail | Sync::Proton(_)) => {
+            Err(Tried::Lacks(Lacking::Grant {
+                account: account.clone(),
+                grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                    suzatary_mail::mail::slot::Slot::Calendar,
+                ),
+            }))
+        }
         (Provider::Google, sync) => {
             let held = secrets.google_grant(account);
             if Provider::held(sync, &held, false).contains(&Provider::Google) {

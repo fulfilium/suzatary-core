@@ -1,4 +1,4 @@
-//! What a Microsoft account can let the box do, one slot of the token store each.
+//! What a Microsoft account can let the box do, one grant of its plugin table each.
 
 use prodrome_data::literal::codec::Constructor;
 
@@ -46,7 +46,7 @@ pub struct CardWords {
 impl Slot {
     pub const ALL: [Slot; 3] = [Slot::Imap, Slot::Smtp, Slot::Calendar];
 
-    /// The token store's slot, which is also the `--scope` of `suzatary auth`.
+    /// The word a plugin table's grant name ends in, which is also the `--scope` of `suzatary auth`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -232,14 +232,11 @@ fn question_of(sentence: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mail::oauth::{Calendar, Imap, Protocol, Smtp};
 
-    /// Each slot is named once everywhere it is read, and its token slot is the protocol's.
+    /// Each slot is named once everywhere it is read.
     #[test]
-    fn the_slots_are_told_apart_and_name_their_protocols() {
-        let slot_of = [Imap::SLOT, Smtp::SLOT, Calendar::SLOT];
-        for (slot, protocol) in Slot::ALL.into_iter().zip(slot_of) {
-            assert_eq!(slot.name(), protocol);
+    fn the_slots_are_told_apart() {
+        for slot in Slot::ALL {
             assert_eq!(Slot::of_kind(slot.kind()), Some(slot));
             assert_eq!(Slot::of_constructor(slot.constructor().0), Some(slot));
             assert_eq!(

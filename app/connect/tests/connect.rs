@@ -10,7 +10,6 @@ use suzatary_connect::secrets::SecretState;
 use suzatary_connect::settings::{Page, Settable, Settables};
 use suzatary_health::health::Refused;
 use suzatary_health::health::{Health, Outcome};
-use suzatary_mail::mail::account::Authority;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_services::plugin::{Manifest, Pin, Release, Whence};
 
@@ -48,14 +47,6 @@ fn connection() -> impl Strategy<Value = Connection> {
         email().prop_map(move |email| made(TemplateId::Gmail, Params::Address(email))),
         email().prop_map(move |email| made(TemplateId::Google, Params::Address(email))),
         email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
-        (
-            email(),
-            prop_oneof![Just(Authority::Organizations), Just(Authority::Consumers)]
-        )
-            .prop_map(move |(email, tenant)| made(
-                TemplateId::MsImap,
-                Params::Microsoft { email, tenant }
-            )),
         Just(made(TemplateId::Model, Params::Nothing)),
         Just(made(TemplateId::Ntfy, Params::Nothing)),
         Just(made(TemplateId::Fcm, Params::Nothing)),
@@ -299,33 +290,6 @@ fn the_stored_names_are_pinned() {
     );
 }
 
-/// Calendars are the owner's choice for each account: a Microsoft account signed in for reading
-/// and sending owes nothing and stands complete, so the calendar consent is no step of its
-/// template.
-#[test]
-fn a_microsoft_account_signed_in_for_mail_owes_no_calendar_card() {
-    let connection = Connection::new(
-        TemplateId::MsImap.template(),
-        Params::Microsoft {
-            email: EmailAddress::new("ada@example.test").expect("an address"),
-            tenant: Authority::Organizations,
-        },
-    )
-    .expect("a Microsoft account");
-    let seen = Seen {
-        secret: &|_: &str| SecretState::Set,
-        signed_in: &|_: &EmailAddress| true,
-        held: &|_, _: &EmailAddress| true,
-        checked: Checked::Once,
-        reach: &PLAIN,
-    };
-    assert!(connection.unmet(&seen).is_empty());
-    assert_eq!(
-        connection.standing(&seen),
-        suzatary_connect::connect::Standing::Kept
-    );
-}
-
 /// The calendar's template, read from the ICS bundle's `[setup]`, words its card, its opening and
 /// its table as the catalog's constant did before it moved there (read from `origin/master`).
 #[test]
@@ -390,7 +354,6 @@ fn the_calendar_is_offered_from_the_release_alone() {
         [
             "google",
             "lieer",
-            "imap-device-code",
             "bridge",
             "ics",
             "drive-cli",

@@ -14,7 +14,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_health::health::{Healths, SourceKey};
 use suzatary_services::plugin::Manifest;
 
-use suzatary_mail::mail::account::{MailAccount, MsImap, Proton, Sync};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Proton, Sync};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 
 /// One generated deployment and what its stores observed, every name it may hold drawn from
@@ -189,10 +189,10 @@ impl World {
 pub fn account(email: &str, kind: u8) -> MailAccount {
     let sync = match kind {
         0 => Sync::Gmail,
-        1 => Sync::MsImap(MsImap {
-            authority: suzatary_mail::mail::account::Authority::Organizations,
+        1 => Sync::Plugin(ByPlugin {
+            plugin: format!("table-{}", email.replace(['@', '.', '+'], "-")),
             inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-            sent_folder: "Sent Items".to_owned(),
+            kept_folders: Vec::new(),
         }),
         3 => Sync::Google,
         _ => Sync::Proton(Proton {

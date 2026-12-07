@@ -1,8 +1,6 @@
 //! The mail a sync keeps on the box: a cache of the server's, which syncing again rebuilds.
 
 use crate::mail::account::MailAccount;
-use crate::mail::grants::Revoked;
-use crate::mail::removal::Removal;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Forgot {
@@ -42,46 +40,10 @@ impl Forgot {
     }
 }
 
-/// One arm per [`Removal`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Forgotten {
-    SignIn(Result<Revoked, String>),
-    Mail(Forgot),
-    Both(Result<Revoked, String>, Forgot),
-}
-
-impl Forgotten {
-    /// Nothing of `removal` went, for `why`.
-    #[must_use]
-    pub fn failed(removal: Removal, why: &str) -> Self {
-        let mail = || Forgot::Failed {
-            why: why.to_owned(),
-        };
-        match removal {
-            Removal::SignIn => Self::SignIn(Err(why.to_owned())),
-            Removal::Mail => Self::Mail(mail()),
-            Removal::Both => Self::Both(Err(why.to_owned()), mail()),
-        }
-    }
-
-    #[must_use]
-    pub fn sentence(&self) -> String {
-        let grants = |grants: &Result<Revoked, String>| match grants {
-            Ok(revoked) => revoked.sentence().to_owned(),
-            Err(failed) => format!("its sign-in is still kept: {failed}"),
-        };
-        match self {
-            Self::SignIn(revoked) => grants(revoked),
-            Self::Mail(forgot) => forgot.sentence(),
-            Self::Both(revoked, forgot) => format!("{}; {}", grants(revoked), forgot.sentence()),
-        }
-    }
-}
-
-/// Deletes what the box kept for one removed account, as its [`Removal`] says, under the
-/// sync's hold; held in no capability record, so only a mail account's removal reaches it.
+/// Deletes the mail the box kept for one removed account, under the sync's hold; held in no
+/// capability record, so only a mail account's removal reaches it.
 pub trait Forget {
-    fn forget(&self, account: &MailAccount, removal: Removal) -> Forgotten;
+    fn forget(&self, account: &MailAccount) -> Forgot;
 }
 
 /// The folder under the mail root `account`'s mail is kept in, `None` for a name that could

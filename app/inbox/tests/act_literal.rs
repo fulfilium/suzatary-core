@@ -77,7 +77,7 @@ fn every_act() -> Vec<String> {
         r#"{"act":"act","kind":"drive_read","path":"/my-files/Taxes/return.pdf"}"#.to_owned(),
         r#"{"act":"act","kind":"coding_session","task":"Make the inbox's act a literal."}"#.to_owned(),
         r#"{"act":"act","kind":"connect","connection":{"template":"ics","params":["WORK"]}}"#.to_owned(),
-        r#"{"act":"act","kind":"connect","connection":{"template":"imap-device-code","params":["ada@example.test","consumers"]}}"#.to_owned(),
+        r#"{"act":"act","kind":"connect","connection":{"template":"microsoft","params":["ada@example.test","consumers"]}}"#.to_owned(),
         r#"{"act":"act","kind":"connect","connection":{"template":"git-remote","params":[]}}"#.to_owned(),
         r#"{"act":"act","kind":"disconnect","connection":{"template":"lieer","params":["ada@example.test"]}}"#.to_owned(),
         r#"{"act":"act","kind":"grant","plugin":"ics","origin":"https://cal.example.test"}"#.to_owned(),

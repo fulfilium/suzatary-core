@@ -2,7 +2,6 @@
 //! about which fields a record has.
 //!
 //! - The triage agent cannot send, notify or name a peer: its `Agent` has no such field.
-//! - Reading mail never yields a send token: [`ImapToken`] and [`SmtpToken`] are two types.
 //! - Rendered means confirmed: `Render::html` takes an [`Escaped`], which only
 //!   [`Content::Confirmed`] yields.
 //! - Loopback never writes: an actor is a [`Login`], and only [`Whois`] mints one.
@@ -90,47 +89,13 @@ impl fmt::Debug for Secret {
     }
 }
 
-/// A token that may read a mailbox over IMAP, a type apart from [`SmtpToken`] so it cannot send.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImapToken(Secret);
-
-impl ImapToken {
-    /// Only the token store's refresh calls this.
-    #[must_use]
-    pub fn from_refresh(secret: Secret) -> Self {
-        Self(secret)
-    }
-
-    #[must_use]
-    pub fn secret(&self) -> &Secret {
-        &self.0
-    }
-}
-
-/// An access token that may send over SMTP.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SmtpToken(Secret);
-
-impl SmtpToken {
-    /// Only the token store's refresh calls this.
-    #[must_use]
-    pub fn from_refresh(secret: Secret) -> Self {
-        Self(secret)
-    }
-
-    #[must_use]
-    pub fn secret(&self) -> &Secret {
-        &self.0
-    }
-}
-
-/// An access token that may read and edit a Microsoft account's calendars through Graph, a type
-/// apart from [`ImapToken`] and [`SmtpToken`] so neither mail consent can touch a calendar.
+/// An access token that may write to a Microsoft account's calendar through Graph, a type apart
+/// from a mail bearer so no mail consent can touch a calendar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarToken(Secret);
 
 impl CalendarToken {
-    /// Only a refresh calls this: the token store's, or a grant's sign-in.
+    /// Only a grant's sign-in calls this.
     #[must_use]
     pub fn from_refresh(secret: Secret) -> Self {
         Self(secret)
@@ -175,12 +140,12 @@ mod tests {
 
     #[test]
     fn a_secret_does_not_print_itself() {
-        let token = ImapToken::from_refresh(Secret::new("hunter2"));
+        let token = CalendarToken::from_refresh(Secret::new("hunter2"));
         let shown = format!("{token:?}");
         assert!(
             !shown.contains("hunter2"),
             "a token printed itself: {shown}"
         );
-        assert_eq!(shown, "ImapToken(Secret(<redacted>))");
+        assert_eq!(shown, "CalendarToken(Secret(<redacted>))");
     }
 }

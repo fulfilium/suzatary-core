@@ -154,7 +154,6 @@ fn served(
     );
     let server = common::Server::new(Arc::clone(&fakes), deployment(), this_box)
         .real_acts(
-            tag,
             "her@study.test",
             common::again(&fakes.conversations),
             common::ScriptedOauth::new(Vec::new()),
@@ -718,7 +717,6 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
     let base = common::Server::new(Arc::clone(&fakes), building(), Vec::new())
         .mounting(planned("coding-build-plan"))
         .real_acts(
-            "coding-build",
             "her@study.test",
             common::again(&fakes.conversations),
             common::ScriptedOauth::new(Vec::new()),
@@ -908,7 +906,6 @@ fn afresh_box(routine: String) -> (common::Running, Arc<Fakes>) {
         common::loopback_is_this_box(),
     )
     .real_acts(
-        "coding-afresh",
         "her@study.test",
         common::again(&fakes.conversations),
         common::ScriptedOauth::new(Vec::new()),

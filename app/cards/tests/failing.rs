@@ -32,11 +32,7 @@ fn work() -> Connection {
 }
 
 fn account() -> Connection {
-    Connection::parse(
-        "imap-device-code",
-        &["ada@example.test".to_owned(), "consumers".to_owned()],
-    )
-    .expect("an account")
+    Connection::parse("bridge", &["ada@example.test".to_owned()]).expect("an account")
 }
 
 fn google() -> Connection {

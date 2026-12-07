@@ -7,7 +7,6 @@
 
 pub mod calendar;
 pub mod corpus;
-pub mod dial;
 pub mod gmail;
 pub mod google;
 pub mod graph;
@@ -15,11 +14,9 @@ pub mod junk;
 pub mod mail_sync;
 pub mod mailbox;
 pub mod move_grants;
-pub mod oauth;
 pub mod older;
 pub mod plugged;
 pub mod pullers;
-pub mod server;
 pub mod signing;
 pub mod smtp;
 pub mod sync;

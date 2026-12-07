@@ -197,7 +197,6 @@ fn deployment(path: &Path) {
                     Sync::Google => {
                         "google (lieer, under the box's sign-in with Google)".to_owned()
                     }
-                    Sync::MsImap(ms) => format!("ms-imap ({})", ms.authority),
                     Sync::Proton(proton) => format!("proton ({})", proton.channel),
                     Sync::Plugin(plugged) => format!("plugin ({})", plugged.plugin),
                 };
@@ -216,14 +215,12 @@ fn deployment(path: &Path) {
             println!("  config    {config}");
             println!("  mbsyncrc  {}", read.mail.mbsyncrc.display());
             println!("  last sync {}", read.paths.last_sync.display());
-            println!("  grants    {}", read.paths.oauth.display());
+            println!("  grants    the secret store, by each plugin table's grant names");
             for (email, held) in super::mail::grants(&read) {
-                let says = match held {
-                    Ok(held) if held.is_empty() => {
-                        "none — run `suzatary auth <email>` at a terminal".to_owned()
-                    }
-                    Ok(held) => held.join(", "),
-                    Err(failed) => format!("unreadable: {failed}"),
+                let says = if held.is_empty() {
+                    "none — run `suzatary auth <email>` at a terminal".to_owned()
+                } else {
+                    held.join(", ")
                 };
                 println!("    {email:<28} {says}");
             }

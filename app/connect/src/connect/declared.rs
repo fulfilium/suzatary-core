@@ -190,7 +190,8 @@ impl Declared {
                 }
                 next.plugins
                     .push(fragment.account_manifest(&self.release, setup, choice)?);
-                next.accounts.push(fragment.account_entry(email));
+                next.accounts
+                    .push(fragment.account_entry(email, (setup, choice)));
                 Roster::new(next.accounts.clone())
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }

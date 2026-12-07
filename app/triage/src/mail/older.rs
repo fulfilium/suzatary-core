@@ -11,9 +11,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 
 use super::verbs::Summary;
-use suzatary_mail::mail::imap::{
-    Criteria, ImapError, Key, Maildir, Quoted, Reads, SyncState, maildir_name, reconcile,
-};
+use suzatary_mail::mail::imap::{Criteria, Key, Quoted};
 
 /// Per account; the rest are counted, not fetched.
 pub const MAX_MATCHES: usize = 25;
@@ -25,9 +23,6 @@ pub const MAX_MESSAGE_BYTES: usize = 5 * 1024 * 1024;
 pub(crate) const MAX_TERM_CHARS: usize = 100;
 
 pub(crate) const MAX_TERMS: usize = 12;
-
-/// Sent is not searched: the routine sync already keeps the whole of it on the box.
-pub const IMAP_FOLDER: &str = suzatary_mail::mail::imap::INBOX;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QueryError {
@@ -384,67 +379,6 @@ impl std::fmt::Display for Matched {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pulled {
-    pub matched: usize,
-    pub already: usize,
-    pub landed: usize,
-    pub too_large: usize,
-    pub beyond: usize,
-    /// The older leaf's state to persist.
-    pub state: SyncState,
-}
-
-/// Search `folder` read-only, and write the newest matches that neither `routine` (the routine
-/// pull's state for that folder) nor `state` (this leaf's own) holds into `maildir`, already read.
-pub fn pull<S: Reads + ?Sized, M: Maildir + ?Sized>(
-    session: &mut S,
-    maildir: &M,
-    routine: &SyncState,
-    state: SyncState,
-    folder: &str,
-    criteria: &Criteria,
-) -> Result<Pulled, ImapError> {
-    let selected = session.examine(folder)?;
-    let state = reconcile(state, &selected.uidvalidity);
-    let mut held: BTreeSet<u32> = state.synced.clone();
-    if routine.uidvalidity.as_deref() == Some(selected.uidvalidity.as_str()) {
-        held.extend(&routine.synced);
-    }
-    // The server answers in ascending UID order, oldest first.
-    let mut found = session.search(criteria)?;
-    found.reverse();
-    let Plan {
-        wanted,
-        already,
-        beyond,
-    } = plan(&found, &held, MAX_MATCHES);
-    let mut fetched: BTreeSet<u32> = BTreeSet::new();
-    let mut too_large = 0;
-    for uid in wanted {
-        let Some(raw) = session.fetch_peek(uid)? else {
-            continue;
-        };
-        if raw.len() > MAX_MESSAGE_BYTES {
-            too_large += 1;
-            continue;
-        }
-        maildir.write(&maildir_name(&raw, uid, false), false, &raw)?;
-        fetched.insert(uid);
-    }
-    Ok(Pulled {
-        matched: found.len(),
-        already,
-        landed: fetched.len(),
-        too_large,
-        beyond,
-        state: SyncState {
-            synced: state.synced.union(&fetched).copied().collect(),
-            ..state
-        },
-    })
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Found {
     pub folders: Vec<String>,
@@ -577,12 +511,9 @@ pub fn coverage(range: Range, accounts: &[AccountOlder]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use proptest::prelude::*;
 
     use super::*;
-    use suzatary_mail::mail::imap::Selected;
 
     fn day(text: &str) -> NaiveDate {
         suzatary_base::day::parse_day(text).expect("a date")
@@ -590,10 +521,6 @@ mod tests {
 
     fn range() -> Range {
         Range::older(day("2023-01-01"), None, day("2026-10-10")).expect("a range")
-    }
-
-    fn query(text: &str) -> OlderQuery {
-        text.parse().expect("a query")
     }
 
     #[derive(Debug, PartialEq, Eq)]
@@ -778,159 +705,6 @@ mod tests {
         }
     }
 
-    struct Server {
-        uidvalidity: String,
-        messages: BTreeMap<u32, Vec<u8>>,
-        searched: Vec<String>,
-        examined: Vec<String>,
-    }
-
-    impl Reads for Server {
-        fn list(&mut self) -> Result<Vec<String>, ImapError> {
-            Ok(vec![suzatary_mail::mail::imap::INBOX.to_owned()])
-        }
-        fn examine(&mut self, folder: &str) -> Result<Selected, ImapError> {
-            self.examined.push(folder.to_owned());
-            Ok(Selected {
-                uidvalidity: self.uidvalidity.clone(),
-            })
-        }
-        fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
-            self.searched.push(criteria.to_string());
-            Ok(self.messages.keys().copied().collect())
-        }
-        fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
-            Ok(self.messages.get(&uid).cloned())
-        }
-    }
-
-    #[derive(Default)]
-    struct Leaf(std::cell::RefCell<BTreeMap<String, bool>>);
-
-    impl Maildir for Leaf {
-        fn write(&self, name: &str, unread: bool, _raw: &[u8]) -> Result<(), ImapError> {
-            self.0.borrow_mut().insert(name.to_owned(), unread);
-            Ok(())
-        }
-        fn file_names(&self) -> Result<Vec<String>, ImapError> {
-            Ok(self.0.borrow().keys().cloned().collect())
-        }
-    }
-
-    fn server(count: u32) -> Server {
-        Server {
-            uidvalidity: "7".to_owned(),
-            messages: (1..=count)
-                .map(|uid| (uid, format!("Subject: {uid}\r\n\r\nbody").into_bytes()))
-                .collect(),
-            searched: Vec::new(),
-            examined: Vec::new(),
-        }
-    }
-
-    fn routine(validity: &str, synced: &[u32]) -> SyncState {
-        SyncState {
-            uidvalidity: Some(validity.to_owned()),
-            synced: synced.iter().copied().collect(),
-            seen_pushed: BTreeSet::new(),
-        }
-    }
-
-    #[test]
-    fn a_pull_takes_the_newest_within_the_cap_and_counts_the_rest() {
-        let mut server = server(30);
-        let leaf = Leaf::default();
-        let done = pull(
-            &mut server,
-            &leaf,
-            &routine("7", &[29, 30]),
-            SyncState::default(),
-            IMAP_FOLDER,
-            &Criteria::of(vec![Key::Since(day("2023-01-01"))]),
-        )
-        .expect("a pull");
-        assert_eq!(
-            (done.matched, done.already, done.landed, done.beyond),
-            (30, 2, MAX_MATCHES, 3)
-        );
-        assert!(leaf.0.borrow().values().all(|unread| !unread), "lands read");
-        assert_eq!(
-            done.state.synced,
-            (4..=28).collect::<BTreeSet<u32>>(),
-            "the newest twenty-five not held"
-        );
-    }
-
-    /// A routine state of another UIDVALIDITY holds nothing.
-    #[test]
-    fn a_second_pull_fetches_nothing_twice() {
-        let mut first = server(3);
-        let leaf = Leaf::default();
-        let done = pull(
-            &mut first,
-            &leaf,
-            &routine("6", &[1, 2, 3]),
-            SyncState::default(),
-            IMAP_FOLDER,
-            &Criteria::all(),
-        )
-        .expect("a pull");
-        assert_eq!(
-            done.landed, 3,
-            "a routine state of another generation holds nothing"
-        );
-        let again = pull(
-            &mut server(3),
-            &leaf,
-            &SyncState::default(),
-            done.state,
-            IMAP_FOLDER,
-            &Criteria::all(),
-        )
-        .expect("a second pull");
-        assert_eq!((again.landed, again.already), (0, 3));
-    }
-
-    #[test]
-    fn a_message_over_the_byte_cap_is_not_kept() {
-        let mut big = server(2);
-        big.messages.insert(2, vec![b'x'; MAX_MESSAGE_BYTES + 1]);
-        let leaf = Leaf::default();
-        let done = pull(
-            &mut big,
-            &leaf,
-            &SyncState::default(),
-            SyncState::default(),
-            IMAP_FOLDER,
-            &Criteria::all(),
-        )
-        .expect("a pull");
-        assert_eq!((done.landed, done.too_large), (1, 1));
-        assert_eq!(leaf.0.borrow().len(), 1);
-    }
-
-    /// No message lands in both leaves: the routine's `SINCE` and the older search's `BEFORE` are
-    /// the same day on the same internal date.
-    #[test]
-    fn the_routine_pull_and_an_older_search_never_meet() {
-        let window = day("2026-10-10");
-        let r = Range::older(day("2023-01-01"), None, window).expect("a range");
-        let criteria = imap_criteria(&query("invite"), r).expect("ascii");
-        assert!(
-            criteria
-                .to_string()
-                .contains(&Key::Before(window).to_string())
-        );
-        assert_eq!(
-            suzatary_mail::mail::imap::Pull::Window {
-                folder: suzatary_mail::mail::imap::INBOX.to_owned(),
-                since: window
-            }
-            .criteria(),
-            Criteria::of(vec![Key::Since(window)])
-        );
-    }
-
     #[test]
     fn the_answer_names_every_account_folder_and_date() {
         let answer = Older::of(
@@ -939,7 +713,7 @@ mod tests {
                 AccountOlder {
                     account: "ada@example.test".to_owned(),
                     outcome: Outcome::Searched(Found {
-                        folders: vec![IMAP_FOLDER.to_owned()],
+                        folders: vec!["INBOX".to_owned()],
                         matched: Matched::Exactly(30),
                         already_here: 2,
                         pulled: Vec::new(),

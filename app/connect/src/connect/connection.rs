@@ -148,12 +148,7 @@ impl Connection {
             (Table::Model, _) => MODEL_KEY.to_owned(),
             (Table::Channel(channel), _) => channel.as_str().to_owned(),
             (_, Params::Label(label)) => label.as_str().to_owned(),
-            (
-                _,
-                Params::Address(email)
-                | Params::Microsoft { email, .. }
-                | Params::Plugin { email, .. },
-            ) => email.as_str().to_owned(),
+            (_, Params::Address(email) | Params::Plugin { email, .. }) => email.as_str().to_owned(),
             (_, Params::Folder(folder)) => folder.to_string(),
             (_, Params::Nothing) => template.id.as_str().to_owned(),
         };
@@ -189,11 +184,11 @@ impl Connection {
     #[must_use]
     pub fn sources(&self) -> Vec<SourceKey> {
         match (&self.template.table, &self.params) {
-            (Table::Account(kind), Params::Address(email) | Params::Microsoft { email, .. }) => {
+            (Table::Account(kind), Params::Address(email)) => {
                 let email = AccountEmail::folded(email);
                 let mut sources = vec![SourceKey::Mail(email.clone())];
                 match kind {
-                    AccountKind::Google | AccountKind::Microsoft => {
+                    AccountKind::Google => {
                         sources.push(SourceKey::GoogleCalendar(email));
                     }
                     AccountKind::Gmail | AccountKind::Proton => {}
@@ -220,11 +215,7 @@ impl Connection {
             // `Connection::new` refuses the mismatched shapes; the box reads nothing from the rest.
             (
                 Table::Link(_),
-                Params::Nothing
-                | Params::Address(_)
-                | Params::Microsoft { .. }
-                | Params::Plugin { .. }
-                | Params::Folder(_),
+                Params::Nothing | Params::Address(_) | Params::Plugin { .. } | Params::Folder(_),
             )
             | (
                 Table::Plugin(..)
@@ -246,12 +237,7 @@ impl Connection {
                 format!("your {} calendar", label.shown())
             }
             (Table::Link(_), Params::Label(label)) => format!("the {} link", label.shown()),
-            (
-                _,
-                Params::Address(email)
-                | Params::Microsoft { email, .. }
-                | Params::Plugin { email, .. },
-            ) => email.to_string(),
+            (_, Params::Address(email) | Params::Plugin { email, .. }) => email.to_string(),
             (_, Params::Folder(folder)) => format!("the Drive folder {folder}"),
             (Table::Always, _) => "the data repository".to_owned(),
             (

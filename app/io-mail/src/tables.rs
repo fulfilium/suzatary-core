@@ -1,5 +1,5 @@
 //! The `[[plugins]]` tables of an instance, as an account that a plugin reads asks them: the grant
-//! of one of its slots, whether that grant is signed in, and the bearer for its calendar.
+//! of one of its slots, whether that grant is signed in, and the bearer for its calendar write.
 //!
 //! A table's grant takes a slot when its name ends in the slot's word: `PLUGIN_MICROSOFT_IMAP`
 //! takes `imap`, `PLUGIN_MICROSOFT_CALENDAR` takes `calendar`.
@@ -9,14 +9,12 @@ use std::time::Duration;
 use suzatary_base::capability::CalendarToken;
 use suzatary_health::health::plugin::{PluginUrl, Refusal};
 use suzatary_io_access::secrets::state;
-use suzatary_mail::mail::account::{ByPlugin, MailAccount, Sync};
+use suzatary_mail::mail::account::ByPlugin;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{Calendar, NeedsLogin, OauthError, Protocol as _, Silent};
+use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
 use suzatary_mail::mail::slot::Slot;
 use suzatary_plugin::{Credential, Effects, SignIn, credential};
-use suzatary_services::plugin::{Allowed, Grant, Manifest, Place, Reads, Sends};
-
-use crate::oauth::TokenStore;
+use suzatary_services::plugin::{Allowed, Grant, Manifest, Place, Sends};
 
 /// How long one sign-in of a grant may take.
 pub(crate) const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
@@ -61,29 +59,20 @@ impl Tables {
             })
     }
 
-    /// A token for the calendar of `account` toward `towards`: the token store's for an account
-    /// that signs in to Microsoft over IMAP, and a plugin account's table's grant for the
-    /// calendar slot, sent only to a url that grant reaches. A read asks the grant for a read, and a
-    /// write asks it for a send, so a grant declared for reading alone never writes an event.
+    /// The token that signs one event's write to the calendar of `by`'s account: the table's
+    /// grant for the calendar slot, sent only to `url`, which that grant must reach. The write asks
+    /// the grant for a send, so a grant declared for reading alone never writes an event.
     ///
     /// # Errors
-    /// The token store's, or [`OauthError::Refused`] naming why a table's grant gave none: no such
-    /// grant, a url it does not reach, or a sign-in the provider or the store refused.
-    pub fn calendar_access(
+    /// [`OauthError::Refused`] naming why the grant gave none: no such grant, a url it does not
+    /// reach, or a sign-in the provider or the store refused.
+    pub fn calendar_write(
         &self,
-        tokens: &TokenStore,
-        account: &MailAccount,
-        towards: Towards,
+        by: &ByPlugin,
+        account: &EmailAddress,
+        url: &str,
     ) -> Result<Silent<CalendarToken>, OauthError> {
-        match &account.sync {
-            Sync::Plugin(by) => {
-                let url = towards.url(&tokens.graph());
-                self.through_grant(by, towards, (account.email.address(), &url))
-            }
-            Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_) => {
-                tokens.access::<Calendar>(account)
-            }
-        }
+        self.through_grant(by, (account, url))
     }
 
     /// Asks for the device code that signs `by` in to the grant its table declares for `slot`.
@@ -110,7 +99,6 @@ impl Tables {
     fn through_grant(
         &self,
         by: &ByPlugin,
-        towards: Towards,
         (account, url): (&EmailAddress, &str),
     ) -> Result<Silent<CalendarToken>, OauthError> {
         let refused = |why: String| OauthError::Refused {
@@ -128,15 +116,10 @@ impl Tables {
             })?;
         let place = PluginUrl::parse(url).ok_or_else(|| refused(format!("{url} is not a url")))?;
         let at = Place::Url(&place);
-        let signed = match towards {
-            Towards::Read => grant
-                .admit::<Reads>(at)
-                .map(|admitted| credential(&admitted, &self.effects, SIGN_IN_WITHIN)),
-            Towards::Write => grant
-                .admit::<Sends>(at)
-                .map(|admitted| credential(&admitted, &self.effects, SIGN_IN_WITHIN)),
-        }
-        .map_err(|unadmitted| refused(unadmitted.to_string()))?;
+        let signed = grant
+            .admit::<Sends>(at)
+            .map(|admitted| credential(&admitted, &self.effects, SIGN_IN_WITHIN))
+            .map_err(|unadmitted| refused(unadmitted.to_string()))?;
         match signed {
             Ok(Credential::Bearer(token)) => Ok(Silent::Token(CalendarToken::from_refresh(token))),
             Ok(Credential::Password(_)) => Err(refused(format!(
@@ -145,13 +128,13 @@ impl Tables {
             ))),
             Err(Refusal::CredentialUnset(_)) => Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted {
                 email: account.to_string(),
-                slot: Calendar::SLOT,
+                slot: Slot::Calendar.name(),
             })),
             Err(Refusal::NeedsAdministrator {
                 code, description, ..
             }) => Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval {
                 email: account.to_string(),
-                slot: Calendar::SLOT,
+                slot: Slot::Calendar.name(),
                 code: code.to_string(),
                 description: description.to_string(),
             })),
@@ -166,24 +149,6 @@ pub fn slot_grant(table: &Allowed, slot: Slot) -> Option<&Grant> {
     table
         .grants()
         .find(|grant| grant.name().label().eq_ignore_ascii_case(slot.name()))
-}
-
-/// Which end of Graph a calendar token is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Towards {
-    /// The read of the calendars.
-    Read,
-    /// The write of one event.
-    Write,
-}
-
-impl Towards {
-    fn url(self, graph: &crate::graph::Graph) -> String {
-        match self {
-            Towards::Read => graph.read_url(),
-            Towards::Write => graph.write_url(),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -209,7 +174,7 @@ mod tests {
         [[plugins.grants]]
         name = "PLUGIN_MICROSOFT_CALENDAR"
         flow = { kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "calendars" }
-        purpose = ["read"]
+        purpose = ["send"]
         origin = "https://graph.example.test"
         paths = ["/v1.0/me/"]
     "#;
@@ -230,25 +195,14 @@ mod tests {
         }
     }
 
-    /// A security boundary: a calendar's bearer is signed in only for a url its grant reaches, and
-    /// an account that never signed in is told so, with nothing sent to the token endpoint.
+    /// A security boundary: a calendar's bearer is signed in only for a url its grant reaches and
+    /// only when the grant is declared for sending, and an account that never signed in is told
+    /// so, with nothing sent to the token endpoint.
     #[test]
     fn a_calendar_bearer_goes_only_where_its_grant_reaches() {
-        #[derive(serde::Deserialize)]
-        struct Instance {
-            #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
-            plugins: Vec<Manifest>,
-        }
-        let manifests = toml::from_str::<Instance>(MICROSOFT)
-            .expect("a table")
-            .plugins;
-        let by = ByPlugin {
-            plugin: "microsoft".to_owned(),
-            inbox_folders: Folders::inbox(),
-            kept_folders: Vec::new(),
-        };
+        let by = microsoft_table();
         let account = EmailAddress::new("ada@example.test").expect("an address");
-        let tables = |held: Vec<(&'static str, &'static str)>| {
+        let tables = |table: &str, held: Vec<(&'static str, &'static str)>| {
             let token = Resp::new(200, r#"{"access_token": "EwB.minted", "expires_in": 3600}"#);
             let http = Arc::new(Scripted::always(Ok(token)));
             let effects = Effects {
@@ -256,19 +210,20 @@ mod tests {
                 secrets: Arc::new(Held(held)),
                 wall: Wall::System,
             };
-            (Tables::new(manifests.clone(), effects), http)
+            (Tables::new(manifests_of(table), effects), http)
         };
-        let calendars = "https://graph.example.test/v1.0/me/calendars";
+        let events = "https://graph.example.test/v1.0/me/calendar/events";
+        let refresh = vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")];
 
-        let (signed_in, http) = tables(vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")]);
-        let token = signed_in.through_grant(&by, Towards::Read, (&account, calendars));
+        let (signed_in, http) = tables(MICROSOFT, refresh.clone());
+        let token = signed_in.calendar_write(&by, &account, events);
         assert!(matches!(token, Ok(Silent::Token(_))), "{token:?}");
         assert_eq!(http.sent().len(), 1);
         for elsewhere in [
-            "https://elsewhere.example.test/v1.0/me/calendars",
+            "https://elsewhere.example.test/v1.0/me/calendar/events",
             "https://graph.example.test/v1.0/other",
         ] {
-            let refused = signed_in.through_grant(&by, Towards::Read, (&account, elsewhere));
+            let refused = signed_in.calendar_write(&by, &account, elsewhere);
             assert!(
                 matches!(refused, Err(OauthError::Refused { .. })),
                 "{elsewhere}: {refused:?}"
@@ -279,20 +234,22 @@ mod tests {
             1,
             "no sign-in was asked for a url the grant does not reach"
         );
-        let written = signed_in.through_grant(&by, Towards::Write, (&account, calendars));
+
+        let reading = MICROSOFT.replace(r#"purpose = ["send"]"#, r#"purpose = ["read"]"#);
+        let (read_only, http) = tables(&reading, refresh);
+        let written = read_only.calendar_write(&by, &account, events);
         assert!(
             matches!(written, Err(OauthError::Refused { .. })),
             "a grant declared for reading alone writes no event: {written:?}"
         );
-        assert_eq!(
-            http.sent().len(),
-            1,
+        assert!(
+            http.sent().is_empty(),
             "and nothing was sent to the token endpoint"
         );
 
-        let (never, http) = tables(Vec::new());
+        let (never, http) = tables(MICROSOFT, Vec::new());
         assert!(matches!(
-            never.through_grant(&by, Towards::Read, (&account, calendars)),
+            never.calendar_write(&by, &account, events),
             Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted { .. }))
         ));
         assert!(http.sent().is_empty());
@@ -301,15 +258,17 @@ mod tests {
         assert!(!signed_in.holds(&by, Slot::Imap));
     }
 
-    fn manifests() -> Vec<Manifest> {
+    fn manifests_of(text: &str) -> Vec<Manifest> {
         #[derive(serde::Deserialize)]
         struct Instance {
             #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
             plugins: Vec<Manifest>,
         }
-        toml::from_str::<Instance>(MICROSOFT)
-            .expect("a table")
-            .plugins
+        toml::from_str::<Instance>(text).expect("a table").plugins
+    }
+
+    fn manifests() -> Vec<Manifest> {
+        manifests_of(MICROSOFT)
     }
 
     fn microsoft_table() -> ByPlugin {
@@ -420,10 +379,10 @@ mod tests {
                 ..tables.effects().clone()
             },
         );
-        let read = tables.through_grant(
+        let read = tables.calendar_write(
             &microsoft_table(),
-            Towards::Read,
-            (&account, "https://graph.example.test/v1.0/me/calendars"),
+            &account,
+            "https://graph.example.test/v1.0/me/calendars",
         );
         assert!(
             matches!(

@@ -25,9 +25,9 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::state::Ledger;
 use suzatary_io_mail::calendar::Inserted;
 use suzatary_io_mail::google::Grants;
-use suzatary_io_mail::oauth::TokenStore;
-use suzatary_io_mail::signing::{Door, Signing};
-use suzatary_io_mail::tables::{Tables, Towards};
+use suzatary_io_mail::graph::Graph;
+use suzatary_io_mail::signing::{Signing, microsoft_table};
+use suzatary_io_mail::tables::Tables;
 use suzatary_io_sources::drive::ReadOnly;
 use suzatary_io_sources::repos::{Author, Mirrors, Stopped};
 use suzatary_lines::secretary::spoken::Plain;
@@ -104,7 +104,7 @@ pub enum Acting {
         /// Read at the tap, so an account added since startup signs in.
         roster: Arc<dyn Edits + Send + Sync>,
         conversations: ActingConversations,
-        tokens: Arc<TokenStore>,
+        graph: Arc<Graph>,
         tables: Arc<Tables>,
         inbox: ActingInbox,
         /// For announcing only: the worker would claim Thinking.
@@ -260,7 +260,9 @@ impl Acting {
         Acting::Real {
             roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
             conversations: stores.conversations,
-            tokens: Arc::new(crate::commands::mail::tokens(instance)),
+            graph: Arc::new(Graph::new(
+                suzatary_mail::mail::oauth::Endpoints::microsoft(),
+            )),
             tables: Arc::new(crate::commands::plugin::tables(instance)),
             inbox: stores.inbox,
             publishing: Arc::new(Publishing {
@@ -372,15 +374,17 @@ impl Acting {
             (
                 Acting::Real {
                     roster,
-                    tokens,
+                    graph,
                     tables,
                     ..
                 },
                 Provider::Microsoft,
             ) => match microsoft_account(roster.as_ref(), account) {
-                Ok(mail_account) => {
-                    microsoft_event((tokens.as_ref(), tables.as_ref()), &mail_account, named)
-                }
+                Ok((mail_account, by)) => microsoft_event(
+                    (graph.as_ref(), tables.as_ref()),
+                    (&mail_account, &by),
+                    named,
+                ),
                 Err(reason) => Performed::Tried(Tried::NotSent { reason }),
             },
             (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, named),
@@ -519,7 +523,6 @@ impl suzatary_server::secretary::routes::Perform for Acting {
             Acting::Real {
                 roster,
                 conversations,
-                tokens,
                 tables,
                 inbox,
                 workers,
@@ -528,7 +531,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
             } => begin_real(
                 roster.as_ref(),
                 conversations,
-                (tokens.as_ref(), tables.as_ref()),
+                tables.as_ref(),
                 inbox,
                 (workers, ended),
                 (id, index),
@@ -546,37 +549,37 @@ impl suzatary_server::secretary::routes::Perform for Acting {
     }
 }
 
-/// The roster's Microsoft account at `address`, or why there is none.
+/// The roster's Microsoft account at `address` and the table of its plugin, or why there is none.
 fn microsoft_account(
     roster: &dyn Edits,
     address: &EmailAddress,
-) -> Result<account::MailAccount, String> {
+) -> Result<(account::MailAccount, account::ByPlugin), String> {
     let declared = roster
         .declared()
         .map_err(|failed| format!("the instance file does not read: {failed}"))?;
     declared
         .accounts
         .into_iter()
-        .find(|held| held.email.is(address.as_str()) && Provider::is_microsoft(&held.sync))
+        .filter(|held| held.email.is(address.as_str()))
+        .find_map(|held| Some((microsoft_table(&held)?.clone(), held)))
+        .map(|(by, held)| (held, by))
         .ok_or_else(|| format!("{address} is no Microsoft account on this box's roster"))
 }
 
 fn microsoft_event(
-    (tokens, tables): (&TokenStore, &Tables),
-    account: &account::MailAccount,
+    (graph, tables): (&Graph, &Tables),
+    (account, by): (&account::MailAccount, &account::ByPlugin),
     (event, effect): (&NewEvent, &EffectName),
 ) -> Performed {
     let address = account.email.address();
-    let token = match tables.calendar_access(tokens, account, Towards::Write) {
+    let token = match tables.calendar_write(by, address, &graph.write_url()) {
         Ok(Silent::Token(token)) => token,
         Ok(Silent::NeedsLogin(needs @ NeedsLogin::AdminApproval { .. })) => {
             return Performed::Tried(Tried::Refused {
                 reason: needs.to_string(),
             });
         }
-        Ok(Silent::NeedsLogin(
-            NeedsLogin::NeverGranted { .. } | NeedsLogin::Lapsed { .. } | NeedsLogin::Google { .. },
-        )) => {
+        Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted { .. } | NeedsLogin::Google { .. })) => {
             return Performed::Tried(Tried::Lacks(suzatary_mail::mail::lacking::Lacking::Grant {
                 account: address.clone(),
                 grant: suzatary_mail::mail::lacking::Grant::Microsoft(
@@ -591,7 +594,7 @@ fn microsoft_event(
         }
     };
     ended(
-        tokens.graph().insert(&token, event, effect),
+        graph.insert(&token, event, effect),
         address,
         (event, effect),
     )
@@ -651,7 +654,7 @@ fn ended(
 fn begin_real(
     roster: &dyn Edits,
     conversations: ActingConversations,
-    (tokens, tables): (&TokenStore, &Tables),
+    tables: &Tables,
     inbox: &ActingInbox,
     (workers, ended): (&Arc<Workers>, &Arc<dyn Fn() + Send + Sync>),
     (id, index): (&ConversationId, usize),
@@ -699,10 +702,10 @@ fn begin_real(
             });
         }
     };
-    let Some((named, mail_account, door)) = accounts
+    let Some((named, by)) = accounts
         .names()
         .filter(|(_, held)| held.email.is(account.as_str()))
-        .find_map(|(named, held)| Door::of(held).map(|door| (named, held, door)))
+        .find_map(|(named, held)| microsoft_table(held).map(|by| (named, by)))
     else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(
@@ -713,8 +716,7 @@ fn begin_real(
     };
 
     let named = named.to_string();
-    let signing = match Signing::begin(door, mail_account, consent_for, (&consent, tokens, tables))
-    {
+    let signing = match Signing::begin(by, consent_for, (&consent, tables)) {
         Ok(signing) => signing,
         Err(failed) => {
             tracing::warn!(
@@ -724,9 +726,9 @@ fn begin_real(
             let reason = failed.to_string();
             return Performed::Tried(match failed {
                 OauthError::AdminApproval { .. } => Tried::Refused { reason },
-                OauthError::Unreadable { .. }
-                | OauthError::Refused { .. }
-                | OauthError::NotMicrosoft { .. } => Tried::NotSent { reason },
+                OauthError::Unreadable { .. } | OauthError::Refused { .. } => {
+                    Tried::NotSent { reason }
+                }
             });
         }
     };
@@ -1076,9 +1078,9 @@ fn completion(
             // An administrator's approval is no retry's to win: a tap again meets the same refusal.
             let tried = match failed {
                 OauthError::AdminApproval { .. } => Tried::Refused { reason },
-                OauthError::Unreadable { .. }
-                | OauthError::Refused { .. }
-                | OauthError::NotMicrosoft { .. } => Tried::NotSent { reason },
+                OauthError::Unreadable { .. } | OauthError::Refused { .. } => {
+                    Tried::NotSent { reason }
+                }
             };
             (Performed::Tried(tried), line)
         }

@@ -411,9 +411,9 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
   done
   set -- "${chain_flags[@]}"
   local chain_env=(env)
-  # The calendar the lapsed connections declare is the fence plugin's `emit` mode, pinned by its
-  # digests: no connector.
-  if [[ " $* " == *" --connections lapsed "* ]]; then
+  # The links server's calendar is the fence plugin's `emit` mode, pinned by its digests: no
+  # connector.
+  if [[ "$name" == links ]]; then
     { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; }
     chain_env+=("XDG_STATE_HOME=$work/$name/state" "SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
   fi
@@ -438,7 +438,7 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
   if [[ " $* " == *" --model unanswered "* ]]; then
     serve_env+=("PATH=$fake_bin:$PATH")
   fi
-  if [[ " $* " == *" --connections lapsed "* ]]; then
+  if [[ "$name" == links ]]; then
     serve_env+=("SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
   fi
   printf '%s\0' "${serve_env[@]}" "$fixture_bin" serve \
@@ -604,8 +604,8 @@ start proposed --login e2e-reader@example.invalid --propose --reviewed
 # Its model's last call failed, so the box files the card that connects a model.
 start bootstrap --settings --model unanswered
 start connect --settings --connected calendar
-# web/e2e/links.test.ts: an unstored calendar link and a Microsoft account that cannot send yet.
-start links --settings --connections lapsed
+# web/e2e/links.test.ts: an unstored calendar link.
+start links --settings
 # web/e2e/google.test.ts: every request the box makes to Google reaches the fake and nothing else.
 printf '%s\0' "$fixture_bin" fake-google --port 0 >"$work/fake-google.argv"
 launch fake-google
