@@ -46,6 +46,8 @@ mod object_replica;
 mod opened;
 #[path = "operator_tap.rs"]
 mod operator_tap;
+#[path = "scene.rs"]
+mod scene;
 #[path = "set_up.rs"]
 mod set_up;
 #[path = "signatures.rs"]
