@@ -6,6 +6,13 @@ use suzatary_pages::runtime::{Context, Effect, Gate, Input, Reach};
 use suzatary_pages::settings::{Act, Ask, Flags, Msg, Section, Settings};
 use viewtree::Answer;
 
+/// The framework's generic types, with this application's types as their parameters (`runtime.rs`).
+const APPLICATION: &str = "
+export type Effect<A> = prosopon.Effect<A, AppEffect<A>>;
+export type Input<H, A, S> = prosopon.Input<Context, H, A, S>;
+export type Sub = prosopon.Sub<Local, KeyKind>;
+";
+
 /// `web/src/wire/generated/pages.ts` is declared here, once.
 #[test]
 fn generates_the_pages_boundary_types() {
@@ -61,12 +68,15 @@ fn generates_the_pages_boundary_types() {
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );
-    out.push_str("import type { Answer, Reading, Scroll, Verdicts } from \"./viewtree\"\n");
+    out.push_str("import type { Verdicts } from \"./viewtree\"\n");
+    out.push_str("import type * as prosopon from \"./prosopon\"\n");
     out.push_str("\nexport ");
     out.push_str(suzatary_api::wire::SPEC_NODE);
     out.push('\n');
-    d.out.retain(|decl| !viewtree::contract::declares(decl));
+    d.out
+        .retain(|decl| !viewtree::contract::declares(decl) && !prosopon::contract::declares(decl));
     exported(&mut out, d.out);
+    out.push_str(APPLICATION);
     out.push_str(&suzatary_pages::verdict::typescript());
     if let Ok(dir) = std::env::var("TS_RS_EXPORT_DIR") {
         std::fs::create_dir_all(&dir).expect("the export directory is writable");

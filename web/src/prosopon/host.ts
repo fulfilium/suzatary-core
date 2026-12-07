@@ -3,10 +3,10 @@
 // route and no store: the program, its effects, its verdicts and its handlers are the application's.
 
 import type { Handle, SubPatch } from "../wire/generated/viewtree"
-import type painter from "../painter/painter"
-import run from "../painter/run"
-import soon from "../painter/soon"
-import { measure } from "../app/perf"
+import type painter from "./painter"
+import run from "./run"
+import soon from "./soon"
+import { measure } from "./measure"
 import drain from "./drain"
 import subscribed from "./subscribed"
 

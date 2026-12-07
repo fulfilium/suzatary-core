@@ -2,7 +2,6 @@
 // page asks for (`Effect::Scroll`), and the room beneath the end that a page reserves (`data-room`).
 
 import type { Scroll } from "../wire/generated/viewtree"
-import reading from "../algebra/reading"
 
 export namespace scroll {
   export type Place = "bottom" | "above"
@@ -160,9 +159,11 @@ export namespace scroll {
     return b
   }
 
-  export const of = (box: Element): reading.Reading<Scrolled> => {
+  // Where the reader is, and a way to hear it move.
+  export type Watched = { readonly now: () => Scrolled; readonly hear: (moved: () => void) => () => void }
+  export const of = (box: Element): Watched => {
     const b = of_(box)
-    return reading.held(() => b.last, f => (b.ears.add(f), () => void b.ears.delete(f)))
+    return { now: () => b.last, hear: f => (b.ears.add(f), () => void b.ears.delete(f)) }
   }
 
   // After a step's patches.

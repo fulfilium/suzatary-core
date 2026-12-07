@@ -3,7 +3,7 @@
 
 import type { DeskFlags, DeskOrigin, DeskSaid, DeskSay, DockPress, DockSaid, Drawing, Drawn, Navigate, Route, ShellAsk, Undrawn } from "../wire/generated/pages"
 import type { Desk } from "../pages/views"
-import painter from "../painter/painter"
+import painter from "../prosopon/painter"
 
 export namespace desk {
   export type T = {

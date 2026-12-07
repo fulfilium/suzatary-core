@@ -1,8 +1,8 @@
-// The rehearsal worker drives each page's class through its rehearsal (`Hosted::rehearsal`) as `painter/run.ts` does.
+// The rehearsal worker drives each page's class through its rehearsal (`Hosted::rehearsal`) as `prosopon/run.ts` does.
 // V8 compiles a wasm function at its first call, into the module every thread shares, so a visit finds compiled what
 // the rehearsal's inputs reach; what only a later reading reaches compiles on the page's thread.
 
-import deliver, { named } from "../painter/deliver"
+import deliver, { named } from "../prosopon/deliver"
 import { type Written, written } from "./written"
 import time from "../app/time"
 import rehearsal from "./rehearsal"
