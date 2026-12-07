@@ -81,29 +81,25 @@ impl Kind {
             }
         }
     }
-
-    /// The name the effect's `type` tag carries.
-    #[must_use]
-    pub fn name(self) -> String {
-        format!("{self:?}")
-    }
 }
 
 /// The TypeScript `VERDICTS` table, one row for each effect of the framework's own.
 #[must_use]
 pub fn typescript() -> String {
-    let word = |v: &dyn std::fmt::Debug| format!("\"{v:?}\"");
-    let rows: String = Kind::ALL
+    let rows = Kind::ALL
         .iter()
         .map(|k| {
-            let v = k.verdicts();
-            let (hidden, leaving, owing) = (word(&v.hidden), word(&v.leaving), word(&v.owing));
+            let Verdicts {
+                hidden,
+                leaving,
+                owing,
+            } = k.verdicts();
             format!(
-                "  {}: {{ hidden: {hidden}, leaving: {leaving}, owing: {owing} }},\n",
-                k.name()
+                "  {k:?}: {{ hidden: \"{hidden:?}\", leaving: \"{leaving:?}\", owing: \"{owing:?}\" }},\n"
             )
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     format!(
         "\nexport const VERDICTS = {{\n{rows}}} as const satisfies {{ readonly [K in Effect<unknown, never>[\"type\"]]: Verdicts }}\n"
     )
