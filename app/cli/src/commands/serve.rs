@@ -64,6 +64,15 @@ pub struct Serving {
 /// Performs a tapped act through the pages' handles.
 pub type Performing = Box<dyn FnOnce(ActingStores, Arc<Workers>) -> Acting + Send>;
 
+/// The asks store, begun so a tab's first ask has a prodrome to rest on: a tab may not begin one.
+fn asks_begun(instance: &Instance) -> Arc<Objects<suzatary_stores::asks::AskEvent>> {
+    let asks = Objects::open(instance.asks());
+    if let Err(failed) = asks.begin() {
+        tracing::warn!("serve: the asks are not begun: {failed}");
+    }
+    Arc::new(asks)
+}
+
 pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()> {
     use suzatary_io_local::{epochs, frontiers};
     // Declared first, so a server that cannot write them does not start.
@@ -103,7 +112,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
                 instance.requests(),
                 instance.paths.answers.clone(),
             )),
-            asks: Arc::new(Objects::open(instance.asks())),
+            asks: asks_begun(instance),
             pairings: Arc::new(suzatary_io_local::pairing::Pairings::at(
                 instance.paths.pairing.clone(),
             )),

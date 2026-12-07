@@ -237,6 +237,23 @@ pub(crate) fn take(
             let aliases = topics.aliases;
             routes::receive_changes(aliases, posted, &shared, frontiers, writer, recording)
         }
+        WrittenName::Asks => {
+            let seats = routes::Beside {
+                posted: &keyless()?,
+                keep: &nothing,
+                world: &(),
+            };
+            let receipt = routes::receive_changes(
+                &*call.state.asks,
+                posted,
+                &seats,
+                frontiers,
+                writer,
+                recording,
+            )?;
+            call.state.tapped();
+            Ok(receipt)
+        }
     }
     .map(Json)
 }

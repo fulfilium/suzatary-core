@@ -15,7 +15,7 @@ use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Printed;
 use suzatary_store::replica::objects::{self, Move, Object, Objects, Policy};
 use suzatary_store::replica::writes::{Answer, Refusal};
-use suzatary_store::{receipt, snapshot};
+use suzatary_store::snapshot;
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
 use wasm_bindgen::JsError;
 
@@ -559,7 +559,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Pulled for Store<E, N, SIGNA
 
 impl Store<AskEvent> {
     pub(crate) fn standing_envelopes(&self) -> Vec<(Hash, Envelope<AskEvent>)> {
-        let schema = AskVocabulary::default();
+        let schema = AskVocabulary;
         self.replica
             .standing()
             .iter()
@@ -572,7 +572,8 @@ impl<E: suzatary_stores::stores::Store + Opened> Store<E> {
     /// The asks' refusals of what the tab wrote here, held as refused; none where none is new.
     pub fn refused_in(&mut self, asks: &Store<AskEvent>) -> Result<Option<Step>, JsError> {
         let objects = asks.standing_envelopes();
-        let refused = receipt::refusals(objects.iter().map(|(name, o)| (name, o)), &E::KIND);
+        let refused =
+            suzatary_stores::asks::refusals(objects.iter().map(|(name, o)| (name, o)), &E::KIND);
         let m = self.moved(|r| r.refused(refused));
         match &m {
             Move::Own(owned) if owned.is_empty() => Ok(None),
@@ -709,6 +710,12 @@ macro_rules! objects_store {
     ($name:ident = $schema:ty) => {
         $crate::object_rows::objects_store!($name = $schema, unread);
         $crate::object_rows::objects_store!(@readings $name);
+    };
+    // The asks: the tab reads the box's refusals now, and writes its own asks from stage 5's second
+    // pull request, which makes the store `written`.
+    ($name:ident = $schema:ty, asked) => {
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
+        $crate::object_rows::objects_store!(@refusable $name);
     };
     ($name:ident = $schema:ty, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());

@@ -197,14 +197,17 @@ pub enum WrittenName {
     Topics,
     #[serde(rename = "topic-aliases")]
     TopicAliases,
+    #[serde(rename = "asks")]
+    Asks,
 }
 
 impl WrittenName {
-    pub const ALL: [WrittenName; 4] = [
+    pub const ALL: [WrittenName; 5] = [
         WrittenName::Inbox,
         WrittenName::Lines,
         WrittenName::Topics,
         WrittenName::TopicAliases,
+        WrittenName::Asks,
     ];
 
     /// The store a path segment names, where a tab writes it.
@@ -222,6 +225,7 @@ impl WrittenName {
             WrittenName::Lines => StoreName::Lines,
             WrittenName::Topics => StoreName::Topics,
             WrittenName::TopicAliases => StoreName::TopicAliases,
+            WrittenName::Asks => StoreName::Asks,
         }
     }
 }

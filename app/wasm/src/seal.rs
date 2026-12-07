@@ -20,7 +20,6 @@ use suzatary_lines::secretary::line_shape::TemplateId;
 use suzatary_lines::secretary::object_stores;
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::wire::lines::{NodeHeader, ReceiptPayload};
-use suzatary_store::receipt;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Own, Refusal};
 use wasm_bindgen::prelude::*;
@@ -490,7 +489,7 @@ impl Lines {
 
     /// The asks' refusals of the own writes, held as refused; none where none is new.
     pub fn refused_in(&mut self, asks: &crate::asks::Asks) -> Result<Option<Step>, JsError> {
-        let refused = receipt::refusals(
+        let refused = suzatary_stores::asks::refusals(
             asks.0
                 .standing_envelopes()
                 .iter()

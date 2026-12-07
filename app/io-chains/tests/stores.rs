@@ -611,15 +611,17 @@ fn topics(root: &Path) {
 fn asks(root: &Path) {
     let asks: Objects<suzatary_stores::asks::AskEvent> = Objects::open(root.join(ASKS));
     rooted(&asks, "asks");
-    asks.append(suzatary_store::receipt::refused(
-        Hash::new("ab".repeat(32)).expect("a name"),
-        at(17, 0),
-        suzatary_stores::asks::keeper(),
-        (
-            suzatary_stores::stores::Kind::Topics,
-            suzatary_store::receipt::Grounds::Final,
+    asks.append(suzatary_stores::asks::AskEvent::from(
+        suzatary_store::receipt::refused(
+            Hash::new("ab".repeat(32)).expect("a name"),
+            at(17, 0),
+            suzatary_stores::asks::keeper(),
+            (
+                suzatary_stores::stores::Kind::Topics,
+                suzatary_store::receipt::Grounds::Final,
+            ),
+            "rests on cd…, which this box does not hold".to_owned(),
         ),
-        "rests on cd…, which this box does not hold".to_owned(),
     ))
     .expect("appends");
 }
@@ -854,7 +856,7 @@ fn decisions_and_topics_read(database: &suzatary_stores::stores::Database<'_>) {
     .expect("reads");
     assert_eq!(reading.memberships().len(), 1);
     let asks = database.asks.objects().expect("reads");
-    let refused = suzatary_store::receipt::refusals(
+    let refused = suzatary_stores::asks::refusals(
         asks.iter().map(|(name, object)| (name, object)),
         &suzatary_stores::stores::Kind::Topics,
     );

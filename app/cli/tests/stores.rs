@@ -533,8 +533,7 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
     );
 }
 
-/// An untrusted or unsigned change is refused and recorded nowhere, and the box alone writes the
-/// inbox, the lines and the asks.
+/// An untrusted or unsigned change is refused and recorded nowhere.
 #[test]
 fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
     let live = writing("stores-topic-refused");
@@ -585,12 +584,6 @@ fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
     )));
     assert_eq!(after["heads"], begun["heads"]);
     assert_eq!(objects(&live, "topics", "")["heads"], json!(heads));
-    live.post(
-        "the asks",
-        "/api/stores/asks/objects",
-        &json!({"objects": []}),
-    )
-    .expect(405, &[]);
 }
 
 /// Each key one more than the last.
