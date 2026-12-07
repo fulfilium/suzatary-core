@@ -147,9 +147,16 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
         "suzatary-wasm-dev",
         "suzatary-views-wasm-dev",
     ];
+    // Master's own tool, built from the flake of the checkout before anything of the tree is read.
+    let tool = "nix build --option accept-flake-config false --no-update-lock-file --out-link train-tool .#suzatary-tooling";
+    assert_eq!(build.matches(tool).count(), 1, "master's train tool, once");
+    assert!(
+        at(build, tool) < at(build, "      - name: Checkout the tree to build")
+            || at(build, tool) < at(build, "      - name: The tree holds no private history")
+    );
     let builds: Vec<&str> = build
         .lines()
-        .filter(|l| l.contains("nix build --"))
+        .filter(|l| l.contains("nix build --") && !l.contains(".#suzatary-tooling"))
         .collect();
     assert_eq!(builds.len(), 1, "one build: {builds:?}");
     assert!(
@@ -178,12 +185,21 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
             "nothing runs {never}"
         );
     }
+    for built in [
+        "nix build --inputs-from . --out-link cachix nixpkgs#cachix\n",
+        "nix build --option accept-flake-config false --no-update-lock-file --out-link train-tool .#suzatary-tooling\n",
+    ] {
+        assert!(
+            at(push, built) < at(push, "actions/download-artifact@"),
+            "master's {built} is built before anything of the build job is read"
+        );
+    }
     assert!(
-        at(
-            push,
-            "run: nix build --inputs-from . --out-link cachix nixpkgs#cachix\n"
-        ) < at(push, "actions/download-artifact@"),
-        "master's cachix is built before anything of the build job is read"
+        !push
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .any(|l| l.contains("scripts/train.sh") || l.contains("cargo")),
+        "the push job runs the tool nix built, and compiles nothing"
     );
     let import = section(push, "      - name: Import the paths");
     assert!(

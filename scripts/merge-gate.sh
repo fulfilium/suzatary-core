@@ -681,6 +681,8 @@ keyed_by_outputs web-test build-web e2e nix-web
 # shellcheck disable=SC2329
 nix_module() {
   nix build --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).suzatary-module"
+  # The publication's two jobs build the train's tool from the flake, so a change that breaks it fails here.
+  nix build --no-link .#suzatary-tooling
 }
 step tree nix-module      all runners     nix_module
 step tree release-free    $rust nothing   scripts/release-free.sh

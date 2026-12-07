@@ -12,8 +12,6 @@
 #                    clone of the public repository before a deploy (app/tooling/src/release.rs)
 #   core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
 #                    core's repository settings, set once by the operator at a terminal
-#   cache-unserved closure|list <in> <dir>
-#                    what a publication run sends to the binary cache (publication.yml)
 #   adopt-signatures device signatures adopted on the fetcher, after a deploy that signs
 #
 # Run inside `nix develop .#triage`, from a clean checkout; it never touches the data repository.
@@ -36,7 +34,7 @@ die() {
 }
 say() { printf 'train: %s\n' "$*" >&2; }
 usage() {
-  echo "usage: scripts/train.sh nightly | live [--dry] [--watch] | admit <pr> <commit> | release | core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>] | cache-unserved closure|list <in> <dir> | adopt-signatures" >&2
+  echo "usage: scripts/train.sh nightly | live [--dry] [--watch] | admit <pr> <commit> | release | core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>] | adopt-signatures" >&2
   exit 64
 }
 
@@ -59,7 +57,7 @@ mkdir -p "$state"
 # The train's tool, built from this checkout before anything else into its own target under .git,
 # so a change to the tool is gated by it; under a test seam, apart, with seams.
 case "${1:-}" in
-  nightly | live | admit | release | core-settings | cache-unserved | adopt-signatures)
+  nightly | live | admit | release | core-settings | adopt-signatures)
     tool="$(git rev-parse --path-format=absolute --git-common-dir)/train/tool" features=()
     if [[ -n "${!SUZATARY_TRAIN_*}" ]]; then tool+=-seams && features=(--features seams); fi
     # Every verb but `nightly` takes no lock, so none builds into the target whose binary a locked
@@ -91,7 +89,7 @@ case "${1:-}" in
 esac
 
 case "${1:-}" in
-  nightly | live | admit | release | core-settings | cache-unserved | adopt-signatures)
+  nightly | live | admit | release | core-settings | adopt-signatures)
     SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
   *) usage ;;
 esac
