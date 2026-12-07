@@ -389,8 +389,8 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      counted "attempt N" is gone: an ask's name tells one request from the next with no count, and
      two asks of one todo are two cards. The route took the filing lock itself to number attempts;
      the performer calls `filed::file`, which takes the inbox's hold as every filer does. The
-     page waits for the answer as a forget does (`Told::Held`), disables the button while it
-     waits, and goes to the build conversation on `Done` or `Found`; a refusal (`Declined`) is
+     page waits for the answer as a forget does (`Told::Held`); a second tap is
+     answered `Already` and does nothing; it goes to the build conversation on `Done` or `Found`; a refusal (`Declined`) is
      a toast in the box's words, as the route's 409 was. The route's integration test keeps its
      laws (a closed todo and another chain's are refused, two at once, a dismissed card frees a
      slot, a dropped session builds again) and asks through the asks store.
