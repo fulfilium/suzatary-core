@@ -18,6 +18,12 @@ tests = 500000
 # not refuse them; a unit not listed that crosses `use` is refused.
 over_use = ["cli", "inbox", "lines", "secretary"]
 
+# The units that stand on no unit of this application: `viewtree`, `tiles` and `prosopon` are the
+# page framework (docs/FRAMEWORK-PLAN-2026-11-02.md §4), which can leave for a repository of its own
+# as they are. The guard refuses a `depends` of one of them that names a unit outside this list.
+[framework]
+units = ["prosopon", "tiles", "viewtree"]
+
 # Characters per token for each kind of file, measured with Claude's tokenizer by
 # `scripts/context.sh calibrate` over the files of `tokens.sample`.
 [tokens]

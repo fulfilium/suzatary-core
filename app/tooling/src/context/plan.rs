@@ -21,11 +21,21 @@ pub struct Plan {
     pub repository: Repository,
     /// The dated plans that guide an open roadmap task, read by that task's session alone.
     pub in_force: Vec<InForce>,
+    /// The units that may leave this repository.
+    pub framework: Framework,
     /// The units, in the file's order.
     #[serde(rename = "unit")]
     pub units: Vec<Unit>,
     #[serde(rename = "library")]
     pub(crate) libraries: Vec<Library>,
+}
+
+/// The units that depend on no unit of this application, only on external libraries and on each
+/// other.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Framework {
+    pub units: BTreeSet<String>,
 }
 
 /// The budgets, in tokens.
@@ -187,6 +197,14 @@ impl Plan {
                 "{FILE}: {} re-exports what is no external library",
                 external.name
             );
+        }
+        if let Some(name) = plan
+            .framework
+            .units
+            .iter()
+            .find(|name| !plan.units.iter().any(|unit| &unit.name == *name))
+        {
+            bail!("{FILE}: framework names {name}, which is no unit");
         }
         let mut files = BTreeSet::new();
         if let Some(row) = plan.in_force.iter().find(|row| !files.insert(&row.file)) {
