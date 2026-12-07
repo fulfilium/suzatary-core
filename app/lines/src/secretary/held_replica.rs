@@ -4,6 +4,7 @@
 //! The readings are told the landed row's readable nodes and keys after each move of the rows, so
 //! they read that row and nothing else. A print is kept whatever the rows name.
 
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
@@ -766,7 +767,7 @@ impl HeldReplica {
         let landed = self.kept.rows.landed();
         let keys = landed.keys();
         // A key an erasure or a reseal retired is never served again: its record need not wait.
-        let retired = self.outlines.retired(&self.pending(), &|_| true);
+        let retired = LazyCell::new(|| self.outlines.retired(&self.pending(), &|_| true));
         self.own
             .iter()
             .filter(|own| own.answer == Answer::Taken || self.holds(own.node.name()))
