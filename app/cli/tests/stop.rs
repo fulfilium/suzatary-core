@@ -103,13 +103,16 @@ fn a_stop_before_any_round_takes_the_question_closes_it() {
             .model(FakeModel::saying(["{\"say\": \"here\"}"])),
     );
     let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let base = common::Server::new(Arc::clone(&fakes), deployment, Vec::new())
-        .start()
-        .base;
+    let running = common::Server::new(Arc::clone(&fakes), deployment, Vec::new())
+        .idle(std::time::Duration::ZERO)
+        .start();
+    let base = running.base.clone();
     let id = open(&base);
-    // Written with no nudge, as a `say` stands between its write and the worker's round.
     let conversation =
         suzatary_base::conversation_id::ConversationId::new(&id).expect("a conversation id");
+    // The task `open` started would answer a question it reads: wait until it has left the
+    // table, so the write below, made with no nudge, is read by no round before the stop.
+    common::worker_gone(&running.workers, &conversation);
     suzatary_lines::secretary::transcript::push(
         fakes.conversations.conversations(),
         &conversation,
