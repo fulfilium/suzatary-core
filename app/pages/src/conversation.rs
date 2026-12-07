@@ -1655,6 +1655,7 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
                 placed: Placed::Conversation,
                 reach: &m.context.reach,
                 intents: &m.intents,
+                offsets: &m.context.offsets,
                 names,
                 opened: false,
             };

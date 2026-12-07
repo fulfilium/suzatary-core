@@ -35,6 +35,11 @@ use suzatary_topics::wire::topics::{
 use wasm_bindgen::prelude::*;
 
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
+use prodrome_data::event::parse_envelope;
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
+use suzatary_store::replica::held::Node as _;
+use suzatary_store::replica::writes::{Answer, Refusal};
+use suzatary_topics::secretary::tap_drawn::{Door, Here, Sealed};
 
 /// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -308,7 +313,12 @@ impl Lines {
             about: query::about(about.as_deref()).map_err(|r| said(&r))?,
         };
         let memory = memory_of(memory)?;
-        json(&self.payload(&id, &inbox.fold()?, &window, memory.as_ref())?)
+        json(&self.payload(
+            &id,
+            (&inbox.fold()?, &inbox.here()),
+            &window,
+            memory.as_ref(),
+        )?)
     }
 
     /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
@@ -334,7 +344,7 @@ impl Lines {
         let given: HashMap<String, serde_json::Value> =
             given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
-        let fold = inbox.fold()?;
+        let (fold, here) = (inbox.fold()?, inbox.here());
         let about = match query::about(asked.about.as_deref()).map_err(|r| said(&r))? {
             None => (About::Asked, None),
             Some(r) if self.touches(&id, &r) => (About::Asked, Some(r)),
@@ -352,7 +362,7 @@ impl Lines {
         };
         let grouped = rounds::grouped(
             rounds::covering(&window, asked.from, |w| {
-                self.payload(&id, &fold, w, memory.as_ref())
+                self.payload(&id, (&fold, &here), w, memory.as_ref())
             })?,
             &offsets,
         );
@@ -598,7 +608,7 @@ impl Lines {
     fn payload(
         &mut self,
         id: &ConversationId,
-        fold: &Fold,
+        (fold, here): (&Fold, &Here),
         window: &Window,
         memory: Option<&MemoryPayload>,
     ) -> Result<ConversationPayload, JsError> {
@@ -616,6 +626,7 @@ impl Lines {
         };
         let dress = Dress {
             memory,
+            taps: here,
             ..Dress::BARE
         };
         let mut payload = readings::conversation(&read, fold, window, &dress);
@@ -736,8 +747,47 @@ fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {
 
 impl Proposals {
     fn fold(&self) -> Result<Fold, JsError> {
-        let read = self.reading()?.read().map_err(refused)?;
+        let read = self.0.reading()?.read().map_err(refused)?;
         Ok(Fold::of(read.nodes))
+    }
+
+    /// The taps this device wrote, those the box does not hold among them.
+    pub(crate) fn here(&self) -> Here {
+        let replica = self.0.replica();
+        let unsent = replica
+            .unsent()
+            .into_iter()
+            .map(|o| o.name().clone())
+            .collect();
+        let own = replica
+            .own()
+            .filter_map(|own| {
+                let envelope =
+                    parse_envelope::<InboxEvent>(&InboxVocabulary, own.node.literal()).ok()?;
+                let event = envelope.event()?;
+                matches!(event.said, Said::Tapped(_)).then(|| Sealed {
+                    proposal: event.proposal.clone(),
+                    name: own.node.name().clone(),
+                    at: event.at,
+                    door: match &own.answer {
+                        Answer::Refused {
+                            kind: Refusal::Final | Refusal::Outdated,
+                            reason,
+                        } => Door::Refused {
+                            why: reason.clone(),
+                        },
+                        Answer::Refused {
+                            kind: Refusal::Trust | Refusal::Later,
+                            ..
+                        }
+                        | Answer::Unsent
+                        | Answer::Taken
+                        | Answer::LetGo => Door::Open,
+                    },
+                })
+            })
+            .collect();
+        Here { unsent, own }
     }
 }
 

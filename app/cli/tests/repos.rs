@@ -128,7 +128,7 @@ fn a_tapped_patch_opens_a_pull_request_and_nothing_before() {
     );
 
     let branch = branch(&base, &id);
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -321,7 +321,7 @@ fn a_file_from_a_repository_is_sent_as_the_card_showed_it() {
         &["push", "-q", remote.to_str().expect("utf-8"), "main"],
     );
 
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{}/api/secretary/conversations/{id}/proposals/0/tap",
             running.base
@@ -458,7 +458,7 @@ fn a_pushed_branch_without_a_pull_request_is_finished_by_a_tap_again() {
     let payload = exchange(&base, "update my title");
     let id = payload["id"].as_str().expect("an id").to_owned();
     let tap = || {
-        let mut tapped = common::act(
+        let mut tapped = common::act_card(
             &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
             &serde_json::json!({}),
         );

@@ -12,7 +12,7 @@ use suzatary_inbox::wire::inbox::{
     Asker, Asks, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom, FixThen,
     ProposedAct, ProposedObject, Reaches, Subject,
 };
-use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
+use suzatary_topics::wire::topics::{ProposalRow, ProposalState, TapDrawn};
 use viewtree::Attr::{
     Autocapitalize, Autocomplete, Autocorrect, Class, Data, Hidden, Href, Open, Pattern,
     Placeholder, Required, Spellcheck, Title, Type,
@@ -29,6 +29,7 @@ use crate::places::Place;
 use crate::runtime::{
     Act, Answering, AppEffect, Asked, Local, Outcome, Reach, Register, Said, Secret, Untrusted,
 };
+use crate::zone::{Offset, when};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -140,7 +141,7 @@ pub(crate) enum Out {
     Keep(Register, serde_json::Value),
     Act(Key, Act, Secret, Then),
     /// Sign the registration of a key, then tap the card.
-    Endorse(Key, String, String, Then, String, String),
+    Endorse(Key, String, String, Then, String, Asked),
     Reply(Key),
     Focus(String),
     Toast(String),
@@ -153,6 +154,28 @@ pub(crate) struct Cards {
     uis: BTreeMap<Key, Ui>,
     /// Taps whose answer was lost, by the card's signature when tapped.
     lost: BTreeMap<Key, String>,
+}
+
+/// Whether the tab seals the answer as an object (`web/src/stores/asks.ts`'s `taking`): a tap that carries no value and no
+/// endorsement, a dismissal and a drop.
+fn sealed(answer: &Answering, secret: &Secret) -> bool {
+    match answer {
+        Answering::Tap { endorsement, .. } => {
+            endorsement.is_none() && matches!(secret, Secret::None)
+        }
+        Answering::Dismiss { .. } | Answering::Acknowledge | Answering::Drop { .. } => true,
+        Answering::Fix => false,
+    }
+}
+
+/// The card as its row showed it.
+fn asked(key: &Key, row: &ProposalRow) -> Asked {
+    Asked {
+        conversation: key.conversation.clone(),
+        index: key.index,
+        proposal: row.proposal.clone(),
+        from: signature(row),
+    }
 }
 
 /// What moves when the box records an answer to a proposal (`asks.signature`).
@@ -289,6 +312,7 @@ pub(crate) struct Drawn<'a> {
     pub(crate) placed: Placed<'a>,
     pub(crate) reach: &'a Reach,
     pub(crate) intents: &'a Intents,
+    pub(crate) offsets: &'a [Offset],
     pub(crate) names: Names<'a>,
     pub(crate) opened: bool,
 }
@@ -337,11 +361,13 @@ impl Cards {
             Wants::Out(o) => (was.clone(), vec![o]),
             Wants::Answer(answer, after, secret) => {
                 let yes = matches!(answer, Answering::Tap { .. });
-                let at = Asked {
-                    conversation: key.conversation.clone(),
-                    index: key.index,
-                    from: signature(row),
+                // A tap the tab seals is kept, not done: what it did is the card's own reading.
+                let after = if sealed(&answer, &secret) {
+                    After::toast("Tapped")
+                } else {
+                    after
                 };
+                let at = asked(key, row);
                 let then = Then { after, yes };
                 (
                     rest,
@@ -370,22 +396,12 @@ impl Cards {
     }
 
     #[must_use]
-    pub(crate) fn endorsed(
-        key: &Key,
-        signed: String,
-        note: String,
-        then: Then,
-        a: Answer,
-    ) -> Vec<Out> {
+    pub(crate) fn endorsed(key: &Key, at: Asked, note: String, then: Then, a: Answer) -> Vec<Out> {
         match answered::<crate::runtime::Endorsement>(a) {
             Ok(endorsement) => vec![Out::Act(
                 key.clone(),
                 Act::Answer {
-                    at: Asked {
-                        conversation: key.conversation.clone(),
-                        index: key.index,
-                        from: signed,
-                    },
+                    at,
                     answer: Answering::Tap {
                         note,
                         always: false,
@@ -539,7 +555,7 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
                 device.clone(),
                 Then { after: done, yes: true },
                 note,
-                signature(row),
+                asked(key, row),
             )),
             ProposedAct::Email { .. }
             | ProposedAct::Forward { .. }
@@ -853,9 +869,20 @@ enum Acting<'a> {
     Settled,
     Readonly,
     Waiting,
+    /// The owner's tap is in the replica and no response answers it: what is said of where it is.
+    Tapped(String),
     Confirming(usize, &'a CardAnswer),
     Saying,
     Idle,
+}
+
+/// Where the owner's tap stands, from the replica's objects alone.
+fn tapped_line(row: &ProposalRow, offsets: &[Offset]) -> Option<String> {
+    match &row.tapped {
+        TapDrawn::Held { at } => Some(format!("Tapped {} · not at the box yet", when(offsets, at))),
+        TapDrawn::AtBox { at } => Some(format!("Tapped {} · at the box", when(offsets, at))),
+        TapDrawn::Quiet {} | TapDrawn::Refused { .. } => None,
+    }
 }
 
 fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Shown) -> Acting<'a> {
@@ -866,6 +893,8 @@ fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Shown) -> Acting<'a> {
         Acting::Readonly
     } else if shown.waits() {
         Acting::Waiting
+    } else if let Some(line) = tapped_line(row, d.offsets) {
+        Acting::Tapped(line)
     } else {
         match (
             yes_of(row, ui).filter(|_| row.card.problem.is_empty()),
@@ -925,6 +954,11 @@ fn acts(
         Acting::Readonly => return Some(readonly(d)),
         Acting::Waiting => {
             return Some(view! { Div "proposalact-row" [asked_line(shown), reply.cloned()] });
+        }
+        Acting::Tapped(line) => {
+            return Some(
+                view! { Div "proposalact-row" [view! { Span "proposaltapped" [line.as_str()] }, reply.cloned()] },
+            );
         }
         Acting::Confirming(n, a) => {
             let (question, yes) = match &a.asks {
@@ -1044,6 +1078,21 @@ fn details(d: Drawn<'_>, ui: &Ui, carried: usize) -> Node<Ev> {
     ] }
 }
 
+/// What the page asked of the card and what the replica holds of its tap, as one line.
+fn shown(d: Drawn<'_>, index: u32, signed: &str) -> Shown {
+    let asked = d.intents.about(
+        |a| matches!(a, Act::Answer { at, .. } if at.conversation == d.conversation && at.index == index),
+        |a| matches!(a, Act::Answer { at, .. } if at.from != signed),
+    );
+    // A tap the box refused at its door is drawn like an ask it refused, until the person taps again.
+    match (asked, &d.row.tapped) {
+        (Shown::Absent, TapDrawn::Refused { why, .. }) => Shown::Refused {
+            e: format!("Not taken by the box: {why}"),
+        },
+        (shown, _) => shown,
+    }
+}
+
 /// A card's parts in their places, each present or not.
 type Parts = Vec<Option<Node<Ev>>>;
 
@@ -1051,10 +1100,7 @@ fn view(d: Drawn<'_>, ui: &Ui, key: &Key) -> (Vec<(viewtree::Attr, String)>, Par
     let row = d.row;
     let card = &row.card;
     let signed = signature(row);
-    let shown = d.intents.about(
-        |a| matches!(a, Act::Answer { at, .. } if at.conversation == d.conversation && at.index == key.index),
-        |a| matches!(a, Act::Answer { at, .. } if at.from != signed),
-    );
+    let shown = shown(d, key.index, &signed);
     let writes = matches!(d.reach, Reach::Writes);
     let tag = match d.placed {
         Placed::Setup => None,
@@ -1157,12 +1203,12 @@ pub enum Asking {
         then: Then,
         signed: String,
     },
-    /// `signed`: the row's signature at the tap.
+    /// `at.from`: the row's signature at the tap.
     Endorse {
         key: Key,
         then: Then,
         note: String,
-        signed: String,
+        at: Asked,
     },
 }
 
@@ -1212,13 +1258,13 @@ pub(crate) fn effects<A>(
                     told: crate::runtime::Told::Held,
                 }));
             }
-            Out::Endorse(key, actor, device, then, note, signed) => {
+            Out::Endorse(key, actor, device, then, note, at) => {
                 effects.push(Effect::Other(AppEffect::Endorse {
                     ask: ask(Asking::Endorse {
                         key,
                         then,
                         note,
-                        signed,
+                        at,
                     }),
                     actor,
                     key: device,
@@ -1252,8 +1298,8 @@ impl Cards {
                 key,
                 then,
                 note,
-                signed,
-            } => Cards::endorsed(&key, signed, note, then, a),
+                at,
+            } => Cards::endorsed(&key, at, note, then, a),
         }
     }
 
@@ -1270,11 +1316,7 @@ impl Cards {
         Out::Act(
             link.clone(),
             Act::Answer {
-                at: Asked {
-                    conversation: link.conversation.clone(),
-                    index: link.index,
-                    from: signature(row),
-                },
+                at: asked(link, row),
                 answer: tap(String::new(), false),
             },
             Secret::Kept { kept: link.print() },
@@ -1327,7 +1369,7 @@ mod tests {
     /// A row of the sign-in card at `state`, with `outcome`.
     fn row(state: &str, outcome: &str) -> ProposalRow {
         serde_json::from_value(serde_json::json!({
-            "index": 0,
+            "index": 0, "proposal": "p0", "tapped": {"kind": "quiet"},
             "act": {"kind": "auth", "account": "ada@example.test", "sentence": "Sign in."},
             "why": "Because", "sources": ["todo:life/renewcard"], "at": "2026-11-13T09:00:00",
             "state": state, "outcome": outcome, "tries": 0, "turn": 1, "coding": null,

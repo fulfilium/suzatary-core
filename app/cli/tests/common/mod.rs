@@ -3343,15 +3343,22 @@ impl Server {
             None => state,
         };
         let state = self.models.serving(state, signing);
+        let quiet = Arc::clone(&state.tapping);
         if let Some(path) = self.watching {
             runtime().spawn(serve::instance_watched(state.clone(), path));
         }
         if let Some((heartbeat, rings)) = self.health_watching {
             health_watched(&state, &heartbeat, rings);
         }
+        runtime().spawn(serve::executing(state.clone()));
         served(listener, serve::app(state, &self.dist));
+        let base = format!("http://{address}");
+        quiet_of()
+            .lock()
+            .expect("the registry")
+            .insert(base.clone(), quiet);
         Running {
-            base: format!("http://{address}"),
+            base,
             sent,
             acts,
             workers,
@@ -3590,12 +3597,22 @@ pub fn get(url: &str) -> ureq::http::Response<ureq::Body> {
 
 #[must_use]
 pub fn act(url: &str, body: &serde_json::Value) -> ureq::http::Response<ureq::Body> {
+    act_fresh(url, body, &phone())
+}
+
+/// [`act`] as the device holding `key`: each request drawn a nonce of its own.
+#[must_use]
+pub fn act_fresh(
+    url: &str,
+    body: &serde_json::Value,
+    key: &prodrome_dag::sign::Secret,
+) -> ureq::http::Response<ureq::Body> {
     static DRAWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let nonce = format!(
         "{:032x}",
         DRAWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
-    sent_signed(url, body, &phone(), STAMPED, &nonce)
+    sent_signed(url, body, key, STAMPED, &nonce)
 }
 
 /// `object`'s print, then the print of the owner's [`phone`]'s signature of it: what a tab
@@ -3729,6 +3746,201 @@ fn sent_signed(
         at,
         nonce,
     )
+}
+
+/// The card a card route's url names, with its base: `<base>/api/secretary/conversations/<id>/
+/// proposals/<index>/<verb>`.
+fn card_of(url: &str) -> Option<(&str, &str, &str, &str)> {
+    let (base, rest) = url.split_once("/api/secretary/conversations/")?;
+    let (id, rest) = rest.split_once("/proposals/")?;
+    let (index, verb) = rest.split_once('/')?;
+    Some((base, id, index, verb))
+}
+
+/// A JSON answer with `status`, as a route's answer reads.
+fn answer_of(status: u16, body: &serde_json::Value) -> ureq::http::Response<ureq::Body> {
+    ureq::http::Response::builder()
+        .status(status)
+        .body(ureq::Body::builder().data(serde_json::to_vec(body).expect("JSON prints")))
+        .expect("an answer")
+}
+
+/// [`act_card_signed`] as the owner's [`phone`].
+#[must_use]
+pub fn act_card(url: &str, body: &serde_json::Value) -> ureq::http::Response<ureq::Body> {
+    card_acted(url, body, &phone(), || act(url, body))
+}
+
+/// What a device does when it taps, dismisses or drops a card: the answer is an object of the
+/// inbox, which the device signs and posts and the box's executor answers. A plain or `always`
+/// tap, a dismissal and a drop go so, and the answer is the conversation once the executor
+/// has written a response to the card, or the door's refusal; a value, an endorsement and a
+/// fix are still the route's.
+#[must_use]
+pub fn act_card_signed(
+    url: &str,
+    body: &serde_json::Value,
+    key: &prodrome_dag::sign::Secret,
+) -> ureq::http::Response<ureq::Body> {
+    card_acted(url, body, key, || act_signed(url, body, key))
+}
+
+/// [`act_card`] with `route` the request a value, an endorsement or a fix is sent by.
+fn card_acted(
+    url: &str,
+    body: &serde_json::Value,
+    key: &prodrome_dag::sign::Secret,
+    route: impl Fn() -> ureq::http::Response<ureq::Body>,
+) -> ureq::http::Response<ureq::Body> {
+    use suzatary_cli::commands::tap;
+    use suzatary_inbox::secretary::tap_answer::TapAnswer;
+    let Some((base, id, index, verb)) = card_of(url) else {
+        return route();
+    };
+    let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
+    let answer = match verb {
+        "tap"
+            if ["value", "endorsement", "fix"]
+                .iter()
+                .any(|k| body.get(k).is_some()) =>
+        {
+            return route();
+        }
+        "tap" => TapAnswer::Perform {
+            note: text("note"),
+            always: body["always"] == true,
+        },
+        "dismiss" => TapAnswer::Dismiss {
+            reason: text("reason"),
+        },
+        "drop" => TapAnswer::Drop {
+            reason: text("reason"),
+        },
+        other => panic!("{other} is no card route"),
+    };
+    let mut drawn = get(&format!(
+        "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
+    ));
+    if status(&drawn) != 200 {
+        return drawn;
+    }
+    let card = body_json(&mut drawn)["proposals"][0].clone();
+    let proposal = card["proposal"]
+        .as_str()
+        .expect("the card names its proposal")
+        .to_owned();
+    // A card no tap performs again is answered by the response on record; nothing is awaited.
+    // A card that ran is still answered by a drop of its session.
+    let settled = [
+        "sent",
+        "dismissed",
+        "unknown",
+        "checked",
+        "superseded",
+        "withdrawn",
+        "doneelsewhere",
+        "applied",
+        "unreadable",
+    ];
+    let answerable = if verb == "drop" {
+        ["fired", "reported"]
+            .iter()
+            .any(|state| card["coding"]["state"] == *state)
+    } else {
+        !settled.iter().any(|state| card["state"] == *state) && card["state"] != "acted"
+    };
+    let skeleton = || {
+        let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
+        assert_eq!(status(&read), 200, "the inbox's skeleton answers");
+        body_json(&mut read)
+    };
+    let mut me = get(&format!("{base}/api/me"));
+    let actor = body_json(&mut me)["actor"]
+        .as_str()
+        .expect("a device that writes")
+        .to_owned();
+    let before = tap::responses(&skeleton(), &proposal);
+    let objects = tap::tapped_objects(
+        &skeleton(),
+        &proposal,
+        answer,
+        (
+            prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
+            Actor::new(actor).expect("an actor"),
+        ),
+        key,
+    )
+    .expect("the tap's objects");
+    let mut posted = act_fresh(
+        &format!("{base}/api/stores/inbox/objects"),
+        &serde_json::json!({ "objects": objects, "since": "", "keys": {} }),
+        key,
+    );
+    if status(&posted) != 200 {
+        return posted;
+    }
+    if let Some(why) = tap::refusal(&body_json(&mut posted)) {
+        return answer_of(403, &serde_json::json!({ "error": why }));
+    }
+    if answerable {
+        until_answered(base, (id, index, verb), &card, &proposal, &before);
+    }
+    answer_of(200, &reading(base, id, &[]))
+}
+
+/// Waits for the executor to answer a tap, and fails the test if it does not. A drop ends the
+/// card's session and writes no response of the inbox's, so the session the card draws answers it;
+/// every other tap is answered by a response on record, which the executor writes after what the
+/// act made (a file, a card it asks for) is done.
+/// Each started server's count of taps still being performed, by its base.
+fn quiet_of()
+-> &'static Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicUsize>>> {
+    static QUIET: std::sync::OnceLock<
+        Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicUsize>>>,
+    > = std::sync::OnceLock::new();
+    QUIET.get_or_init(Mutex::default)
+}
+
+fn until_answered(
+    base: &str,
+    (id, index, verb): (&str, &str, &str),
+    card: &serde_json::Value,
+    proposal: &str,
+    before: &std::collections::BTreeSet<String>,
+) {
+    use suzatary_cli::commands::tap;
+    let answered = || {
+        if verb == "drop" {
+            let mut now = get(&format!(
+                "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
+            ));
+            body_json(&mut now)["proposals"][0]["coding"] != card["coding"]
+        } else {
+            let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
+            tap::responses(&body_json(&mut read), proposal) != *before
+        }
+    };
+    let began = std::time::Instant::now();
+    while !answered() {
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(15),
+            "no response to the tap after 15 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // The old route answered after the card's follow-ups were filed; the response is recorded
+    // before them, so what the tap led to is waited for as well.
+    let count = quiet_of().lock().expect("the registry").get(base).cloned();
+    while count
+        .as_ref()
+        .is_some_and(|count| count.load(std::sync::atomic::Ordering::SeqCst) > 0)
+    {
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(30),
+            "the tap was still being performed after 30 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 }
 
 /// `bytes` posted as the owner's [`phone`] signs a request, whatever the bytes are: what a

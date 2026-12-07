@@ -583,10 +583,12 @@ pub(crate) enum Lifecycle {
 }
 
 /// A proposal as its card saw it: `from` is its signature then.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
 pub(crate) struct Asked {
     pub(crate) conversation: String,
     pub(crate) index: u32,
+    /// The filed proposal, which a sealed tap names.
+    pub(crate) proposal: String,
     pub(crate) from: String,
 }
 

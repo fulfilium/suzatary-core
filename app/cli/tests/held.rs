@@ -214,7 +214,7 @@ fn a_held_value_reaches_only_the_wire_and_only_on_the_owners_tap() {
     );
 
     let tap = |index: usize| {
-        let mut tapped = common::act_signed(
+        let mut tapped = common::act_card_signed(
             &format!("{base}/api/secretary/conversations/{id}/proposals/{index}/tap"),
             &serde_json::json!({}),
             &common::phone(),
@@ -489,7 +489,7 @@ fn proposing_the_file() -> FakeModel {
 }
 
 fn tap(base: &str, id: &str, index: usize) -> serde_json::Value {
-    let mut tapped = common::act_signed(
+    let mut tapped = common::act_card_signed(
         &format!("{base}/api/secretary/conversations/{id}/proposals/{index}/tap"),
         &serde_json::json!({}),
         &common::phone(),

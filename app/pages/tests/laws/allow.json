@@ -425,6 +425,8 @@
          "proposal:setup/0"
         ],
         "state": "failed",
+        "proposal": "p0",
+        "tapped": {"kind": "quiet"},
         "tries": 1,
         "turn": 1,
         "why": "Nothing is stored for it yet, so what needs it cannot work."
@@ -480,6 +482,8 @@
          "proposal:setup/1"
         ],
         "state": "standing",
+        "proposal": "p0",
+        "tapped": {"kind": "quiet"},
         "tries": 0,
         "turn": 2,
         "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
@@ -552,6 +556,8 @@
          "proposal:setup/2"
         ],
         "state": "standing",
+        "proposal": "p0",
+        "tapped": {"kind": "quiet"},
         "tries": 0,
         "turn": 3,
         "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
@@ -617,6 +623,8 @@
          "proposal:setup/3"
         ],
         "state": "standing",
+        "proposal": "p0",
+        "tapped": {"kind": "quiet"},
         "tries": 0,
         "turn": 4,
         "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."

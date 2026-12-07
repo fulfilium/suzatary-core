@@ -177,8 +177,11 @@ pub struct Model {
     pairing: Pairing,
     running: BTreeSet<Act>,
     /// Each open grant's link, as a line drew the two together: kept until the grant's yes is
-    /// answered, since the overview the box answers once the grant is performed names it no more.
+    /// taken, since the overview the box answers once the grant is performed names it no more.
     beside: BTreeMap<card::Key, card::Key>,
+    /// Each grant whose yes was taken, with its link: the link is sent again once the rows say
+    /// the grant is performed, since a taken yes is a tap the box may not have performed yet.
+    following: BTreeMap<card::Key, card::Key>,
 }
 
 #[derive(Debug, Clone)]
@@ -214,6 +217,7 @@ impl Program for Settings {
             pairing: Pairing::Closed,
             running: BTreeSet::new(),
             beside: BTreeMap::new(),
+            following: BTreeMap::new(),
         };
         (model, Vec::new())
     }
@@ -266,6 +270,7 @@ impl Program for Settings {
                             m.rows.held(w, reading);
                             m.pair();
                             let mut effects = seen(m);
+                            effects.extend(out(performed(m)));
                             if shown_cards(m) != was {
                                 effects.push(again());
                             }
@@ -299,10 +304,10 @@ impl Program for Settings {
                     ask: Ask::Card(asking),
                     answer,
                 } => {
-                    let follows = grant_taken(m, &asking, &answer);
+                    grant_taken(m, &asking, &answer);
                     let readings = &m.rows;
                     let mut outs = m.cards.asked(asking, answer, |k| readings.card(k));
-                    outs.extend(follows);
+                    outs.extend(performed(m));
                     // The box checks a stored link inside the tap, so the line's health is
                     // read again once the tap is answered, whatever else moves after it.
                     let mut effects = out(outs);
@@ -579,26 +584,44 @@ fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a Propos
     open(Kind::Link).zip(open(Kind::Grant))
 }
 
-/// Sends the link again, once, with the link the tab kept, which an overview read after the grant
-/// no longer names.
-fn grant_taken(m: &mut Model, asking: &card::Asking, a: &Answer) -> Vec<card::Out> {
+/// A grant's yes was taken: its link follows it once the grant is performed.
+fn grant_taken(m: &mut Model, asking: &card::Asking, a: &Answer) {
     let card::Asking::Act { key, then, .. } = asking else {
-        return Vec::new();
+        return;
     };
     if !then.yes || !card::taken(a) {
-        return Vec::new();
+        return;
     }
     // The grant may be settled by the time its answer is read; its card is read whatever its state.
-    let granted = m.rows.card(key).is_some_and(|r| kind(r) == Kind::Grant);
-    let Some(link) = m.beside.remove(key) else {
-        return Vec::new();
-    };
-    match m.rows.card(&link) {
-        Some(asked) if granted && kind(asked) == Kind::Link && card::answerable(asked.state) => {
-            vec![Cards::resend(&link, asked)]
-        }
-        Some(_) | None => Vec::new(),
+    if m.rows.card(key).is_some_and(|r| kind(r) == Kind::Grant)
+        && let Some(link) = m.beside.remove(key)
+    {
+        m.following.insert(key.clone(), link);
     }
+}
+
+/// Sends the link again, once, with the link the tab kept, for each grant the rows say is
+/// performed: the overview the box answers after it no longer names the link.
+fn performed(m: &mut Model) -> Vec<card::Out> {
+    let done: Vec<card::Key> = m
+        .following
+        .keys()
+        .filter(|grant| {
+            m.rows
+                .card(grant)
+                .is_some_and(|r| kind(r) == Kind::Grant && !card::answerable(r.state))
+        })
+        .cloned()
+        .collect();
+    done.into_iter()
+        .filter_map(|grant| m.following.remove(&grant))
+        .filter_map(|link| match m.rows.card(&link) {
+            Some(asked) if kind(asked) == Kind::Link && card::answerable(asked.state) => {
+                Some(Cards::resend(&link, asked))
+            }
+            Some(_) | None => None,
+        })
+        .collect()
 }
 
 impl Model {
@@ -658,6 +681,7 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         placed: Placed::Settings,
         reach: &m.context.reach,
         intents: &m.intents,
+        offsets: &m.context.offsets,
         names: crate::named::Names::of(&NO_TITLES, None),
         opened: false,
     };

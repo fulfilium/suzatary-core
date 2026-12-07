@@ -371,7 +371,7 @@ fn tapped(tag: &str, tap: &serde_json::Value) -> Tapped {
         .start()
         .base;
     let (id, _) = exchange(&base, "what were my wages");
-    let response = common::act(
+    let response = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         tap,
     );
@@ -501,7 +501,7 @@ fn a_tapped_document_s_number_reveals_and_sends_from_its_conversation() {
         .start();
     let base = &running.base;
     let (id, _) = exchange(base, "what were my wages");
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -524,7 +524,7 @@ fn a_tapped_document_s_number_reveals_and_sends_from_its_conversation() {
         .as_array()
         .and_then(|rows| rows.iter().position(|row| row["act"]["kind"] == "email"))
         .expect("the email was proposed");
-    let mut sent = common::act_signed(
+    let mut sent = common::act_card_signed(
         &format!("{base}/api/secretary/conversations/{id}/proposals/{email}/tap"),
         &serde_json::json!({}),
         &common::phone(),
@@ -584,7 +584,7 @@ fn a_tapped_private_file_is_proposed_without_a_read_and_sent_on_the_tap() {
         .start();
     let base = &running.base;
     let (id, _) = exchange(base, "what is on my W-2");
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -616,7 +616,7 @@ fn a_tapped_private_file_is_proposed_without_a_read_and_sent_on_the_tap() {
         .and_then(|rows| rows.iter().position(|row| row["act"]["kind"] == "email"))
         .expect("the email was proposed");
 
-    let mut sent = common::act_signed(
+    let mut sent = common::act_card_signed(
         &format!("{base}/api/secretary/conversations/{id}/proposals/{email}/tap"),
         &serde_json::json!({}),
         &common::phone(),

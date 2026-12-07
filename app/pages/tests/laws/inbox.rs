@@ -8,7 +8,7 @@ fn inbox_msg() -> impl Strategy<Value = inbox::Msg> {
     prop_oneof![
         watched().prop_flat_map(move |(w, v)| held(inbox::Hold::Rows(w), Just(v))).prop_map(host),
         held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "entries": [], "failed": [], "next": null}))).prop_map(host),
-        held(inbox::Hold::Intents, Just(json!({"asked": [{"act": {"type": "Answer", "at": {"conversation": "setup", "index": 0, "from": "standing:0:"}, "answer": {"type": "Dismiss", "reason": "no"}}, "answer": null, "retracted": false}]}))).prop_map(host),
+        held(inbox::Hold::Intents, Just(json!({"asked": [{"act": {"type": "Answer", "at": {"conversation": "setup", "index": 0, "proposal": "p0", "from": "standing:0:"}, "answer": {"type": "Dismiss", "reason": "no"}}, "answer": null, "retracted": false}]}))).prop_map(host),
         card_ev().prop_map(|(k, ev)| inbox::Msg::Card(k, ev)),
         any::<bool>().prop_map(inbox::Msg::Setup),
         any::<bool>().prop_map(inbox::Msg::Settled),
@@ -334,7 +334,7 @@ proptest! {
                 Standing::Reach(writes) => inbox::Msg::Host(Box::new(Input::Context(context(writes)))),
                 Standing::Intent(intent) => {
                     let asked: Vec<Value> = intent.into_iter().map(|(state, said)| json!({
-                        "act": {"type": "Answer", "at": {"conversation": "s", "index": 0, "from": format!("{state}:0:")},
+                        "act": {"type": "Answer", "at": {"conversation": "s", "index": 0, "proposal": "p0", "from": format!("{state}:0:")},
                             "answer": {"type": "Tap", "note": "", "always": false}},
                         "answer": said.map(|said| json!({"type": said, "e": "the box's word"})),
                         "retracted": false,

@@ -292,14 +292,15 @@ fn scene_input(one: &Value) -> settings::Msg {
     settings::Msg::Host(Box::new(input))
 }
 
-/// THE LINK A GRANT'S YES SENDS IS THE ONE ITS LINE DREW BESIDE IT: a link's card refused for
-/// its origin files a grant on the same line, and the grant's yes taps the link's card again
-/// with the link the tab kept. Once the grant is performed the box's overview names it no more,
-/// so an overview read during the tap, landing before the tap's answer, must not lose the link.
-/// `allow.json` is what the links scene's Settings page held before the yes was answered, the
+/// THE LINK A GRANT'S YES SENDS IS THE ONE ITS LINE DREW BESIDE IT, SENT ONCE THE GRANT IS
+/// PERFORMED: a link's card refused for its origin files a grant on the same line, and the
+/// grant's yes taps the link's card again with the link the tab kept, once the rows say the grant
+/// is performed (a tap the tab sealed is kept, not yet done). Once the grant is performed the
+/// box's overview names it no more, so an overview read before the yes is taken must not lose the
+/// link. `allow.json` is what the links scene's Settings page held before the yes was taken, the
 /// overview read after it, and the answer: the order in which the resend can be lost.
 #[test]
-fn a_grant_answered_after_its_line_moved_still_sends_its_link() {
+fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
     let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
     let input = scene_input;
     let link = card::Key {
@@ -311,6 +312,23 @@ fn a_grant_answered_after_its_line_moved_still_sends_its_link() {
             matches!(e, Effect::Other(AppEffect::Act { ask: settings::Ask::Card(card::Asking::Act { key, .. }), .. }) if *key == link)
         })
     };
+    // The rows of the setup conversation as they read once the grant is performed.
+    let mut performed = recorded["before"]
+        .as_array()
+        .expect("inputs")
+        .iter()
+        .rfind(|one| one["ask"] == "rows:cards:setup")
+        .expect("the rows were read")
+        .clone();
+    for row in performed["reading"]["v"]["body"]["proposals"]
+        .as_array_mut()
+        .expect("proposals")
+        .iter_mut()
+        .filter(|row| row["act"]["kind"] == "grant")
+    {
+        row["state"] = "acted".into();
+        row["card"]["answers"] = serde_json::json!([]);
+    }
     for overview_first in [false, true] {
         let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
             context: context(true),
@@ -325,8 +343,12 @@ fn a_grant_answered_after_its_line_moved_still_sends_its_link() {
             rt.step(input(&recorded["answer"])).1
         };
         assert!(
-            resends(&effects),
-            "the grant's yes sends its link again (the overview read after it landing first: {overview_first})"
+            !resends(&effects),
+            "a taken yes is not a performed grant (the overview first: {overview_first})"
+        );
+        assert!(
+            resends(&rt.step(input(&performed)).1),
+            "the performed grant sends its link again (the overview read after it landing first: {overview_first})"
         );
     }
 }

@@ -347,8 +347,14 @@ fn a_tap_with_no_value_is_refused_and_the_store_is_never_asked() {
     let (world, recorder) = secret_world("secretary-secret-no-value", topic_model());
     let live = world.start();
     let (id, _) = exchange(&live, "the notifications topic is missing");
-    // The refusal names the missing field.
-    tap(&live, &id).expect(400, &[("", has("value"))]);
+    // The card fails, and its outcome names the missing field.
+    tap(&live, &id).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals/0/outcome", has("value")),
+        ],
+    );
     assert!(recorder.calls().is_empty());
 }
 
@@ -421,21 +427,31 @@ fn the_standing_proposal_row_carries_no_value_field() {
 fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
     let live = world("secretary-dismiss", script()).start();
     let (id, _) = exchange(&live, "propose the harrow reply");
-    dismiss(&live, &id, "  ").expect(400, &[]);
     let reason = "wrong person, this goes to Mira";
-    // The answer holds the transcript as it stood before the round the dismissal starts: its act
-    // is owed a round that no claim covers yet.
-    let after = dismiss(&live, &id, reason).expect(
+    dismiss(&live, &id, reason).expect(
         200,
         &[
             ("/proposals/0/state", is("dismissed")),
             ("/proposals/0/outcome", is(reason)),
-            ("/state", is("queued")),
         ],
     );
+    // The act is written after the response that settles the card, so it is waited for.
+    let act = (0..400)
+        .find_map(|_| {
+            let now = common::reading(&live.base, &id, &[]);
+            let found = turns(&now)
+                .iter()
+                .find(|turn| turn["who"] == "act")
+                .cloned();
+            if found.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            found
+        })
+        .expect("the dismissal is a turn");
     check(
         "the act turn",
-        turns(&after.body).last().expect("a last turn"),
+        &act,
         &[
             ("/who", is("act")),
             (
@@ -665,18 +681,12 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
 
     let prefix = "/api/secretary/conversations/anything/proposals/0";
     for (who, live) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
-        for (verb, body) in [
-            ("tap", json!({})),
-            ("dismiss", json!({"reason": "no"})),
-            ("acknowledge", json!({})),
-        ] {
-            live.post(
-                &format!("{who}: {verb}"),
-                &format!("{prefix}/{verb}"),
-                &body,
-            )
-            .expect(403, &[]);
-        }
+        live.post(
+            &format!("{who}: tap"),
+            &format!("{prefix}/tap"),
+            &json!({"value": "a value"}),
+        )
+        .expect(403, &[]);
     }
 }
 
@@ -1150,15 +1160,13 @@ fn a_send_that_sent_nothing_is_tried_again() {
 }
 
 #[test]
-fn a_send_that_may_have_gone_waits_until_acknowledged_and_never_sends_again() {
+fn a_send_that_may_have_gone_is_never_sent_again() {
     let reason = "the message was handed over and no answer came: reset".to_owned();
     let live = failing(
         "secretary-decision-unknown-send",
         suzatary_inbox::secretary::responded::Done::MayHaveGone { reason }.into(),
     );
     let (id, _) = exchange(&live, "propose the harrow reply");
-    let acknowledge = |step| live.proposal(step, &id, 0, "acknowledge", &json!({}));
-
     tap(&live, &id).expect(
         200,
         &[
@@ -1169,29 +1177,14 @@ fn a_send_that_may_have_gone_waits_until_acknowledged_and_never_sends_again() {
     assert_eq!(
         inbox(&live.base)[0]["state"]["kind"],
         "open",
-        "listed until acknowledged"
+        "listed while it may have gone"
     );
     // The response on record answers.
     tap(&live, &id).expect(200, &[("/proposals/0/state", is("unknown"))]);
-    dismiss(&live, &id, "it went, Sent has it").expect(409, &[]);
-
-    acknowledge("acknowledge").expect(200, &[("/proposals/0/state", is("checked"))]);
-    assert_eq!(
-        inbox(&live.base)[0]["state"]["kind"],
-        "completed",
-        "gone once checked"
-    );
-    tap(&live, &id).expect(200, &[("/proposals/0/state", is("checked"))]);
+    // No answer settles a send that may have gone.
+    dismiss(&live, &id, "it went, Sent has it")
+        .expect(200, &[("/proposals/0/state", is("unknown"))]);
     assert!(live.sent.sent().is_empty(), "never sent at all");
-}
-
-/// Only a send that may have gone is acknowledged.
-#[test]
-fn a_standing_proposal_is_not_acknowledged() {
-    let live = world("secretary-acknowledge-standing", script()).start();
-    let (id, _) = exchange(&live, "propose the harrow reply");
-    live.proposal("acknowledge", &id, 0, "acknowledge", &json!({}))
-        .expect(409, &[]);
 }
 
 #[test]

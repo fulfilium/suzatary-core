@@ -43,7 +43,7 @@ fn a_proposed_decision_is_recorded_by_his_tap_alone() {
         "nothing is recorded before the tap"
     );
 
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );

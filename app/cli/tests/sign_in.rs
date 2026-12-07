@@ -74,7 +74,7 @@ const CODE_CARD: usize = 1;
 
 fn tap(base: &str, index: usize, body: &serde_json::Value) -> serde_json::Value {
     let setup = suzatary_base::conversation_id::SETUP.as_str();
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{setup}/proposals/{index}/tap"),
         body,
     );

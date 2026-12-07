@@ -152,8 +152,8 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     assert_eq!(listed(&root, &new), keyed("trusted"));
     untouched("the trust card's tap");
 
-    let dismiss = "/api/secretary/conversations/nothing/proposals/0/dismiss";
-    let reason = serde_json::json!({ "reason": "not now" });
+    let dismiss = "/api/secretary/conversations/nothing/proposals/0/tap";
+    let reason = serde_json::json!({ "value": "not now" });
     let (status, refused) = act(&base, dismiss, &reason, &stranger);
     assert_eq!(status, 403, "{refused}");
     let why = refused["error"].as_str().unwrap_or_default();

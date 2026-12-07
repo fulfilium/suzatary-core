@@ -61,7 +61,7 @@ impl Admission for InboxRule {
                 .iter()
                 .any(|key| !sending.performed_from(Seat::of_signer(key, post.world)))
                 .then(|| Inadmissible::finally(OPERATOR_MAY_NOT_SEND)),
-            TapAnswer::Dismiss { .. } | TapAnswer::Drop { .. } => None,
+            TapAnswer::Dismiss { .. } | TapAnswer::Drop { .. } | TapAnswer::Check => None,
         }
     }
 

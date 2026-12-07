@@ -214,7 +214,7 @@ fn proposed(tag: &str) -> (Arc<Fakes>, common::Running, String) {
 }
 
 fn tap(base: &str, id: &str) -> serde_json::Value {
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -411,7 +411,7 @@ fn a_file_read_here_attaches_from_its_kept_copy_and_nothing_else_does() {
     assert_eq!(recorded.sha256, id);
 
     let conversation = payload["id"].as_str().expect("an id").to_owned();
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{}/api/secretary/conversations/{conversation}/proposals/0/tap",
             running.base

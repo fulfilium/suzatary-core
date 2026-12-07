@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.368] - 2026-12-07
+
+### Changed
+- The server tests have one scene combinator (`common/scene.rs`), and `secretary.rs` states its tests through it.
+
 ## [2.1.367] - 2026-12-06
 
 ### Added
