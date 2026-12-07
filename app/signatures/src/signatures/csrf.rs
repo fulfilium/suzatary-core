@@ -51,10 +51,10 @@ pub const CLIENT_HEADER: &str = "x-suzatary-client";
 
 /// The oldest write contract the box takes from a page. Raise it with any change to what a page
 /// writes.
-pub const CLIENT_MIN: u32 = 21;
+pub const CLIENT_MIN: u32 = 22;
 
 /// The contract this build's own page writes by.
-pub const CLIENT: &str = "21";
+pub const CLIENT: &str = "22";
 
 fn current(client: Option<&str>) -> Result<(), Refusal> {
     match client.and_then(|said| said.trim().parse::<u32>().ok()) {

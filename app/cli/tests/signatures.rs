@@ -695,13 +695,6 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     let remembered = common::opened(base, "Remember");
     let _ = common::say(base, &remembered, "remember both");
     common::settled(base, &remembered);
-    sent.send(
-        &live,
-        "/api/secretary/memory/2/forget",
-        &json!({}),
-        &phone(),
-    )
-    .expect(200, &[("", has(KEPT))]); // the answer lists the standing fact
     let mut listed = 0;
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -715,7 +708,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
             .replace("{chain}", "life")
             .replace("{conversation}", conversation)
             .replace("{index}", "0")
-            .replace("{id}", id_in(route))
+            .replace("{id}", "1")
             .replace("{node}", &"0".repeat(64))
             .replace("{store}", "topics")
             .replace("{template}", "google");
@@ -757,16 +750,6 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     common::never_stored(&live.fakes.root, SECRET);
     for words in [SECRET, KEPT, MARKER] {
         common::never_stored(&common::answers_dir(live.port()), words);
-    }
-}
-
-/// The `{id}` in `route`'s path: a watch is named by 16 hex digits, and a path naming none is
-/// refused before the route performs.
-fn id_in(route: &str) -> &'static str {
-    if route.starts_with("/api/mail/watches/") {
-        "0123456789abcdef"
-    } else {
-        "1"
     }
 }
 

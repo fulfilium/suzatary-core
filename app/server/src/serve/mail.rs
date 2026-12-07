@@ -56,16 +56,6 @@ impl Params for Message {
     }
 }
 
-pub(crate) struct Watched(WatchId);
-
-impl Params for Watched {
-    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
-        WatchId::new(asked.segment("id")?)
-            .map(Self)
-            .map_err(|refused| Refusal::not_found(refused.to_string()))
-    }
-}
-
 impl Params for Thread {
     fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
         Ok(Self {
@@ -141,15 +131,5 @@ pub(crate) fn watches(
 ) -> Result<Json<suzatary_triage::wire::triage::WatchesPayload>, Refusal> {
     let caps = call.chain.caps;
     let now = prodrome_data::instant::instant_of(caps.secretary.clock.now());
-    Ok(Json(watch::listed(caps.secretary.watches, now)?))
-}
-
-/// `POST /api/mail/watches/<id>/cancel`: the owner's tap closes a watch; answers the rest.
-pub(crate) fn cancel_watch(
-    call: &Call<Tap, Watched, ()>,
-) -> Result<Json<suzatary_triage::wire::triage::WatchesPayload>, Refusal> {
-    let caps = call.chain.caps;
-    let now = prodrome_data::instant::instant_of(caps.secretary.clock.now());
-    watch::cancel(caps.secretary.watches, &call.params.0, now)?;
     Ok(Json(watch::listed(caps.secretary.watches, now)?))
 }

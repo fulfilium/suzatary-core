@@ -3615,6 +3615,76 @@ pub fn act(url: &str, body: &serde_json::Value) -> ureq::http::Response<ureq::Bo
     act_fresh(url, body, &phone())
 }
 
+/// `change`'s print, then the print of `key`'s signature of it.
+#[must_use]
+pub fn signed_by<E: prodrome_data::schema::Schema>(
+    change: &prodrome_data::event::Envelope<E>,
+    key: &prodrome_dag::sign::Secret,
+) -> Vec<String> {
+    let signature: prodrome_data::event::Envelope<E> =
+        prodrome_data::event::Envelope::Signed(key.sign(&prodrome_data::event::seal_hash(change)));
+    vec![
+        prodrome_data::event::canonical_envelope(change),
+        prodrome_data::event::canonical_envelope(&signature),
+    ]
+}
+
+/// What a tab does to ask the box for `ask`: the ask posted to the asks store as the owner's
+/// phone, each at an instant of its own, and the print of the box's answer once it holds one.
+#[must_use]
+pub fn asked(base: &str, ask: suzatary_stores::asks::Ask) -> String {
+    use prodrome_data::schema::Schema as _;
+    use suzatary_stores::asks::AskEvent;
+    static AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let objects = format!("{base}/api/stores/asks/objects");
+    let mut begun = get(&format!("{objects}?since="));
+    let genesis = prodrome_data::event::Hash::new(
+        body_json(&mut begun)["objects"][0]["hash"]
+            .as_str()
+            .expect("the box began the asks"),
+    )
+    .expect("a name");
+    let at = prodrome_data::literal::Datetime::new(
+        2026,
+        12,
+        1,
+        9,
+        0,
+        AT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        0,
+    )
+    .expect("an instant");
+    let event = AskEvent::asked(ask, at, actor("ada"));
+    let name = event.key().as_str().to_owned();
+    let change = prodrome_data::event::Envelope::Change(
+        prodrome_data::change::mk_change(genesis, Vec::new(), event).expect("a change"),
+    );
+    let taken = act(
+        &objects,
+        &serde_json::json!({ "objects": signed_by(&change, &phone()) }),
+    );
+    assert_eq!(status(&taken), 200, "the box takes a trusted tab's ask");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let mut read = get(&format!("{objects}?since="));
+        let held = body_json(&mut read);
+        let answer = held["objects"]
+            .as_array()
+            .expect("objects")
+            .iter()
+            .filter_map(|o| o["literal"].as_str())
+            .find(|literal| literal.contains("Answered") && literal.contains(&name));
+        if let Some(answer) = answer {
+            return answer.to_owned();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the box answers the ask"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// [`act`] as the device holding `key`: each request drawn a nonce of its own.
 #[must_use]
 pub fn act_fresh(
