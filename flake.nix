@@ -524,12 +524,14 @@
             mkdir -p $out
             TS_RS_EXPORT_DIR=$out cargo test --offline -p suzatary-pages --test boundary -- generates
             TS_RS_EXPORT_DIR=$out cargo test --offline -p viewtree --features host --test contract
+            TS_RS_EXPORT_DIR=$out cargo test --offline -p prosopon --test contract
             runHook postBuild
           '';
           installPhase = ''
             runHook preInstall
             test -s $out/pages.ts
             test -s $out/viewtree.ts
+            test -s $out/prosopon.ts
             runHook postInstall
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
