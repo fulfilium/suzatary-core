@@ -97,10 +97,12 @@ impl CardPublic {
 impl SealedValue {
     #[must_use]
     pub fn print(&self) -> String {
-        let mut bytes = self.ephemeral.to_vec();
-        bytes.extend(hex::decode(self.locked.key().as_str()).unwrap_or_default());
-        bytes.extend_from_slice(self.locked.sealed());
-        hex::encode(bytes)
+        format!(
+            "{}{}{}",
+            hex::encode(self.ephemeral),
+            self.locked.key(),
+            hex::encode(self.locked.sealed())
+        )
     }
 }
 

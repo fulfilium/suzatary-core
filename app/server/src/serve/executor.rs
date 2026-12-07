@@ -209,14 +209,13 @@ fn order_of(state: &State, card: &ProposalId, answer: &Asked) -> Result<OwnedOrd
 
 /// The value a tap sealed to the card, opened with the key the box kept for it.
 fn opened(state: &State, card: &ProposalId, sealed: &SealedValue) -> Result<Secret, Refusal> {
-    let kept = state
-        .card_keys
-        .as_deref()
-        .map(|keys| keys.get(card))
-        .transpose()
-        .map_err(|e| Refusal::conflict(e.to_string()))?
-        .flatten();
-    kept.and_then(|key| key.open(card, sealed)).ok_or_else(|| {
+    let key = match state.card_keys.as_deref() {
+        Some(keys) => keys
+            .get(card)
+            .map_err(|e| Refusal::conflict(e.to_string()))?,
+        None => None,
+    };
+    key.and_then(|key| key.open(card, sealed)).ok_or_else(|| {
         Refusal::conflict(
             "this card's key no longer opens the value, so it was not used: type it again",
         )
