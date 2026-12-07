@@ -157,6 +157,19 @@ pub(crate) fn setup(base: &str) -> serde_json::Value {
     common::poll_conversation(base, SETUP.as_str(), |_| true)
 }
 
+/// The card of `kind` in `state`, waited for: the box files what a tap owes after the tap's
+/// response, so a card a scene expects stands a moment after the tap that owes it.
+pub(crate) fn filed(base: &str, kind: &str, state: &str) -> Option<usize> {
+    let waited = std::time::Instant::now();
+    loop {
+        let seen = card(&common::reading(base, SETUP.as_str(), &[]), kind, state);
+        if seen.is_some() || waited.elapsed() > std::time::Duration::from_secs(5) {
+            return seen;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 pub(crate) fn card(conversation: &serde_json::Value, kind: &str, state: &str) -> Option<usize> {
     conversation["proposals"]
         .as_array()?
@@ -214,7 +227,7 @@ fn consent(serving: &Serving) -> String {
 /// The same, opened by a client sending `agent`: the link and the card's id.
 fn consent_as(serving: &Serving, agent: &str) -> (String, String) {
     let base = &serving.base;
-    let client = card(&setup(base), "google_client", "standing")
+    let client = filed(base, "google_client", "standing")
         .expect("the box files the client's card while no client is kept");
     let kept = tap(
         base,
@@ -222,7 +235,7 @@ fn consent_as(serving: &Serving, agent: &str) -> (String, String) {
         &serde_json::json!({ "value": fake_google::client_file(REDIRECT) }),
     );
     assert_eq!(kept["proposals"][client]["state"], "acted", "{kept}");
-    let sign_in = card(&setup(base), "google_sign_in", "standing")
+    let sign_in = filed(base, "google_sign_in", "standing")
         .expect("with a client kept, the box files the account's sign-in");
     let started = tap(base, sign_in, &serde_json::json!({}));
     let row = &started["proposals"][sign_in];
@@ -451,13 +464,13 @@ fn the_apps_marker_without_an_open_consent_changes_nothing() {
 fn a_second_writer_can_neither_open_nor_finish_anothers_consent() {
     let serving = serving("google-second-writer", None);
     let base = &serving.base;
-    let client = card(&setup(base), "google_client", "standing").expect("the client's card");
+    let client = filed(base, "google_client", "standing").expect("the client's card");
     tap(
         base,
         client,
         &serde_json::json!({ "value": fake_google::client_file(REDIRECT) }),
     );
-    let sign_in = card(&setup(base), "google_sign_in", "standing").expect("the sign-in card");
+    let sign_in = filed(base, "google_sign_in", "standing").expect("the sign-in card");
     let started = tap(base, sign_in, &serde_json::json!({}));
     let path = started["proposals"][sign_in]["card"]["link"]["href"]
         .as_str()
@@ -599,7 +612,7 @@ fn a_callback_with_a_state_the_box_never_drew_exchanges_nothing() {
 #[test]
 fn a_client_without_the_exact_callback_is_kept_nowhere() {
     let serving = serving("google-wrong-client", None);
-    let client = card(&setup(&serving.base), "google_client", "standing").expect("the card");
+    let client = filed(&serving.base, "google_client", "standing").expect("the card");
     let refused = tap(
         &serving.base,
         client,
@@ -1118,8 +1131,7 @@ fn fixed_from_its_button(tag: &str, sync: &Sync) {
             "then": {"kind": "place", "href": "#/settings"}})
     );
     tap_event(&fix);
-    let client =
-        card(&setup(base), "google_client", "standing").expect("the fix files the client's card");
+    let client = filed(base, "google_client", "standing").expect("the fix files the client's card");
     tap(
         base,
         client,
@@ -1136,7 +1148,7 @@ fn fixed_from_its_button(tag: &str, sync: &Sync) {
     assert!(href.starts_with(suzatary_google::google::CONSENT), "{href}");
     tap_event(&fix);
     assert!(
-        card(&setup(base), "google_sign_in", "started").is_some(),
+        filed(base, "google_sign_in", "started").is_some(),
         "the fix tapped the account's sign-in card"
     );
     let (status, link) = redirected(&format!("{base}{href}"));
@@ -1536,8 +1548,8 @@ fn a_connect_card_from_a_round_that_read_mail_moves_the_lieer_account_by_its_tap
 
 fn again(serving: &Serving) -> String {
     let base = &serving.base;
-    let sign_in = card(&setup(base), "google_sign_in", "failed")
-        .expect("the sign-in card ended without a grant");
+    let sign_in =
+        filed(base, "google_sign_in", "failed").expect("the sign-in card ended without a grant");
     let started = tap(base, sign_in, &serde_json::json!({}));
     let path = started["proposals"][sign_in]["card"]["link"]["href"]
         .as_str()
