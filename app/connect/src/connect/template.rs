@@ -11,7 +11,7 @@ use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Proton, Sync, slug_of};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::folders::Folders;
-use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps};
+use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps, manifests};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -339,17 +339,38 @@ impl Fragment {
         account: &Account,
         choice: &str,
     ) -> Result<toml::Table, Refused> {
-        let picked = account
-            .choice
-            .pick(choice)
-            .map_err(|refused| Refused::Param {
-                param: "choice",
-                said: refused.to_string(),
-            })?;
         let pin = release
             .pin(&self.plugin)
             .ok_or_else(|| Refused::NoBundle(self.plugin.to_string()))?;
-        Ok(account.table(&self.plugin, (pin, &self.origins), picked))
+        account
+            .table(&self.plugin, (pin, &self.origins), choice)
+            .ok_or_else(|| Refused::Param {
+                param: "choice",
+                said: format!(
+                    "{choice:?} is none of {}",
+                    account.choice.options.join(", ")
+                ),
+            })
+    }
+
+    /// [`Fragment::account_table`], read as the instance file reads a `[[plugins]]` table.
+    ///
+    /// # Errors
+    /// The refusals of the table, and of the file's reading of it.
+    pub fn account_manifest(
+        &self,
+        release: &Release,
+        account: &Account,
+        choice: &str,
+    ) -> Result<Manifest, Refused> {
+        let table = self.account_table(release, account, choice)?;
+        let listed = toml::Value::Array(vec![toml::Value::Table(table)]);
+        let read = manifests(listed).map_err(|failed| {
+            suzatary_health::health::plugin::ManifestError::SetupTable(failed.message().to_owned())
+        })?;
+        read.into_iter()
+            .next()
+            .ok_or_else(|| Refused::Roster("the table is no manifest".to_owned()))
     }
 
     /// The plugin's first table, pinned to the bundle `release` ships.

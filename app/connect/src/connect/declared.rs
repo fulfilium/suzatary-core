@@ -115,8 +115,7 @@ impl Declared {
         };
         let choice = setup.choice.options.iter().find(|option| {
             written
-                .account_table(&self.release, setup, option)
-                .and_then(|table| Manifest::from_table(table).map_err(Refused::from))
+                .account_manifest(&self.release, setup, option)
                 .is_ok_and(|manifest| manifest == *held)
         })?;
         let params = Params::Plugin {
@@ -188,8 +187,8 @@ impl Declared {
                         why: "the instance file already declares a table of that plugin",
                     });
                 }
-                let table = fragment.account_table(&self.release, setup, choice)?;
-                next.plugins.push(Manifest::from_table(table)?);
+                next.plugins
+                    .push(fragment.account_manifest(&self.release, setup, choice)?);
                 let email = AccountEmail::folded(email);
                 next.accounts.push(MailAccount {
                     subdir: slug_of(email.as_str()),

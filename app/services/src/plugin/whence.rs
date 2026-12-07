@@ -7,7 +7,7 @@ use super::BundlePath;
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 /// The flake the public plugins repository's bundles are built by.
-pub const PLUGINS_FLAKE: &str = "github:fulfilium/suzatary-plugins";
+const PLUGINS_FLAKE: &str = "github:fulfilium/suzatary-plugins";
 
 /// Where a bundle comes from, which decides the directory the box reads it in. Its bytes are
 /// trusted only by the digests the instance pins beside it.

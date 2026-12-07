@@ -27,12 +27,11 @@ pub struct Setup {
 pub enum Steps {
     /// One secret step per label.
     Link(Asked),
-    /// An account's `address`, one choice, then a sign-in for each grant.
+    /// An account's address, a choice and a sign-in for each grant.
     Account(Account),
 }
 
-/// A plugin account's setup: the choice the owner makes, the grants it signs in to, and the rest
-/// of the table that the setup writes (`servers` and `submission`).
+/// A plugin account's setup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub choice: Choice,
@@ -54,56 +53,29 @@ pub struct Choice {
     pub options: Vec<String>,
 }
 
-/// A sign-in to the grant that takes `slot`, by its name's last word.
+/// A sign-in to the grant that takes `slot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignIn {
     pub slot: Slot,
     pub grant: CredentialName,
-    /// What the grant declares beyond its name: `flow`, `purpose` and its place.
     declares: BTreeMap<String, Spelling>,
 }
 
-/// An option of a [`Choice`]; only [`Choice::pick`] makes one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Picked<'a>(&'a str);
-
-/// A text that is none of a choice's options.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{given:?} is none of {options}")]
-pub struct NotAnOption {
-    given: String,
-    options: String,
-}
-
-impl Choice {
-    /// # Errors
-    /// [`NotAnOption`] naming `text` and the options.
-    pub fn pick(&self, text: &str) -> Result<Picked<'_>, NotAnOption> {
-        match self.options.iter().find(|option| *option == text) {
-            Some(option) => Ok(Picked(option)),
-            None => Err(NotAnOption {
-                given: text.to_owned(),
-                options: self.options.join(", "),
-            }),
-        }
-    }
-}
-
 impl Account {
-    /// The `[[plugins]]` table of `plugin` pinned to `pin`, as the file spells it: the grants'
-    /// declarations and the rest, each `{choice}` blank in a text replaced by `picked`.
+    /// The `[[plugins]]` table for `option`; none when it is not in the choice's list.
     #[must_use]
     pub fn table(
         &self,
         plugin: &PluginName,
         (pin, origins): (&Pin, &[Origin]),
-        picked: Picked<'_>,
-    ) -> Table {
+        option: &str,
+    ) -> Option<Table> {
+        let option = self.choice.options.iter().find(|held| *held == option)?;
         let blank = &self.choice.name;
         let fill = |spelling: &BTreeMap<String, Spelling>| -> Vec<(String, Value)> {
             spelling
                 .iter()
-                .map(|(key, value)| (key.clone(), value.filled(blank, picked.0)))
+                .map(|(key, value)| (key.clone(), value.filled(blank, option)))
                 .collect()
         };
         let text = |text: String| Value::String(text);
@@ -130,7 +102,7 @@ impl Account {
             )
         });
         table.insert("grants".to_owned(), Value::Array(grants.collect()));
-        table
+        Some(table)
     }
 
     /// Each option's table through the manifest parser, so a table written for any option
@@ -142,8 +114,8 @@ impl Account {
             schema: Digest::of(b""),
         };
         for option in &self.choice.options {
-            let picked = Picked(option);
-            Manifest::from_table(self.table(plugin, (&probe, origins), picked))?;
+            let table = self.table(plugin, (&probe, origins), option);
+            table.map_or(Ok(()), |table| Manifest::from_table(table).map(drop))?;
         }
         Ok(())
     }
@@ -753,8 +725,8 @@ mod tests {
             component: Digest::of(b""),
             schema: Digest::of(b""),
         };
-        let picked = account.choice.pick("consumers").expect("an option");
-        let table = account.table(&plugin, (&pin, setup.origins()), picked);
+        let table = account.table(&plugin, (&pin, setup.origins()), "consumers");
+        let table = table.expect("an option");
         let manifest = Manifest::from_table(table).expect("the table reads back");
         let grants: Vec<_> = manifest.allowed().grants().collect();
         assert_eq!(grants.len(), 2);
@@ -772,11 +744,7 @@ mod tests {
                 "https://login.example.test/consumers/token"
             );
         }
-        let refused = account.choice.pick("common").expect_err("no such option");
-        assert_eq!(
-            refused.to_string(),
-            "\"common\" is none of organizations, consumers"
-        );
+        assert_eq!(account.table(&plugin, (&pin, &[]), "common"), None);
     }
 
     /// A choice's options are tokens a grant's URL may hold, none twice.

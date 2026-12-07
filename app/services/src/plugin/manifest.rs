@@ -151,12 +151,7 @@ impl Manifest {
         })
     }
 
-    /// The manifest the table `table` spells, through the checks the instance file's tables go
-    /// through: a grant that names another plugin's is refused, as when the plugin is alone.
-    ///
-    /// # Errors
-    /// The [`ManifestError`] the file's table would be refused with.
-    pub fn from_table(table: toml::Table) -> Result<Self, ManifestError> {
+    pub(super) fn from_table(table: toml::Table) -> Result<Self, ManifestError> {
         let raw = Raw::deserialize(toml::Value::Table(table))
             .map_err(|failed| ManifestError::SetupTable(failed.message().to_owned()))?;
         let (unshared, pin) = raw.unshared()?;
