@@ -1,9 +1,10 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 65f633f, the stream's answer: the
-worker's order of answering and a device read that waited for the core cost the stream 0.4 s, and both are
-fixed; the answer is still a median 1.82 s from asked and the first draw 3.2 s on a host slower than #120's. The
-next cause is the lines' `take`, 0.64 s, and the core's load, 0.5 s, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 511a1bc, the lines' take: the
+take is a median 0.8 s, of which the node decode is 0.42 s and `Outlines::hold` 0.14 s; the hold's second copy
+of each line's parents is gone and the scene does not resolve it; the stream answers a median 2.0 s from asked
+and the first draw is 3.1 to 3.4 s, so neither target is met. The next causes are the node decode, which
+needs a `Hash` from bytes in the Prodrome, and the outlines' copies of each node, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -403,6 +404,49 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    (0 to 403) of the answer, 289 before. The next cause is the lines' `take` (0.64 s), which is a change to
    the snapshot's decode and the core's `load` (`app/store`, `app/wasm`), outside this step, and the core's
    load (0.5 s from the worker's start). The next measure is a mark inside the tail after the take.
+
+   *Measured at 511a1bc, the lines' take* (master after core #125; the same scene, three pairs of three warm
+   loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, a build without the change and a build with it alternating, a
+   4-core cloud container; `performance.mark` calls inside the take and the tail, and a sum of timers inside
+   the node decode, in separate builds, removed again). Medians in milliseconds with the range of the loads,
+   from 21 loads at master unless said. **The take is 808 (599 to 1100) and splits so.** The postcard read of
+   the snapshot is 20 (9 to 103). The nodes' decode, `row_of`'s map over the 13,000 nodes, is 422 (205 to 627):
+   in it the name's `Hash` 21 (17 to 168) and the parents' 36 (20 to 110), the key names 88 (17 to 170),
+   `Parsed::named` 112 (33 to 261), of which the date's parse 23 and the conversation's name 5, the step 6; the
+   timers add about 4 each and the sums vary more than the parts, so these order the parts and do not add up.
+   The rest of the landed row (`Held::of`, the keys, the words) is 80 (20 to 179). Then, in the core's load:
+   the copy of every node for the outlines (`came`) 15 (12 to 77), `Outlines::hold` 142 (119 to 262), the
+   rekey of the lines 57 (10 to 83). **The tail from the take's end to the restore's end is 397 (118 to 599)
+   and splits so:** the read of the aside records 98 (24 to 176), the `Restored` report 76 (10 to 100), and the
+   own lines' settle, in which the read of the rows is 96 (1 to 217), the told keys 23, the taken lines' prints
+   11 and `core.releasable` 10. From the restore's end to the stream's first scope is 109 (88 to 405).
+   **The change:** `Outlines::hold` copied each line's parent names into a second map, `parents`, beside the
+   line's node, which holds them. The map now holds structure nodes only (`outlines.rs`, 5 lines added, 5
+   deleted). `hold`: 182 (113 to 288, 30 loads) before, 116 (106 to 216, 9 loads) after; with the children's
+   sets also made vectors, 112 (96 to 207), which is no gain the loads resolve, so that is not kept. The core's
+   load, 260 before and 191 after. The whole take cannot show it: 805 (497 to 1100) before and 796 (696 to
+   1090) after. **Whole scene, two sets of nine loads in three runs each, before then after** (unmarked builds; the
+   first set's build also began the aside read early, the second's also made the children's sets vectors): the first draw medians were 3.30, 3.40
+   and 3.41 s before (2.90 to 4.68) and 3.11, 3.78 and 3.59 s after (2.99 to 3.91); and 3.10, 3.21 and 2.71 s
+   before (2.58 to 4.69) and 3.31, 2.79 and 4.59 s after (2.65 to 4.60). The stream answered, from asked, a
+   median of 2.11 s before (1.63 to 3.39) and 2.12 s after (1.71 to 2.49); and 1.99 s before (1.51 to 3.09) and
+   1.80 s after (1.65 to 3.49). The take: 705 (518 to 816) before and 712 (512 to 817) after; 614 (542 to
+   799) before and 603 (403 to 795) after. **Neither target is met, and the change is under what the scene
+   resolves:** the spread of one run, 1 s on the first draw, is far wider than the 66 ms the change takes.
+   **A change that was tried and is not kept:** the read of the aside records begun before the take, so that
+   it waits beside it. The tail was 407 (178 to 609) with it against 396 (184 to 485) without: no gain. With
+   the browser held to 0.67 cores, the device's reads and the worker's wasm share the one cap, so a wait on a
+   read is the cost of the read and not idle time to hide. The same holds for the own lines' reads.
+   **The next causes, with their figures.** (1) The node decode, 422 of the 808: each node is held as
+   text three times over (the row's node, the outlines' `given` and the outlines' `nodes`, which `came` copies
+   from the row), and each name is a `Hash` made from hex text. A `Hash` from its 32 bytes needs a public
+   constructor in the Prodrome (`Hash::of_digest` is `doc(hidden)`); the timers of the name's and the parents'
+   `Hash` are 57 of the 422. That is a change to the Prodrome and is not made here. (2) The outlines hold
+   each node more than once: `Parsed` shared by `Rc` makes `came` (15) and the copies in `hold` (116) go, a
+   change to `outlines.rs`, `held_replica.rs` and `line_form.rs`. (3) The tail, 397: the
+   own lines' settle and the report are CPU work on a capped device, so only a shorter settle (it reads the
+   rows, then the told keys, then writes) helps. The stream's first answer is still a median of 2.0 s from
+   asked, and the first draw 3.1 to 3.4 s.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
