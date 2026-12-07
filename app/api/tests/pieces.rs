@@ -29,60 +29,14 @@ use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Doc as _, Prodrome as _};
 use suzatary_stores::stores::conversations::InMemory;
 
+use crate::scene::{Ledgers, skeleton_at, take_piece};
+
 fn at(n: u32) -> Datetime {
     Datetime::new(2026, 9, 30, 9, n / 60, n % 60, 0).expect("an instant")
 }
 
 fn now() -> Datetime {
     Datetime::new(2026, 9, 30, 12, 0, 0, 0).expect("an instant")
-}
-
-/// The box's epochs and frontier records, as a pull reads them.
-struct Ledgers {
-    epochs: suzatary_signatures::epoch::Epochs,
-    frontiers: Frontiers,
-}
-
-impl Ledgers {
-    fn new() -> Self {
-        Self {
-            epochs: suzatary_signatures::epoch::Epochs::remembered(),
-            frontiers: Frontiers::remembered(prodrome_store::store::frontier::KEPT),
-        }
-    }
-
-    fn books(&self) -> Books<'_> {
-        Books {
-            epochs: &self.epochs,
-            frontiers: &self.frontiers,
-        }
-    }
-}
-
-/// `piece` taken by `replica` with the keys it sends.
-pub(crate) fn take_piece(
-    replica: &mut suzatary_lines::secretary::held_replica::HeldReplica,
-    piece: suzatary_lines::wire::lines::SkeletonPayload,
-    fetched: u64,
-) {
-    let given = piece
-        .keys
-        .iter()
-        .map(|(name, key)| {
-            (
-                suzatary_memory::secretary::locked_text::KeyName::new(name.clone())
-                    .expect("a key name"),
-                key.clone(),
-            )
-        })
-        .collect();
-    replica
-        .piece(
-            piece,
-            suzatary_memory::secretary::key_ring::KeyRing::of(&given),
-            fetched,
-        )
-        .expect("a piece");
 }
 
 fn id(n: usize) -> ConversationId {
@@ -441,7 +395,7 @@ proptest! {
         let mut since = Since::Nothing;
         let mut nodes: Vec<suzatary_lines::wire::lines::SkeletonNode> = Vec::new();
         loop {
-            let piece = routes::lines_skeleton(store.lines.conversations(), &since, books, now(), Cut::Bytes(budget)).expect("a piece");
+            let piece = skeleton_at(books, store.lines.conversations(), &since, now(), Cut::Bytes(budget));
             nodes.extend(piece.nodes.clone());
             if piece.rest == 0 {
                 break;
@@ -504,14 +458,13 @@ fn landed_by_pieces(
             Some(digest) => Since::Frontier(Token::parse(digest.as_str()).expect("a digest")),
             None => Since::Nothing,
         };
-        let piece = routes::lines_skeleton(
+        let piece = skeleton_at(
+            books,
             store.lines.conversations(),
             &since,
-            books,
             now(),
             Cut::Bytes(budget),
-        )
-        .expect("a piece");
+        );
         let heads: BTreeSet<Hash> = match &piece.heads {
             suzatary_lines::wire::lines::Heads::These { heads } => heads
                 .iter()
@@ -646,7 +599,7 @@ proptest! {
         let mut moved = false;
         let mut asked = 0usize;
         let last = loop {
-            let piece = routes::lines_skeleton(store.lines.conversations(), &since_now, books, now(), Cut::Bytes(budget)).expect("a piece");
+            let piece = skeleton_at(books, store.lines.conversations(), &since_now, now(), Cut::Bytes(budget));
             for node in &piece.nodes {
                 for parent in &node.parents {
                     let parent = Hash::new(parent.clone()).expect("a name");
@@ -674,7 +627,7 @@ proptest! {
             prop_assert!(asked <= first.len() + moves.len() * 4 + 1, "the pull ends");
         };
         let whole = routes::store_objects_since(&store.lines.lines, &since, books, now(), Cut::Whole).expect("the whole");
-        let whole_keys = routes::lines_skeleton(store.lines.conversations(), &since, books, now(), Cut::Whole).expect("the whole skeleton").keys;
+        let whole_keys = skeleton_at(books, store.lines.conversations(), &since, now(), Cut::Whole).keys;
         match &last.heads {
             suzatary_lines::wire::lines::Heads::These { heads } => prop_assert_eq!(heads, &whole.objects.heads),
             suzatary_lines::wire::lines::Heads::Held => prop_assert!(last.nodes.is_empty(), "the heads go unsaid only to a replica that lacks nothing"),
@@ -932,8 +885,7 @@ fn a_node_is_sized_by_the_bytes_its_content_answer_sends() {
     };
     let ledgers = Ledgers::new();
     let books = ledgers.books();
-    let skeleton = routes::lines_skeleton(conversations, &Since::Nothing, books, now(), Cut::Whole)
-        .expect("the skeleton");
+    let skeleton = skeleton_at(books, conversations, &Since::Nothing, now(), Cut::Whole);
     let names: Vec<Hash> = skeleton
         .nodes
         .iter()
@@ -988,14 +940,13 @@ fn replica_of(
 ) -> suzatary_lines::secretary::held_replica::HeldReplica {
     let ledgers = Ledgers::new();
     let books = ledgers.books();
-    let skeleton = routes::lines_skeleton(
+    let skeleton = skeleton_at(
+        books,
         store.lines.conversations(),
         &Since::Nothing,
-        books,
         now(),
         Cut::Whole,
-    )
-    .expect("the skeleton");
+    );
     let sizes = skeleton
         .nodes
         .iter()
@@ -1149,14 +1100,13 @@ fn pulled_again(
             Some(digest) => Since::Frontier(Token::parse(digest.as_str()).expect("a digest")),
             None => Since::Nothing,
         };
-        let piece = routes::lines_skeleton(
+        let piece = skeleton_at(
+            books,
             store.lines.conversations(),
             &since,
-            books,
             now(),
             Cut::Whole,
-        )
-        .expect("a piece");
+        );
         let rest = piece.rest;
         take_piece(&mut replica, piece, 1);
         if rest == 0 {
@@ -1186,14 +1136,13 @@ fn a_purge_takes_the_husks_of_the_lines_whose_keys_it_owes() {
     let ledgers = Ledgers::new();
     let books = ledgers.books();
     let replica = HeldReplica::pulled(|_| -> Result<_, NotAnAnswer> {
-        Ok(routes::lines_skeleton(
+        Ok(skeleton_at(
+            books,
             store.lines.conversations(),
             &Since::Nothing,
-            books,
             now(),
             Cut::Whole,
-        )
-        .expect("the skeleton"))
+        ))
     })
     .expect("pulled");
     let held_before = replica.rows().holding().keys().iter().count();
@@ -1219,14 +1168,13 @@ fn a_purge_takes_the_husks_of_the_lines_whose_keys_it_owes() {
         .take(content.into_values().collect())
         .expect("a husk of a line whose only keys are owed is taken");
     let _ = replica.forget(owed);
-    let sent = routes::lines_skeleton(
+    let sent = skeleton_at(
+        books,
         store.lines.conversations(),
         &Since::Nothing,
-        books,
         now(),
         Cut::Whole,
     )
-    .expect("the skeleton")
     .keys;
     let held: BTreeSet<String> = replica
         .rows()
@@ -1259,14 +1207,13 @@ fn a_pull_s_size_is_the_weight_its_pieces_send() {
     let books = ledgers.books();
     let (mut since, mut sent, mut said) = (Since::Nothing, 0usize, None);
     loop {
-        let piece = routes::lines_skeleton(
+        let piece = skeleton_at(
+            books,
             store.lines.conversations(),
             &since,
-            books,
             now(),
             Cut::Bytes(2000),
-        )
-        .expect("a piece");
+        );
         said.get_or_insert(piece.size);
         sent += piece.weight;
         if piece.rest == 0 {
@@ -1308,8 +1255,7 @@ proptest! {
         let ledgers = Ledgers::new();
     let books = ledgers.books();
         let hashes = |since: &Since| -> Vec<String> {
-            routes::lines_skeleton(store.lines.conversations(), since, books, now(), Cut::Whole)
-                .expect("the whole")
+            skeleton_at(books, store.lines.conversations(), since, now(), Cut::Whole)
                 .nodes
                 .iter()
                 .map(|node| node.hash.clone())
@@ -1383,10 +1329,13 @@ fn every_conversation_of_the_known_store_pulled_has_a_closed_frontier() {
         } else {
             Since::Frontier(Token::parse(since).expect("a digest"))
         };
-        Ok::<_, suzatary_lines::secretary::held_replica::NotAnAnswer>(
-            routes::lines_skeleton(lines.conversations(), &since, books, now(), Cut::PIECE)
-                .expect("a piece"),
-        )
+        Ok::<_, suzatary_lines::secretary::held_replica::NotAnAnswer>(skeleton_at(
+            books,
+            lines.conversations(),
+            &since,
+            now(),
+            Cut::PIECE,
+        ))
     })
     .expect("pulled");
     let outlines = replica.outlines();
