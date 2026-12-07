@@ -14,6 +14,10 @@ publish = false
 name = "prosopon"
 path = "src/lib.rs"
 
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
 [dependencies]
 viewtree = { path = "../viewtree", features = ["host"] }
 prodrome_json.workspace = true
