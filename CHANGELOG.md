@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.382] - 2026-12-07
+
+### Changed
+- The Android app's push token is kept through the asks store the page writes, as forgetting a fact is. The box answers each registration once, and a token it already holds for the device is not changed. The route that took the token is gone, and the write contract is 23, so an older page is told to reload.
+
 ## [2.1.381] - 2026-12-07
 
 ### Changed
