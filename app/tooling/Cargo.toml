@@ -45,5 +45,9 @@ path = "tests/laws.rs"
 name = "gating"
 path = "tests/gating.rs"
 
+[[test]]
+name = "release"
+path = "tests/release.rs"
+
 [lints]
 workspace = true
