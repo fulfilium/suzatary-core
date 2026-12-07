@@ -33,9 +33,9 @@ suzatary-inbox.workspace = true
 suzatary-api.workspace = true
 prodrome_data.workspace = true
 prodrome_json.workspace = true
-viewtree = { path = "../viewtree", features = ["host"] }
-tiles = { path = "../tiles" }
-prosopon = { path = "../prosopon" }
+viewtree = { workspace = true, features = ["host"] }
+tiles.workspace = true
+prosopon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true

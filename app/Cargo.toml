@@ -8,7 +8,7 @@
 # program, which depends on no member, so `-p` builds it alone.
 [workspace]
 resolver = "3"
-members = ["address", "base", "record", "release", "store", "skeleton", "signatures", "todo", "plan", "held", "memory", "mail", "health", "triage", "services", "grant", "google", "connect", "inbox", "conversations", "lines", "topics", "digest", "stores", "cards", "secretary", "api", "server", "os", "io-access", "io-local", "io-typeset", "io-chains", "io-model", "io-mail", "io-sources", "cli", "wasm", "plugin", "plugin-fence", "plugin-ics", "testkit", "script-guards", "viewtree", "tiles", "prosopon", "prosopon-example", "pages", "tooling"]
+members = ["address", "base", "record", "release", "store", "skeleton", "signatures", "todo", "plan", "held", "memory", "mail", "health", "triage", "services", "grant", "google", "connect", "inbox", "conversations", "lines", "topics", "digest", "stores", "cards", "secretary", "api", "server", "os", "io-access", "io-local", "io-typeset", "io-chains", "io-model", "io-mail", "io-sources", "cli", "wasm", "plugin", "plugin-fence", "plugin-ics", "testkit", "script-guards", "pages", "tooling"]
 
 [workspace.package]
 # FIXED, NOT THE RELEASE: the binary reads `app/release.toml` at run time, and a version here
@@ -43,6 +43,11 @@ prodrome_reading = { package = "prodrome-reading", git = "https://github.com/ful
 # The Prodrome's exports generic over a schema, which `wasm` instantiates at this application's.
 prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "955b7440d463f2551ab98245aa81264cfa75130e" }
 prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "955b7440d463f2551ab98245aa81264cfa75130e" }
+# THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
+# `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above.
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "2e6607365acde3cf31930fcf804f2a56d98de22b" }
+tiles = { git = "https://github.com/fulfilium/prosopon", rev = "2e6607365acde3cf31930fcf804f2a56d98de22b" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "2e6607365acde3cf31930fcf804f2a56d98de22b" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
