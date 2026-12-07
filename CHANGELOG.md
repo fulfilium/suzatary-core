@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.380] - 2026-12-07
+
+### Added
+- The asks store takes a tab's ask: forget a fact, retract a summary or cancel a watch. The box performs each ask once, after the taps, and answers it once, and an ask whose effect already stands is answered without being performed again. Nothing in the page asks this way yet; the routes stay until it does.
+
+### Fixed
+- **A plugin account's calendar provider no longer depends on its bundle being named for the
+  provider.** Each provider lists the directory names of the bundles that serve it: a table of
+  `graph-calendar` or `microsoftmail` reads as Microsoft, and one of `google-calendar` or `gmail`
+  as Google. Before, only a bundle named `microsoft` or `google`, which no bundle is, had a provider.
+
 ## [2.1.379] - 2026-12-07
 
 ### Changed
