@@ -133,6 +133,7 @@ fn a_card_that_changes_asks_the_overview_again() {
     };
     let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
         context: context(true),
+        at: settings::Section::Top,
     });
     rt.step(with("sent", ""));
     assert!(
@@ -156,6 +157,7 @@ fn a_card_that_changes_asks_the_overview_again() {
 fn a_card_tap_answered_asks_the_overview_again() {
     let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
         context: context(true),
+        at: settings::Section::Top,
     });
     let answered = settings::Msg::Host(Box::new(Input::Answered {
         ask: settings::Ask::Card(card::Asking::Act {
@@ -193,6 +195,7 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
     let answered = |after: card::After| {
         let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
             context: context(true),
+            at: settings::Section::Top,
         });
         rt.step(settings::Msg::Host(Box::new(Input::Answered {
             ask: settings::Ask::Card(card::Asking::Act {
@@ -332,6 +335,7 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
     for overview_first in [false, true] {
         let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
             context: context(true),
+            at: settings::Section::Top,
         });
         for one in recorded["before"].as_array().expect("inputs") {
             rt.step(input(one));
@@ -358,7 +362,7 @@ proptest! {
 
     #[test]
     fn settings_laws(writes: bool, msgs in proptest::collection::vec(settings_msg(), 0..12)) {
-        page_laws::<settings::Settings>(|| settings::Flags { context: context(writes) }, &msgs);
+        page_laws::<settings::Settings>(|| settings::Flags { context: context(writes), at: settings::Section::Top }, &msgs);
     }
 }
 
@@ -415,7 +419,7 @@ proptest! {
             "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-11-10T04:00:00"}]}, "held": []});
         let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [secret],
             "unplaced": [], "state": "idle", "first": 0, "total": 0, "again": null});
-        let (mut m, _) = settings::Settings::init(settings::Flags { context: context(true) });
+        let (mut m, _) = settings::Settings::init(settings::Flags { context: context(true), at: settings::Section::Top });
         settings::Settings::update(&mut m, held(settings::Hold::Overview, done(&overview(false))));
         let (mut painter, first) = viewtree::Painter::start(settings::Settings::view(&m));
         let mut dom = viewtree::dom::Dom::default();

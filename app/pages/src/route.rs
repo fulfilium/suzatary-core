@@ -8,6 +8,7 @@ use tiles::{Address, Home, Page, Pin, Px, Shape, Share};
 use ts_rs::TS;
 
 use crate::measure;
+use crate::settings::Section;
 use prosopon::{component, search};
 
 /// Every string reads as one; `print` gives the hash back.
@@ -42,7 +43,9 @@ pub enum Route {
         id: String,
     },
     About,
-    Settings,
+    Settings {
+        at: Section,
+    },
     Briefings,
     Briefing {
         date: String,
@@ -203,7 +206,12 @@ impl Route {
             "conversations" if rest.is_empty() => Some(Route::Conversations),
             "aside" => decode(rest).map(|about| Route::Aside { about }),
             "about" if rest.is_empty() => Some(Route::About),
-            "settings" if rest.is_empty() => Some(Route::Settings),
+            "settings" if rest.is_empty() => Some(Route::Settings {
+                at: match q.get("at").map(String::as_str) {
+                    Some("device") => Section::Device,
+                    Some(_) | None => Section::Top,
+                },
+            }),
             "calendar" => decode(rest).map(|date| Route::Calendar { date }),
             "briefings" if rest.is_empty() => Some(Route::Briefings),
             "briefings" => id(rest).map(|date| Route::Briefing { date }),
@@ -261,7 +269,7 @@ impl Route {
             Route::Aside { about } if about.is_empty() => "#/aside".to_owned(),
             Route::Aside { about } => format!("#/aside/{}", component(about)),
             Route::About => "#/about".to_owned(),
-            Route::Settings => "#/settings".to_owned(),
+            Route::Settings { at } => format!("#/settings{}", search(&[("at", at.word())])),
             Route::Briefings => "#/briefings".to_owned(),
             Route::Briefing { date } => format!("#/briefings/{}", component(date)),
             Route::Calendar { date } if date.is_empty() => "#/calendar".to_owned(),
@@ -318,7 +326,7 @@ impl Route {
             | Route::Message { .. }
             | Route::Thread { .. }
             | Route::About
-            | Route::Settings
+            | Route::Settings { .. }
             | Route::Briefings
             | Route::Briefing { .. }
             | Route::Calendar { .. }
@@ -343,7 +351,7 @@ impl Route {
             Route::Mail { .. }
             | Route::Thread { .. }
             | Route::About
-            | Route::Settings
+            | Route::Settings { .. }
             | Route::Memory
             | Route::Briefings
             | Route::Briefing { .. }
@@ -371,7 +379,7 @@ impl Route {
             | Route::Message { .. }
             | Route::Thread { .. }
             | Route::About
-            | Route::Settings
+            | Route::Settings { .. }
             | Route::Briefings
             | Route::Briefing { .. }
             | Route::Calendar { .. }
@@ -395,7 +403,7 @@ impl Page for Route {
             Route::Inbox { .. } => Kind::Inbox,
             Route::Mail { .. } | Route::Message { .. } | Route::Thread { .. } => Kind::Mail,
             Route::About => Kind::About,
-            Route::Settings => Kind::Settings,
+            Route::Settings { .. } => Kind::Settings,
             Route::Briefings | Route::Briefing { .. } => Kind::Briefings,
             Route::Calendar { .. } => Kind::Calendar,
             Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
@@ -422,7 +430,7 @@ impl Page for Route {
             | Route::Message { .. }
             | Route::Thread { .. }
             | Route::About
-            | Route::Settings
+            | Route::Settings { .. }
             | Route::Briefing { .. }
             | Route::Memory
             | Route::Conversation { .. }

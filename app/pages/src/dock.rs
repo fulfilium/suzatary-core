@@ -133,7 +133,7 @@ fn about(route: &Route, chain: &str) -> Option<String> {
         | Route::Inbox { .. }
         | Route::Mail { .. }
         | Route::About
-        | Route::Settings
+        | Route::Settings { .. }
         | Route::Briefings
         | Route::Calendar { .. }
         | Route::Secretary { .. }

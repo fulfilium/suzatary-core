@@ -3,7 +3,7 @@
 //! the last change of form is said there once, quietly, asking nothing of the owner.
 
 use suzatary_pages::runtime::{AppEffect, Context, Gate, Input, Reach};
-use suzatary_pages::settings::{Flags, Hold, Model, Msg, Settings};
+use suzatary_pages::settings::{Flags, Hold, Model, Msg, Section, Settings};
 use viewtree::kit::Reading;
 use viewtree::{Answer, Text};
 use viewtree::{Attr, Kids, Node, Program};
@@ -18,6 +18,7 @@ fn model_with(signing: &serde_json::Value, earlier: &[&str]) -> Model {
 
 fn on(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value) -> Model {
     let (mut model, _) = Settings::init(Flags {
+        at: Section::Top,
         context: Context {
             gate: Gate::Writes,
             reach: Reach::Writes,
