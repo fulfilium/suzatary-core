@@ -40,19 +40,10 @@ pub struct Host {
     budget: Budget,
 }
 
-/// Why the host could not start.
+/// Why the host could not start: its engine, its epoch clock or its imports.
 #[derive(Debug, thiserror::Error)]
-pub enum HostError {
-    /// The engine refused its configuration.
-    #[error("the plugin engine could not start: {0}")]
-    Engine(String),
-    /// The thread that advances the epoch could not start.
-    #[error("the plugin clock could not start: {0}")]
-    Ticker(String),
-    /// The imports could not be linked.
-    #[error("the plugin imports could not be linked: {0}")]
-    Link(String),
-}
+#[error("the plugin host could not start: {0}")]
+pub struct HostError(String);
 
 /// Why a component was not loaded.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -97,7 +88,7 @@ impl Host {
     pub fn new(budget: Budget) -> Result<Self, HostError> {
         let mut config = Config::new();
         config.epoch_interruption(true);
-        let engine = Engine::new(&config).map_err(|e| HostError::Engine(e.to_string()))?;
+        let engine = Engine::new(&config).map_err(|e| HostError(e.to_string()))?;
         let weak = engine.weak();
         thread::Builder::new()
             .name("plugin-epoch".to_owned())
@@ -108,12 +99,12 @@ impl Host {
                     thread::sleep(TICK);
                 }
             })
-            .map_err(|e| HostError::Ticker(e.to_string()))?;
+            .map_err(|e| HostError(e.to_string()))?;
         let link = |imports: fn(&mut Linker<Call>) -> wasmtime::Result<()>| {
             let mut linker = Linker::new(&engine);
             imports(&mut linker)
                 .map(|()| linker)
-                .map_err(|e| HostError::Link(e.to_string()))
+                .map_err(|e| HostError(e.to_string()))
         };
         let sources = link(crate::call::sources)?;
         let mailboxes = link(crate::call::mailboxes)?;
