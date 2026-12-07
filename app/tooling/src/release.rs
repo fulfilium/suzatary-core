@@ -1,21 +1,9 @@
-//! `train release`: the release of what origin/master holds, cut on the box in a clean clone of
-//! the public repository before a deploy. Each step is skipped where the repository it writes
-//! already holds its result, so running it again repairs a release cut short:
-//!
-//! 1. The newest release on origin/master (a `Release:` trailer) is recorded on the roadmap if it
-//!    is not.
-//! 2. The pull requests merged since the last release are read from GitHub: each commit of
-//!    master's first-parent chain after the newest one that moved `app/release.toml`, matched to
-//!    the pull request whose merge commit it is. Their `Completes:` and `Advances:` lines name
-//!    todos, each on the roadmap or the upkeep chain; an id found in neither stops the release.
-//! 3. `suzatary release cut` folds `changelog.d/` into `CHANGELOG.md` and writes
-//!    `app/release.toml`; the commit `release: <version>` and the tag `v<version>` are pushed in
-//!    one atomic push that origin refuses if master moved.
-//! 4. Each completed todo is recorded done where it is found, the roadmap's pin is moved to the
-//!    release, and one roadmap commit names it in `Shipped:` and the advanced todos in
-//!    `Advances:`, read by door 2 and pushed (`scripts/roadmap-push.sh`).
-//!
-//! `scripts/public-scan.sh` reads the commit and the tag before the push: a hit stops the release.
+//! `train release`: the release of what origin/master holds, cut in a clean clone of the public
+//! repository. Each step is skipped where its repository already holds its result, so running it
+//! again repairs a release cut short: record the newest release on the roadmap; read the
+//! `Completes:` and `Advances:` lines of the pull requests merged since the last one; cut, scan
+//! (`scripts/public-scan.sh`) and push the commit and the tag in one atomic push; record the
+//! release on the roadmap (`scripts/roadmap-push.sh`).
 
 mod claim;
 mod commit;
@@ -169,8 +157,8 @@ impl Release {
     }
 
     fn cut(&self, master: &Oid) -> Result<(), Error> {
-        let fetched = self.roadmap_git(&["fetch", "--quiet", "origin", "master"]);
-        if !process::succeeds({ fetched }.stderr(Stdio::inherit()), Stdio::inherit())? {
+        let mut fetch = self.roadmap_git(&["fetch", "--quiet", "origin", "master"]);
+        if !process::succeeds(&mut fetch, Stdio::inherit())? {
             return Err(said("the roadmap's origin could not be fetched."));
         }
         let newest = git::out(&[
