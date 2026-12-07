@@ -28,13 +28,11 @@ fn name_of(decl: &str) -> &str {
         .unwrap_or("")
 }
 
-/// The module's text.
+/// A module that starts with `header` and exports each declaration.
 #[must_use]
-pub fn typescript() -> String {
-    let mut out = String::from(
-        "// GENERATED FROM app/viewtree BY `cargo test -p viewtree --features host --test contract`. DO NOT EDIT.\n",
-    );
-    for decl in declared() {
+pub fn module(header: &str, decls: impl IntoIterator<Item = String>) -> String {
+    let mut out = String::from(header);
+    for decl in decls {
         out.push_str("\nexport ");
         out.push_str(&decl);
         if !decl.ends_with(';') {
@@ -42,6 +40,23 @@ pub fn typescript() -> String {
         }
         out.push('\n');
     }
+    out
+}
+
+/// Whether `decls` declare the type that `decl` declares, so a contract built on another does not
+/// declare it again.
+#[must_use]
+pub fn declares_in(decls: &[String], decl: &str) -> bool {
+    decls.iter().any(|d| name_of(d) == name_of(decl))
+}
+
+/// The module's text.
+#[must_use]
+pub fn typescript() -> String {
+    let mut out = module(
+        "// GENERATED FROM app/viewtree BY `cargo test -p viewtree --features host --test contract`. DO NOT EDIT.\n",
+        declared(),
+    );
     out.push_str(&crate::patch::typescript());
     out
 }
@@ -50,5 +65,5 @@ pub fn typescript() -> String {
 /// declare it again.
 #[must_use]
 pub fn declares(decl: &str) -> bool {
-    declared().iter().any(|d| name_of(d) == name_of(decl))
+    declares_in(&declared(), decl)
 }
