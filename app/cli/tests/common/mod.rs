@@ -3633,6 +3633,16 @@ pub fn signed_by<E: prodrome_data::schema::Schema>(
 /// phone, each at an instant of its own, and the print of the box's answer once it holds one.
 #[must_use]
 pub fn box_asked(base: &str, ask: suzatary_stores::asks::Ask) -> String {
+    box_asked_as(base, ask, &phone())
+}
+
+/// [`box_asked`] by the device holding `key`.
+#[must_use]
+pub fn box_asked_as(
+    base: &str,
+    ask: suzatary_stores::asks::Ask,
+    key: &prodrome_dag::sign::Secret,
+) -> String {
     use prodrome_data::schema::Schema as _;
     use suzatary_stores::asks::AskEvent;
     static AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -3659,9 +3669,10 @@ pub fn box_asked(base: &str, ask: suzatary_stores::asks::Ask) -> String {
     let change = prodrome_data::event::Envelope::Change(
         prodrome_data::change::mk_change(genesis, Vec::new(), event).expect("a change"),
     );
-    let taken = act(
+    let taken = act_fresh(
         &objects,
-        &serde_json::json!({ "objects": signed_by(&change, &phone()) }),
+        &serde_json::json!({ "objects": signed_by(&change, key) }),
+        key,
     );
     assert_eq!(status(&taken), 200, "the box takes a trusted tab's ask");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);

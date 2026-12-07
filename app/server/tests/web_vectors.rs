@@ -2079,10 +2079,6 @@ fn the_answers_vector_holds_every_answer() {
         event: "Created(...)".to_owned(),
         revision: None,
     }]);
-    samples.add([signatures_wire::DevicePayload {
-        ok: true,
-        devices: 1,
-    }]);
     samples.add([
         api::PortalPayload {
             push: api::PortalPush::None,

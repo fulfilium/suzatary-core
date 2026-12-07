@@ -291,26 +291,6 @@ impl Guarded for Asker {
     }
 }
 
-/// A phone registering for push: a trusted key proved the write, and the registration keeps it.
-pub(crate) struct Registrant(pub Actor, pub PublicKey);
-
-impl Guarded for Registrant {
-    const GUARD: Guard = Guard::Act;
-    type Proof = Trusted;
-
-    fn check(
-        _: &State,
-        _: &Admitted,
-        _: &ActHeaders<'_>,
-        proof: &Trusted,
-    ) -> Result<Self, Refusal> {
-        Ok(Registrant(
-            proof.proven().actor().clone(),
-            proof.proven().device().clone(),
-        ))
-    }
-}
-
 pub(crate) fn act_headers(headers: &HeaderMap) -> ActHeaders<'_> {
     let read = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     ActHeaders {

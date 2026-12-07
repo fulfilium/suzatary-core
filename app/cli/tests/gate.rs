@@ -77,8 +77,8 @@ fn this_box_on_its_tailnet_address_reads_and_never_writes() {
     let response = common::get(&format!("{base}/api/chain"));
     assert_eq!(common::status(&response), 200);
     let mut response = common::act(
-        &format!("{base}/api/act/device"),
-        &serde_json::json!({"platform": "android", "token": "t"}),
+        &format!("{base}/api/stores/asks/objects"),
+        &serde_json::json!({"objects": []}),
     );
     assert_eq!(common::status(&response), 403);
     assert_eq!(
@@ -98,8 +98,8 @@ fn the_owner_s_phone_writes_while_the_box_is_known() {
     let deployment = common::deployment([peer()], [(peer(), common::actor("ada"))]);
     let base = common::start(std::sync::Arc::new(fakes), deployment, vec![]);
     let response = common::act(
-        &format!("{base}/api/act/device"),
-        &serde_json::json!({"platform": "android", "token": "t"}),
+        &format!("{base}/api/stores/asks/objects"),
+        &serde_json::json!({"objects": []}),
     );
     assert_eq!(common::status(&response), 200);
 }

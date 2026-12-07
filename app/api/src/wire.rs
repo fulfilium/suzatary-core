@@ -22,7 +22,7 @@ use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Overview};
 use suzatary_lines::wire::lines::{
     Content, ObjectsPayload, ReceiptPayload, SkeletonPayload, SkeletonScope,
 };
-use suzatary_signatures::wire::signatures::{DevicePayload, FailedChain, Registering};
+use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
 use suzatary_todo::wire::todo::{Entry, FieldChange, Link, Neighbour, TreeNode};
 use suzatary_topics::wire::topics::{
@@ -975,7 +975,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<PortalPayload>();
     visit.visit::<ReleasesPayload>();
     visit.visit::<AuthoredPayload>();
-    visit.visit::<DevicePayload>();
     visit.visit::<MemoryPayload>();
     visit.visit::<RecordPayload>();
     visit.visit::<InboxProposalsPayload>();
@@ -1005,7 +1004,6 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
     visit.visit::<Revealing>();
-    visit.visit::<Registering>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
     visit.visit::<SkeletonScope>();
@@ -1044,7 +1042,6 @@ impl TypeVisitor for Declarations {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_signatures::wire::signatures::Registering;
     use suzatary_todo::wire::todo::{Block, Fulfillment};
 
     #[test]
@@ -1154,7 +1151,6 @@ mod tests {
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));
-        reads::<Registering>(&serde_json::json!({"platform": "android", "token": "t"}));
         reads::<crate::clienterror::Sent>(&serde_json::json!({"kind": "error", "message": "m"}));
     }
 

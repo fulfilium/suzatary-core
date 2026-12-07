@@ -356,9 +356,27 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      the answer the asks store holds. Goes: `…/memory/{id}/forget`, `…/record/{node}/retract`,
      `…/watches/{id}/cancel` and the three `http.act` calls; `CLIENT_MIN` rises. The
      refusal shown until the person acts is the asks' own (law 4).
-  3. **The push token.** `Ask::Register { platform, token }`, sealed by the page the APK holds,
-     so the APK is untouched (§6). Goes: `POST /api/act/device`, `Registering`. The token is a
-     register, so an ask repeated changes nothing.
+  3. **The push token** (built). `Ask::Register { platform, token }`, sealed by the page the APK
+     holds, so the APK is untouched (§6): `pushtoken.install` hands each fresh token to
+     `intentsync.answered`, which seals the ask as the forget ask is sealed, and the token is
+     marked reported only once the box answers `Done` or `Found`. Goes: `POST /api/act/device`,
+     `Registering`, `DevicePayload`, the `Registrant` guard and `reportPushToken`; `CLIENT_MIN` is
+     23. The token is a register, so an ask repeated changes nothing: the box looks first
+     (`devices::holds`) and answers `Found` when the asking actor holds the token for that
+     platform under the signing key. A later ask of a held token by another key is performed and
+     replaces the earlier one, as the device log always folded it.
+
+     Revised by the code (3): the plan has no field for the key that registered a token, and the
+     revocation of a key drops its tokens (`forget_device`), so the performer needs that key. A
+     stored ask does not name its signer, so the performer reads the signature of the ask's change
+     from the asks store (`asks::signers`); an ask whose signature has not arrived waits
+     (`Effect::Unread`) and is never performed unsigned. `asks::due` therefore hands its look the
+     whole `Held`, since whether a registration stands depends on who asked. The token and the
+     platform are parsed once, at the wasm edge (`PushToken::new`, `Platform`), so the box holds
+     no check of a body. The page's seven-day report of an unchanged token is a new ask answered
+     `Found`, and no longer refreshes the day the log keeps for a phone, which nothing reads. The
+     bench's push-token line went with the route. `CLIENT_MIN` is 23: a page of 22 posts the
+     removed route.
   4. **Build.** `Ask::Build { todo }`; the box files the card that serves the todo under a name
      the ask gives it, so a repeat finds the card it filed. Goes: `…/todo/{id}/build`.
   5. **Erase.** An `Erased` line in the lines, sealed in the tab, and the box deletes the keys

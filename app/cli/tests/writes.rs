@@ -27,7 +27,6 @@ fn a_get_on_an_act_route_is_405_with_allow_post() {
         "/api/act/confirm",
         "/api/act/add",
         "/api/act/batch",
-        "/api/act/device",
         "/api/act/key",
         "/api/act/pair",
         "/api/act/no-such-verb",
@@ -116,7 +115,6 @@ fn every_answer_carries_the_policy_and_no_api_answer_is_stored() {
         "/api/me",
         "/api/about",
         "/api/mail/inbox",
-        "/api/act/device",
     ] {
         let response = common::get(&format!("{base}{path}"));
         assert_eq!(

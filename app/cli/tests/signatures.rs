@@ -595,7 +595,6 @@ fn performed_body(route: &str) -> (Value, Secret) {
         .trim_start_matches("/api/")
         .trim_start_matches("{chain}/")
     {
-        "act/device" => json!({ "platform": "android", "token": SECRET }),
         "act/key" => {
             return (json!({ "key": seed('7').public().as_str() }), seed('7'));
         }
@@ -719,7 +718,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 11, "the route list was read: {listed}");
+    assert!(listed >= 10, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests
@@ -759,9 +758,9 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
 fn a_request_outside_the_window_or_unstamped_is_refused() {
     let phone = phone();
     let live = signing("signatures-window").start();
-    let path = "/api/act/device";
+    let path = "/api/held/reveal";
     let url = format!("{}{path}", live.base);
-    let body = json!({ "platform": "android", "token": "a-push-token" });
+    let body = json!({ "handle": "held:YQ.0", "conversation": null });
     // Whole seconds: a minute and a half past ten minutes is outside, as is one second past.
     for at in [
         "2026-09-02T12:11:00.000Z",
@@ -829,15 +828,21 @@ fn revoked(live: &Live, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
     .expect("revokes")
 }
 
-/// `key` registers a push token from its node, which a trusted write records.
+/// `key` asks the box to keep a push token from its node, which a trusted write records.
 fn registered(live: &Live, key: &Secret, token: &str) {
+    // Any trusted write records the node its key asks from.
     live.post_as(
         token,
-        "/api/act/device",
-        &json!({ "platform": "android", "token": token }),
+        "/api/held/reveal",
+        &json!({ "handle": "held:YQ.0", "conversation": null }),
         key,
     )
     .expect(200, &[]);
+    let ask = suzatary_stores::asks::Ask::Register {
+        platform: suzatary_signatures::devices::Platform::Android,
+        token: suzatary_signatures::devices::PushToken::new(token).expect("a token"),
+    };
+    assert!(common::box_asked_as(&live.base, ask, key).contains("AnsweredDone"));
 }
 
 const FOLD: &str = "/api/fold?limit=5";

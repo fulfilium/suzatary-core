@@ -2436,15 +2436,6 @@
       "maps": []
     }
   ],
-  "DevicePayload": [
-    {
-      "value": {
-        "devices": 1,
-        "ok": true
-      },
-      "maps": []
-    }
-  ],
   "DrawnPayload": [
     {
       "value": {
