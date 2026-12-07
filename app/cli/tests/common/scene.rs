@@ -310,6 +310,23 @@ pub fn text<const N: usize>(step: &str, text: &str, wants: [Want; N]) {
     check(step, &Value::String(text.to_owned()), &rows);
 }
 
+/// A command that must have succeeded.
+pub fn took(step: &str, run: &std::process::Output) {
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "step `{step}`: {said}");
+}
+
+/// A command that must have failed, with each [`Want`] true of what it said; that text.
+pub fn refused<const N: usize>(step: &str, run: &std::process::Output, wants: [Want; N]) -> String {
+    let said = String::from_utf8_lossy(&run.stderr).into_owned();
+    assert!(
+        !run.status.success(),
+        "step `{step}`: taken, and said {said}"
+    );
+    text(step, &said, wants);
+    said
+}
+
 /// What one pointer of a body must be.
 #[derive(Debug)]
 pub enum Want {

@@ -16,6 +16,7 @@ use suzatary_cli::commands::door::{Door, Opened};
 use suzatary_cli::instance::Instance;
 use suzatary_store::store::{Prodrome as _, Shut};
 
+use crate::common::scene::{Want, has, lacks, refused, took};
 use crate::todos::{a_chain, a_signing_instance, scratch, signing};
 
 const SEED: &str = "9999999999999999999999999999999999999999999999999999999999999999";
@@ -58,27 +59,67 @@ fn held(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-fn add(instance: &Path, id: &str, body: &str, rationale: &str) -> std::process::Output {
+/// `todo add id` with `fields` beside a home category and a priority of 70, signed as the box.
+fn todo_add(instance: &Path, id: &str, fields: &[&str]) -> std::process::Output {
+    let args = ["todo", "add", id, "--category", "home", "--priority", "70"];
     signing(
         instance,
-        &[
-            "todo",
-            "add",
-            id,
-            "--body",
-            body,
-            "--rationale",
-            rationale,
-            "--category",
-            "home",
-            "--priority",
-            "70",
-        ],
+        &[&args[..], fields].concat(),
         &[
             (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
             (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
         ],
     )
+}
+
+fn add(instance: &Path, id: &str, body: &str, rationale: &str) -> std::process::Output {
+    todo_add(instance, id, &["--body", body, "--rationale", rationale])
+}
+
+fn waiting(instance: &Path, id: &str, on: &str) -> std::process::Output {
+    todo_add(
+        instance,
+        id,
+        &[
+            "--body",
+            "Mow",
+            "--rationale",
+            "A plain reason",
+            "--waiting-on",
+            on,
+        ],
+    )
+}
+
+/// The store at `root` still holds exactly the objects `before` names.
+fn unmoved(root: &Path, before: &BTreeSet<String>) {
+    assert_eq!(&held(root), before, "the store moved");
+}
+
+/// A public box refuses the write of `id` (a body and a rationale) saying all of `wants` and
+/// holds nothing more after; a private box takes the same write.
+fn refused_when_public<const N: usize>(
+    (root, instance): (&Path, &Path),
+    private: &Path,
+    id: &str,
+    (body, rationale): (&str, &str),
+    wants: [Want; N],
+) {
+    let before = held(root);
+    refused(id, &add(instance, id, body, rationale), wants);
+    unmoved(root, &before);
+    took(
+        &format!("{id} on a private store"),
+        &add(private, id, body, rationale),
+    );
+}
+
+/// The first todo of a box, which later writes name.
+fn first_todo(instance: &Path) {
+    took(
+        "first",
+        &add(instance, "zzfirst", "Water the garden", "A plain reason"),
+    );
 }
 
 fn a_door(name: &str) -> Door {
@@ -164,35 +205,12 @@ fn a_public_store_refuses_each_kind_of_hit_before_it_holds_it() {
     let (public, public_instance) = a_box("door-public", true);
     let (_, private_instance) = a_box("door-private", false);
     for (id, text, kind, word) in &hits {
-        let before = held(&public);
-        let refused = add(
-            &public_instance,
-            &format!("zz{id}"),
-            "Water the garden",
-            text,
-        );
-        let said = String::from_utf8_lossy(&refused.stderr);
-        assert!(!refused.status.success(), "{id} was taken");
-        assert!(
-            said.contains("field rationale") && said.contains(kind),
-            "{id}: {said}"
-        );
-        assert!(
-            !said.contains(word),
-            "{id}: the refusal holds the word: {said}"
-        );
-        assert_eq!(held(&public), before, "{id}: the store moved");
-
-        let beside = add(
+        refused_when_public(
+            (&public, &public_instance),
             &private_instance,
             &format!("zz{id}"),
-            "Water the garden",
-            text,
-        );
-        assert!(
-            beside.status.success(),
-            "{id} on a private store: {}",
-            String::from_utf8_lossy(&beside.stderr)
+            ("Water the garden", text),
+            [has("field rationale"), has(kind), lacks(word)],
         );
     }
 
@@ -203,11 +221,7 @@ fn a_public_store_refuses_each_kind_of_hit_before_it_holds_it() {
         "Water the garden",
         "A plain reason",
     );
-    assert!(
-        clean.status.success(),
-        "{}",
-        String::from_utf8_lossy(&clean.stderr)
-    );
+    took("clean", &clean);
     let new: Vec<String> = held(&public).difference(&before).cloned().collect();
     assert_eq!(new.len(), 1, "one unsigned change, no signature: {new:?}");
 }
@@ -252,18 +266,10 @@ fn a_packaged_binary_judges_a_public_write_with_its_own_gitleaks() {
     };
     let before = held(&root);
     let taken = packaged("zzclean", "A plain reason");
-    assert!(
-        taken.status.success(),
-        "{}",
-        String::from_utf8_lossy(&taken.stderr)
-    );
+    took("taken", &taken);
     assert_eq!(held(&root).len(), before.len() + 1, "one change");
-    let refused = packaged("zzsecret", &format!("token = {}", a_token()));
-    let said = String::from_utf8_lossy(&refused.stderr);
-    assert!(
-        !refused.status.success() && said.contains("holds a secret"),
-        "{said}"
-    );
+    let leaked = packaged("zzsecret", &format!("token = {}", a_token()));
+    refused("zzsecret", &leaked, [has("holds a secret")]);
 }
 
 /// Door 1 judges a batch as it judges each event alone: the lists read once and gitleaks run
@@ -347,47 +353,37 @@ fn a_public_store_reads_what_a_markup_field_draws() {
             r#"Ask #link("https://zz" + "person.test")[them]"#,
         ),
     ] {
-        let before = held(&public);
-        let refused = add(&public_instance, id, body, "A plain reason");
-        let said = String::from_utf8_lossy(&refused.stderr);
-        assert!(!refused.status.success(), "{id} was taken");
-        assert!(
-            said.contains("field body, as drawn, names a term of the lists"),
-            "{id}: {said}"
-        );
-        assert!(
-            !said.contains("zzperson"),
-            "{id}: the refusal holds the word: {said}"
-        );
-        assert_eq!(held(&public), before, "{id}: the store moved");
-        let beside = add(&private_instance, id, body, "A plain reason");
-        assert!(
-            beside.status.success(),
-            "{id} on a private store: {}",
-            String::from_utf8_lossy(&beside.stderr)
+        refused_when_public(
+            (&public, &public_instance),
+            &private_instance,
+            id,
+            (body, "A plain reason"),
+            [
+                has("field body, as drawn, names a term of the lists"),
+                lacks("zzperson"),
+            ],
         );
     }
 
-    let refused = add(
+    let taken = add(
         &public_instance,
         "zzsource",
         "Ask zzperson about it",
         "A plain reason",
     );
-    let said = String::from_utf8_lossy(&refused.stderr);
-    assert!(!refused.status.success(), "taken");
+    let said = refused(
+        "zzsource",
+        &taken,
+        [
+            has("field body names a term of the lists"),
+            lacks("as drawn"),
+            lacks("zzperson"),
+        ],
+    );
     assert_eq!(
         said.matches("a public store holds no event").count(),
         1,
         "one finding: {said}"
-    );
-    assert!(
-        said.contains("field body names a term of the lists") && !said.contains("as drawn"),
-        "{said}"
-    );
-    assert!(
-        !said.contains("zzperson"),
-        "the refusal holds the word: {said}"
     );
 
     let clean = add(
@@ -396,11 +392,7 @@ fn a_public_store_reads_what_a_markup_field_draws() {
         "Water the *garden*",
         "A plain reason",
     );
-    assert!(
-        clean.status.success(),
-        "{}",
-        String::from_utf8_lossy(&clean.stderr)
-    );
+    took("clean", &clean);
 }
 
 /// A renderer of a public store publishes of a markup field what door 1 read of it, and nothing
@@ -434,33 +426,20 @@ fn a_page_publishes_of_a_field_only_what_door_1_read() {
     ];
     for (n, (body, detail)) in fields.iter().enumerate() {
         let id = format!("zzshed{n}");
-        let wrote = signing(
+        let wrote = todo_add(
             &instance,
+            &id,
             &[
-                "todo",
-                "add",
-                &id,
                 "--body",
                 body,
                 "--detail",
                 detail,
                 "--rationale",
                 "A plain reason",
-                "--category",
-                "home",
-                "--priority",
-                "70",
-            ],
-            &[
-                (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
-                (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
             ],
         );
-        assert!(
-            wrote.status.success(),
-            "{id}: door 1 reads the field alone, where it draws no listed word: {}",
-            String::from_utf8_lossy(&wrote.stderr)
-        );
+        // Door 1 reads the field alone, where it draws no listed word.
+        took(&id, &wrote);
     }
     let site = root.join("site");
     let paged = crate::binary::suzatary()
@@ -470,11 +449,7 @@ fn a_page_publishes_of_a_field_only_what_door_1_read() {
         .arg(&site)
         .output()
         .expect("the binary runs");
-    assert!(
-        paged.status.success(),
-        "{}",
-        String::from_utf8_lossy(&paged.stderr)
-    );
+    took("paged", &paged);
     let leaked: Vec<usize> = (0..fields.len())
         .filter(|n| {
             let page = std::fs::read_to_string(site.join(format!("todo/zzshed{n}.html")))
@@ -577,13 +552,11 @@ fn a_public_store_takes_nothing_while_it_cannot_read_the_lists() {
         std::fs::remove_file(root.join("local/context-terms.txt")).expect("removed");
         let before = held(&root);
         let wrote = add(&instance, "zzplain", "Water the garden", "A plain reason");
-        let said = String::from_utf8_lossy(&wrote.stderr);
         if public {
-            assert!(!wrote.status.success(), "taken unread");
-            assert!(said.contains("context-terms.txt cannot be read"), "{said}");
-            assert_eq!(held(&root), before, "the store moved");
+            refused("unread", &wrote, [has("context-terms.txt cannot be read")]);
+            unmoved(&root, &before);
         } else {
-            assert!(wrote.status.success(), "{said}");
+            took("private", &wrote);
         }
     }
 }
@@ -608,7 +581,7 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
         .append(stored(done()))
         .expect_err("the secretary's write was taken");
     assert!(refused.to_string().contains("refuses it"), "{refused}");
-    assert_eq!(held(&root), before, "the store moved");
+    unmoved(&root, &before);
 
     let key = prodrome_dag::sign::Secret::new(SEED).expect("a seed");
     let first = before.iter().next().expect("a begun chain");
@@ -619,7 +592,7 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
         .accept(&[(seal_hash(&signed), canonical_envelope(&signed))])
         .expect_err("a signature was taken");
     assert!(refused.to_string().contains("holds no Signed"), "{refused}");
-    assert_eq!(held(&root), before, "the store moved");
+    unmoved(&root, &before);
 
     Instance::writer_of(chain, &signers, &as_owner, Opened::AtTerminal)
         .append(stored(done()))
@@ -627,29 +600,13 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
     assert_eq!(held(&root).len(), before.len() + 1, "one unsigned change");
 }
 
-fn waiting(instance: &Path, id: &str, on: &str) -> std::process::Output {
-    signing(
-        instance,
-        &[
-            "todo",
-            "add",
-            id,
-            "--body",
-            "Mow",
-            "--rationale",
-            "A plain reason",
-            "--category",
-            "home",
-            "--priority",
-            "70",
-            "--waiting-on",
-            on,
-        ],
-        &[
-            (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
-            (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
-        ],
-    )
+/// The name `todo show` prints for `reference`.
+fn todo_name(instance: &Path, reference: &str) -> String {
+    let shown = signing(instance, &["todo", "show", reference], &[]);
+    took("shown", &shown);
+    let shown: serde_json::Value =
+        serde_json::from_slice(&shown.stdout).expect("todo show prints JSON");
+    shown["name"].as_str().expect("its name").to_owned()
 }
 
 /// The private chain `home`, holding `hometask`, added to the box at `root`.
@@ -664,11 +621,16 @@ fn a_private_chain(root: &Path, instance: &Path) {
         stored(crate::follows::task("hometask", 0.5, "")),
     )
     .expect("appends");
+    declare_chain(instance, "home");
+}
+
+/// The instance names the chain `name`, kept in `events-<name>`.
+fn declare_chain(instance: &Path, name: &str) {
     let text = std::fs::read_to_string(instance).expect("the instance");
     std::fs::write(
         instance,
         format!(
-            "{text}\n[[chains]]\nname = \"home\"\nevents = \"events-home\"\n\
+            "{text}\n[[chains]]\nname = \"{name}\"\nevents = \"events-{name}\"\n\
              untrusted = []\nactors = [\"ada\"]\nowner = \"ada\"\n"
         ),
     )
@@ -685,26 +647,14 @@ fn a_public_store_refuses_a_chain_name_and_says_the_genesis_form() {
     for (name, public) in [("door-named", true), ("door-named-private", false)] {
         let (root, instance) = a_box(name, public);
         a_private_chain(&root, &instance);
-        let first = add(&instance, "zzfirst", "Water the garden", "A plain reason");
-        assert!(
-            first.status.success(),
-            "{}",
-            String::from_utf8_lossy(&first.stderr)
+        first_todo(&instance);
+        let life = todo_name(&instance, "todo:life/zzfirst");
+        assert_eq!(
+            todo_name(&instance, &life),
+            life,
+            "shown by its name, it names itself"
         );
-        let named = |reference: &str| {
-            let shown = signing(&instance, &["todo", "show", reference], &[]);
-            assert!(
-                shown.status.success(),
-                "{}",
-                String::from_utf8_lossy(&shown.stderr)
-            );
-            let shown: serde_json::Value =
-                serde_json::from_slice(&shown.stdout).expect("todo show prints JSON");
-            shown["name"].as_str().expect("its name").to_owned()
-        };
-        let life = named("todo:life/zzfirst");
-        assert_eq!(named(&life), life, "shown by its name, it names itself");
-        let home = named("todo:home/hometask");
+        let home = todo_name(&instance, "todo:home/hometask");
         let before = held(&root);
         let private = "names no task of a private chain".to_owned();
         for (id, on, said) in [
@@ -722,27 +672,19 @@ fn a_public_store_refuses_a_chain_name_and_says_the_genesis_form() {
             ),
         ] {
             let wrote = waiting(&instance, id, &on);
-            let stderr = String::from_utf8_lossy(&wrote.stderr);
             if public {
-                assert!(!wrote.status.success(), "{on} was published");
-                assert!(stderr.contains(&said), "{stderr}");
-                assert!(stderr.contains("rewrite the field"), "{stderr}");
+                let stderr = refused(&on, &wrote, [has(&said), has("rewrite the field")]);
                 // A refusal may repeat what the writer wrote, never say what they did not.
                 assert!(
                     on.contains(&home[6..18]) || !stderr.contains(&home[6..18]),
                     "a private genesis was said: {stderr}"
                 );
-                assert_eq!(held(&root), before, "the store moved");
+                unmoved(&root, &before);
             } else {
-                assert!(wrote.status.success(), "{stderr}");
+                took(&on, &wrote);
             }
         }
-        let global = waiting(&instance, "zzglobal", &life);
-        assert!(
-            global.status.success(),
-            "{}",
-            String::from_utf8_lossy(&global.stderr)
-        );
+        took("global", &waiting(&instance, "zzglobal", &life));
     }
 }
 
@@ -751,12 +693,7 @@ fn a_public_store_refuses_a_chain_name_and_says_the_genesis_form() {
 #[test]
 fn a_public_store_refuses_a_number_in_a_wait_a_body_and_an_unheld_name() {
     let (root, instance) = a_box("door-phone", true);
-    let first = add(&instance, "zzfirst", "Water the garden", "A plain reason");
-    assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
-    );
+    first_todo(&instance);
     let before = held(&root);
     for wrote in [
         waiting(&instance, "zzprose", concat!("Call +961 ", "3 123 456")),
@@ -768,11 +705,9 @@ fn a_public_store_refuses_a_number_in_a_wait_a_body_and_an_unheld_name() {
             "A plain reason",
         ),
     ] {
-        let said = String::from_utf8_lossy(&wrote.stderr);
-        assert!(!wrote.status.success(), "a number was published");
-        assert!(said.contains("names a telephone number"), "{said}");
+        refused("a number", &wrote, [has("names a telephone number")]);
     }
-    assert_eq!(held(&root), before, "the store moved");
+    unmoved(&root, &before);
 }
 
 /// A name by the genesis of a store the deployment holds is taken however many decimal digits
@@ -781,12 +716,7 @@ fn a_public_store_refuses_a_number_in_a_wait_a_body_and_an_unheld_name() {
 #[test]
 fn a_public_store_takes_a_name_by_a_held_genesis_that_begins_with_digits() {
     let (root, instance) = a_box("door-digits", true);
-    let first = add(&instance, "zzfirst", "Water the garden", "A plain reason");
-    assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
-    );
+    first_todo(&instance);
     // A store laid so its genesis begins with twelve decimal digits, the first not 0 or 1.
     let (genesis, hash) = (0u64..1 << 20)
         .map(|n| {
@@ -815,15 +745,10 @@ fn a_public_store_takes_a_name_by_a_held_genesis_that_begins_with_digits() {
     };
     let before = held(&root);
     for (id, in_wait) in [("zzwait", true), ("zzdrawn", false)] {
-        let refused = write(id, in_wait);
-        let said = String::from_utf8_lossy(&refused.stderr);
-        assert!(
-            !refused.status.success(),
-            "{id}: taken from an unheld store"
-        );
-        assert!(said.contains("names a telephone number"), "{id}: {said}");
+        let taken = write(id, in_wait);
+        refused(id, &taken, [has("names a telephone number")]);
     }
-    assert_eq!(held(&root), before, "the store moved");
+    unmoved(&root, &before);
     let shared = root.join("events-shared");
     std::fs::create_dir_all(shared.join("objects")).expect("the store");
     std::fs::write(shared.join("charter.toml"), "public = true\n").expect("a charter");
@@ -832,22 +757,9 @@ fn a_public_store_takes_a_name_by_a_held_genesis_that_begins_with_digits() {
         canonical_envelope(&genesis),
     )
     .expect("its genesis");
-    let text = std::fs::read_to_string(&instance).expect("the instance");
-    std::fs::write(
-        &instance,
-        format!(
-            "{text}\n[[chains]]\nname = \"shared\"\nevents = \"events-shared\"\n\
-             untrusted = []\nactors = [\"ada\"]\nowner = \"ada\"\n"
-        ),
-    )
-    .expect("the instance");
+    declare_chain(&instance, "shared");
     for (id, in_wait) in [("zzwait", true), ("zzdrawn", false)] {
-        let taken = write(id, in_wait);
-        assert!(
-            taken.status.success(),
-            "{id}: {}",
-            String::from_utf8_lossy(&taken.stderr)
-        );
+        took(id, &write(id, in_wait));
     }
 }
 
@@ -858,15 +770,8 @@ fn a_public_store_takes_a_name_by_a_held_genesis_that_begins_with_digits() {
 fn a_public_store_takes_no_name_while_a_chain_of_the_deployment_does_not_read() {
     let (root, instance) = a_box("door-unread-chain", true);
     a_private_chain(&root, &instance);
-    let first = add(&instance, "zzfirst", "Water the garden", "A plain reason");
-    assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
-    );
-    let shown = signing(&instance, &["todo", "show", "todo:life/zzfirst"], &[]);
-    let shown: serde_json::Value = serde_json::from_slice(&shown.stdout).expect("JSON");
-    let life = shown["name"].as_str().expect("its name").to_owned();
+    first_todo(&instance);
+    let life = todo_name(&instance, "todo:life/zzfirst");
     // A second genesis: a chain is one prodrome, so it no longer reads.
     let second: Envelope<suzatary_record::record::ChainEvent> = Envelope::Genesis(
         prodrome_data::genesis::mk_genesis("todos", &"1".repeat(32)).expect("a genesis"),
@@ -879,14 +784,7 @@ fn a_public_store_takes_no_name_while_a_chain_of_the_deployment_does_not_read() 
     .expect("a second genesis");
     let before = held(&root);
     let named = waiting(&instance, "zznamed", &life);
-    let said = String::from_utf8_lossy(&named.stderr);
-    assert!(!named.status.success(), "taken while a chain did not read");
-    assert!(said.contains("the chain home does not read"), "{said}");
-    assert_eq!(held(&root), before, "the store moved");
-    let plain = waiting(&instance, "zzplain", "Ada");
-    assert!(
-        plain.status.success(),
-        "{}",
-        String::from_utf8_lossy(&plain.stderr)
-    );
+    refused("named", &named, [has("the chain home does not read")]);
+    unmoved(&root, &before);
+    took("plain", &waiting(&instance, "zzplain", "Ada"));
 }
