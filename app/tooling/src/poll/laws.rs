@@ -94,12 +94,6 @@ fn fact_2_the_ruleset_is_the_experiments_with_live_not_required() {
     }
     let rules = ruleset["rules"].as_array().expect("rules");
     assert!(rules.iter().all(|r| r["type"] != "required_status_checks"));
-    let script = std::fs::read_to_string(format!(
-        "{}/../../scripts/core-settings.sh",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .expect("core-settings.sh");
-    assert!(script.contains(&format!("queue_rules=\"{RULESET}\"")));
 }
 
 /// The status check timeout exceeds the live half plus one poll, the live half's time taken from

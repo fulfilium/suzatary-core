@@ -2,11 +2,14 @@
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
-use suzatary_tooling::command::{Command, Says};
+use suzatary_tooling::command::{Command, QueueAsked};
+use suzatary_tooling::core_settings::{self, Queue, Settle};
 use suzatary_tooling::gate::Gate;
 use suzatary_tooling::gate_run::Train;
+use suzatary_tooling::live::Touch;
 use suzatary_tooling::matcher::Matcher;
 use suzatary_tooling::public_tree::Script;
+use suzatary_tooling::unserved;
 use suzatary_tooling::{Error, Table, git};
 
 fn main() -> ExitCode {
@@ -33,34 +36,31 @@ fn main() -> ExitCode {
 /// Runs `command` in the working directory's repository; the status to exit with.
 fn run(command: Command) -> Result<u8, Error> {
     match command {
-        Command::Read { commit, half, seen } => {
-            let reading = table()?.read(half, seen, &git::tree(&commit)?)?;
-            println!("{reading}");
-            Ok(0)
-        }
         Command::Nightly => Train::new(table()?)?.nightly(),
         Command::Release => suzatary_tooling::release::run(),
-        Command::Failing { half, commit, says } => {
-            let (train, commit) = (Train::new(table()?)?, git::commit(&commit)?);
-            let lines = match says {
-                Says::Lines => train.red(half, &commit)?.shown,
-                Says::Steps => train.red(half, &commit)?.steps,
-                Says::Scenes => train.red(half, &commit)?.scenes,
-                Says::Logs => train.red_logs(half, &commit)?,
-            };
-            for line in lines {
-                println!("{line}");
-            }
-            Ok(0)
-        }
         Command::Live { touch, polls } => Train::new(table()?)?.live(&matcher()?, touch, polls),
-        Command::Ruleset { timeout } => Train::new(table()?)?.ruleset(timeout),
         Command::Admit { pr, commit } => Train::new(table()?)?.admit(pr, &commit),
-        Command::Locked { verb, command } => Train::new(table()?)?.locked(&verb, &command),
+        Command::AdoptSignatures => suzatary_tooling::adopt_signatures::run(),
+        Command::CacheUnserved { mode, input, dir } => unserved::run(mode, &input, &dir),
+        Command::CoreSettings { touch, queue, repo } => core_settings(touch, queue, repo),
         Command::Context { repo, act } => suzatary_tooling::context::run(&repo, &act)
             .map(|()| 0)
             .map_err(|e| Error::Said(format!("{e:#}"))),
     }
+}
+
+/// Core's settings, the queue's ruleset asked before any write, so a timeout it refuses sets nothing.
+fn core_settings(touch: Touch, queue: QueueAsked, repo: Option<String>) -> Result<u8, Error> {
+    let queue = match queue {
+        QueueAsked::Untouched => Queue::Untouched,
+        QueueAsked::Off => Queue::Off,
+        QueueAsked::Shadow { timeout } => Queue::Shadow(Train::new(table()?)?.ruleset(timeout)?),
+    };
+    let repo = match repo {
+        Some(repo) => repo,
+        None => Train::new(table()?)?.repo()?.to_owned(),
+    };
+    core_settings::run(&Settle { repo, queue }, touch)
 }
 
 fn table() -> Result<Table, Error> {

@@ -1,26 +1,24 @@
 //! What `train` was asked to do, parsed once from its arguments.
 
+use crate::Error;
 use crate::live::{Polls, Touch};
-use crate::{Error, Half, Seen};
+use crate::unserved::Mode;
 
-pub(crate) const USAGE: &str = "usage: train table read <commit> --half tree|live [--full]
-       train nightly
+pub(crate) const USAGE: &str = "usage: train nightly
        train live [--dry] [--watch]
-       train live --ruleset [--timeout <minutes>]
+       train core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
+       train cache-unserved closure|list <in> <dir>
+       train adopt-signatures
        train admit <pr> <commit>
        train release
-       train failing <half> <commit> [--steps | --scenes | --logs]
-       train locked <verb> -- <command>...
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
 
-/// What `failing` prints of a red half.
+/// What `core-settings` is asked to do with the merge queue; a timeout is for a queue set on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Says {
-    Lines,
-    Steps,
-    Scenes,
-    /// The files that hold them.
-    Logs,
+pub enum QueueAsked {
+    Untouched,
+    Shadow { timeout: Option<u64> },
+    Off,
 }
 
 /// One verb of the tool, its arguments parsed.
@@ -31,21 +29,9 @@ pub enum Command {
         repo: std::path::PathBuf,
         act: crate::context::Act,
     },
-    /// One word on stdout: the reading of `half` of the commit's tree.
-    Read {
-        commit: String,
-        half: Half,
-        seen: Seen,
-    },
     Nightly,
     /// The release of origin/master, cut in a clone of the public repository.
     Release,
-    /// What a red half's logs say, on stdout: the lines to show, or the names, one to a line.
-    Failing {
-        half: Half,
-        commit: String,
-        says: Says,
-    },
     Live {
         touch: Touch,
         polls: Polls,
@@ -54,13 +40,19 @@ pub enum Command {
         pr: u32,
         commit: crate::oid::Oid,
     },
-    Ruleset {
-        timeout: Option<u64>,
+    /// Core's repository settings, the merge queue's among them.
+    CoreSettings {
+        touch: Touch,
+        queue: QueueAsked,
+        repo: Option<String>,
     },
-    /// A command of `train.sh` run under the train's lock.
-    Locked {
-        verb: String,
-        command: Vec<String>,
+    /// Device signatures adopted on this box.
+    AdoptSignatures,
+    /// What a publication run sends to the binary cache.
+    CacheUnserved {
+        mode: Mode,
+        input: std::path::PathBuf,
+        dir: std::path::PathBuf,
     },
 }
 
@@ -72,37 +64,8 @@ impl Command {
     pub fn parse(args: &[String]) -> Result<Command, Error> {
         let words: Vec<&str> = args.iter().map(String::as_str).collect();
         match words[..] {
-            ["table", "read", commit, "--half", half] => Ok(Command::Read {
-                commit: commit.to_owned(),
-                half: Half::parse(half)?,
-                seen: Seen::Any,
-            }),
-            ["table", "read", commit, "--half", half, "--full"]
-            | ["table", "read", commit, "--full", "--half", half] => Ok(Command::Read {
-                commit: commit.to_owned(),
-                half: Half::parse(half)?,
-                seen: Seen::Full,
-            }),
             ["nightly"] => Ok(Command::Nightly),
             ["release"] => Ok(Command::Release),
-            ["failing", half, commit, ref rest @ ..] => Ok(Command::Failing {
-                half: Half::parse(half)?,
-                commit: commit.to_owned(),
-                says: match rest {
-                    [] => Says::Lines,
-                    ["--steps"] => Says::Steps,
-                    ["--scenes"] => Says::Scenes,
-                    ["--logs"] => Says::Logs,
-                    _ => return Err(usage("unknown arguments")),
-                },
-            }),
-            ["live", "--ruleset"] => Ok(Command::Ruleset { timeout: None }),
-            ["live", "--ruleset", "--timeout", minutes] => match minutes.parse() {
-                Ok(minutes) => Ok(Command::Ruleset {
-                    timeout: Some(minutes),
-                }),
-                Err(_) => Err(usage(&format!("\"{minutes}\" is not a number of minutes"))),
-            },
             ["live", ref rest @ ..] => Command::live(rest),
             ["admit", n, commit] => match n.parse() {
                 Ok(pr) if !n.starts_with(['0', '+']) => Ok(Command::Admit {
@@ -113,14 +76,58 @@ impl Command {
             },
             ["context", "--repo", repo, ref rest @ ..] => Command::context(repo, rest),
             ["context", ref rest @ ..] => Command::context(".", rest),
-            ["locked", verb, "--", ref command @ ..] if !command.is_empty() => {
-                Ok(Command::Locked {
-                    verb: verb.to_owned(),
-                    command: command.iter().map(|word| (*word).to_owned()).collect(),
-                })
-            }
+            ["adopt-signatures"] => Ok(Command::AdoptSignatures),
+            ["core-settings", ref rest @ ..] => Command::core_settings(rest),
+            ["cache-unserved", mode, input, dir] => Ok(Command::CacheUnserved {
+                mode: match mode {
+                    "closure" => Mode::Closure,
+                    "list" => Mode::List,
+                    _ => return Err(usage("unknown arguments")),
+                },
+                input: input.into(),
+                dir: dir.into(),
+            }),
             _ => Err(usage("unknown arguments")),
         }
+    }
+
+    /// `[--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]`, the flags in any order.
+    fn core_settings(words: &[&str]) -> Result<Command, Error> {
+        enum Switch {
+            Shadow,
+            Off,
+        }
+        let (mut touch, mut queue, mut timeout) = (Touch::Post, None, None);
+        let mut rest = words.iter();
+        let mut repo = None;
+        while let Some(word) = rest.next() {
+            match *word {
+                "--dry" => touch = Touch::Dry,
+                "--queue" => match rest.next() {
+                    Some(&"shadow") => queue = Some(Switch::Shadow),
+                    Some(&"off") => queue = Some(Switch::Off),
+                    _ => return Err(usage("--queue is shadow or off")),
+                },
+                "--timeout" => match rest.next().map(|m| (m, m.parse::<u64>())) {
+                    Some((m, Ok(minutes))) if !m.starts_with('+') && minutes > 0 => {
+                        timeout = Some(minutes);
+                    }
+                    _ => return Err(usage("--timeout is a number of minutes")),
+                },
+                flag if flag.starts_with('-') => return Err(usage("unknown arguments")),
+                name if repo.is_none() => repo = Some(name.to_owned()),
+                _ => return Err(usage("unknown arguments")),
+            }
+        }
+        let queue = match (queue, timeout) {
+            (None, None) => QueueAsked::Untouched,
+            (Some(Switch::Shadow), timeout) => QueueAsked::Shadow { timeout },
+            (Some(Switch::Off), None) => QueueAsked::Off,
+            (Some(Switch::Off) | None, Some(_)) => {
+                return Err(usage("--timeout goes with --queue shadow"));
+            }
+        };
+        Ok(Command::CoreSettings { touch, queue, repo })
     }
 
     /// `--dry` and `--watch`, each at most once, in either order.

@@ -1,15 +1,11 @@
 //! The guards over the repository's scripts that need nothing of the application: each runs a
-//! script (the deploy, the merge gate, the settings of core's repository, the browser lane's
-//! servers, the signature adoption, the vault backup, the test runner)
+//! script (the deploy, the merge gate, the browser lane's servers, the vault backup, the test
+//! runner)
 //! against stub programs in a throwaway repository and asserts on what it did. They build in
 //! seconds and read no member's code but this crate's and the testkit's, so the gate keeps their
 //! pass across a change to the application. The guards that run the binary or read the sources are
 //! the CLI's (`app/cli/tests/guards.rs`).
 
-#[path = "guards/adopt_signatures.rs"]
-mod adopt_signatures;
-#[path = "guards/core_settings.rs"]
-mod core_settings;
 #[path = "guards/deploy.rs"]
 mod deploy;
 #[path = "guards/e2e_servers.rs"]
