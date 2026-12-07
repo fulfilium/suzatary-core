@@ -594,7 +594,7 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        gives the host its own ports: the answer to the block's ask (the count and its square as plain words, since no
        Typst compiler runs in the page), a notice, and the handlers of the effects the framework leaves to an
        application. The one command is the flake app over two derivations, the module and the page
-       (`scripts/prosopon-example.sh build`, which the checkout's `scripts/prosopon-example.sh` also serves). Two pieces
+       (`web/example/run.sh build`, which the checkout's `web/example/run.sh` also serves). Two pieces
        the application held moved into the framework because the page needed them: the content a block waits for
        (`prosopon/awaited.ts`, which `app/blocks.ts` now uses) and the verdicts of the framework's own effects
        (`prosopon::verdict`, generated into `prosopon.ts` as `VERDICTS`). The scene `web/e2e/example.test.ts` opens the
@@ -604,7 +604,7 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        here); a Typst compiler as a port of the page, so the block shows Typst's HTML.
     5. *Left:* the repository `fulfilium/prosopon` taken by revision, as the Prodrome is: the framework's units
        (`app/viewtree`, `app/tiles`, `app/prosopon`, `app/prosopon-example`), `web/src/prosopon/`,
-       `web/src/example/`, `web/example/` and `scripts/prosopon-example.sh` move; Suzatary takes it in `app/Cargo.toml`
+       `web/src/example/`, and `web/example/` move; Suzatary takes it in `app/Cargo.toml`
        and `flake.nix` by the same sha.
     6. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
        references (`named.rs`), `reading::View` and `reading::One`, which draw Suzatary's masthead

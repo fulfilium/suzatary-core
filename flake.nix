@@ -438,8 +438,6 @@
               ./web/src/prosopon
               ./web/src/example
               ./web/example
-              ./scripts/prosopon-example.sh
-              ./scripts/nix-out.sh
             ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
@@ -448,7 +446,7 @@
           dontConfigure = true;
           buildPhase = ''
             runHook preBuild
-            bash scripts/prosopon-example.sh build $out
+            bash web/example/run.sh build $out
             runHook postBuild
           '';
           dontInstall = true;

@@ -1,5 +1,5 @@
 /**
- * The Prosopon example application, built and served with no deployment behind it (`scripts/prosopon-example.sh`), in a
+ * The Prosopon example application, built and served with no deployment behind it (`web/example/run.sh`), in a
  * browser: the counter counts and its block is filled by the page's port, a new row takes the focus, and each row keeps
  * its words when the rows are moved.
  */
@@ -16,7 +16,7 @@ import { PHONE, suite } from "./harness";
 const app = await suite("example", PHONE, "Reads");
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-example-"));
-execFileSync("scripts/prosopon-example.sh", ["build", site], { encoding: "utf8" });
+execFileSync("web/example/run.sh", ["build", site], { encoding: "utf8" });
 const server = spawn("node", ["web/example/serve.mjs", site, "0"], { stdio: ["ignore", "pipe", "pipe"] });
 after(() => void server.kill());
 // The server prints its address as its one line.

@@ -465,7 +465,7 @@ name = "prosopon-example"
 path = "app/prosopon-example"
 shape = "crate"
 depends = ["prodrome-json", "prosopon", "viewtree"]
-scripts = ["scripts/prosopon-example.sh"]
+scripts = []
 
 [[unit]]
 name = "pages"

@@ -1,4 +1,4 @@
-// Serves a built example (`scripts/prosopon-example.sh build`) on this machine's loopback: `node serve.mjs <dir> [port]`.
+// Serves a built example (`web/example/run.sh build`) on this machine's loopback: `node serve.mjs <dir> [port]`.
 // Port 0 takes any free port. It prints the address it serves, as one line.
 
 import { createServer } from "node:http"
