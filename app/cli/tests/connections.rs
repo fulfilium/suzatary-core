@@ -1,10 +1,12 @@
 //! A connection's cards over a real server and a scratch instance file.
 
 use crate::common;
+use common::scene::{Live, Want, World, check, has, is, lacks, text};
 
 use std::sync::Arc;
 
-use common::{DeclaredStore, Fakes, SecretRecorder, SettingsFixture};
+use common::{DeclaredStore, SecretRecorder, SettingsFixture};
+use serde_json::{Value, json};
 use suzatary_base::conversation_id::SETUP;
 use suzatary_connect::connect::Connection;
 use suzatary_inbox::secretary::acts::Act;
@@ -56,80 +58,66 @@ sync = "gmail"
 
 const LINK: &str = "https://cal.example.test/private-7f3a9c/basic.ics";
 
-struct Box {
-    base: String,
+const CONNECT: &str = "connect";
+
+/// A started server over a scratch instance file, and what it recorded of the secrets written.
+struct Scene {
+    live: Live,
     path: std::path::PathBuf,
-    fakes: Arc<Fakes>,
     secrets: Arc<SecretRecorder>,
 }
 
-fn serving(tag: &str, act: Act) -> Box {
-    serving_with(tag, act, |server, _| server)
-}
-
-fn serving_with(
-    tag: &str,
-    act: Act,
-    with: impl FnOnce(common::Server, &Fakes) -> common::Server,
-) -> Box {
-    serving_answering(tag, Some(act), None, with)
-}
-
-fn serving_answering(
-    tag: &str,
-    act: Option<Act>,
-    model: Option<common::FakeModel>,
-    with: impl FnOnce(common::Server, &Fakes) -> common::Server,
-) -> Box {
-    let path = scratch(tag);
-    std::fs::write(&path, INSTANCE).expect("a scratch instance");
-    let ada = common::login("ada@example.com");
-    let whois = common::FakeWhois::new().naming(common::v4(), ada.clone());
-    let fakes = Fakes::new(tag).whois(whois).configuration(Arc::new(
-        suzatary_cli::instance::InstanceEdits::new(path.clone(), common::release()),
-    ));
-    let fakes = Arc::new(match model {
-        Some(model) => fakes.model(model),
-        None => fakes,
-    });
-    if let Some(act) = act {
-        asked(&fakes, act);
-    }
-    let secrets = Arc::new(SecretRecorder::new());
-    let deployment = common::deployment([ada.clone()], [(ada, common::actor("ada"))]);
-    // The GitHub tokens, which every deployment declares, are held, so each scene's cards are its
-    // own connection's; a scene about them swaps this back.
-    let base = with(
-        common::Server::new(Arc::clone(&fakes), deployment, Vec::new())
-            .effects(|effects| suzatary_server::server::Server {
-                secretary: suzatary_secretary::secretary::Secretary {
-                    secrets: &GitHubHeld,
-                    ..effects.secretary
-                },
-                ..effects
-            })
-            .settings(SettingsFixture {
-                edits: Arc::new(suzatary_cli::instance::InstanceEdits::new(
-                    path.clone(),
-                    common::release(),
-                )) as _,
-                secrets: Arc::clone(&secrets) as _,
-                ..SettingsFixture::empty()
-            }),
-        &fakes,
-    )
-    .start()
-    .base;
-    Box {
-        base,
-        path,
-        fakes,
-        secrets,
+impl std::ops::Deref for Scene {
+    type Target = Live;
+    fn deref(&self) -> &Live {
+        &self.live
     }
 }
 
 fn scratch(tag: &str) -> std::path::PathBuf {
     suzatary_testkit::this_test().join(format!("connections-{tag}.toml"))
+}
+
+fn edits(path: &std::path::Path) -> Arc<suzatary_cli::instance::InstanceEdits> {
+    Arc::new(suzatary_cli::instance::InstanceEdits::new(
+        path.to_owned(),
+        common::release(),
+    ))
+}
+
+fn plain(tag: &str) -> Scene {
+    scene(tag, |world| world)
+}
+
+/// The GitHub tokens, which every deployment declares, are held, so each scene's cards are its own
+/// connection's; a scene about them swaps this back with `effects`.
+fn scene(tag: &str, vary: impl FnOnce(World) -> World) -> Scene {
+    let path = scratch(tag);
+    std::fs::write(&path, INSTANCE).expect("a scratch instance");
+    let secrets = Arc::new(SecretRecorder::new());
+    let (held, settings) = (Arc::clone(&secrets), path.clone());
+    let world = World::ada(tag)
+        .faked(|fakes| fakes.configuration(edits(&path)))
+        .served(move |server| {
+            server
+                .effects(|effects| suzatary_server::server::Server {
+                    secretary: suzatary_secretary::secretary::Secretary {
+                        secrets: &GitHubHeld,
+                        ..effects.secretary
+                    },
+                    ..effects
+                })
+                .settings(SettingsFixture {
+                    edits: edits(&settings) as _,
+                    secrets: held as _,
+                    ..SettingsFixture::empty()
+                })
+        });
+    Scene {
+        live: vary(world).start(),
+        path,
+        secrets,
+    }
 }
 
 struct GitHubHeld;
@@ -166,175 +154,195 @@ impl suzatary_connect::secrets::Secrets for GitHubHeld {
     }
 }
 
-fn tap(
-    base: &str,
-    conversation: &str,
-    index: usize,
-    body: &serde_json::Value,
-) -> (u16, serde_json::Value) {
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{conversation}/proposals/{index}/tap"),
-        body,
-    );
-    (common::status(&tapped), common::body_json(&mut tapped))
+impl Scene {
+    fn file(&self) -> String {
+        std::fs::read_to_string(&self.path).expect("the file")
+    }
+
+    /// The instance file against one [`Want`] per row.
+    fn file_is<const N: usize>(&self, wants: [Want; N]) {
+        text("the instance file", &self.file(), wants);
+    }
+
+    /// `act` filed in the connect conversation as the setup agent files it.
+    fn asking(self, act: Act) -> Self {
+        self.ask(act);
+        self
+    }
+
+    fn ask(&self, act: Act) {
+        common::asked(&self.fakes, CONNECT, act);
+    }
+
+    /// The setup conversation's standing cards that `wanted` takes.
+    fn standing(&self, wanted: impl Fn(&Value) -> bool) -> usize {
+        let (_, conversations) = common::replicas(&self.base);
+        if !conversations
+            .iter()
+            .any(|stored| stored.id.as_str() == SETUP.as_str())
+        {
+            return 0;
+        }
+        common::reading(&self.base, SETUP.as_str(), &[])["proposals"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|card| card["state"] == "standing" && wanted(card))
+            .count()
+    }
+}
+
+/// Waits for `done`, polled, for as long as a watcher may take.
+fn until(done: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done() && std::time::Instant::now() < deadline {
+        std::thread::park_timeout(std::time::Duration::from_millis(100));
+    }
+}
+
+fn calendar_named(label: &str) -> Connection {
+    Connection::parse("ics", &[label.to_owned()]).expect("a calendar")
 }
 
 fn calendar() -> Connection {
-    Connection::parse("ics", &["Work".to_owned()]).expect("a calendar")
+    calendar_named("Work")
 }
 
-fn file(served: &Box) -> String {
-    std::fs::read_to_string(&served.path).expect("the file")
+fn lieer() -> Connection {
+    Connection::parse("lieer", &["ada@example.test".to_owned()]).expect("an account")
 }
 
-const CONNECT: &str = "connect";
+fn microsoft() -> Connection {
+    Connection::parse(
+        "imap-device-code",
+        &["bo@example.test".to_owned(), "consumers".to_owned()],
+    )
+    .expect("an account")
+}
 
-fn asked(fakes: &Fakes, act: Act) {
-    common::asked(fakes, CONNECT, act);
+fn connect() -> Act {
+    Act::Connect {
+        connection: calendar(),
+    }
+}
+
+fn disconnect(connection: Connection) -> Act {
+    Act::Disconnect { connection }
+}
+
+fn plugin_by_hand(from: &str, extra: &str) -> String {
+    format!(
+        "\n[[plugins]]\nname = \"ics\"\nfrom = \"{from}\"\ncomponent = \"{nothing}\"\nschema = \"{nothing}\"\n\
+         origins = [\"https://calendar.example.test\"]\n{extra}",
+        nothing = suzatary_services::plugin::Digest::of(b""),
+    )
 }
 
 /// A link from an origin the plugin may not reach is stored nowhere and its card says only the
 /// origin, and Disconnect leaves the plugin, granted an origin its template does not name.
 #[test]
 fn a_calendar_is_connected_granted_and_removed_by_its_cards() {
-    let served = serving(
-        "calendar",
-        Act::Connect {
-            connection: calendar(),
-        },
+    let s = plain("calendar").asking(connect());
+    let setup = SETUP.as_str();
+    let work = &json!({ "value": LINK });
+
+    s.tapped(CONNECT, 0, &json!({}), "acted");
+    assert!(s.file().starts_with(INSTANCE), "{}", s.file());
+    s.file_is([has("credentials = [\"PLUGIN_ICS_WORK\"]")]);
+    s.read(
+        "the box asks for the link",
+        setup,
+        &[
+            ("/proposals/0/act/kind", is("secret")),
+            (
+                "/proposals/0/act/label",
+                is("your Work calendar's secret link"),
+            ),
+        ],
     );
-    let (base, setup) = (&served.base, SETUP.as_str());
 
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
-    assert!(file(&served).starts_with(INSTANCE), "{}", file(&served));
-    assert!(file(&served).contains("credentials = [\"PLUGIN_ICS_WORK\"]"));
+    s.tap(setup, 0, work).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals/1/act/kind", is("grant")),
+            ("/proposals/1/act/origin", is("https://cal.example.test")),
+            ("", lacks("private-7f3a9c")),
+        ],
+    );
+    assert!(s.secrets.calls().is_empty(), "nothing was stored");
 
-    let asked = common::reading(base, setup, &[]);
+    s.tapped(setup, 1, &json!({}), "acted");
+    s.file_is([has("\"https://cal.example.test\"")]);
+    s.tapped(setup, 0, work, "acted");
     assert_eq!(
-        asked["proposals"][0]["act"]["kind"], "secret",
-        "the box asks for the link: {asked}"
-    );
-    assert_eq!(
-        asked["proposals"][0]["act"]["label"],
-        "your Work calendar's secret link"
-    );
-
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
-    assert!(served.secrets.calls().is_empty(), "nothing was stored");
-    let grant = &after["proposals"][1];
-    assert_eq!(grant["act"]["kind"], "grant", "{after}");
-    assert_eq!(grant["act"]["origin"], "https://cal.example.test");
-    assert!(
-        !after.to_string().contains("private-7f3a9c"),
-        "no answer carries the link: {after}"
-    );
-
-    let (status, after) = tap(base, setup, 1, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][1]["state"], "acted", "{after}");
-    assert!(file(&served).contains("\"https://cal.example.test\""));
-
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
-    assert_eq!(
-        served.secrets.calls(),
+        s.secrets.calls(),
         vec![("PLUGIN_ICS_WORK".to_owned(), LINK.to_owned())]
     );
 
-    asked_of(
-        &served,
-        Act::Disconnect {
-            connection: calendar(),
-        },
-    );
-    let (status, after) = tap(base, CONNECT, 1, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][1]["state"], "acted", "{after}");
-    assert!(
-        !file(&served).contains("PLUGIN_ICS_WORK"),
-        "{}",
-        file(&served)
-    );
-    assert!(file(&served).contains("\"https://cal.example.test\""));
+    s.ask(disconnect(calendar()));
+    s.tapped(CONNECT, 1, &json!({}), "acted");
+    s.file_is([
+        lacks("PLUGIN_ICS_WORK"),
+        has("\"https://cal.example.test\""),
+    ]);
     assert_eq!(
-        served.secrets.cleared(),
+        s.secrets.cleared(),
         ["PLUGIN_ICS_WORK"],
         "its link goes too"
     );
 
-    asked_of(
-        &served,
-        Act::Connect {
-            connection: calendar(),
-        },
-    );
-    let (status, after) = tap(base, CONNECT, 2, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    let asked = common::reading(base, setup, &[]);
-    let again = asked["proposals"]
+    s.ask(connect());
+    s.tap(CONNECT, 2, &json!({})).expect(200, &[]);
+    let asked = common::reading(&s.base, setup, &[]);
+    let last = asked["proposals"]
         .as_array()
-        .and_then(|proposals| proposals.last())
-        .expect("a card");
-    assert_eq!(again["act"]["kind"], "secret", "{asked}");
-    assert_eq!(again["state"], "standing", "{asked}");
+        .and_then(|cards| cards.len().checked_sub(1));
+    let again = format!("/proposals/{}", last.expect("a card"));
+    check(
+        "the link is asked for again",
+        &asked,
+        &[
+            (&format!("{again}/act/kind"), is("secret")),
+            (&format!("{again}/state"), is("standing")),
+        ],
+    );
 }
 
 #[test]
 fn a_calendar_s_link_is_declared_before_its_card_and_cleared_before_it_is_dropped() {
     let store = Arc::new(DeclaredStore::new());
     let declared = Arc::clone(&store);
-    let served = serving_with(
-        "declared",
-        Act::Connect {
-            connection: calendar(),
-        },
-        move |server, _| {
+    let s = scene("declared", move |world| {
+        world.served(move |server| {
             server.settings(SettingsFixture {
-                edits: Arc::new(suzatary_cli::instance::InstanceEdits::new(
-                    scratch("declared"),
-                    common::release(),
-                )) as _,
+                edits: edits(&scratch("declared")) as _,
                 secrets: Arc::clone(&declared) as _,
                 declares: Arc::new(declared.declarations.clone()) as _,
                 ..SettingsFixture::empty()
             })
-        },
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
+        })
+    })
+    .asking(connect());
+    let setup = SETUP.as_str();
     assert!(!store.declares("PLUGIN_ICS_WORK"));
 
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
     assert!(
         store.declares("PLUGIN_ICS_WORK"),
         "declared as it is connected"
     );
-    let asked = common::reading(base, setup, &[]);
-    assert_eq!(asked["proposals"][0]["act"]["kind"], "secret", "{asked}");
+    s.read("asked", setup, &[("/proposals/0/act/kind", is("secret"))]);
 
     let link = "https://outlook.office365.com/owa/calendar/a1b2/c3d4/calendar.ics";
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": link }));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
+    s.tapped(setup, 0, &json!({ "value": link }), "acted");
     assert_eq!(
         store.recorded.calls(),
         vec![("PLUGIN_ICS_WORK".to_owned(), link.to_owned())]
     );
 
-    asked_of(
-        &served,
-        Act::Disconnect {
-            connection: calendar(),
-        },
-    );
-    let (status, after) = tap(base, CONNECT, 1, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][1]["state"], "acted", "{after}");
+    s.ask(disconnect(calendar()));
+    let after = s.tapped(CONNECT, 1, &json!({}), "acted");
     assert_eq!(
         store.recorded.cleared(),
         ["PLUGIN_ICS_WORK"],
@@ -349,94 +357,45 @@ fn a_calendar_s_link_is_declared_before_its_card_and_cleared_before_it_is_droppe
 fn a_stored_link_is_checked_at_its_tap() {
     let checks = Arc::new(common::CheckRecorder::default());
     let recorder = Arc::clone(&checks);
-    let served = serving_with(
-        "checked",
-        Act::Connect {
-            connection: calendar(),
-        },
-        move |server, _| server.checks(recorder),
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
+    let s = scene("checked", move |world| {
+        world.served(move |server| server.checks(recorder))
+    })
+    .asking(connect());
+    let (setup, link) = (SETUP.as_str(), &json!({ "value": LINK }));
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
 
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(status, 200, "{after}");
+    s.tap(setup, 0, link).expect(200, &[]);
     assert!(
         checks.checked().is_empty(),
         "nothing was stored, so nothing was synced"
     );
-
-    let (status, after) = tap(base, setup, 1, &serde_json::json!({}));
-    assert_eq!(after["proposals"][1]["state"], "acted", "{status} {after}");
+    s.tapped(setup, 1, &json!({}), "acted");
     assert!(
         checks.checked().is_empty(),
         "allowing an origin stores no link"
     );
-
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(after["proposals"][0]["state"], "acted", "{status} {after}");
+    s.tapped(setup, 0, link, "acted");
     assert_eq!(checks.checked(), ["ics"], "synced once, at the tap");
 }
 
 #[test]
 fn a_calendar_added_by_hand_is_seen_without_a_restart() {
-    let served = serving_with(
-        "byhand",
-        Act::Connect {
-            connection: calendar(),
-        },
-        |server, _| server.watching(scratch("byhand")),
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let line = || {
-        let mut page = common::get(&format!("{base}/api/overview"));
-        common::body_json(&mut page)["groups"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|group| group["lines"].as_array().cloned().unwrap_or_default())
-            .find(|line| line["key"] == "credential:ics/home")
-    };
-    let asked_for = || {
-        let (_, conversations) = common::replicas(base);
-        if !conversations
-            .iter()
-            .any(|stored| stored.id.as_str() == setup)
-        {
-            return 0;
-        }
-        common::reading(base, setup, &[])["proposals"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|proposal| {
-                proposal["act"]["label"] == "your Home calendar's secret link"
-                    && proposal["state"] == "standing"
-            })
-            .count()
-    };
+    let s = scene("byhand", |world| {
+        world.served(|server| server.watching(scratch("byhand")))
+    })
+    .asking(connect());
+    let line = || (s.lines(None).into_iter()).find(|line| line["key"] == "credential:ics/home");
+    let asked_for =
+        || s.standing(|card| card["act"]["label"] == "your Home calendar's secret link");
     assert!(line().is_none(), "nothing is connected yet");
-    let edited = format!(
-        "{}\n[[plugins]]\nname = \"ics\"\nfrom = \"release:ics\"\ncomponent = \"{nothing}\"\nschema = \"{nothing}\"\n\
-         origins = [\"https://calendar.example.test\"]\ncredentials = [\"PLUGIN_ICS_HOME\"]\n",
-        file(&served),
-        nothing = suzatary_services::plugin::Digest::of(b""),
-    );
-    std::fs::write(&served.path, edited).expect("a hand edit");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while asked_for() == 0 && std::time::Instant::now() < deadline {
-        std::thread::park_timeout(std::time::Duration::from_millis(100));
-    }
+    let hand = plugin_by_hand("release:ics", "credentials = [\"PLUGIN_ICS_HOME\"]\n");
+    std::fs::write(&s.path, format!("{}{hand}", s.file())).expect("a hand edit");
+    until(|| asked_for() > 0);
     assert!(line().is_some(), "the line is drawn with no restart");
     assert_eq!(asked_for(), 1, "the box asks for the link once");
     // The watcher reads the file every second; two more reads of the unmoved file file nothing.
     std::thread::park_timeout(std::time::Duration::from_millis(2500));
     assert_eq!(asked_for(), 1, "an unmoved file asks nothing more");
-}
-
-fn asked_of(served: &Box, act: Act) {
-    asked(&served.fakes, act);
 }
 
 #[test]
@@ -448,42 +407,38 @@ fn a_connect_tap_lets_the_secretary_ask_for_the_new_calendar_link() {
           "why": "The Work calendar needs its link.",
           "sources": "briefing:2026-09-02"
         }}]}"#;
-    let served = serving_answering(
-        "propose-new-link",
-        Some(Act::Connect {
-            connection: calendar(),
-        }),
-        Some(common::FakeModel::saying([
-            propose,
-            r#"{"say": "That name is not declared yet."}"#,
-            propose,
-            r#"{"say": "Proposed."}"#,
-        ])),
-        |server, _| server,
+    let script = [
+        propose,
+        r#"{"say": "That name is not declared yet."}"#,
+        propose,
+        r#"{"say": "Proposed."}"#,
+    ];
+    let s = scene("propose-new-link", |world| {
+        world.model(common::FakeModel::saying(script))
+    })
+    .asking(connect());
+    let id = common::opened(&s.base, "The calendar");
+
+    let before = common::said(&s.base, &id, "ask for the Work calendar's link");
+    check(
+        "a name not yet declared",
+        &before,
+        &[("/proposals", Want::Len(0))],
     );
-    let base = &served.base;
-    let id = common::opened(base, "The calendar");
+    s.tapped(CONNECT, 0, &json!({}), "acted");
 
-    let before = common::said(base, &id, "ask for the Work calendar's link");
-    assert!(
-        before["proposals"]
-            .as_array()
-            .expect("proposals")
-            .is_empty(),
-        "nothing is proposed for a name not yet declared: {before}"
-    );
-
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
-
-    let after = common::said(base, &id, "ask again");
-    let proposals = after["proposals"].as_array().expect("proposals");
-    assert_eq!(proposals.len(), 1, "{after}");
-    assert_eq!(proposals[0]["act"]["kind"], "secret", "{after}");
-    assert_eq!(
-        proposals[0]["act"]["label"],
-        "your Work calendar's secret link"
+    let after = common::said(&s.base, &id, "ask again");
+    check(
+        "the link is asked for",
+        &after,
+        &[
+            ("/proposals", Want::Len(1)),
+            ("/proposals/0/act/kind", is("secret")),
+            (
+                "/proposals/0/act/label",
+                is("your Work calendar's secret link"),
+            ),
+        ],
     );
 }
 
@@ -498,424 +453,276 @@ fn a_connect_in_the_owners_words_is_filed_on_the_first_try() {
               "why": "Ada asked to add the {label} calendar.", "sources": ""}}}}]}}"#
         )
     };
-    let served = serving_answering(
-        "connect-first-try",
-        None,
-        Some(common::FakeModel::saying_owned([
-            connect("Work"),
-            r#"{"say": "Proposed."}"#.to_owned(),
-            r#"{"say": "Asked.", "calls": [{"verb": "propose_act", "args": {
-              "act": "connect", "template": "no-such-template", "params": [],
-              "why": "a mistake", "sources": ""}}]}"#
-                .to_owned(),
-            r#"{"say": "That was refused."}"#.to_owned(),
-            connect("Family"),
-            r#"{"say": "Proposed."}"#.to_owned(),
-        ])),
-        |server, _| server,
-    );
-    let base = &served.base;
-    let id = common::opened(base, "Calendars");
-    let cards = |read: &serde_json::Value| read["proposals"].as_array().map_or(0, Vec::len);
+    let script = [
+        connect("Work"),
+        r#"{"say": "Proposed."}"#.to_owned(),
+        r#"{"say": "Asked.", "calls": [{"verb": "propose_act", "args": {
+          "act": "connect", "template": "no-such-template", "params": [],
+          "why": "a mistake", "sources": ""}}]}"#
+            .to_owned(),
+        r#"{"say": "That was refused."}"#.to_owned(),
+        connect("Family"),
+        r#"{"say": "Proposed."}"#.to_owned(),
+    ];
+    let s = scene("connect-first-try", |world| {
+        world.model(common::FakeModel::saying_owned(script))
+    });
+    let id = common::opened(&s.base, "Calendars");
 
-    let first = common::said(base, &id, "add my Work calendar");
-    assert_eq!(cards(&first), 1, "filed on the first try: {first}");
-    assert_eq!(
-        first["proposals"][0]["sources"],
-        serde_json::json!([format!("round:{id}/0")]),
-        "its source is the round the owner asked in"
+    let first = common::said(&s.base, &id, "add my Work calendar");
+    check(
+        "filed on the first try",
+        &first,
+        &[
+            ("/proposals", Want::Len(1)),
+            ("/proposals/0/sources", is(json!([format!("round:{id}/0")]))),
+        ],
     );
-    common::said(base, &id, "add something");
-    let second = common::said(base, &id, "add my Family calendar too");
-    assert_eq!(
-        cards(&second),
-        2,
-        "a second connect in the same conversation: {second}"
-    );
+    common::said(&s.base, &id, "add something");
+    let second = common::said(&s.base, &id, "add my Family calendar too");
+    check("a second connect", &second, &[("/proposals", Want::Len(2))]);
 }
 
 #[test]
 fn connecting_twice_writes_once_and_removing_takes_out_what_it_wrote() {
-    let served = serving(
-        "twice",
-        Act::Connect {
-            connection: calendar(),
-        },
+    let s = plain("twice").asking(connect());
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    let once = s.file();
+    s.ask(connect());
+    s.tap(CONNECT, 1, &json!({})).expect(
+        200,
+        &[
+            ("/proposals/1/state", is("failed")),
+            ("", has("already connected")),
+        ],
     );
-    assert_eq!(tap(&served.base, CONNECT, 0, &serde_json::json!({})).0, 200);
-    let once = file(&served);
-    asked_of(
-        &served,
-        Act::Connect {
-            connection: calendar(),
-        },
-    );
-    let (_, after) = tap(&served.base, CONNECT, 1, &serde_json::json!({}));
-    assert_eq!(after["proposals"][1]["state"], "failed", "{after}");
-    assert!(after.to_string().contains("already connected"), "{after}");
-    assert_eq!(file(&served), once);
+    assert_eq!(s.file(), once);
 
-    asked_of(
-        &served,
-        Act::Disconnect {
-            connection: calendar(),
-        },
-    );
-    let (_, after) = tap(&served.base, CONNECT, 2, &serde_json::json!({}));
-    assert_eq!(after["proposals"][2]["state"], "acted", "{after}");
-    let left = file(&served);
-    assert!(left.starts_with(INSTANCE), "{left}");
-    assert!(left.contains("name = \"ics\""), "{left}");
-    assert!(!left.contains("credentials"), "{left}");
+    s.ask(disconnect(calendar()));
+    s.tapped(CONNECT, 2, &json!({}), "acted");
+    assert!(s.file().starts_with(INSTANCE), "{}", s.file());
+    s.file_is([has("name = \"ics\""), lacks("credentials")]);
 }
 
 /// A calendar's removal has no wider yes, and a tap claiming one is refused before anything runs.
 #[test]
 fn only_a_mail_account_s_removal_may_delete_its_mail() {
-    let account = Connection::parse("lieer", &["ada@example.test".to_owned()]).expect("an account");
-    let served = serving(
-        "mail",
-        Act::Disconnect {
-            connection: account,
-        },
-    );
-    let payload = common::reading(&served.base, CONNECT, &[]);
-    let answers = &payload["proposals"][0]["card"]["answers"];
-    assert_eq!(answers[1]["asks"], "always", "{payload}");
-    let (status, after) = tap(
-        &served.base,
+    let s = plain("mail").asking(disconnect(lieer()));
+    s.read(
+        "the card asks for always",
         CONNECT,
-        0,
-        &serde_json::json!({ "always": true }),
+        &[("/proposals/0/card/answers/1/asks", is("always"))],
     );
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
-    assert!(file(&served).contains("accounts = []"), "{}", file(&served));
-    // The test's server keeps no mail, and the outcome says so rather than claiming a delete.
-    assert!(
-        after.to_string().contains("this server keeps no mail"),
-        "{after}"
+    s.tap(CONNECT, 0, &json!({ "always": true })).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("acted")),
+            // The test's server keeps no mail, and the outcome says so rather than claiming a delete.
+            ("", has("this server keeps no mail")),
+        ],
     );
+    s.file_is([has("accounts = []")]);
 
-    let calendar = serving(
-        "mail-calendar",
-        Act::Disconnect {
-            connection: calendar(),
-        },
-    );
-    let (status, after) = tap(
-        &calendar.base,
-        CONNECT,
-        0,
-        &serde_json::json!({ "always": true }),
-    );
-    assert_eq!(status, 200);
-    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
+    let removed = plain("mail-calendar").asking(disconnect(calendar()));
+    removed
+        .tap(CONNECT, 0, &json!({ "always": true }))
+        .expect(200, &[("/proposals/0/state", is("failed"))]);
 }
 
 #[test]
 fn a_tap_naming_two_answers_is_refused_and_the_card_stands() {
-    let account = Connection::parse("lieer", &["ada@example.test".to_owned()]).expect("an account");
-    let served = serving(
-        "two-answers",
-        Act::Disconnect {
-            connection: account,
-        },
-    );
-    let before = file(&served);
-    let endorsement = serde_json::json!({
+    let s = plain("two-answers").asking(disconnect(lieer()));
+    let before = s.file();
+    let endorsement = json!({
         "key": suzatary_connect::cast::keys::root().as_str(),
         "signature": "00".repeat(64),
     });
     for body in [
-        serde_json::json!({ "always": true, "value": "a value" }),
-        serde_json::json!({ "value": "a value", "endorsement": endorsement }),
-        serde_json::json!({ "always": true, "endorsement": endorsement }),
+        json!({ "always": true, "value": "a value" }),
+        json!({ "value": "a value", "endorsement": endorsement }),
+        json!({ "always": true, "endorsement": endorsement }),
     ] {
-        let (status, refused) = tap(&served.base, CONNECT, 0, &body);
-        assert_eq!(status, 400, "{refused}");
-        assert_eq!(file(&served), before);
+        s.tap(CONNECT, 0, &body).expect(400, &[]);
+        assert_eq!(s.file(), before);
     }
-    let (status, after) = tap(
-        &served.base,
-        CONNECT,
-        0,
-        &serde_json::json!({ "always": true }),
-    );
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
+    s.tapped(CONNECT, 0, &json!({ "always": true }), "acted");
 }
 
 /// Each paste is the owner asking, so the box's card has an episode, never a final no.
 #[test]
 fn a_dismissed_grant_is_asked_again_when_the_link_is_pasted_again() {
-    let served = serving(
-        "regrant",
-        Act::Connect {
-            connection: calendar(),
-        },
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][1]["act"]["kind"], "grant", "{after}");
+    let s = plain("regrant").asking(connect());
+    let (setup, link) = (SETUP.as_str(), &json!({ "value": LINK }));
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    s.tap(setup, 0, link)
+        .expect(200, &[("/proposals/1/act/kind", is("grant"))]);
+    s.dismiss(setup, 1, "not that calendar")
+        .expect(200, &[("/proposals/1/state", is("dismissed"))]);
 
-    let mut dismissed = common::act_card(
-        &format!("{base}/api/secretary/conversations/{setup}/proposals/1/dismiss"),
-        &serde_json::json!({ "reason": "not that calendar" }),
+    s.tap(setup, 0, link).expect(
+        200,
+        &[
+            ("/proposals/2/act/kind", is("grant")),
+            ("/proposals/2/act/origin", is("https://cal.example.test")),
+            ("/proposals/2/state", is("standing")),
+        ],
     );
-    assert_eq!(common::status(&dismissed), 200);
-    let after = common::body_json(&mut dismissed);
-    assert_eq!(after["proposals"][1]["state"], "dismissed", "{after}");
-
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(status, 200, "{after}");
-    let again = &after["proposals"][2];
-    assert_eq!(again["act"]["kind"], "grant", "{after}");
-    assert_eq!(again["act"]["origin"], "https://cal.example.test");
-    assert_eq!(again["state"], "standing", "{after}");
 }
 
 #[test]
 fn an_account_connected_again_is_asked_for_its_sign_in_again() {
-    let account = || {
-        Connection::parse(
-            "imap-device-code",
-            &["bo@example.test".to_owned(), "consumers".to_owned()],
-        )
-        .expect("an account")
-    };
-    let served = serving(
-        "resign",
-        Act::Connect {
-            connection: account(),
-        },
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    let mut dismissed = common::act_card(
-        &format!("{base}/api/secretary/conversations/{setup}/proposals/0/dismiss"),
-        &serde_json::json!({ "reason": "later" }),
-    );
-    assert_eq!(common::status(&dismissed), 200);
-    let after = common::body_json(&mut dismissed);
-    assert_eq!(after["proposals"][0]["state"], "dismissed", "{after}");
+    let s = plain("resign").asking(Act::Connect {
+        connection: microsoft(),
+    });
+    let setup = SETUP.as_str();
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    s.dismiss(setup, 0, "later")
+        .expect(200, &[("/proposals/0/state", is("dismissed"))]);
 
-    asked_of(
-        &served,
-        Act::Disconnect {
-            connection: account(),
-        },
+    s.ask(disconnect(microsoft()));
+    s.tap(CONNECT, 1, &json!({})).expect(200, &[]);
+    s.ask(Act::Connect {
+        connection: microsoft(),
+    });
+    s.tap(CONNECT, 2, &json!({})).expect(200, &[]);
+    s.read(
+        "the sign-in is asked for again",
+        setup,
+        &[
+            ("/proposals", Want::Len(2)),
+            ("/proposals/1/act/kind", is("auth")),
+            ("/proposals/1/state", is("standing")),
+        ],
     );
-    let (status, after) = tap(base, CONNECT, 1, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    asked_of(
-        &served,
-        Act::Connect {
-            connection: account(),
-        },
-    );
-    let (status, after) = tap(base, CONNECT, 2, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-
-    let asked = common::reading(base, setup, &[]);
-    let proposals = asked["proposals"].as_array().expect("proposals");
-    assert_eq!(proposals.len(), 2, "{asked}");
-    assert_eq!(proposals[1]["act"]["kind"], "auth", "{asked}");
-    assert_eq!(proposals[1]["state"], "standing", "{asked}");
 }
 
 #[test]
 fn a_link_in_the_clear_is_refused_before_any_grant() {
-    let served = serving(
-        "clear",
-        Act::Connect {
-            connection: calendar(),
-        },
+    let s = plain("clear").asking(connect());
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    let clear = json!({ "value": "http://cal.example.test/private-7f3a9c/basic.ics" });
+    s.tap(SETUP.as_str(), 0, &clear).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals", Want::Len(1)),
+        ],
     );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    let (status, after) = tap(
-        base,
-        setup,
-        0,
-        &serde_json::json!({ "value": "http://cal.example.test/private-7f3a9c/basic.ics" }),
-    );
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
-    assert_eq!(
-        after["proposals"].as_array().map(Vec::len),
-        Some(1),
-        "no grant is asked for: {after}"
-    );
-    assert!(served.secrets.calls().is_empty(), "nothing was stored");
+    assert!(s.secrets.calls().is_empty(), "nothing was stored");
 }
 
 #[test]
 fn a_google_calendar_s_link_asks_for_its_google_account() {
-    let served = serving(
-        "google",
-        Act::Connect {
-            connection: calendar(),
-        },
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    let google = |id: &str| {
-        format!("https://calendar.google.com/calendar/ical/{id}/private-7f3a9c/basic.ics")
-    };
-    let (status, after) = tap(
-        base,
-        setup,
-        0,
-        &serde_json::json!({ "value": google("c_1f2e%40group.calendar.google.com") }),
-    );
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
-    assert_eq!(
-        after["proposals"].as_array().map(Vec::len),
-        Some(1),
-        "{after}"
-    );
+    let s = plain("google").asking(connect());
+    let setup = SETUP.as_str();
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    let google = |id: &str| json!({ "value": format!("https://calendar.google.com/calendar/ical/{id}/private-7f3a9c/basic.ics") });
+    s.tap(setup, 0, &google("c_1f2e%40group.calendar.google.com"))
+        .expect(
+            200,
+            &[
+                ("/proposals/0/state", is("failed")),
+                ("/proposals", Want::Len(1)),
+            ],
+        );
     for (account, card) in [("ada", 1), ("bea", 2)] {
-        let (status, after) = tap(
-            base,
-            setup,
-            0,
-            &serde_json::json!({ "value": google(&format!("{account}%40example.test")) }),
-        );
-        assert_eq!(status, 200, "{after}");
-        assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
-        let asked = &after["proposals"][card]["act"];
-        assert_eq!(asked["kind"], "connect", "{after}");
-        assert!(
-            asked["connection"]
-                .as_str()
-                .is_some_and(|called| called.contains(&format!("{account}@example.test"))),
-            "{after}"
-        );
+        let at = format!("/proposals/{card}/act");
+        s.tap(setup, 0, &google(&format!("{account}%40example.test")))
+            .expect(
+                200,
+                &[
+                    ("/proposals/0/state", is("failed")),
+                    (&format!("{at}/kind"), is("connect")),
+                    (
+                        &format!("{at}/connection"),
+                        has(&format!("{account}@example.test")),
+                    ),
+                ],
+            );
     }
-    assert!(served.secrets.calls().is_empty(), "nothing was stored");
+    assert!(s.secrets.calls().is_empty(), "nothing was stored");
 
     // The tap writes nothing: lieer reads the account until its sign-in with Google is kept and
     // has read its mail (`google::a_lieer_account_moves_onto_the_sign_in_only_once_its_grant_reads_its_mail`).
-    let before = file(&served);
-    let (status, after) = tap(base, setup, 1, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][1]["state"], "acted", "{after}");
-    assert_eq!(file(&served), before, "the instance file is as it was");
+    let before = s.file();
+    s.tapped(setup, 1, &json!({}), "acted");
+    assert_eq!(s.file(), before, "the instance file is as it was");
 }
 
 #[test]
 fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
-    let served = serving(
-        "reach",
-        Act::Connect {
-            connection: Connection::parse("ics", &["Travel".to_owned()]).expect("a calendar"),
-        },
+    let s = plain("reach").asking(Act::Connect {
+        connection: calendar_named("Travel"),
+    });
+    let reach = "/proposals/0/act/reach";
+    s.read(
+        "the template's own origin",
+        CONNECT,
+        &[(reach, is(json!(["https://outlook.office365.com"])))],
     );
-    let first = common::reading(&served.base, CONNECT, &[]);
-    assert_eq!(
-        first["proposals"][0]["act"]["reach"],
-        serde_json::json!(["https://outlook.office365.com"]),
-        "{first}"
-    );
-    std::fs::write(
-        &served.path,
-        format!(
-            "{INSTANCE}\n[[plugins]]\nname = \"ics\"\nfrom = \"data:plugins/mine\"\n\
-             component = \"{nothing}\"\nschema = \"{nothing}\"\n\
-             origins = [\"https://calendar.example.test\"]\n",
-            nothing = suzatary_services::plugin::Digest::of(b""),
-        ),
+    let hand = plugin_by_hand("data:plugins/mine", "");
+    std::fs::write(&s.path, format!("{INSTANCE}{hand}")).expect("the plugin declared by hand");
+    s.get(
+        "drawn",
+        &format!("/api/secretary/conversations/{CONNECT}/drawn?indices=0"),
     )
-    .expect("the plugin declared by hand");
-    let mut drawn = common::get(&format!(
-        "{}/api/secretary/conversations/{CONNECT}/drawn?indices=0",
-        served.base
-    ));
-    let now = common::body_json(&mut drawn)["proposals"][0].clone();
-    assert_eq!(
-        now["act"]["reach"],
-        serde_json::json!(["https://calendar.example.test"]),
-        "{now}"
+    .expect(
+        200,
+        &[(reach, is(json!(["https://calendar.example.test"])))],
     );
 }
 
 #[test]
 fn removing_a_microsoft_account_forgets_its_sign_in() {
-    let account = || {
-        Connection::parse(
-            "imap-device-code",
-            &["bo@example.test".to_owned(), "consumers".to_owned()],
-        )
-        .expect("an account")
-    };
     let tokens = common::scratch("connections-grants");
     std::fs::create_dir_all(&tokens).expect("a token directory");
-    let grant = tokens.join("bo-at-example-test.json");
-    let other = tokens.join("ada-at-example-test.json");
-    let served = serving_with(
-        "grants",
-        Act::Connect {
-            connection: account(),
-        },
-        |server, _| server.grants(suzatary_io_mail::oauth::TokenStore::new(tokens.clone())),
+    let (grant, other) = (
+        tokens.join("bo-at-example-test.json"),
+        tokens.join("ada-at-example-test.json"),
     );
-    let (status, after) = tap(&served.base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
+    let store = tokens.clone();
+    let s = scene("grants", move |world| {
+        world.served(move |server| server.grants(suzatary_io_mail::oauth::TokenStore::new(store)))
+    })
+    .asking(Act::Connect {
+        connection: microsoft(),
+    });
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
     std::fs::write(&grant, "{}").expect("a grant");
     std::fs::write(&other, "{}").expect("another account's grant");
-    asked_of(
-        &served,
-        Act::Disconnect {
-            connection: account(),
-        },
+    s.ask(disconnect(microsoft()));
+    s.read(
+        "the card names what it forgets",
+        CONNECT,
+        &[(
+            "/proposals/1/act/forgets",
+            is(json!(["its sign-in to read and send mail"])),
+        )],
     );
-    let card = common::reading(&served.base, CONNECT, &[]);
-    assert_eq!(
-        card["proposals"][1]["act"]["forgets"],
-        serde_json::json!(["its sign-in to read and send mail"]),
-        "{card}"
+    s.tap(CONNECT, 1, &json!({})).expect(
+        200,
+        &[
+            ("/proposals/1/state", is("acted")),
+            ("", has("forgot its sign-in")),
+        ],
     );
-    let (status, after) = tap(&served.base, CONNECT, 1, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][1]["state"], "acted", "{after}");
-    assert!(after.to_string().contains("forgot its sign-in"), "{after}");
     assert!(!grant.exists(), "its grants are deleted");
     assert!(other.exists(), "another account's are not");
 }
 
 #[test]
 fn a_link_is_refused_while_the_instance_file_does_not_read() {
-    let served = serving(
-        "unread",
-        Act::Connect {
-            connection: calendar(),
-        },
-    );
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let (status, after) = tap(base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    std::fs::write(&served.path, "this is not an instance file").expect("broken");
-    let (status, after) = tap(base, setup, 0, &serde_json::json!({ "value": LINK }));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
-    assert!(served.secrets.calls().is_empty(), "nothing was stored");
+    let s = plain("unread").asking(connect());
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    std::fs::write(&s.path, "this is not an instance file").expect("broken");
+    s.tap(SETUP.as_str(), 0, &json!({ "value": LINK }))
+        .expect(200, &[("/proposals/0/state", is("failed"))]);
+    assert!(s.secrets.calls().is_empty(), "nothing was stored");
 }
 
-fn serving_pushing(tag: &str, origin: Option<&'static str>) -> Box {
-    serving_with(
-        tag,
-        Act::Connect {
-            connection: calendar(),
-        },
-        move |server, fakes| {
+fn pushing(tag: &str, origin: Option<&'static str>) -> Scene {
+    scene(tag, move |world| {
+        world.served_over(move |fakes, server| {
             if let Some(url) = origin {
                 std::fs::create_dir_all(fakes.root.join(".git")).expect("a git directory");
                 std::fs::write(
@@ -924,6 +731,7 @@ fn serving_pushing(tag: &str, origin: Option<&'static str>) -> Box {
                 )
                 .expect("a git configuration");
             }
+            // The identity swaps the held GitHub tokens away, so the push token is the box's to ask for.
             server.effects(|effects| effects).settings_names(
                 suzatary_connect::settings::Settables::of_deployment(
                     suzatary_io_model::model::TOKEN,
@@ -933,16 +741,17 @@ fn serving_pushing(tag: &str, origin: Option<&'static str>) -> Box {
                     &suzatary_services::repos::Declared::default(),
                 ),
             )
-        },
-    )
+        })
+    })
+    .asking(connect())
 }
 
-fn push_token_card(served: &Box) -> Option<serde_json::Value> {
+fn push_token_card(s: &Scene) -> Option<Value> {
     let label = suzatary_connect::settings::Help::label(
         suzatary_connect::settings::DATA_PUSH_TOKEN,
         suzatary_services::plugin::Release::none(),
     );
-    common::reading(&served.base, SETUP.as_str(), &[])["proposals"]
+    common::reading(&s.base, SETUP.as_str(), &[])["proposals"]
         .as_array()
         .expect("proposals")
         .iter()
@@ -954,10 +763,9 @@ fn push_token_card(served: &Box) -> Option<serde_json::Value> {
 /// started with, so the push token, which no connection declares, stays settable.
 #[test]
 fn a_connect_tap_leaves_the_push_token_settable_and_owed() {
-    let served = serving_pushing("pushtoken", Some("https://github.com/ada/data.git"));
-    let (status, after) = tap(&served.base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    let owed = push_token_card(&served).expect("the push token's card");
+    let s = pushing("pushtoken", Some("https://github.com/ada/data.git"));
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    let owed = push_token_card(&s).expect("the push token's card");
     assert_eq!(owed["state"], "standing", "{owed}");
 }
 
@@ -967,10 +775,9 @@ fn a_repository_pushing_nowhere_is_asked_for_no_push_token() {
         ("pushnowhere", None),
         ("pushforge", Some("git@forge.example.test:ada/data.git")),
     ] {
-        let served = serving_pushing(tag, origin);
-        let (status, after) = tap(&served.base, CONNECT, 0, &serde_json::json!({}));
-        assert_eq!(status, 200, "{after}");
-        assert_eq!(push_token_card(&served), None, "{tag}");
+        let s = pushing(tag, origin);
+        s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+        assert_eq!(push_token_card(&s), None, "{tag}");
     }
 }
 
@@ -978,103 +785,82 @@ fn a_repository_pushing_nowhere_is_asked_for_no_push_token() {
 /// started before the account was there.
 #[test]
 fn a_new_microsoft_account_is_asked_for_its_sign_in() {
-    let account = Connection::parse(
-        "imap-device-code",
-        &["bo@example.test".to_owned(), "consumers".to_owned()],
-    )
-    .expect("an account");
     let oauth = common::ScriptedOauth::new(vec![
         Ok(common::answered(common::ScriptedOauth::device_code(
             "WXYZ-1234",
             1,
             900,
         ))),
-        Ok(common::answered(
-            serde_json::json!({"error": "authorization_pending"}),
-        )),
+        Ok(common::answered(json!({"error": "authorization_pending"}))),
         Ok(common::answered(common::ScriptedOauth::granted(
             "refresh-for-bo",
         ))),
     ]);
-    let served = serving_with(
-        "signin",
-        Act::Connect {
-            connection: account,
-        },
-        |server, fakes| {
+    let s = scene("signin", move |world| {
+        world.served_over(move |fakes, server| {
             server.real_acts_over_instance(
                 "connections-signin",
                 common::again(&fakes.conversations),
                 oauth,
             )
-        },
+        })
+    })
+    .asking(Act::Connect {
+        connection: microsoft(),
+    });
+    let setup = SETUP.as_str();
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    s.file_is([has("sent_folder = \"Sent\"")]);
+    s.read(
+        "the sign-in card",
+        setup,
+        &[
+            ("/proposals/0/act/kind", is("auth")),
+            ("/proposals/0/act/account", is("bo@example.test")),
+        ],
     );
-    let (status, after) = tap(&served.base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert!(
-        file(&served).contains("sent_folder = \"Sent\""),
-        "{}",
-        file(&served)
-    );
-    let asked = common::reading(&served.base, SETUP.as_str(), &[]);
-    let card = &asked["proposals"][0]["act"];
-    assert_eq!(card["kind"], "auth", "{asked}");
-    assert_eq!(card["account"], "bo@example.test");
 
-    let (status, signing) = tap(&served.base, SETUP.as_str(), 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{signing}");
-    assert_eq!(signing["proposals"][0]["state"], "started", "{signing}");
+    let signing = s
+        .tap(setup, 0, &json!({}))
+        .expect(200, &[("/proposals/0/state", is("started"))])
+        .body;
     let announced = signing["turns"]
         .as_array()
         .and_then(|turns| turns.iter().rev().find(|turn| turn["who"] == "box"))
         .and_then(|turn| turn["text"].as_str())
         .expect("the flow's announced turn");
-    assert!(announced.contains("WXYZ-1234"), "{announced}");
-    assert!(announced.contains("bo@example.test"), "{announced}");
-    let card = &signing["proposals"][0]["announced"];
-    assert_eq!(card.as_str(), Some(announced), "{signing}");
-    let granted = common::poll_conversation(&served.base, SETUP.as_str(), |body| {
+    check(
+        "the flow's announcement",
+        &signing,
+        &[
+            ("/proposals/0/announced", is(announced)),
+            ("/proposals/0/announced", has("WXYZ-1234")),
+            ("/proposals/0/announced", has("bo@example.test")),
+        ],
+    );
+    let granted = common::poll_conversation(&s.base, setup, |body| {
         body["proposals"][0]["state"] != "started"
     });
     assert_eq!(
         granted["proposals"][0]["announced"],
-        serde_json::Value::Null,
+        Value::Null,
         "once the flow ends the card says nothing more of it: {granted}"
     );
 }
 
-fn notifications(base: &str) -> Vec<serde_json::Value> {
-    let mut page = common::get(&format!("{base}/api/overview"));
-    assert_eq!(common::status(&page), 200);
-    let page = common::body_json(&mut page);
-    page["groups"]
-        .as_array()
-        .expect("a list")
-        .iter()
-        .find(|group| group["group"] == "notifications")
-        .and_then(|group| group["lines"].as_array().cloned())
-        .unwrap_or_default()
-}
-
 #[test]
 fn a_connected_channel_is_on_the_overview_with_no_restart() {
-    let ntfy = Connection::parse("ntfy", &[]).expect("a channel");
-    let served = serving("channel", Act::Connect { connection: ntfy });
-    let names_ntfy = |lines: &[serde_json::Value]| {
-        lines
-            .iter()
+    let s = plain("channel").asking(Act::Connect {
+        connection: Connection::parse("ntfy", &[]).expect("a channel"),
+    });
+    let names_ntfy = || {
+        (s.lines(Some("notifications")).iter())
             .any(|line| line["key"].as_str().is_some_and(|key| key.contains("ntfy")))
     };
-    assert!(!names_ntfy(&notifications(&served.base)));
-    let (status, after) = tap(&served.base, CONNECT, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert!(file(&served).contains("\"ntfy\""), "{}", file(&served));
-    let lines = notifications(&served.base);
-    assert!(names_ntfy(&lines), "{lines:?}");
-}
-
-fn topic(served: &Box) -> String {
-    common::opened(&served.base, "Setup")
+    assert!(!names_ntfy());
+    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
+    s.file_is([has("\"ntfy\"")]);
+    assert!(names_ntfy(), "{:?}", s.lines(Some("notifications")));
 }
 
 const PROPOSE_WORK: &str = r#"{"say": "I will ask.",
@@ -1086,7 +872,7 @@ const PROPOSE_WORK: &str = r#"{"say": "I will ask.",
       "sources": "briefing:2026-09-02"
     }}]}"#;
 
-fn proposing(payload: &serde_json::Value) -> serde_json::Value {
+fn proposing(payload: &Value) -> Value {
     payload["turns"]
         .as_array()
         .expect("turns")
@@ -1101,88 +887,79 @@ fn proposing(payload: &serde_json::Value) -> serde_json::Value {
 /// the file already holds it.
 #[test]
 fn the_secretary_files_a_connect_card_and_the_tap_adds_the_calendar() {
-    let served = serving_answering(
-        "secretary-connect",
-        None,
-        Some(common::FakeModel::saying([
-            PROPOSE_WORK,
-            r#"{"say": "Proposed."}"#,
-            PROPOSE_WORK,
-            r#"{"say": "It is already there."}"#,
-        ])),
-        |server, _| server,
+    let script = [
+        PROPOSE_WORK,
+        r#"{"say": "Proposed."}"#,
+        PROPOSE_WORK,
+        r#"{"say": "It is already there."}"#,
+    ];
+    let s = scene("secretary-connect", |world| {
+        world.model(common::FakeModel::saying(script))
+    });
+    let id = common::opened(&s.base, "Setup");
+    let payload = common::said(&s.base, &id, "add my Work calendar");
+    check(
+        "the secretary proposes",
+        &payload,
+        &[("/proposals/0/act/kind", is("connect"))],
     );
-    let id = topic(&served);
-    let payload = common::said(&served.base, &id, "add my Work calendar");
-    let card = &payload["proposals"][0];
-    assert_eq!(card["act"]["kind"], "connect", "{payload}");
-    assert!(
-        !file(&served).contains("PLUGIN_ICS_WORK"),
-        "the secretary proposes, and nothing is written"
-    );
+    s.file_is([lacks("PLUGIN_ICS_WORK")]);
 
-    let (status, after) = tap(&served.base, &id, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert_eq!(after["proposals"][0]["state"], "acted", "{after}");
-    assert!(file(&served).contains("credentials = [\"PLUGIN_ICS_WORK\"]"));
-    let setup = common::reading(&served.base, SETUP.as_str(), &[]);
-    assert!(
-        setup["proposals"]
-            .as_array()
-            .expect("cards")
-            .iter()
-            .any(|card| {
-                card["act"]["kind"] == "secret"
-                    && card["act"]["label"] == "your Work calendar's secret link"
-            }),
-        "the box asks for the link: {setup}"
+    s.tapped(&id, 0, &json!({}), "acted");
+    s.file_is([has("credentials = [\"PLUGIN_ICS_WORK\"]")]);
+    s.read(
+        "the box asks for the link",
+        SETUP.as_str(),
+        &[
+            ("/proposals/0/act/kind", is("secret")),
+            (
+                "/proposals/0/act/label",
+                is("your Work calendar's secret link"),
+            ),
+        ],
     );
 
     // A round of its own, since a round holding an earlier proposal's answer proposes none.
-    let again = common::said(&served.base, &topic(&served), "add my Work calendar again");
+    let fresh = common::opened(&s.base, "Setup");
+    let again = common::said(&s.base, &fresh, "add my Work calendar again");
     let refused = proposing(&again);
-    assert_eq!(refused["outcome"]["is"], "refused", "{refused}");
-    assert!(
-        refused["text"]
-            .as_str()
-            .expect("text")
-            .contains("already connected"),
-        "{refused}"
+    check(
+        "the same calendar again",
+        &refused,
+        &[
+            ("/outcome/is", is("refused")),
+            ("/text", has("already connected")),
+        ],
     );
-    assert!(
-        again["proposals"].as_array().expect("cards").is_empty(),
-        "no second card: {again}"
-    );
+    check("no second card", &again, &[("/proposals", Want::Len(0))]);
 }
 
 /// A card proposed after mail was read is filed and marked, and the tap performs it as it does
 /// any Connect card.
 #[test]
 fn a_round_that_read_mail_files_a_marked_connect_card() {
-    let served = serving_answering(
-        "secretary-connect-tainted",
-        None,
-        Some(common::FakeModel::saying([
-            r#"{"say": "", "calls": [{"verb": "search", "args": {"query": "calendar"}}]}"#,
-            PROPOSE_WORK,
-            r#"{"say": "Proposed."}"#,
-        ])),
-        |server, _| server,
+    let script = [
+        r#"{"say": "", "calls": [{"verb": "search", "args": {"query": "calendar"}}]}"#,
+        PROPOSE_WORK,
+        r#"{"say": "Proposed."}"#,
+    ];
+    let s = scene("secretary-connect-tainted", |world| {
+        world.model(common::FakeModel::saying(script))
+    });
+    let id = common::opened(&s.base, "Setup");
+    let payload = common::said(&s.base, &id, "what did the calendar mail say?");
+    check(
+        "the card is marked",
+        &payload,
+        &[
+            ("/proposals", Want::Len(1)),
+            ("/proposals/0/act/kind", is("connect")),
+            ("/proposals/0/why", has("read outside text")),
+        ],
     );
-    let id = topic(&served);
-    let payload = common::said(&served.base, &id, "what did the calendar mail say?");
-    let cards = payload["proposals"].as_array().expect("proposals");
-    assert_eq!(cards.len(), 1, "{payload}");
-    assert_eq!(cards[0]["act"]["kind"], "connect", "{payload}");
-    let why = cards[0]["why"].as_str().expect("why");
-    assert!(why.contains("read outside text"), "{why}");
-    assert!(
-        !file(&served).contains("PLUGIN_ICS_WORK"),
-        "nothing is written until the tap"
-    );
-    let (status, after) = tap(&served.base, &id, 0, &serde_json::json!({}));
-    assert_eq!(status, 200, "{after}");
-    assert!(file(&served).contains("credentials = [\"PLUGIN_ICS_WORK\"]"));
+    s.file_is([lacks("PLUGIN_ICS_WORK")]);
+    s.tap(&id, 0, &json!({})).expect(200, &[]);
+    s.file_is([has("credentials = [\"PLUGIN_ICS_WORK\"]")]);
 }
 
 /// A sync that moves an account to `needs_login` files its move card at once, one ring for it; a
@@ -1194,52 +971,30 @@ fn a_source_failing_files_its_card_without_waiting_for_the_hourly_pass() {
 
     let heartbeat = suzatary_testkit::this_test().join("health-heartbeat");
     let rings = Arc::new(AtomicUsize::new(0));
-    let served = serving_answering("health", None, None, |server, _| {
-        server.health_watching(heartbeat.clone(), Arc::clone(&rings))
+    let (watched, counted) = (heartbeat.clone(), Arc::clone(&rings));
+    let s = scene("health", move |world| {
+        world.served(move |server| server.health_watching(watched, counted))
     });
-    let (base, setup) = (&served.base, SETUP.as_str());
-    let moves = || {
-        let (_, conversations) = common::replicas(base);
-        if !conversations
-            .iter()
-            .any(|stored| stored.id.as_str() == setup)
-        {
-            return 0;
-        }
-        common::reading(base, setup, &[])["proposals"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|proposal| proposal["state"] == "standing")
-            .count()
-    };
+    let moves = || s.standing(|_| true);
     let syncs = suzatary_io_local::source_health::beside(&heartbeat);
     let account = SourceKey::Mail(
         suzatary_mail::mail::account_email::AccountEmail::new("ada@example.test")
             .expect("an address"),
     );
-    let at = |minute| {
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 2)
-            .and_then(|day| day.and_hms_opt(11, minute, 0))
-            .expect("an instant")
-    };
     let failed = |minute| {
+        let at = chrono::NaiveDate::from_ymd_opt(2026, 9, 2)
+            .and_then(|day| day.and_hms_opt(11, minute, 0))
+            .expect("an instant");
         Healths::one(
             account.clone(),
-            at(minute),
+            at,
             Outcome::Failed(Failure::NeedsLogin),
             "IMAP: not connected",
         )
     };
-    let until = |done: &dyn Fn() -> bool| {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while !done() && std::time::Instant::now() < deadline {
-            std::thread::park_timeout(std::time::Duration::from_millis(100));
-        }
-    };
     let before = moves();
     syncs.join(&failed(0)).expect("a result");
-    until(&|| moves() > before);
+    until(|| moves() > before);
     assert_eq!(rings.load(Ordering::SeqCst), 1, "one ring for the change");
     assert_eq!(moves(), before + 1, "its card is filed with no restart");
     // The watcher looks every second; the same result and a later one of the same class are read

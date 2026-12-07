@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{Fakes, Running, Server};
 
@@ -16,6 +16,10 @@ type Tune = Box<dyn FnOnce(&Fakes, Server) -> Server>;
 pub struct World {
     fakes: Fakes,
     viewers: Vec<suzatary_base::capability::Login>,
+    writers: Vec<(
+        suzatary_base::capability::Login,
+        prodrome_data::event::Actor,
+    )>,
     whois: super::FakeWhois,
     this_box: Vec<std::net::IpAddr>,
     tune: Tune,
@@ -26,6 +30,7 @@ impl World {
         Self {
             fakes: Fakes::new(tag),
             viewers: vec![super::ada()],
+            writers: vec![(super::ada(), super::actor("ada"))],
             whois: super::FakeWhois::new().naming(super::v4(), super::ada()),
             this_box: Vec::new(),
             tune: Box::new(|_, server| server),
@@ -66,7 +71,7 @@ impl World {
     }
 
     pub fn start(self) -> Live {
-        let deployment = super::deployment(self.viewers, [(super::ada(), super::actor("ada"))]);
+        let deployment = super::deployment(self.viewers, self.writers);
         let fakes = Arc::new(self.fakes.whois(self.whois));
         let server = Server::new(Arc::clone(&fakes), deployment, self.this_box);
         let running = (self.tune)(&fakes, server).start();
@@ -112,6 +117,54 @@ impl Live {
         let mut response = super::act_card(&format!("{}{path}", self.base), body);
         Reply::of(step, &mut response)
     }
+
+    pub fn tap(&self, conversation: &str, index: usize, body: &Value) -> Reply {
+        self.proposal(
+            &format!("tap {conversation}/{index}"),
+            conversation,
+            index,
+            "tap",
+            body,
+        )
+    }
+
+    /// A tap that answers 200 and leaves card `index` in `state`; the answer.
+    pub fn tapped(&self, conversation: &str, index: usize, body: &Value, state: &str) -> Value {
+        let state_at = format!("/proposals/{index}/state");
+        self.tap(conversation, index, body)
+            .expect(200, &[(&state_at, is(state))])
+            .body
+    }
+
+    pub fn dismiss(&self, conversation: &str, index: usize, reason: &str) -> Reply {
+        let step = format!("dismiss {conversation}/{index}");
+        self.proposal(
+            &step,
+            conversation,
+            index,
+            "dismiss",
+            &json!({ "reason": reason }),
+        )
+    }
+
+    /// `Reply::expect`'s rows over conversation `id` as the box now holds it; the reading.
+    pub fn read(&self, step: &str, id: &str, wants: &[(&str, Want)]) -> Value {
+        let body = super::reading(&self.base, id, &[]);
+        check(step, &body, wants);
+        body
+    }
+
+    /// The lines of the overview's `group` group (all of them when `None`).
+    pub fn lines(&self, group: Option<&str>) -> Vec<Value> {
+        let page = self.get("overview", "/api/overview").expect(200, &[]).body;
+        page["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|each| group.is_none_or(|wanted| each["group"] == wanted))
+            .flat_map(|each| each["lines"].as_array().cloned().unwrap_or_default())
+            .collect()
+    }
 }
 
 /// An answer, with the name of the step that earned it.
@@ -155,6 +208,12 @@ pub fn check(step: &str, body: &Value, wants: &[(&str, Want)]) {
     }
 }
 
+/// `check` over a text: each [`Want`] holds of the whole text.
+pub fn text<const N: usize>(step: &str, text: &str, wants: [Want; N]) {
+    let rows: Vec<(&str, Want)> = wants.into_iter().map(|want| ("", want)).collect();
+    check(step, &Value::String(text.to_owned()), &rows);
+}
+
 /// What one pointer of a body must be.
 #[derive(Debug)]
 pub enum Want {
@@ -164,6 +223,8 @@ pub enum Want {
     /// A value whose text does not hold the text, or no value.
     Lacks(String),
     Absent,
+    /// An array of this many items.
+    Len(usize),
 }
 
 pub fn is(value: impl Into<Value>) -> Want {
@@ -184,8 +245,9 @@ impl Want {
             (Self::Is(want), Some(got)) => want == got,
             (Self::Has(text), Some(got)) => text_of(got).contains(text),
             (Self::Lacks(text), Some(got)) => !text_of(got).contains(text),
+            (Self::Len(len), Some(got)) => got.as_array().is_some_and(|items| items.len() == *len),
             (Self::Lacks(_) | Self::Absent, None) => true,
-            (Self::Is(_) | Self::Has(_), None) | (Self::Absent, Some(_)) => false,
+            (Self::Is(_) | Self::Has(_) | Self::Len(_), None) | (Self::Absent, Some(_)) => false,
         }
     }
 }
