@@ -35,7 +35,7 @@ export namespace storeset {
     | { readonly type: "Came"; readonly conversations: readonly string[]; readonly whole: readonly string[] }
     | { readonly type: "Refused"; readonly why: string }
 
-  export type Scope = "Inbox" | "All"
+  export type Scope = "Inbox" | "Stream" | "All"
 
   // A line this tab seals: a page's, or a rename, which the shell asks.
   export type Line = Sealing | Extract<Act, { readonly type: "Rename" }>
@@ -50,8 +50,9 @@ export namespace storeset {
     | { readonly type: "Fix" }
     | { readonly type: "Dismiss"; readonly reason: string }
     | { readonly type: "Drop"; readonly reason: string }
-  const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], All: stores.NAMES }
-  const SCOPE_NAMES: readonly Scope[] = ["Inbox", "All"]
+  // The stream reads the lines and the topics, never the inbox or the asks, so it does not wait for their restore.
+  const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
+  const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Stream", "All"]
 
   // A topic write and the names of the objects its events made, kept while the box has not taken them.
   type Kept = { readonly write: topics.Write; readonly at: string; readonly actor: string; readonly names: readonly string[] }
@@ -283,7 +284,7 @@ export namespace storeset {
           return Promise.all(unlanded.flat().map(name => engines[name].sync.whole())).then(() => undefined)
         }),
       )
-    const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), All: readyOf(SCOPES.All, all) }
+    const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), Stream: readyOf(SCOPES.Stream, all), All: readyOf(SCOPES.All, all) }
 
     // The writes of each topic store whose events the box has not taken: a later epoch of the store holds none of what
     // those events rest on, so each is planned again over the new epoch's reading (`rebase`).

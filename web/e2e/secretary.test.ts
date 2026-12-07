@@ -720,7 +720,8 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
     `[...document.querySelectorAll(${JSON.stringify(`${scope} .turn-person .turntext`)})].some((t) => t.textContent.includes(${JSON.stringify(said)}))`,
     { timeout: 15000 },
   );
-  assert.equal(await app.page.evaluate<string>(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value`), "", `${said}: the box is empty once sent`);
+  // The box empties when the seal's answer reaches the page, a step after the turn is drawn from the move the seal published.
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value === ""`, { timeout: 15000 });
   const send = await app.page.evaluate<{ inside: boolean; hit: boolean }>(`(() => {
     const n = document.querySelector(${JSON.stringify(`${scope} .composesend`)});
     const r = n.getBoundingClientRect();

@@ -511,6 +511,7 @@ export namespace questions {
               measure("stream:read", start)
               return answer
             },
+            "Stream",
           ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>>>> => (w.type === "Held" ? { type: "Held", v: await dressing(w.v.read, w.v.blocks, []) } : w))
         case "Topic":
           return stores.write(q.write, q.at, q.actor).then(() => null)
