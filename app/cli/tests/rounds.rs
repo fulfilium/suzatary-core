@@ -2,18 +2,24 @@
 //! and what the model is sent, byte for byte against `tests/pins/`.
 
 use crate::common;
-use suzatary_conversations::secretary::store::ConversationState;
-use suzatary_lines::secretary::spoken::Spoken;
-
 use common::{FakeModel, Fakes};
+use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::model::{Halt, ModelError, Turn};
+use suzatary_base::refusal::Refusal;
+use suzatary_conversations::secretary::model::{Conversation, Halt, Model, ModelError, Turn};
 use suzatary_conversations::secretary::outcome;
-use suzatary_conversations::secretary::store::Kind;
-use suzatary_lines::secretary::conversations;
-use suzatary_lines::secretary::transcript;
-use suzatary_secretary::conversation::round::{Ending, Sink, Why};
-use suzatary_secretary::secretary::Bound;
+use suzatary_conversations::secretary::store::{ConversationState, Entry, Kind, Scope};
+use suzatary_lines::secretary::spoken::Spoken;
+use suzatary_lines::secretary::transcript::Retry;
+use suzatary_lines::secretary::{conversations, transcript};
+use suzatary_secretary::conversation::ask::Ask;
+use suzatary_secretary::conversation::round::{
+    Closed, Ending, LOAD_NOTHING, Load, Round, Rules, Sink, Transcript, Why,
+};
+use suzatary_secretary::secretary::surface::Subset;
+use suzatary_secretary::secretary::verb_answer::VerbAnswer;
+use suzatary_secretary::secretary::{Bound, Holder, SecretaryCall};
+use suzatary_secretary::verb::Request;
 
 fn id() -> ConversationId {
     ConversationId::new("2026-09-02-1").expect("a slug")
@@ -89,6 +95,50 @@ fn a_round_whose_model_fails() {
     common::pinned("failed", &common::scene(&caps, &id()));
 }
 
+/// `answer` over `model`, for the chain `life`, as the box's task or alone.
+fn answer_by(
+    caps: &Fakes,
+    model: &dyn Model,
+    sink: &Sink<'_>,
+    holder: suzatary_secretary::secretary::Holder,
+) -> suzatary_secretary::secretary::Answered {
+    let policy = common::chain();
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    suzatary_secretary::secretary::answer(
+        &caps.secretary(),
+        || -> suzatary_conversations::secretary::model::Pick<'_> { Box::new(model) },
+        &common::ada_deployment(),
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        &id(),
+        "you are the secretary",
+        &suzatary_secretary::secretary::surface::Subset::ALL,
+        sink,
+        Retry::Allowed,
+        holder,
+    )
+    .expect("the exchange runs")
+    .expect("a round ran")
+}
+
+/// The person says `text` at `at`.
+fn said(caps: &Fakes, at: Datetime, text: &str) {
+    transcript::push(
+        caps.conversations.conversations(),
+        &id(),
+        &Entry::Said {
+            at,
+            turn: Spoken::person(text.to_owned(), Vec::new(), Vec::new()),
+            by: None,
+        },
+    )
+    .expect("the person turn appends");
+}
+
 #[test]
 fn two_rounds_each_a_fresh_call() {
     let caps = Fakes::new("rounds-session").model(FakeModel::saying([
@@ -97,13 +147,6 @@ fn two_rounds_each_a_fresh_call() {
         r#"{"say": "And again."}"#,
     ]));
     opened(&caps);
-    let policy = common::chain();
-    let deployment = common::ada_deployment();
-    let chains = [Bound {
-        name: "life",
-        caps: caps.secretary(),
-        policy: &policy,
-    }];
     let deltas = std::sync::Mutex::new(Vec::new());
     let working = std::sync::Mutex::new(Vec::new());
     let on_delta = |text: &str| deltas.lock().expect("not poisoned").push(text.to_owned());
@@ -113,33 +156,13 @@ fn two_rounds_each_a_fresh_call() {
         on_working: &on_working,
         halt: &Halt::new(),
     };
-    for said in ["what changed?", "and now?"] {
-        transcript::push(
-            caps.conversations.conversations(),
-            &id(),
-            &suzatary_conversations::secretary::store::Entry::Said {
-                at: suzatary_base::capability::Datetime::new(2026, 9, 2, 12, 0, 0, 0)
-                    .expect("an instant"),
-                turn: Spoken::person(said.to_owned(), Vec::new(), Vec::new()),
-                by: None,
-            },
-        )
-        .expect("the person turn appends");
-        suzatary_secretary::secretary::answer(
-            &caps.secretary(),
-            || -> suzatary_conversations::secretary::model::Pick<'_> { Box::new(&caps.model) },
-            &deployment,
-            &suzatary_connect::settings::Settables::default(),
-            &chains,
-            &id(),
-            "you are the secretary",
-            &suzatary_secretary::secretary::surface::Subset::ALL,
-            &sink,
-            suzatary_lines::secretary::transcript::Retry::Allowed,
-            suzatary_secretary::secretary::Holder::Task,
-        )
-        .expect("the exchange runs")
-        .expect("a round ran");
+    for text in ["what changed?", "and now?"] {
+        said(
+            &caps,
+            Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
+            text,
+        );
+        answer_by(&caps, &caps.model, &sink, Holder::Task);
     }
     let scene = format!(
         "{}# working\n{:?}\n# deltas\n{:?}\n",
@@ -150,44 +173,17 @@ fn two_rounds_each_a_fresh_call() {
     common::pinned("streamed", &scene);
 }
 
-fn round_of(
-    caps: &Fakes,
-    bound: usize,
-    ran: &std::sync::Mutex<Vec<String>>,
-) -> Result<Option<suzatary_secretary::conversation::round::Closed>, suzatary_base::refusal::Refusal>
-{
-    round_under(
-        caps,
-        bound,
-        ran,
-        &Halt::new(),
-        suzatary_secretary::conversation::round::LOAD_NOTHING,
-    )
-}
-
-fn round_under(
-    caps: &Fakes,
-    bound: usize,
-    ran: &std::sync::Mutex<Vec<String>>,
-    halt: &Halt,
-    load: &suzatary_secretary::conversation::round::Load<'_>,
-) -> Result<Option<suzatary_secretary::conversation::round::Closed>, suzatary_base::refusal::Refusal>
-{
-    use suzatary_secretary::conversation::ask::Ask;
-    use suzatary_secretary::conversation::round::{Round, Rules, Transcript};
-    use suzatary_secretary::secretary::surface::Subset;
-    use suzatary_secretary::secretary::verb_answer::VerbAnswer;
-
+/// One round over `caps`' model of the verbs `weather` (answered) and `todo_show` (refused),
+/// bounded by `bound`: the round and the verbs it ran, in order.
+fn round_under(caps: &Fakes, bound: usize, halt: &Halt, load: &Load<'_>) -> (Closed, Vec<String>) {
     const SOME: Subset = Subset {
         allows: |verb| verb.name() == "weather" || verb.name() == "todo_show",
         refuses: |called, listed| {
             suzatary_base::refusal::Refusal::not_found(format!("not {called}, only {listed}"))
         },
     };
-    let run = |request: suzatary_secretary::verb::Request<
-        suzatary_secretary::secretary::SecretaryCall,
-    >,
-               _sent| {
+    let ran = std::sync::Mutex::new(Vec::new());
+    let run = |request: Request<SecretaryCall>, _sent| {
         let verb = request.call.verb().name();
         ran.lock().expect("not poisoned").push(verb.to_owned());
         if verb == "todo_show" {
@@ -196,7 +192,7 @@ fn round_under(
             Ok(VerbAnswer::from(serde_json::json!("sunny")))
         }
     };
-    Round::answer(
+    let closed = Round::answer(
         &Rules {
             ask: Ask::Transcript { model: &caps.model },
             journal: &caps.journal,
@@ -206,7 +202,7 @@ fn round_under(
             bound,
             sink: &Sink::quiet(halt),
             load,
-            retry: suzatary_lines::secretary::transcript::Retry::Allowed,
+            retry: Retry::Allowed,
             confirms: &|_| true,
         },
         &Transcript {
@@ -215,45 +211,76 @@ fn round_under(
             id: &id(),
         },
     )
+    .expect("runs")
+    .expect("a round ran");
+    (closed, ran.into_inner().expect("not poisoned"))
 }
 
-fn said_first(caps: &Fakes) {
-    opened(caps);
-    transcript::push(
-        caps.conversations.conversations(),
-        &id(),
-        &suzatary_conversations::secretary::store::Entry::Said {
-            at: suzatary_base::capability::Datetime::new(2026, 9, 2, 12, 0, 0, 0)
-                .expect("an instant"),
-            turn: Spoken::person("go".to_owned(), Vec::new(), Vec::new()),
-            by: None,
-        },
-    )
-    .expect("the person turn appends");
+/// [`round_under`] with the usual bound, no stop and nothing to load.
+fn round_of(caps: &Fakes) -> (Closed, Vec<String>) {
+    round_under(caps, 8, &Halt::new(), LOAD_NOTHING)
+}
+
+/// The conversation over `model` once the person said `go`.
+fn asked_by(tag: &str, model: FakeModel) -> Fakes {
+    let caps = Fakes::new(tag).model(model);
+    opened(&caps);
+    said(
+        &caps,
+        Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
+        "go",
+    );
+    caps
+}
+
+/// [`asked_by`] a model that says `replies`.
+fn asked(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> Fakes {
+    asked_by(tag, FakeModel::saying(replies))
+}
+
+/// What the model was last sent in its `n`th call names the person's `question`.
+fn sent_question(caps: &Fakes, n: usize, question: &str) -> bool {
+    caps.model.asked()[n]
+        .turns
+        .iter()
+        .any(|turn| matches!(turn, Turn::Person { text, .. } if text == question))
+}
+
+fn owes_nothing(caps: &Fakes) -> bool {
+    transcript::read(caps.conversations.conversations(), &id())
+        .expect("reads")
+        .owed()
+        .is_empty()
+}
+
+fn model_turn(text: &str) -> Turn {
+    Turn::Model {
+        text: text.to_owned(),
+        calls: Vec::new(),
+    }
 }
 
 #[test]
 fn a_round_never_runs_a_verb_its_surface_does_not_list() {
-    let caps = Fakes::new("round-law-surface").model(FakeModel::saying([
-        r#"{"say": "", "calls": [{"verb": "context", "args": {}}, {"verb": "weather", "args": {}}, {"verb": "send", "args": {}}]}"#,
-        r#"{"say": "Done."}"#,
-    ]));
-    said_first(&caps);
-    let ran = std::sync::Mutex::new(Vec::new());
-    let round = round_of(&caps, 8, &ran)
-        .expect("runs")
-        .expect("a round ran")
-        .round;
+    let caps = asked(
+        "round-law-surface",
+        [
+            r#"{"say": "", "calls": [{"verb": "context", "args": {}}, {"verb": "weather", "args": {}}, {"verb": "send", "args": {}}]}"#,
+            r#"{"say": "Done."}"#,
+        ],
+    );
+    let (closed, ran) = round_of(&caps);
 
-    assert_eq!(*ran.lock().expect("not poisoned"), ["weather"]);
+    assert_eq!(ran, ["weather"]);
     assert_eq!(caps.model.shown()[0], ["todo_show", "weather"]);
-    let refused: Vec<_> = round
+    let refused: Vec<_> = closed
+        .round
         .appended
         .iter()
         .filter_map(|entry| match entry {
-            suzatary_conversations::secretary::store::Entry::Said {
+            Entry::Said {
                 turn:
-                    suzatary_conversations::secretary::model::Turn::Tool {
+                    Turn::Tool {
                         verb,
                         answer,
                         outcome: outcome::Outcome::Refused,
@@ -277,14 +304,8 @@ fn a_round_never_runs_a_verb_its_surface_does_not_list() {
 fn a_round_stops_at_its_bound() {
     let calling = r#"{"say": "", "calls": [{"verb": "weather", "args": {}}]}"#;
     for bound in 1..=4 {
-        let caps =
-            Fakes::new(&format!("round-law-bound-{bound}")).model(FakeModel::saying([calling; 6]));
-        said_first(&caps);
-        let ran = std::sync::Mutex::new(Vec::new());
-        let closed = round_of(&caps, bound, &ran)
-            .expect("runs")
-            .expect("a round ran");
-        let round = closed.round;
+        let caps = asked(&format!("round-law-bound-{bound}"), [calling; 6]);
+        let (closed, ran) = round_under(&caps, bound, &Halt::new(), LOAD_NOTHING);
 
         assert_eq!(
             closed.ending,
@@ -292,13 +313,13 @@ fn a_round_stops_at_its_bound() {
                 why: Why::Bound(bound)
             }
         );
-        assert_eq!(round.steps, bound);
+        assert_eq!(closed.round.steps, bound);
         assert_eq!(caps.model.asked().len(), bound);
-        assert_eq!(ran.lock().expect("not poisoned").len(), bound);
+        assert_eq!(ran.len(), bound);
         assert!(matches!(
-            round.appended.last(),
-            Some(suzatary_conversations::secretary::store::Entry::Said {
-                turn: suzatary_conversations::secretary::model::Turn::Model { text, calls },
+            closed.round.appended.last(),
+            Some(Entry::Said {
+                turn: Turn::Model { text, calls },
                 ..
             }) if calls.is_empty() && text.contains(&format!("{bound} times"))
         ));
@@ -309,51 +330,46 @@ fn a_round_stops_at_its_bound() {
 /// and it is what the conversation file gained.
 #[test]
 fn a_round_appends_the_models_turns_and_the_verbs_answers_in_order() {
-    let caps = Fakes::new("round-law-order").model(FakeModel::saying([
-        r#"{"say": "One.", "calls": [{"verb": "weather", "args": {}}, {"verb": "weather", "args": {"day": "tomorrow"}}]}"#,
-        r#"{"say": "Two."}"#,
-    ]));
-    said_first(&caps);
+    let caps = asked(
+        "round-law-order",
+        [
+            r#"{"say": "One.", "calls": [{"verb": "weather", "args": {}}, {"verb": "weather", "args": {"day": "tomorrow"}}]}"#,
+            r#"{"say": "Two."}"#,
+        ],
+    );
     let before = conversations::read(caps.conversations.conversations(), &id())
         .expect("reads")
         .turns
         .len();
-    let ran = std::sync::Mutex::new(Vec::new());
-    let round = round_of(&caps, 8, &ran)
-        .expect("runs")
-        .expect("a round ran")
-        .round;
+    let (closed, _) = round_of(&caps);
+    let round = closed.round;
 
     // A transcript ask records its scope once, the first time it sends one, and then only turns.
     assert!(matches!(
         round.appended.first(),
-        Some(suzatary_conversations::secretary::store::Entry::Scoped {
-            scope: suzatary_conversations::secretary::store::Scope::Transcript,
+        Some(Entry::Scoped {
+            scope: Scope::Transcript,
             ..
         })
     ));
     let turns: Vec<_> = round.appended[1..]
         .iter()
         .map(|entry| match entry {
-            suzatary_conversations::secretary::store::Entry::Said { turn, .. } => turn.clone(),
+            Entry::Said { turn, .. } => turn.clone(),
             other => panic!("only turns are appended after the scope: {other:?}"),
         })
         .collect();
-    let tool = |answer: &str| suzatary_conversations::secretary::model::Turn::Tool {
+    let tool = |answer: &str| Turn::Tool {
         verb: "weather".into(),
         answer: answer.to_owned(),
         outcome: outcome::Outcome::Answered,
         files: Vec::new(),
     };
     assert_eq!(turns.len(), 4);
-    assert!(
-        matches!(&turns[0], suzatary_conversations::secretary::model::Turn::Model { text, calls } if text == "One." && calls.len() == 2)
-    );
+    assert!(matches!(&turns[0], Turn::Model { text, calls } if text == "One." && calls.len() == 2));
     assert_eq!(turns[1], tool("sunny"));
     assert_eq!(turns[2], tool("sunny"));
-    assert!(
-        matches!(&turns[3], suzatary_conversations::secretary::model::Turn::Model { text, calls } if text == "Two." && calls.is_empty())
-    );
+    assert!(matches!(&turns[3], Turn::Model { text, calls } if text == "Two." && calls.is_empty()));
     let stored = conversations::read(caps.conversations.conversations(), &id()).expect("reads");
     let gained: Vec<_> = stored.turns[before..]
         .iter()
@@ -364,25 +380,22 @@ fn a_round_appends_the_models_turns_and_the_verbs_answers_in_order() {
 
 #[test]
 fn a_refusal_is_an_answer_not_an_error() {
-    let caps = Fakes::new("round-law-refusal").model(FakeModel::saying([
-        r#"{"say": "", "calls": [{"verb": "todo_show", "args": {"todo_id": "gone"}}]}"#,
-        r#"{"say": "It is not there."}"#,
-    ]));
-    said_first(&caps);
-    let ran = std::sync::Mutex::new(Vec::new());
-    let round = round_of(&caps, 8, &ran)
-        .expect("a refusal is not an error")
-        .expect("a round ran")
-        .round;
+    let caps = asked(
+        "round-law-refusal",
+        [
+            r#"{"say": "", "calls": [{"verb": "todo_show", "args": {"todo_id": "gone"}}]}"#,
+            r#"{"say": "It is not there."}"#,
+        ],
+    );
+    let (closed, _) = round_of(&caps);
 
     assert_eq!(
-        round.steps, 2,
+        closed.round.steps, 2,
         "the model was asked again after the refusal"
     );
-    let second = &caps.model.asked()[1];
     assert_eq!(
-        second.turns.last(),
-        Some(&suzatary_conversations::secretary::model::Turn::Tool {
+        caps.model.asked()[1].turns.last(),
+        Some(&Turn::Tool {
             verb: "todo_show".into(),
             answer: "no such todo".to_owned(),
             outcome: outcome::Outcome::Refused,
@@ -400,19 +413,14 @@ fn last_turn(caps: &Fakes) -> Turn {
         .expect("a turn")
 }
 
+/// A round that ends for `why`, and the box's `words` its last turn holds, escaped.
 fn ended_with(caps: &Fakes, why: &Why, words: &str) {
-    let ran = std::sync::Mutex::new(Vec::new());
-    let closed = round_of(caps, 8, &ran).expect("runs").expect("a round ran");
+    let (closed, _) = round_of(caps);
     assert_eq!(closed.ending, Ending::Ended { why: why.clone() });
     assert_eq!(why.said(), words);
     assert_eq!(
         last_turn(caps),
-        Turn::Model {
-            text: suzatary_base::escape::escape_markup(words)
-                .as_str()
-                .to_owned(),
-            calls: Vec::new(),
-        }
+        model_turn(suzatary_base::escape::escape_markup(words).as_str())
     );
 }
 
@@ -421,9 +429,10 @@ const WEATHER: &str = r#"{"say": "Looking.", "calls": [{"verb": "weather", "args
 #[test]
 fn a_round_whose_model_failed_quotes_the_backend_escaped() {
     let failed = ModelError::Failed("the API answered 500: *overloaded*".to_owned());
-    let caps =
-        Fakes::new("round-end-failed").model(FakeModel::saying([]).then_failing(failed.clone()));
-    said_first(&caps);
+    let caps = asked_by(
+        "round-end-failed",
+        FakeModel::saying([]).then_failing(failed.clone()),
+    );
     ended_with(
         &caps,
         &Why::Model {
@@ -444,40 +453,22 @@ const NO_VERB: &str = r#"Looking. {"say": "x", "calls": [{"args": {}}]}"#;
 /// neither it nor the box's words about it are stored.
 #[test]
 fn an_unread_reply_is_asked_again_once() {
-    let caps =
-        Fakes::new("round-unread-again").model(FakeModel::saying([NO_VERB, r#"{"say": "Done."}"#]));
-    said_first(&caps);
-    let ran = std::sync::Mutex::new(Vec::new());
-    let closed = round_of(&caps, 8, &ran)
-        .expect("runs")
-        .expect("a round ran");
+    let caps = asked("round-unread-again", [NO_VERB, r#"{"say": "Done."}"#]);
+    let (closed, _) = round_of(&caps);
     assert_eq!(closed.ending, Ending::Answered);
     assert_eq!(closed.round.steps, 2);
     let asked = caps.model.asked();
     assert_eq!(asked.len(), 2);
-    assert_eq!(
-        asked[1].turns.last(),
-        Some(&Turn::Model {
-            text: NO_VERB.to_owned(),
-            calls: Vec::new(),
-        })
-    );
+    assert_eq!(asked[1].turns.last(), Some(&model_turn(NO_VERB)));
     let told = asked[1].context.rest.last().expect("the box's words");
     assert!(told.contains("missing field `verb`"), "{told}");
-    assert_eq!(
-        last_turn(&caps),
-        Turn::Model {
-            text: "Done.".to_owned(),
-            calls: Vec::new(),
-        }
-    );
+    assert_eq!(last_turn(&caps), model_turn("Done."));
 }
 
 /// Two unread replies end the round with the box's words, which quote neither.
 #[test]
 fn a_reply_unread_twice_ends_the_round() {
-    let caps = Fakes::new("round-unread-twice").model(FakeModel::saying([NO_VERB, NO_VERB]));
-    said_first(&caps);
+    let caps = asked("round-unread-twice", [NO_VERB, NO_VERB]);
     ended_with(
         &caps,
         &Why::Unread {
@@ -491,20 +482,10 @@ fn a_reply_unread_twice_ends_the_round() {
 
 #[test]
 fn a_round_whose_load_is_refused_says_so_and_asks_no_model() {
-    let caps = Fakes::new("round-end-load").model(FakeModel::saying([]));
-    said_first(&caps);
-    let refused = || {
-        Err(suzatary_base::refusal::Refusal::not_found(
-            "no todo life/gone",
-        ))
-    };
-    let ran = std::sync::Mutex::new(Vec::new());
-    let closed = round_under(&caps, 8, &ran, &Halt::new(), &refused)
-        .expect("runs")
-        .expect("a round ran");
-    let why = Why::Refused(suzatary_base::refusal::Refusal::not_found(
-        "no todo life/gone",
-    ));
+    let caps = asked("round-end-load", []);
+    let refused = || Err(Refusal::not_found("no todo life/gone"));
+    let (closed, _) = round_under(&caps, 8, &Halt::new(), &refused);
+    let why = Why::Refused(Refusal::not_found("no todo life/gone"));
     assert_eq!(closed.ending, Ending::Ended { why: why.clone() });
     assert_eq!(
         why.said(),
@@ -516,32 +497,22 @@ fn a_round_whose_load_is_refused_says_so_and_asks_no_model() {
 
 #[test]
 fn a_stopped_round_ends_on_the_stop() {
-    let caps = Fakes::new("round-end-stopped").model(FakeModel::saying([WEATHER]));
-    said_first(&caps);
+    let caps = asked("round-end-stopped", [WEATHER]);
     let halt = Halt::new();
     let ada = prodrome_data::event::Actor::new("ada").expect("an actor");
     halt.stop(ada.clone());
-    let ran = std::sync::Mutex::new(Vec::new());
-    let closed = round_under(
-        &caps,
-        8,
-        &ran,
-        &halt,
-        suzatary_secretary::conversation::round::LOAD_NOTHING,
-    )
-    .expect("runs")
-    .expect("a round ran");
+    let (closed, ran) = round_under(&caps, 8, &halt, LOAD_NOTHING);
     assert_eq!(
         closed.ending,
         Ending::Ended {
             why: Why::Stopped(ada)
         }
     );
-    assert!(ran.lock().expect("not poisoned").is_empty());
+    assert!(ran.is_empty());
     assert!(caps.model.asked().is_empty(), "no model was asked");
     assert!(matches!(
         closed.round.appended.last(),
-        Some(suzatary_conversations::secretary::store::Entry::Stopped { by, .. }) if by == "ada"
+        Some(Entry::Stopped { by, .. }) if by == "ada"
     ));
 }
 
@@ -594,22 +565,15 @@ proptest::proptest! {
             Step::Silent => model.then_saying(r#"{"say": "  "}"#),
             Step::Fails(failed) => model.then_failing(failed.clone()),
         });
-        let caps = Fakes::new(&format!("round-law-ending-{n}")).model(model);
-        said_first(&caps);
+        let caps = asked_by(&format!("round-law-ending-{n}"), model);
         let halt = Halt::new();
         if stopped {
             halt.stop(prodrome_data::event::Actor::new("ada").expect("an actor"));
         }
-        let ran = std::sync::Mutex::new(Vec::new());
-        let closed = round_under(&caps, bound, &ran, &halt, suzatary_secretary::conversation::round::LOAD_NOTHING)
-            .expect("the store takes every line")
-            .expect("a person's turn waited");
+        let (closed, _) = round_under(&caps, bound, &halt, LOAD_NOTHING);
         let last = last_turn(&caps);
         match &closed.ending {
-            Ending::Answered => proptest::prop_assert_eq!(
-                last,
-                Turn::Model { text: "Here it is.".to_owned(), calls: Vec::new() }
-            ),
+            Ending::Answered => proptest::prop_assert_eq!(last, model_turn("Here it is.")),
             Ending::Ended { why: Why::Stopped(_) } => {
                 proptest::prop_assert!(stopped);
                 proptest::prop_assert!(
@@ -619,10 +583,7 @@ proptest::proptest! {
             }
             Ending::Ended { why } => proptest::prop_assert_eq!(
                 last,
-                Turn::Model {
-                    text: suzatary_base::escape::escape_markup(&why.said()).as_str().to_owned(),
-                    calls: Vec::new(),
-                }
+                model_turn(suzatary_base::escape::escape_markup(&why.said()).as_str())
             ),
         }
         // Nothing waits after any ending, so no model is asked again for this question.
@@ -631,77 +592,80 @@ proptest::proptest! {
     }
 }
 
-/// A model that, while it writes each answer, lets `during` land a line, as a `say` does when the
-/// person asks again before the answer is written.
-struct Interrupted<'a> {
+/// A model that runs `during` once, after it has written its first answer: as when a `say` lands
+/// while a round is still answering. The first `panics` calls panic instead, as a round's task
+/// that ends with no close.
+struct Disturbed<'a> {
     model: &'a FakeModel,
     during: &'a (dyn Fn() + Sync),
+    panics: std::sync::atomic::AtomicUsize,
 }
 
-impl suzatary_conversations::secretary::model::Model for Interrupted<'_> {
+impl<'a> Disturbed<'a> {
+    fn after(model: &'a FakeModel, during: &'a (dyn Fn() + Sync)) -> Self {
+        Self {
+            model,
+            during,
+            panics: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn panicking(model: &'a FakeModel, panics: usize) -> Self {
+        Self {
+            panics: std::sync::atomic::AtomicUsize::new(panics),
+            ..Self::after(model, &|| {})
+        }
+    }
+}
+
+impl Model for Disturbed<'_> {
     fn name(&self) -> String {
-        suzatary_conversations::secretary::model::Model::name(self.model)
+        Model::name(self.model)
     }
 
     fn streamed(
         &self,
-        conversation: &suzatary_conversations::secretary::model::Conversation,
+        conversation: &Conversation,
         tools: &serde_json::Value,
         _on_delta: &dyn Fn(&str),
-        _halt: &suzatary_conversations::secretary::model::Halt,
+        _halt: &Halt,
     ) -> Result<suzatary_conversations::secretary::model::Reply, ModelError> {
-        let reply =
-            suzatary_conversations::secretary::model::Model::turn(self.model, conversation, tools);
+        let left = self.panics.load(std::sync::atomic::Ordering::SeqCst);
+        if left > 0 {
+            self.panics
+                .store(left - 1, std::sync::atomic::Ordering::SeqCst);
+            panic!("the round's task ends here, with no close");
+        }
+        let reply = Model::turn(self.model, conversation, tools);
         (self.during)();
         reply
     }
 }
 
-/// The answer rests on the question without having seen it, so the next round sends it.
-#[test]
-fn a_question_said_during_the_last_answer_is_still_owed() {
-    let caps = Fakes::new("round-swallowed").model(FakeModel::saying([
-        r#"{"say": "Friday."}"#,
-        r#"{"say": "Yes, the same office."}"#,
-    ]));
-    said_first(&caps);
+/// The question the person says, once, the first time `during` runs.
+fn late_question<'a>(caps: &'a Fakes, text: &'a str) -> impl Fn() + Sync + 'a {
     let late = std::sync::atomic::AtomicBool::new(true);
-    let during = || {
+    move || {
         if late.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            transcript::push(
-                caps.conversations.conversations(),
-                &id(),
-                &suzatary_conversations::secretary::store::Entry::Said {
-                    at: common::now(),
-                    turn: Spoken::person(
-                        "and is it the same office?".to_owned(),
-                        Vec::new(),
-                        Vec::new(),
-                    ),
-                    by: None,
-                },
-            )
-            .expect("the late question appends");
+            said(caps, common::now(), text);
         }
-    };
-    let model = Interrupted {
-        model: &caps.model,
-        during: &during,
-    };
-    let answered = || {
-        use suzatary_secretary::conversation::ask::Ask;
-        use suzatary_secretary::conversation::round::{LOAD_NOTHING, Round, Rules, Transcript};
+    }
+}
+
+/// A round of the box's own claim over `model`, whose task may end with no close.
+fn round_over(caps: &Fakes, model: &dyn Model) -> std::thread::Result<Option<Closed>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         Round::answer(
             &Rules {
-                ask: Ask::Transcript { model: &model },
+                ask: Ask::Transcript { model },
                 journal: &suzatary_base::capability::Nothing,
                 system: "you are the secretary",
-                verbs: &suzatary_secretary::secretary::surface::Subset::ALL,
+                verbs: &Subset::ALL,
                 run: &|_, _| Ok(serde_json::json!("unused").into()),
                 bound: 8,
                 sink: &Sink::quiet(&Halt::new()),
                 load: LOAD_NOTHING,
-                retry: suzatary_lines::secretary::transcript::Retry::Allowed,
+                retry: Retry::Allowed,
                 confirms: &|_| true,
             },
             &Transcript {
@@ -711,7 +675,33 @@ fn a_question_said_during_the_last_answer_is_still_owed() {
             },
         )
         .expect("runs")
-    };
+    }))
+}
+
+fn claimed_by(caps: &Fakes) -> Vec<String> {
+    transcript::lines(caps.conversations.conversations(), &id())
+        .expect("reads")
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Entry::Began { run, .. } => Some(run.as_str().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The answer rests on the question without having seen it, so the next round sends it.
+#[test]
+fn a_question_said_during_the_last_answer_is_still_owed() {
+    let caps = asked(
+        "round-swallowed",
+        [
+            r#"{"say": "Friday."}"#,
+            r#"{"say": "Yes, the same office."}"#,
+        ],
+    );
+    let during = late_question(&caps, "and is it the same office?");
+    let model = Disturbed::after(&caps.model, &during);
+    let answered = || round_over(&caps, &model).expect("runs");
     assert_eq!(answered().expect("a round ran").ending, Ending::Answered);
     let owed: Vec<String> = transcript::read(caps.conversations.conversations(), &id())
         .expect("reads")
@@ -738,101 +728,17 @@ fn a_question_said_during_the_last_answer_is_still_owed() {
         Ending::Answered
     );
     assert_eq!(state(), ConversationState::Idle);
-    let sent = caps.model.asked();
     assert!(
-        sent[1].turns.iter().any(|turn| matches!(
-            turn,
-            Turn::Person { text, .. } if text == "and is it the same office?"
-        )),
+        sent_question(&caps, 1, "and is it the same office?"),
         "the second round sent the late question"
     );
-    assert!(
-        transcript::read(caps.conversations.conversations(), &id())
-            .expect("reads")
-            .owed()
-            .is_empty()
-    );
-}
-
-/// A model whose first `panics` calls panic, as a round's task that ends with no close.
-struct Panicking<'a> {
-    model: &'a FakeModel,
-    panics: std::sync::atomic::AtomicUsize,
-}
-
-impl suzatary_conversations::secretary::model::Model for Panicking<'_> {
-    fn name(&self) -> String {
-        suzatary_conversations::secretary::model::Model::name(self.model)
-    }
-
-    fn streamed(
-        &self,
-        conversation: &suzatary_conversations::secretary::model::Conversation,
-        tools: &serde_json::Value,
-        _on_delta: &dyn Fn(&str),
-        _halt: &suzatary_conversations::secretary::model::Halt,
-    ) -> Result<suzatary_conversations::secretary::model::Reply, ModelError> {
-        let left = self.panics.load(std::sync::atomic::Ordering::SeqCst);
-        if left > 0 {
-            self.panics
-                .store(left - 1, std::sync::atomic::Ordering::SeqCst);
-            panic!("the round's task ends here, with no close");
-        }
-        suzatary_conversations::secretary::model::Model::turn(self.model, conversation, tools)
-    }
-}
-
-fn round_over(
-    caps: &Fakes,
-    model: &dyn suzatary_conversations::secretary::model::Model,
-) -> std::thread::Result<Option<suzatary_secretary::conversation::round::Closed>> {
-    use suzatary_secretary::conversation::ask::Ask;
-    use suzatary_secretary::conversation::round::{LOAD_NOTHING, Round, Rules, Transcript};
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        Round::answer(
-            &Rules {
-                ask: Ask::Transcript { model },
-                journal: &suzatary_base::capability::Nothing,
-                system: "you are the secretary",
-                verbs: &suzatary_secretary::secretary::surface::Subset::ALL,
-                run: &|_, _| Ok(serde_json::json!("unused").into()),
-                bound: 8,
-                sink: &Sink::quiet(&Halt::new()),
-                load: LOAD_NOTHING,
-                retry: suzatary_lines::secretary::transcript::Retry::Allowed,
-                confirms: &|_| true,
-            },
-            &Transcript {
-                conversations: caps.conversations.conversations(),
-                clock: &caps.clock,
-                id: &id(),
-            },
-        )
-        .expect("runs")
-    }))
-}
-
-fn claimed_by(caps: &Fakes) -> Vec<String> {
-    transcript::lines(caps.conversations.conversations(), &id())
-        .expect("reads")
-        .into_iter()
-        .filter_map(|entry| match entry {
-            suzatary_conversations::secretary::store::Entry::Began { run, .. } => {
-                Some(run.as_str().to_owned())
-            }
-            _ => None,
-        })
-        .collect()
+    assert!(owes_nothing(&caps));
 }
 
 #[test]
 fn a_lost_round_is_retried_once_by_a_new_run() {
-    let caps = Fakes::new("round-lost-once").model(FakeModel::saying([r#"{"say": "Friday."}"#]));
-    said_first(&caps);
-    let model = Panicking {
-        model: &caps.model,
-        panics: std::sync::atomic::AtomicUsize::new(1),
-    };
+    let caps = asked("round-lost-once", [r#"{"say": "Friday."}"#]);
+    let model = Disturbed::panicking(&caps.model, 1);
     assert!(
         round_over(&caps, &model).is_err(),
         "the first round's task ended"
@@ -844,24 +750,15 @@ fn a_lost_round_is_retried_once_by_a_new_run() {
     let runs = claimed_by(&caps);
     assert_eq!(runs.len(), 2, "a claim and its retry");
     assert_ne!(runs[0], runs[1], "the retry is a new run");
-    assert!(
-        transcript::read(caps.conversations.conversations(), &id())
-            .expect("reads")
-            .owed()
-            .is_empty()
-    );
+    assert!(owes_nothing(&caps));
 }
 
 /// A question two lost rounds covered is closed by the box, which asks no model and claims it no
 /// third time.
 #[test]
 fn a_question_lost_twice_is_closed_by_the_box() {
-    let caps = Fakes::new("round-lost-twice").model(FakeModel::saying([r#"{"say": "Friday."}"#]));
-    said_first(&caps);
-    let model = Panicking {
-        model: &caps.model,
-        panics: std::sync::atomic::AtomicUsize::new(2),
-    };
+    let caps = asked("round-lost-twice", [r#"{"say": "Friday."}"#]);
+    let model = Disturbed::panicking(&caps.model, 2);
     assert!(round_over(&caps, &model).is_err());
     assert!(round_over(&caps, &model).is_err());
     let closed = round_over(&caps, &model)
@@ -877,10 +774,7 @@ fn a_question_lost_twice_is_closed_by_the_box() {
     assert!(caps.model.asked().is_empty(), "no model answered");
     assert_eq!(
         last_turn(&caps),
-        Turn::Model {
-            text: "This was not answered in time; ask again.".to_owned(),
-            calls: Vec::new(),
-        }
+        model_turn("This was not answered in time; ask again.")
     );
     assert!(
         round_over(&caps, &model).expect("runs").is_none(),
@@ -892,8 +786,7 @@ fn a_question_lost_twice_is_closed_by_the_box() {
 /// can ask it again.
 #[test]
 fn a_question_past_the_bound_is_closed_unclaimed() {
-    let caps = Fakes::new("round-past-bound").model(FakeModel::saying([r#"{"say": "Friday."}"#]));
-    said_first(&caps);
+    let caps = asked("round-past-bound", [r#"{"say": "Friday."}"#]);
     caps.clock.set(common::shift(common::now(), 1));
     let closed = round_over(&caps, &caps.model)
         .expect("the claim step runs")
@@ -912,31 +805,9 @@ fn a_question_past_the_bound_is_closed_unclaimed() {
 /// its next ask, and sends it then.
 #[test]
 fn a_question_said_during_a_round_joins_it_at_its_next_ask() {
-    let caps = Fakes::new("round-join").model(FakeModel::saying([
-        WEATHER,
-        r#"{"say": "Sunny, and yes."}"#,
-    ]));
-    said_first(&caps);
-    let late = std::sync::atomic::AtomicBool::new(true);
-    let during = || {
-        if late.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            transcript::push(
-                caps.conversations.conversations(),
-                &id(),
-                &suzatary_conversations::secretary::store::Entry::Said {
-                    at: common::now(),
-                    turn: Spoken::person("and tomorrow?".to_owned(), Vec::new(), Vec::new()),
-                    by: None,
-                },
-            )
-            .expect("the follow-up appends");
-        }
-    };
-    let model = Interrupted {
-        model: &caps.model,
-        during: &during,
-    };
-    let closed = round_over(&caps, &model)
+    let caps = asked("round-join", [WEATHER, r#"{"say": "Sunny, and yes."}"#]);
+    let during = late_question(&caps, "and tomorrow?");
+    let closed = round_over(&caps, &Disturbed::after(&caps.model, &during))
         .expect("runs")
         .expect("a round ran");
     assert_eq!(closed.ending, Ending::Answered);
@@ -945,18 +816,10 @@ fn a_question_said_during_a_round_joins_it_at_its_next_ask() {
     assert_eq!(runs.len(), 2, "the claim and its join");
     assert_eq!(runs[0], runs[1], "the join is the round's own run");
     assert!(
-        caps.model.asked()[1].turns.iter().any(|turn| matches!(
-            turn,
-            Turn::Person { text, .. } if text == "and tomorrow?"
-        )),
+        sent_question(&caps, 1, "and tomorrow?"),
         "the next ask sent the follow-up"
     );
-    assert!(
-        transcript::read(caps.conversations.conversations(), &id())
-            .expect("reads")
-            .owed()
-            .is_empty()
-    );
+    assert!(owes_nothing(&caps));
 }
 
 /// The bound decides whether a round starts and never what a started round covers.
@@ -965,135 +828,70 @@ fn an_old_question_beside_a_fresh_one_is_sent_with_it() {
     let caps =
         Fakes::new("round-old-beside-fresh").model(FakeModel::saying([r#"{"say": "Both."}"#]));
     opened(&caps);
-    let ask = |at: suzatary_base::capability::Datetime, text: &str| {
-        transcript::push(
-            caps.conversations.conversations(),
-            &id(),
-            &suzatary_conversations::secretary::store::Entry::Said {
-                at,
-                turn: Spoken::person(text.to_owned(), Vec::new(), Vec::new()),
-                by: None,
-            },
-        )
-        .expect("asked");
-    };
-    ask(common::shift(common::now(), -1), "is the permit renewed?");
-    ask(common::now(), "and the office hours?");
+    said(
+        &caps,
+        common::shift(common::now(), -1),
+        "is the permit renewed?",
+    );
+    said(&caps, common::now(), "and the office hours?");
     let answered = round_over(&caps, &caps.model)
         .expect("runs")
         .expect("a round ran");
     assert_eq!(answered.ending, Ending::Answered);
-    let sent = &caps.model.asked()[0];
     for question in ["is the permit renewed?", "and the office hours?"] {
-        assert!(
-            sent.turns
-                .iter()
-                .any(|turn| matches!(turn, Turn::Person { text, .. } if text == question)),
-            "{question} was sent"
-        );
+        assert!(sent_question(&caps, 0, question), "{question} was sent");
     }
     assert!(
         round_over(&caps, &caps.model).expect("runs").is_none(),
         "nothing is owed"
     );
-    assert_eq!(
-        last_turn(&caps),
-        Turn::Model {
-            text: "Both.".to_owned(),
-            calls: Vec::new(),
-        }
-    );
+    assert_eq!(last_turn(&caps), model_turn("Both."));
 }
 
 /// The other holder finds the round's run alive and appends nothing, so the first claims again
 /// after its own round, before it returns.
 #[test]
 fn a_question_said_during_another_holder_s_last_ask_is_answered_by_that_holder() {
-    let caps = Fakes::new("round-two-holders").model(FakeModel::saying([
-        r#"{"say": "Friday."}"#,
-        r#"{"say": "Yes, the same office."}"#,
-    ]));
-    said_first(&caps);
-    let late = std::sync::atomic::AtomicBool::new(true);
+    let caps = asked(
+        "round-two-holders",
+        [
+            r#"{"say": "Friday."}"#,
+            r#"{"say": "Yes, the same office."}"#,
+        ],
+    );
+    let ask_late = late_question(&caps, "and is it the same office?");
     let during = || {
-        if late.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            transcript::push(
+        ask_late();
+        let other = caps
+            .conversations
+            .conversations()
+            .runs
+            .begin()
+            .expect("the other holder's run");
+        assert_eq!(
+            transcript::claim(
                 caps.conversations.conversations(),
                 &id(),
-                &suzatary_conversations::secretary::store::Entry::Said {
-                    at: common::now(),
-                    turn: Spoken::person(
-                        "and is it the same office?".to_owned(),
-                        Vec::new(),
-                        Vec::new(),
-                    ),
-                    by: None,
-                },
+                &other.run,
+                common::now(),
+                Retry::Allowed,
+                &|_| true,
+                |_| Vec::new(),
             )
-            .expect("the late question appends");
-            let other = caps
-                .conversations
-                .conversations()
-                .runs
-                .begin()
-                .expect("the other holder's run");
-            assert_eq!(
-                transcript::claim(
-                    caps.conversations.conversations(),
-                    &id(),
-                    &other.run,
-                    common::now(),
-                    suzatary_lines::secretary::transcript::Retry::Allowed,
-                    &|_| true,
-                    |_| Vec::new(),
-                )
-                .expect("reads"),
-                transcript::Claimed::Nothing,
-                "the other holder finds the round's run alive"
-            );
-        }
+            .expect("reads"),
+            transcript::Claimed::Nothing,
+            "the other holder finds the round's run alive"
+        );
     };
-    let model = Interrupted {
-        model: &caps.model,
-        during: &during,
-    };
-    let policy = common::chain();
-    let deployment = common::ada_deployment();
-    let chains = [Bound {
-        name: "life",
-        caps: caps.secretary(),
-        policy: &policy,
-    }];
-    let answered = suzatary_secretary::secretary::answer(
-        &caps.secretary(),
-        || -> suzatary_conversations::secretary::model::Pick<'_> { Box::new(&model) },
-        &deployment,
-        &suzatary_connect::settings::Settables::default(),
-        &chains,
-        &id(),
-        "you are the secretary",
-        &suzatary_secretary::secretary::surface::Subset::ALL,
-        &Sink::quiet(&Halt::new()),
-        suzatary_lines::secretary::transcript::Retry::Allowed,
-        suzatary_secretary::secretary::Holder::Alone,
-    )
-    .expect("runs")
-    .expect("a round ran");
+    let model = Disturbed::after(&caps.model, &during);
+    let answered = answer_by(&caps, &model, &Sink::quiet(&Halt::new()), Holder::Alone);
     assert_eq!(answered.ending, Ending::Answered);
     assert_eq!(answered.rounds, 2, "two rounds, one ask each");
     assert!(
-        caps.model.asked()[1].turns.iter().any(|turn| matches!(
-            turn,
-            Turn::Person { text, .. } if text == "and is it the same office?"
-        )),
+        sent_question(&caps, 1, "and is it the same office?"),
         "the second round sent the late question"
     );
-    assert!(
-        transcript::read(caps.conversations.conversations(), &id())
-            .expect("reads")
-            .owed()
-            .is_empty()
-    );
+    assert!(owes_nothing(&caps));
 }
 
 /// Each call of a round is told to the journal with the counts the model returned, and what it
