@@ -2,6 +2,7 @@
 // no block to the device and hashes no source.
 
 import rendered from "./rendered"
+import awaited from "../prosopon/awaited"
 import remote from "../stores/remote"
 import type table from "../algebra/table"
 
@@ -12,42 +13,20 @@ export namespace blocks {
     usage: () => remote.ask({ type: "BlocksUsage" }, "Page"),
   })
 
-  // The blocks a page placed before this device held their HTML, by key: each is answered by the join that keeps it.
-  const awaited = new Map<table.Key, ((html: string) => void)[]>()
+  // The blocks a page placed before this device held their HTML wait here, and each join that keeps one answers it.
+  const waiting = awaited.over(key => store.get([key]).then(r => r[0] ?? null))
 
   export const store: rendered.Store = {
     ...worker,
     join: copies =>
       worker.join(copies).then(findings => {
         const refused = new Set(findings)
-        for (const [k, html] of copies) {
-          const waiting = awaited.get(k)
-          if (waiting === undefined || refused.has(k)) continue
-          awaited.delete(k)
-          waiting.forEach(answer => answer(html))
-        }
+        waiting.join(copies.filter(([k]) => !refused.has(k)).map(([k, html]): awaited.Copy => [k, html]))
         return findings
       }),
   }
 
-  // The HTML this device holds for `key`, now or once a join keeps it. The painter places a block from it, so a block
-  // placed before its fold was kept shows its plain text until the fold lands. It waits for a join before it reads, so a join
-  // that lands while the read is on its way is heard too; whichever answers first wins.
-  export const held = (key: table.Key): Promise<string | null> =>
-    new Promise<string>(answer => {
-      awaited.set(key, [...(awaited.get(key) ?? []), answer])
-      void store.get([key]).then(
-        r => {
-          const html = r[0]
-          if (html === null || html === undefined) return
-          const rest = (awaited.get(key) ?? []).filter(f => f !== answer)
-          if (rest.length === 0) awaited.delete(key)
-          else awaited.set(key, rest)
-          answer(html)
-        },
-        () => {},
-      )
-    })
-
+  // The HTML this device holds for `key`, now or once a join keeps it. The painter places a block from it.
+  export const held = (key: table.Key): Promise<string | null> => waiting.held(key)
 }
 export default blocks
