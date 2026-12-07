@@ -158,6 +158,9 @@ pub enum ManifestError {
     /// Not one of the closed groups.
     #[error("{0:?} is not a group of the overview")]
     SetupGroup(String),
+    /// A table a setup writes that the manifest parser refuses for one option of its choice.
+    #[error("the table the setup writes is refused: {0}")]
+    SetupTable(String),
     /// A text over [`MAX_SETUP_TEXT`] bytes, named by what it is.
     #[error("the setup's {0} is over {MAX_SETUP_TEXT} bytes")]
     SetupText(&'static str),

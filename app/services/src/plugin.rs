@@ -23,6 +23,7 @@ mod release;
 mod repin;
 mod run;
 mod setup;
+mod spelling;
 mod submitting;
 mod whence;
 
@@ -47,6 +48,6 @@ pub use release::ICS_BUNDLE;
 pub use release::{Release, Shipped};
 pub use repin::{Found, Refusal, Repin, repin};
 pub use run::{Answer, Came, LastRun};
-pub use setup::{Asked, Choice, Setup, SignIn, Steps};
+pub use setup::{Account, Asked, Choice, NotAnOption, Picked, Setup, SignIn, Steps};
 pub use submitting::{Encoding, RawSubmission, Security, Submitting};
 pub use whence::{Commit, PLUGINS_FLAKE, Roots, Whence};
