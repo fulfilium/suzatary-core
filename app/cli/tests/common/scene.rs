@@ -44,6 +44,15 @@ impl World {
         self
     }
 
+    /// A second writer, `name@example.com` acting as `name`, whom the daemon names at `at`.
+    pub fn writer(mut self, name: &str, at: std::net::IpAddr) -> Self {
+        let login = super::login(&format!("{name}@example.com"));
+        self.whois = self.whois.naming(at, login.clone());
+        self.viewers.push(login.clone());
+        self.writers.push((login, super::actor(name)));
+        self
+    }
+
     pub fn model(self, model: super::FakeModel) -> Self {
         self.faked(|fakes| fakes.model(model))
     }
