@@ -732,7 +732,11 @@ fn a_line_whose_words_are_erased_stays_and_renames_what_read_it() -> Verdict {
             the.kept().is_disjoint(&gone),
             "no text that read it remains"
         );
-        claim("the kept words are the live ones", the.kept(), live(&after))?;
+        claim(
+            "the kept words are the live ones",
+            &the.kept(),
+            &live(&after),
+        )?;
         let tree = after.tree().expect("lines");
         for (node, span) in &all {
             prop_assert!(
@@ -922,7 +926,7 @@ fn an_answer_after_a_mail_read_is_tainted() -> Verdict {
             prop_assert!(!only_answers.is_empty(), "a node spans answers alone");
             only_answers
                 .iter()
-                .try_for_each(|node| claim(&format!("after {verb}"), node.measure().taint, *taint))
+                .try_for_each(|node| claim(&format!("after {verb}"), &node.measure().taint, taint))
         },
     )
 }
@@ -2261,6 +2265,7 @@ fn an_acts_note_keeps_a_todo_id_out_of_the_record() {
 /// that name, so every summary written before the carry still names its node.
 #[test]
 fn a_carried_line_is_leafed_by_the_line_it_carries() {
+    use suzatary_digest::secretary::digest::digest;
     use suzatary_lines::secretary::line_event::LineVocabulary;
     let said = entry(
         0,
@@ -2289,7 +2294,6 @@ fn a_carried_line_is_leafed_by_the_line_it_carries() {
         .iter()
         .map(|(name, object)| (name, object))
         .collect();
-    use suzatary_digest::secretary::digest::digest;
     let read = digest(&named, &opened, &[], &BTreeSet::new(), |_| None).expect("reads");
     assert_eq!(order(&read), std::slice::from_ref(&old));
     assert_eq!(read.line(&old), name);
@@ -2324,6 +2328,7 @@ mod recompacting {
     use super::*;
 
     /// The asking a stored summary is recorded under.
+    #[derive(Clone, Copy)]
     enum Version<'v> {
         /// The current one.
         Now,

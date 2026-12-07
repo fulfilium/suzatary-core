@@ -394,57 +394,48 @@ fn chain_trusting(untrusted: Untrusted) -> ChainPolicy {
 /// speaking as that actor is not.
 #[test]
 fn adoption_registers_each_actor_with_the_key_that_signs_its_writes() -> Verdict {
-    each(
-        [Untrusted::none(), Untrusted::of([actor("triage")])],
-        |untrusted| {
-            let store = fresh::<Faulty>();
-            let keys = box_keys();
-            let policy = chain_trusting(untrusted.clone());
-            adopt(&store, &keys, &policy).expect("adopted");
-            let stands = |who: &str, key: &Secret| standing(&store, who, key);
-            claim(
-                "the agent's key for its actor",
-                stands("triage", keys.agent()),
-                KeyStanding::Trusted,
-            )?;
-            claim(
-                "the box's key for the agent's actor",
-                stands("triage", keys.root()),
-                KeyStanding::Untrusted,
-            )?;
-            for trusted in ["ada", "assistant"] {
-                claim(
-                    &format!("{trusted} by the box's key"),
-                    stands(trusted, keys.root()),
-                    KeyStanding::Trusted,
-                )?;
-                claim(
-                    &format!("{trusted} by the agent's key"),
-                    stands(trusted, keys.agent()),
-                    KeyStanding::Untrusted,
-                )?;
-            }
+    use KeyStanding::{Trusted, Untrusted as Not};
+    let policies = [Untrusted::none(), Untrusted::of([actor("triage")])];
+    each(policies, |untrusted| {
+        let store = fresh::<Faulty>();
+        let keys = box_keys();
+        let policy = chain_trusting(untrusted.clone());
+        adopt(&store, &keys, &policy).expect("adopted");
+        let (agent, boxs) = (keys.agent(), keys.root());
+        let standings = [
+            ("the agent's key for its actor", "triage", agent, Trusted),
+            ("the box's key for the agent's actor", "triage", boxs, Not),
+            ("the box's key for the owner", "ada", boxs, Trusted),
+            ("the agent's key for the owner", "ada", agent, Not),
+            (
+                "the box's key for the assistant",
+                "assistant",
+                boxs,
+                Trusted,
+            ),
+            ("the agent's key for the assistant", "assistant", agent, Not),
+        ];
+        for (step, who, key, want) in standings {
+            claim(step, &standing(&store, who, key), &want)?;
+        }
 
-            let agents = signed(&store, keys.agent(), done("alpha", "triage"));
-            let boxs = signed(&store, keys.root(), done("beta", "triage"));
-            let reading = trust_of(&store);
-            prop_assert!(reading.proves(&agents), "{:?}", reading.why(&agents));
-            let untrusted_box = Unproven::Untrusted {
-                key: keys.root().public(),
-            };
-            claim(
-                "what the box's key signed as the agent",
-                reading.why(&boxs),
-                Some(untrusted_box),
-            )?;
-            let findings = findings_of(&dag(&store), &policy.untrusted);
-            prop_assert!(
-                matches!(findings.as_slice(), [Finding::Unsigned { object, .. }] if *object == boxs),
-                "{findings:?}"
-            );
-            Ok(())
-        },
-    )
+        let agents = signed(&store, agent, done("alpha", "triage"));
+        let boxed = signed(&store, boxs, done("beta", "triage"));
+        let reading = trust_of(&store);
+        prop_assert!(reading.proves(&agents), "{:?}", reading.why(&agents));
+        let untrusted_box = Unproven::Untrusted { key: boxs.public() };
+        claim(
+            "what the box's key signed as the agent",
+            &reading.why(&boxed),
+            &Some(untrusted_box),
+        )?;
+        let findings = findings_of(&dag(&store), &policy.untrusted);
+        prop_assert!(
+            matches!(findings.as_slice(), [Finding::Unsigned { object, .. }] if *object == boxed),
+            "{findings:?}"
+        );
+        Ok(())
+    })
 }
 
 /// The signer a box writer holds for an actor is the key adoption registered for it.

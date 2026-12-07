@@ -1,6 +1,6 @@
 //! The claims and cases of the digest's and the signatures' tests. A world is built where it
-//! belongs, in a line, with a method for each variation (`Box` beside the digest's laws, `Chain`
-//! beside the signatures'); what the two files share is the language of a check.
+//! belongs, in a line, with a method for each variation (`Box` beside the digest's laws, `fresh`
+//! and its steps beside the signatures'); what the two files share is the language of a check.
 //!
 //! - [`claim`] states one equality and names its step, so a miss reads `step `<name>`: want
 //!   <value>, got <value>`.
@@ -21,7 +21,7 @@ use proptest::test_runner::TestCaseError;
 /// What a check answers.
 pub type Verdict = Result<(), TestCaseError>;
 
-pub fn claim<T: Debug + PartialEq>(step: &str, got: T, want: T) -> Verdict {
+pub fn claim<T: Debug + PartialEq + ?Sized>(step: &str, got: &T, want: &T) -> Verdict {
     if got == want {
         return Ok(());
     }
