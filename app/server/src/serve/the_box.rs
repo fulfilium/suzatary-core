@@ -9,13 +9,11 @@ use suzatary_api::clienterror::{MAX_BODY_BYTES, Report, Sent};
 use suzatary_api::{routes, wire};
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::refusal::Refusal;
-use suzatary_signatures::devices;
 use suzatary_signatures::signatures::Code;
-use suzatary_signatures::wire::signatures::Registering;
 
 use super::body::{Body, MAX_ACT_BYTES};
 use super::call::Call;
-use super::guard::{Asker, Mapped, Reader, Registrant, Reporter};
+use super::guard::{Asker, Mapped, Reader, Reporter};
 use super::params::{Asked, Params};
 use super::reply::refused;
 use super::{Chained, State};
@@ -31,16 +29,6 @@ impl Params for Day {
         suzatary_base::day::parse_day(raw)
             .map(Self)
             .map_err(|failed| Refusal::bad_request(format!("date {failed}")))
-    }
-}
-
-impl Body for Registering {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = Self;
-
-    fn parse(registering: Self, _: &State) -> Result<Self, Refusal> {
-        Ok(registering)
     }
 }
 
@@ -157,15 +145,6 @@ pub(crate) fn releases(
 pub(crate) fn client_errors(call: &Call<Reporter, (), Report>) -> StatusCode {
     tracing::warn!("{}", call.body.line(&call.guard.0));
     StatusCode::NO_CONTENT
-}
-
-/// `POST /api/act/device`: the phone saying "wake me here"; nothing on the chain.
-pub(crate) fn device(
-    call: &Call<Registrant, (), Registering>,
-) -> Result<Json<suzatary_signatures::wire::signatures::DevicePayload>, Refusal> {
-    let caps = call.chain.caps;
-    let Registrant(actor, key) = &call.guard;
-    devices::register_device(caps.devices, caps.secretary.clock, &call.body, actor, key).map(Json)
 }
 
 pub(crate) struct DeviceKey(PublicKey);

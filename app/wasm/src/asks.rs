@@ -5,6 +5,7 @@ use prodrome_data::instant::datetime_of;
 use prodrome_data::schema::Schema as _;
 use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_memory::secretary::memory::FactId;
+use suzatary_signatures::devices::PushToken;
 use suzatary_stores::asks::{Answer, Ask, AskEvent, Standing, read};
 use suzatary_triage::mail::watch::WatchId;
 use wasm_bindgen::prelude::*;
@@ -17,9 +18,19 @@ crate::object_rows::objects_store!(Asks = AskEvent, written, unread);
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 enum Spelled {
-    Forget { fact: u64 },
-    Retract { node: String },
-    CancelWatch { watch: String },
+    Forget {
+        fact: u64,
+    },
+    Retract {
+        node: String,
+    },
+    CancelWatch {
+        watch: String,
+    },
+    Register {
+        platform: suzatary_signatures::devices::Platform,
+        token: String,
+    },
 }
 
 /// Where an ask stands, as the web reads it.
@@ -44,6 +55,10 @@ pub fn ask_event(ask: &str, at: &str, actor: &str) -> Result<String, JsError> {
         },
         Spelled::CancelWatch { watch } => Ask::CancelWatch {
             watch: WatchId::new(&watch).map_err(|e| refused(format!("watch: {e}")))?,
+        },
+        Spelled::Register { platform, token } => Ask::Register {
+            platform,
+            token: PushToken::new(&token).map_err(|e| refused(format!("token: {e}")))?,
         },
     };
     let at = parse_instant("at", at).map_err(refused)?;

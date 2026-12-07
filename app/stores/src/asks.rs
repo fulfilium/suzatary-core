@@ -13,7 +13,7 @@ mod rule;
 
 pub use answer::Answer;
 pub use ask::Ask;
-pub use reading::{Due, Effect, Held, Standing, due, read, refusals};
+pub use reading::{Due, Effect, Held, Standing, due, read, refusals, signers};
 pub use rule::AskRule;
 
 use crate::stores::Kind;
@@ -24,6 +24,7 @@ use prodrome_data::literal::{Datetime, ProdromeError, Signature, Table, Value, V
 use prodrome_data::schema::Schema;
 use prodrome_data::schema::headed::{Body, Constructors};
 use sha2::{Digest, Sha256};
+use suzatary_signatures::devices::Platform;
 use suzatary_store::receipt::{RefusalEvent, Refused};
 
 prodrome_data::word_literal!(Kind: Kind::ALL.iter().copied() => |kind| kind.name());
@@ -58,6 +59,10 @@ const SIGNATURES: &[Constructor] = &[
     ("AskedForget", &["ask", "at", "actor", "fact"]),
     ("AskedRetract", &["ask", "at", "actor", "node"]),
     ("AskedCancelWatch", &["ask", "at", "actor", "watch"]),
+    (
+        "AskedRegister",
+        &["ask", "at", "actor", "platform", "token"],
+    ),
     ("AnsweredDone", &["ask", "at", "actor"]),
     ("AnsweredFound", &["ask", "at", "actor"]),
     ("AnsweredDeclined", &["ask", "at", "actor", "reason"]),
@@ -133,6 +138,9 @@ impl Vocabulary for AskVocabulary {
     fn signature(&self, name: &str) -> Option<Signature<'_>> {
         Table(SIGNATURES)
             .find(name)
+            .or_else(|| {
+                Table(<Platform as prodrome_data::literal::codec::Literal>::CONSTRUCTORS).find(name)
+            })
             .or_else(|| Table(Refused::<Kind>::EVENTS).find(name))
             .or_else(|| Refused::<Kind>::nested(name))
     }

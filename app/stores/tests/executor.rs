@@ -25,7 +25,7 @@ use suzatary_stores::stores::InMemory;
 use super::inbox::{Memory, filed, now};
 
 const PROPOSALS: usize = 2;
-const ASKS: usize = 2;
+const ASKS: usize = 3;
 
 type AskStore = InMemory<AskEvent>;
 
@@ -34,8 +34,12 @@ fn ask_of(n: usize) -> Ask {
         0 => Ask::Forget {
             fact: suzatary_memory::secretary::memory::FactId(7),
         },
-        _ => Ask::Retract {
+        1 => Ask::Retract {
             node: prodrome_data::event::Hash::new("ab".repeat(32)).expect("a name"),
+        },
+        _ => Ask::Register {
+            platform: suzatary_signatures::devices::Platform::Android,
+            token: suzatary_signatures::devices::PushToken::new("a-token").expect("a token"),
         },
     }
 }
@@ -73,7 +77,7 @@ impl Sink {
 #[derive(Debug, Clone)]
 enum Op {
     Tap(usize),
-    /// A tab asks: forget a fact, or retract a summary.
+    /// A tab asks: forget a fact, retract a summary, or register a push token.
     Ask(usize),
     /// The owner taps through the route, which performs only where the run's decision does.
     RouteTap(usize),
@@ -152,8 +156,8 @@ impl Sim {
     /// One pass over the asks; whether the run died before it answered.
     fn run_asks(&mut self, mut fate: Fate) -> bool {
         let held = asks::read(&self.asks.nodes().expect("reads"));
-        let due = asks::due(&held, |ask| {
-            if self.world.contains(ask) {
+        let due = asks::due(&held, |held| {
+            if self.world.contains(&held.ask) {
                 Effect::Stands
             } else {
                 Effect::Absent

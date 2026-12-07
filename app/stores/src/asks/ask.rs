@@ -4,12 +4,14 @@ use prodrome_data::event::Hash;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal as _};
 use prodrome_data::literal::{ProdromeError, Value};
 use suzatary_memory::secretary::memory::FactId;
+use suzatary_signatures::devices::{Platform, PushToken};
 use suzatary_triage::mail::watch::WatchId;
 
 /// Stored after an event's head.
 const FORGET: Constructor = ("AskedForget", &["fact"]);
 const RETRACT: Constructor = ("AskedRetract", &["node"]);
 const CANCEL_WATCH: Constructor = ("AskedCancelWatch", &["watch"]);
+const REGISTER: Constructor = ("AskedRegister", &["platform", "token"]);
 
 /// The effects a tab may ask of the box. A kind is added by a constructor of its own, never by a
 /// field on one stored.
@@ -21,6 +23,12 @@ pub enum Ask {
     Retract { node: Hash },
     /// Close a watch on expected mail.
     CancelWatch { watch: WatchId },
+    /// Keep a push token for the asking actor, as the signing key of the ask registers it. A
+    /// token is one register: asking again for one held changes nothing.
+    Register {
+        platform: Platform,
+        token: PushToken,
+    },
 }
 
 impl Ask {
@@ -29,6 +37,9 @@ impl Ask {
             Ask::Forget { fact } => (FORGET, vec![fact.to_value()]),
             Ask::Retract { node } => (RETRACT, vec![node.to_value()]),
             Ask::CancelWatch { watch } => (CANCEL_WATCH, vec![watch.to_value()]),
+            Ask::Register { platform, token } => {
+                (REGISTER, vec![platform.to_value(), token.to_value()])
+            }
         }
     }
 
@@ -38,6 +49,11 @@ impl Ask {
             "AskedForget" => fields.get("fact").map(|fact| Ask::Forget { fact }),
             "AskedRetract" => fields.get("node").map(|node| Ask::Retract { node }),
             "AskedCancelWatch" => fields.get("watch").map(|watch| Ask::CancelWatch { watch }),
+            "AskedRegister" => fields.get("platform").and_then(|platform| {
+                fields
+                    .get("token")
+                    .map(|token| Ask::Register { platform, token })
+            }),
             _ => return None,
         })
     }

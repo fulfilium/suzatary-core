@@ -35,9 +35,19 @@ impl Phones {
     }
 }
 
-pub const MAX_TOKEN: usize = 4096;
+const MAX_TOKEN: usize = 4096;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, ts_rs::TS)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Deserialize,
+    ts_rs::TS,
+    prodrome_data::literal::codec::Literal,
+)]
+#[literal(crate = prodrome_data)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     /// Firebase.
@@ -56,31 +66,72 @@ impl Platform {
     }
 }
 
-/// `POST /api/act/device`: checks the token is one line and appends the registration.
-pub fn register_device(
-    devices: &dyn Log<String, Device>,
-    clock: &dyn suzatary_base::capability::Clock,
-    registering: &crate::wire::signatures::Registering,
-    actor: &prodrome_data::event::Actor,
-    key: &prodrome_data::sign::PublicKey,
-) -> Result<crate::wire::signatures::DevicePayload, Refusal> {
-    let token = registering.token.trim().to_owned();
-    if token.is_empty() || token.len() > MAX_TOKEN || token.chars().any(char::is_whitespace) {
-        return Err(Refusal::bad_request("token must be one non-empty line"));
+/// The push service's name for this app on one phone: one non-empty line of at most 4096 bytes.
+#[derive(Debug, Clone, PartialEq, Eq, prodrome_data::literal::codec::Literal)]
+#[literal(crate = prodrome_data, new = PushToken::stored)]
+pub struct PushToken(String);
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("a push token is one non-empty line of at most {MAX_TOKEN} bytes")]
+pub struct NotAPushToken;
+
+impl PushToken {
+    pub fn new(text: &str) -> Result<Self, NotAPushToken> {
+        Self::shaped(text.trim().to_owned())
     }
-    let actor = actor.as_str().to_owned();
+
+    fn stored(text: String) -> Result<Self, prodrome_data::literal::ProdromeError> {
+        Self::shaped(text)
+            .map_err(|failed| prodrome_data::literal::ProdromeError::invalid(failed.to_string()))
+    }
+
+    fn shaped(text: String) -> Result<Self, NotAPushToken> {
+        (!text.is_empty() && text.len() <= MAX_TOKEN && !text.chars().any(char::is_whitespace))
+            .then_some(Self(text))
+            .ok_or(NotAPushToken)
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Records that `key` registered `token` for `actor`, at `at`. A token held already is replaced
+/// by this line, so its key and day are the latest asker's.
+pub fn register(
+    devices: &dyn Log<String, Device>,
+    actor: &prodrome_data::event::Actor,
+    platform: Platform,
+    token: &PushToken,
+    at: Datetime,
+    key: &prodrome_data::sign::PublicKey,
+) -> Result<(), Refusal> {
     let line = Device {
-        platform: registering.platform.as_str().to_owned(),
-        token,
-        registered: clock.now(),
+        platform: platform.as_str().to_owned(),
+        token: token.as_str().to_owned(),
+        registered: at,
         key: key.clone(),
     };
-    devices.edit(&actor, &mut |_| Ok(Edit::Push(line.clone())))?;
-    let count = Phones::of(&devices.lines_if_any(&actor)?).0.len();
-    Ok(crate::wire::signatures::DevicePayload {
-        ok: true,
-        devices: u32::try_from(count).unwrap_or(u32::MAX),
-    })
+    devices.edit(&actor.as_str().to_owned(), &mut |_| {
+        Ok(Edit::Push(line.clone()))
+    })?;
+    Ok(())
+}
+
+/// Whether `actor` holds `token` for `platform` as `key` registered it, which is the state a
+/// registration leaves.
+pub fn holds(
+    devices: &dyn Log<String, Device>,
+    actor: &prodrome_data::event::Actor,
+    platform: Platform,
+    token: &PushToken,
+    key: &prodrome_data::sign::PublicKey,
+) -> Result<bool, StoreError> {
+    let lines = devices.lines_if_any(&actor.as_str().to_owned())?;
+    Ok(Phones::of(&lines).0.iter().any(|phone| {
+        phone.token == token.as_str() && phone.platform == platform.as_str() && phone.key == *key
+    }))
 }
 
 pub fn everyone(devices: &dyn Log<String, Device>) -> Result<BTreeMap<String, Phones>, StoreError> {

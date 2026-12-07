@@ -26,12 +26,14 @@ export namespace asks {
     | { readonly type: "Forget"; readonly fact: FactId }
     | { readonly type: "Retract"; readonly node: string }
     | { readonly type: "CancelWatch"; readonly watch: string }
+    // The push token a native shell hands the page, which the box keeps for this device.
+    | { readonly type: "Register"; readonly platform: "android" | "ios"; readonly token: string }
     | { readonly type: "Erase"; readonly conversation: string; readonly lines: readonly string[] }
 
-  // The asks the box performs: forget, retract and cancel a watch, sealed into the asks store.
-  export type Boxed = Extract<Ask, { readonly type: "Forget" | "Retract" | "CancelWatch" }>
+  // The asks the box performs: forget, retract, cancel a watch and register a token, sealed into the asks store.
+  export type Boxed = Extract<Ask, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Register" }>
 
-  export const boxed = (a: Ask): a is Boxed => a.type === "Forget" || a.type === "Retract" || a.type === "CancelWatch"
+  export const boxed = (a: Ask): a is Boxed => a.type === "Forget" || a.type === "Retract" || a.type === "CancelWatch" || a.type === "Register"
 
   type Of<K extends Ask["type"]> = Extract<Ask, { type: K }>
   export type Alg<R> = { readonly [K in Ask["type"]]: (a: Of<K>) => R }
@@ -45,6 +47,7 @@ export namespace asks {
       case "Forget": return alg.Forget(a)
       case "Retract": return alg.Retract(a)
       case "CancelWatch": return alg.CancelWatch(a)
+      case "Register": return alg.Register(a)
       case "Erase": return alg.Erase(a)
     }
   }
@@ -57,7 +60,7 @@ export namespace asks {
 
   const moved = (at: Proposal, row: ProposalRow | undefined): boolean => row !== undefined && signature(row) !== at.from
 
-  // A request whose record no replica carries (a forgotten fact, a retracted summary, a cancelled watch) is held only by the box's answer.
+  // A request whose record no replica carries (a forgotten fact, a retracted summary, a cancelled watch, a kept token) is held only by the box's answer.
   export const holds = (read: Reading): ((a: Ask) => boolean) =>
     fold<boolean>({
       Seal: () => false,
@@ -67,6 +70,7 @@ export namespace asks {
       Forget: () => false,
       Retract: () => false,
       CancelWatch: () => false,
+      Register: () => false,
       Erase: a => {
         const p = read(a.conversation)
         if (p === null) return false
@@ -86,6 +90,7 @@ export namespace asks {
     Forget: () => null,
     Retract: () => null,
     CancelWatch: () => null,
+    Register: () => null,
     Erase: a => a.conversation,
   })
 

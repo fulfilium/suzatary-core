@@ -1,4 +1,4 @@
-import { me, reportPushToken, waitingCount } from "./wire/api";
+import { me, waitingCount } from "./wire/api";
 import storesync from "./stores/storesync";
 import intentsync from "./stores/intentsync";
 import app from "./app/app";
@@ -443,7 +443,7 @@ http.signWith(async () => {
   return held.type === "Held" ? { key: held.key.public, sign: (name: string) => signer.sign(held.key, name) } : null;
 });
 portal.install();
-pushtoken.install(reportPushToken);
+pushtoken.install(token => intentsync.answered({ type: "Register", platform: "android", token }));
 installKeyboard(address.here, views, sheet.sheets);
 tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.
