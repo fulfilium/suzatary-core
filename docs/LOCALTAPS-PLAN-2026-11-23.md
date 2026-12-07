@@ -300,9 +300,30 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      which answers a card that takes a value (`Proposal::takes_value`) and stands. `Tap::of`
      stays: the door mints a `Tap` with it for every route that still takes one. A value tapped
      while the box is unreachable waits for the key: only the key's fetch needs the network.
-  5. **The hold goes.** `submit.lock` no longer spans an effect, and `MayHaveGone` and `Checked`
-     are no longer written (stored ones are read forever). `proposals.rs` is deleted whole.
-- **Stage 5, asks.** Forget, retract, cancel a watch, build, the push token: `Asked` and
+  5. **The hold goes** (built). `inbox::submit` takes an outcome and runs no effect: the effect
+     runs first, with no lock held, and the lock covers the read and the append of the response
+     alone. The executor is the one performer and runs one pass at a time, so law 1 holds
+     without the hold (it is `app/stores/tests/executor.rs`, over taps, deaths, restarts, restores
+     and now a send whose answer is lost). `MayHaveGone` and `Checked` are no longer written; a
+     stored one, and a stored `TappedChecked`, are read forever (the executor answers the tap with
+     nothing). `proposals.rs` is deleted: the `drawn` read joins the conversation's routes in
+     `serve/secretary.rs`, and the key's read joins the keys in `serve/card_keys.rs`. `CLIENT_MIN`
+     is 21, since the card lost its `check` label and the page its acknowledge.
+
+     Revised by the code: a send whose transport loses the answer was the one writer of
+     `MayHaveGone` that needed the owner's check. It is now `Performed::Unknown`: nothing is
+     recorded, and `Executor::performed` marks the proposal as one to read in Sent, after the
+     filing bound, before it is performed again, as for a tap held at the start (§4.2). The
+     other writers say what they know: a coding session that may have started and a calendar
+     event that may have been added are `NotSent` notes (a tap again names the same event, and
+     starts a second session only in the window of §4.4); a session whose line was not written is
+     `Acted`; a changeset that may be partly applied is `Refused` in words. The `drawn` read stays
+     a route of the box, since no replica in the tab holds the todo chains whole. What the hold
+     no longer excludes is a withdrawal written while the effect runs: the card then reads
+     withdrawn and the effect has happened, which is the window of §4.7 for a tap that is
+     performed from another device.
+- **Stage 5, asks.** (Unblocked by 5: an ask is performed by the loop of `serve/executor.rs`
+  with no lock to design, and answered by one outcome the same way.) Forget, retract, cancel a watch, build, the push token: `Asked` and
   `Answered` in the asks store. Erase: an `Erased` line. Goes: their five routes,
   `POST /api/act/device`, `Registering`, `Erasing`, and `intents.ts`, `intentsync.ts`,
   `asks.ts`.

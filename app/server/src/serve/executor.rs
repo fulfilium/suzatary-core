@@ -1,7 +1,7 @@
 //! The executor: the one code that performs a tap.
 //!
-//! A tap is a `Tapped` the inbox holds. The tap route writes one and performs it here; a tab's
-//! posted one is performed by [`executing`], which reads the taps no response answers.
+//! A tap is a `Tapped` the inbox holds. A tab posts it, and [`executing`] performs it: it reads the
+//! taps no response answers, one pass at a time, and holds no lock while an effect runs.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -165,8 +165,7 @@ impl State {
     }
 }
 
-/// What a stored tap asks, as the order the tap route gave, with a sealed value opened by the
-/// card's key.
+/// What a stored tap asks, with a sealed value opened by the card's key.
 fn order_of(state: &State, card: &ProposalId, answer: &Asked) -> Result<OwnedOrder, Refusal> {
     Ok(match answer {
         Asked::Perform { note, always } => OwnedOrder::Tap {
@@ -291,7 +290,7 @@ fn destroy_settled_keys(state: &State) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Write `outcome` as the response to the card, under the inbox's hold.
+/// Write `outcome` as the response to the card, if the card still takes one.
 fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
     let caps = state.first.caps;
     let recorded = inbox::submit(
