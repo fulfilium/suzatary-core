@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.371] - 2026-12-07
+
+### Added
+- `prosopon-example`, a program written against the page framework's crates alone: a counter, a keyed list with a field per row, and a Typst block. A scene test drives it through the JSON host.
+
+### Changed
+- The plugin host's start failure is one error, and the tailscaled lookup reports an I/O failure once instead of per step.
+
+### Fixed
+- **A Google calendar with long event descriptions syncs again.** The events request now asks
+  Google only for the fields the reader decodes, so the answer's size depends on the number of
+  events and not on their descriptions or attachments. Before, one page of whole events passed
+  the 1 MiB limit on an answer and every sync failed.
+
 ## [2.1.370] - 2026-12-07
 
 ### Added
