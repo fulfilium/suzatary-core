@@ -17,6 +17,7 @@ use crate::intents::Intents;
 use crate::named::Known;
 use crate::places::Place;
 use crate::runtime::{self, Context, Listening, Local};
+use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
 use crate::zone;
 use prosopon::{Slot, read, watch};
@@ -409,7 +410,7 @@ fn setup_row(m: &Model, rows: &[Row<'_>]) -> Option<Node<Msg>> {
             .chain(rows.iter().map(|r| (field(*r), row(m, *r))))
             .chain(std::iter::once((
                 "settings".to_owned(),
-                link("setupsettings", Place::Settings, "Open Settings"),
+                link("setupsettings", Place::Settings(Section::Top), "Open Settings"),
             )));
         view! { Details "setupgroup" {Open => m.setup, Data("setup") => n.to_string()} @toggle(Msg::Setup) => kids }
     })

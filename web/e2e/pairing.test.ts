@@ -47,7 +47,7 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
   const mine = `[...document.querySelectorAll(".proposal-act-device.proposal-standing")].find((c) => c.textContent.includes(${JSON.stringify(key)}))`;
   await app.page.waitFor(`(${mine}) !== undefined`, { timeout: 20000 });
   assert.match(await app.page.evaluate<string>(`${mine}.querySelector(".readonly").textContent`), /^This device is not trusted yet\. Trust it →$/);
-  assert.equal(await app.page.evaluate<string>(`${mine}.querySelector(".readonly a").getAttribute("href")`), "#/settings");
+  assert.equal(await app.page.evaluate<string>(`${mine}.querySelector(".readonly a").getAttribute("href")`), "#/settings?at=device");
 
   const code = pairAtTheBox();
   await app.page.navigate(`${WRITE_BASE}/#/settings`);
@@ -88,4 +88,22 @@ app.scene("a key trusted at the terminal leaves no card waiting in the Inbox", a
   assert.match(atTheTerminal(["device", "trust", key]), /withdrew its card in the Inbox/);
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(`!(${standing})`, { timeout: 20000 });
+});
+
+app.scene("Trust it → on Settings brings the device controls into view with focus on the first one", async () => {
+  await untrustedKey();
+  const trustIt = ".settingspage .act-trustit";
+  await app.page.navigate(`${WRITE_BASE}/#/settings`);
+  await app.page.waitFor(`(${keyLine}).includes("is not trusted yet")`, { timeout: 20000 });
+  // The calendar's setup card says the key is untrusted instead of offering its tap.
+  await app.page.waitFor(`document.querySelector('${trustIt}') !== null`, { timeout: 20000 });
+  await app.page.evaluate(`document.querySelector('${trustIt}').scrollIntoView({ block: "center" })`);
+  await app.page.click(trustIt);
+  await app.page.waitFor(`location.hash === "#/settings?at=device"`);
+  await app.page.waitFor(`document.activeElement?.matches(".settingshere .act-pair") === true`, { timeout: 15000 });
+  assert.equal(
+    await app.page.evaluate<boolean>(`(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })()`),
+    true,
+    "the focused control is in sight",
+  );
 });

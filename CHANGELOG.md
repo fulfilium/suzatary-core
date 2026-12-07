@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.373] - 2026-12-07
+
+### Changed
+- `scripts/train.sh release` cuts the release as before; its steps are now `train release` in `app/tooling`, and `scripts/release.sh` is gone.
+
+### Fixed
+- **"Trust it →" on Settings now takes you to the device controls.** The link opens Settings at
+  its own address, `#/settings?at=device`, which scrolls to "This device" and focuses its first
+  control, also when the page is already Settings. "Put a new key in its place →" does the same.
+  Before, both linked to the top of the page they were on, so a click showed nothing.
+
 ## [2.1.372] - 2026-12-07
 
 - Completes `msaccountsetup`: A Microsoft account set up from Settings writes its plugin table: the account setup of a bundle (address, authority choice, one consent per slot) writes the plugins table, puts the chosen authority into the grant's token and device URLs, and offers the calendar sign-in card only when the table declares a calendar grant.
