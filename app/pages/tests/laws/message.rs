@@ -4,10 +4,8 @@ fn message_msg() -> impl Strategy<Value = message::Msg> {
     use message::{Hold, Msg};
     let host = |i: Input<Hold, message::Ask>| Msg::Host(Box::new(i));
     prop_oneof![
-        held::<Hold, message::Ask, suzatary_pages::runtime::Never>(Hold::Page, page())
-            .prop_map(host),
-        held::<Hold, message::Ask, suzatary_pages::runtime::Never>(Hold::Fold, list_fold())
-            .prop_map(host),
+        held::<Hold, message::Ask, prosopon::Never>(Hold::Page, page()).prop_map(host),
+        held::<Hold, message::Ask, prosopon::Never>(Hold::Fold, list_fold()).prop_map(host),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
         Just(Msg::Back),
         Just(Msg::Retry),

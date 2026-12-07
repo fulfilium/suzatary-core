@@ -77,7 +77,7 @@ macro_rules! hosted {
                 effect: <Self as viewtree::Program>::Effect,
                 ask: impl FnMut(<Self as viewtree::Program>::Slot) -> viewtree::Handle,
             ) -> Self::Told {
-                runtime::told(effect, ask)
+                prosopon::told(effect, ask)
             }
             type Input = runtime::Wire;
             fn input(
@@ -86,7 +86,7 @@ macro_rules! hosted {
             ) -> Option<$page::Msg> {
                 input.resolve(ask).map(|i| $page::Msg::Host(Box::new(i.bare())))
             }
-            type Reply = runtime::Replied;
+            type Reply = prosopon::Reply<viewtree::Handle, viewtree::Handle>;
             fn reply(
                 reply: Self::Reply,
                 text: Vec<u8>,
@@ -122,7 +122,7 @@ hosted!(
 impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
     type Told = runtime::Effect<viewtree::Handle>;
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> viewtree::Handle) -> Self::Told {
-        runtime::told(effect, ask)
+        prosopon::told(effect, ask)
     }
     type Input = runtime::Wire;
     fn input(
@@ -133,7 +133,7 @@ impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
             .resolve(ask)
             .map(|i| reading::Msg::Host(Box::new(i.bare())))
     }
-    type Reply = runtime::Replied;
+    type Reply = prosopon::Reply<viewtree::Handle, viewtree::Handle>;
     fn reply(
         reply: Self::Reply,
         text: Vec<u8>,

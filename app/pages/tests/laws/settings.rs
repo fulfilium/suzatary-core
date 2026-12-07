@@ -309,7 +309,7 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
     };
     let resends = |effects: &[Effect<settings::Ask>]| {
         effects.iter().any(|e| {
-            matches!(e, Effect::Act { ask: settings::Ask::Card(card::Asking::Act { key, .. }), .. } if *key == link)
+            matches!(e, Effect::Other(AppEffect::Act { ask: settings::Ask::Card(card::Asking::Act { key, .. }), .. }) if *key == link)
         })
     };
     // The rows of the setup conversation as they read once the grant is performed.

@@ -14,12 +14,11 @@ use crate::held::Folded;
 use crate::needs::{Needs, Raise};
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
-use crate::runtime::{
-    self, Context, Effect, Gate, Input, Listening, Local, Opens, Slot, read, watch,
-};
+use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
 use crate::todoparts::{Acting, Asked, finish, is_open, preview};
 use crate::todos::{Filter, Worth};
 use crate::zone::ms;
+use prosopon::{Slot, read, watch};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::kit::Reading;

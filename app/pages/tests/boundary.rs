@@ -2,8 +2,9 @@ use suzatary_api::wire::{Declarations, exported};
 use ts_rs::TypeVisitor;
 use viewtree::Runtime;
 
-use suzatary_pages::runtime::{Answer, Context, Effect, Gate, Input, Reach};
+use suzatary_pages::runtime::{Context, Effect, Gate, Input, Reach};
 use suzatary_pages::settings::{Act, Ask, Flags, Msg, Settings};
+use viewtree::Answer;
 
 /// `web/src/wire/generated/pages.ts` is declared here, once.
 #[test]
@@ -11,9 +12,12 @@ fn generates_the_pages_boundary_types() {
     use suzatary_pages::{mail, message, runtime, settings, thread};
     let mut d = Declarations::default();
     d.visit::<runtime::Effect<viewtree::Handle>>();
+    d.visit::<runtime::AppEffect<viewtree::Handle>>();
     d.visit::<runtime::Input<viewtree::Handle, viewtree::Handle, viewtree::Handle>>();
-    d.visit::<runtime::Reply<viewtree::Handle, viewtree::Handle>>();
+    d.visit::<prosopon::Reply<viewtree::Handle, viewtree::Handle>>();
     d.visit::<viewtree::SubPatch<viewtree::Handle, runtime::Sub>>();
+    d.visit::<runtime::Local>();
+    d.visit::<runtime::KeyKind>();
     d.visit::<mail::Flags>();
     d.visit::<settings::Flags>();
     d.visit::<settings::Device>();
@@ -37,7 +41,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<thread::At>();
     d.visit::<suzatary_pages::unknown::At>();
     d.visit::<suzatary_pages::sheet::Flags>();
-    d.visit::<suzatary_pages::reading::Nothing>();
+    d.visit::<prosopon::Nothing>();
     d.visit::<suzatary_pages::calendar::At>();
     d.visit::<suzatary_pages::briefing::At>();
     d.visit::<suzatary_pages::todo::Flags>();

@@ -294,12 +294,19 @@ the schema is generated.
 
 ## 4. The framework's repository, and what stays here
 
-The framework becomes a public repository (its name is the owner's to choose; this plan calls it
-`fulfilium/viewtree`). It holds what names no Suzatary concept:
+The framework becomes a public repository. The owner named it **Prosopon** on 2026-12-07 (Greek
+for "face": the face a program shows), so this plan calls the repository `fulfilium/prosopon`. It
+holds what names no Suzatary concept:
 
 - **`viewtree`** (the crate built here, 1,084 production lines): the view vocabulary and `kit`,
   the diff, the patch format, `Program`, `Runtime`, the JSON host and `export!`. It depends on
   nothing but serde and ts-rs, behind a feature.
+- **`tiles`**: one tree of pages, changed by acts and arranged for a viewport. It depends on
+  nothing of the workspace.
+- **`prosopon`** (the crate, built at stage 10, step 1): the vocabulary between a page and its host,
+  `Effect`, `Input`, `Reply`, `Sub` and `Slot`, each generic over what an application adds (its
+  context, its own effects, the readings and keys its host keeps), and the pure parts of a read
+  answer. The crate keeps the repository's name.
 - **The page algebra**: today's `frame` (`web/src/view/frame.ts`: a reading's `Loading | Error |
   Val` and its laws in WEB-SPEC §3.8) becomes `Reading<S>` in Rust with the same laws as
   properties; `PageState`, `step` and `draw` are `Program`'s model, `update` and `view`.
@@ -542,8 +549,24 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
    `dom.ts`'s `el`, `act.ts`, `source.ts` and `reconcile.ts` go; what remains in TypeScript is the
    painter, the runtime's handlers, `rich.ts`, the service worker, the boot loader and the
    worker's IndexedDB adapter. *Measure:* the TypeScript left (target 2,000 to 3,000 lines).
-10. **The repository split.** `app/viewtree`, the painter, the runtime and the example app move to
-    the public repository; Suzatary takes it by revision, as it takes the Prodrome.
+10. **The repository split.** `app/viewtree`, `app/tiles`, `app/prosopon`, the painter, the runtime
+    and the example app move to the public repository; Suzatary takes it by revision, as it takes
+    the Prodrome. The split goes in steps:
+    1. *Built (2026-12-07):* the generic part of `app/pages/src/runtime.rs` and `reading.rs` is the
+       crate `app/prosopon`, which depends on `viewtree` and the Prodrome's JSON crate alone. An
+       application instantiates its parameters in `app/pages/src/runtime.rs`: `Context` for
+       `Input`, `AppEffect` for `Effect::Other`, `Local` and `KeyKind` for `Sub`, and `Body` for a
+       POST. The wire is unchanged except that `Effect` in `pages.ts` now ends in `AppEffect<A>`,
+       a union of the same cases. `context.toml` lists `[framework]` units, and the context guard
+       refuses one whose `depends` names a unit that is not in that list.
+    2. *Left:* the painter and the runtime's effect handlers (`web/src/painter/`) as a package of
+       the framework, with the wire types of `prosopon` generated for it; the example application
+       of §4 (a counter, a keyed list, a Typst block); one command that builds and serves the
+       example with no deployment; then the repository, and Suzatary taking it by revision.
+    3. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
+       references (`named.rs`), `reading::View` and `reading::One`, which draw Suzatary's masthead
+       and look up its references. A generic one-reading page needs a chrome parameter; it joins
+       step 2 once the example application has a chrome of its own.
 
 Stages 4 to 8 can run in parallel once stage 2 has landed. Stage 10 can happen any time after
 stage 3.

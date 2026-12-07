@@ -16,8 +16,10 @@ use ts_rs::TS;
 use viewtree::kit::Reading;
 
 use crate::card::{asker_name, is_setup};
-use crate::runtime::{Answer, Listens, Local, read, watch};
+use crate::runtime::{Listens, Local};
 use crate::zone::{self, Offset};
+use prosopon::{read, watch};
+use viewtree::Answer;
 
 /// Named, not discovered: the login lands after the first paint, and the Inbox answers quickly.
 pub(crate) const CHAINS: [&str; 2] = ["life", "suzatary"];

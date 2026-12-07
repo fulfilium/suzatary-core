@@ -12,13 +12,12 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Width, mark};
 use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
 use crate::places::{Place, Question};
-use crate::reading::Opened;
-use crate::runtime::{
-    self, Answer, Behind, Context, Effect, Gate, Input, Listening, Local, Slot, answered, hold,
-    read, watch,
-};
+use crate::runtime::Opened;
+use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local};
 use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
 use crate::zone::{Offset, minute};
+use prosopon::{Behind, Slot, answered, hold, read, watch};
+use viewtree::Answer;
 
 /// Its notmuch id or a prefix of its hash.
 #[derive(Debug, Clone, FromJson, TS)]

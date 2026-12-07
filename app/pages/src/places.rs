@@ -4,7 +4,7 @@
 use suzatary_base::reference::Reference;
 use suzatary_base::topic_target::Target;
 
-use crate::runtime::{component, search};
+use prosopon::{component, search};
 
 /// The box's own cap on mail rows per page (`MAX_MAIL`).
 pub(crate) const PAGE: usize = 50;

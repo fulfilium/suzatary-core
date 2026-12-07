@@ -8,9 +8,9 @@ use viewtree::{Node, view};
 use crate::named::Names;
 use crate::part::{Mark, Part, Tag, Who, part};
 use crate::places::Place;
-use crate::runtime::Behind;
 use crate::span::{Grammar, spans};
 use crate::zone::{Offset, when_ms};
+use prosopon::Behind;
 
 #[must_use]
 pub(crate) fn mark<M>(mark: Mark) -> Node<M> {

@@ -8,7 +8,7 @@ use tiles::{Address, Home, Page, Pin, Px, Shape, Share};
 use ts_rs::TS;
 
 use crate::measure;
-use crate::runtime::{component, search};
+use prosopon::{component, search};
 
 /// Every string reads as one; `print` gives the hash back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

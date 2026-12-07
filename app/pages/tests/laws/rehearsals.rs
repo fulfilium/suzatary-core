@@ -1,5 +1,5 @@
 use crate::common::*;
-use suzatary_pages::runtime::UNREAD;
+use prosopon::UNREAD;
 use viewtree::host::{Host, Hosted};
 
 fn deliver<P: Hosted>(host: &mut Host<P>, input: &Value) -> Vec<u8> {
@@ -82,7 +82,9 @@ fn every_rehearsal_is_read_as_its_page_would() {
 /// painter prints would stop the page's input, silently.
 #[test]
 fn every_arm_of_an_input_and_a_reply_is_read() {
-    use suzatary_pages::runtime::{Input, Replied, Reply, Wire};
+    use prosopon::Reply;
+    use suzatary_pages::runtime::{Input, Wire};
+    type Replied = Reply<viewtree::Handle, viewtree::Handle>;
     use viewtree::kit::Reading;
     use viewtree::{Answer, Handle};
 

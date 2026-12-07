@@ -32,11 +32,12 @@ use crate::part::Who;
 use crate::places::Place;
 use crate::refused;
 use crate::runtime::{
-    self, Act, Answer, Context, Listening, Local, Outcome, Reach, Said, Scroll, Secret, Slot,
-    Window, answered, frames, hold, read, stream, watch,
+    self, Act, AppEffect, Context, Listening, Local, Outcome, Reach, Said, Secret, Window,
 };
 use crate::slices::Slices;
 use crate::zone;
+use prosopon::{Slot, answered, frames, hold, read, stream, watch};
+use viewtree::{Answer, Scroll};
 
 /// How many turns the core's window holds when asked for none (its `DEFAULT_TURN_WINDOW`).
 const WINDOW: u32 = 60;
@@ -316,10 +317,10 @@ fn about(at: &At) -> Option<&str> {
 }
 
 fn again_window(m: &Model) -> Effect {
-    Effect::AgainWindow {
+    Effect::Other(AppEffect::AgainWindow {
         id: m.id.clone(),
         window: m.asked.clone(),
-    }
+    })
 }
 
 /// The newest window holding every turn the page holds, or `older` turns further back too.
@@ -480,8 +481,8 @@ impl Program for Conversation {
                 Hold::Block(sha.clone()),
                 format!(
                     "/api/secretary/conversations/{}/blocks/{}",
-                    runtime::component(&m.id),
-                    runtime::component(sha)
+                    prosopon::component(&m.id),
+                    prosopon::component(sha)
                 ),
             )
         });
@@ -514,7 +515,7 @@ impl Program for Conversation {
                 Stream::Conversation,
                 format!(
                     "/api/secretary/conversations/{}/stream",
-                    runtime::component(&m.id)
+                    prosopon::component(&m.id)
                 ),
             ),
             watch(Hold::Intents, Local::Intents),
@@ -567,26 +568,28 @@ impl Program for Conversation {
             Msg::Erase(turn) => {
                 m.erasing = None;
                 line_of(m, turn)
-                    .map(|line| Effect::Act {
-                        ask: Ask::Erase,
-                        act: Act::Erase {
-                            conversation: m.id.clone(),
-                            lines: vec![line],
-                        },
-                        secret: Secret::None,
-                        told: runtime::Told::Held,
+                    .map(|line| {
+                        Effect::Other(AppEffect::Act {
+                            ask: Ask::Erase,
+                            act: Act::Erase {
+                                conversation: m.id.clone(),
+                                lines: vec![line],
+                            },
+                            secret: Secret::None,
+                            told: runtime::Told::Held,
+                        })
                     })
                     .into_iter()
                     .collect()
             }
-            Msg::Forget(fact) => vec![Effect::Act {
+            Msg::Forget(fact) => vec![Effect::Other(AppEffect::Act {
                 ask: Ask::Forget(fact),
                 act: Act::Forget {
                     fact: suzatary_memory::secretary::memory::FactId(fact),
                 },
                 secret: Secret::None,
                 told: runtime::Told::Held,
-            }],
+            })],
             Msg::Rename => {
                 let stored = m
                     .intents
@@ -664,7 +667,7 @@ fn composed(m: &mut Model, outs: Vec<composer::Out>) -> Vec<Effect> {
 
 fn rename(m: &mut Model, title: String) -> Effect {
     m.renaming = Some(title.clone());
-    Effect::Act {
+    Effect::Other(AppEffect::Act {
         ask: Ask::Rename {
             title: title.clone(),
         },
@@ -674,7 +677,7 @@ fn rename(m: &mut Model, title: String) -> Effect {
         },
         secret: Secret::None,
         told: runtime::Told::Answered,
-    }
+    })
 }
 
 fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
@@ -708,22 +711,22 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
             seen: drawn_lines(m),
         },
     };
-    vec![Effect::Core {
+    vec![Effect::Other(AppEffect::Core {
         ask: Ask::Said(Box::new(spoken)),
         question: runtime::Core::Line { line },
-    }]
+    })]
 }
 
 fn stop(m: &Model) -> Vec<Effect> {
     if writes(m) && running(m) {
-        vec![Effect::Core {
+        vec![Effect::Other(AppEffect::Core {
             ask: Ask::Stop,
             question: runtime::Core::Line {
                 line: runtime::Sealing::Stop {
                     conversation: m.id.clone(),
                 },
             },
-        }]
+        })]
     } else {
         Vec::new()
     }
@@ -746,10 +749,10 @@ fn clock_off(m: &Model) -> Option<Node<Msg>> {
 
 /// The device lets the words of the refused own lines `lines` go: the person acted on them.
 fn acted(lines: Vec<String>) -> Effect {
-    Effect::Core {
+    Effect::Other(AppEffect::Core {
         ask: Ask::Acted,
         question: runtime::Core::Acted { lines },
-    }
+    })
 }
 
 /// The lines of the turns drawn: what a rewind rests on, so it never sets aside a line the person
@@ -762,16 +765,18 @@ fn drawn_lines(m: &Model) -> Vec<String> {
 fn regenerate(m: &Model) -> Vec<Effect> {
     again(m)
         .and_then(|q| line_of(m, q.index))
-        .map(|question| Effect::Core {
-            ask: Ask::Regenerate,
-            question: runtime::Core::Line {
-                line: runtime::Sealing::Again {
-                    conversation: m.id.clone(),
-                    question,
-                    how: runtime::AskedAgain::Regenerate,
-                    seen: drawn_lines(m),
+        .map(|question| {
+            Effect::Other(AppEffect::Core {
+                ask: Ask::Regenerate,
+                question: runtime::Core::Line {
+                    line: runtime::Sealing::Again {
+                        conversation: m.id.clone(),
+                        question,
+                        how: runtime::AskedAgain::Regenerate,
+                        seen: drawn_lines(m),
+                    },
                 },
-            },
+            })
         })
         .into_iter()
         .collect()
@@ -893,7 +898,7 @@ fn connected(m: &mut Model, now: Connection) -> Vec<Effect> {
         | (Connection::Lost, _) => Vec::new(),
     };
     if (was, now) == (Connection::Lost, Connection::Reaching) {
-        effects.push(Effect::Sync);
+        effects.push(Effect::Other(AppEffect::Sync));
     }
     effects
 }
@@ -910,7 +915,7 @@ fn heard(m: &mut Model, frame: &str) -> Vec<Effect> {
             }
             m.landing = landing;
             if turned {
-                effects.push(Effect::Sync);
+                effects.push(Effect::Other(AppEffect::Sync));
             }
             effects
         }
@@ -1841,10 +1846,10 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
 
 #[cfg(test)]
 mod tests {
-    use crate::runtime::Text;
     use proptest::prelude::*;
     use serde_json::json;
     use viewtree::Runtime;
+    use viewtree::Text;
 
     use super::*;
 
@@ -1974,10 +1979,10 @@ mod tests {
         effects
             .iter()
             .filter_map(|e| match e {
-                Effect::Core {
+                Effect::Other(AppEffect::Core {
                     question: runtime::Core::Acted { lines },
                     ..
-                } => Some(lines.clone()),
+                }) => Some(lines.clone()),
                 _ => None,
             })
             .collect()
@@ -2021,7 +2026,9 @@ mod tests {
         let (drawn, effects) = drawn_whole(&mut rt, opened);
         assert!(drawn.contains("Sending…"), "{drawn}");
         assert!(
-            effects.iter().any(|e| matches!(e, Effect::Sync)),
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::Other(AppEffect::Sync))),
             "back, it hands over"
         );
 
@@ -2065,7 +2072,7 @@ mod tests {
             effects
                 .iter()
                 .filter_map(|e| match e {
-                    Effect::Keep { value, .. } => Some(value.clone()),
+                    Effect::Other(AppEffect::Keep { value, .. }) => Some(value.clone()),
                     _ => None,
                 })
                 .collect()
@@ -2129,10 +2136,10 @@ mod tests {
         effects
             .iter()
             .filter_map(|e| match e {
-                Effect::Core {
+                Effect::Other(AppEffect::Core {
                     question: runtime::Core::Line { line },
                     ..
-                } => Some(line.clone()),
+                }) => Some(line.clone()),
                 _ => None,
             })
             .collect()

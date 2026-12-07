@@ -13,8 +13,9 @@ use viewtree::{Node, view};
 
 use crate::chrome::{self, Shape, link};
 use crate::places::Place;
-use crate::runtime::{Effect, Listens, Local, Reach, read, watch};
+use crate::runtime::{Effect, Listens, Local, Reach};
 use crate::zone::{Offset, recent};
+use prosopon::{read, watch};
 
 pub(crate) const DEBOUNCE_MS: u32 = 250;
 
@@ -139,7 +140,7 @@ impl Searching {
         }
     }
 
-    pub(crate) fn found(&mut self, r: Reading<crate::runtime::Answer>) {
+    pub(crate) fn found(&mut self, r: Reading<viewtree::Answer>) {
         if let Search::On {
             found: Found::Asked(was),
             ..

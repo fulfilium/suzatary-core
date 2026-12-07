@@ -19,7 +19,9 @@ use viewtree::{Key, Node, Picked, view};
 use crate::chats::readonly;
 use crate::chrome::mark;
 use crate::places::Place;
-use crate::runtime::{Answer, Keys, Local, Reach, Register, answered, read};
+use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
+use prosopon::{answered, read};
+use viewtree::Answer;
 
 /// The most files one turn holds, as the box takes it.
 const MAX_FILES: usize = suzatary_lines::secretary::lines_rule::MAX_ATTACHMENTS_PER_TURN;
@@ -113,7 +115,9 @@ pub(crate) fn effects<A>(
     let mut then = Vec::new();
     for o in outs {
         match o {
-            Out::Keep(register, value) => effects.push(Effect::Keep { register, value }),
+            Out::Keep(register, value) => {
+                effects.push(Effect::Other(AppEffect::Keep { register, value }));
+            }
             Out::Upload(a, body) => effects.push(Effect::Post {
                 ask: ask(a),
                 path: "/api/secretary/attachments".to_owned(),

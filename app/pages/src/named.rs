@@ -8,8 +8,10 @@ use viewtree::{Node, view};
 
 use crate::held::Folded;
 use crate::places::linked;
-use crate::runtime::{Answer, Effect, Listens, Local, Register, read, watch};
+use crate::runtime::{AppEffect, Effect, Listens, Local, Register};
 use crate::todoparts::headline;
+use prosopon::{read, watch};
+use viewtree::Answer;
 
 /// A todo as the tab's fold holds it, by todo id: its headline and its state.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -66,12 +68,12 @@ pub(crate) fn subject_key(r: &Reference) -> String {
 /// A mail subject a page has read, kept for every page that names the message.
 #[must_use]
 pub(crate) fn keep_subject<A>(r: &Reference, subject: &str) -> Effect<A> {
-    Effect::Keep {
+    Effect::Other(AppEffect::Keep {
         register: Register::Ui {
             key: subject_key(r),
         },
         value: serde_json::Value::String(subject.to_owned()),
-    }
+    })
 }
 
 /// What a page has heard of names. Which of it a page asks for follows from the references its
@@ -322,7 +324,7 @@ mod tests {
             "mail:0a1b2c3d",
             Reading::Val {
                 v: Answer::Done {
-                    body: crate::runtime::Text::printed(&"<i>todo:life/y</i>"),
+                    body: viewtree::Text::printed(&"<i>todo:life/y</i>"),
                 },
             },
         );

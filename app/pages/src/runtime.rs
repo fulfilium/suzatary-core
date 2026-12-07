@@ -1,16 +1,13 @@
-//! The effects a page's `update` returns, as data the host (`web/src/pages/program.ts`) performs,
-//! and the inputs the host answers with, each tagged with the page's own `Ask`.
+//! What this application adds to `prosopon`'s vocabulary: the context its host hands a page, the
+//! effects only its host performs (`AppEffect`), the readings its host keeps of its own (`Local`) and the
+//! keys its keyboard hands over. The aliases fix `prosopon`'s parameters to them.
 
-use std::collections::BTreeSet;
-
-use prodrome_json::{At, Claimed, FromJson, FromMembers, Obj, Refused, View};
+use prodrome_json::FromJson;
+use prosopon::{Never, Slot};
 use serde::Serialize;
 use ts_rs::TS;
-use viewtree::Subs;
-use viewtree::asks::{Handle, Kinded};
-use viewtree::kit::Reading;
-use viewtree::wire::{members, tagged};
-pub use viewtree::{Answer, Beside, Scroll, Text};
+use viewtree::asks::Handle;
+use viewtree::{Beside, Subs, Text};
 
 use crate::zone::Offset;
 
@@ -77,36 +74,43 @@ pub enum Untrusted {
     NotTheKey,
 }
 
-/// What a page asks the host to do once; `A` names the asks.
+/// The shell's setting for capture of its window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Screenshots {
+    Allowed,
+    Blocked,
+}
+
+/// What a page asks the host to do once: `prosopon`'s effects and this application's own.
+pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
+
+/// What the host tells a page, with this application's context.
+pub type Input<H, A, S = Never, B = Text> = prosopon::Input<Context, H, A, S, B>;
+
+/// A page's flags: this application's context, and where the page was opened.
+pub type Opened<A> = prosopon::Opened<Context, A>;
+
+/// An input as the host prints it, each ask a handle.
+pub type Wire = Input<Handle, Handle, Handle, Beside>;
+
+/// What a page listens to.
+pub type Sub = prosopon::Sub<Local, KeyKind>;
+
+/// The sources of a page at one model.
+pub(crate) type Listening<H, A, S = Never> = Subs<Slot<H, A, S>, Sub>;
+
+/// A source and the slot it is named by.
+pub(crate) type Listens<H, A, S = Never> = (Slot<H, A, S>, Sub);
+
+/// The effects only this application's host performs, beside `prosopon`'s.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
-pub enum Effect<A> {
-    Again {
-        path: String,
-    },
+pub enum AppEffect<A> {
     /// The window read again, as a reader that has just come reads it.
-    AgainWindow {
-        id: String,
-        window: Window,
-    },
-    /// HTML the box rendered, kept under its block's key.
-    Rendered {
-        pairs: Vec<(String, String)>,
-    },
-    Get {
-        ask: A,
-        path: String,
-    },
-    Post {
-        ask: A,
-        path: String,
-        #[ts(type = "unknown")]
-        body: Body,
-    },
+    AgainWindow { id: String, window: Window },
     /// Put a new key in this device's place, answered with `null`.
-    NewKey {
-        ask: A,
-    },
+    NewKey { ask: A },
     Keep {
         register: Register,
         #[ts(type = "unknown")]
@@ -123,260 +127,51 @@ pub enum Effect<A> {
         told: Told,
     },
     /// This device's signature of the registration of `key` for `actor`.
-    Endorse {
-        ask: A,
-        actor: String,
-        key: String,
-    },
-    /// Answered with the instant in epoch ms, `after` ms from now.
-    Timer {
-        ask: A,
-        after: u32,
-    },
-    /// Focus the field marked `data-field` after this step's patches, caret at the end.
-    Focus {
-        field: String,
-    },
-    /// Applied in the frame after this step's patches, unless the reader moved it since.
-    Scroll {
-        to: Scroll,
-    },
-    Copy {
-        text: String,
-    },
-    Go {
-        href: String,
-    },
-    /// Leave the app for a path the box serves, as a document load.
-    Leave {
-        href: String,
-    },
-    /// Go in place of this page, so Back skips it.
-    Replace {
-        href: String,
-    },
-    Back {
-        fallback: String,
-    },
-    Toast {
-        words: String,
-    },
-    /// A toast with one button, whose press answers `ask` with `null`.
-    Offer {
-        words: String,
-        label: String,
-        ask: A,
-    },
+    Endorse { ask: A, actor: String, key: String },
     /// A question for the core in the tab's worker, answered once as [`Input::Answered`].
-    Core {
-        ask: A,
-        question: Core,
-    },
+    Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
-    Reset {
-        losses: Vec<String>,
-    },
-    /// A performance mark, after the layout of this step's patches.
-    Mark {
-        name: String,
-    },
-    /// Let this page's tile go.
-    Release,
+    Reset { losses: Vec<String> },
     /// Ask the Android shell to allow or block capture of its window.
-    Screenshots {
-        to: Screenshots,
-    },
+    Screenshots { to: Screenshots },
     /// Let this page go, then give the page below it this key.
-    Press {
-        key: Keyed,
-    },
+    Press { key: Keyed },
 }
 
-impl<A> Effect<A> {
-    /// The effect with each ask `f` names.
-    pub fn map<B>(self, mut f: impl FnMut(A) -> B) -> Effect<B> {
+impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
+    type Mapped = AppEffect<B>;
+
+    fn map(self, f: &mut impl FnMut(A) -> B) -> AppEffect<B> {
         match self {
-            Effect::Again { path } => Effect::Again { path },
-            Effect::AgainWindow { id, window } => Effect::AgainWindow { id, window },
-            Effect::Rendered { pairs } => Effect::Rendered { pairs },
-            Effect::Get { ask, path } => Effect::Get { ask: f(ask), path },
-            Effect::Post { ask, path, body } => Effect::Post {
-                ask: f(ask),
-                path,
-                body,
-            },
-            Effect::NewKey { ask } => Effect::NewKey { ask: f(ask) },
-            Effect::Keep { register, value } => Effect::Keep { register, value },
-            Effect::Sync => Effect::Sync,
-            Effect::Act {
+            AppEffect::AgainWindow { id, window } => AppEffect::AgainWindow { id, window },
+            AppEffect::NewKey { ask } => AppEffect::NewKey { ask: f(ask) },
+            AppEffect::Keep { register, value } => AppEffect::Keep { register, value },
+            AppEffect::Sync => AppEffect::Sync,
+            AppEffect::Act {
                 ask,
                 act,
                 secret,
                 told,
-            } => Effect::Act {
+            } => AppEffect::Act {
                 ask: f(ask),
                 act,
                 secret,
                 told,
             },
-            Effect::Endorse { ask, actor, key } => Effect::Endorse {
+            AppEffect::Endorse { ask, actor, key } => AppEffect::Endorse {
                 ask: f(ask),
                 actor,
                 key,
             },
-            Effect::Timer { ask, after } => Effect::Timer { ask: f(ask), after },
-            Effect::Focus { field } => Effect::Focus { field },
-            Effect::Scroll { to } => Effect::Scroll { to },
-            Effect::Copy { text } => Effect::Copy { text },
-            Effect::Go { href } => Effect::Go { href },
-            Effect::Leave { href } => Effect::Leave { href },
-            Effect::Replace { href } => Effect::Replace { href },
-            Effect::Back { fallback } => Effect::Back { fallback },
-            Effect::Toast { words } => Effect::Toast { words },
-            Effect::Offer { words, label, ask } => Effect::Offer {
-                words,
-                label,
-                ask: f(ask),
-            },
-            Effect::Core { ask, question } => Effect::Core {
+            AppEffect::Core { ask, question } => AppEffect::Core {
                 ask: f(ask),
                 question,
             },
-            Effect::Reset { losses } => Effect::Reset { losses },
-            Effect::Mark { name } => Effect::Mark { name },
-            Effect::Release => Effect::Release,
-            Effect::Screenshots { to } => Effect::Screenshots { to },
-            Effect::Press { key } => Effect::Press { key },
+            AppEffect::Reset { losses } => AppEffect::Reset { losses },
+            AppEffect::Screenshots { to } => AppEffect::Screenshots { to },
+            AppEffect::Press { key } => AppEffect::Press { key },
         }
     }
-}
-
-/// The shell's setting for capture of its window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum Screenshots {
-    Allowed,
-    Blocked,
-}
-
-/// A page's name for a source, and for each ask it makes of the host; the case is the input the
-/// ask comes back as. The host names it by a [`Handle`].
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Slot<H, A, S = Never> {
-    Held(H),
-    Asked(A),
-    Streamed(S),
-}
-
-impl<H, A, S> Slot<H, A, S> {
-    fn held(self) -> Option<H> {
-        match self {
-            Slot::Held(h) => Some(h),
-            Slot::Asked(_) | Slot::Streamed(_) => None,
-        }
-    }
-
-    fn asked(self) -> Option<A> {
-        match self {
-            Slot::Asked(a) => Some(a),
-            Slot::Held(_) | Slot::Streamed(_) => None,
-        }
-    }
-
-    fn streamed(self) -> Option<S> {
-        match self {
-            Slot::Streamed(s) => Some(s),
-            Slot::Held(_) | Slot::Asked(_) => None,
-        }
-    }
-}
-
-impl<H: Kinded, A: Kinded, S: Kinded> Kinded for Slot<H, A, S> {
-    fn kind(&self) -> &'static str {
-        match self {
-            Slot::Held(h) => h.kind(),
-            Slot::Asked(a) => a.kind(),
-            Slot::Streamed(s) => s.kind(),
-        }
-    }
-}
-
-impl Kinded for Never {
-    fn kind(&self) -> &'static str {
-        match *self {}
-    }
-}
-
-/// The effect as the host reads it: each ask as the handle `ask` gives its slot.
-pub fn told<H, A, S>(
-    effect: Effect<A>,
-    mut ask: impl FnMut(Slot<H, A, S>) -> Handle,
-) -> Effect<Handle> {
-    effect.map(|a| ask(Slot::Asked(a)))
-}
-
-/// What a page listens to; equal sources are one listener.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-pub enum Sub {
-    /// `Input::Held` whenever the GET of `path` moves.
-    Hold {
-        path: String,
-    },
-    Watch {
-        local: Local,
-    },
-    /// `Input::Heard` for each frame, `Opened` and `Lost`.
-    Stream {
-        path: String,
-    },
-    /// `Input::Heard` with a [`Keyed`] for each key pressed.
-    Keys {
-        keys: BTreeSet<KeyKind>,
-    },
-    /// `Input::Answered` once at `instant`, epoch ms.
-    At {
-        #[ts(type = "number")]
-        instant: i64,
-    },
-    /// `Input::Answered` at every animation frame.
-    Frames,
-}
-
-/// The sources of a page at one model.
-pub(crate) type Listening<H, A, S = Never> = Subs<Slot<H, A, S>, Sub>;
-
-/// A source and the slot it is named by; each constructor pairs the slot case its source makes.
-pub(crate) type Listens<H, A, S = Never> = (Slot<H, A, S>, Sub);
-
-#[must_use]
-pub(crate) fn hold<H, A, S>(ask: H, path: String) -> Listens<H, A, S> {
-    (Slot::Held(ask), Sub::Hold { path })
-}
-
-#[must_use]
-pub(crate) fn watch<H, A, S>(ask: H, local: Local) -> Listens<H, A, S> {
-    (Slot::Held(ask), Sub::Watch { local })
-}
-
-#[must_use]
-pub(crate) fn stream<H, A, S>(ask: S, path: String) -> Listens<H, A, S> {
-    (Slot::Streamed(ask), Sub::Stream { path })
-}
-
-#[must_use]
-pub(crate) fn keys<H, A, S>(ask: S, keys: BTreeSet<KeyKind>) -> Listens<H, A, S> {
-    (Slot::Streamed(ask), Sub::Keys { keys })
-}
-
-#[must_use]
-pub(crate) fn at<H, A, S>(ask: A, instant: i64) -> Listens<H, A, S> {
-    (Slot::Asked(ask), Sub::At { instant })
-}
-
-#[must_use]
-pub(crate) fn frames<H, A, S>(ask: A) -> Listens<H, A, S> {
-    (Slot::Asked(ask), Sub::Frames)
 }
 
 /// A question the core in the tab's worker answers (`web/src/stores/questions.ts`).
@@ -535,7 +330,7 @@ pub(crate) enum Basis {
 
 /// A key the shell's keyboard hands a page (`web/src/shell/keyboard.ts`'s `KeyTarget`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
-pub(crate) enum KeyKind {
+pub enum KeyKind {
     Move,
     /// `l`, Enter: what the cursor is on opened.
     Open,
@@ -603,7 +398,7 @@ pub enum Body {
 /// A reading the tab keeps of its own, which no GET answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub(crate) enum Local {
+pub enum Local {
     /// `null` when the browser answers nothing.
     Device,
     /// Priced through every chain the tab holds (`InboxRead`).
@@ -724,7 +519,7 @@ pub(crate) enum Place {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub(crate) struct Window {
+pub struct Window {
     /// At least the core's own window.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -867,328 +662,6 @@ pub(crate) enum Said {
     Lost {
         e: String,
     },
-}
-
-/// The `A` of a page that asks nothing once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
-pub enum Never {}
-
-/// Whether a held question's answer may be behind the box.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
-pub struct Behind {
-    /// Why the last ask failed, or `None` while one is long on its way.
-    pub why: Option<String>,
-    /// Epoch milliseconds.
-    #[ts(type = "number")]
-    pub since: i64,
-}
-
-#[derive(Debug, Clone, TS)]
-#[ts(tag = "type", concrete(B = Text))]
-pub enum Input<H, A, S = Never, B = Text> {
-    Context(Context),
-    Held {
-        ask: H,
-        reading: Reading<Answer<B>>,
-        behind: Option<Behind>,
-    },
-    Answered {
-        ask: A,
-        answer: Answer<B>,
-    },
-    Heard {
-        ask: S,
-        frame: String,
-    },
-    Opened {
-        ask: S,
-    },
-    /// The stream gave up after its tries, until the network may be back.
-    Lost {
-        ask: S,
-    },
-}
-
-impl<H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJson for Input<H, A, S, B> {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        let (object, tag) = tagged(at)?;
-        match tag {
-            "Context" => {
-                let claimed = Claimed::Also(&["type"], &Claimed::Empty);
-                Context::read_in(object, View::Whole(claimed)).map(Input::Context)
-            }
-            "Held" => {
-                let [ask, reading, behind] = members(object, &["ask", "reading", "behind"])?;
-                Ok(Input::Held {
-                    ask: object.get(ask, "ask")?,
-                    reading: object.get(reading, "reading")?,
-                    behind: object.get(behind, "behind")?,
-                })
-            }
-            "Answered" => {
-                let [ask, answer] = members(object, &["ask", "answer"])?;
-                Ok(Input::Answered {
-                    ask: object.get(ask, "ask")?,
-                    answer: object.get(answer, "answer")?,
-                })
-            }
-            "Heard" => {
-                let [ask, frame] = members(object, &["ask", "frame"])?;
-                Ok(Input::Heard {
-                    ask: object.get(ask, "ask")?,
-                    frame: object.get(frame, "frame")?,
-                })
-            }
-            "Opened" => {
-                let [ask] = members(object, &["ask"])?;
-                Ok(Input::Opened {
-                    ask: object.get(ask, "ask")?,
-                })
-            }
-            "Lost" => {
-                let [ask] = members(object, &["ask"])?;
-                Ok(Input::Lost {
-                    ask: object.get(ask, "ask")?,
-                })
-            }
-            other => Err(Obj::unknown_tag(
-                "type",
-                other,
-                &["Context", "Held", "Answered", "Heard", "Opened", "Lost"],
-            )),
-        }
-    }
-}
-
-impl<B> Input<Handle, Handle, Handle, B> {
-    /// The input with the asks the host named by handle: none if `ask` knows no ask of the case
-    /// that its handle names.
-    pub fn resolve<H, A, S>(
-        self,
-        ask: impl FnOnce(Handle) -> Option<Slot<H, A, S>>,
-    ) -> Option<Input<H, A, S, B>> {
-        Some(match self {
-            Input::Context(context) => Input::Context(context),
-            Input::Held {
-                ask: handle,
-                reading,
-                behind,
-            } => Input::Held {
-                ask: ask(handle)?.held()?,
-                reading,
-                behind,
-            },
-            Input::Answered {
-                ask: handle,
-                answer,
-            } => Input::Answered {
-                ask: ask(handle)?.asked()?,
-                answer,
-            },
-            Input::Heard { ask: handle, frame } => Input::Heard {
-                ask: ask(handle)?.streamed()?,
-                frame,
-            },
-            Input::Opened { ask: handle } => Input::Opened {
-                ask: ask(handle)?.streamed()?,
-            },
-            Input::Lost { ask: handle } => Input::Lost {
-                ask: ask(handle)?.streamed()?,
-            },
-        })
-    }
-}
-
-impl<H, A, S> Input<H, A, S, Beside> {
-    /// The input as a page reads it; it carries no answer's body.
-    #[must_use]
-    pub fn bare(self) -> Input<H, A, S> {
-        fn refused(a: Answer<Beside>) -> Answer {
-            match a {
-                Answer::Done { body } => match body {},
-                Answer::Refused { status, words } => Answer::Refused { status, words },
-            }
-        }
-        match self {
-            Input::Context(c) => Input::Context(c),
-            Input::Held {
-                ask,
-                reading,
-                behind,
-            } => Input::Held {
-                ask,
-                reading: reading.map(refused),
-                behind,
-            },
-            Input::Answered { ask, answer } => Input::Answered {
-                ask,
-                answer: refused(answer),
-            },
-            Input::Heard { ask, frame } => Input::Heard { ask, frame },
-            Input::Opened { ask } => Input::Opened { ask },
-            Input::Lost { ask } => Input::Lost { ask },
-        }
-    }
-}
-
-/// An input as the host prints it, each ask a handle.
-pub type Wire = Input<Handle, Handle, Handle, Beside>;
-
-/// An input whose answer the host hands over beside it as JSON text (`Hosted::reply`): a held
-/// reading's, or a one-time ask's.
-#[derive(Debug, Clone, TS)]
-#[ts(tag = "type")]
-pub enum Reply<H, A> {
-    Held { ask: H, behind: Option<Behind> },
-    Answered { ask: A },
-}
-
-/// A reply as the host prints it, each ask a handle.
-pub type Replied = Reply<Handle, Handle>;
-
-impl<H: FromJson, A: FromJson> FromJson for Reply<H, A> {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        let (object, tag) = tagged(at)?;
-        match tag {
-            "Held" => {
-                let [ask, behind] = members(object, &["ask", "behind"])?;
-                Ok(Reply::Held {
-                    ask: object.get(ask, "ask")?,
-                    behind: object.get(behind, "behind")?,
-                })
-            }
-            "Answered" => {
-                let [ask] = members(object, &["ask"])?;
-                Ok(Reply::Answered {
-                    ask: object.get(ask, "ask")?,
-                })
-            }
-            other => Err(Obj::unknown_tag("type", other, &["Held", "Answered"])),
-        }
-    }
-}
-
-impl Reply<Handle, Handle> {
-    /// The reply with the ask the host named by handle, as [`Input::resolve`].
-    pub fn resolve<H, A, S>(
-        self,
-        ask: impl FnOnce(Handle) -> Option<Slot<H, A, S>>,
-    ) -> Option<Reply<H, A>> {
-        Some(match self {
-            Reply::Held {
-                ask: handle,
-                behind,
-            } => Reply::Held {
-                ask: ask(handle)?.held()?,
-                behind,
-            },
-            Reply::Answered { ask: handle } => Reply::Answered {
-                ask: ask(handle)?.asked()?,
-            },
-        })
-    }
-}
-
-impl<H, A> Reply<H, A> {
-    /// The input it is, with `text` as its answer's body.
-    #[must_use]
-    pub fn with<S>(self, text: Vec<u8>) -> Input<H, A, S> {
-        let answer = Answer::Done {
-            body: Text::of(text),
-        };
-        match self {
-            Reply::Held { ask, behind } => Input::Held {
-                ask,
-                reading: Reading::Val { v: answer },
-                behind,
-            },
-            Reply::Answered { ask } => Input::Answered { ask, answer },
-        }
-    }
-}
-
-/// A refusal, or an answer of another shape, is an error in its words.
-#[must_use]
-pub(crate) fn read<T: FromJson>(r: Reading<Answer>) -> Reading<T> {
-    match r {
-        Reading::Loading => Reading::Loading,
-        Reading::Error { e } => Reading::Error { e },
-        Reading::Val { v } => match answered(v) {
-            Ok(v) => Reading::Val { v },
-            Err(e) => Reading::Error { e },
-        },
-    }
-}
-
-pub const UNREAD: &str = "the box answered in a shape this page does not read";
-
-/// # Errors
-/// The box refused it, or answered in another shape.
-pub(crate) fn answered<T: FromJson>(a: Answer) -> Result<T, String> {
-    match a {
-        Answer::Done { body } => {
-            prodrome_json::from_slice(body.bytes()).map_err(|e| format!("{UNREAD} ({e})"))
-        }
-        Answer::Refused { words, .. } => Err(words),
-    }
-}
-
-/// `s` as `encodeURIComponent` spells it.
-#[must_use]
-pub(crate) fn component(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            const HEX: &[u8; 16] = b"0123456789ABCDEF";
-            out.push('%');
-            out.push(char::from(HEX[usize::from(b >> 4)]));
-            out.push(char::from(HEX[usize::from(b & 0xf)]));
-        }
-    }
-    out
-}
-
-/// `?name=value&…` of the non-empty fields, each value encoded; `""` for none.
-#[must_use]
-pub(crate) fn search(fields: &[(&str, &str)]) -> String {
-    let pairs: Vec<String> = fields
-        .iter()
-        .filter(|(_, v)| !v.is_empty())
-        .map(|(n, v)| format!("{n}={}", component(v)))
-        .collect();
-    if pairs.is_empty() {
-        String::new()
-    } else {
-        format!("?{}", pairs.join("&"))
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Held<T> {
-    pub(crate) reading: Reading<T>,
-    pub(crate) behind: Option<Behind>,
-}
-
-impl<T> Held<T> {
-    #[must_use]
-    pub(crate) const fn loading() -> Self {
-        Held {
-            reading: Reading::Loading,
-            behind: None,
-        }
-    }
-}
-
-impl<T: FromJson> Held<T> {
-    #[must_use]
-    pub(crate) fn of(reading: Reading<Answer>, behind: Option<Behind>) -> Self {
-        Held {
-            reading: read(reading),
-            behind,
-        }
-    }
 }
 
 #[cfg(test)]

@@ -74,14 +74,11 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
             "stranded": 0, "losses": ["h1"], "waiting": waiting})
     });
     prop_oneof![
-        held::<todo::Hold, todo::Ask, suzatary_pages::runtime::Never>(
-            todo::Hold::Page,
-            todo_payload()
-        )
-        .prop_map(|i| Msg::Host(Box::new(i))),
-        held::<todo::Hold, todo::Ask, suzatary_pages::runtime::Never>(todo::Hold::Fold, fold)
+        held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Page, todo_payload())
             .prop_map(|i| Msg::Host(Box::new(i))),
-        held::<todo::Hold, todo::Ask, suzatary_pages::runtime::Never>(todo::Hold::Unsent, unsent)
+        held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Fold, fold)
+            .prop_map(|i| Msg::Host(Box::new(i))),
+        held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Unsent, unsent)
             .prop_map(|i| Msg::Host(Box::new(i))),
         todo_answer().prop_map(|i| Msg::Host(Box::new(i))),
         any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),

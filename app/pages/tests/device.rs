@@ -2,9 +2,10 @@
 //! nowhere else; and the code from the box only to a key nobody trusts yet. A copy kept from before
 //! the last change of form is said there once, quietly, asking nothing of the owner.
 
-use suzatary_pages::runtime::{Answer, Context, Gate, Input, Reach, Text};
+use suzatary_pages::runtime::{AppEffect, Context, Gate, Input, Reach};
 use suzatary_pages::settings::{Flags, Hold, Model, Msg, Settings};
 use viewtree::kit::Reading;
+use viewtree::{Answer, Text};
 use viewtree::{Attr, Kids, Node, Program};
 
 fn model(signing: &serde_json::Value) -> Model {
@@ -171,7 +172,7 @@ fn the_screenshot_switch_is_drawn_by_the_shell_and_asks_the_shell_for_the_other_
         assert!(said[0].contains("recent apps shows this page"));
         assert_eq!(
             Settings::update(&mut m, Msg::Screenshots(then)),
-            vec![Effect::Screenshots { to: then }]
+            vec![Effect::Other(AppEffect::Screenshots { to: then })]
         );
     }
 }

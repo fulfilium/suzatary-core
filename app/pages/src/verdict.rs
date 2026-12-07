@@ -4,7 +4,7 @@
 use viewtree::Verdict::{Drops, Performs, Waits};
 use viewtree::{Owing, Verdict, Verdicts};
 
-use crate::runtime::Effect;
+use crate::runtime::{AppEffect, Effect};
 
 /// An effect without its fields: one case for each case of [`Effect`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +102,39 @@ impl Kind {
     pub fn name(self) -> String {
         format!("{self:?}")
     }
+
+    /// The case of `effect`.
+    #[must_use]
+    pub const fn of<A>(effect: &Effect<A>) -> Kind {
+        match effect {
+            Effect::Again { .. } => Kind::Again,
+            Effect::Other(AppEffect::AgainWindow { .. }) => Kind::AgainWindow,
+            Effect::Rendered { .. } => Kind::Rendered,
+            Effect::Get { .. } => Kind::Get,
+            Effect::Post { .. } => Kind::Post,
+            Effect::Other(AppEffect::NewKey { .. }) => Kind::NewKey,
+            Effect::Other(AppEffect::Keep { .. }) => Kind::Keep,
+            Effect::Other(AppEffect::Sync) => Kind::Sync,
+            Effect::Other(AppEffect::Act { .. }) => Kind::Act,
+            Effect::Other(AppEffect::Endorse { .. }) => Kind::Endorse,
+            Effect::Timer { .. } => Kind::Timer,
+            Effect::Focus { .. } => Kind::Focus,
+            Effect::Scroll { .. } => Kind::Scroll,
+            Effect::Copy { .. } => Kind::Copy,
+            Effect::Go { .. } => Kind::Go,
+            Effect::Leave { .. } => Kind::Leave,
+            Effect::Replace { .. } => Kind::Replace,
+            Effect::Back { .. } => Kind::Back,
+            Effect::Toast { .. } => Kind::Toast,
+            Effect::Offer { .. } => Kind::Offer,
+            Effect::Other(AppEffect::Core { .. }) => Kind::Core,
+            Effect::Other(AppEffect::Reset { .. }) => Kind::Reset,
+            Effect::Mark { .. } => Kind::Mark,
+            Effect::Release => Kind::Release,
+            Effect::Other(AppEffect::Press { .. }) => Kind::Press,
+            Effect::Other(AppEffect::Screenshots { .. }) => Kind::Screenshots,
+        }
+    }
 }
 
 /// A page let go still performs the effect.
@@ -119,40 +152,6 @@ const fn gone(hidden: Verdict) -> Verdicts {
         hidden,
         leaving: Drops,
         owing: Owing::Nothing,
-    }
-}
-
-impl<A> Effect<A> {
-    #[must_use]
-    pub const fn kind(&self) -> Kind {
-        match self {
-            Effect::Again { .. } => Kind::Again,
-            Effect::AgainWindow { .. } => Kind::AgainWindow,
-            Effect::Rendered { .. } => Kind::Rendered,
-            Effect::Get { .. } => Kind::Get,
-            Effect::Post { .. } => Kind::Post,
-            Effect::NewKey { .. } => Kind::NewKey,
-            Effect::Keep { .. } => Kind::Keep,
-            Effect::Sync => Kind::Sync,
-            Effect::Act { .. } => Kind::Act,
-            Effect::Endorse { .. } => Kind::Endorse,
-            Effect::Timer { .. } => Kind::Timer,
-            Effect::Focus { .. } => Kind::Focus,
-            Effect::Scroll { .. } => Kind::Scroll,
-            Effect::Copy { .. } => Kind::Copy,
-            Effect::Go { .. } => Kind::Go,
-            Effect::Leave { .. } => Kind::Leave,
-            Effect::Replace { .. } => Kind::Replace,
-            Effect::Back { .. } => Kind::Back,
-            Effect::Toast { .. } => Kind::Toast,
-            Effect::Offer { .. } => Kind::Offer,
-            Effect::Core { .. } => Kind::Core,
-            Effect::Reset { .. } => Kind::Reset,
-            Effect::Mark { .. } => Kind::Mark,
-            Effect::Release => Kind::Release,
-            Effect::Press { .. } => Kind::Press,
-            Effect::Screenshots { .. } => Kind::Screenshots,
-        }
     }
 }
 
@@ -192,7 +191,7 @@ mod tests {
 
     #[test]
     fn the_kinds_are_the_effects_the_host_is_told_of() {
-        let declared = Effect::<()>::decl();
+        let declared = format!("{}{}", Effect::<()>::decl(), AppEffect::<()>::decl());
         let tags = declared.matches("\"type\": \"").count();
         assert_eq!(tags, Kind::ALL.len(), "{declared}");
         for k in Kind::ALL {

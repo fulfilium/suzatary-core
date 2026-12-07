@@ -15,7 +15,8 @@ use viewtree::{Application, Navigate, Program, Requested};
 use crate::destination::{self, Bar};
 use crate::measure;
 use crate::route::{Fold, Kind, Route};
-use crate::runtime::{Never, Opens};
+use crate::runtime::Opens;
+use prosopon::Never;
 
 pub struct Desk;
 

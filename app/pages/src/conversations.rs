@@ -11,8 +11,9 @@ use crate::chats::{self, Search, Searching};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::needsyou::Route;
 use crate::places::Place;
-use crate::runtime::{self, Context, Effect, Listening, Local, Slot, read, watch};
+use crate::runtime::{self, Context, Effect, Listening, Local};
 use crate::zone;
+use prosopon::{Slot, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "ConversationsFlags")]

@@ -27,10 +27,11 @@ use crate::intents::{Intents, Shown};
 use crate::named::Names;
 use crate::places::Place;
 use crate::runtime::{
-    Act, Answer, Answering, Asked, Local, Outcome, Reach, Register, Said, Secret, Untrusted,
-    answered,
+    Act, Answering, AppEffect, Asked, Local, Outcome, Reach, Register, Said, Secret, Untrusted,
 };
 use crate::zone::{Offset, when};
+use prosopon::answered;
+use viewtree::Answer;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key {
@@ -1224,7 +1225,7 @@ where
     rows.into_iter().map(move |(conversation, row)| {
         let key = Key::of(conversation, row);
         let register = key.register();
-        crate::runtime::watch(hold(key), register)
+        prosopon::watch(hold(key), register)
     })
 }
 
@@ -1237,7 +1238,9 @@ pub(crate) fn effects<A>(
     let mut replies = Vec::new();
     for o in outs {
         match o {
-            Out::Keep(register, value) => effects.push(Effect::Keep { register, value }),
+            Out::Keep(register, value) => {
+                effects.push(Effect::Other(AppEffect::Keep { register, value }));
+            }
             Out::Act(key, act, secret, then) => {
                 let signed = match &act {
                     Act::Answer { at, .. } => at.from.clone(),
@@ -1248,23 +1251,25 @@ pub(crate) fn effects<A>(
                     | Act::Seal { .. }
                     | Act::Lifecycle { .. } => String::new(),
                 };
-                effects.push(Effect::Act {
+                effects.push(Effect::Other(AppEffect::Act {
                     ask: ask(Asking::Act { key, then, signed }),
                     act,
                     secret,
                     told: crate::runtime::Told::Held,
-                });
+                }));
             }
-            Out::Endorse(key, actor, device, then, note, at) => effects.push(Effect::Endorse {
-                ask: ask(Asking::Endorse {
-                    key,
-                    then,
-                    note,
-                    at,
-                }),
-                actor,
-                key: device,
-            }),
+            Out::Endorse(key, actor, device, then, note, at) => {
+                effects.push(Effect::Other(AppEffect::Endorse {
+                    ask: ask(Asking::Endorse {
+                        key,
+                        then,
+                        note,
+                        at,
+                    }),
+                    actor,
+                    key: device,
+                }));
+            }
             Out::Reply(key) => replies.push(key),
             Out::Focus(field) => effects.push(Effect::Focus { field }),
             Out::Toast(words) => effects.push(Effect::Toast { words }),
@@ -1337,8 +1342,8 @@ pub(crate) fn taken(a: &Answer) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::Text;
     use serde_json::json;
+    use viewtree::Text;
 
     /// A card's state is kept on the device, so a copy that an older build kept must still read.
     #[test]

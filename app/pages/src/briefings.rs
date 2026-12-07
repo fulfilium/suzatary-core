@@ -6,9 +6,10 @@ use viewtree::{Node, view};
 use crate::chrome::{Masthead, empty, link};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, Nothing, View, json};
-use crate::runtime::Answer;
+use crate::reading::{Msg, View};
 use crate::zone::Offset;
+use prosopon::{Nothing, answered};
+use viewtree::Answer;
 
 #[derive(Debug)]
 pub enum Briefings {}
@@ -33,7 +34,7 @@ impl View for Briefings {
     }
 
     fn read(a: Answer) -> Result<BriefingsPayload, String> {
-        json(a)
+        answered(a)
     }
 
     fn title(_: &Nothing, _: Option<&BriefingsPayload>) -> String {

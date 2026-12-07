@@ -28,16 +28,15 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, link, ma
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Unsents};
 use crate::places::{Place, Question};
-use crate::runtime::{
-    self, Answer, Body, Context, Core, Effect, Gate, Held, Input, Listening, Local, Slot, answered,
-    hold, read, watch,
-};
+use crate::runtime::{self, AppEffect, Body, Context, Core, Effect, Gate, Input, Listening, Local};
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
     mark as value_mark, markup, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
+use prosopon::{Held, Slot, answered, hold, read, watch};
+use viewtree::Answer;
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodoFlags")]
@@ -316,14 +315,14 @@ impl Model {
             return Vec::new();
         }
         self.sampled = at;
-        vec![Effect::Core {
+        vec![Effect::Other(AppEffect::Core {
             ask: Ask::Thirty,
             question: Core::Thirty {
                 chain: self.chain.clone(),
                 id: self.id.clone(),
                 ms: at.unwrap_or_default(),
             },
-        }]
+        })]
     }
 
     pub(crate) fn update(&mut self, msg: Msg) -> Vec<Fx> {
@@ -361,9 +360,9 @@ impl Model {
                 Vec::new()
             }
             Msg::Reset => match &self.unsent {
-                Reading::Val { v } => vec![Effect::Reset {
+                Reading::Val { v } => vec![Effect::Other(AppEffect::Reset {
                     losses: v.losses.clone(),
-                }],
+                })],
                 Reading::Loading | Reading::Error { .. } => Vec::new(),
             },
         }
@@ -749,11 +748,9 @@ impl Model {
 
     fn offline(&self) -> Option<String> {
         match (&self.page.reading, &self.page.behind) {
-            (Reading::Val { .. }, Some(crate::runtime::Behind { why: Some(why), .. })) => {
-                Some(format!(
-                    "The box did not answer ({why}); this is the page as this tab last fetched it."
-                ))
-            }
+            (Reading::Val { .. }, Some(prosopon::Behind { why: Some(why), .. })) => Some(format!(
+                "The box did not answer ({why}); this is the page as this tab last fetched it."
+            )),
             (Reading::Error { e }, _) if self.entry().is_some() => Some(format!(
                 "The box did not answer ({e}); this tab never fetched this todo's page."
             )),
@@ -1550,7 +1547,7 @@ mod tests {
     }
 
     fn hear(m: &mut Model, heard: Heard) -> bool {
-        use crate::runtime::{Answer, Text};
+        use viewtree::{Answer, Text};
         let unsent = |todos: serde_json::Value| {
             Msg::Host(Box::new(Input::Held {
                 ask: Hold::Unsent,

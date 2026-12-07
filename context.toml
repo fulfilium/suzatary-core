@@ -18,6 +18,12 @@ tests = 500000
 # not refuse them; a unit not listed that crosses `use` is refused.
 over_use = ["cli", "inbox", "lines", "secretary"]
 
+# The units that stand on no unit of this application: `viewtree`, `tiles` and `prosopon` are the
+# page framework (docs/FRAMEWORK-PLAN-2026-11-02.md §4), which can leave for a repository of its own
+# as they are. The guard refuses a `depends` of one of them that names a unit outside this list.
+[framework]
+units = ["prosopon", "tiles", "viewtree"]
+
 # Characters per token for each kind of file, measured with Claude's tokenizer by
 # `scripts/context.sh calibrate` over the files of `tokens.sample`.
 [tokens]
@@ -448,10 +454,17 @@ depends = []
 scripts = []
 
 [[unit]]
+name = "prosopon"
+path = "app/prosopon"
+shape = "crate"
+depends = ["prodrome-json", "viewtree"]
+scripts = ["scripts/wire.sh"]
+
+[[unit]]
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]

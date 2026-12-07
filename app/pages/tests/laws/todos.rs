@@ -203,7 +203,7 @@ proptest! {
         let n = asked
             .iter()
             .find_map(|e| match e {
-                Effect::Core { ask: todos::Ask::Tree { n }, .. } => Some(*n),
+                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
                 _ => None,
             })
             .expect("the page asks for its tree");
@@ -363,7 +363,7 @@ proptest! {
         let mut asked: Option<(u32, Option<f64>)> = None;
         let tree = |effects: Vec<Effect<todos::Ask>>| {
             effects.into_iter().filter_map(|e| match e {
-                Effect::Core { ask: todos::Ask::Tree { n }, .. } => Some((n, priced_a(&format!("{e:?}")))),
+                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some((n, priced_a(&format!("{e:?}")))),
                 _ => None,
             }).next_back()
         };
@@ -484,7 +484,7 @@ proptest! {
         let n = asked
             .iter()
             .find_map(|e| match e {
-                Effect::Core { ask: todos::Ask::Tree { n }, .. } => Some(*n),
+                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
                 _ => None,
             })
             .expect("the page asks for its tree");

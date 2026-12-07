@@ -10,9 +10,10 @@ use viewtree::{Node, view};
 use crate::chrome::{link, mark, rich};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View, json};
-use crate::runtime::Answer;
+use crate::reading::{Msg, View};
 use crate::zone::Offset;
+use prosopon::answered;
+use viewtree::Answer;
 
 /// The path's word for the owner's day now; the box resolves it.
 pub const TODAY: &str = "today";
@@ -53,7 +54,7 @@ impl View for Briefing {
         match a {
             Answer::Refused { status: 404, .. } => Ok(Day::None),
             Answer::Refused { words, .. } => Err(words),
-            Answer::Done { body } => json(Answer::Done { body }).map(Day::Written),
+            Answer::Done { body } => answered(Answer::Done { body }).map(Day::Written),
         }
     }
 

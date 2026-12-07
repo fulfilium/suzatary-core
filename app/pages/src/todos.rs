@@ -30,14 +30,16 @@ use crate::needs::{Needs, Raise};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
-    self, ActName, Answer, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening, Local,
-    Opens, Outcome, Placed, PlacedWorth, Register, Said, Slot, answered, hold, keys, read, watch,
+    self, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening, Local,
+    Opens, Outcome, Placed, PlacedWorth, Register, Said,
 };
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, conflicts, finish,
     headline, is_open, kind, mark as value_mark, said, title, worded,
 };
 use crate::zone::{day_ms, ms as ms_of};
+use prosopon::{Slot, answered, hold, keys, read, watch};
+use viewtree::Answer;
 
 /// Which chain's list, and when it was opened.
 #[derive(Debug, Clone, FromJson, TS)]
@@ -832,7 +834,7 @@ impl Model {
             (key, true) => Register::Kept { key },
             (key, false) => Register::Ui { key },
         };
-        Effect::Keep { register, value }
+        Effect::Other(AppEffect::Keep { register, value })
     }
 
     fn writes(&self) -> bool {
@@ -986,10 +988,10 @@ impl Model {
             by: q.by.key().to_owned(),
         };
         self.wants = Wants::Asking(n, q);
-        vec![Effect::Core {
+        vec![Effect::Other(AppEffect::Core {
             ask: Ask::Tree { n },
             question,
-        }]
+        })]
     }
 
     fn basis_question(&self) -> crate::runtime::Basis {
@@ -1417,12 +1419,14 @@ impl Model {
     fn reread(&self) -> Vec<Fx> {
         self.fold
             .as_ref()
-            .map(|f| Effect::Core {
-                ask: Ask::Reading { at: f.at.clone() },
-                question: Core::Reading {
-                    chain: self.chain.clone(),
-                    at: f.at.clone(),
-                },
+            .map(|f| {
+                Effect::Other(AppEffect::Core {
+                    ask: Ask::Reading { at: f.at.clone() },
+                    question: Core::Reading {
+                        chain: self.chain.clone(),
+                        at: f.at.clone(),
+                    },
+                })
             })
             .into_iter()
             .collect()
@@ -2267,7 +2271,7 @@ impl Program for Todos {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::Text;
+    use viewtree::Text;
 
     #[test]
     fn the_kept_filter_is_parsed_rather_than_trusted() {
