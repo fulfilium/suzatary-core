@@ -201,6 +201,9 @@ pub struct Inner {
     pub noticing: Arc<Mutex<Option<Heard>>>,
     /// Rung when a tap is written, so the executor reads the inbox.
     pub executing: Arc<tokio::sync::Notify>,
+    /// How many taps are being performed, effects after the response included: what a reader of
+    /// the response who wants everything the tap led to waits to see at none.
+    pub tapping: Arc<std::sync::atomic::AtomicUsize>,
     /// The executor's run, begun by the first read of the inbox, whoever makes it.
     pub(crate) run: Arc<std::sync::OnceLock<executor::Run>>,
     /// Secret store answers since the last filing.
@@ -440,6 +443,7 @@ impl State {
             consenting,
             noticing: Arc::default(),
             executing: Arc::default(),
+            tapping: Arc::default(),
             run: Arc::default(),
             secrets_answered: Arc::default(),
             epochs: Arc::new(Epochs::remembered()),

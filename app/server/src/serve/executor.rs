@@ -38,6 +38,22 @@ const IDLE: Duration = Duration::from_mins(1);
 /// How long it sleeps while a tap held at the start waits for the filing bound.
 const WAITING: Duration = Duration::from_secs(5);
 
+/// One tap in the count of [`State::tapping`], ended however the performing ends.
+struct Performing<'a>(&'a std::sync::atomic::AtomicUsize);
+
+impl<'a> Performing<'a> {
+    fn begin(count: &'a std::sync::atomic::AtomicUsize) -> Self {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self(count)
+    }
+}
+
+impl Drop for Performing<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 impl State {
     /// Perform `order` on `card` as `tap`, the one place a tap's effect is run, and tell what
     /// listens.
@@ -49,6 +65,7 @@ impl State {
     ) -> Result<AfterTap, Refusal> {
         let started = Instant::now();
         let id = &card.conversation;
+        let _performing = Performing::begin(&self.tapping);
         let performed = self.enrolling(|enrolling| {
             self.editing(tap.who().as_str(), |edits| {
                 self.with_cards(|caps, cards| {

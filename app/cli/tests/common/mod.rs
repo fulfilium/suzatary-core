@@ -3343,6 +3343,7 @@ impl Server {
             None => state,
         };
         let state = self.models.serving(state, signing);
+        let quiet = Arc::clone(&state.tapping);
         if let Some(path) = self.watching {
             runtime().spawn(serve::instance_watched(state.clone(), path));
         }
@@ -3351,8 +3352,13 @@ impl Server {
         }
         runtime().spawn(serve::executing(state.clone()));
         served(listener, serve::app(state, &self.dist));
+        let base = format!("http://{address}");
+        quiet_of()
+            .lock()
+            .expect("the registry")
+            .insert(base.clone(), quiet);
         Running {
-            base: format!("http://{address}"),
+            base,
             sent,
             acts,
             workers,
@@ -3886,6 +3892,15 @@ fn card_acted(
 /// card's session and writes no response of the inbox's, so the session the card draws answers it;
 /// every other tap is answered by a response on record, which the executor writes after what the
 /// act made (a file, a card it asks for) is done.
+/// Each started server's count of taps still being performed, by its base.
+fn quiet_of()
+-> &'static Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicUsize>>> {
+    static QUIET: std::sync::OnceLock<
+        Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicUsize>>>,
+    > = std::sync::OnceLock::new();
+    QUIET.get_or_init(Mutex::default)
+}
+
 fn until_answered(
     base: &str,
     (id, index, verb): (&str, &str, &str),
@@ -3912,6 +3927,19 @@ fn until_answered(
             "no response to the tap after 15 s"
         );
         std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // The old route answered after the card's follow-ups were filed; the response is recorded
+    // before them, so what the tap led to is waited for as well.
+    let count = quiet_of().lock().expect("the registry").get(base).cloned();
+    while count
+        .as_ref()
+        .is_some_and(|count| count.load(std::sync::atomic::Ordering::SeqCst) > 0)
+    {
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(30),
+            "the tap was still being performed after 30 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 

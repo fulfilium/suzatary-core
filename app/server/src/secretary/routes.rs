@@ -829,8 +829,10 @@ pub fn tap(
             &mut then,
         )?;
         match then {
-            // Slow or outside the inbox: left for after the response, which nothing reads them by.
-            Some(then @ (Then::Check(_) | Then::Forget(..))) => later = Some(then),
+            // A source's check is slow: left for after the response, which nothing reads it by. What a
+            // removal forgets is read by whoever reads its response (its turn says what was kept), so
+            // that is done before it.
+            Some(then @ Then::Check(_)) => later = Some(then),
             then => opened = afterwards(caps, effectors, then, card)?,
         }
         Ok(done)
