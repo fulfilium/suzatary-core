@@ -50,7 +50,6 @@ export namespace storeset {
     | { readonly type: "Fix" }
     | { readonly type: "Dismiss"; readonly reason: string }
     | { readonly type: "Drop"; readonly reason: string }
-    | { readonly type: "Check" }
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "All"]
 

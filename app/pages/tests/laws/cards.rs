@@ -44,7 +44,7 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
             json!({"index": index, "act": act, "why": "Because", "sources": ["todo:life/renewcard"], "at": "2026-10-05T04:00:00",
                 "proposal": "p0", "tapped": {"kind": "quiet"}, "state": state, "outcome": "", "tries": 0, "turn": 1, "coding": null, "announced": null, "revises": null,
                 "card": {"title": "A card", "by": by, "sentence": "Do it.", "fields": [{"label": "To", "value": "ada@example.test"}],
-                    "body": "", "rows": [], "files": [], "problem": problem, "answers": [answer], "uncertain": "Check Sent.", "check": "I checked Sent", "failed": "Not sent",
+                    "body": "", "rows": [], "files": [], "problem": problem, "answers": [answer], "uncertain": "Check Sent.", "failed": "Not sent",
                     "readonly": "You may read this.", "link": link, "reaches": reaches}})
         })
 }
@@ -112,7 +112,6 @@ pub(crate) fn card_ev() -> impl Strategy<Value = (card::Key, card::Ev)> {
             any::<bool>().prop_map(card::Ev::Details),
             (0usize..2).prop_map(card::Ev::Yes),
             Just(card::Ev::Dismiss),
-            Just(card::Ev::Acknowledge),
             Just(card::Ev::Reply),
             Just(card::Ev::Fix),
         ],

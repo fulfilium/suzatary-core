@@ -14,7 +14,6 @@ export namespace asks {
   export type Answer =
     | { readonly type: "Tap"; readonly note: string; readonly always: boolean; readonly endorsement?: vouch.Endorsement }
     | { readonly type: "Dismiss"; readonly reason: string }
-    | { readonly type: "Acknowledge" }
     | { readonly type: "Drop"; readonly reason: string }
     | { readonly type: "Fix" }
 
@@ -89,7 +88,6 @@ export namespace asks {
     a.type === "Fix" ? { type: "Fix" }
     : a.type === "Tap" ? tapped(a, value)
     : a.type === "Dismiss" ? { type: "Dismiss", reason: a.reason }
-    : a.type === "Acknowledge" ? { type: "Check" }
     : { type: "Drop", reason: a.reason }
 
   const tapped = (a: Extract<Answer, { readonly type: "Tap" }>, value: Value | undefined): storeset.Tap =>
