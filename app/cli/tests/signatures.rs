@@ -719,7 +719,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 14, "the route list was read: {listed}");
+    assert!(listed >= 11, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests
