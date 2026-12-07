@@ -61,17 +61,17 @@ impl Provider {
             .find(|provider| provider.word() == word)
     }
 
-    /// The plugin bundles that keep this provider's calendars.
+    /// The directory names of the plugin bundles that serve this provider.
     #[must_use]
     pub const fn bundles(self) -> &'static [&'static str] {
         match self {
-            Provider::Google => &["google", "google-calendar"],
-            Provider::Microsoft => &["microsoft", "microsoftmail"],
+            Provider::Google => &["google-calendar", "gmail"],
+            Provider::Microsoft => &["graph-calendar", "microsoftmail"],
         }
     }
 
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
-    /// bundle, whatever the table is named. A bundle in no list has no provider.
+    /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]
     pub fn of_table(table: &Manifest) -> Option<Self> {
         let bundle = table.pin().from.bundle().as_str();
