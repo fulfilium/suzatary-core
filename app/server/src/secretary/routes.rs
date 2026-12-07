@@ -1797,9 +1797,11 @@ fn calendar_account(
         });
     };
     match (provider, &declared.sync) {
-        (Provider::Microsoft, sync) if !Provider::is_microsoft(sync) => Err(Tried::Refused {
-            reason: format!("nothing was written: {account} is no Microsoft account"),
-        }),
+        (Provider::Microsoft, sync) if !Provider::is_microsoft(sync, &tables.plugins) => {
+            Err(Tried::Refused {
+                reason: format!("nothing was written: {account} is no Microsoft account"),
+            })
+        }
         (Provider::Microsoft, Sync::Plugin(by))
             if !tables.plugins.iter().any(|table| {
                 table.name().as_str() == by.plugin

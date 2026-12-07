@@ -37,12 +37,18 @@ impl Tables {
         Self { manifests, effects }
     }
 
-    /// The table named `plugin`, which the roster's check makes at most one account's.
+    /// The table named `plugin`, which the roster's check makes at most one account's; another
+    /// account of the same bundle has a table of its own.
     #[must_use]
     pub fn of(&self, plugin: &str) -> Option<&Allowed> {
         (self.manifests.iter())
             .find(|manifest| manifest.name().as_str() == plugin)
             .map(Manifest::allowed)
+    }
+
+    #[must_use]
+    pub fn manifests(&self) -> &[Manifest] {
+        &self.manifests
     }
 
     /// What a run of a table reaches and signs in with.

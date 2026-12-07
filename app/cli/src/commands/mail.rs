@@ -307,14 +307,15 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
         );
     }
     let accounts = instance.mail.accounts.accounts();
+    let tables = crate::commands::plugin::tables(instance);
     let Some((account, door)) = accounts
         .iter()
         .filter(|account| account.email.is(email))
-        .find_map(|account| Door::of(account).map(|door| (account, door)))
+        .find_map(|account| Door::of(account, &tables).map(|door| (account, door)))
     else {
         let known: Vec<&str> = accounts
             .iter()
-            .filter(|account| Door::of(account).is_some())
+            .filter(|account| Door::of(account, &tables).is_some())
             .map(|account| account.email.as_str())
             .collect();
         bail!(
@@ -325,7 +326,6 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
 
     let consent = Consent::given_at_a_terminal();
     let store = tokens(instance);
-    let tables = crate::commands::plugin::tables(instance);
     let Some(slot) = Slot::ALL.into_iter().find(|slot| slot.name() == scope) else {
         bail!("--scope is imap, smtp or calendar, got {scope:?}");
     };
