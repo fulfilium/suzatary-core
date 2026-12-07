@@ -285,7 +285,7 @@
           optimised = { profile = "wasm-release"; suffix = ""; wasmOpt = true; };
           development = { profile = "wasm-dev"; suffix = "-dev"; wasmOpt = false; };
         };
-        browserCrates = [ "wasm" "viewtree" "tiles" "prosopon" "pages" ];
+        browserCrates = [ "wasm" "viewtree" "tiles" "prosopon" "prosopon-example" "pages" ];
         wasmSrc = crates: lib.fileset.toSource {
           root = ./.;
           fileset = lib.fileset.unions ([
@@ -394,6 +394,66 @@
         suzatary-views-wasm = (viewsModule "optimised").module;
         suzatary-views-wasm-dev-libs = (viewsModule "development").libs;
         suzatary-views-wasm-dev = (viewsModule "development").module;
+
+        # THE FRAMEWORK'S EXAMPLE (`app/prosopon-example`): its program as a browser module, so a first run needs no
+        # deployment. `prosopon-example` below is its page and `apps.prosopon-example` serves that.
+        exampleModule = build: wasmModule build {
+          pname = "prosopon-example-wasm";
+          package = "prosopon-example";
+          name = "example";
+          crates = [ "viewtree" "prosopon" "prosopon-example" ];
+          description = "The Prosopon example application as a Rust program, with the JS glue the painter loads";
+        };
+        prosopon-example-wasm = (exampleModule "optimised").module;
+        # What the example's page imports of the framework's generated types, from the two crates that declare them.
+        prosopon-example-ts = modelCrate {
+          pname = "prosopon-example-ts";
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [ modelFiles ./app/viewtree ./app/prosopon ];
+          };
+          doCheck = false;
+          doNotPostBuildInstallCargoBinaries = true;
+          buildPhase = ''
+            runHook preBuild
+            mkdir -p $out
+            TS_RS_EXPORT_DIR=$out cargo test --offline -p viewtree --features host --test contract
+            TS_RS_EXPORT_DIR=$out cargo test --offline -p prosopon --test contract
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            test -s $out/viewtree.ts
+            test -s $out/prosopon.ts
+            runHook postInstall
+          '';
+          meta.description = "The TypeScript of the framework's contract, generated from viewtree and prosopon";
+        };
+        prosopon-example = pkgs.stdenv.mkDerivation {
+          pname = "prosopon-example";
+          version = "0";
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./web/src/prosopon
+              ./web/src/example
+              ./web/example
+              ./scripts/prosopon-example.sh
+              ./scripts/nix-out.sh
+            ];
+          };
+          nativeBuildInputs = [ pkgs.esbuild ];
+          SUZATARY_EXAMPLE_WASM = "${prosopon-example-wasm}";
+          SUZATARY_EXAMPLE_TS = "${prosopon-example-ts}";
+          dontConfigure = true;
+          buildPhase = ''
+            runHook preBuild
+            bash scripts/prosopon-example.sh build $out
+            runHook postBuild
+          '';
+          dontInstall = true;
+          meta.description = "The Prosopon example application's page and module, ready to serve";
+        };
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
@@ -699,6 +759,7 @@
           inherit suzatary-vector-json;
           inherit suzatary-wasm;
           inherit suzatary-views-wasm;
+          inherit prosopon-example prosopon-example-wasm prosopon-example-ts;
           inherit suzatary-wasm-dev suzatary-views-wasm-dev;
           inherit suzatary-plugin-fence;
           inherit suzatary-plugins;
@@ -742,6 +803,15 @@
           type = "app";
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
+        };
+        # A first run of the Prosopon framework: builds the example and serves it on 127.0.0.1:8788 (an argument names
+        # another port). It reads no deployment: no instance file, no box, no model.
+        apps.prosopon-example = {
+          type = "app";
+          program = toString (pkgs.writeShellScript "prosopon-example" ''
+            exec ${pkgs.nodejs_24}/bin/node ${prosopon-example}/serve.mjs ${prosopon-example} "$@"
+          '');
+          meta.description = "Build the Prosopon example application and serve it on localhost";
         };
         apps.default = {
           type = "app";

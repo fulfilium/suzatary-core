@@ -1,6 +1,7 @@
 // The framework's files name nothing of the application: `prosopon/` imports only itself and the framework's generated
 // contract (`wire/generated/viewtree.ts`, `prosopon.ts`). A second application then takes the directory by moving it,
-// and the moved files compile unchanged. The Prodrome's device host, `prodrome/`, is held to the same rule: the
+// and the moved files compile unchanged. The example application's page, `example/`, is held to the same rule, with its
+// own wasm module (`example.js`, copied beside the bundle) as the one file besides. The Prodrome's device host, `prodrome/`, is held to the same rule: the
 // application's stores and databases reach it as data.
 
 import { test } from "node:test";
@@ -11,7 +12,7 @@ import { dirname, join } from "node:path";
 const SRC = "web/src";
 
 // What a framework file may reach, by path from web/src.
-const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
+const FRAMEWORK = [/^prosopon\//, /^example\/example\.js$/, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
 
 // What a file of the device host may reach: IndexedDB, the decoders and the timing measure (the framework's) besides the algebra.
 const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
@@ -38,8 +39,8 @@ const reached = (roots: readonly string[]): Map<string, string> => {
 };
 
 test("the framework imports nothing of the application, by path, however far an import leads", () => {
-  const roots = filesOf("prosopon");
-  assert.ok(roots.length >= 12, "the framework's files were found");
+  const roots = [...filesOf("prosopon"), ...filesOf("example")];
+  assert.ok(roots.length >= 13, "the framework's files and the example's page were found");
   for (const [to, by] of reached(roots)) assert.ok(FRAMEWORK.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
 });
 
@@ -47,7 +48,7 @@ const codeOf = (file: string): string =>
   readFileSync(join(SRC, file), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
 
 test("no file of the framework names the application, an API path or a stored name", () => {
-  for (const file of filesOf("prosopon")) assert.ok(!/suzatary|\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
+  for (const file of [...filesOf("prosopon"), ...filesOf("example")]) assert.ok(!/suzatary|\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
 });
 
 test("the device host imports nothing of the application, by path, however far an import leads", () => {
