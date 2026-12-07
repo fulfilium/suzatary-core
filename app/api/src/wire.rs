@@ -426,36 +426,6 @@ pub struct Uploading {
     pub private: bool,
 }
 
-/// `POST …/proposals/<n>/tap`: an index in its path, never a body that could change the act. A plain
-/// tap, a dismissal and a drop are objects of the inbox, which the tab posts.
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Tapping {
-    /// `""` for none.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub note: String,
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub value: Option<suzatary_base::capability::Secret>,
-    #[serde(default)]
-    #[ts(optional)]
-    pub endorsement: Option<Endorsing>,
-    /// The tap of a card's fix: what its last try lacked is connected, then the card is tried.
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    pub fix: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Endorsing {
-    /// 64 hex.
-    pub key: String,
-    /// 128 hex.
-    pub signature: String,
-}
-
 /// `POST /api/act/key`: a device asking to be trusted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -1028,7 +998,6 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<WrittenName>();
     visit.visit::<Erasing>();
     visit.visit::<Uploading>();
-    visit.visit::<Tapping>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
     visit.visit::<Revealing>();
@@ -1178,8 +1147,6 @@ mod tests {
             "priority": {"how": "flat", "percent": 75},
         }}));
         reads::<Uploading>(&serde_json::json!({"file": "AAAA", "private": true}));
-        reads::<Tapping>(&serde_json::json!({"note": "n", "fix": true}));
-        reads::<Endorsing>(&serde_json::json!({"key": "k", "signature": "s"}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));

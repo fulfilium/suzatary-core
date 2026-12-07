@@ -728,12 +728,11 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
         .this_box(common::loopback_is_this_box())
         .start();
 
-    let prefix = "/api/secretary/conversations/anything/proposals/0";
     for (who, live) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
         live.post(
             &format!("{who}: tap"),
-            &format!("{prefix}/tap"),
-            &json!({"value": "a value"}),
+            "/api/stores/inbox/objects",
+            &json!({ "objects": [], "since": "", "keys": {} }),
         )
         .expect(403, &[]);
     }

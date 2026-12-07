@@ -2,9 +2,8 @@
 
 use crate::secretary::acts::Act;
 use crate::secretary::proposal::Proposal;
-use suzatary_base::refusal::Refusal;
 use suzatary_google::google::Scope;
-use suzatary_signatures::signatures::{Seat, Tap};
+use suzatary_signatures::signatures::Seat;
 
 /// Whether a tap on a proposal puts mail on a wire, or gives the box the consent to.
 /// The greater of two sends when either does.
@@ -80,14 +79,5 @@ impl Sending {
             (Seat::Device, Sending::Sends | Sending::SendsNothing)
             | (Seat::Operator, Sending::SendsNothing) => true,
         }
-    }
-}
-
-/// Whether `tap` may perform `proposal`.
-pub fn performs(tap: &Tap, proposal: &Proposal) -> Result<(), Refusal> {
-    if Sending::of(proposal).performed_from(tap.seat()) {
-        Ok(())
-    } else {
-        Err(Refusal::forbidden(OPERATOR_MAY_NOT_SEND))
     }
 }

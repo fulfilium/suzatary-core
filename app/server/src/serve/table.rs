@@ -78,11 +78,6 @@ pub fn table() -> Vec<Route> {
         ),
         Route::special("/api/stores/events", Scope::Box, get(stream::store_events)),
         Route::get("/api/waiting", Scope::Box, stores::waiting),
-        Route::post(
-            "/api/secretary/conversations/{conversation}/proposals/{index}/tap",
-            Scope::Box,
-            proposals::tap,
-        ),
         Route::get(
             "/api/secretary/conversations/{conversation}/proposals/{index}/key",
             Scope::Box,
