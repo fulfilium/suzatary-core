@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.379] - 2026-12-07
+
+### Changed
+- **No lock is held while a tap's effect runs.** The executor is the one performer of a tap and
+  records the outcome afterwards, so the inbox's lock covers only the read and the append of a
+  response. A send whose answer the mail server lost is no longer recorded as "may have gone"
+  for the owner to check: the executor reads the account's Sent before it sends that card
+  again. A card that was already marked may have gone still reads so, but its check button and
+  the label of it are gone, and the write contract is 21, so an older page is told to reload.
+
+### Fixed
+- The waiting scene for a conversation on its way read the placeholder and the composer at the top of the page, where a sync bar coming up above the page made it fail on a slow runner. It reads them at the page's end.
+
 ## [2.1.378] - 2026-12-07
 
 ### Added
