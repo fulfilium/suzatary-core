@@ -3,6 +3,7 @@
 
 pub mod fake_google;
 pub mod fake_graph;
+pub mod scene;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};

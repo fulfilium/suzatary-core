@@ -3,67 +3,77 @@
 //! `v4` resolves to the writer `ada@example.com` and `v6` to the viewer `guest@example.com`.
 
 use crate::common;
-use common::ada;
+use common::scene::{Live, Reply, Want, World, check, has, is, lacks};
 
 use std::sync::Arc;
 
-use common::{FakeMailbox, FakeModel, Fakes, Recorder};
+use common::{FakeModel, SettingsFixture};
+use serde_json::{Value, json};
 
-fn guest() -> suzatary_base::capability::Login {
-    common::login("guest@example.com")
+const MAIL: &str = "mail:a1b2c3d4e5f6";
+
+fn says(text: &str) -> String {
+    json!({ "say": text }).to_string()
+}
+
+fn call(text: &str, verb: &str, args: &Value) -> String {
+    json!({ "say": text, "calls": [{ "verb": verb, "args": args }] }).to_string()
+}
+
+/// A `propose_email` call: counsel's deed documents, with `over` replacing any field.
+fn email(text: &str, over: &Value) -> String {
+    let mut args = json!({
+        "account": "her@example.invalid", "to": "counsel@example.test",
+        "subject": "The deed documents", "body": "Sending the documents today.",
+        "why": "Counsel asked for the exhibits.", "sources": MAIL,
+    });
+    args.as_object_mut()
+        .expect("an object")
+        .extend(over.as_object().expect("an object").clone());
+    call(text, "propose_email", &args)
+}
+
+fn model(replies: impl IntoIterator<Item = String>) -> FakeModel {
+    FakeModel::saying_owned(replies)
 }
 
 fn script() -> FakeModel {
-    FakeModel::saying([
-        r#"{"say": "Here is the reply I would send.",
-            "calls": [{"verb": "propose_email", "args": {
-              "account": "her@example.invalid",
-              "to": "counsel@example.test, paralegal@example.test",
-              "cc": "me@example.test",
-              "subject": "The deed documents",
-              "body": "Sending the documents today, the last one is scanned.",
-              "why": "Counsel asked for the two remaining exhibits and the last scan finished today.",
-              "sources": "mail:a1b2c3d4e5f6, todo:life/permitfiling"
-            }}]}"#,
-        r#"{"say": "Proposed. Tap it when the wording is right."}"#,
-        r#"{"say": "Understood, Mira it is."}"#,
+    model([
+        email(
+            "Here is the reply I would send.",
+            &json!({
+                "to": "counsel@example.test, paralegal@example.test", "cc": "me@example.test",
+                "body": "Sending the documents today, the last one is scanned.",
+                "why": "Counsel asked for the two remaining exhibits and the last scan finished today.",
+                "sources": "mail:a1b2c3d4e5f6, todo:life/permitfiling",
+            }),
+        ),
+        says("Proposed. Tap it when the wording is right."),
+        says("Understood, Mira it is."),
     ])
 }
 
 fn auth_script(account: &str) -> FakeModel {
-    FakeModel::saying_owned([
-        format!(
-            r#"{{"say": "Here is the sign-in.", "calls": [{{"verb": "propose_act", "args": {{
-              "act": "auth", "account": "{account}",
-              "why": "the sync has failed for want of a grant since Friday",
-              "sources": "briefing:2026-09-13"}}}}]}}"#
-        ),
-        r#"{"say": "Proposed. Tap it to sign in."}"#.to_owned(),
-        r#"{"say": "Understood."}"#.to_owned(),
+    let args = json!({"act": "auth", "account": account,
+        "why": "the sync has failed for want of a grant since Friday",
+        "sources": "briefing:2026-09-13"});
+    model([
+        call("Here is the sign-in.", "propose_act", &args),
+        says("Proposed. Tap it to sign in."),
+        says("Understood."),
     ])
 }
 
-fn holding(account: &str) -> common::FakeMailbox {
-    common::FakeMailbox::new().with_accounts(vec![account.to_owned()])
+/// Ada, a viewer, and `model` answering.
+fn world(tag: &str, model: FakeModel) -> World {
+    World::ada(tag).guest().model(model)
 }
 
-fn writing(tag: &str) -> (String, Arc<Recorder>) {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new(tag).whois(whois).model(script());
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, sent, .. } =
-        common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-    (base, sent)
-}
-
-fn exchange(base: &str, said: &str) -> serde_json::Value {
-    let id = common::opened(base, "A morning");
-
-    let _ = common::say(base, &id, said);
-
-    let payload = common::settled(base, &id);
+/// A conversation in which the person says `said` and the secretary proposes: its id and payload.
+fn exchange(live: &Live, said: &str) -> (String, Value) {
+    let id = common::opened(&live.base, "A morning");
+    let _ = common::say(&live.base, &id, said);
+    let payload = common::settled(&live.base, &id);
     assert!(
         !payload["proposals"]
             .as_array()
@@ -71,47 +81,90 @@ fn exchange(base: &str, said: &str) -> serde_json::Value {
             .is_empty(),
         "the exchange proposed nothing: {payload:?}"
     );
-    payload
+    (id, payload)
+}
+
+/// A fresh conversation in which the person says `said`, answered.
+fn asked(live: &Live, said: &str) -> Value {
+    let id = common::opened(&live.base, "A morning");
+    common::said(&live.base, &id, said)
+}
+
+fn tap_with(live: &Live, id: &str, body: &Value) -> Reply {
+    live.proposal("tap", id, 0, "tap", body)
+}
+
+fn tap(live: &Live, id: &str) -> Reply {
+    tap_with(live, id, &json!({}))
+}
+
+fn dismiss(live: &Live, id: &str, reason: &str) -> Reply {
+    live.proposal("dismiss", id, 0, "dismiss", &json!({ "reason": reason }))
+}
+
+fn proposals(payload: &Value) -> &Vec<Value> {
+    payload["proposals"].as_array().expect("proposals")
+}
+
+fn turns(payload: &Value) -> &Vec<Value> {
+    payload["turns"].as_array().expect("turns")
+}
+
+/// Whether the transcript holds a verb's turn that `outcome` and whose text holds each of `texts`.
+fn verb_turn(payload: &Value, verb: &str, outcome: &str, texts: &[&str]) -> bool {
+    turns(payload).iter().any(|turn| {
+        turn["who"] == "verb"
+            && turn["verb"] == verb
+            && turn["outcome"]["is"] == outcome
+            && texts
+                .iter()
+                .all(|text| turn["text"].as_str().unwrap_or_default().contains(text))
+    })
+}
+
+/// The conversation once its last turn is the model's: a tap's or a dismissal's round answered.
+fn heard(base: &str, id: &str) -> Value {
+    (0..400)
+        .find_map(|_| {
+            let payload = common::reading(base, id, &[]);
+            if turns(&payload)
+                .last()
+                .is_some_and(|turn| turn["who"] == "model")
+            {
+                Some(payload)
+            } else {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                None
+            }
+        })
+        .expect("the act started a round and the model answered it")
 }
 
 /// A question is its line: posting the same bytes again after its answer was lost is the line
 /// already standing, and the same words asked later, having seen it, are a new line.
 #[test]
 fn a_question_asked_twice_is_asked_once() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("secretary-asked-once")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "one"}"#,
-            r#"{"say": "two"}"#,
-        ]));
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let base = common::Server::new(Arc::new(fakes), deployment, Vec::new())
-        .start()
-        .base;
-    let id = common::opened(&base, "asked once");
-    let first = common::sealed(
-        &base,
-        &id,
-        &common::question(&base, "yes", Vec::new(), Vec::new()),
-    );
-    let _ = common::post_lines(&base, &first.body);
+    let live = world("secretary-asked-once", model([says("one"), says("two")])).start();
+    let base = &live.base;
+    let id = common::opened(base, "asked once");
+    let first = common::sealed(base, &id, &common::question(base, "yes", vec![], vec![]));
+    let _ = common::post_lines(base, &first.body);
     assert_eq!(
-        common::settled(&base, &id)["total"],
+        common::settled(base, &id)["total"],
         2,
         "the question and its answer"
     );
-    let again = common::post_lines(&base, &first.body);
+    let again = common::post_lines(base, &first.body);
     assert!(
         again["already"]
             .as_array()
             .is_some_and(|already| already.iter().any(|n| n == first.name.as_str())),
         "the same bytes are that line: {again}"
     );
-    assert_eq!(common::settled(&base, &id)["total"], 2);
-    let _ = common::say(&base, &id, "yes");
+    assert_eq!(common::settled(base, &id)["total"], 2);
+    let _ = common::say(base, &id, "yes");
     assert_eq!(
-        common::settled(&base, &id)["total"],
+        common::settled(base, &id)["total"],
         4,
         "having seen it, the same words are a new question"
     );
@@ -121,26 +174,19 @@ fn a_question_asked_twice_is_asked_once() {
 /// with the key posted beside it, however soon after an answer it comes.
 #[test]
 fn a_second_question_keeps_its_words() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("secretary-second-question")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "one"}"#,
-            r#"{"say": "two"}"#,
-        ]));
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let base = common::Server::new(Arc::new(fakes), deployment, Vec::new())
-        .start()
-        .base;
-    let id = common::opened(&base, "second question");
-    let _ = common::say(&base, &id, "the first question");
-    assert_eq!(common::settled(&base, &id)["total"], 2);
-    let _ = common::say(&base, &id, "the second question");
-    let payload = common::settled(&base, &id);
+    let live = world(
+        "secretary-second-question",
+        model([says("one"), says("two")]),
+    )
+    .start();
+    let base = &live.base;
+    let id = common::opened(base, "second question");
+    let _ = common::say(base, &id, "the first question");
+    assert_eq!(common::settled(base, &id)["total"], 2);
+    let _ = common::say(base, &id, "the second question");
+    let payload = common::settled(base, &id);
     assert_eq!(payload["total"], 4);
-    let said: Vec<&str> = payload["turns"]
-        .as_array()
-        .expect("turns")
+    let said: Vec<&str> = turns(&payload)
         .iter()
         .filter(|turn| turn["who"] == "person")
         .filter_map(|turn| turn["text"].as_str())
@@ -154,102 +200,77 @@ fn a_second_question_keeps_its_words() {
 
 #[test]
 fn an_exchange_stores_a_proposal_with_the_exact_message() {
-    let (base, _) = writing("secretary-exchange");
-    let payload = exchange(&base, "propose the harrow reply");
-
-    let turns = payload["turns"].as_array().expect("turns");
+    let live = world("secretary-exchange", script()).start();
+    let (id, payload) = exchange(&live, "propose the harrow reply");
     assert_eq!(
-        turns[0]["who"], "person",
+        turns(&payload)[0]["who"],
+        "person",
         "the person's turn is first and is what the model was asked"
     );
     assert!(
-        turns.iter().any(|turn| turn["who"] == "verb"
-            && turn["verb"] == "propose_email"
-            && turn["outcome"]["is"] == "answered"),
-        "the verb ran and its answer is a turn: {turns:?}"
+        verb_turn(&payload, "propose_email", "answered", &[]),
+        "the verb ran and its answer is a turn: {:?}",
+        turns(&payload)
     );
-
-    let proposals = payload["proposals"].as_array().expect("proposals");
-    assert_eq!(proposals.len(), 1);
-    let proposal = &proposals[0];
-    assert_eq!(proposal["state"], "standing");
-    let act = &proposal["act"];
-    assert_eq!(act["kind"], "email");
-    assert_eq!(act["account"], "her@example.invalid");
-    assert_eq!(
-        act["to"],
-        serde_json::json!(["counsel@example.test", "paralegal@example.test"]),
-        "a comma-separated list becomes recipients, trimmed"
-    );
-    assert_eq!(act["cc"], serde_json::json!(["me@example.test"]));
-    assert_eq!(act["subject"], "The deed documents");
-    assert_eq!(
-        act["body"],
-        "Sending the documents today, the last one is scanned."
-    );
-    assert_eq!(
-        proposal["why"],
-        "Counsel asked for the two remaining exhibits and the last scan finished today."
-    );
-    assert_eq!(
-        proposal["sources"],
-        serde_json::json!([
-            format!("round:{}/0", payload["id"].as_str().expect("an id")),
-            "mail:a1b2c3d4e5f6",
-            "todo:life/permitfiling",
-        ]),
-        "the sources reach the wire in their text form, which the page parses, the round the \
-         card was asked in first"
+    assert_eq!(proposals(&payload).len(), 1);
+    // The comma-separated list becomes recipients, trimmed; the sources reach the wire in their
+    // text form, which the page parses, the round the card was asked in first.
+    let sources = json!([format!("round:{id}/0"), MAIL, "todo:life/permitfiling"]);
+    check(
+        "exchange",
+        &payload,
+        &[
+            ("/proposals/0/state", is("standing")),
+            ("/proposals/0/act/kind", is("email")),
+            ("/proposals/0/act/account", is("her@example.invalid")),
+            (
+                "/proposals/0/act/to",
+                is(json!(["counsel@example.test", "paralegal@example.test"])),
+            ),
+            ("/proposals/0/act/cc", is(json!(["me@example.test"]))),
+            ("/proposals/0/act/subject", is("The deed documents")),
+            (
+                "/proposals/0/act/body",
+                is("Sending the documents today, the last one is scanned."),
+            ),
+            (
+                "/proposals/0/why",
+                is(
+                    "Counsel asked for the two remaining exhibits and the last scan finished today.",
+                ),
+            ),
+            ("/proposals/0/sources", is(sources)),
+        ],
     );
 }
 
 #[test]
 fn a_proposal_without_a_why_or_a_source_is_refused_to_the_model() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-groundless")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "Here it is.",
-                "calls": [{"verb": "propose_email", "args": {
-                  "account": "her@example.invalid",
-                  "to": "counsel@example.test",
-                  "subject": "The deed documents",
-                  "body": "Sending the documents today.",
-                  "why": "Because it seemed right.",
-                  "sources": ""
-                }}]}"#,
-            r#"{"say": "I could not name what this rests on."}"#,
-        ]));
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-
-    let id = common::opened(&base, "A morning");
-    let payload = common::said(&base, &id, "propose the harrow reply");
+    let groundless = email(
+        "Here it is.",
+        &json!({"why": "Because it seemed right.", "sources": "", "body": "Sending the documents today."}),
+    );
+    let live = world(
+        "secretary-groundless",
+        model([groundless, says("I could not name what this rests on.")]),
+    )
+    .start();
+    let payload = asked(&live, "propose the harrow reply");
     assert!(
-        payload["proposals"]
-            .as_array()
-            .expect("proposals")
-            .is_empty(),
+        proposals(&payload).is_empty(),
         "nothing was stored: {payload:?}"
     );
-    let turns = payload["turns"].as_array().expect("turns");
     assert!(
-        turns.iter().any(|turn| turn["who"] == "verb"
-            && turn["verb"] == "propose_email"
-            && turn["outcome"]["is"] == "refused"
-            && turn["text"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("at least one thing this rests on")),
-        "the model is told what it left out: {turns:?}"
+        verb_turn(
+            &payload,
+            "propose_email",
+            "refused",
+            &["at least one thing this rests on"]
+        ),
+        "the model is told what it left out: {:?}",
+        turns(&payload)
     );
-    assert!(recorder.sent().is_empty());
+    assert!(live.sent.sent().is_empty());
 }
 
 fn declared_secret() -> suzatary_connect::settings::Settables {
@@ -261,63 +282,60 @@ fn declared_secret() -> suzatary_connect::settings::Settables {
     )
 }
 
-fn deployment_with_secret() -> suzatary_connect::deployment::Deployment {
-    common::deployment([ada(), guest()], [(ada(), common::actor("ada"))])
+fn secret_call(name: &str, why: &str) -> String {
+    let args =
+        json!({"act": "secret", "name": name, "why": why, "sources": "todo:life/permitfiling"});
+    call("I will ask.", "propose_act", &args)
 }
 
-fn secret_model() -> FakeModel {
-    FakeModel::saying([
-        r#"{"say": "I will ask him for the key.",
-            "calls": [{"verb": "propose_act", "args": {
-              "act": "secret",
-              "name": "NTFY_TOPIC",
-              "why": "Notifications have been failing for want of a topic.",
-              "sources": "todo:life/permitfiling"
-            }}]}"#,
-        r#"{"say": "Proposed. Tap it and type the key."}"#,
+/// A world whose one declared secret is `NTFY_TOPIC`, and the recorder that holds what is set.
+fn secret_world(tag: &str, model: FakeModel) -> (World, Arc<common::SecretRecorder>) {
+    let recorder = Arc::new(common::SecretRecorder::new());
+    let writer = Arc::clone(&recorder);
+    let world = world(tag, model).served(move |server| {
+        server
+            .settings(SettingsFixture::with_writer(writer as _))
+            .settings_names(declared_secret())
+    });
+    (world, recorder)
+}
+
+fn topic_model() -> FakeModel {
+    model([
+        secret_call(
+            "NTFY_TOPIC",
+            "Notifications have been failing for want of a topic.",
+        ),
+        says("Proposed. Tap it and type the key."),
     ])
 }
 
 #[test]
 fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-secret-good")
-        .whois(whois)
-        .model(secret_model());
-    let recorder = Arc::new(common::SecretRecorder::new());
-    let base = common::Server::new(Arc::new(fakes), deployment_with_secret(), Vec::new())
-        .settings(common::SettingsFixture::with_writer(
-            Arc::clone(&recorder) as _
-        ))
-        .settings_names(declared_secret())
-        .start()
-        .base;
-
-    let payload = exchange(&base, "the notifications topic is missing");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-    let act = &payload["proposals"][0]["act"];
-    assert_eq!(act["kind"], "secret");
-    assert_eq!(act["label"], "your notifications topic");
-    assert!(!act.to_string().contains("NTFY_TOPIC"), "{act}");
-
+    let (world, recorder) = secret_world("secretary-secret-good", topic_model());
+    let live = world.start();
+    let (id, payload) = exchange(&live, "the notifications topic is missing");
+    check(
+        "exchange",
+        &payload,
+        &[
+            ("/proposals/0/act/kind", is("secret")),
+            ("/proposals/0/act/label", is("your notifications topic")),
+            ("/proposals/0/act", lacks("NTFY_TOPIC")),
+        ],
+    );
     let distinctive = "sk-do-not-leak-the-topic";
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({"value": distinctive}),
+    tap_with(&live, &id, &json!({ "value": distinctive })).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("acted")),
+            (
+                "/proposals/0/outcome",
+                is("stored your notifications topic"),
+            ),
+            ("", lacks(distinctive)),
+        ],
     );
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "acted");
-    assert_eq!(
-        after["proposals"][0]["outcome"],
-        "stored your notifications topic"
-    );
-
-    let raw = after.to_string();
-    assert!(!raw.contains(distinctive), "{raw}");
-
     assert_eq!(
         recorder.calls(),
         vec![("NTFY_TOPIC".to_owned(), distinctive.to_owned())]
@@ -326,285 +344,169 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
 
 #[test]
 fn a_tap_with_no_value_is_refused_and_the_store_is_never_asked() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-secret-no-value")
-        .whois(whois)
-        .model(secret_model());
-    let recorder = Arc::new(common::SecretRecorder::new());
-    let base = common::Server::new(Arc::new(fakes), deployment_with_secret(), Vec::new())
-        .settings(common::SettingsFixture::with_writer(
-            Arc::clone(&recorder) as _
-        ))
-        .settings_names(declared_secret())
-        .start()
-        .base;
-
-    let payload = exchange(&base, "the notifications topic is missing");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&tapped), 200);
-    let body = common::body_json(&mut tapped);
-    let card = &body["proposals"][0];
-    assert_eq!(card["state"], "failed", "{card}");
-    assert!(
-        card["outcome"].to_string().contains("value"),
-        "the refusal names the missing field: {card}"
+    let (world, recorder) = secret_world("secretary-secret-no-value", topic_model());
+    let live = world.start();
+    let (id, _) = exchange(&live, "the notifications topic is missing");
+    // The card fails, and its outcome names the missing field.
+    tap(&live, &id).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals/0/outcome", has("value")),
+        ],
     );
     assert!(recorder.calls().is_empty());
 }
 
 #[test]
 fn a_value_on_an_auth_act_is_refused_and_the_performer_never_runs() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-secret-smuggled")
-        .whois(whois)
-        .mailbox(FakeMailbox::new().with_accounts(vec!["her@example.invalid".to_owned()]))
-        .model(FakeModel::saying([
-            r#"{"say": "I will ask him to authorise it.",
-                "calls": [{"verb": "propose_act", "args": {
-                  "act": "auth",
-                  "account": "her@example.invalid",
-                  "why": "The Microsoft sync has been failing for want of a grant.",
-                  "sources": "todo:life/permitfiling"
-                }}]}"#,
-            r#"{"say": "Proposed. Tap it and the sign-in code will land here."}"#,
-        ]));
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base, acts: acting, ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-
-    let payload = exchange(&base, "the Microsoft sync needs a grant");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({"value": "should-never-reach-anything"}),
-    );
-    assert_eq!(common::status(&tapped), 400);
-    let body = common::body_json(&mut tapped);
+    let args = json!({"act": "auth", "account": "her@example.invalid",
+        "why": "The Microsoft sync has been failing for want of a grant.",
+        "sources": "todo:life/permitfiling"});
+    let live = world(
+        "secretary-secret-smuggled",
+        model([
+            call("I will ask him to authorise it.", "propose_act", &args),
+            says("Proposed. Tap it and the sign-in code will land here."),
+        ]),
+    )
+    .faked(|fakes| {
+        fakes.mailbox(
+            common::FakeMailbox::new().with_accounts(vec!["her@example.invalid".to_owned()]),
+        )
+    })
+    .start();
+    let (id, _) = exchange(&live, "the Microsoft sync needs a grant");
+    // A value belongs only to a secret act.
+    tap_with(&live, &id, &json!({"value": "should-never-reach-anything"}))
+        .expect(400, &[("", has("secret act"))]);
     assert!(
-        body.to_string().contains("secret act"),
-        "the refusal says a value belongs only to a secret act: {body:?}"
-    );
-    assert!(
-        acting.begun().is_empty(),
+        live.acts.begun().is_empty(),
         "a smuggled value must not start the flow: {:?}",
-        acting.begun()
+        live.acts.begun()
     );
 }
 
 #[test]
 fn an_undeclared_secret_name_is_refused_and_nothing_is_stored() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-secret-undeclared")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "I will ask.",
-                "calls": [{"verb": "propose_act", "args": {
-                  "act": "secret",
-                  "name": "GITHUB_PAT",
-                  "why": "Testing an undeclared name.",
-                  "sources": "todo:life/permitfiling"
-                }}]}"#,
-            r#"{"say": "That name is not declared."}"#,
-        ]));
-    let recorder = Arc::new(common::SecretRecorder::new());
-    let base = common::Server::new(Arc::new(fakes), deployment_with_secret(), Vec::new())
-        .settings(common::SettingsFixture::with_writer(
-            Arc::clone(&recorder) as _
-        ))
-        .settings_names(declared_secret())
-        .start()
-        .base;
-
-    let id = common::opened(&base, "A morning");
-    let payload = common::said(&base, &id, "set GITHUB_PAT");
+    let (world, recorder) = secret_world(
+        "secretary-secret-undeclared",
+        model([
+            secret_call("GITHUB_PAT", "Testing an undeclared name."),
+            says("That name is not declared."),
+        ]),
+    );
+    let payload = asked(&world.start(), "set GITHUB_PAT");
     assert!(
-        payload["proposals"]
-            .as_array()
-            .expect("proposals")
-            .is_empty(),
+        proposals(&payload).is_empty(),
         "nothing was stored: {payload:?}"
     );
-    let turns = payload["turns"].as_array().expect("turns");
     assert!(
-        turns.iter().any(|turn| turn["who"] == "verb"
-            && turn["verb"] == "propose_act"
-            && turn["outcome"]["is"] == "refused"
-            && turn["text"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("declared")),
-        "the model is told the name is not declared, never the list's members: {turns:?}"
+        verb_turn(&payload, "propose_act", "refused", &["declared"]),
+        "the model is told the name is not declared, never the list's members: {:?}",
+        turns(&payload)
     );
     assert!(recorder.calls().is_empty());
 }
 
 #[test]
 fn the_standing_proposal_row_carries_no_value_field() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-secret-no-value-field")
-        .whois(whois)
-        .model(secret_model());
-    let base = common::Server::new(Arc::new(fakes), deployment_with_secret(), Vec::new())
-        .settings(common::SettingsFixture::with_writer(Arc::new(
-            common::SecretRecorder::new(),
-        )))
-        .settings_names(declared_secret())
-        .start()
-        .base;
-
-    let payload = exchange(&base, "the notifications topic is missing");
-    let row = &payload["proposals"][0];
-    assert!(
-        row.get("value").is_none() && row["act"].get("value").is_none(),
-        "a proposal row must never carry a value field: {row:?}"
+    let (world, _) = secret_world("secretary-secret-no-value-field", topic_model());
+    let (_, payload) = exchange(&world.start(), "the notifications topic is missing");
+    check(
+        "exchange",
+        &payload,
+        &[
+            ("/proposals/0/value", Want::Absent),
+            ("/proposals/0/act/value", Want::Absent),
+        ],
     );
 }
 
 #[test]
 fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
-    let (base, recorder) = writing("secretary-dismiss");
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-
-    let mut dismissed = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/dismiss"),
-        &serde_json::json!({"reason": "wrong person, this goes to Mira"}),
+    let live = world("secretary-dismiss", script()).start();
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    let reason = "wrong person, this goes to Mira";
+    dismiss(&live, &id, reason).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("dismissed")),
+            ("/proposals/0/outcome", is(reason)),
+        ],
     );
-    assert_eq!(common::status(&dismissed), 200);
-    let after = common::body_json(&mut dismissed);
-    assert_eq!(after["proposals"][0]["state"], "dismissed");
-    assert_eq!(
-        after["proposals"][0]["outcome"],
-        "wrong person, this goes to Mira"
-    );
-
     // The act is written after the response that settles the card, so it is waited for.
     let act = (0..400)
         .find_map(|_| {
-            let now = common::reading(&base, &id, &[]);
-            let found = now["turns"]
-                .as_array()
-                .and_then(|turns| turns.iter().find(|turn| turn["who"] == "act").cloned());
+            let now = common::reading(&live.base, &id, &[]);
+            let found = turns(&now)
+                .iter()
+                .find(|turn| turn["who"] == "act")
+                .cloned();
             if found.is_none() {
                 std::thread::sleep(std::time::Duration::from_millis(25));
             }
             found
         })
         .expect("the dismissal is a turn");
-    assert_eq!(
-        act["text"],
-        "Ada dismissed it: wrong person, this goes to Mira"
+    check(
+        "the act turn",
+        &act,
+        &[
+            ("/who", is("act")),
+            (
+                "/text",
+                is("Ada dismissed it: wrong person, this goes to Mira"),
+            ),
+            ("/references", is(json!([format!("proposal:{id}/0")]))),
+        ],
     );
+    assert!(live.sent.sent().is_empty(), "a dismissal sends nothing");
+
+    let heard = heard(&live.base, &id);
+    let turns = turns(&heard);
     assert_eq!(
-        act["references"],
-        serde_json::json!([format!("proposal:{id}/0")]),
-        "the act points at what it answered"
+        turns.last().expect("a last turn")["text"],
+        "Understood, Mira it is."
     );
-
-    assert!(recorder.sent().is_empty(), "a dismissal sends nothing");
-
-    // The act wakes a round; an act already reads as idle, so this waits for the answer.
-    let heard = (0..400)
-        .find_map(|_| {
-            let payload = common::reading(&base, &id, &[]);
-            let last = payload["turns"]
-                .as_array()
-                .and_then(|turns| turns.last().cloned());
-            if last.is_some_and(|turn| turn["who"] == "model") {
-                Some(payload)
-            } else {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                None
-            }
-        })
-        .expect("the dismissal started a round and the model answered it");
-    let turns = heard["turns"].as_array().expect("turns");
-    let last = turns.last().expect("a last turn");
-    assert_eq!(last["who"], "model", "the act started a round: {turns:?}");
-    assert_eq!(last["text"], "Understood, Mira it is.");
     // The round loads what the act pointed at, so the act is the last act turn, not the prior one.
-    let act_at = turns
-        .iter()
-        .rposition(|turn| turn["who"] == "act")
-        .expect("the dismissal's act turn");
-    assert!(act_at < turns.len() - 1, "{turns:?}");
+    let act_at = turns.iter().rposition(|turn| turn["who"] == "act");
+    assert!(act_at.is_some_and(|at| at < turns.len() - 1), "{turns:?}");
 }
 
 #[test]
 fn a_tap_performs_the_stored_message() {
-    let (base, recorder) = writing("secretary-tap");
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-    assert!(recorder.sent().is_empty(), "proposing sends nothing");
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "sent");
-
-    let sent = recorder.sent();
+    let live = world("secretary-tap", script()).start();
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    assert!(live.sent.sent().is_empty(), "proposing sends nothing");
+    tap(&live, &id).expect(200, &[("/proposals/0/state", is("sent"))]);
+    let sent = live.sent.sent();
     assert_eq!(sent.len(), 1, "exactly one message went");
     assert_eq!(sent[0].subject, "The deed documents");
     assert_eq!(
         sent[0].to,
-        vec![
-            "counsel@example.test".to_owned(),
-            "paralegal@example.test".to_owned()
-        ]
+        ["counsel@example.test", "paralegal@example.test"]
     );
     assert_eq!(
         sent[0].body, "Sending the documents today, the last one is scanned.",
         "the bytes sent are the bytes shown"
     );
-
     // An index nothing proposed is a 404, not a 500 and not a second send.
-    let nowhere = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/7/tap"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&nowhere), 404);
+    live.proposal("tap nowhere", &id, 7, "tap", &json!({}))
+        .expect(404, &[]);
 }
 
 #[test]
 fn a_tap_with_no_note_asks_the_model_nothing() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("secretary-tap-no-round")
-        .whois(whois)
-        .model(script());
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent,
-        workers,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new())
-        .idle(std::time::Duration::from_millis(50))
+    let live = world("secretary-tap-no-round", script())
+        .served(|server| server.idle(std::time::Duration::from_millis(50)))
         .start();
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
+    let (id, _) = exchange(&live, "propose the harrow reply");
     let conversation =
         suzatary_base::conversation_id::ConversationId::new(id.clone()).expect("a slug");
     let idle = || {
         for _ in 0..200 {
-            if !workers.is_running(&conversation) {
+            if !live.workers.is_running(&conversation) {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -612,24 +514,16 @@ fn a_tap_with_no_note_asks_the_model_nothing() {
         panic!("the worker never went idle");
     };
     idle();
-    let before = common::settled(&base, &id)["turns"]
-        .as_array()
-        .expect("turns")
-        .len();
+    let before = turns(&common::settled(&live.base, &id)).len();
 
-    let tapped = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(common::status(&tapped), 200);
-    assert_eq!(sent.sent().len(), 1);
+    tap(&live, &id).expect(200, &[]);
+    assert_eq!(live.sent.sent().len(), 1);
     idle();
-    let quiet = common::settled(&base, &id);
-    assert_eq!(
-        quiet["turns"].as_array().expect("turns").len(),
-        before,
-        "no round ran: {quiet:?}"
-    );
+    let quiet = common::settled(&live.base, &id);
+    assert_eq!(turns(&quiet).len(), before, "no round ran: {quiet:?}");
 
-    let after = common::said(&base, &id, "send it to Mira too");
-    let turns = after["turns"].as_array().expect("turns");
+    let after = common::said(&live.base, &id, "send it to Mira too");
+    let turns = turns(&after);
     assert_eq!(
         turns.len(),
         before + 2,
@@ -640,103 +534,78 @@ fn a_tap_with_no_note_asks_the_model_nothing() {
 
 #[test]
 fn a_tap_with_a_note_appends_an_act_turn_and_wakes_the_secretary() {
-    let (base, recorder) = writing("secretary-tap-note");
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-
-    let tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({"note": "go ahead, but cc me on the reply next time"}),
-    );
-    assert_eq!(common::status(&tapped), 200);
+    let live = world("secretary-tap-note", script()).start();
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    let note = "go ahead, but cc me on the reply next time";
+    tap_with(&live, &id, &json!({ "note": note })).expect(200, &[]);
     assert_eq!(
-        recorder.sent().len(),
+        live.sent.sent().len(),
         1,
         "the tap still sends what it stored"
     );
 
-    let heard = (0..400)
-        .find_map(|_| {
-            let payload = common::reading(&base, &id, &[]);
-            let last = payload["turns"]
-                .as_array()
-                .and_then(|turns| turns.last().cloned());
-            if last.is_some_and(|turn| turn["who"] == "model") {
-                Some(payload)
-            } else {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                None
-            }
-        })
-        .expect("the tap's note started a round and the model answered it");
-    let turns = heard["turns"].as_array().expect("turns");
-    let act = turns
-        .iter()
-        .rev()
-        .find(|turn| turn["who"] == "act")
-        .expect("the tap's act turn");
-    assert_eq!(
-        act["text"],
-        "Ada tapped it: go ahead, but cc me on the reply next time"
+    let heard = heard(&live.base, &id);
+    let act = turns(&heard).iter().rev().find(|turn| turn["who"] == "act");
+    check(
+        "the tap's act turn",
+        act.expect("the tap's act turn"),
+        &[
+            ("/text", is(format!("Ada tapped it: {note}"))),
+            ("/references", is(json!([format!("proposal:{id}/0")]))),
+        ],
     );
-    assert_eq!(
-        act["references"],
-        serde_json::json!([format!("proposal:{id}/0")])
-    );
+}
+
+fn changes(say: &str, acts: &Value, why: &str) -> String {
+    let args =
+        json!({"chain": "life", "acts": acts, "why": why, "sources": "todo:life/permitfiling"});
+    call(say, "propose_changes", &args)
 }
 
 #[test]
 fn a_changeset_add_and_complete_land_together_on_tap() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-changeset-tap")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "I will propose adding and closing it.",
-                "calls": [{"verb": "propose_changes", "args": {
-                  "chain": "life",
-                  "acts": [
-                    {"act": "add", "todo": "secretarychangetest",
-                     "body": "A changeset test todo", "rationale": "testing the tap",
-                     "priority": "50%"},
-                    {"act": "complete", "todo": "secretarychangetest", "note": "done, testing"}
-                  ],
-                  "why": "Testing that a changeset's acts land together.",
-                  "sources": "todo:life/permitfiling"
-                }}]}"#,
-            r#"{"say": "Proposed. Tap it when ready."}"#,
-        ]));
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-
-    let payload = exchange(&base, "add and close the changeset test todo");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-    let proposal = &payload["proposals"][0];
-    assert_eq!(proposal["state"], "standing");
-    assert_eq!(proposal["act"]["kind"], "changes");
-    assert_eq!(proposal["act"]["chain"], "life");
-    let rows = proposal["act"]["changes"].as_array().expect("rows");
-    assert_eq!(rows.len(), 2, "an add and a complete: {rows:?}");
-    assert_eq!(proposal["act"]["problem"], "");
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({}),
+    let acts = json!([
+        {"act": "add", "todo": "secretarychangetest", "body": "A changeset test todo",
+         "rationale": "testing the tap", "priority": "50%"},
+        {"act": "complete", "todo": "secretarychangetest", "note": "done, testing"},
+    ]);
+    let live = world(
+        "secretary-changeset-tap",
+        model([
+            changes(
+                "I will propose adding and closing it.",
+                &acts,
+                "Testing that a changeset's acts land together.",
+            ),
+            says("Proposed. Tap it when ready."),
+        ]),
+    )
+    .start();
+    let (id, payload) = exchange(&live, "add and close the changeset test todo");
+    check(
+        "exchange",
+        &payload,
+        &[
+            ("/proposals/0/state", is("standing")),
+            ("/proposals/0/act/kind", is("changes")),
+            ("/proposals/0/act/chain", is("life")),
+            ("/proposals/0/act/problem", is("")),
+        ],
     );
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "applied");
-    assert!(recorder.sent().is_empty(), "a changeset never sends mail");
+    let rows = &payload["proposals"][0]["act"]["changes"];
+    assert_eq!(
+        rows.as_array().map(Vec::len),
+        Some(2),
+        "an add and a complete: {rows:?}"
+    );
 
-    let mut todo = common::get(&format!("{base}/api/todo/secretarychangetest"));
-    assert_eq!(common::status(&todo), 200);
-    let todo = common::body_json(&mut todo);
-    let kinds: Vec<&str> = todo["stream"]
+    tap(&live, &id).expect(200, &[("/proposals/0/state", is("applied"))]);
+    assert!(live.sent.sent().is_empty(), "a changeset never sends mail");
+
+    let todo = live
+        .get("todo", "/api/todo/secretarychangetest")
+        .expect(200, &[]);
+    let kinds: Vec<&str> = todo.body["stream"]
         .as_array()
         .expect("a stream")
         .iter()
@@ -746,204 +615,152 @@ fn a_changeset_add_and_complete_land_together_on_tap() {
     // The completion rests on the content record its writer saw, so the stream orders them.
     assert_eq!(
         kinds,
-        vec!["Authored", "Completed"],
+        ["Authored", "Completed"],
         "the add's content record and the completion, in order: {kinds:?}"
     );
 }
 
 #[test]
 fn a_changeset_with_one_bad_act_stores_and_appends_nothing() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-changeset-bad-act")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "I will propose two adds.",
-                "calls": [{"verb": "propose_changes", "args": {
-                  "chain": "life",
-                  "acts": [
-                    {"act": "add", "todo": "secretarychangetest2",
-                     "body": "Should never land", "rationale": "testing atomicity",
-                     "priority": "50%"},
-                    {"act": "add", "todo": "secretarychangetest2",
-                     "body": "Already added by act 1", "rationale": "testing atomicity",
-                     "priority": "40%"}
-                  ],
-                  "why": "Testing that a bad act refuses the whole changeset.",
-                  "sources": "todo:life/permitfiling"
-                }}]}"#,
-            r#"{"say": "That did not work."}"#,
-        ]));
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-
-    let id = common::opened(&base, "A morning");
-    let payload = common::said(&base, &id, "add secretarychangetest2, twice");
+    let acts = json!([
+        {"act": "add", "todo": "secretarychangetest2", "body": "Should never land",
+         "rationale": "testing atomicity", "priority": "50%"},
+        {"act": "add", "todo": "secretarychangetest2", "body": "Already added by act 1",
+         "rationale": "testing atomicity", "priority": "40%"},
+    ]);
+    let live = world(
+        "secretary-changeset-bad-act",
+        model([
+            changes(
+                "I will propose two adds.",
+                &acts,
+                "Testing that a bad act refuses the whole changeset.",
+            ),
+            says("That did not work."),
+        ]),
+    )
+    .start();
+    let payload = asked(&live, "add secretarychangetest2, twice");
     assert!(
-        payload["proposals"]
-            .as_array()
-            .expect("proposals")
-            .is_empty(),
+        proposals(&payload).is_empty(),
         "a changeset with a bad act is never stored: {payload:?}"
     );
-    let turns = payload["turns"].as_array().expect("turns");
     assert!(
-        turns.iter().any(|turn| turn["who"] == "verb"
-            && turn["verb"] == "propose_changes"
-            && turn["outcome"]["is"] == "refused"
-            && turn["text"].as_str().unwrap_or_default().contains("act 2")
-            && turn["text"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("secretarychangetest2")),
-        "the model is told which act, and why: {turns:?}"
+        verb_turn(
+            &payload,
+            "propose_changes",
+            "refused",
+            &["act 2", "secretarychangetest2"]
+        ),
+        "the model is told which act, and why: {:?}",
+        turns(&payload)
     );
-    assert!(recorder.sent().is_empty());
-
-    assert_eq!(
-        common::status(&common::get(&format!(
-            "{base}/api/todo/secretarychangetest2"
-        ))),
-        404
-    );
+    assert!(live.sent.sent().is_empty());
+    live.get("todo", "/api/todo/secretarychangetest2")
+        .expect(404, &[]);
 }
 
 /// A viewer, and the box's own shell, which resolves to no peer, may read the conversations and
 /// answer no proposal.
 #[test]
 fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-viewer").whois(whois).model(script());
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let viewer = common::Server::new(Arc::new(fakes), deployment, Vec::new())
-        .v6()
-        .start()
-        .base;
-
-    let listing = common::get(&format!("{viewer}/api/stores/lines/skeleton"));
-    assert_eq!(
-        common::status(&listing),
-        200,
-        "a viewer may see what has been asked"
-    );
-
-    let fakes = Fakes::new("secretary-loopback")
-        .whois(common::FakeWhois::new().naming(common::v4(), ada()))
-        .model(script());
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
+    let viewer = world("secretary-viewer", script())
+        .served(common::Server::v6)
+        .start();
+    viewer
+        .get(
+            "a viewer may see what has been asked",
+            "/api/stores/lines/skeleton",
+        )
+        .expect(200, &[]);
     // Exempt, so the request arrives as the box's own shell rather than as a named peer.
-    let shell = common::start(Arc::new(fakes), deployment, common::loopback_is_this_box());
+    let shell = World::ada("secretary-loopback")
+        .model(script())
+        .this_box(common::loopback_is_this_box())
+        .start();
 
-    for (who, base) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
-        let path = "/api/secretary/conversations/anything/proposals/0/tap";
-        let response = common::act(
-            &format!("{base}{path}"),
-            &serde_json::json!({"value": "a value"}),
-        );
-        assert_eq!(common::status(&response), 403, "{path} let {who} through");
+    let prefix = "/api/secretary/conversations/anything/proposals/0";
+    for (who, live) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
+        live.post(
+            &format!("{who}: tap"),
+            &format!("{prefix}/tap"),
+            &json!({"value": "a value"}),
+        )
+        .expect(403, &[]);
     }
 }
 
 #[test]
 fn a_turn_carries_what_it_points_at_and_the_box_loads_it() {
-    let (base, _) = writing("secretary-references");
-    let id = common::opened(&base, "A morning");
-
+    let live = world("secretary-references", script()).start();
+    let id = common::opened(&live.base, "A morning");
+    let reference = vec!["todo:life/permitfiling".parse().expect("a reference")];
     let _ = common::say_with(
-        &base,
+        &live.base,
         &id,
         "is this still worth doing?",
-        vec!["todo:life/permitfiling".parse().expect("a reference")],
-        Vec::new(),
+        reference,
+        vec![],
     );
-    let payload = common::settled(&base, &id);
+    let payload = common::settled(&live.base, &id);
 
-    let turns = payload["turns"].as_array().expect("turns");
-    assert_eq!(turns[0]["who"], "person");
+    assert_eq!(turns(&payload)[0]["who"], "person");
     assert_eq!(
-        turns[0]["references"],
-        serde_json::json!(["todo:life/permitfiling"]),
+        turns(&payload)[0]["references"],
+        json!(["todo:life/permitfiling"]),
         "the chip is stored on the turn it was attached to"
     );
     assert!(
-        turns.iter().any(|turn| turn["who"] == "verb"
-            && turn["verb"] == "reference"
-            && turn["text"]
-                .as_str()
-                .unwrap_or_default()
-                .starts_with("todo:life/permitfiling")),
-        "the box looked it up and filed the answer as a turn: {turns:?}"
+        verb_turn(
+            &payload,
+            "reference",
+            "answered",
+            &["todo:life/permitfiling"]
+        ),
+        "the box looked it up and filed the answer as a turn: {:?}",
+        turns(&payload)
     );
 }
 
 #[test]
 fn the_two_refusals_a_question_can_earn() {
-    let (base, _) = writing("secretary-refusals");
-    let id = common::opened(&base, "A morning");
-
-    let blank = common::sealed(
-        &base,
-        &id,
-        &common::question(&base, "   ", Vec::new(), Vec::new()),
-    );
-    assert_eq!(common::refused_line(&base, &blank), "say something");
-
+    let live = world("secretary-refusals", script()).start();
+    let base = &live.base;
+    let id = common::opened(base, "A morning");
+    let blank = common::sealed(base, &id, &common::question(base, "   ", vec![], vec![]));
+    assert_eq!(common::refused_line(base, &blank), "say something");
     let nowhere = common::sealed(
-        &base,
+        base,
         "nosuchthing",
-        &common::question(&base, "hello", Vec::new(), Vec::new()),
+        &common::question(base, "hello", vec![], vec![]),
     );
-    assert!(common::refused_line(&base, &nowhere).contains("no conversation nosuchthing"));
+    assert!(common::refused_line(base, &nowhere).contains("no conversation nosuchthing"));
 
-    let traversal = common::get(&format!(
-        "{base}/api/secretary/conversations/..%2Fetc/blocks/{}",
+    let path = format!(
+        "/api/secretary/conversations/..%2Fetc/blocks/{}",
         "0".repeat(64)
-    ));
+    );
+    let status = live.get("traversal", &path).status;
     assert!(
-        matches!(common::status(&traversal), 400 | 404),
+        matches!(status, 400 | 404),
         "a path-shaped id must not read a file"
     );
 }
 
 #[test]
 fn a_broken_answer_is_its_source_block_by_block() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let model = common::FakeModel::saying_owned([format!(
-        r#"{{"say": "{}"}}"#,
-        common::BREAKS_THE_COMPILE
-    )]);
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let base = common::start(
-        Arc::new(
-            Fakes::new("secretary-render-broken")
-                .whois(whois)
-                .model(model),
-        ),
-        deployment,
-        Vec::new(),
-    );
-
-    let id = common::opened(&base, "A morning");
-    let payload = common::said(&base, &id, "say something broken");
-    let turns = payload["turns"].as_array().expect("turns");
-    let model_turn = turns
-        .iter()
-        .find(|turn| turn["who"] == "model")
-        .expect("the model answered a turn");
+    let broken = model([says(common::BREAKS_THE_COMPILE)]);
+    let live = World::ada("secretary-render-broken").model(broken).start();
+    let payload = asked(&live, "say something broken");
+    let answer = turns(&payload).iter().find(|turn| turn["who"] == "model");
+    let answer = answer.expect("the model answered a turn");
     assert!(
-        model_turn["blocks"]
+        answer["blocks"]
             .as_array()
             .expect("blocks")
             .iter()
             .all(|block| block["html"].is_null()),
-        "typst refuses this text, so every block is its source: {model_turn:?}"
+        "typst refuses this text, so every block is its source: {answer:?}"
     );
 }
 
@@ -952,57 +769,65 @@ mod default_conversation {
     use suzatary_lines::secretary::conversations::read_or_open_default;
     use suzatary_secretary::secretary::converse;
 
-    use super::{ada, common};
+    use super::common;
+    use common::ada;
 
-    fn simple_reply() -> common::FakeModel {
-        common::FakeModel::saying(["{\"say\": \"Nothing urgent since yesterday.\"}"])
-    }
-
-    #[test]
-    fn brief_lands_in_the_default_conversation_opening_it_first() {
-        let fakes = common::Fakes::new("brief-default").model(simple_reply());
+    /// The brief's own question, answered in conversation `id`.
+    fn briefed(
+        fakes: &common::Fakes,
+        id: &suzatary_base::conversation_id::ConversationId,
+    ) -> usize {
         let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-        let id = DEFAULT.clone();
-
-        let opened = read_or_open_default(
-            fakes.conversations.conversations(),
-            &fakes.model,
-            &id,
-            common::now(),
-        )
-        .expect("opens lazily");
-        assert_eq!(opened.title.get().map(String::as_str), Some("Secretary"));
-        assert!(opened.turns.is_empty());
-
+        let saying = suzatary_secretary::secretary::Saying {
+            text: "What changed since the last briefing?",
+            references: &[],
+            by: suzatary_secretary::secretary::Asker::Box(
+                suzatary_inbox::secretary::own_round::OwnRound::Brief,
+            ),
+        };
+        let settables = suzatary_connect::settings::Settables::default();
         let answered = converse(
             &fakes.secretary(),
             &deployment,
-            &suzatary_connect::settings::Settables::default(),
+            &settables,
             &[],
-            &id,
-            suzatary_secretary::secretary::Saying {
-                text: "What changed since the last briefing?",
-                references: &[],
-                by: suzatary_secretary::secretary::Asker::Box(
-                    suzatary_inbox::secretary::own_round::OwnRound::Brief,
-                ),
-            },
+            id,
+            saying,
             "system prompt",
         )
         .expect("the scripted model answers")
         .expect("a round ran");
+        answered.stored.turns.len()
+    }
+
+    fn fakes(tag: &str) -> common::Fakes {
+        common::Fakes::new(tag).model(super::model([super::says(
+            "Nothing urgent since yesterday.",
+        )]))
+    }
+
+    #[test]
+    fn brief_lands_in_the_default_conversation_opening_it_first() {
+        let fakes = fakes("brief-default");
+        let open = || {
+            read_or_open_default(
+                fakes.conversations.conversations(),
+                &fakes.model,
+                &DEFAULT,
+                common::now(),
+            )
+        };
+        let opened = open().expect("opens lazily");
+        assert_eq!(opened.title.get().map(String::as_str), Some("Secretary"));
+        assert!(opened.turns.is_empty());
+
+        let landed = briefed(&fakes, &DEFAULT);
         assert!(
-            !answered.stored.turns.is_empty(),
+            landed > 0,
             "the brief's own turn and the model's answer both landed"
         );
 
-        let again = read_or_open_default(
-            fakes.conversations.conversations(),
-            &fakes.model,
-            &id,
-            common::now(),
-        )
-        .expect("reads what is there");
+        let again = open().expect("reads what is there");
         assert_eq!(again.title.get().map(String::as_str), Some("Secretary"));
         assert_eq!(
             again.opened, opened.opened,
@@ -1010,15 +835,14 @@ mod default_conversation {
         );
         assert_eq!(
             again.turns.len(),
-            answered.stored.turns.len(),
+            landed,
             "the morning's turns are still there, and reading again adds none"
         );
     }
 
     #[test]
     fn new_begins_a_conversation_of_its_own_and_never_touches_the_default() {
-        let fakes = common::Fakes::new("brief-new").model(simple_reply());
-        let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
+        let fakes = fakes("brief-new");
         let (id, _) = suzatary_lines::secretary::conversations::begin(
             fakes.conversations.conversations(),
             &fakes.model,
@@ -1028,25 +852,7 @@ mod default_conversation {
         )
         .expect("begins a fresh conversation");
         assert_ne!(id.as_str(), DEFAULT.as_str(), "its own id, not the default");
-        let answered = converse(
-            &fakes.secretary(),
-            &deployment,
-            &suzatary_connect::settings::Settables::default(),
-            &[],
-            &id,
-            suzatary_secretary::secretary::Saying {
-                text: "What changed since the last briefing?",
-                references: &[],
-                by: suzatary_secretary::secretary::Asker::Box(
-                    suzatary_inbox::secretary::own_round::OwnRound::Brief,
-                ),
-            },
-            "system prompt",
-        )
-        .expect("the scripted model answers")
-        .expect("a round ran");
-        assert!(!answered.stored.turns.is_empty());
-
+        assert!(briefed(&fakes, &id) > 0);
         let missing = suzatary_lines::secretary::transcript::lines(
             fakes.conversations.conversations(),
             &DEFAULT,
@@ -1063,63 +869,49 @@ mod default_conversation {
 fn a_tap_on_an_act_begins_it_once_and_records_what_the_performer_said() {
     use suzatary_inbox::secretary::acts::Act;
 
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Arc::new(
-        Fakes::new("secretary-act-tap")
-            .whois(whois)
-            .model(auth_script("ada@example.com"))
-            .mailbox(holding("ada@example.com")),
-    );
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        acts: acting,
-        ..
-    } = common::Server::new(Arc::clone(&fakes), deployment, Vec::new()).start();
+    let live = world("secretary-act-tap", auth_script("ada@example.com"))
+        .faked(|fakes| fakes.mailbox(holding("ada@example.com")))
+        .start();
+    let (id, _) = exchange(&live, "sign in again");
+    assert!(live.acts.begun().is_empty(), "proposing performs nothing");
 
-    let id = exchange(&base, "sign in again")["id"]
-        .as_str()
-        .expect("an id")
-        .to_owned();
+    tap(&live, &id).expect(200, &[("/proposals/0/state", is("started"))]);
     let account =
         suzatary_mail::mail::address::EmailAddress::new("ada@example.com").expect("an address");
-    assert!(acting.begun().is_empty(), "proposing performs nothing");
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "started", "{after}");
-    let begun = acting.begun();
-    assert_eq!(begun.len(), 1, "exactly one act was begun");
-    assert_eq!(begun[0].0, id);
-    assert_eq!(begun[0].1, 0);
+    let consent = Act::Consent {
+        slot: suzatary_mail::mail::slot::Slot::Imap,
+        account,
+    };
     assert_eq!(
-        begun[0].2,
-        Act::Consent {
-            slot: suzatary_mail::mail::slot::Slot::Imap,
-            account
-        }
+        live.acts.begun(),
+        [(id, 0, consent)],
+        "exactly one act was begun"
     );
-    assert!(recorder.sent().is_empty(), "an act sends no mail");
+    assert!(live.sent.sent().is_empty(), "an act sends no mail");
+}
+
+fn holding(account: &str) -> common::FakeMailbox {
+    common::FakeMailbox::new().with_accounts(vec![account.to_owned()])
+}
+
+/// A world whose taps run the real acts against the scripted sign-in service `oauth`.
+fn acting(tag: &str, account: &str, oauth: common::ScriptedOauth) -> Live {
+    let name = tag.to_owned();
+    world(&format!("secretary-{tag}"), auth_script(account))
+        .faked(|fakes| fakes.mailbox(holding(account)))
+        .served_over(move |fakes, server| {
+            server.real_acts(
+                &name,
+                "her@study.test",
+                common::again(&fakes.conversations),
+                oauth,
+            )
+        })
+        .start()
 }
 
 #[test]
 fn a_tap_on_a_real_act_announces_the_code_and_then_the_grant() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Arc::new(
-        Fakes::new("secretary-real-act")
-            .whois(whois)
-            .model(auth_script("her@study.test"))
-            .mailbox(holding("her@study.test")),
-    );
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-
     // One pending poll a second apart before the grant, so the tap's own answer is read while
     // the flow still runs, however long that read takes.
     let oauth = common::ScriptedOauth::new(vec![
@@ -1128,77 +920,52 @@ fn a_tap_on_a_real_act_announces_the_code_and_then_the_grant() {
             1,
             900,
         ))),
-        Ok(common::answered(
-            serde_json::json!({"error": "authorization_pending"}),
-        )),
+        Ok(common::answered(json!({"error": "authorization_pending"}))),
         Ok(common::answered(common::ScriptedOauth::granted(
             "refresh-from-the-act",
         ))),
     ]);
-    let base = common::Server::new(Arc::clone(&fakes), deployment, Vec::new())
-        .real_acts(
-            "real-act",
-            "her@study.test",
-            common::again(&fakes.conversations),
-            oauth,
-        )
-        .start()
-        .base;
+    let live = acting("real-act", "her@study.test", oauth);
+    let (id, _) = exchange(&live, "sign in again");
+    let after = tap(&live, &id).expect(200, &[("/proposals/0/state", is("started"))]);
 
-    let id = exchange(&base, "sign in again")["id"]
-        .as_str()
-        .expect("an id")
-        .to_owned();
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "started", "{after}");
-
-    let turns = after["turns"].as_array().expect("turns");
-    let announced = turns.last().expect("at least the announced turn");
-    assert_eq!(
-        announced["who"], "box",
-        "the box relays the sign-in, not the owner"
-    );
-    let text = announced["text"].as_str().expect("text");
-    assert!(text.contains("ABCD-EFGH"), "{text}");
-    assert!(text.contains("https://microsoft.com/devicelogin"), "{text}");
-    assert!(text.contains("her@study.test"), "{text}");
-    // Only `message`, `verification_uri`, `user_code` and the expiry may reach a turn.
-    assert!(
-        !text.contains("the-secret-code-for-ABCD-EFGH"),
-        "the device code's own bytes must never reach a turn: {text}"
+    let sent = turns(&after.body);
+    // The box relays the sign-in, not the owner; only `message`, `verification_uri`, `user_code`
+    // and the expiry may reach a turn.
+    check(
+        "the announced turn",
+        sent.last().expect("at least the announced turn"),
+        &[
+            ("/who", is("box")),
+            ("/text", has("ABCD-EFGH")),
+            ("/text", has("https://microsoft.com/devicelogin")),
+            ("/text", has("her@study.test")),
+            ("/text", lacks("the-secret-code-for-ABCD-EFGH")),
+        ],
     );
 
-    let before = act_turns(turns);
-    let acted = common::poll_conversation(&base, &id, |body| {
-        body["proposals"][0]["state"] == "acted"
-            && body["turns"]
-                .as_array()
-                .is_some_and(|turns| act_turns(turns) > before)
+    let before = act_turns(sent);
+    let acted = common::poll_conversation(&live.base, &id, |body| {
+        body["proposals"][0]["state"] == "acted" && act_turns(turns(body)) > before
     });
+    check(
+        "the grant",
+        &acted,
+        &[("/proposals/0/outcome", has("her@study.test"))],
+    );
+    assert_eq!(act_turns(turns(&acted)), before + 1);
     assert!(
-        acted["proposals"][0]["outcome"]
-            .as_str()
-            .expect("outcome")
-            .contains("her@study.test"),
+        last_act(turns(&acted)).contains("her@study.test"),
         "{acted}"
     );
-    let turns_after = acted["turns"].as_array().expect("turns");
-    assert_eq!(act_turns(turns_after), act_turns(turns) + 1);
-    assert!(last_act(turns_after).contains("her@study.test"), "{acted}");
 }
 
 /// How many of the box's lines a transcript holds, since a tap's round may add a model turn too.
-fn act_turns(turns: &[serde_json::Value]) -> usize {
+fn act_turns(turns: &[Value]) -> usize {
     turns.iter().filter(|turn| turn["who"] == "box").count()
 }
 
-fn last_act(turns: &[serde_json::Value]) -> &str {
+fn last_act(turns: &[Value]) -> &str {
     turns
         .iter()
         .rev()
@@ -1209,441 +976,272 @@ fn last_act(turns: &[serde_json::Value]) -> &str {
 
 #[test]
 fn a_real_act_for_an_account_not_on_the_roster_fails_and_asks_the_transport_nothing() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Arc::new(
-        Fakes::new("secretary-real-act-unknown")
-            .whois(whois)
-            .model(auth_script("nope@elsewhere.test"))
-            .mailbox(holding("nope@elsewhere.test")),
+    let live = acting(
+        "real-act-unknown",
+        "nope@elsewhere.test",
+        common::ScriptedOauth::new(vec![]),
     );
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-
-    let base = common::Server::new(Arc::clone(&fakes), deployment, Vec::new())
-        .real_acts(
-            "real-act-unknown",
-            "her@study.test",
-            common::again(&fakes.conversations),
-            common::ScriptedOauth::new(Vec::new()),
-        )
-        .start()
-        .base;
-
-    let id = exchange(&base, "sign in again")["id"]
-        .as_str()
-        .expect("an id")
-        .to_owned();
-
-    let mut tapped = common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "failed", "{after}");
-    let reason = after["proposals"][0]["outcome"].as_str().expect("a reason");
-    assert!(reason.contains("nope@elsewhere.test"), "{reason}");
-    assert!(
-        !reason.contains("ran out of answers"),
-        "the transport must never have been asked: {reason}"
+    let (id, _) = exchange(&live, "sign in again");
+    // The transport must never have been asked.
+    tap(&live, &id).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals/0/outcome", has("nope@elsewhere.test")),
+            ("/proposals/0/outcome", lacks("ran out of answers")),
+        ],
     );
 }
 
 #[test]
 fn revises_leaves_exactly_one_waiting() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-decision-revises")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "First draft.",
-                "calls": [{"verb": "propose_email", "args": {
-                  "account": "her@example.invalid",
-                  "to": "counsel@example.test",
-                  "subject": "The deed documents",
-                  "body": "Sending the documents today.",
-                  "why": "Counsel asked for the exhibits.",
-                  "sources": "mail:a1b2c3d4e5f6"
-                }}]}"#,
-            r#"{"say": "Proposed the first draft."}"#,
-            r#"{"say": "Actually the subject was wrong, here is the fix.",
-                "calls": [{"verb": "propose_email", "args": {
-                  "account": "her@example.invalid",
-                  "to": "counsel@example.test",
-                  "subject": "The deed documents, corrected",
-                  "body": "Sending the documents today, corrected subject.",
-                  "why": "The first draft had the wrong subject line.",
-                  "sources": "mail:a1b2c3d4e5f6",
-                  "revises": 0
-                }}]}"#,
-            r#"{"say": "Proposed the corrected draft."}"#,
-        ]));
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let base = common::Server::new(Arc::new(fakes), deployment, Vec::new())
-        .start()
-        .base;
+    let corrected = json!({"subject": "The deed documents, corrected",
+        "body": "Sending the documents today, corrected subject.",
+        "why": "The first draft had the wrong subject line.", "revises": 0});
+    let live = world(
+        "secretary-decision-revises",
+        model([
+            email("First draft.", &json!({})),
+            says("Proposed the first draft."),
+            email(
+                "Actually the subject was wrong, here is the fix.",
+                &corrected,
+            ),
+            says("Proposed the corrected draft."),
+        ]),
+    )
+    .start();
+    let id = common::opened(&live.base, "A morning");
+    let first = common::said(&live.base, &id, "propose the harrow reply");
+    assert_eq!(proposals(&first).len(), 1);
 
-    let id = common::opened(&base, "A morning");
-
-    let after_first = common::said(&base, &id, "propose the harrow reply");
-    assert_eq!(
-        after_first["proposals"]
-            .as_array()
-            .expect("proposals")
-            .len(),
-        1
+    let second = common::said(&live.base, &id, "fix the subject and resend");
+    assert_eq!(proposals(&second).len(), 2, "{:?}", proposals(&second));
+    check(
+        "the revision",
+        &second,
+        &[
+            // Never a dismissal in Ada's own words.
+            ("/proposals/0/state", is("superseded")),
+            ("/proposals/1/state", is("standing")),
+        ],
     );
-
-    let after_second = common::said(&base, &id, "fix the subject and resend");
-    let proposals = after_second["proposals"].as_array().expect("proposals");
-    assert_eq!(proposals.len(), 2, "{proposals:?}");
-    assert_eq!(
-        proposals[0]["state"], "superseded",
-        "the revised draft supersedes the one it replaces, never a dismissal in Ada's own words: {proposals:?}"
-    );
-    assert_eq!(proposals[1]["state"], "standing");
 }
 
 /// `withdraw_proposal` leaves none waiting and reads as withdrawn with the reason, never as the
 /// owner's no.
 #[test]
 fn withdraw_leaves_none_waiting() {
-    let whois = common::FakeWhois::new()
-        .naming(common::v4(), ada())
-        .naming(common::v6(), guest());
-    let fakes = Fakes::new("secretary-decision-withdraw")
-        .whois(whois)
-        .model(FakeModel::saying([
-            r#"{"say": "Here is the draft.",
-                "calls": [{"verb": "propose_email", "args": {
-                  "account": "her@example.invalid",
-                  "to": "counsel@example.test",
-                  "subject": "The deed documents",
-                  "body": "Sending the documents today.",
-                  "why": "Counsel asked for the exhibits.",
-                  "sources": "mail:a1b2c3d4e5f6"
-                }}]}"#,
-            r#"{"say": "Proposed."}"#,
-            r#"{"say": "He called and it is resolved, withdrawing this.",
-                "calls": [{"verb": "withdraw_proposal", "args": {
-                  "index": 0,
-                  "why": "He called counsel directly; this draft is moot."
-                }}]}"#,
-            r#"{"say": "Withdrawn."}"#,
-        ]));
-    let deployment = common::deployment([ada(), guest()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-
-    let after = common::said(&base, &id, "he called counsel himself, withdraw the draft");
-    let proposals = after["proposals"].as_array().expect("proposals");
+    let why = "He called counsel directly; this draft is moot.";
+    let withdraw = call(
+        "He called and it is resolved, withdrawing this.",
+        "withdraw_proposal",
+        &json!({"index": 0, "why": why}),
+    );
+    let live = world(
+        "secretary-decision-withdraw",
+        model([
+            email("Here is the draft.", &json!({})),
+            says("Proposed."),
+            withdraw,
+            says("Withdrawn."),
+        ]),
+    )
+    .start();
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    let after = common::said(
+        &live.base,
+        &id,
+        "he called counsel himself, withdraw the draft",
+    );
     assert_eq!(
-        proposals.len(),
+        proposals(&after).len(),
         1,
-        "withdrawing appends no new proposal: {proposals:?}"
+        "withdrawing appends no new proposal"
     );
-    assert_eq!(proposals[0]["state"], "withdrawn");
-    assert_eq!(
-        proposals[0]["outcome"],
-        "He called counsel directly; this draft is moot."
+    check(
+        "the withdrawal",
+        &after,
+        &[
+            ("/proposals/0/state", is("withdrawn")),
+            ("/proposals/0/outcome", is(why)),
+        ],
     );
-    assert!(recorder.sent().is_empty(), "withdrawing sends nothing");
+    assert!(live.sent.sent().is_empty(), "withdrawing sends nothing");
 }
 
-fn inbox(base: &str) -> Vec<serde_json::Value> {
+fn inbox(base: &str) -> Vec<Value> {
     common::inbox_listing(base, "2026-10-03T12:00:00")
 }
 
 #[test]
 fn the_inbox_lists_each_proposal_and_where_it_stands() {
-    let proposing = r#"{"say": "Here is the reply.",
-        "calls": [{"verb": "propose_email", "args": {
-          "account": "her@example.invalid", "to": "counsel@example.test",
-          "subject": "The deed documents", "body": "Sending the documents today.",
-          "why": "Counsel asked for the exhibits.", "sources": "mail:a1b2c3d4e5f6"}}]}"#;
-    let to_mira = r#"{"say": "Here is the reply.",
-        "calls": [{"verb": "propose_email", "args": {
-          "account": "her@example.invalid", "to": "mira@example.test",
-          "subject": "The deed documents", "body": "Sending the documents today.",
-          "why": "Counsel asked for the exhibits.", "sources": "mail:a1b2c3d4e5f6"}}]}"#;
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("secretary-inbox-route")
-        .whois(whois)
-        .model(FakeModel::saying([
-            proposing,
-            r#"{"say": "Proposed."}"#,
+    let to_mira = email("Here is the reply.", &json!({"to": "mira@example.test"}));
+    let live = World::ada("secretary-inbox-route")
+        .model(model([
+            email("Here is the reply.", &json!({})),
+            says("Proposed."),
             to_mira,
-            r#"{"say": "Proposed."}"#,
-            r#"{"say": "Understood."}"#,
-        ]));
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-    let tapped = exchange(&base, "propose the harrow reply");
-    let tapped_id = tapped["id"].as_str().expect("an id").to_owned();
-    let dismissed = exchange(&base, "propose the harrow reply again");
-    let dismissed_id = dismissed["id"].as_str().expect("an id").to_owned();
+            says("Proposed."),
+            says("Understood."),
+        ]))
+        .start();
+    let (tapped, _) = exchange(&live, "propose the harrow reply");
+    let (dismissed, _) = exchange(&live, "propose the harrow reply again");
 
-    let before = inbox(&base);
+    let before = inbox(&live.base);
     assert_eq!(before.len(), 2, "{before:?}");
     assert!(
         before
             .iter()
             .all(|row| row["state"]["kind"] == "open" && row["value"] == "absent")
     );
-    assert_eq!(
-        before[0]["asked"],
-        serde_json::json!(format!("proposal:{tapped_id}/0"))
-    );
+    assert_eq!(before[0]["asked"], json!(format!("proposal:{tapped}/0")));
 
-    assert_eq!(
-        common::status(&answer(&base, &tapped_id, "tap", &serde_json::json!({}))),
-        200
-    );
-    assert_eq!(recorder.sent().len(), 1);
-    assert_eq!(
-        common::status(&answer(
-            &base,
-            &dismissed_id,
-            "dismiss",
-            &serde_json::json!({"reason": "wrong person, this goes to Mira"})
-        )),
-        200
-    );
-    let after = inbox(&base);
+    tap(&live, &tapped).expect(200, &[]);
+    assert_eq!(live.sent.sent().len(), 1);
+    dismiss(&live, &dismissed, "wrong person, this goes to Mira").expect(200, &[]);
+    let after = inbox(&live.base);
     assert_eq!(after[0]["state"]["kind"], "completed", "{after:?}");
     assert_eq!(after[1]["state"]["kind"], "cancelled", "{after:?}");
     assert!(after[1]["state"]["at"].is_string(), "{after:?}");
 
-    let mut fold = common::get(&format!("{base}/api/fold"));
-    let fold = common::body_json(&mut fold);
+    let fold = live.get("fold", "/api/fold").expect(200, &[]);
     assert!(
-        fold["entries"]
+        fold.body["entries"]
             .as_array()
             .expect("entries")
             .iter()
             .all(|entry| entry["authored"]["block"]["kind"] != "decision"),
-        "a proposal writes nothing on life: {fold:?}"
+        "a proposal writes nothing on life: {:?}",
+        fold.body
     );
 }
 
-fn failing(
-    tag: &str,
-    failures: impl IntoIterator<Item = suzatary_inbox::secretary::responded::Performed>,
-) -> (String, Arc<Recorder>) {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new(tag).whois(whois).model(script());
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, sent, .. } =
-        common::Server::new(Arc::new(fakes), deployment, Vec::new())
-            .failing(failures)
-            .start();
-    (base, sent)
-}
-
-fn answer(
-    base: &str,
-    id: &str,
-    verb: &str,
-    body: &serde_json::Value,
-) -> ureq::http::Response<ureq::Body> {
-    common::act_card(
-        &format!("{base}/api/secretary/conversations/{id}/proposals/0/{verb}"),
-        body,
-    )
+/// A world whose first send fails with `failure`.
+fn failing(tag: &str, failure: suzatary_inbox::secretary::responded::Performed) -> Live {
+    World::ada(tag)
+        .model(script())
+        .served(move |server| server.failing([failure]))
+        .start()
 }
 
 #[test]
 fn a_send_that_sent_nothing_is_tried_again() {
-    let (base, recorder) = failing(
+    let reason = "auth: the tenant has SMTP AUTH off".to_owned();
+    let live = failing(
         "secretary-decision-failed-send",
-        [suzatary_inbox::secretary::responded::Tried::NotSent {
-            reason: "auth: the tenant has SMTP AUTH off".to_owned(),
-        }
-        .into()],
+        suzatary_inbox::secretary::responded::Tried::NotSent { reason }.into(),
     );
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
+    let (id, _) = exchange(&live, "propose the harrow reply");
 
-    let mut tapped = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(
-        common::status(&tapped),
+    // A refused send is recorded, not a 500.
+    tap(&live, &id).expect(
         200,
-        "a refused send is recorded, not a 500"
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals/0/tries", is(1)),
+            ("/proposals/0/card/answers/0/label", is("Try again")),
+        ],
     );
-    let after = common::body_json(&mut tapped);
-    let card = &after["proposals"][0];
-    assert_eq!(card["state"], "failed");
-    assert_eq!(card["tries"], 1);
-    assert_eq!(card["card"]["answers"][0]["label"], "Try again");
-    assert!(recorder.sent().is_empty());
+    assert!(live.sent.sent().is_empty());
 
-    let mut again = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(common::status(&again), 200);
-    let after = common::body_json(&mut again);
-    assert_eq!(after["proposals"][0]["state"], "sent");
-    assert_eq!(after["proposals"][0]["tries"], 2);
-    assert_eq!(recorder.sent().len(), 1, "sent once, by the second tap");
-
-    let mut third = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(common::status(&third), 200, "the send on record answers");
-    assert_eq!(
-        common::body_json(&mut third)["proposals"][0]["state"],
-        "sent"
+    tap(&live, &id).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("sent")),
+            ("/proposals/0/tries", is(2)),
+        ],
     );
-    assert_eq!(recorder.sent().len(), 1, "a sent message is sent once");
+    assert_eq!(live.sent.sent().len(), 1, "sent once, by the second tap");
+    // The send on record answers.
+    tap(&live, &id).expect(200, &[("/proposals/0/state", is("sent"))]);
+    assert_eq!(live.sent.sent().len(), 1, "a sent message is sent once");
 }
 
 #[test]
 fn a_send_that_may_have_gone_is_never_sent_again() {
-    let (base, recorder) = failing(
+    let reason = "the message was handed over and no answer came: reset".to_owned();
+    let live = failing(
         "secretary-decision-unknown-send",
-        [suzatary_inbox::secretary::responded::Done::MayHaveGone {
-            reason: "the message was handed over and no answer came: reset".to_owned(),
-        }
-        .into()],
+        suzatary_inbox::secretary::responded::Done::MayHaveGone { reason }.into(),
     );
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-
-    let mut tapped = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(common::status(&tapped), 200);
-    let after = common::body_json(&mut tapped);
-    assert_eq!(after["proposals"][0]["state"], "unknown");
-    assert_eq!(
-        after["proposals"][0]["card"]["answers"],
-        serde_json::json!([])
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    tap(&live, &id).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("unknown")),
+            ("/proposals/0/card/answers", is(json!([]))),
+        ],
     );
     assert_eq!(
-        inbox(&base)[0]["state"]["kind"],
+        inbox(&live.base)[0]["state"]["kind"],
         "open",
         "listed while it may have gone"
     );
-
-    let mut again = answer(&base, &id, "tap", &serde_json::json!({}));
-    assert_eq!(
-        common::status(&again),
-        200,
-        "the response on record answers"
-    );
-    assert_eq!(
-        common::body_json(&mut again)["proposals"][0]["state"],
-        "unknown"
-    );
-    let mut dismissed = answer(
-        &base,
-        &id,
-        "dismiss",
-        &serde_json::json!({"reason": "it went, Sent has it"}),
-    );
-    assert_eq!(common::status(&dismissed), 200);
-    assert_eq!(
-        common::body_json(&mut dismissed)["proposals"][0]["state"],
-        "unknown",
-        "no answer settles a send that may have gone"
-    );
-    assert!(recorder.sent().is_empty(), "never sent at all");
+    // The response on record answers.
+    tap(&live, &id).expect(200, &[("/proposals/0/state", is("unknown"))]);
+    // No answer settles a send that may have gone.
+    dismiss(&live, &id, "it went, Sent has it")
+        .expect(200, &[("/proposals/0/state", is("unknown"))]);
+    assert!(live.sent.sent().is_empty(), "never sent at all");
 }
 
 #[test]
 fn the_same_email_proposed_twice_is_one_object_and_sends_once() {
-    let proposing = r#"{"say": "Here is the reply.",
-        "calls": [{"verb": "propose_email", "args": {
-          "account": "her@example.invalid", "to": "counsel@example.test",
-          "subject": "The deed documents", "body": "Sending the documents today.",
-          "why": "Counsel asked for the exhibits.", "sources": "mail:a1b2c3d4e5f6"}}]}"#;
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("secretary-same-email-twice")
-        .whois(whois)
-        .model(FakeModel::saying([
+    let proposing = email("Here is the reply.", &json!({}));
+    let live = World::ada("secretary-same-email-twice")
+        .model(model([
+            proposing.clone(),
+            says("Proposed."),
             proposing,
-            r#"{"say": "Proposed."}"#,
-            proposing,
-            r#"{"say": "Proposed again."}"#,
-        ]));
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running {
-        base,
-        sent: recorder,
-        ..
-    } = common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-    let first = exchange(&base, "propose the harrow reply");
-    let second = exchange(&base, "propose the harrow reply");
-    let (one, two) = (
-        first["id"].as_str().expect("an id").to_owned(),
-        second["id"].as_str().expect("an id").to_owned(),
-    );
+            says("Proposed again."),
+        ]))
+        .start();
+    let (one, _) = exchange(&live, "propose the harrow reply");
+    let (two, _) = exchange(&live, "propose the harrow reply");
     assert_ne!(one, two, "two conversations");
+    assert_eq!(inbox(&live.base).len(), 1, "one object");
 
-    assert_eq!(inbox(&base).len(), 1, "one object");
-
-    assert_eq!(
-        common::status(&answer(&base, &one, "tap", &serde_json::json!({}))),
-        200
-    );
-    let mut again = answer(&base, &two, "tap", &serde_json::json!({}));
-    assert_eq!(common::status(&again), 200);
-    assert_eq!(
-        common::body_json(&mut again)["proposals"][0]["state"],
-        "sent"
-    );
-    assert_eq!(recorder.sent().len(), 1, "sent once");
+    tap(&live, &one).expect(200, &[]);
+    tap(&live, &two).expect(200, &[("/proposals/0/state", is("sent"))]);
+    assert_eq!(live.sent.sent().len(), 1, "sent once");
 }
 
 #[test]
 fn a_send_that_sent_nothing_may_be_dismissed() {
-    let (base, _) = failing(
+    let reason = "connect: refused".to_owned();
+    let live = failing(
         "secretary-decision-failed-dismissed",
-        [suzatary_inbox::secretary::responded::Tried::NotSent {
-            reason: "connect: refused".to_owned(),
-        }
-        .into()],
+        suzatary_inbox::secretary::responded::Tried::NotSent { reason }.into(),
     );
-    let payload = exchange(&base, "propose the harrow reply");
-    let id = payload["id"].as_str().expect("an id").to_owned();
-    assert_eq!(
-        common::status(&answer(&base, &id, "tap", &serde_json::json!({}))),
-        200
-    );
-    let mut dismissed = answer(
-        &base,
-        &id,
-        "dismiss",
-        &serde_json::json!({"reason": "not now"}),
-    );
-    assert_eq!(common::status(&dismissed), 200);
-    assert_eq!(
-        common::body_json(&mut dismissed)["proposals"][0]["state"],
-        "dismissed"
-    );
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    tap(&live, &id).expect(200, &[]);
+    dismiss(&live, &id, "not now").expect(200, &[("/proposals/0/state", is("dismissed"))]);
 }
 
 #[test]
 fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
-    let (base, _) = writing("photo");
-    // FF D8 FF E0 starts a JPEG, which is all the sniff reads.
-    let mut stored = common::act(
-        &format!("{base}/api/secretary/attachments"),
-        &serde_json::json!({"file": "/9j/4A=="}),
-    );
-    assert_eq!(common::status(&stored), 200);
-    let answer = common::body_json(&mut stored);
-    assert_eq!(answer["kind"], "kept");
-    let stored = &answer["file"];
-    assert_eq!(stored["media_type"], "image/jpeg");
-    assert_eq!(stored["name"], "", "a photo has no name");
-    assert_eq!(stored["private"], "", "on the box");
-    let id = stored["id"].as_str().expect("an id").to_owned();
-
+    let live = world("photo", script()).start();
+    let base = &live.base;
+    // FF D8 FF E0 starts a JPEG, which is all the sniff reads. A photo has no name, and is kept
+    // on the box.
+    let kept = live
+        .post(
+            "keep",
+            "/api/secretary/attachments",
+            &json!({"file": "/9j/4A=="}),
+        )
+        .expect(
+            200,
+            &[
+                ("/kind", is("kept")),
+                ("/file/media_type", is("image/jpeg")),
+                ("/file/name", is("")),
+                ("/file/private", is("")),
+            ],
+        );
+    let id = kept.body["file"]["id"].as_str().expect("an id").to_owned();
     let mut served = common::get(&format!("{base}/api/secretary/attachments/{id}"));
     assert_eq!(common::status(&served), 200);
     assert_eq!(
@@ -1657,13 +1255,16 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
             .expect("nosniff"),
         "nosniff"
     );
-    let bytes = served.body_mut().read_to_vec().expect("a body");
-    assert_eq!(bytes, [0xFF, 0xD8, 0xFF, 0xE0]);
+    assert_eq!(
+        served.body_mut().read_to_vec().expect("a body"),
+        [0xFF, 0xD8, 0xFF, 0xE0]
+    );
 
-    let conversation = common::opened(&base, "A photo");
+    let conversation = common::opened(base, "A photo");
     let photo: suzatary_held::attachment::Attachment =
-        serde_json::from_value(answer["attachment"].clone()).expect("the file as a turn holds it");
-    let _ = common::say_with(&base, &conversation, "", Vec::new(), vec![photo]);
+        serde_json::from_value(kept.body["attachment"].clone())
+            .expect("the file as a turn holds it");
+    let _ = common::say_with(base, &conversation, "", vec![], vec![photo]);
 }
 
 /// A PDF naming an SSN is held for the owner, then kept in his Drive on his say: the first
@@ -1672,94 +1273,92 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
 #[test]
 fn a_pdf_naming_an_ssn_is_held_then_kept_privately_in_the_drive() {
     use base64::Engine as _;
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Fakes::new("private").whois(whois).model(script());
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, vault, .. } =
-        common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
+    let live = World::ada("private").model(script()).start();
+    let base = &live.base;
     let w2 = common::pdf_saying("SSN 123-45-6789 wages 70000");
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&w2);
+    let file = base64::engine::general_purpose::STANDARD.encode(&w2);
+    let upload = |step, private: Option<bool>| {
+        let mut body = json!({ "file": file, "name": "w2.pdf" });
+        if let Some(private) = private {
+            body["private"] = json!(private);
+        }
+        live.post(step, "/api/secretary/attachments", &body)
+    };
 
-    let mut held = common::act(
-        &format!("{base}/api/secretary/attachments"),
-        &serde_json::json!({ "file": encoded, "name": "w2.pdf" }),
+    upload("held", None).expect(
+        200,
+        &[
+            ("/kind", is("sensitive")),
+            ("/why", has("identity number")),
+            ("/folder", is("/my-files/Suzatary/Private")),
+        ],
     );
-    assert_eq!(common::status(&held), 200);
-    let held = common::body_json(&mut held);
-    assert_eq!(held["kind"], "sensitive");
     assert!(
-        held["why"]
-            .as_str()
-            .is_some_and(|why| why.contains("identity number")),
-        "{held}"
-    );
-    assert_eq!(held["folder"], "/my-files/Suzatary/Private");
-    assert!(
-        vault.0.lock().expect("unpoisoned").is_empty(),
+        live.vault.0.lock().expect("unpoisoned").is_empty(),
         "nothing kept yet"
     );
 
-    let mut kept = common::act(
-        &format!("{base}/api/secretary/attachments"),
-        &serde_json::json!({ "file": encoded, "name": "w2.pdf", "private": true }),
-    );
-    assert_eq!(common::status(&kept), 200);
-    let kept = common::body_json(&mut kept);
-    assert_eq!(kept["kind"], "kept");
-    let file = &kept["file"];
-    let id = file["id"].as_str().expect("an id").to_owned();
+    let kept = upload("kept", Some(true)).expect(200, &[("/kind", is("kept"))]);
+    let id = kept.body["file"]["id"].as_str().expect("an id").to_owned();
     let drive_name = format!("{} w2.pdf", &id[..8]);
-    assert_eq!(
-        file["private"],
-        format!("/my-files/Suzatary/Private/{drive_name}")
+    let private = format!("/my-files/Suzatary/Private/{drive_name}");
+    check(
+        "kept",
+        &kept.body,
+        &[("/file/private", is(private.as_str()))],
     );
     assert_eq!(
-        vault.0.lock().expect("unpoisoned").as_slice(),
+        live.vault.0.lock().expect("unpoisoned").as_slice(),
         [(drive_name, w2)]
     );
+    live.get("served", &format!("/api/secretary/attachments/{id}"))
+        .expect(404, &[]);
 
-    let served = common::get(&format!("{base}/api/secretary/attachments/{id}"));
-    assert_eq!(common::status(&served), 404, "a private file is not served");
-
-    let conversation = common::opened(&base, "Taxes");
-    let private: suzatary_held::attachment::Attachment =
-        serde_json::from_value(kept["attachment"].clone()).expect("the file as a turn holds it");
-    let renamed = private.clone().named("renamed.pdf").expect("a name");
+    let conversation = common::opened(base, "Taxes");
+    let held: suzatary_held::attachment::Attachment =
+        serde_json::from_value(kept.body["attachment"].clone())
+            .expect("the file as a turn holds it");
+    let renamed = held.clone().named("renamed.pdf").expect("a name");
     let refused = common::sealed(
-        &base,
+        base,
         &conversation,
-        &common::question(&base, "send this", Vec::new(), vec![renamed]),
+        &common::question(base, "send this", vec![], vec![renamed]),
     );
     assert!(
-        common::refused_line(&base, &refused).contains("not as the box holds it"),
+        common::refused_line(base, &refused).contains("not as the box holds it"),
         "a private file is named when it was kept, never by the page"
     );
     let _ = common::say_with(
-        &base,
+        base,
         &conversation,
         "send this to the accountant",
-        Vec::new(),
-        vec![private],
+        vec![],
+        vec![held],
     );
-    let said = common::settled(&base, &conversation);
-    let turns = said["turns"].as_array().expect("turns");
-    let on_turn = &turns[0]["attachments"][0];
-    assert_eq!(on_turn["name"], "w2.pdf", "named when it was kept");
-    assert_eq!(on_turn["private"], file["private"]);
+    let said = common::settled(base, &conversation);
+    check(
+        "the turn",
+        &said,
+        &[
+            ("/turns/0/attachments/0/name", is("w2.pdf")),
+            ("/turns/0/attachments/0/private", is(private.as_str())),
+        ],
+    );
 }
 
-fn uploaded(base: &str, bytes: &[u8], name: &str, private: bool) -> serde_json::Value {
+thread_local! {
+    static KEPT: std::cell::RefCell<std::collections::BTreeMap<String, Value>> =
+        std::cell::RefCell::default();
+}
+
+fn uploaded(live: &Live, bytes: &[u8], name: &str, private: bool) -> Value {
     use base64::Engine as _;
-    let mut answered = common::act(
-        &format!("{base}/api/secretary/attachments"),
-        &serde_json::json!({
-            "file": base64::engine::general_purpose::STANDARD.encode(bytes),
-            "name": name,
-            "private": private,
-        }),
-    );
-    assert_eq!(common::status(&answered), 200);
-    let answered = common::body_json(&mut answered);
+    let file = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let body = json!({ "file": file, "name": name, "private": private });
+    let answered = live
+        .post("upload", "/api/secretary/attachments", &body)
+        .expect(200, &[])
+        .body;
     if let Some(id) = answered["file"]["id"].as_str() {
         KEPT.with(|kept| {
             kept.borrow_mut()
@@ -1769,12 +1368,7 @@ fn uploaded(base: &str, bytes: &[u8], name: &str, private: bool) -> serde_json::
     answered
 }
 
-thread_local! {
-    static KEPT: std::cell::RefCell<std::collections::BTreeMap<String, serde_json::Value>> =
-        std::cell::RefCell::default();
-}
-
-fn sending(base: &str, id: &str, say: &str, files: &[(&str, &str)]) -> serde_json::Value {
+fn sending(base: &str, id: &str, say: &str, files: &[(&str, &str)]) -> Value {
     let attachments = files
         .iter()
         .map(|(file, name)| {
@@ -1787,25 +1381,44 @@ fn sending(base: &str, id: &str, say: &str, files: &[(&str, &str)]) -> serde_jso
             }
         })
         .collect();
-    let _ = common::say_with(base, id, say, Vec::new(), attachments);
+    let _ = common::say_with(base, id, say, vec![], attachments);
     common::settled(base, id)
 }
 
-fn opened(base: &str, title: &str) -> String {
-    common::opened(base, title)
+/// `pdf` uploaded and sent in a new conversation, "A lease": its file id and the conversation.
+fn lease_sent(live: &Live, pdf: &[u8]) -> (String, String) {
+    let lease = uploaded(live, pdf, "lease.pdf", false)["file"]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let sent_in = common::opened(&live.base, "A lease");
+    sending(
+        &live.base,
+        &sent_in,
+        "here is the lease",
+        &[(&lease, "lease.pdf")],
+    );
+    (lease, sent_in)
 }
 
-fn verb_answers(payload: &serde_json::Value, verb: &str) -> Vec<serde_json::Value> {
-    payload["turns"]
-        .as_array()
-        .expect("turns")
+fn verb_answers(payload: &Value, verb: &str) -> Vec<Value> {
+    turns(payload)
         .iter()
         .filter(|turn| turn["who"] == "verb" && turn["verb"] == verb)
         .map(|turn| {
             let text = turn["text"].as_str().expect("an answer");
-            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::from(text))
+            serde_json::from_str(text).unwrap_or_else(|_| Value::from(text))
         })
         .collect()
+}
+
+fn searches(queries: &[&str]) -> Value {
+    json!(
+        queries
+            .iter()
+            .map(|q| json!({"verb": "search", "args": {"query": q}}))
+            .collect::<Vec<_>>()
+    )
 }
 
 /// A PDF sent in one conversation is found from another by `search`, with its file id, its
@@ -1814,81 +1427,65 @@ fn verb_answers(payload: &serde_json::Value, verb: &str) -> Vec<serde_json::Valu
 /// the owner keeps it private and sends it; the number itself is never found.
 #[test]
 fn a_file_sent_in_a_chat_is_found_by_search_and_a_held_one_only_once_released() {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let model = FakeModel::saying([
-        r#"{"say": "Kept the lease."}"#,
-        r#"{"say": "Looking.", "calls": [
-            {"verb": "search", "args": {"query": "SSN"}},
-            {"verb": "search", "args": {"query": "lease unit"}},
-            {"verb": "search", "args": {"query": "from:landlord@example.test lease"}}
-        ]}"#,
-        r#"{"say": "The lease is in A lease."}"#,
-        r#"{"say": "Kept the form."}"#,
-        r#"{"say": "Looking again.", "calls": [
-            {"verb": "search", "args": {"query": "SSN"}},
-            {"verb": "search", "args": {"query": "123-45-6789"}}
-        ]}"#,
-        r#"{"say": "The form is in A lease."}"#,
-    ]);
-    let fakes = Fakes::new("upload-search").whois(whois).model(model);
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, .. } =
-        common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-
-    let lease = uploaded(
-        &base,
-        &common::pdf_saying("Lease for unit 4"),
-        "lease.pdf",
-        false,
-    );
-    let lease = lease["file"]["id"].as_str().expect("an id").to_owned();
+    let look =
+        |text: &str, queries: &[&str]| json!({"say": text, "calls": searches(queries)}).to_string();
+    let live = World::ada("upload-search")
+        .model(model([
+            says("Kept the lease."),
+            look(
+                "Looking.",
+                &["SSN", "lease unit", "from:landlord@example.test lease"],
+            ),
+            says("The lease is in A lease."),
+            says("Kept the form."),
+            look("Looking again.", &["SSN", "123-45-6789"]),
+            says("The form is in A lease."),
+        ]))
+        .start();
+    let base = &live.base;
+    let (lease, sent_in) = lease_sent(&live, &common::pdf_saying("Lease for unit 4"));
     let w2 = common::pdf_saying("SSN 123-45-6789");
-    assert_eq!(uploaded(&base, &w2, "w2.pdf", false)["kind"], "sensitive");
+    assert_eq!(uploaded(&live, &w2, "w2.pdf", false)["kind"], "sensitive");
 
-    let sent_in = opened(&base, "A lease");
-    sending(
-        &base,
-        &sent_in,
-        "here is the lease",
-        &[(&lease, "lease.pdf")],
-    );
-    let asking = opened(&base, "Where is it");
-    let first = verb_answers(&sending(&base, &asking, "find my papers", &[]), "search");
+    let asking = common::opened(base, "Where is it");
+    let first = verb_answers(&sending(base, &asking, "find my papers", &[]), "search");
     assert_eq!(first.len(), 3, "{first:?}");
     assert_eq!(
         first[0]["files"]["found"],
-        serde_json::json!([]),
+        json!([]),
         "a held-back file is found by nothing"
     );
     let found = &first[1]["files"]["found"];
     assert_eq!(found.as_array().map(Vec::len), Some(1), "{found}");
-    assert_eq!(found[0]["file"], lease);
-    assert_eq!(found[0]["name"], "lease.pdf");
-    assert_eq!(found[0]["conversation"], sent_in);
-    assert_eq!(found[0]["turn"], 0);
-    assert_eq!(found[0]["said"], "here is the lease");
-    assert!(
-        found[0]["excerpt"]
-            .as_str()
-            .is_some_and(|excerpt| excerpt.contains("unit 4")),
-        "{found}"
+    check(
+        "the lease",
+        &found[0],
+        &[
+            ("/file", is(lease.as_str())),
+            ("/name", is("lease.pdf")),
+            ("/conversation", is(sent_in.as_str())),
+            ("/turn", is(0)),
+            ("/said", is("here is the lease")),
+            ("/excerpt", has("unit 4")),
+        ],
     );
     assert!(
         first[1]["mail"].is_array(),
         "the mail is answered beside it"
     );
-    assert!(
-        first[2]["files"]["not_searched"]
-            .as_str()
-            .is_some_and(|why| why.contains("from:")),
-        "a mail field is not a question for a file: {}",
-        first[2]
+    // A mail field is not a question for a file.
+    check(
+        "the mail field",
+        &first[2],
+        &[("/files/not_searched", has("from:"))],
     );
 
-    let w2 = uploaded(&base, &w2, "w2.pdf", true);
-    let w2 = w2["file"]["id"].as_str().expect("an id").to_owned();
-    sending(&base, &sent_in, "and my tax form", &[(&w2, "w2.pdf")]);
-    let again = verb_answers(&sending(&base, &asking, "and now?", &[]), "search");
+    let w2 = uploaded(&live, &w2, "w2.pdf", true)["file"]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    sending(base, &sent_in, "and my tax form", &[(&w2, "w2.pdf")]);
+    let again = verb_answers(&sending(base, &asking, "and now?", &[]), "search");
     assert_eq!(
         again.len(),
         5,
@@ -1896,77 +1493,61 @@ fn a_file_sent_in_a_chat_is_found_by_search_and_a_held_one_only_once_released() 
     );
     let found = &again[3]["files"]["found"];
     assert_eq!(found.as_array().map(Vec::len), Some(1), "{found}");
-    assert_eq!(found[0]["file"], w2);
-    assert_eq!(found[0]["conversation"], sent_in);
-    assert!(
-        found[0]["private"]
-            .as_str()
-            .is_some_and(|path| path.starts_with("/my-files/Suzatary/Private/")),
-        "{found}"
+    check(
+        "the form",
+        &found[0],
+        &[
+            ("/file", is(w2.as_str())),
+            ("/conversation", is(sent_in.as_str())),
+            ("/private", has("/my-files/Suzatary/Private/")),
+        ],
     );
     assert_eq!(
         again[4]["files"]["found"],
-        serde_json::json!([]),
+        json!([]),
         "the number itself is never indexed"
     );
 }
 
 #[test]
 fn erasing_the_turn_that_sent_a_file_takes_it_out_of_the_index() {
-    let model = FakeModel::saying([
-        r#"{"say": "Kept the lease."}"#,
-        r#"{"say": "Looking.", "calls": [
-            {"verb": "search", "args": {"query": "lease unit"}}
-        ]}"#,
-        r#"{"say": "The lease is in A lease."}"#,
-        r#"{"say": "Looking again.", "calls": [
-            {"verb": "search", "args": {"query": "lease unit"}}
-        ]}"#,
-        r#"{"say": "The lease is gone."}"#,
-    ]);
-    let fakes = Arc::new(
-        Fakes::new("upload-erase")
-            .whois(common::FakeWhois::new().naming(common::v4(), ada()))
-            .model(model),
-    );
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, .. } =
-        common::Server::new(Arc::clone(&fakes), deployment, Vec::new()).start();
-    let lease = uploaded(
-        &base,
-        &common::pdf_saying("Lease for unit 4"),
-        "lease.pdf",
-        false,
-    );
-    let lease = lease["file"]["id"].as_str().expect("an id").to_owned();
-    let sent_in = opened(&base, "A lease");
-    sending(
-        &base,
-        &sent_in,
-        "here is the lease",
-        &[(&lease, "lease.pdf")],
-    );
-    let asking = opened(&base, "Where is it");
-    let first = verb_answers(&sending(&base, &asking, "the lease?", &[]), "search");
+    let look = json!({"say": "Looking.", "calls": searches(&["lease unit"])}).to_string();
+    let live = World::ada("upload-erase")
+        .model(model([
+            says("Kept the lease."),
+            look.clone(),
+            says("The lease is in A lease."),
+            look,
+            says("The lease is gone."),
+        ]))
+        .start();
+    let base = &live.base;
+    let (lease, sent_in) = lease_sent(&live, &common::pdf_saying("Lease for unit 4"));
+    let asking = common::opened(base, "Where is it");
+    let first = verb_answers(&sending(base, &asking, "the lease?", &[]), "search");
     assert_eq!(first[0]["files"]["found"][0]["file"], lease);
-    let entry = fakes
+    let entry = live
+        .fakes
         .root
         .join("secretary/upload-index")
         .join(format!("{lease}.json"));
     assert!(entry.exists(), "the lease's words are in the index");
-    let erased = common::act(
-        &format!("{base}/api/secretary/conversations/{sent_in}/erase"),
-        &common::erasing(&base, &sent_in, &[0]),
-    );
-    assert_eq!(common::status(&erased), 200);
+
+    let erasing = common::erasing(base, &sent_in, &[0]);
+    live.post(
+        "erase",
+        &format!("/api/secretary/conversations/{sent_in}/erase"),
+        &erasing,
+    )
+    .expect(200, &[]);
     assert!(
         !entry.exists(),
         "erasing its turn takes its words out of the index"
     );
-    let last = verb_answers(&sending(&base, &asking, "and now?", &[]), "search");
+    let last = verb_answers(&sending(base, &asking, "and now?", &[]), "search");
     assert_eq!(
         last.last().expect("this round's search")["files"]["found"],
-        serde_json::json!([]),
+        json!([]),
         "an erased upload is found by nothing"
     );
 }
@@ -1985,36 +1566,18 @@ fn a_search_answer_is_stored_within_the_cap_and_keeps_its_files() {
             timestamp: "2026-09-25 09:00".to_owned(),
         })
     });
-    let model = FakeModel::saying([
-        r#"{"say": "Kept."}"#,
-        r#"{"say": "Looking.", "calls": [{"verb": "search", "args": {"query": "lease"}}]}"#,
-        r#"{"say": "Found it."}"#,
-    ]);
-    let fakes = Fakes::new("upload-search-cap")
-        .whois(common::FakeWhois::new().naming(common::v4(), ada()))
-        .corpus(corpus)
-        .model(model);
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, .. } =
-        common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-    let lease = uploaded(
-        &base,
-        &common::pdf_saying("Lease for unit 4"),
-        "lease.pdf",
-        false,
-    );
-    let lease = lease["file"]["id"].as_str().expect("an id").to_owned();
-    let id = opened(&base, "A lease");
-    sending(&base, &id, "here is the lease", &[(&lease, "lease.pdf")]);
-    let payload = sending(&base, &id, "find the lease", &[]);
-    let stored = payload["turns"]
-        .as_array()
-        .expect("turns")
+    let look = json!({"say": "Looking.", "calls": searches(&["lease"])}).to_string();
+    let live = World::ada("upload-search-cap")
+        .faked(|fakes| fakes.corpus(corpus))
+        .model(model([says("Kept."), look, says("Found it.")]))
+        .start();
+    let (lease, id) = lease_sent(&live, &common::pdf_saying("Lease for unit 4"));
+    let payload = sending(&live.base, &id, "find the lease", &[]);
+    let stored = turns(&payload)
         .iter()
         .find(|turn| turn["who"] == "verb" && turn["verb"] == "search")
         .and_then(|turn| turn["text"].as_str())
-        .expect("the search's answer")
-        .to_owned();
+        .expect("the search's answer");
     assert!(
         stored.len() <= suzatary_memory::secretary::line_words::STORED_ANSWER_BYTES,
         "{} bytes stored",
@@ -2034,78 +1597,73 @@ fn a_search_answer_is_stored_within_the_cap_and_keeps_its_files() {
 fn upload_read_opens_a_file_a_turn_sent_and_no_other() {
     let lease_pdf = common::pdf_saying("Lease for unit 4");
     let never = suzatary_held::attachment::AttachmentId::of(b"never sent");
-    let model = FakeModel::saying_owned([
-        r#"{"say": "Kept."}"#.to_owned(),
-        format!(
-            r#"{{"say": "Opening.", "calls": [
-                {{"verb": "upload_read", "args": {{"file": "{}"}}}},
-                {{"verb": "upload_read", "args": {{"file": "{never}"}}}}
-            ]}}"#,
-            suzatary_held::attachment::AttachmentId::of(&lease_pdf)
-        ),
-        r#"{"say": "Read it."}"#.to_owned(),
-    ]);
-    let fakes = Fakes::new("upload-read")
-        .whois(common::FakeWhois::new().naming(common::v4(), ada()))
-        .model(model);
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let common::Running { base, .. } =
-        common::Server::new(Arc::new(fakes), deployment, Vec::new()).start();
-    let lease = uploaded(&base, &lease_pdf, "lease.pdf", false);
-    let lease = lease["file"]["id"].as_str().expect("an id").to_owned();
-    let id = opened(&base, "A lease");
-    sending(&base, &id, "here is the lease", &[(&lease, "lease.pdf")]);
-    let payload = sending(&base, &id, "read it back", &[]);
-    let turns: Vec<&serde_json::Value> = payload["turns"]
-        .as_array()
-        .expect("turns")
+    let own = suzatary_held::attachment::AttachmentId::of(&lease_pdf);
+    let reading = json!({"say": "Opening.", "calls": [
+        {"verb": "upload_read", "args": {"file": own.to_string()}},
+        {"verb": "upload_read", "args": {"file": never.to_string()}},
+    ]});
+    let live = World::ada("upload-read")
+        .model(model([
+            says("Kept."),
+            reading.to_string(),
+            says("Read it."),
+        ]))
+        .start();
+    let (lease, id) = lease_sent(&live, &lease_pdf);
+    let payload = sending(&live.base, &id, "read it back", &[]);
+    let reads: Vec<&Value> = turns(&payload)
         .iter()
         .filter(|turn| turn["who"] == "verb" && turn["verb"] == "upload_read")
         .collect();
-    assert_eq!(turns.len(), 2, "{payload}");
-    assert_eq!(turns[0]["outcome"]["is"], "answered", "{}", turns[0]);
-    let read: serde_json::Value =
-        serde_json::from_str(turns[0]["text"].as_str().expect("an answer")).expect("JSON");
-    assert_eq!(read["file"], lease);
-    assert_eq!(read["media"], "application/pdf");
-    assert_eq!(turns[1]["outcome"]["is"], "refused", "{}", turns[1]);
-    assert!(
-        turns[1]["text"]
-            .as_str()
-            .is_some_and(|why| why.contains("never sent")),
-        "{}",
-        turns[1]
+    assert_eq!(reads.len(), 2, "{payload}");
+    check(
+        "the sent file",
+        reads[0],
+        &[("/outcome/is", is("answered"))],
+    );
+    let read: Value =
+        serde_json::from_str(reads[0]["text"].as_str().expect("an answer")).expect("JSON");
+    check(
+        "its answer",
+        &read,
+        &[
+            ("/file", is(lease.as_str())),
+            ("/media", is("application/pdf")),
+        ],
+    );
+    check(
+        "the other",
+        reads[1],
+        &[("/outcome/is", is("refused")), ("/text", has("never sent"))],
     );
 }
 
 /// Bytes that are not an image, an unstored photo, and a malformed id are refused by name.
 #[test]
 fn what_is_not_a_stored_photo_is_refused() {
-    let (base, _) = writing("notaphoto");
+    let live = world("notaphoto", script()).start();
+    let base = &live.base;
     // "<svg/>" in base64.
-    let svg = common::act(
-        &format!("{base}/api/secretary/attachments"),
-        &serde_json::json!({"file": "PHN2Zy8+"}),
-    );
-    assert_eq!(common::status(&svg), 400);
+    live.post(
+        "svg",
+        "/api/secretary/attachments",
+        &json!({"file": "PHN2Zy8+"}),
+    )
+    .expect(400, &[]);
 
-    let conversation = common::opened(&base, "No photo");
+    let conversation = common::opened(base, "No photo");
     let nobody_stored = suzatary_held::attachment::Attachment::accept(&[0xFF, 0xD8, 0xFF, 0xE0, 7])
         .expect("a photo");
     let unknown = common::sealed(
-        &base,
+        base,
         &conversation,
-        &common::question(&base, "look", Vec::new(), vec![nobody_stored]),
+        &common::question(base, "look", vec![], vec![nobody_stored]),
     );
     assert!(
-        common::refused_line(&base, &unknown).contains("no upload"),
+        common::refused_line(base, &unknown).contains("no upload"),
         "a photo nobody stored"
     );
-
-    let path = common::get(&format!("{base}/api/secretary/attachments/..%2F..%2Fetc"));
-    assert_eq!(
-        common::status(&path),
-        400,
-        "an id is 64 hex digits and nothing else"
-    );
+    // An id is 64 hex digits and nothing else.
+    live.get("path", "/api/secretary/attachments/..%2F..%2Fetc")
+        .expect(400, &[]);
 }
