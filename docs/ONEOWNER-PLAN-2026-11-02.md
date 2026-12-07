@@ -1,10 +1,11 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 511a1bc, the lines' take: the
-take is a median 0.8 s, of which the node decode is 0.42 s and `Outlines::hold` 0.14 s; the hold's second copy
-of each line's parents is gone and the scene does not resolve it; the stream answers a median 2.0 s from asked
-and the first draw is 3.1 to 3.4 s, so neither target is met. The next causes are the node decode, which
-needs a `Hash` from bytes in the Prodrome, and the outlines' copies of each node, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 5974ea0, one node held once: the
+lines' index holds each node once, the own lines' settle scans and reads less, and the tail after the take fell
+from a median 299 ms to 204 ms. The take is 431 ms and the node decode is still its larger part. The stream
+answers a median 1.6 s from asked and the first draw is 2.5 s in this container, so neither target is met in all
+three runs. The next causes are the node decode, which needs a `Hash` from bytes in the Prodrome, and the serial
+device reads of the restore, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -447,6 +448,37 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    own lines' settle and the report are CPU work on a capped device, so only a shorter settle (it reads the
    rows, then the told keys, then writes) helps. The stream's first answer is still a median of 2.0 s from
    asked, and the first draw 3.1 to 3.4 s.
+
+   *Measured at 5974ea0, one node held once* (master at 1ea5b4c against this branch; the same scene, three pairs
+   of three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the two builds alternating, a 4-core cloud container
+   that runs faster than the one of the figures above, so compare the pairs and not the earlier medians;
+   `performance.mark` calls inside the tail, in separate builds, removed again). Medians in milliseconds with
+   the range of the nine loads. **The change** is three commits. (1) `Parsed` is shared by `Rc`, and
+   `Outlines` keeps one map of nodes by name where it kept each node in `given`, `nodes` and `parents`;
+   `came` copies a pointer. In a native release build (13,000 nodes, 21 runs) `came` and `hold` together took 33.8
+   (29.8 to 46.2) before and 24.3 (23.2 to 31.7) after. (2) `own_taken` scanned every held line for keys an
+   erasure or a reseal retires before it looked at its first own line, and the settle called it twice with no own
+   line held: in the marked build `releasable` took 63 (5 to 76) and the kept prints 10 (9 to 78), and 1 (0 to 1)
+   each after. (3) The settle read the told set after the row and the kept prints, a third device read in
+   sequence at 82 (4 to 91); it is read beside the row now. **Whole scene, before then after:** the take 535
+   (396 to 724) and 431 (383 to 596); the tail from the take's end to the restore's end 299 (280 to 395) and 204
+   (116 to 221); the restore's end from its start 919 (695 to 1022) and 618 (512 to 809); the first draw 2693
+   (2411 to 3111) and 2474 (2111 to 2895), per run of three 2913, 2481 and 2692 before and 2782, 2474 and 2172
+   after; the stream answered from asked 1623 (1219 to 1803) before and 1610 (1106 to 1699) after, per run 1719,
+   1617 and 1492 before and 1688, 1610 and 1319 after. Two earlier sets of three pairs agree on the tail and
+   not on the rest: with only (1), the take 521 (389 to 726) and 494 (339 to 1393) and the tail 301 and 355; with
+   (1) to (3) before the merge, the take 536 and 602, the tail 284 (194 to 410) and 194 (99 to 492), the first
+   draw 2687 and 2689. **Neither target is met in all three runs:** the stream answers in 1.6 s, not under
+   1 s, and the first draw is under 2.5 s in two of three runs after the change and in one before. The
+   spread of one set, about 1 s, is wider than the gain in the take, so the take's change rests on the native
+   figure; the tail's rests on the marks. **The next causes, with their figures.** (1) The take, 431: the node
+   decode is 422 of the 808 at 511a1bc, and the name's `Hash` from hex is 57 of it; it needs the Prodrome's
+   `Hash` from 32 bytes. (2) The restore still waits on two device reads one after the other, each about
+   90 ms under the cap: the aside read 92 (71 to 106) and the own lines' row 84 (11 to 101); they are
+   independent of each other, and a read of the row begun with the aside read is the next step. (3) From the
+   restore's end to the stream's first scope about 100, and from there to the content's first read about
+   200: the stream's own work after the lines' load, outside this step. The stream still waits for them
+   after the restore, which is why its answer did not move with the tail.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage

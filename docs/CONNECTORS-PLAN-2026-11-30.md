@@ -245,7 +245,7 @@ The contract is two things, versioned together as the WIT package's version
 
 Publication:
 
-- Development happens in this repository, and `scripts/release.sh` cuts each release as a
+- Development happens in this repository, and `scripts/train.sh release` cuts each release as a
   `v<version>` tag on master. The contract needs no channel of its own: a plugin pins it by
   that tag and the sha256 of the tree `app/wit/` (the WIT and the reading schemas), read from
   the tagged commit by git. `publication.yml` fills the binary cache with the builds of each

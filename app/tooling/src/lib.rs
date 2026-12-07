@@ -30,6 +30,7 @@ pub mod process;
 pub mod public_tree;
 pub(crate) mod queue;
 pub mod reading;
+pub mod release;
 pub mod row;
 pub mod scratch;
 pub(crate) mod settings;
