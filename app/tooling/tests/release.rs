@@ -156,7 +156,17 @@ impl Released {
         std::fs::write(author.join("app/release.toml"), "version = \"1.1.0\"\n")
             .expect("a release");
         git(&author, &["add", "-A"]);
-        git(&author, &["commit", "-q", "-m", "the release 1.1.0"]);
+        git(
+            &author,
+            &[
+                "commit",
+                "-q",
+                "-m",
+                "the release 1.1.0",
+                "-m",
+                "Release: 1.1.0",
+            ],
+        );
         git(&author, &["push", "-q", "origin", "master"]);
         git(&self.at("work"), &["pull", "-q", "origin", "master"]);
 
@@ -166,7 +176,12 @@ impl Released {
         git(&roadmap, &["remote", "add", "origin", &bare]);
         std::fs::write(roadmap.join("flake.lock"), "{}\n").expect("a lock");
         git(&roadmap, &["add", "-A"]);
-        git(&roadmap, &["commit", "-q", "-m", "the roadmap"]);
+        let first = git(&author, &["rev-parse", "master"]);
+        let recorded = format!("Shipped: {first}");
+        git(
+            &roadmap,
+            &["commit", "-q", "-m", "the roadmap", "-m", &recorded],
+        );
         git(&roadmap, &["push", "-q", "-u", "origin", "master"]);
     }
 
@@ -317,4 +332,31 @@ fn a_release_is_recorded_on_the_roadmap_once() {
     );
     assert_eq!(r.origin(&["rev-parse", "master"]), released);
     assert_eq!(shipped(&r), 1);
+}
+
+/// A commit after the last release that edits `app/release.toml` without a `Release:` trailer is
+/// no release: the claims of the pull requests before it are still completed.
+#[test]
+fn an_edit_of_the_release_file_does_not_move_the_last_release() {
+    let r = Released::new();
+    r.merges(1, "Links.\nCompletes: alpha");
+    let author = r.at("author");
+    std::fs::write(
+        author.join("app/release.toml"),
+        "# a comment\nversion = \"1.1.0\"\n",
+    )
+    .expect("an edit");
+    git(&author, &["commit", "-q", "-am", "edit the release file"]);
+    git(&author, &["push", "-q", "origin", "master"]);
+    let out = r.release();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(
+        r.origin(&["log", "-1", "--format=%B", "master"])
+            .contains("Completes: alpha"),
+        "the pull request before the edit is still completed"
+    );
+    assert!(
+        std::fs::read_to_string(r.at("completed.log")).is_ok_and(|log| log.contains("alpha")),
+        "and recorded done"
+    );
 }

@@ -155,24 +155,9 @@ impl Release {
         if !process::succeeds(&mut fetch, Stdio::inherit())? {
             return Err(said("the roadmap's origin could not be fetched."));
         }
-        let newest = git::out(&[
-            "log",
-            "--first-parent",
-            "--format=%H %(trailers:key=Release,valueonly,separator=)",
-            "origin/master",
-        ])?
-        .lines()
-        .find_map(|line| {
-            let (commit, version) = line.split_once(' ')?;
-            (!version.trim().is_empty()).then(|| commit.to_owned())
-        });
-        if let Some(newest) = newest {
-            self.record(&Oid::parse(&newest)?)?;
-        }
-
-        let base = released_at("origin/master")?.ok_or_else(|| {
-            said("origin/master holds no app/release.toml, so it has no last release.")
-        })?;
+        let base = last_release("origin/master")?
+            .ok_or_else(|| said("origin/master holds no release, so it has no last one."))?;
+        self.record(&base)?;
         let last = last_version(&master.to_string())?;
         if base == *master {
             println!(
@@ -344,7 +329,7 @@ impl Release {
         }
         if !self.shipped(rev, "HEAD")? {
             let before = format!("{rev}^");
-            let base = released_at(&before)?.ok_or_else(|| {
+            let base = last_release(&before)?.ok_or_else(|| {
                 said(format!(
                     "no release comes before {}, so nothing says what it completed.",
                     rev.short()
@@ -513,22 +498,21 @@ fn trailer_of(rev: &Oid, key: &str) -> Result<String, Error> {
         .join("\n"))
 }
 
-/// The newest commit of `rev`'s first-parent chain that moved `app/release.toml`: the last release.
-fn released_at(rev: &str) -> Result<Option<Oid>, Error> {
-    let at = git::out(&[
+/// The newest commit of `rev`'s first-parent chain with a `Release:` trailer: the last release.
+fn last_release(rev: &str) -> Result<Option<Oid>, Error> {
+    let log = git::out(&[
         "log",
         "--first-parent",
-        "-1",
-        "--format=%H",
+        "--format=%H %(trailers:key=Release,valueonly,separator=)",
         rev,
-        "--",
-        "app/release.toml",
     ])?;
-    if at.is_empty() {
-        Ok(None)
-    } else {
-        Oid::parse(&at).map(Some)
-    }
+    log.lines()
+        .find_map(|line| {
+            let (commit, version) = line.split_once(' ')?;
+            (!version.trim().is_empty()).then_some(commit)
+        })
+        .map(Oid::parse)
+        .transpose()
 }
 
 /// The version `app/release.toml` names at `rev`.
