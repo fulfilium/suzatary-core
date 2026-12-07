@@ -168,7 +168,6 @@ impl Manifest {
         &self.allowed
     }
 
-    /// The bundle it runs.
     #[must_use]
     pub fn pin(&self) -> &Pin {
         &self.pin
@@ -185,7 +184,6 @@ impl Manifest {
         })
     }
 
-    /// This manifest without the credential `name`.
     #[must_use]
     pub fn without_credential(&self, name: &str) -> Self {
         Self {
@@ -194,7 +192,6 @@ impl Manifest {
         }
     }
 
-    /// This manifest allowed `origin` too.
     #[must_use]
     pub fn with_origin(&self, origin: Origin) -> Self {
         Self {
@@ -203,6 +200,7 @@ impl Manifest {
         }
     }
 
+    /// The table's own name, never its bundle's (`pin().from`): its namespace and its cursor.
     #[must_use]
     pub fn name(&self) -> &PluginName {
         self.allowed.name()

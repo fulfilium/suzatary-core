@@ -91,13 +91,14 @@ pub fn read_calendars(
             .google
             .held(account.email.address())
             .unwrap_or(suzatary_google::google::Held::NotSignedIn);
-        let microsoft = match &account.sync {
-            Sync::Plugin(by) => providers.tables.holds(by, Slot::Calendar),
-            Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_) => providers
-                .microsoft
-                .granted(account)
-                .is_ok_and(|slots| slots.contains(&Slot::Calendar.name())),
-        };
+        let microsoft = Provider::is_microsoft(&account.sync, providers.tables.manifests())
+            && match &account.sync {
+                Sync::Plugin(by) => providers.tables.holds(by, Slot::Calendar),
+                Sync::MsImap(_) | Sync::Google | Sync::Gmail | Sync::Proton(_) => providers
+                    .microsoft
+                    .granted(account)
+                    .is_ok_and(|slots| slots.contains(&Slot::Calendar.name())),
+            };
         for provider in Provider::held(&account.sync, &google, microsoft) {
             let said = occurrences(provider, account, providers, at).and_then(|occurrences| {
                 suzatary_io_mail::calendar::learn(&store_of(account), provider, &occurrences, now)

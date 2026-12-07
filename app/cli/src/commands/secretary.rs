@@ -557,7 +557,9 @@ fn microsoft_account(
     declared
         .accounts
         .into_iter()
-        .find(|held| held.email.is(address.as_str()) && Provider::is_microsoft(&held.sync))
+        .find(|held| {
+            held.email.is(address.as_str()) && Provider::is_microsoft(&held.sync, &declared.plugins)
+        })
         .ok_or_else(|| format!("{address} is no Microsoft account on this box's roster"))
 }
 
@@ -702,7 +704,7 @@ fn begin_real(
     let Some((named, mail_account, door)) = accounts
         .names()
         .filter(|(_, held)| held.email.is(account.as_str()))
-        .find_map(|(named, held)| Door::of(held).map(|door| (named, held, door)))
+        .find_map(|(named, held)| Door::of(held, tables).map(|door| (named, held, door)))
     else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(

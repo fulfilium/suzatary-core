@@ -19,7 +19,7 @@ use crate::instance::Instance;
 pub fn fetches(path: &Path) -> anyhow::Result<()> {
     let instance = Instance::open(path)?;
     for manifest in &instance.plugins.manifests {
-        if let Some(output) = manifest.pin().from.fetched(manifest.name()) {
+        if let Some(output) = manifest.pin().from.fetched() {
             println!("plugin-{} {output}", manifest.name());
         }
     }
