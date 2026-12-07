@@ -3,7 +3,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import stream from "../src/algebra/stream"
+import stream from "../src/prosopon/stream"
 import { forAll } from "./gen"
 
 const event = (r: { bool: (p?: number) => boolean }): stream.Event =>

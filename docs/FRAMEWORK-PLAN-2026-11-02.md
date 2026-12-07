@@ -559,10 +559,24 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        POST. The wire is unchanged except that `Effect` in `pages.ts` now ends in `AppEffect<A>`,
        a union of the same cases. `context.toml` lists `[framework]` units, and the context guard
        refuses one whose `depends` names a unit that is not in that list.
-    2. *Left:* the painter and the runtime's effect handlers (`web/src/painter/`) as a package of
-       the framework, with the wire types of `prosopon` generated for it; one command that builds
-       and serves the example with no deployment; then the repository, and Suzatary taking it by
-       revision.
+    2. *Built (2026-12-07):* the painter and the host are the directory `web/src/prosopon/`
+       (painter, patch delivery, mailbox, scroll, files, the run loop, the host, its drain and
+       subscriptions, the timing measure) and the handlers of the effects that need nothing of the
+       application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`, `Scroll`, `Copy`, `Toast`,
+       `Offer`, `Mark`). `prosopon.ts` is generated from `app/prosopon` by `cargo test -p prosopon
+       --test contract` (`scripts/wire.sh`): `Effect<A, X>`, `Input<C, H, A, S>`, `Sub<L, K>`,
+       `Reply<H, A>`, `Behind` and `Nothing`, each with the application's types as parameters;
+       `pages.ts` instantiates them in three lines. `Slot` is not in it: it never crosses, as the
+       handle names it. The directory imports itself and the two generated framework files
+       alone (`web/test/framework.test.ts`). The application passes the framework a table of ports
+       (`read`, `post`, `toast`, how long an offer stays) and its own handlers.
+       Sources are the same cut: `sources.ts` listens to `At` (through a clock port), `Frames` and `Stream`
+       (`stream.ts`, moved from `algebra/`).
+       *Left in the application, each with its reason:* the handlers of `Again`, `Rendered`, `Go`,
+       `Replace`, `Leave`, `Back`, `Release` and `Press` (they name its registers, its address and its
+       tiles, so a second application writes its own, and a framework wrapper would only call a port);
+       and the listeners of `Hold` (its held-question registers), `Watch` (its `Local` readings)
+       and `Keys` (its keyboard).
     3. *Built (2026-12-07), the example application:* the crate `app/prosopon-example`, a
        framework unit that depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone.
        It is a counter, a keyed list with a field per row (typing, Up, Down, and a focus effect
@@ -571,12 +585,14 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        (`app/prosopon-example/tests/scene.rs`) drives it through the JSON host and checks that a
        reorder makes and removes no node and each row keeps its field and words. It found one
        missing piece, now in `prosopon`: `Never` had no `Asks` impl, so a program with no effects
-       of its own could not use `Effect`. *Left:* a browser page for it, which waits on the web
-       package of step 2, and the one command that serves it (stage 4).
-    4. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
+       of its own could not use `Effect`. *Left:* a browser page for it, on the web package of step 2, and the one command
+       that serves it (stage 4).
+    4. *Left:* one command that builds and serves the example with no deployment; then the repository, and Suzatary taking
+       it by revision.
+    5. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
        references (`named.rs`), `reading::View` and `reading::One`, which draw Suzatary's masthead
        and look up its references. A generic one-reading page needs a chrome parameter; it joins
-       step 2 once the example application has a chrome of its own.
+       step 3 once the example application has a chrome of its own.
 
 Stages 4 to 8 can run in parallel once stage 2 has landed. Stage 10 can happen any time after
 stage 3.

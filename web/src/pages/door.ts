@@ -1,6 +1,6 @@
 // What this application gives the painter for a block and for the addresses a view may name.
 
-import type painter from "../painter/painter"
+import type painter from "../prosopon/painter"
 import blocks from "../app/blocks"
 import { richOrText } from "../rich"
 

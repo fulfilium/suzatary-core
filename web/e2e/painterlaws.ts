@@ -2,9 +2,9 @@
 // a pure handler, and after every step the painted DOM compared, node by node, with what a fresh painter draws of the
 // program's current view, and with a second run of the same steps.
 
-import painter from "../src/painter/painter";
-import run from "../src/painter/run";
-import deliver from "../src/painter/deliver";
+import painter from "../src/prosopon/painter";
+import run from "../src/prosopon/run";
+import deliver from "../src/prosopon/deliver";
 import type { Handle } from "../src/wire/generated/viewtree";
 import { type Written, written } from "../src/pages/written";
 

@@ -19,7 +19,7 @@ import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
-import scroll from "../painter/scroll"
+import scroll from "../prosopon/scroll"
 import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
 import { drawnProposals } from "../wire/api"
@@ -221,7 +221,10 @@ export namespace local {
     Intents: () => asking,
     Draft: l => printed(draftOf(l.id)),
     Ui: l => printed(page(l.key)),
-    Scroll: (_, box) => printed(scroll.of(box)),
+    Scroll: (_, box) => {
+      const watched = scroll.of(box)
+      return printed(reading.held(watched.now, watched.hear))
+    },
     Route: () => printed(route),
     Fold: () => printed(folded),
     Unsent: () => printed(unsentRead),

@@ -20,7 +20,7 @@ import once from "../algebra/once"
 import sources from "../algebra/source"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 import text from "../wire/text"
 
 export namespace storesync {

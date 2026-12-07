@@ -11,19 +11,20 @@ use crate::slot::Slot;
 /// of its own and `K` the keys it hands a page; the application declares both.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-#[ts(concrete(L = Never, K = Never))]
 pub enum Sub<L, K> {
     /// `Input::Held` whenever the GET of `path` moves.
-    Hold { path: String },
+    Hold {
+        path: String,
+    },
     Watch {
-        #[ts(type = "Local")]
         local: L,
     },
     /// `Input::Heard` for each frame, `Opened` and `Lost`.
-    Stream { path: String },
+    Stream {
+        path: String,
+    },
     /// `Input::Heard` with a `Keyed` for each key pressed.
     Keys {
-        #[ts(type = "Array<KeyKind>")]
         keys: BTreeSet<K>,
     },
     /// `Input::Answered` once at `instant`, epoch ms.

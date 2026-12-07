@@ -11,9 +11,9 @@ use crate::slot::Slot;
 
 /// What the host tells a page: its context `C`, a held reading, an answer, or a stream's frame.
 #[derive(Debug, Clone, TS)]
-#[ts(tag = "type", concrete(C = Never, B = Text))]
+#[ts(tag = "type", concrete(B = Text))]
 pub enum Input<C, H, A, S = Never, B = Text> {
-    Context(#[ts(type = "Context")] C),
+    Context(C),
     Held {
         ask: H,
         reading: Reading<Answer<B>>,

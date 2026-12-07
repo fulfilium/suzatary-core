@@ -6,6 +6,7 @@
 
 pub mod answered;
 pub mod behind;
+pub mod contract;
 pub mod effect;
 pub mod held;
 pub mod input;
