@@ -46,6 +46,8 @@ const WORDS: [&str; 5] = [
     "secretary-topics",
     "secretary-topic-aliases",
 ];
+/// The box-local keys of the cards that take a value: a key the vault kept would outlive the card.
+const CARD_KEYS: &str = "secretary-card-keys";
 /// Which the owner trashed himself: no vault run may delete it.
 const THEIRS: &str = "an-owners-file.pdf";
 
@@ -74,6 +76,8 @@ impl Vault {
             std::fs::create_dir_all(data.join(dir)).expect("data state");
             std::fs::write(data.join(dir).join("a".repeat(64)), "words").expect("a text");
         }
+        std::fs::create_dir_all(data.join(CARD_KEYS)).expect("data state");
+        std::fs::write(data.join(CARD_KEYS).join("p".repeat(33)), "key").expect("a card key");
         std::fs::write(data.join("instance.toml"), "").expect("an instance");
         std::fs::write(data.join("FETCHER"), format!("{BOX}\n")).expect("the fetcher");
         std::fs::write(data.join("VAULT_RECIPIENT"), "0xVAULT\n").expect("the recipient");
@@ -206,6 +210,10 @@ fn vault_snapshot_holds_the_words_and_the_keys_nothing_else_holds() {
             "{words} is not in the snapshot: {listed}"
         );
     }
+    assert!(
+        !listed.contains(CARD_KEYS),
+        "a card's key is in the snapshot: {listed}"
+    );
 }
 
 /// A Drive holding fewer than seven loses none, and an upload the listing does not show fails

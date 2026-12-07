@@ -340,6 +340,55 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
         recorder.calls(),
         vec![("NTFY_TOPIC".to_owned(), distinctive.to_owned())]
     );
+    a_sealed_value_dies_with_its_card_key(&live, &id, distinctive);
+}
+
+/// Law 7 of docs/LOCALTAPS-PLAN-2026-11-23.md: the tap the inbox keeps holds the value only
+/// sealed, the card's key is gone once the card settles, and a settled card gets no new key, so
+/// the value opens for no one.
+fn a_sealed_value_dies_with_its_card_key(live: &Live, id: &str, value: &str) {
+    let keys = live.fakes.root.join("secretary-card-keys");
+    let held = || std::fs::read_dir(&keys).map_or(0, Iterator::count);
+    let began = std::time::Instant::now();
+    while held() > 0 {
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(15),
+            "the card's key outlives the card"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let mut stored_tap = false;
+    let mut files = vec![live.fakes.root.clone()];
+    while let Some(path) = files.pop() {
+        if path.is_dir() {
+            files.extend(
+                std::fs::read_dir(&path)
+                    .expect("a directory")
+                    .flatten()
+                    .map(|e| e.path()),
+            );
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        let holds = |text: &str| bytes.windows(text.len()).any(|w| w == text.as_bytes());
+        assert!(
+            !holds(value),
+            "{} holds the value in the clear",
+            path.display()
+        );
+        stored_tap |= holds("TappedValue");
+    }
+    assert!(stored_tap, "the sealed tap is kept in the inbox");
+    let asked = common::get(&format!(
+        "{}/api/secretary/conversations/{id}/proposals/0/key",
+        live.base
+    ));
+    assert_ne!(
+        common::status(&asked),
+        200,
+        "a settled card is given no key"
+    );
+    assert_eq!(held(), 0, "asking for a settled card's key draws none");
 }
 
 #[test]
@@ -377,9 +426,9 @@ fn a_value_on_an_auth_act_is_refused_and_the_performer_never_runs() {
     })
     .start();
     let (id, _) = exchange(&live, "the Microsoft sync needs a grant");
-    // A value belongs only to a secret act.
+    // A value belongs only to a card that takes one.
     tap_with(&live, &id, &json!({"value": "should-never-reach-anything"}))
-        .expect(400, &[("", has("secret act"))]);
+        .expect(409, &[("", has("takes no value"))]);
     assert!(
         live.acts.begun().is_empty(),
         "a smuggled value must not start the flow: {:?}",

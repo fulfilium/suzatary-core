@@ -3776,9 +3776,8 @@ pub fn act_card(url: &str, body: &serde_json::Value) -> ureq::http::Response<ure
 
 /// What a device does when it taps, dismisses or drops a card: the answer is an object of the
 /// inbox, which the device signs and posts and the box's executor answers. A plain or `always`
-/// tap, a dismissal and a drop go so, and the answer is the conversation once the executor
-/// has written a response to the card, or the door's refusal; a value, an endorsement and a
-/// fix are still the route's.
+/// tap, a value, an endorsement, a fix, a dismissal and a drop all go so, and the answer is the
+/// conversation once the executor has written a response to the card, or the door's refusal.
 #[must_use]
 pub fn act_card_signed(
     url: &str,
@@ -3788,7 +3787,7 @@ pub fn act_card_signed(
     card_acted(url, body, key, || act_signed(url, body, key))
 }
 
-/// [`act_card`] with `route` the request a value, an endorsement or a fix is sent by.
+/// [`act_card`] with `route` the request any other url is sent by.
 fn card_acted(
     url: &str,
     body: &serde_json::Value,
@@ -3801,13 +3800,55 @@ fn card_acted(
         return route();
     };
     let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
+    let mut drawn = get(&format!(
+        "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
+    ));
+    if status(&drawn) != 200 {
+        return drawn;
+    }
+    let card = body_json(&mut drawn)["proposals"][0].clone();
+    let proposal = card["proposal"]
+        .as_str()
+        .expect("the card names its proposal")
+        .to_owned();
     let answer = match verb {
-        "tap"
-            if ["value", "endorsement", "fix"]
-                .iter()
-                .any(|k| body.get(k).is_some()) =>
-        {
-            return route();
+        "tap" if body.get("fix").is_some() => TapAnswer::Fix,
+        "tap" if body.get("endorsement").is_some() => TapAnswer::Endorse {
+            note: text("note"),
+            key: prodrome_data::sign::PublicKey::new(
+                body["endorsement"]["key"].as_str().unwrap_or_default(),
+            )
+            .expect("a key"),
+            signature: prodrome_data::sign::Signature::new(
+                body["endorsement"]["signature"]
+                    .as_str()
+                    .unwrap_or_default(),
+            )
+            .expect("a signature"),
+        },
+        "tap" if body.get("value").is_some() => {
+            let mut given = get(&format!(
+                "{base}/api/secretary/conversations/{id}/proposals/{index}/key"
+            ));
+            if status(&given) != 200 {
+                return given;
+            }
+            let to = body_json(&mut given)["key"]
+                .as_str()
+                .expect("the card's key")
+                .to_owned();
+            TapAnswer::Value {
+                note: text("note"),
+                sealed: suzatary_inbox::secretary::sealed_value::CardPublic::parse(&to)
+                    .expect("a key")
+                    .seal(
+                        &suzatary_inbox::secretary::inbox::ProposalId::new(&proposal)
+                            .expect("an id"),
+                        &suzatary_base::capability::Secret::new(text("value")),
+                        &suzatary_io_local::texts::SystemEntropy,
+                    )
+                    .expect("sealed"),
+            }
         }
         "tap" => TapAnswer::Perform {
             note: text("note"),
@@ -3821,17 +3862,6 @@ fn card_acted(
         },
         other => panic!("{other} is no card route"),
     };
-    let mut drawn = get(&format!(
-        "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
-    ));
-    if status(&drawn) != 200 {
-        return drawn;
-    }
-    let card = body_json(&mut drawn)["proposals"][0].clone();
-    let proposal = card["proposal"]
-        .as_str()
-        .expect("the card names its proposal")
-        .to_owned();
     // A card no tap performs again is answered by the response on record; nothing is awaited.
     // A card that ran is still answered by a drop of its session.
     let settled = [
