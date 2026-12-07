@@ -1,8 +1,9 @@
-//! The executor's laws over a script of the owner's taps, passes, deaths, restarts and restores,
-//! against a sink whose input shows each effect within its filing bound: each effect is performed
-//! at most once (§8, law 1), and every tapped card ends settled by exactly one response (law 2).
+//! The executor's laws over a script of the owner's taps and asks, passes, deaths, restarts and
+//! restores, against a sink whose input shows each effect within its filing bound and a world that
+//! shows each ask's effect: each effect is performed at most once (§8, law 1), and every tapped
+//! card and every ask ends settled by exactly one response (law 2).
 //!
-//! The script covers taps one after another on one box; two devices' taps that are concurrent
+//! The script covers taps and asks one after another on one box; two devices' that are concurrent
 //! need a replica and are the door's law, not this one's.
 
 use std::collections::BTreeSet;
@@ -17,11 +18,31 @@ use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_store::store::Prodrome as _;
+use suzatary_store::store::{Prodrome as _, Reads as _};
+use suzatary_stores::asks::{self, Answer, Ask, AskEvent, Effect, Standing};
+use suzatary_stores::stores::InMemory;
 
 use super::inbox::{Memory, filed, now};
 
 const PROPOSALS: usize = 2;
+const ASKS: usize = 2;
+
+type AskStore = InMemory<AskEvent>;
+
+fn ask_of(n: usize) -> Ask {
+    match n {
+        0 => Ask::Forget {
+            fact: suzatary_memory::secretary::memory::FactId(7),
+        },
+        _ => Ask::Retract {
+            node: prodrome_data::event::Hash::new("ab".repeat(32)).expect("a name"),
+        },
+    }
+}
+
+fn asker() -> Actor {
+    Actor::new("ada").expect("an actor")
+}
 
 /// The effects the sink holds, each shown in its input from an instant on.
 #[derive(Default)]
@@ -52,6 +73,8 @@ impl Sink {
 #[derive(Debug, Clone)]
 enum Op {
     Tap(usize),
+    /// A tab asks: forget a fact, or retract a summary.
+    Ask(usize),
     /// The owner taps through the route, which performs only where the run's decision does.
     RouteTap(usize),
     Advance(i64),
@@ -84,6 +107,10 @@ struct Sim {
     clock: i64,
     sink: Sink,
     delays: Vec<i64>,
+    asks: AskStore,
+    asked: Vec<usize>,
+    /// The effects the asks changed in the world, which outlives a restore of the stores.
+    world: Vec<Ask>,
 }
 
 impl Sim {
@@ -100,7 +127,63 @@ impl Sim {
             clock: 0,
             sink: Sink::default(),
             delays,
+            asks: AskStore::default(),
+            asked: Vec::new(),
+            world: Vec::new(),
         }
+    }
+
+    /// A tab's ask, which is the same object each time it is written.
+    fn ask(&mut self, n: usize) {
+        Self::write_ask(&self.asks, n);
+        if !self.asked.contains(&n) {
+            self.asked.push(n);
+        }
+    }
+
+    fn write_ask(store: &AskStore, n: usize) {
+        let held = asks::read(&store.nodes().expect("reads"));
+        let event = AskEvent::asked(ask_of(n), now(), asker());
+        if !held.iter().any(|held| held.ask == ask_of(n)) {
+            store.append(event).expect("an ask is appended");
+        }
+    }
+
+    /// One pass over the asks; whether the run died before it answered.
+    fn run_asks(&mut self, mut fate: Fate) -> bool {
+        let held = asks::read(&self.asks.nodes().expect("reads"));
+        let due = asks::due(&held, |ask| {
+            if self.world.contains(ask) {
+                Effect::Stands
+            } else {
+                Effect::Absent
+            }
+        });
+        for (held, act) in &due.acts {
+            let answer = match act {
+                Act::Perform => {
+                    self.world.push(held.ask.clone());
+                    match std::mem::replace(&mut fate, Fate::Answered) {
+                        Fate::Died => return true,
+                        Fate::Lost => continue,
+                        Fate::Answered => Answer::Done,
+                    }
+                }
+                Act::Record(answer) => answer.clone(),
+            };
+            self.asks
+                .append(AskEvent::answered(held.name.clone(), answer, now()))
+                .expect("an answer is appended");
+        }
+        false
+    }
+
+    fn answered(&self, n: usize) -> Vec<Standing> {
+        asks::read(&self.asks.nodes().expect("reads"))
+            .into_iter()
+            .filter(|held| held.ask == ask_of(n))
+            .map(|held| held.standing)
+            .collect()
     }
 
     fn tap(&mut self, n: usize) {
@@ -135,6 +218,10 @@ impl Sim {
             self.write_tap(&store, n);
         }
         self.store = store;
+        self.asks = AskStore::default();
+        for n in self.asked.clone() {
+            Self::write_ask(&self.asks, n);
+        }
         self.restart();
     }
 
@@ -198,12 +285,13 @@ impl Sim {
             )
             .expect("an outcome is recorded");
         }
-        false
+        only.is_none() && self.run_asks(fate)
     }
 
     fn step(&mut self, op: &Op) {
         match op {
             Op::Tap(n) => self.tap(*n),
+            Op::Ask(n) => self.ask(*n),
             Op::RouteTap(n) => self.route_tap(*n),
             Op::Advance(secs) => self.clock += secs,
             Op::Pass => {
@@ -241,6 +329,7 @@ impl Sim {
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         4 => (0..PROPOSALS).prop_map(Op::Tap),
+        3 => (0..ASKS).prop_map(Op::Ask),
         3 => (0..PROPOSALS).prop_map(Op::RouteTap),
         3 => (0..=130_i64).prop_map(Op::Advance),
         4 => Just(Op::Pass),
@@ -277,6 +366,10 @@ proptest! {
             for id in sim.ids.clone() {
                 prop_assert!(sim.sink.performed(&id) <= 1, "{id} was performed twice after {op:?}");
             }
+            for n in 0..ASKS {
+                let performed = sim.world.iter().filter(|ask| **ask == ask_of(n)).count();
+                prop_assert!(performed <= 1, "ask {n} was performed twice after {op:?}");
+            }
         }
         sim.clock += 2 * MAIL_FILING.as_secs().cast_signed();
         sim.pass(Fate::Answered);
@@ -286,6 +379,17 @@ proptest! {
             let id = sim.ids[n].clone();
             prop_assert!(sim.sink.performed(&id) <= 1);
             prop_assert_eq!(sim.settled(&id), usize::from(tapped.contains(&n)), "{}", id);
+        }
+        for n in 0..ASKS {
+            let answered = sim.answered(n);
+            if sim.asked.contains(&n) {
+                prop_assert!(
+                    matches!(answered.as_slice(), [Standing::Answered(_)]),
+                    "ask {n} reads {answered:?}"
+                );
+            } else {
+                prop_assert!(answered.is_empty());
+            }
         }
     }
 }

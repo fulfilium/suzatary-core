@@ -1,7 +1,8 @@
-//! The executor: the one code that performs a tap.
+//! The executor: the one code that performs a tap or an ask.
 //!
-//! A tap is a `Tapped` the inbox holds. A tab posts it, and [`executing`] performs it: it reads the
-//! taps no response answers, one pass at a time, and holds no lock while an effect runs.
+//! A tap is a `Tapped` the inbox holds, an ask an `Asked` the asks hold. A tab posts either, and
+//! [`executing`] performs it: it reads the taps no response answers and then the asks no answer
+//! rests on, one pass at a time, and holds no lock while an effect runs.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -251,7 +252,7 @@ fn look(mail: &dyn Mailbox, object: &Object) -> Looked {
     }
 }
 
-/// Perform what a pass finds due: every tap no response answers.
+/// Perform what a pass finds due: every tap no response answers, then every ask no answer rests on.
 fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
     let caps = state.first.caps;
     let fold = inbox::fold(caps.secretary.inbox)?;
@@ -263,7 +264,8 @@ fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
         }
     }
     destroy_settled_keys(state)?;
-    Ok(due.waiting)
+    let asking = super::asking::pass(state)?;
+    Ok(due.waiting || asking)
 }
 
 /// Destroy the key of every card that no tap can perform any more, so the values sealed to it

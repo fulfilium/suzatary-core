@@ -1630,20 +1630,22 @@ fn record(
     }
     let _held = asks.locked()?;
     let objects = asks.objects()?;
-    let mut recorded =
-        receipt::refusals(objects.iter().map(|(name, object)| (name, object)), &store);
+    let mut recorded = suzatary_stores::asks::refusals(
+        objects.iter().map(|(name, object)| (name, object)),
+        &store,
+    );
     for (name, grounds, reason) in refused {
         if recorded
             .insert(name.clone(), (*grounds, reason.said()))
             .is_none()
         {
-            asks.append(receipt::refused(
+            asks.append(AskEvent::from(receipt::refused(
                 name.clone(),
                 at,
                 suzatary_stores::asks::keeper(),
                 (store, *grounds),
                 reason.said(),
-            ))?;
+            )))?;
         }
     }
     Ok(())

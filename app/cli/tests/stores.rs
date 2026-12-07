@@ -533,8 +533,7 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
     );
 }
 
-/// An untrusted or unsigned change is refused and recorded nowhere, and the box alone writes the
-/// inbox, the lines and the asks.
+/// An untrusted or unsigned change is refused and recorded nowhere.
 #[test]
 fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
     let live = writing("stores-topic-refused");
@@ -585,12 +584,6 @@ fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
     )));
     assert_eq!(after["heads"], begun["heads"]);
     assert_eq!(objects(&live, "topics", "")["heads"], json!(heads));
-    live.post(
-        "the asks",
-        "/api/stores/asks/objects",
-        &json!({"objects": []}),
-    )
-    .expect(405, &[]);
 }
 
 /// Each key one more than the last.
@@ -837,4 +830,54 @@ fn a_trusted_tab_taps_a_filed_card_and_a_retry_is_held() {
     };
     post("first", &[("/adopted", Len(2))]);
     post("again", &[("/adopted", Len(0)), ("/already", Len(2))]);
+}
+
+/// A trusted tab's ask is taken at the asks' door and performed by the executor, which answers it
+/// once in the box's words: this fixture holds no fact 7, so the answer declines.
+#[test]
+fn a_trusted_tab_asks_and_the_box_answers_once() {
+    use prodrome_data::event::Envelope;
+    use suzatary_stores::asks::{Ask, AskEvent};
+    let live = writing("stores-ask");
+    let begun = objects(&live, "asks", "");
+    let genesis = prodrome_data::event::Hash::new(
+        begun["objects"][0]["hash"]
+            .as_str()
+            .expect("the box began the asks"),
+    )
+    .expect("a name");
+    let ask = Envelope::Change(
+        prodrome_data::change::mk_change(
+            genesis,
+            Vec::new(),
+            AskEvent::asked(
+                Ask::Forget {
+                    fact: suzatary_memory::secretary::memory::FactId(7),
+                },
+                prodrome_data::literal::Datetime::new(2026, 12, 1, 9, 0, 0, 0).expect("an instant"),
+                common::actor("ada"),
+            ),
+        )
+        .expect("a change"),
+    );
+    let body = json!({ "objects": signed_by(&ask, &common::phone()) });
+    live.post("asked", "/api/stores/asks/objects", &body)
+        .expect(200, &[("/adopted", Len(2))]);
+    let answers = || -> Vec<String> {
+        objects(&live, "asks", "")["objects"]
+            .as_array()
+            .expect("objects")
+            .iter()
+            .filter_map(|o| o["literal"].as_str())
+            .filter(|literal| literal.contains("AnsweredDeclined("))
+            .map(str::to_owned)
+            .collect()
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while answers().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let answers = answers();
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    text("the answer", &answers[0], [has("no standing fact")]);
 }

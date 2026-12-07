@@ -3333,9 +3333,7 @@ impl Server {
             door,
             serve::Signed {
                 requests: Arc::new(requests.clone()),
-                asks: Arc::new(suzatary_io_chains::objects::Objects::open(
-                    held.root.join("secretary-asks"),
-                )),
+                asks: asks_begun(&held.root),
                 pairings: pairings.clone(),
                 nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(
                     &held.root.join("nodes"),
@@ -4814,4 +4812,14 @@ pub fn erasing(base: &str, id: &str, turns: &[usize]) -> serde_json::Value {
         })
         .collect();
     serde_json::json!({ "lines": lines })
+}
+
+/// The asks store under `root`, begun as the box begins it, so a tab's first ask has a prodrome to
+/// rest on.
+fn asks_begun(
+    root: &std::path::Path,
+) -> Arc<suzatary_io_chains::objects::Objects<suzatary_stores::asks::AskEvent>> {
+    let asks = suzatary_io_chains::objects::Objects::open(root.join("secretary-asks"));
+    asks.begin().expect("the scene begins its asks");
+    Arc::new(asks)
 }

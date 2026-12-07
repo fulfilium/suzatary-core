@@ -7,6 +7,8 @@
 //! of what a door said), `door` (a post built in a line and handed to the lines'
 //! rule) and `scene` (a box and its tabs).
 
+#[path = "ask_rule.rs"]
+mod ask_rule;
 #[path = "asked_again.rs"]
 mod asked_again;
 #[path = "chain_acceptance.rs"]

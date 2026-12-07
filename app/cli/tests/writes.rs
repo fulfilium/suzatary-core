@@ -271,14 +271,14 @@ fn the_tap_is_minted_only_by_the_guard_from_a_proof() {
     );
 }
 
-/// A stored tap's witness is minted only by the executor, which performs what the store's door
-/// took.
+/// A stored request's witness is minted only by the executor, which performs what the store's
+/// door took: its pass over the taps and its pass over the asks.
 #[test]
 fn the_stored_taps_witness_is_minted_only_by_the_executor() {
     let constructor = ["Tap::", "of_stored("].concat();
     assert_eq!(
         production_callers(&constructor),
-        vec!["server/src/serve/executor.rs"],
+        vec!["server/src/serve/asking.rs", "server/src/serve/executor.rs"],
         "{constructor} callers outside test code"
     );
 }

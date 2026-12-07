@@ -567,13 +567,13 @@ proptest! {
         begin(&asks);
         let at = Datetime::new(2026, 11, 3, 11, 0, 0, 0).expect("an instant");
         let refuse = |name: &Hash, store: Kind| {
-            asks.append(suzatary_store::receipt::refused(
+            asks.append(suzatary_stores::asks::AskEvent::from(suzatary_store::receipt::refused(
                 name.clone(),
                 at,
                 suzatary_stores::asks::keeper(),
                 (store, suzatary_store::receipt::Grounds::Final),
                 "rests on what this box does not hold".to_owned(),
-            ))
+            )))
             .expect("appended");
         };
         for name in &f {
@@ -586,7 +586,7 @@ proptest! {
             }
         }
         let recorded = asks.held().expect("held");
-        let refusals = suzatary_store::receipt::refusals(recorded.dag.objects(), &Kind::Topics);
+        let refusals = suzatary_stores::asks::refusals(recorded.dag.objects(), &Kind::Topics);
 
         let landed = |own: Vec<Object>| {
             let mut replica = Objects::default();

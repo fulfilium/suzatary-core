@@ -12,7 +12,8 @@ export namespace stores {
     | { readonly type: "Piece"; readonly size: number; readonly weight: number }
     | { readonly type: "Pulled" }
     | { readonly type: "Asked" | "Came" | "Lost"; readonly bytes: number }
-  // The stores this tab writes: the box's rows that take a tab's post (`stores!`, its writer column).
-  export type Written = WrittenName
+  // The stores this tab writes: the box's rows that take a tab's post (`stores!`, its writer column), less the asks, which
+  // the tab seals from stage 5 of docs/LOCALTAPS-PLAN-2026-11-23.md on.
+  export type Written = Exclude<WrittenName, "asks">
 }
 export default stores
