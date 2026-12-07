@@ -1782,10 +1782,10 @@ fn calendar_account(
     (account, provider): (&EmailAddress, Provider),
 ) -> Result<(), Tried> {
     use suzatary_mail::mail::account::Sync;
-    let declared = edits.declared().map_err(|failed| Tried::NotSent {
+    let tables = edits.declared().map_err(|failed| Tried::NotSent {
         reason: format!("nothing was written: the instance file does not read ({failed})"),
     })?;
-    let Some(declared) = declared
+    let Some(declared) = tables
         .accounts
         .iter()
         .find(|held| held.email.is(account.as_str()))
@@ -1800,6 +1800,23 @@ fn calendar_account(
         (Provider::Microsoft, sync) if !Provider::is_microsoft(sync) => Err(Tried::Refused {
             reason: format!("nothing was written: {account} is no Microsoft account"),
         }),
+        (Provider::Microsoft, Sync::Plugin(by))
+            if !tables.plugins.iter().any(|table| {
+                table.name().as_str() == by.plugin
+                    && suzatary_io_mail::tables::slot_grant(
+                        table.allowed(),
+                        suzatary_mail::mail::slot::Slot::Calendar,
+                    )
+                    .is_some()
+            }) =>
+        {
+            Err(Tried::Refused {
+                reason: format!(
+                    "nothing was written: the plugin {} declares no calendar grant to sign in to",
+                    by.plugin
+                ),
+            })
+        }
         (Provider::Microsoft, _)
             if secrets
                 .mail_grants(declared)
