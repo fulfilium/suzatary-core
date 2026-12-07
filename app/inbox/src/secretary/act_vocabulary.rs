@@ -166,6 +166,7 @@ mod tests {
             Tapped(proposal, at, actor, note, always)
             TappedDismiss(proposal, at, actor, reason)
             TappedDrop(proposal, at, actor, reason)
+            TappedChecked(proposal, at, actor)
             Recurring(at, act)
             ",
         );

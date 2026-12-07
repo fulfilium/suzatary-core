@@ -171,7 +171,7 @@ proptest! {
     fn a_closed_card_names_who_its_message_reaches(act in act()) {
         let card = of(&act);
         let row = json!({"index": 0, "act": act, "card": card, "why": "Because", "sources": ["todo:life/renewcard"],
-            "at": "2026-10-05T04:00:00", "state": "standing", "outcome": "", "tries": 0, "turn": 1,
+            "at": "2026-10-05T04:00:00", "proposal": "p0", "tapped": {"kind": "quiet"}, "state": "standing", "outcome": "", "tries": 0, "turn": 1,
             "coding": null, "announced": null, "revises": null});
         let open = json!({"payload": {"at": "", "proposals": [{"id": "ps", "asked": "proposal:s/0", "serves": null,
             "headline": "", "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"}, "value": null,

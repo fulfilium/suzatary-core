@@ -15,6 +15,7 @@ use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
+use suzatary_cards::secretary::noticed::Lock;
 use suzatary_cards::secretary::{connections, google_sign_in};
 use suzatary_connect::connect;
 use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
@@ -67,6 +68,7 @@ use suzatary_signatures::signatures;
 use suzatary_signatures::signatures::{Endorsement, Enrolling, Enrolment, Tap};
 use suzatary_store::store::Prodrome;
 use suzatary_topics::secretary::readings::{self, Draw, Dress, Window};
+use suzatary_topics::secretary::tap_drawn::Here;
 use suzatary_topics::secretary::{build, filed};
 use suzatary_topics::wire::topics as wire;
 
@@ -418,7 +420,7 @@ pub fn drawn(
                 &stored,
                 index,
                 &standing,
-                &drawn,
+                (&drawn, &Here::at_the_box()),
                 memory.as_ref(),
             ))
         })
@@ -805,13 +807,17 @@ pub fn tap(
             withdrawn: &withdrawn,
         },
     )?;
-    let mut then = None;
+    let mut opened = None;
+    let mut later = None;
     let response = Tapped {
         now: caps.secretary.clock.now(),
     }
-    // The proposal read under the hold is the one prepared: its id names its content.
+    // The proposal read under the hold is the one prepared: its id names its content. What the
+    // tap leaves for after it (a card it asks for, a file it writes) is done under the same hold,
+    // before the response is recorded, so whoever reads the response reads what the act made.
     .fire(caps.secretary.inbox, &standing.object.id, tap, |_| {
-        performed(
+        let mut then = None;
+        let done = performed(
             &Performing {
                 caps,
                 effectors,
@@ -821,9 +827,17 @@ pub fn tap(
             prepared,
             (id, index, &standing.object),
             &mut then,
-        )
+        )?;
+        match then {
+            // A source's check is slow: left for after the response, which nothing reads it by. What a
+            // removal forgets is read by whoever reads its response (its turn says what was kept), so
+            // that is done before it.
+            Some(then @ Then::Check(_)) => later = Some(then),
+            then => opened = afterwards(caps, effectors, then, card)?,
+        }
+        Ok(done)
     })?;
-    let opened = afterwards(caps, effectors, then, card)?;
+    afterwards(caps, effectors, later, card)?;
     summaries_after(caps, &standing.object.asked.proposal);
     if matches!(response, Response::Ran(_)) {
         suzatary_lines::secretary::act_lines::note_act(
@@ -1169,7 +1183,7 @@ fn afterwards(
     let done = match then {
         None => Ok(()),
         Some(Then::Opened(opened)) => return Ok(Some(opened)),
-        Some(Then::End(began, ended)) => inbox::end(
+        Some(Then::End(began, ended)) => inbox::end_held(
             caps.secretary.inbox,
             &began,
             &transcript::writer(),
@@ -1179,14 +1193,17 @@ fn afterwards(
         .map(|_| ()),
         Some(Then::Grant(plugin, origin)) => connections::grant(
             caps.secretary.files_into(),
+            Lock::Held,
             &plugin,
             &origin,
             &caps.secretary.configuration.release(),
         ),
         Some(Then::Connect(connection)) => {
-            connections::connect(caps.secretary.files_into(), connection, card)
+            connections::connect(caps.secretary.files_into(), Lock::Held, connection, card)
         }
-        Some(Then::Retire(link)) => connections::retire(caps.secretary.files_into(), link, card),
+        Some(Then::Retire(link)) => {
+            connections::retire(caps.secretary.files_into(), Lock::Held, link, card)
+        }
         Some(Then::Check(plugin)) => {
             effectors
                 .checks
@@ -2108,7 +2125,7 @@ pub fn dismiss(
     payload(&after.id, caps, cards)
 }
 
-/// `POST …/proposals/<n>/acknowledge`: the owner checked a send that may have gone.
+/// The owner's check of a send that may have gone, which the executor records.
 pub fn acknowledge(
     caps: &Server<'_>,
     by: &Tap,
@@ -2218,6 +2235,7 @@ fn payload(
         &Window::newest(),
         &Dress {
             answers: caps.answers,
+            taps: &Here::at_the_box(),
             memory: memory.as_ref(),
             draws: &drawn,
         },
@@ -2442,7 +2460,7 @@ mod tests {
         };
         let mut standing = standing_of(Proposal::Email(draft.clone()), &[]);
         standing.asking.after_turn = 3;
-        let row = proposal(2, &standing, &no_chain(), None);
+        let row = proposal(2, &standing, &no_chain(), None, &Here::at_the_box());
         assert_eq!(row.index, 2);
         assert_eq!(row.turn, 3, "the position travels to the wire too");
         let suzatary_inbox::wire::inbox::ProposedAct::Email {

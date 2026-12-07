@@ -34,6 +34,7 @@ mod secretary;
 mod seek;
 mod session;
 mod signatures;
+mod tap_event;
 mod telling;
 mod todos;
 mod told;

@@ -283,7 +283,7 @@ fn a_forgotten_facts_words_are_left_nowhere() {
         drawn["turns"][0]["text"], "remember where I parked",
         "the opening turn stands until he taps"
     );
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/{offered}/tap"),
         &serde_json::json!({}),
     );
@@ -402,7 +402,7 @@ fn a_round_that_read_mail_stores_a_card_his_tap_writes() {
         "the card holds the words, the answer does not"
     );
 
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -528,7 +528,7 @@ fn a_cards_words_are_left_only_in_the_models_call_once_dismissed_or_forgotten() 
             .any(|file| file.starts_with("secretary-memory-texts/")),
         "the search sees the text store's copy while the card stands"
     );
-    let dismissed = common::act(
+    let dismissed = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/dismiss"),
         &serde_json::json!({"reason": "not from a newsletter"}),
     );
@@ -546,7 +546,7 @@ fn a_cards_words_are_left_only_in_the_models_call_once_dismissed_or_forgotten() 
 
     let (fakes, base) = served("card-forgotten", script());
     let (id, _) = said(&base, "who is Mira?");
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );

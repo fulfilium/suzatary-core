@@ -295,51 +295,28 @@ app.scene("the tap is accepted for the writing login, and records what would go"
   assert.deepEqual(sent["to"], [counsel.email]);
   assert.equal(sent["subject"], SUBJECT);
   assert.match(String(sent["body"]), /the last one is scanned/);
-
-  // The inbox's fold holds the completion, so `submit` answers with the recorded response and never sends again.
-  const again = await app.page.evaluate<string>(
-    `${SIGNED_POST}(location.hash.replace("#/secretary/", "/api/secretary/conversations/") + "/proposals/0/tap", "{}")
-       .then(async (r) => r.status + " " + (await r.json()).proposals[0].state)`,
-  );
-  assert.equal(again, "200 sent", "a second tap answers with what the first one did");
-  assert.equal(
-    readFileSync(recorded, "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .filter((line) => (JSON.parse(line) as { subject?: string }).subject === SUBJECT).length,
-    1,
-    "and no second email",
-  );
 });
 
-app.scene("a tap whose answer is lost shows what the box did, not a frozen card", async () => {
+app.scene("a tap whose receipt is lost is taken once, and the card follows what the box did", async () => {
   const lost = "The reply whose answer is lost";
   await converse(WRITE_BASE, "propose the reply whose answer is lost");
   await app.page.waitFor(`document.querySelector(".proposal-standing .act-send") !== null`, { timeout: 20000 });
   const conversation = (await app.page.evaluate<string>("location.hash")).replace("#/secretary/", "").split("?")[0] ?? "";
   const card = `.proposal[data-conversation="${conversation}"][data-proposal="0"]`;
-  // On the Inbox nothing redraws a card but its own answer.
-  await app.page.loseResponses(["/tap"]);
+  // The post of the tap reaches the box and its receipt does not come back: the tab posts it again, which the box
+  // answers as held, and the card is drawn from what the box holds, never from the tap.
+  await app.page.loseResponses(["/api/stores/inbox/objects"]);
   try {
     await app.page.navigate(`${WRITE_BASE}/#/inbox`);
     await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card} .act-send`)}) !== null`, { timeout: 20000 });
     await app.page.click(`${card} .act-send`);
     await app.page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
-    // A toast keeps its text after it hides, and an earlier scene's "Sent to …" would satisfy the wait.
-    await app.page.evaluate<boolean>(`(document.querySelector("#toast").textContent = "", true)`);
     await app.page.click(`${card} .act-send.confirming`);
-    // "Sent to …" is the box's record read back; the answer the page lost would have said "sent to …".
-    await app.page.waitFor(
-      `(document.querySelector("#toast")?.textContent ?? "").startsWith("Sent to counsel@example.test")`,
-      { timeout: 15000 },
-    );
+    // The receipt never comes back; the card leaves once the pull brings the box's own response.
+    await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card}.proposal-standing`)}) === null`, { timeout: 30000 });
   } finally {
     await app.page.resumeRequests();
   }
-  // The Inbox reloads after the toast, so the card leaves a moment later.
-  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card}.proposal-standing`)}) === null`, {
-    timeout: 8000,
-  });
   const recorded = readFileSync(process.env["SUZATARY_E2E_SENT"] ?? "", "utf8")
     .split("\n")
     .filter(Boolean)
@@ -908,12 +885,13 @@ app.scene("a new request pops up in an open app and Open lands on its row", asyn
     /https:\/\/www\.gov\.uk\/tenancy-deposit-protection/,
     "the opened row is the request, with its exact URL",
   );
+  const conversation = await app.page.evaluate<string>(`document.querySelector(".opened").getAttribute("data-conversation")`);
   await app.page.click(".opened .act-always");
   await app.page.click(".opened .act-always.confirming");
-  await app.page.waitFor(
-    `(document.querySelector("#toast")?.textContent ?? "").includes("allowed: any page on gov.uk or its subdomains")`,
-    { timeout: 15000 },
-  );
+  // The tap is kept, not done: the toast says only that, and the box's own record says what it did.
+  await app.page.waitFor(`(document.querySelector("#toast")?.textContent ?? "").includes("Tapped")`, { timeout: 15000 });
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/${conversation}`);
+  await app.page.waitFor(`document.querySelector(".proposal.proposal-acted") !== null`, { timeout: 30000 });
 });
 
 /** The filter is the address, so Back moves it, and a topic added by tap is checked by the type before it is written. */

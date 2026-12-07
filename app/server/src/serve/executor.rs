@@ -5,12 +5,10 @@
 
 use std::time::{Duration, Instant};
 
-use prodrome_data::event::Hash;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
 use suzatary_inbox::secretary::inbox::{self, Object};
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Performed, Tried};
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
@@ -32,12 +30,29 @@ pub(crate) enum Order<'a> {
     Drop {
         reason: &'a str,
     },
+    Check,
 }
 
 /// How long the loop sleeps when nothing waits on the filing bound and nothing nudged it.
 const IDLE: Duration = Duration::from_mins(1);
 /// How long it sleeps while a tap held at the start waits for the filing bound.
 const WAITING: Duration = Duration::from_secs(5);
+
+/// One tap in the count of [`State::tapping`], ended however the performing ends.
+struct Performing<'a>(&'a std::sync::atomic::AtomicUsize);
+
+impl<'a> Performing<'a> {
+    fn begin(count: &'a std::sync::atomic::AtomicUsize) -> Self {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self(count)
+    }
+}
+
+impl Drop for Performing<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
 
 impl State {
     /// Perform `order` on `card` as `tap`, the one place a tap's effect is run, and tell what
@@ -50,6 +65,7 @@ impl State {
     ) -> Result<AfterTap, Refusal> {
         let started = Instant::now();
         let id = &card.conversation;
+        let _performing = Performing::begin(&self.tapping);
         let performed = self.enrolling(|enrolling| {
             self.editing(tap.who().as_str(), |edits| {
                 self.with_cards(|caps, cards| {
@@ -73,6 +89,14 @@ impl State {
                         Order::Fix => routes::fix(caps, &effectors, tap, cards, card),
                         Order::Dismiss { reason } => {
                             routes::dismiss(caps, tap, cards, card, reason).map(|conversation| {
+                                AfterTap {
+                                    conversation,
+                                    opened: None,
+                                }
+                            })
+                        }
+                        Order::Check => {
+                            routes::acknowledge(caps, tap, cards, card).map(|conversation| {
                                 AfterTap {
                                     conversation,
                                     opened: None,
@@ -141,22 +165,6 @@ impl State {
         work(enrolling)
     }
 
-    /// Write the owner's tap of the card as the inbox's own object, so the executor holds it.
-    pub(crate) fn file_tap(
-        &self,
-        tap: &Tap,
-        proposal: &inbox::ProposalId,
-        answer: Asked,
-    ) -> Result<Hash, Refusal> {
-        let caps = self.first.caps;
-        Ok(caps.secretary.inbox.append(InboxEvent {
-            proposal: proposal.clone(),
-            at: caps.secretary.clock.now(),
-            actor: tap.who().clone(),
-            said: Said::Tapped(answer),
-        })?)
-    }
-
     /// Wake [`executing`] to read the taps it holds.
     pub(crate) fn tapped(&self) {
         self.executing.notify_one();
@@ -176,6 +184,7 @@ fn order_of(answer: &Asked) -> OwnedOrder {
         },
         Asked::Dismiss { reason } => OwnedOrder::Dismiss(reason.clone()),
         Asked::Drop { reason } => OwnedOrder::Drop(reason.clone()),
+        Asked::Check => OwnedOrder::Check,
     }
 }
 
@@ -183,6 +192,7 @@ enum OwnedOrder {
     Tap { note: String, answer: TapAnswer },
     Dismiss(String),
     Drop(String),
+    Check,
 }
 
 impl OwnedOrder {
@@ -194,6 +204,7 @@ impl OwnedOrder {
                 OwnedOrder::Tap { note, answer } => Order::Tap { note, answer },
                 OwnedOrder::Dismiss(reason) => Order::Dismiss { reason },
                 OwnedOrder::Drop(reason) => Order::Drop { reason },
+                OwnedOrder::Check => Order::Check,
             },
         )
     }
@@ -244,9 +255,52 @@ fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
     }
 }
 
+/// Where the card's coding session stands, for a drop of it.
+enum Session {
+    /// Fired or reported: it can be dropped.
+    Open,
+    /// Merged or dropped: the card's own reading already says so.
+    Ended,
+    /// The card started none.
+    None,
+}
+
+fn session_of(state: &State, card: &ProposalRef) -> Session {
+    use suzatary_inbox::coding::Session as Started;
+    let caps = state.first.caps;
+    match suzatary_topics::secretary::coding::started(
+        caps.secretary.conversations,
+        &card.conversation,
+        card.index,
+    ) {
+        Ok(Started::Fired { .. } | Started::Reported { .. }) => Session::Open,
+        Ok(Started::Merged { .. } | Started::Dropped { .. }) => Session::Ended,
+        Err(_) => Session::None,
+    }
+}
+
 /// Perform one held tap; a refusal that recorded nothing is recorded as the tap's outcome, so a
-/// tap is answered once, in words, and never read again.
+/// tap is answered once, in words, and never read again. A drop is answered by its session's end,
+/// which the conversation holds; one of a card with no session is refused in words; one of a card
+/// whose session already ended is answered by the card's settled reading.
 fn perform_held(state: &State, held: &Pending<'_>) {
+    if matches!(held.tap.answer, Asked::Drop { .. }) {
+        match session_of(state, &held.object.asked.asked) {
+            Session::Open => {}
+            Session::Ended => return,
+            Session::None => {
+                let reason = "this card started no coding session, so there is nothing to drop";
+                record(
+                    state,
+                    held,
+                    Performed::Tried(Tried::NotSent {
+                        reason: reason.to_owned(),
+                    }),
+                );
+                return;
+            }
+        }
+    }
     let witness = Tap::of_stored(held.tap.actor.clone());
     let card = held.object.asked.asked.clone();
     if let Err(refusal) = order_of(&held.tap.answer).performed(state, &witness, &card) {
@@ -273,18 +327,9 @@ impl Run {
     }
 }
 
-/// What the tap route may do with the card it wrote a tap of.
-pub(crate) enum Gate {
-    /// The run decided to perform it: the route performs its own tap.
-    Perform,
-    /// The run looks first, waits, has not started, or recorded the effect found: the route
-    /// performs nothing and answers the card as it stands.
-    Held,
-}
-
 impl State {
-    /// The run, begun by the first read of the inbox: the loop's start, or a tap route's before it
-    /// writes its tap, so a tap written first is never taken for one the run held at its start.
+    /// The run, begun by the first read of the inbox, which the loop makes: a tap held by then may
+    /// have been performed by a run that died.
     pub(crate) fn started(&self) -> Result<&Run, Refusal> {
         if let Some(run) = self.run.get() {
             return Ok(run);
@@ -294,25 +339,6 @@ impl State {
             executor: Executor::start(&fold),
             started: Instant::now(),
         }))
-    }
-
-    /// The executor's decision for `card`, which a tap route asks before it performs, so no
-    /// route sends what a run that died may have sent.
-    pub(crate) fn gate(&self, card: &inbox::ProposalId) -> Result<Gate, Refusal> {
-        let run = self.started()?;
-        let fold = inbox::fold(self.first.caps.secretary.inbox)?;
-        let due = run.due(self, &fold);
-        let mut gate = Gate::Held;
-        for (held, act) in due.acts.iter().filter(|(held, _)| held.object.id == *card) {
-            match act {
-                Act::Perform => gate = Gate::Perform,
-                Act::Record(done) => record(self, held, Performed::Done(done.clone())),
-            }
-        }
-        if matches!(gate, Gate::Held) {
-            self.tapped();
-        }
-        Ok(gate)
     }
 }
 

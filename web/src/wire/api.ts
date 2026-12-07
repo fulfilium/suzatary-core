@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, Reasoning, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -49,16 +49,14 @@ export const tapProposal = (
   index: number,
   note = "",
   value?: string,
-  always = false,
   endorsement?: { readonly key: string; readonly signature: string },
 ): Promise<ConversationPayload> =>
   http.act(
     proposalPath(id, index, "tap"),
-    // `always` and `endorsement` only when set, so every other tap's body is unchanged.
+    // `value` and `endorsement` only when set.
     {
       note,
       ...(value === undefined ? {} : { value }),
-      ...(always ? { always } : {}),
       ...(endorsement === undefined ? {} : { endorsement }),
     } satisfies Tapping,
     payload.ConversationPayload,
@@ -67,17 +65,6 @@ export const tapProposal = (
 
 export const fixProposal = (id: string, index: number): Promise<ConversationPayload> =>
   http.act(proposalPath(id, index, "tap"), { fix: true } satisfies Tapping, payload.ConversationPayload, TAP_BOUND);
-
-/** Behind the tap's own gate. */
-export const dismissProposal = (id: string, index: number, reason: string): Promise<ConversationPayload> =>
-  http.act(proposalPath(id, index, "dismiss"), { reason } satisfies Reasoning, payload.ConversationPayload);
-
-/** The owner has checked a tap that may have gone through; it performs nothing. */
-export const acknowledgeProposal = (id: string, index: number): Promise<ConversationPayload> =>
-  http.act(proposalPath(id, index, "acknowledge"), {}, payload.ConversationPayload);
-
-export const dropSession = (id: string, index: number, reason: string): Promise<ConversationPayload> =>
-  http.act(proposalPath(id, index, "drop"), { reason } satisfies Reasoning, payload.ConversationPayload);
 
 export const getMemory = (): Promise<MemoryPayload> => http.get("/api/secretary/memory", payload.MemoryPayload);
 

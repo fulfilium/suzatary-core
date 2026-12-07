@@ -108,7 +108,9 @@ impl Live {
         body: &Value,
     ) -> Reply {
         let path = format!("/api/secretary/conversations/{conversation}/proposals/{index}/{verb}");
-        self.post(step, &path, body)
+        // A device answers a card by an object it signs; `act_card` is that, and the route for what is still one.
+        let mut response = super::act_card(&format!("{}{path}", self.base), body);
+        Reply::of(step, &mut response)
     }
 }
 

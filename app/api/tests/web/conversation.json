@@ -71,6 +71,7 @@
   "proposals": [
     {
       "index": 0,
+      "proposal": "p86f99cf7e3106689524da6e1f3bff7c5",
       "act": {
         "kind": "email",
         "account": "her@example.invalid",
@@ -144,6 +145,9 @@
       ],
       "at": "2026-09-02T12:00:21",
       "state": "standing",
+      "tapped": {
+        "kind": "quiet"
+      },
       "outcome": "",
       "tries": 0,
       "turn": 2,

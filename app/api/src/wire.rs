@@ -426,7 +426,8 @@ pub struct Uploading {
     pub private: bool,
 }
 
-/// `POST …/proposals/<n>/tap`: an index in its path, never a body that could change the act.
+/// `POST …/proposals/<n>/tap`: an index in its path, never a body that could change the act. A plain
+/// tap, a dismissal and a drop are objects of the inbox, which the tab posts.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Tapping {
@@ -437,9 +438,6 @@ pub struct Tapping {
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub value: Option<suzatary_base::capability::Secret>,
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    pub always: bool,
     #[serde(default)]
     #[ts(optional)]
     pub endorsement: Option<Endorsing>,
@@ -456,13 +454,6 @@ pub struct Endorsing {
     pub key: String,
     /// 128 hex.
     pub signature: String,
-}
-
-/// `POST …/dismiss` and `…/drop`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Reasoning {
-    pub reason: String,
 }
 
 /// `POST /api/act/key`: a device asking to be trusted.
@@ -1029,7 +1020,6 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<Erasing>();
     visit.visit::<Uploading>();
     visit.visit::<Tapping>();
-    visit.visit::<Reasoning>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
     visit.visit::<Revealing>();
@@ -1179,9 +1169,8 @@ mod tests {
             "priority": {"how": "flat", "percent": 75},
         }}));
         reads::<Uploading>(&serde_json::json!({"file": "AAAA", "private": true}));
-        reads::<Tapping>(&serde_json::json!({"note": "n", "always": true}));
+        reads::<Tapping>(&serde_json::json!({"note": "n", "fix": true}));
         reads::<Endorsing>(&serde_json::json!({"key": "k", "signature": "s"}));
-        reads::<Reasoning>(&serde_json::json!({"reason": "r"}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));

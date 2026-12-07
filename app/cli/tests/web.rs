@@ -188,7 +188,7 @@ fn a_tapped_request_puts_the_page_in_the_conversation() {
         .base;
     let (id, _) = exchange(&base, "read the form page");
 
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );
@@ -226,7 +226,7 @@ fn always_allow_writes_the_drafted_rule_and_reads_the_page() {
         .base;
     let (id, _) = exchange(&base, "read the form page");
 
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({ "always": true }),
     );
@@ -274,11 +274,14 @@ fn always_is_refused_where_no_rule_was_offered() {
         .start()
         .base;
     let (id, _) = exchange(&base, "read the form page");
-    let tapped = common::act(
+    let tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({ "always": true }),
     );
-    assert_eq!(common::status(&tapped), 400);
+    assert_eq!(common::status(&tapped), 200);
+    let mut tapped = tapped;
+    let card = &common::body_json(&mut tapped)["proposals"][0];
+    assert_eq!(card["state"], "failed", "{card}");
     assert!(edits.allowed().is_empty());
     // The verb's own "asked" answer is a `web` turn too; what must be absent is a page.
     assert!(
