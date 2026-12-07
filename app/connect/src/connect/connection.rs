@@ -226,10 +226,14 @@ impl Connection {
                 | Params::Plugin { .. }
                 | Params::Folder(_),
             )
-            | (Table::Plugin(..), _)
-            | (Table::Account(_) | Table::Always | Table::Model | Table::Channel(_), _) => {
-                Vec::new()
-            }
+            | (
+                Table::Plugin(..)
+                | Table::Account(_)
+                | Table::Always
+                | Table::Model
+                | Table::Channel(_),
+                _,
+            ) => Vec::new(),
         }
     }
 
