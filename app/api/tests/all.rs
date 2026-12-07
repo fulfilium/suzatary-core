@@ -2,10 +2,10 @@
 //! application instead of one per file. Each file stays where it was; a file
 //! under `tests/` that is not a module here, or a target of its own in
 //! `Cargo.toml`, does not run, and `suites.rs` in the cli's tests fails when one
-//! is missing. Three modules are the world the lines' laws state themselves
+//! is missing. Four modules are the world the lines' laws state themselves
 //! through: `kit` (instants, entries, the box's clock), `verdict` (the one check
-//! of what a door said) and `door` (a post built in a line and handed to the
-//! lines' rule).
+//! of what a door said), `door` (a post built in a line and handed to the lines'
+//! rule) and `scene` (a box and its tabs).
 
 #[path = "asked_again.rs"]
 mod asked_again;
@@ -37,6 +37,8 @@ mod loops;
 mod own_lines;
 #[path = "pieces.rs"]
 mod pieces;
+#[path = "scene.rs"]
+mod scene;
 #[path = "sealed_decision.rs"]
 mod sealed_decision;
 #[path = "sequenced.rs"]

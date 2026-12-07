@@ -9,36 +9,25 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope};
-use prodrome_data::literal::Datetime;
-use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
-use suzatary_api::routes::{self, Books, Cut};
-use suzatary_api::sync::Holding;
+use prodrome_data::event::{Actor, Envelope, Hash};
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_conversations::secretary::model::Turn;
-use suzatary_conversations::secretary::store::{Entry, Kind, RunId};
+use suzatary_conversations::secretary::store::{Entry, RunId};
 use suzatary_lines::secretary::answer::BoxLine;
-use suzatary_lines::secretary::held_replica::{
-    AskedAgain, HeldReplica, NotAnAnswer, Question, Sealing, Whole,
-};
+use suzatary_lines::secretary::held_replica::{AskedAgain, HeldReplica, Sealing, Whole};
 use suzatary_lines::secretary::line_event::LineEvent;
-use suzatary_lines::secretary::lines_rule::{LinesRule, SlotKeys};
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::secretary::run::{Held, Runs as _};
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::transcript::{self, Retry, Transcript};
-use suzatary_memory::secretary::words::Words;
-use suzatary_signatures::wire::signatures::RefusalKind;
-use suzatary_store::admission::Beside as _;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Fit, Refusal};
-use suzatary_store::store::{Prodrome as _, Reads as _};
+use suzatary_store::store::Reads as _;
 use suzatary_stores::stores::conversations::InMemory;
 use suzatary_testkit::world::Counting;
 
-fn at(second: u32) -> Datetime {
-    Datetime::new(2026, 11, 17, 9, 0, second, 0).expect("an instant")
-}
+use crate::kit::at;
+use crate::scene::{handed, land_and_read, opened_box, pulled, question, sealed, unsent_lines};
 
 /// How a tab asks again: as it was, in new words, or in words the rule refuses (none), so the
 /// box takes the edit's `Again` and refuses the question resting on it.
@@ -221,129 +210,6 @@ fn closing(second: u32, text: &str) -> BoxLine {
         Vec::new(),
         suzatary_conversations::secretary::taint::Taint::Clean,
     ))
-}
-
-fn question(text: &str) -> Question {
-    Question {
-        text: text.to_owned(),
-        references: Vec::new(),
-        attachments: Vec::new(),
-        seat: suzatary_signatures::signatures::Seat::Device,
-    }
-}
-
-/// The box's skeleton, whole.
-fn skeleton(lines: &InMemory) -> suzatary_lines::wire::lines::SkeletonPayload {
-    let (epochs, frontiers) = (
-        suzatary_signatures::epoch::Epochs::remembered(),
-        Frontiers::remembered(KEPT),
-    );
-    let books = Books {
-        epochs: &epochs,
-        frontiers: &frontiers,
-    };
-    routes::lines_skeleton(
-        lines.conversations(),
-        &Since::Nothing,
-        books,
-        at(59),
-        Cut::Whole,
-    )
-    .expect("the skeleton")
-}
-
-/// What the box holds landed in `tab`, every print held beside it.
-fn land(lines: &InMemory, tab: &mut HeldReplica, fetched: u64) {
-    crate::pieces::take_piece(tab, skeleton(lines), fetched);
-    let _ = tab.land();
-    let names: Vec<Hash> = lines
-        .lines
-        .objects()
-        .expect("held")
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    let prints: Vec<_> = names
-        .iter()
-        .zip(lines.lines.literals(&names).expect("reads"))
-        .filter_map(|(name, literal)| Some((name.clone(), literal?.into_bytes())))
-        .collect();
-    tab.lines.hold(prints, &[]);
-}
-
-/// `posted` handed over in one post, as a tab posts it, each line beside its signature by the
-/// device and its slots' keys, through the lines' rule as the route takes it: the box's answer to
-/// each line.
-pub(crate) fn handed(lines: &InMemory, posted: &[OwnLine], ada: &Actor) -> Vec<(Hash, Answer)> {
-    let mut literals = Vec::new();
-    let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for own in posted {
-        let signed: Envelope<LineEvent> = Envelope::Signed(
-            suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE)
-                .sign(own.name()),
-        );
-        literals.push(own.print().to_owned());
-        literals.push(canonical_envelope(&signed));
-        keys.insert(
-            own.name().as_str().to_owned(),
-            own.keys().into_values().collect(),
-        );
-    }
-    let history = lines.lines.objects().expect("held").into_iter().collect();
-    let trusting = suzatary_signatures::signatures::Trusting::held(
-        &suzatary_signatures::signatures::Keeping::stores(&[
-            &suzatary_stores::stores::phone_trusted(&["ada", "bob"]),
-        ]),
-        &suzatary_connect::cast::keys::root(),
-    )
-    .expect("reads");
-    let slot_keys = SlotKeys::parse(&keys).expect("the keys parse");
-    let received = suzatary_api::sync::receive_changes::<LinesRule>(
-        Holding {
-            history: &history,
-            world: &crate::own_lines::OnADevice
-                as &dyn suzatary_lines::secretary::lines_rule::World,
-        },
-        &literals,
-        &slot_keys,
-        ada,
-        &trusting,
-    );
-    for own in posted {
-        if received
-            .outcome
-            .taken
-            .iter()
-            .any(|(name, _)| name == own.name())
-        {
-            for key in slot_keys.of(own.name()) {
-                use suzatary_store::store::Doc as _;
-                lines.keys.set(&key.name(), key).expect("kept");
-            }
-        }
-    }
-    lines.lines.accept(&received.outcome.taken).expect("taken");
-    posted
-        .iter()
-        .map(|own| {
-            let answer = match received
-                .outcome
-                .refused
-                .iter()
-                .find(|r| r.name.as_ref() == Some(own.name()))
-            {
-                Some(refused) => Answer::Refused {
-                    kind: match refused.reason.kind() {
-                        RefusalKind::Final | RefusalKind::Outdated => Refusal::Final,
-                        RefusalKind::Trust | RefusalKind::Later => Refusal::Later,
-                    },
-                    reason: format!("{:?}", refused.reason),
-                },
-                None => Answer::Taken,
-            };
-            (own.name().clone(), answer)
-        })
-        .collect()
 }
 
 /// Whether the `Again` at `at` sets anything aside, as production reads it: a regenerate, or an
@@ -572,17 +438,8 @@ fn moved_on(read: &Transcript, question: &Hash, again: &Hash) -> bool {
     reason = "one law: the tabs, the box, each step, and the readings after"
 )]
 fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
-    let lines = InMemory::default();
-    let opened = Entry::Opened {
-        at: at(0),
-        title: Words::kept("Secretary".to_owned()),
-        model: "a-cli/small".to_owned(),
-        kind: Kind::Default,
-    };
-    transcript::start(lines.conversations(), &DEFAULT, &opened).expect("opened");
-    let pulled =
-        || HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(&lines))).expect("the tab pulled");
-    let mut tabs = [pulled(), pulled(), pulled()];
+    let lines = opened_box();
+    let mut tabs = [pulled(&lines), pulled(&lines), pulled(&lines)];
     // The names of the questions sealed as an edit's own: no other question sets anything aside.
     let mut edits: BTreeSet<Hash> = BTreeSet::new();
     let mut regenerates: BTreeSet<Hash> = BTreeSet::new();
@@ -897,7 +754,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                     );
                 }
             }
-            Step::Land(t) => land(&the_box.lines, &mut tabs[t], u64::from(second)),
+            Step::Land(t) => land_and_read(&mut tabs[t], &the_box.lines, u64::from(second)),
             Step::Claim => {
                 let held = the_box.lines.runs.begin().expect("a run");
                 let claimed = transcript::claim(
@@ -951,7 +808,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
             post(&mut the_box, tab, true, &mut took, (&edits, &regenerates))?;
         }
         for tab in &mut tabs {
-            land(&the_box.lines, tab, 100 + round);
+            land_and_read(tab, &the_box.lines, 100 + round);
         }
     }
     let boxed = the_box.read();
@@ -1181,80 +1038,46 @@ fn hand_over(lines: &InMemory, tab: &mut HeldReplica, ada: &Actor) -> Vec<(Hash,
     answers
 }
 
-fn unsent_lines(tab: &HeldReplica) -> Vec<OwnLine> {
-    let fit = Fit {
-        most: 1000,
-        bytes: usize::MAX,
-    };
-    tab.unsent(fit, |_| 1)
-        .into_iter()
-        .flatten()
-        .filter(|own| matches!(own, OwnLine::Line { .. }))
-        .cloned()
-        .collect()
-}
-
-/// A store holding the conversation opened, with `n` tabs that pulled it.
 fn opened<const N: usize>() -> (InMemory, [HeldReplica; N]) {
-    let lines = InMemory::default();
-    let opened = Entry::Opened {
-        at: at(0),
-        title: Words::kept("Secretary".to_owned()),
-        model: "a-cli/small".to_owned(),
-        kind: Kind::Default,
-    };
-    transcript::start(lines.conversations(), &DEFAULT, &opened).expect("opened");
-    let tabs = std::array::from_fn(|_| {
-        HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(skeleton(&lines))).expect("the tab pulled")
-    });
+    let lines = opened_box();
+    let tabs = std::array::from_fn(|_| pulled(&lines));
     (lines, tabs)
 }
 
 /// `tab` says the first question at second 1; its name.
-fn first_question(tab: &mut HeldReplica, ada: &Actor) -> Hash {
-    let (_, asked, _) = tab
-        .seal(
-            Sealing::Say {
-                conversation: DEFAULT.clone(),
-                question: question("Is the zephyr permit due?"),
-            },
-            at(1),
-            ada,
-            &Counting::starting_at(11),
-        )
-        .expect("sealed");
+fn first_question(tab: &mut HeldReplica) -> Hash {
+    let (_, asked) = sealed(
+        tab,
+        Sealing::Say {
+            conversation: DEFAULT.clone(),
+            question: question("Is the zephyr permit due?"),
+        },
+        1,
+        &Counting::starting_at(11),
+    );
     asked
 }
 
 /// `tab` edits the last live question as it reads it, at `second`, its entropy from `byte`: the
 /// name of the edit's own question.
-fn edit(tab: &mut HeldReplica, ada: &Actor, second: u32, byte: u8) -> Hash {
+fn edit(tab: &mut HeldReplica, second: u32, byte: u8) -> Hash {
     let (asked, seen) = a_question(tab, 0).expect("a live question");
-    edit_of(tab, ada, asked, seen, second, byte)
+    edit_of(tab, asked, seen, second, byte)
 }
 
 /// `tab` edits `asked`, which it saw as `seen`.
-fn edit_of(
-    tab: &mut HeldReplica,
-    ada: &Actor,
-    asked: Hash,
-    seen: Vec<Hash>,
-    second: u32,
-    byte: u8,
-) -> Hash {
-    let (owned, again, _) = tab
-        .seal(
-            Sealing::Again {
-                conversation: DEFAULT.clone(),
-                question: asked,
-                how: AskedAgain::Edit(question(&format!("edited at {second}"))),
-                seen,
-            },
-            at(second),
-            ada,
-            &Counting::starting_at(u64::from(byte)),
-        )
-        .expect("sealed");
+fn edit_of(tab: &mut HeldReplica, asked: Hash, seen: Vec<Hash>, second: u32, byte: u8) -> Hash {
+    let (owned, again) = sealed(
+        tab,
+        Sealing::Again {
+            conversation: DEFAULT.clone(),
+            question: asked,
+            how: AskedAgain::Edit(question(&format!("edited at {second}"))),
+            seen,
+        },
+        second,
+        &Counting::starting_at(u64::from(byte)),
+    );
     owned
         .iter()
         .find(|own| own.node.rests_on().contains(&again))
@@ -1295,7 +1118,7 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
     use suzatary_lines::secretary::own_line::Words as Given;
     let (lines, [mut tab]) = opened();
     let ada = Actor::new("ada").expect("an actor");
-    let asked = first_question(&mut tab, &ada);
+    let asked = first_question(&mut tab);
     // The box takes the question; its answer has not reached the tab, which has landed nothing.
     let first = handed(&lines, &unsent_lines(&tab), &ada);
     assert!(first.iter().all(|(_, answer)| *answer == Answer::Taken));
@@ -1313,7 +1136,7 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
     .expect("claims");
     assert_eq!(claimed, transcript::Claimed::Began);
     // The page drew the question as the tab sealed it, and the person edits it.
-    let edited = edit_of(&mut tab, &ada, asked.clone(), vec![asked.clone()], 3, 41);
+    let edited = edit_of(&mut tab, asked.clone(), vec![asked.clone()], 3, 41);
     let _ = tab.answered(first);
     let answers = hand_over(&lines, &mut tab, &ada);
     assert!(!tab.holds(&asked), "the question's row has not landed");
@@ -1334,24 +1157,24 @@ fn a_refused_edit_of_a_question_set_aside_since_comes_back_plain() {
     use suzatary_lines::secretary::own_line::Words as Given;
     let (lines, [mut tab, mut other]) = opened();
     let ada = Actor::new("ada").expect("an actor");
-    let asked = first_question(&mut tab, &ada);
+    let asked = first_question(&mut tab);
     hand_over(&lines, &mut tab, &ada);
-    land(&lines, &mut tab, 1);
-    land(&lines, &mut other, 1);
-    let theirs = edit(&mut other, &ada, 2, 23);
+    land_and_read(&mut tab, &lines, 1);
+    land_and_read(&mut other, &lines, 1);
+    let theirs = edit(&mut other, 2, 23);
     assert!(
         hand_over(&lines, &mut other, &ada)
             .iter()
             .any(|(name, answer)| *name == theirs && *answer == Answer::Taken)
     );
-    let mine = edit(&mut tab, &ada, 3, 41);
+    let mine = edit(&mut tab, 3, 41);
     every_edit_refused(&hand_over(&lines, &mut tab, &ada));
     assert!(
         matches!(given_back(&tab, &mine), Given::Edit { question, .. } if question == asked),
         "before the rows that set it aside land: {:?}",
         given_back(&tab, &mine)
     );
-    land(&lines, &mut tab, 2);
+    land_and_read(&mut tab, &lines, 2);
     assert!(tab.holds(&asked));
     assert!(
         matches!(given_back(&tab, &mine), Given::Question { .. }),
