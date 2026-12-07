@@ -117,7 +117,8 @@ impl Train {
         }
     }
 
-    pub fn ruleset(&self, timeout: Option<u64>) -> Result<u8, Error> {
+    /// The queue's ruleset, its status check timeout `timeout` minutes or the least there is.
+    pub fn ruleset(&self, timeout: Option<u64>) -> Result<serde_json::Value, Error> {
         let gate = self.seams.gate.clone();
         let mut list =
             std::process::Command::new(gate.unwrap_or_else(|| self.scripts.join("merge-gate.sh")));
@@ -145,8 +146,7 @@ impl Train {
         }
         let least = Settings::least(&list, &logs, self.seams.poll)?;
         let settings = Settings::new(timeout.unwrap_or(least), least)?;
-        println!("{}", settings.ruleset());
-        Ok(0)
+        Ok(settings.ruleset())
     }
 
     pub fn admit(&self, pr: u32, commit: &Oid) -> Result<u8, Error> {

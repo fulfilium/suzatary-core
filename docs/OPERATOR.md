@@ -26,7 +26,7 @@ box.
 
 ## The settings, once
 
-Run `scripts/core-settings.sh` at a terminal, with `gh` logged in as an
+Run `scripts/train.sh core-settings` at a terminal, with `gh` logged in as an
 administrator of core and `CACHIX_AUTH_TOKEN` in secretspec (`secretspec set
 CACHIX_AUTH_TOKEN`, the push token of the `bmabsout` cache, scoped to that
 cache). It sets:
@@ -118,7 +118,7 @@ push to core only a public tree whose leak guard passed whole
 (`--check --strict`, with the data repository's lists). Beyond that:
 
 - No script or Nix file on the box pushes to the Cachix or names its token;
-  `scripts/core-settings.sh` hands the token to GitHub and pushes nothing.
+  `scripts/train.sh core-settings` hands the token to GitHub and pushes nothing.
   `publication.yml` is the one writer, and it runs only in core
   (`if: !github.event.repository.private`).
 - Master's `scripts/public-source.sh` runs over `./tree` before the builds.

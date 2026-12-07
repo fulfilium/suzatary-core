@@ -6,23 +6,22 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 
 ## Use
 
-- `train table read <commit> --half tree|live [--full]` prints one word: `ok`, `failed`,
-  `unknown` or `finding`, that half's `Reading` of the commit's tree. With `--full`, the rows of
-  full gates alone count.
 - `train nightly` gates origin's master in both halves, full, in one worktree under `.git/train`.
   A red half does not stop the other. HUP, INT or TERM stop every half before anything waits, write
-  no row and exit 128 plus the signal. It waits for a running train's lock.
-- `train failing <half> <commit> --logs|--steps|--scenes` prints what a red half's log names, for
-  the todo `scripts/train.sh` files.
+  no row and exit 128 plus the signal. It waits for a running train's lock. A red night files one
+  todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
 - `train live [--dry] [--watch]` polls core's merge queue and judges the head that `poll::step`
   names with the train's live half (`gating::Plan::live`), under its lock (below, "How a poll
   works"). `--dry` prints and touches nothing; `--watch` polls every minute until a signal.
-  `train live --ruleset [--timeout <minutes>]` prints the queue's ruleset for
-  `scripts/core-settings.sh`, refusing a timeout below the live half plus one poll.
 - `train admit <pr> <commit>`, at a terminal: the maintainer read `<pr>` at its head `<commit>`,
   which must be its head on GitHub now (below, "What the box runs").
-- `train locked <verb> -- <command>...` runs `scripts/train.sh <verb>` under the lock, and passes
-  a signal on to it; another train's lock refuses with exit 1, naming its holder.
+- `train core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]`, at a
+  terminal: core's Actions, workflows, rulesets and cache token, and its merge queue. `--dry` sends
+  the reads and prints each write; a queue timeout below the live half plus one poll is refused.
+- `train cache-unserved closure|list <in> <dir>` (publication.yml): the store paths neither cache
+  serves, in `<dir>/unserved.txt`, and refused when a cache cannot answer or the push is over its limit.
+- `train adopt-signatures`: device signatures adopted on the fetcher, the writers stopped for it
+  and started again however it ends.
 - `train context` prints the context budget (`context.toml`, `scripts/context.sh`).
 - Every verb exits 64 on a usage error and 3 when a step it needs could not run. A line of the
   table that does not parse (`row::Line`) is an error that names its file and line.
@@ -36,7 +35,7 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 No member of the workspace (law 9); `thiserror`, `rustix` (a process group signalled and reaped)
 and `signal-hook` (signals as messages). It runs `git`, `gh`, `scripts/public-tree.sh`,
 `scripts/app-bin.sh --deployed`, the deployed `suzatary leaks`, the merge gate and
-`scripts/train.sh nightly-report` as subprocesses.
+the `gh` and `curl` it asks, and the deployed `suzatary`, as subprocesses.
 
 ## How a gate run works
 

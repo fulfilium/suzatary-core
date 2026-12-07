@@ -419,13 +419,12 @@ fn e2e_parts_hold_every_file_once() {
 /// `gate/**` branch or a pull request starts.
 #[test]
 fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
-    let settings = read("scripts/core-settings.sh");
-    let listed: BTreeSet<&str> = settings
-        .lines()
-        .find_map(|line| line.strip_prefix("core_workflows=(")?.strip_suffix(')'))
-        .expect("the list core_workflows")
-        .split(' ')
-        .collect();
+    let settings = read("app/tooling/src/core_settings.rs");
+    let list = settings
+        .split_once("CORE_WORKFLOWS: [&str; 4] = [")
+        .and_then(|(_, rest)| rest.split_once("];"))
+        .expect("the list CORE_WORKFLOWS");
+    let listed: BTreeSet<&str> = list.0.split('"').skip(1).step_by(2).collect();
     let runs_in_core = |body: &str| {
         let jobs: Vec<&str> = body
             .lines()
@@ -450,7 +449,7 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
     let in_core: BTreeSet<&str> = in_core.iter().map(String::as_str).collect();
     assert_eq!(
         listed, in_core,
-        "core_workflows in scripts/core-settings.sh names the workflows that run in core"
+        "CORE_WORKFLOWS in app/tooling/src/core_settings.rs names the workflows that run in core"
     );
     assert!(
         !runs_in_core(

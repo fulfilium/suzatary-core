@@ -27,21 +27,9 @@ impl Matcher {
     /// The app the box runs, as this checkout's `scripts/app-bin.sh --deployed` finds it, read
     /// through `script`'s guard.
     pub fn deployed(script: &Script) -> Result<Matcher, Error> {
-        let app_bin = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/app-bin.sh");
-        let out = Command::new(app_bin)
-            .arg("--deployed")
-            .stderr(Stdio::inherit())
-            .output()
-            .map_err(|e| Error::Unrun(format!("{app_bin} did not run: {e}")))?;
-        let dir = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-        if !out.status.success() || dir.is_empty() {
-            return Err(Error::Unrun(
-                "there is no deployed app to read the text with (scripts/deploy.sh <rev> first)"
-                    .into(),
-            ));
-        }
+        let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
         Ok(Matcher {
-            bin: Path::new(&dir).join("bin/suzatary"),
+            bin: crate::deployed::app(&scripts)?,
             guard: script.path().to_owned(),
         })
     }
