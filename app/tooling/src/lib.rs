@@ -11,6 +11,7 @@ pub mod command;
 pub mod context;
 pub mod core_settings;
 pub mod data;
+pub(crate) mod deployed;
 pub(crate) mod entries;
 pub mod error;
 #[cfg(test)]

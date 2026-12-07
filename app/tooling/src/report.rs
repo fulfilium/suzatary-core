@@ -19,15 +19,11 @@ fn say(text: &str) {
 impl Train {
     /// The deployed app, or under the guards' seam their stub.
     fn deployed_app(&self) -> Result<PathBuf, Error> {
+        #[cfg(feature = "seams")]
         if let Some(bin) = std::env::var_os("SUZATARY_TRAIN_BIN").filter(|v| !v.is_empty()) {
             return Ok(bin.into());
         }
-        let mut find = Command::new(self.scripts.join("app-bin.sh"));
-        find.arg("--deployed").stderr(Stdio::inherit());
-        let dir = process::out(&mut find).map_err(|_| {
-            said("there is no deployed app to read the tree with (scripts/deploy.sh <rev> first).")
-        })?;
-        Ok(PathBuf::from(dir).join("bin/suzatary"))
+        crate::deployed::app(&self.scripts)
     }
 
     /// The steps that failed in the red `halves` of `commit` (the halves themselves where no

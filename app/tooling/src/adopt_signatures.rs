@@ -65,13 +65,11 @@ fn root_of(text: &str) -> Option<&str> {
         .find(|word| word.len() == 64)
 }
 
-fn declared(host: &mut impl Fetcher) -> Result<String, Error> {
+/// The root the instance declares, if it declares one.
+fn declared(host: &mut impl Fetcher) -> Result<Option<String>, Error> {
     let said = host.app(&["instance", "get", "signatures.root"])?;
-    Ok(if said.ok {
-        said.text.trim().to_owned()
-    } else {
-        String::new()
-    })
+    let root = said.text.trim();
+    Ok((said.ok && !root.is_empty()).then(|| root.to_owned()))
 }
 
 /// The adoption. A writer that is not running when it ends is named with the command that starts
@@ -92,13 +90,13 @@ pub(crate) fn adopt(host: &mut impl Fetcher, bin: &Path, instance: &Path) -> Res
         .ok_or_else(|| said("device init named no root"))?
         .to_owned();
     let was = declared(host)?;
-    if !was.is_empty() && was != root {
+    if let Some(was) = was.as_ref().filter(|was| *was != &root) {
         return Err(said(format!(
             "the instance declares the root {was} and SUZATARY_BOX_KEY is {root}: one is not this box's"
         )));
     }
     let ran = stopped(host, |host| {
-        declare_and_sign(host, bin, instance, &root, &was)
+        declare_and_sign(host, bin, instance, &root, was.as_deref())
     });
     let down = started(host)?;
     ran?;
@@ -178,14 +176,14 @@ fn declare_and_sign(
     bin: &Path,
     instance: &Path,
     root: &str,
-    was: &str,
+    was: Option<&str>,
 ) -> Result<(), Error> {
     step(&format!("declare the root in {}", instance.display()));
-    if was.is_empty() {
+    if was.is_none() {
         host.app(&["instance", "set", "signatures.root", root])?;
         host.commit_instance("instance: declare the signing root")?;
     }
-    if declared(host)? != root {
+    if declared(host)?.as_deref() != Some(root) {
         return Err(said(format!(
             "the instance does not declare the root {root}"
         )));

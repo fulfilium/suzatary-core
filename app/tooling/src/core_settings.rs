@@ -90,10 +90,7 @@ impl<H: Hub> Hub for Dry<H> {
         let words: Vec<String> = args.iter().map(|word| quoted(word)).collect();
         println!("core-settings: would run: gh {}", words.join(" "));
         if let Some(body) = body {
-            for line in serde_json::to_string_pretty(body)
-                .unwrap_or_default()
-                .lines()
-            {
+            for line in format!("{body:#}").lines() {
                 println!("core-settings:     {line}");
             }
         }
@@ -217,8 +214,7 @@ fn ruleset_id(hub: &mut impl Hub, repo: &str, name: &str) -> Result<Option<Strin
 }
 
 /// The ruleset `body` named as it names itself, created or replaced.
-fn put_ruleset(hub: &mut impl Hub, repo: &str, body: &Value) -> Result<(), Error> {
-    let name = body["name"].as_str().unwrap_or_default();
+fn put_ruleset(hub: &mut impl Hub, repo: &str, name: &str, body: &Value) -> Result<(), Error> {
     let path = format!("repos/{repo}/rulesets");
     match ruleset_id(hub, repo, name)? {
         Some(id) => hub.write(
@@ -433,7 +429,7 @@ fn merge_queue(hub: &mut impl Hub, repo: &str, queue: &Queue) -> Result<(), Erro
             say(&format!(
                 "the ruleset {RULESET}: the merge queue on, the status live not required"
             ));
-            put_ruleset(hub, repo, ruleset)?;
+            put_ruleset(hub, repo, RULESET, ruleset)?;
         }
         Queue::Off => {
             say(&format!(
@@ -485,7 +481,7 @@ pub(crate) fn settle_with(
     say(&format!(
         "the ruleset {UPDATE_RULES}, under which only an administrator may move master"
     ));
-    put_ruleset(hub, repo, &update_rules())?;
+    put_ruleset(hub, repo, UPDATE_RULES, &update_rules())?;
     cache_token(hub, repo, token)?;
     merge_queue(hub, repo, &settle.queue)?;
     say("done");
