@@ -41,6 +41,8 @@ ts-rs.workspace = true
 chrono.workspace = true
 sha2.workspace = true
 hex.workspace = true
+curve25519-dalek.workspace = true
+zeroize.workspace = true
 
 # The drawn proposal and responses (`drawn`), under `nothing` alone.
 proptest = { workspace = true, optional = true }

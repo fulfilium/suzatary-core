@@ -135,6 +135,8 @@ base64 = "0.22"
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 # A dropped key's bytes are overwritten.
 zeroize = { version = "1", default-features = false }
+# The one-time card key's exchange (X25519), already in the tree under `ed25519-dalek`.
+curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "zeroize"] }
 # A held replica's snapshot (`suzatary_store::snapshot`), binary and without field names.
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 regex = "1"
