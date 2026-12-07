@@ -711,12 +711,6 @@ macro_rules! objects_store {
         $crate::object_rows::objects_store!($name = $schema, unread);
         $crate::object_rows::objects_store!(@readings $name);
     };
-    // The asks: the tab reads the box's refusals now, and writes its own asks from stage 5's second
-    // pull request, which makes the store `written`.
-    ($name:ident = $schema:ty, asked) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
-        $crate::object_rows::objects_store!(@refusable $name);
-    };
     ($name:ident = $schema:ty, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
