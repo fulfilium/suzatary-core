@@ -601,7 +601,7 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 **Stage 5. Microsoft.**
 
 - Done (core half): `Flow::DeviceCode` is data, as the other flows are: `kind = "device-code"`,
-  `token`, `client-id` (a public client, so no secret) and `scope`. `bearer::mint` trades the
+  `device`, `token`, `client-id` (a public client, so no secret) and `scope`. `bearer::mint` trades the
   grant's value, read whole as a refresh token, for an access token. The IMAP and SMTP doors take
   a `Credential`, a password or a bearer, and `credential(grant)` is the one reading of a stored
   value into one, so a device-code grant signs in with a minted bearer. A refresh token the token
@@ -629,8 +629,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       table is named for (`Provider::of_table`, `Provider::is_microsoft`), read and written under
       the table's `calendar` grant (`Tables::calendar_access`), and `calendar_account` asks the
       same. The grant must declare `read` and `send`, since the tapped write sends data out. A plugin
-      account with no calendar grant set is refused by name until b3 hosts the sign-in. A table that names no provider keeps its calendar at Google, as a Gmail account does.
-      Left for b3: a sign-in that fails for an administrator's approval reads as a failure, not
+      account with no calendar grant set is offered the sign-in card (b3). A table that names no provider keeps its calendar at Google, as a Gmail account does.
+      b3 closed: a sign-in that fails for an administrator's approval read as a failure, not
       as the administrator class.
     - **b2, done: the host's session for the rest.** `mail idle` waits on every plugin account
       through `Session::idle`; the junk sweep asks `Ask::Junk`, and `search_older` asks
@@ -659,6 +659,22 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       (`organizations` or `consumers`) that the bundle's device-code `token` URL names, and the
       device-code sign-in (`suzatary auth` and the tapped `Auth` acts) writes under the grant's
       name for a plugin account.
+      - Done: `[setup]` is a link (one secret step) or an account (`address`, one `choice` with
+        its `options`, one `consent` per slot's grant, each in the plugin's namespace and ending
+        in the slot's word). A device-code flow declares `device`, the endpoint that issues the
+        code. `suzatary auth` and the tapped sign-in sign a plugin account in through
+        `Signing::begin`, which keeps the refresh token under the table's grant for the slot
+        and no other (`Tables::begin_sign_in`). A calendar write that lacks the grant offers
+        that card. A refusal that needs an administrator is `Refusal::NeedsAdministrator` and
+        reads as `NeedsLogin::AdminApproval` for a plugin grant.
+      - **Left, so b3 is not done:** Settings offers no account setup yet
+        (`Template::of_setup` is `None` for one), and no table writes a plugin account, so the
+        chosen `authority` is not yet put into the grant's `token` and `device` URLs. The two
+        come together when a setup writes the `[[plugins]]` table, before stage c.
+        Four roadmap tasks, each to be filed in the roadmap chain with a price (none has an id
+        yet): the setup that writes a plugin account's `[[plugins]]` table; the authority in
+        the grant's `token` and `device` URLs; the Settings account setup; and the card check
+        when the table declares no calendar grant. Stage 5 stays open until they are done.
     - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
       reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
       slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or

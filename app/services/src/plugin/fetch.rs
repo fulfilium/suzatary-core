@@ -45,7 +45,7 @@ enum Auth {
     /// The URL is this credential's value.
     Link(CredentialName, Secret),
     /// The request carries the token of this grant, which the performer signs in for.
-    Grant(Admitted<Reads>),
+    Grant(Box<Admitted<Reads>>),
 }
 
 impl Request {
@@ -96,7 +96,7 @@ impl Request {
                         Unadmitted::Purpose { grant, .. } => Refusal::GrantNotForReading(grant),
                         Unadmitted::Place { grant, .. } => Refusal::GrantNotReaching(grant),
                     })?;
-                (url, Auth::Grant(admitted))
+                (url, Auth::Grant(Box::new(admitted)))
             }
         };
         Ok(Outgoing { url, headers, auth })

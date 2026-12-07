@@ -11,7 +11,7 @@ use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Proton, Sync, slug_of};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::folders::Folders;
-use suzatary_services::plugin::{Manifest, Release, Setup};
+use suzatary_services::plugin::{Manifest, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -27,11 +27,14 @@ pub struct Template {
 
 impl Template {
     /// The template the bundle `plugin` declares by `setup`: a link per label, asked for in its
-    /// card's field.
+    /// card's field. A setup that signs an account in has none yet, since no table writes the
+    /// plugin account it would add.
     #[must_use]
-    pub fn of_setup(plugin: &PluginName, setup: &Setup) -> Self {
-        let asked = setup.link();
-        Self {
+    pub fn of_setup(plugin: &PluginName, setup: &Setup) -> Option<Self> {
+        let Steps::Link(asked) = setup.steps() else {
+            return None;
+        };
+        Some(Self {
             id: TemplateId::Bundle(plugin.clone()),
             group: setup.group(),
             title: Cow::Owned(setup.title().to_owned()),
@@ -48,7 +51,7 @@ impl Template {
                 },
             }]),
             check: Check::Synced,
-        }
+        })
     }
 
     /// The template of the bundle `plugin` where its setup is not in hand, as in the browser:
