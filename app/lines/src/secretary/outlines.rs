@@ -4,6 +4,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use prodrome_data::event::Hash;
 use prodrome_data::instant;
@@ -18,11 +19,8 @@ use suzatary_memory::secretary::locked_text::KeyName;
 /// The skeleton's lines held, by conversation, and every node it holds as it was given.
 #[derive(Default)]
 pub struct Outlines {
-    nodes: BTreeMap<Hash, Node>,
+    held: BTreeMap<Hash, Parsed>,
     conversations: BTreeMap<ConversationId, Conversation>,
-    given: BTreeMap<Hash, wire::SkeletonNode>,
-    /// What each structure node held rests on; a line's parents are its node's.
-    parents: BTreeMap<Hash, Vec<Hash>>,
     children: BTreeMap<Hash, BTreeSet<Hash>>,
 }
 
@@ -59,9 +57,13 @@ pub enum Nodes {
     Naming(BTreeSet<KeyName>),
 }
 
-/// One skeleton node, parsed once where it arrives, beside the node as it was given.
+/// One skeleton node, parsed once where it arrives, beside the node as it was given. A copy shares
+/// the node.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Parsed {
+pub struct Parsed(Rc<Shared>);
+
+#[derive(Debug, PartialEq, Eq)]
+struct Shared {
     given: wire::SkeletonNode,
     read: Read,
 }
@@ -134,14 +136,14 @@ impl Parsed {
                 writer: *writer,
             }),
         };
-        Ok(Parsed { given: node, read })
+        Ok(Parsed(Rc::new(Shared { given: node, read })))
     }
 }
 
 impl Parsed {
     #[must_use]
     pub fn name(&self) -> &Hash {
-        match &self.read {
+        match &self.0.read {
             Read::Line(line) => &line.name,
             Read::Structure(name, _) => name,
         }
@@ -149,7 +151,7 @@ impl Parsed {
 
     #[must_use]
     pub fn parents(&self) -> &[Hash] {
-        match &self.read {
+        match &self.0.read {
             Read::Line(line) => &line.parents,
             Read::Structure(_, parents) => parents,
         }
@@ -157,11 +159,11 @@ impl Parsed {
 
     #[must_use]
     pub fn given(&self) -> &wire::SkeletonNode {
-        &self.given
+        &self.0.given
     }
 
     fn line(&self) -> Option<&Node> {
-        match &self.read {
+        match &self.0.read {
             Read::Line(line) => Some(line),
             Read::Structure(..) => None,
         }
@@ -180,7 +182,7 @@ impl suzatary_store::replica::held::Node for Parsed {
     }
 
     fn prodrome(&self) -> Option<&Hash> {
-        match &self.given.header {
+        match &self.0.given.header {
             wire::NodeHeader::Structure { kind } => (kind == "Genesis").then(|| self.name()),
             wire::NodeHeader::Line { .. } => None,
         }
@@ -223,15 +225,13 @@ impl Outlines {
     /// or went is folded again at its next reading, and named in the answer.
     pub fn hold(&mut self, add: Vec<Parsed>, drop: &[Hash]) -> BTreeSet<ConversationId> {
         let mut moved = BTreeSet::new();
-        let mut touched = if self.given.is_empty() && drop.is_empty() {
+        let mut touched = if self.held.is_empty() && drop.is_empty() {
             Touched::Everything
         } else {
             Touched::These(BTreeSet::new())
         };
         for name in drop {
-            self.given.remove(name);
-            self.parents.remove(name);
-            if let Some(node) = self.nodes.remove(name) {
+            if let Some(node) = self.held.remove(name).as_ref().and_then(Parsed::line) {
                 if let Some(conversation) = self.conversations.get_mut(&node.conversation) {
                     conversation.lines.remove(name);
                 }
@@ -245,26 +245,19 @@ impl Outlines {
                     touched.add(|| (parent.clone(), node.conversation.clone()));
                 }
                 touched.add(|| (name.clone(), node.conversation.clone()));
-                moved.insert(node.conversation);
+                moved.insert(node.conversation.clone());
             }
             touched.extend(|| self.resting_on(name));
         }
-        for Parsed { given, read } in add {
-            let node = match read {
-                Read::Line(node) => node,
-                Read::Structure(name, parents) => {
-                    if !self.given.contains_key(&name) {
-                        touched.extend(|| self.resting_on(&name));
-                    }
-                    self.parents.entry(name.clone()).or_insert(parents);
-                    self.given.entry(name).or_insert(given);
-                    continue;
-                }
-            };
-            if self.given.contains_key(&node.name) {
+        for parsed in add {
+            if self.held.contains_key(parsed.name()) {
                 continue;
             }
-            self.given.insert(node.name.clone(), given);
+            let Some(node) = parsed.line() else {
+                touched.extend(|| self.resting_on(parsed.name()));
+                self.held.insert(parsed.name().clone(), parsed);
+                continue;
+            };
             self.conversations
                 .entry(node.conversation.clone())
                 .or_default()
@@ -280,7 +273,7 @@ impl Outlines {
             touched.add(|| (node.name.clone(), node.conversation.clone()));
             touched.extend(|| self.resting_on(&node.name));
             moved.insert(node.conversation.clone());
-            self.nodes.insert(node.name.clone(), node);
+            self.held.insert(node.name.clone(), parsed);
         }
         self.restand(touched);
         for id in &moved {
@@ -300,7 +293,7 @@ impl Outlines {
             .get(name)
             .into_iter()
             .flatten()
-            .filter_map(|child| self.nodes.get(child))
+            .filter_map(|child| line_in(&self.held, child))
             .map(|child| (name.clone(), child.conversation.clone()))
             .collect()
     }
@@ -308,29 +301,25 @@ impl Outlines {
     /// Each of `touched` placed again among its conversation's heads and what it lacks.
     fn restand(&mut self, touched: Touched) {
         let Outlines {
-            nodes,
+            held,
             conversations,
-            given,
             children,
-            ..
         } = self;
         let mut stand = |name: &Hash, id: &ConversationId| {
             let Some(conversation) = conversations.get_mut(id) else {
                 return;
             };
-            let line = nodes.get(name).is_some_and(|node| node.conversation == *id);
-            let held = given.contains_key(name);
+            let line = line_in(held, name).is_some_and(|node| node.conversation == *id);
+            let is_held = held.contains_key(name);
             // Never asked of the genesis, which every line rests on.
-            let rested_on = (line || !held)
+            let rested_on = (line || !is_held)
                 && children.get(name).is_some_and(|children| {
                     children.iter().any(|child| {
-                        nodes
-                            .get(child)
-                            .is_some_and(|child| child.conversation == *id)
+                        line_in(held, child).is_some_and(|child| child.conversation == *id)
                     })
                 });
             place(&mut conversation.heads, name, line && !rested_on);
-            place(&mut conversation.lacking, name, !held && rested_on);
+            place(&mut conversation.lacking, name, !is_held && rested_on);
         };
         match touched {
             Touched::These(touched) => {
@@ -340,11 +329,14 @@ impl Outlines {
             }
             Touched::Everything => {
                 for conversation in conversations.values_mut() {
-                    for node in conversation.lines.iter().filter_map(|name| nodes.get(name)) {
+                    for node in conversation
+                        .lines
+                        .iter()
+                        .filter_map(|name| line_in(held, name))
+                    {
                         let rested_on = children.get(&node.name).is_some_and(|children| {
                             children.iter().any(|child| {
-                                nodes
-                                    .get(child)
+                                line_in(held, child)
                                     .is_some_and(|child| child.conversation == node.conversation)
                             })
                         });
@@ -354,7 +346,7 @@ impl Outlines {
                         conversation.lacking.extend(
                             node.parents
                                 .iter()
-                                .filter(|parent| !given.contains_key(*parent))
+                                .filter(|parent| !held.contains_key(*parent))
                                 .cloned(),
                         );
                     }
@@ -383,11 +375,11 @@ impl Outlines {
         let beside: BTreeMap<&Hash, &Parsed> =
             beside.iter().map(|node| (node.name(), node)).collect();
         let lines = || {
-            self.nodes.values().chain(
+            self.lines().chain(
                 beside
                     .values()
                     .filter_map(|node| node.line())
-                    .filter(|line| !self.nodes.contains_key(&line.name)),
+                    .filter(|line| !self.held.contains_key(&line.name)),
             )
         };
         let closure = |ids: &BTreeSet<ConversationId>| {
@@ -397,13 +389,9 @@ impl Outlines {
                 .map(|line| &line.name)
                 .collect();
             while let Some(name) = walk.pop() {
-                let parents = match (
-                    self.nodes.get_key_value(name),
-                    self.parents.get_key_value(name),
-                ) {
-                    (Some((name, node)), _) => Some((name, node.parents.as_slice())),
-                    (None, Some((name, parents))) => Some((name, parents.as_slice())),
-                    (None, None) => beside
+                let parents = match self.held.get_key_value(name) {
+                    Some((name, node)) => Some((name, node.parents())),
+                    None => beside
                         .get_key_value(name)
                         .map(|(name, node)| (*name, node.parents())),
                 };
@@ -417,11 +405,11 @@ impl Outlines {
             under
         };
         match scope {
-            Nodes::Whole => self.given.keys().chain(beside.keys().copied()).collect(),
+            Nodes::Whole => self.held.keys().chain(beside.keys().copied()).collect(),
             Nodes::Objects(names) => names
                 .iter()
                 .filter_map(|name| {
-                    self.given
+                    self.held
                         .get_key_value(name)
                         .map(|(name, _)| name)
                         .or_else(|| beside.get_key_value(name).map(|(name, _)| *name))
@@ -434,7 +422,7 @@ impl Outlines {
 
     #[must_use]
     pub fn naming(&self, keys: &BTreeSet<KeyName>) -> BTreeSet<ConversationId> {
-        naming(self.nodes.values(), keys)
+        naming(self.lines(), keys)
     }
 
     /// The keys the lines held and the line nodes of `beside` retire, given which keys `holds`.
@@ -447,8 +435,8 @@ impl Outlines {
         let more = beside
             .iter()
             .filter_map(Parsed::line)
-            .filter(|line| !self.nodes.contains_key(&line.name));
-        retired(self.nodes.values().chain(more), holds)
+            .filter(|line| !self.held.contains_key(&line.name));
+        retired(self.lines().chain(more), holds)
     }
 
     /// The nodes of the newest conversations, each whole with every node its lines rest on, newest
@@ -462,7 +450,7 @@ impl Outlines {
                 let at = conversation
                     .lines
                     .iter()
-                    .filter_map(|name| self.nodes.get(name))
+                    .filter_map(|name| line_in(&self.held, name))
                     .map(|node| node.at)
                     .max()?;
                 Some((id, at))
@@ -480,8 +468,8 @@ impl Outlines {
                 .collect();
             let size: usize = more
                 .iter()
-                .filter_map(|name| self.given.get(*name))
-                .map(|node| node.size)
+                .filter_map(|name| self.held.get(*name))
+                .map(|node| node.given().size)
                 .sum();
             if bytes + size > budget {
                 break;
@@ -495,16 +483,20 @@ impl Outlines {
 
     #[must_use]
     pub fn holds(&self, name: &Hash) -> bool {
-        self.given.contains_key(name)
+        self.held.contains_key(name)
     }
 
     pub fn names(&self) -> impl Iterator<Item = &Hash> {
-        self.given.keys()
+        self.held.keys()
+    }
+
+    fn lines(&self) -> impl Iterator<Item = &Node> {
+        self.held.values().filter_map(Parsed::line)
     }
 
     #[must_use]
     pub fn node(&self, name: &Hash) -> Option<&wire::SkeletonNode> {
-        self.given.get(name)
+        self.held.get(name).map(Parsed::given)
     }
 
     /// Every conversation's outline, by id, each folded again only if a line of it moved.
@@ -514,7 +506,7 @@ impl Outlines {
                 let lines: Vec<outline::Line<'_>> = conversation
                     .lines
                     .iter()
-                    .filter_map(|name| self.nodes.get(name))
+                    .filter_map(|name| line_in(&self.held, name))
                     .map(|node| outline::Line {
                         name: &node.name,
                         at: node.at,
@@ -529,6 +521,10 @@ impl Outlines {
             (id, outline)
         })
     }
+}
+
+fn line_in<'h>(held: &'h BTreeMap<Hash, Parsed>, name: &Hash) -> Option<&'h Node> {
+    held.get(name).and_then(Parsed::line)
 }
 
 /// `name` in `set` exactly when `is`.
