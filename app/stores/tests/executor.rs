@@ -58,9 +58,21 @@ enum Op {
     Pass,
     /// A pass whose first effect is handed to the sink and whose run dies before it answers.
     Die,
+    /// A pass whose first effect is handed to the sink and whose answer the transport loses.
+    Lose,
     Restart,
     /// The store comes back with the asks and the taps but none of the responses.
     Restore,
+}
+
+/// What happens to the first effect a pass hands to the sink.
+#[derive(Clone, Copy)]
+enum Fate {
+    Answered,
+    /// The run dies before it records the answer.
+    Died,
+    /// The transport loses the answer; the run lives on.
+    Lost,
 }
 
 struct Sim {
@@ -127,8 +139,8 @@ impl Sim {
     }
 
     /// One pass of the executor; whether the run died before it answered.
-    fn pass(&mut self, die: bool) -> bool {
-        self.run(die, None)
+    fn pass(&mut self, fate: Fate) -> bool {
+        self.run(fate, None)
     }
 
     /// The route's tap: written, then performed only where the run's decision for that card
@@ -136,17 +148,17 @@ impl Sim {
     fn route_tap(&mut self, n: usize) {
         self.tap(n);
         let id = self.ids[n].clone();
-        self.run(false, Some(&id));
+        self.run(Fate::Answered, Some(&id));
     }
 
     /// What the run decides, for every card or for `only`; whether it died before it answered.
-    fn run(&mut self, die: bool, only: Option<&ProposalId>) -> bool {
+    fn run(&mut self, fate: Fate, only: Option<&ProposalId>) -> bool {
         let fold = inbox::fold(&self.store).expect("reads");
         let elapsed = Duration::from_secs(u64::try_from(self.clock - self.started).expect("time"));
         let due = self.executor.due(&fold, now(), elapsed, |object| {
             self.sink.look(object, self.clock)
         });
-        let mut dying = die;
+        let mut fate = fate;
         for (held, act) in due
             .acts
             .iter()
@@ -158,13 +170,22 @@ impl Sim {
                     self.sink
                         .effects
                         .push((held.object.id.clone(), self.clock + delay));
-                    if std::mem::take(&mut dying) {
-                        return true;
+                    self.executor.performed(
+                        held.object,
+                        Duration::from_secs(
+                            u64::try_from(self.clock - self.started).expect("time"),
+                        ),
+                    );
+                    match std::mem::replace(&mut fate, Fate::Answered) {
+                        Fate::Died => return true,
+                        Fate::Lost => Performed::Unknown {
+                            reason: "the transport lost the answer".to_owned(),
+                        },
+                        Fate::Answered => Performed::Done(Done::Sent {
+                            recipients: vec!["mira@example.com".to_owned()],
+                            message_id: "<e@example.com>".to_owned(),
+                        }),
                     }
-                    Performed::Done(Done::Sent {
-                        recipients: vec!["mira@example.com".to_owned()],
-                        message_id: "<e@example.com>".to_owned(),
-                    })
                 }
                 Act::Record(done) => Performed::Done(done.clone()),
             };
@@ -186,12 +207,15 @@ impl Sim {
             Op::RouteTap(n) => self.route_tap(*n),
             Op::Advance(secs) => self.clock += secs,
             Op::Pass => {
-                self.pass(false);
+                self.pass(Fate::Answered);
             }
             Op::Die => {
-                if self.pass(true) {
+                if self.pass(Fate::Died) {
                     self.restart();
                 }
+            }
+            Op::Lose => {
+                self.pass(Fate::Lost);
             }
             Op::Restart => self.restart(),
             Op::Restore => self.restore(),
@@ -256,6 +280,7 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
         3 => (0..=130_i64).prop_map(Op::Advance),
         4 => Just(Op::Pass),
         2 => Just(Op::Die),
+        2 => Just(Op::Lose),
         1 => Just(Op::Restart),
         1 => Just(Op::Restore),
     ];
@@ -289,8 +314,8 @@ proptest! {
             }
         }
         sim.clock += 2 * MAIL_FILING.as_secs().cast_signed();
-        sim.pass(false);
-        sim.pass(false);
+        sim.pass(Fate::Answered);
+        sim.pass(Fate::Answered);
         let tapped: BTreeSet<usize> = sim.taps.iter().copied().collect();
         for n in 0..PROPOSALS {
             let id = sim.ids[n].clone();
@@ -307,19 +332,19 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
     let mut sim = Sim::new(vec![90]);
     sim.tap(0);
     assert!(
-        sim.pass(true),
+        sim.pass(Fate::Died),
         "the run dies after the sink took the effect"
     );
     sim.restart();
     sim.tap(0);
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(
         sim.sink.performed(&sim.ids[0]),
         1,
         "nothing is performed before the look"
     );
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
     let fold = inbox::fold(&sim.store).expect("reads");
     assert!(matches!(
@@ -335,7 +360,7 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
     sim.tap(1);
     sim.restart();
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(
         sim.sink.performed(&sim.ids[1]),
         1,
@@ -349,7 +374,7 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
 fn a_route_tap_after_a_dead_run_waits_for_the_look() {
     let mut sim = Sim::new(vec![90]);
     sim.tap(0);
-    assert!(sim.pass(true));
+    assert!(sim.pass(Fate::Died));
     sim.restart();
     sim.route_tap(0);
     assert_eq!(
@@ -358,6 +383,6 @@ fn a_route_tap_after_a_dead_run_waits_for_the_look() {
         "the route performs nothing before the look"
     );
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }

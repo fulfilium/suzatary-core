@@ -133,11 +133,19 @@ fn answers(object: &Object) -> Vec<Hash> {
         .collect()
 }
 
-/// One run of the executor, and the proposals it held a tap of when it started, as their
-/// responses stood.
+/// A proposal whose effect may be in the sink's input already: the responses it held then, and
+/// when, as the time since the run started, the effect may have been handed to the sink.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Unlooked {
+    answers: Vec<Hash>,
+    since: Duration,
+}
+
+/// One run of the executor, and the proposals it holds a tap of that may have been performed
+/// already: those held when it started, and those whose send lost its answer.
 #[derive(Debug, Clone, Default)]
 pub struct Executor {
-    unlooked: BTreeMap<ProposalId, Vec<Hash>>,
+    unlooked: BTreeMap<ProposalId, Unlooked>,
 }
 
 impl Executor {
@@ -147,22 +155,45 @@ impl Executor {
             unlooked: fold
                 .objects()
                 .filter(|object| !object.taps.is_empty())
-                .map(|object| (object.id.clone(), answers(object)))
+                .map(|object| {
+                    (
+                        object.id.clone(),
+                        Unlooked {
+                            answers: answers(object),
+                            since: Duration::ZERO,
+                        },
+                    )
+                })
                 .collect(),
+        }
+    }
+
+    /// A tap of `object` was performed `elapsed` after this run started. Until a response answers
+    /// the proposal, the sink's input is read for the effect before it is performed again: a send
+    /// whose answer was lost may have gone, and the account's Sent shows it past the filing bound.
+    pub fn performed(&mut self, object: &Object, elapsed: Duration) {
+        if let Sink::Filed { .. } = Sink::of(&object.asked.proposal) {
+            self.unlooked.insert(
+                object.id.clone(),
+                Unlooked {
+                    answers: answers(object),
+                    since: elapsed,
+                },
+            );
         }
     }
 
     /// `elapsed` is the time since this run started.
     fn next(&self, object: &Object, sink: Sink, elapsed: Duration) -> Next {
-        match sink {
-            Sink::Filed { bound } if self.unlooked.get(&object.id) == Some(&answers(object)) => {
-                if elapsed >= bound {
+        match (sink, self.unlooked.get(&object.id)) {
+            (Sink::Filed { bound }, Some(unlooked)) if unlooked.answers == answers(object) => {
+                if elapsed >= unlooked.since + bound {
                     Next::Look
                 } else {
                     Next::Wait
                 }
             }
-            Sink::Filed { .. } | Sink::Immediate => Next::Perform,
+            (Sink::Filed { .. } | Sink::Immediate, _) => Next::Perform,
         }
     }
 }

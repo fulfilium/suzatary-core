@@ -751,10 +751,8 @@ pub fn submit<C: Prodrome<InboxEvent> + ?Sized>(
     use suzatary_triage::rule::Rule as _;
     transition(caps, id, by, at, |object| {
         Ok(if (Tapped { now: at }).holds(object) {
-            Step::Record(Responded::performed(
-                performed,
-                object.reading.next_attempt(),
-            ))
+            Responded::performed(performed, object.reading.next_attempt())
+                .map_or(Step::Answer, Step::Record)
         } else {
             Step::Answer
         })
@@ -900,7 +898,8 @@ fn checking(object: &Object) -> Result<Step, Refusal> {
 
 fn ending(object: &Object, ended: Performed) -> Step {
     if object.reading.running() {
-        Step::Record(Responded::performed(ended, object.reading.next_attempt()))
+        Responded::performed(ended, object.reading.next_attempt())
+            .map_or(Step::Answer, Step::Record)
     } else {
         Step::Answer
     }

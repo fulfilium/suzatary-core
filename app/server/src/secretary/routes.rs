@@ -817,6 +817,9 @@ pub fn tap(
         (id, index, &standing.object),
         &mut then,
     )?;
+    if let Performed::Unknown { reason } = &done {
+        tracing::warn!(card = %standing.object.id, %reason, "tap: the send may have gone");
+    }
     // What the tap leaves for after it (a card it asks for, a file it writes) is done before the
     // response is recorded, so whoever reads the response reads what the act made. A source's
     // check is slow: left for after the response, which nothing reads it by. What a removal
@@ -1048,7 +1051,7 @@ pub fn fix(
         Fix::GoogleSignIn { account, scopes } if at.reading.running() => {
             match begin(account, scopes) {
                 Performed::Tried(tried) => tried.said(),
-                Performed::Done(_) => None,
+                Performed::Done(_) | Performed::Unknown { .. } => None,
             }
         }
         Fix::GoogleSignIn { .. } | Fix::Consent { .. } => {
@@ -1112,6 +1115,7 @@ pub fn retry(
     let now = caps.clock.now();
     let at = &asked.asked;
     match signed {
+        Performed::Unknown { .. } => {}
         Performed::Done(_) if !(Tapped { now }).holds(object) => {}
         Performed::Done(_) => {
             let Proposal::Act(act @ Act::CalendarEvent { account, .. }) = &asked.proposal else {
@@ -2096,8 +2100,8 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
         Err(changes::Unapplied::Refused(refusal)) => Performed::Tried(Tried::NotSent {
             reason: refusal.message().to_owned(),
         }),
-        Err(changes::Unapplied::Appending(refusal)) => Performed::Done(Done::MayHaveGone {
-            reason: refusal.message().to_owned(),
+        Err(changes::Unapplied::Appending(refusal)) => Performed::Tried(Tried::Refused {
+            reason: format!("the chain may hold part of it: {}", refusal.message()),
         }),
     }
 }

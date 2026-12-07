@@ -3,6 +3,7 @@
 //! A tap is a `Tapped` the inbox holds. The tap route writes one and performs it here; a tab's
 //! posted one is performed by [`executing`], which reads the taps no response answers.
 
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use suzatary_base::capability::Secret;
@@ -16,7 +17,7 @@ use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
 use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
-use super::State;
+use super::{State, locks};
 use crate::secretary::routes::{self, AfterTap, Effectors, TapAnswer};
 
 /// What a tap asks of its card.
@@ -269,7 +270,7 @@ fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
     let due = run.due(state, &fold);
     for (held, act) in &due.acts {
         match act {
-            Act::Perform => perform_held(state, held),
+            Act::Perform => perform_held(state, run, held),
             Act::Record(done) => record(state, held, Performed::Done(done.clone())),
         }
     }
@@ -344,7 +345,7 @@ fn session_of(state: &State, card: &ProposalRef) -> Session {
 /// tap is answered once, in words, and never read again. A drop is answered by its session's end,
 /// which the conversation holds; one of a card with no session is refused in words; one of a card
 /// whose session already ended is answered by the card's settled reading.
-fn perform_held(state: &State, held: &Pending<'_>) {
+fn perform_held(state: &State, run: &Run, held: &Pending<'_>) {
     if matches!(held.tap.answer, Asked::Drop { .. }) {
         match session_of(state, &held.object.asked.asked) {
             Session::Open => {}
@@ -366,6 +367,7 @@ fn perform_held(state: &State, held: &Pending<'_>) {
     let card = held.object.asked.asked.clone();
     let performed = order_of(state, &held.object.id, &held.tap.answer)
         .and_then(|order| order.performed(state, &witness, &card));
+    run.performed(held.object);
     match performed {
         Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
         Ok(_) => {}
@@ -392,14 +394,19 @@ fn answer_fix(state: &State, held: &Pending<'_>) {
 
 /// One run of the executor: what it held at its start, and when that was.
 pub(crate) struct Run {
-    executor: Executor,
+    executor: Mutex<Executor>,
     started: Instant,
 }
 
 impl Run {
+    /// A tap of `object` was performed now: a send that lost its answer is read for first.
+    fn performed(&self, object: &Object) {
+        locks::held(&self.executor).performed(object, self.started.elapsed());
+    }
+
     fn due<'f>(&self, state: &State, fold: &'f inbox::Fold) -> executor::Due<'f> {
         let caps = state.first.caps;
-        self.executor.due(
+        locks::held(&self.executor).due(
             fold,
             caps.secretary.clock.now(),
             self.started.elapsed(),
@@ -417,7 +424,7 @@ impl State {
         }
         let fold = inbox::fold(self.first.caps.secretary.inbox)?;
         Ok(self.run.get_or_init(|| Run {
-            executor: Executor::start(&fold),
+            executor: Mutex::new(Executor::start(&fold)),
             started: Instant::now(),
         }))
     }

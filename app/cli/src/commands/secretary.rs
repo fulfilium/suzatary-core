@@ -640,7 +640,12 @@ fn ended(
             ),
         }),
         Inserted::NotSent(reason) => Performed::Tried(Tried::NotSent { reason }),
-        Inserted::Unknown(reason) => Performed::Done(Done::MayHaveGone { reason }),
+        Inserted::Unknown(reason) => Performed::Tried(Tried::NotSent {
+            reason: format!(
+                "the event may have been added: {reason}; a tap again names the same event, so \
+                 the calendar holds it once"
+            ),
+        }),
     }
 }
 
@@ -1227,10 +1232,10 @@ fn record(
     if !first.trim().is_empty() {
         std::fs::write(&cue, rest).map_err(|failed| not_sent(&failed))?;
         return Err(match first.trim() {
-            "unknown" => Performed::Done(Done::MayHaveGone {
+            "unknown" => Performed::Unknown {
                 reason: "the fixture's transport lost the connection after the final dot"
                     .to_owned(),
-            }),
+            },
             "not_sent" => Performed::Tried(Tried::NotSent {
                 reason: "the fixture's transport refused at AUTH".to_owned(),
             }),
