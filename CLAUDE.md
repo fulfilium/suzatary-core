@@ -530,7 +530,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 
 - **THE VERSION IS A READING OF THE ROADMAP**: a release is a todo of the
   public roadmap store whose spec composes its items, declared in the
-  `releases.toml` beside that store; `scripts/release.sh` cuts it from master
+  `releases.toml` beside that store; `scripts/train.sh release` cuts it from master
   and one roadmap commit (`Tasks:`), and completes there the `Completes:` todos
   of the pull requests merged since the last release. Never set
   the version by hand; how a PR names what it
@@ -544,6 +544,6 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   the release cut folds and deletes; the merge gate's `changelog` step refuses
   an `app/` or `web/` change that adds no fragment, and any edit to
   `CHANGELOG.md` outside a release.
-- **A release is a `v<version>` tag**, made by `scripts/release.sh` alone.
+- **A release is a `v<version>` tag**, made by `scripts/train.sh release` alone.
   `release-apk.yml` runs only when the Android shell changed or a MAJOR starts (→
   `ciworkflows`).

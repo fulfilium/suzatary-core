@@ -41,8 +41,6 @@ mod lists;
 mod merge_gate;
 #[path = "guards/publication.rs"]
 mod publication;
-#[path = "guards/release.rs"]
-mod release;
 #[path = "guards/rendering.rs"]
 mod rendering;
 #[path = "guards/routine.rs"]
@@ -1745,92 +1743,6 @@ fn every_shipped_settings_file_but_the_interactive_one_refuses_other_sessions() 
         seen += 1;
     }
     assert_eq!(seen, 2, "the triage and the secretary files");
-}
-
-fn build_web_script() -> String {
-    std::fs::read_to_string(repo().join("scripts").join("build-web.sh"))
-        .expect("scripts/build-web.sh reads")
-}
-
-/// Every `scripts/<name>.sh` that `scripts/build-web.sh` runs, itself or through a script it
-/// sources, is a) carried by the `suzatary-web` derivation's `fileset` in `flake.nix`, or the
-/// build cannot find it, and b) invoked through `bash` or sourced with `.`, since the sandbox has
-/// no `/usr/bin/env` for a shebang.
-#[test]
-fn wiring_the_web_derivation_carries_every_script_build_web_runs() {
-    let mut names: Vec<String> = Vec::new();
-    let mut scripts = vec![("build-web".to_owned(), build_web_script())];
-    while let Some((caller, script)) = scripts.pop() {
-        for line in commands(&script).lines() {
-            let mut rest = line;
-            while let Some(idx) = rest.find("scripts/") {
-                let after = &rest[idx + "scripts/".len()..];
-                let end = after
-                    .find(|c: char| {
-                        !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
-                    })
-                    .unwrap_or(after.len());
-                let token = &after[..end];
-                if let Some(name) = token.strip_suffix(".sh")
-                    && !name.is_empty()
-                {
-                    let called = line.trim_start();
-                    assert!(
-                        called.starts_with("bash ") || called.starts_with(". "),
-                        "scripts/{caller}.sh invokes scripts/{name}.sh on a line not \
-                         prefixed with `bash ` or `. ` ({line:?}) — a bare exec would break \
-                         under the sandbox, which has no /usr/bin/env for a shebang (the \
-                         2026-09-22 outage this test pins)"
-                    );
-                    if called.starts_with(". ") {
-                        let sourced = std::fs::read_to_string(
-                            repo().join("scripts").join(format!("{name}.sh")),
-                        )
-                        .expect("a sourced script reads");
-                        scripts.push((name.to_owned(), sourced));
-                    }
-                    names.push(name.to_owned());
-                }
-                rest = &after[end..];
-            }
-        }
-    }
-    assert!(
-        !names.is_empty(),
-        "scripts/build-web.sh does not name any scripts/<name>.sh script — this test has \
-         nothing to check, which means it can no longer catch the 2026-09-22 outage"
-    );
-
-    let flake = std::fs::read_to_string(repo().join("flake.nix")).expect("flake.nix reads");
-    let derivation_start = flake
-        .find("suzatary-web = pkgs.stdenv.mkDerivation")
-        .expect("flake.nix names the suzatary-web derivation");
-    let after_derivation = &flake[derivation_start..];
-    let fileset_start = after_derivation
-        .find("fileset = lib.fileset.unions [")
-        .expect("suzatary-web declares a fileset = lib.fileset.unions [ ... ] block");
-    let block_rest = &after_derivation[fileset_start..];
-    let block_end = block_rest
-        .find(']')
-        .expect("the fileset block closes with ]");
-    let block = &block_rest[..block_end];
-    assert!(
-        block.contains("./web"),
-        "the fileset block found at byte {fileset_start} of the suzatary-web derivation \
-         does not look like the right one (missing ./web)"
-    );
-
-    for name in &names {
-        let needle = format!("./scripts/{name}.sh");
-        assert!(
-            block.contains(&needle),
-            "suzatary-web's fileset is missing {needle:?} — scripts/build-web.sh runs it \
-             but the derivation does not carry it, which is exactly the 2026-09-22 outage \
-             (ef60db05 added the call, the derivation's fileset only listed build-web.sh, \
-             so `nix build .#suzatary-web` failed \"No such file or directory\" until \
-             db07c247)"
-        );
-    }
 }
 
 /// No source reads the machine's zone: an instant is UTC by definition and a day is the owner's

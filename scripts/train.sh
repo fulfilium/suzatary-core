@@ -10,13 +10,15 @@
 #   admit <pr> <commit>
 #                    at a terminal: the maintainer read <pr> at its head <commit>, so `live` may run
 #                    a queue head that merges it
+#   release          the release of what origin/master holds, cut by the maintainer in a clean
+#                    clone of the public repository before a deploy (app/tooling/src/release.rs)
 #
 # Run inside `nix develop .#triage`, from a clean checkout; it never touches the data repository.
 #
 # Verdicts go to .git/train/gates/, keyed by half and tree, the live half's also by a digest of the
 # owner's stores read before the run, and only the train's tool reads or writes them.
 #
-# `nightly`, `live` and `admit` are the tool's; `nightly-report` is its child, under its lock.
+# `nightly`, `live`, `admit` and `release` are the tool's; `nightly-report` is its child, under its lock.
 #
 # Test seams: the SUZATARY_TRAIN_ names of the tool's `TRAIN_READS`; a stub gate's verdicts are
 # keyed by its own bytes, so a stub's green is never a real one.
@@ -31,7 +33,7 @@ die() {
 }
 say() { printf 'train: %s\n' "$*" >&2; }
 usage() {
-  echo "usage: scripts/train.sh nightly | live [--dry] [--watch] | live --ruleset [--timeout <minutes>] | admit <pr> <commit>" >&2
+  echo "usage: scripts/train.sh nightly | live [--dry] [--watch] | live --ruleset [--timeout <minutes>] | admit <pr> <commit> | release" >&2
   exit 64
 }
 
@@ -115,12 +117,12 @@ report_nightly() {
 # The train's tool, built from this checkout before anything else into its own target under .git,
 # so a change to the tool is gated by it; under a test seam, apart, with seams.
 case "${1:-}" in
-  nightly | live | admit | nightly-report)
+  nightly | live | admit | release | nightly-report)
     tool="$(git rev-parse --path-format=absolute --git-common-dir)/train/tool" features=()
     if [[ -n "${!SUZATARY_TRAIN_*}" ]]; then tool+=-seams && features=(--features seams); fi
-    # `live` and `admit` take no lock, so they never build into the target whose binary a locked
+    # `live`, `admit` and `release` take no lock, so they never build into the target whose binary a locked
     # train execs.
-    case "$1" in live | admit) tool+=-live ;; esac
+    case "$1" in live | admit | release) tool+=-live ;; esac
     # The account's cargo home, whatever HOME the train was handed: another registry path makes every
     # dependency dirty, and the next build compiles them all again.
     account="$(getent passwd "$(id -u)" | cut -d: -f6)" || account="$HOME"
@@ -132,7 +134,7 @@ case "${1:-}" in
     built=0
     if [[ -n "${SUZATARY_LOCK_HOLDER:-}" ]]; then
       :
-    elif [[ "$1" == live || "$1" == admit ]]; then
+    elif [[ "$1" == live || "$1" == admit || "$1" == release ]]; then
       "${build[@]}" || built=$?
     else
       flock -o -n -E 75 "$state/lock" "${build[@]}" || built=$?
@@ -153,6 +155,6 @@ case "${1:-}" in
     [[ -n "${SUZATARY_LOCK_HOLDER:-}" ]] || exec "$tool" locked "$1" -- "$scripts/train.sh" "$@"
     shift && report_nightly "$@"
     ;;
-  nightly | live | admit) SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
+  nightly | live | admit | release) SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
   *) usage ;;
 esac
