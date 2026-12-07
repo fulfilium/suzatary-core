@@ -43,7 +43,10 @@ impl CardKeys {
 
     /// The public half of the card's key, which a first read draws and keeps.
     pub fn public(&self, card: &ProposalId) -> Result<CardPublic, StoreError> {
-        let _drawing = self.drawing.lock().unwrap_or_else(|e| e.into_inner());
+        let _drawing = self
+            .drawing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(key) = self.docs.get(card)? {
             return Ok(key.public());
         }
