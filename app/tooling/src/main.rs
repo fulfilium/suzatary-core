@@ -39,6 +39,7 @@ fn run(command: Command) -> Result<u8, Error> {
             Ok(0)
         }
         Command::Nightly => Train::new(table()?)?.nightly(),
+        Command::Release => suzatary_tooling::release::run(),
         Command::Failing { half, commit, says } => {
             let (train, commit) = (Train::new(table()?)?, git::commit(&commit)?);
             let lines = match says {

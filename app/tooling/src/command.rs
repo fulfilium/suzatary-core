@@ -8,6 +8,7 @@ pub(crate) const USAGE: &str = "usage: train table read <commit> --half tree|liv
        train live [--dry] [--watch]
        train live --ruleset [--timeout <minutes>]
        train admit <pr> <commit>
+       train release
        train failing <half> <commit> [--steps | --scenes | --logs]
        train locked <verb> -- <command>...
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
@@ -37,6 +38,8 @@ pub enum Command {
         seen: Seen,
     },
     Nightly,
+    /// The release of origin/master, cut in a clone of the public repository.
+    Release,
     /// What a red half's logs say, on stdout: the lines to show, or the names, one to a line.
     Failing {
         half: Half,
@@ -81,6 +84,7 @@ impl Command {
                 seen: Seen::Full,
             }),
             ["nightly"] => Ok(Command::Nightly),
+            ["release"] => Ok(Command::Release),
             ["failing", half, commit, ref rest @ ..] => Ok(Command::Failing {
                 half: Half::parse(half)?,
                 commit: commit.to_owned(),
