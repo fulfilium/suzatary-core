@@ -1,0 +1,216 @@
+//! The small values every admission law of the lines builds from: the day's instants, the device,
+//! bytes that draw one key, the box's clock as a rule reads it, the trust, and one entry of each
+//! kind a tab or the box writes, each a line of its own.
+
+use prodrome_data::event::{Actor, Hash};
+use suzatary_base::capability::{Datetime, Entropy};
+use suzatary_conversations::secretary::model::Turn;
+use suzatary_conversations::secretary::store::{Covered, Entry, Kind, Namer, Rewind, RunId, Title};
+use suzatary_conversations::secretary::taint::Taint;
+use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
+use suzatary_lines::secretary::spoken::Spoken;
+use suzatary_memory::secretary::words::Words;
+
+/// Second `second` of 09:00 on the day of the laws.
+pub fn at(second: u32) -> Datetime {
+    Datetime::new(2026, 11, 17, 9, 0, second, 0).expect("an instant")
+}
+
+/// 09:`minute`:00 on the day of the laws.
+pub fn minute(minute: u32) -> Datetime {
+    Datetime::new(2026, 11, 17, 9, minute, 0, 0).expect("an instant")
+}
+
+/// The device a tab posts from.
+pub fn ada() -> Actor {
+    Actor::new("device0").expect("an actor")
+}
+
+/// The same bytes every time they are asked: two sealers drawing from equal ones draw one key.
+pub struct Given(pub [u8; 32]);
+
+impl Entropy for Given {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
+        bytes.copy_from_slice(&self.0[..bytes.len()]);
+        Ok(())
+    }
+}
+
+pub fn fixed(byte: u8) -> Given {
+    Given([byte; 32])
+}
+
+/// What the box's rule reads beside a post, from a device, of a box that keeps no uploads: its
+/// clock reads 09:`minute`:00 on the day of the laws. With `root_is_operator`, a signature by the
+/// root key sits at the operator's seat and every other at a device's.
+pub struct Clocked {
+    pub minute: u32,
+    pub root_is_operator: bool,
+}
+
+/// The box's clock a minute into the day.
+pub const ON_A_DEVICE: Clocked = Clocked {
+    minute: 1,
+    root_is_operator: false,
+};
+
+/// The box's clock once it has moved past every line the laws date ahead.
+pub const MOVED: Clocked = Clocked {
+    minute: 20,
+    root_is_operator: false,
+};
+
+/// The box's seats by key.
+pub const BY_KEY: Clocked = Clocked {
+    minute: 1,
+    root_is_operator: true,
+};
+
+impl suzatary_lines::secretary::lines_rule::World for Clocked {
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        suzatary_services::plugin::Release::none()
+    }
+
+    fn now(&self) -> prodrome_data::literal::Datetime {
+        prodrome_data::literal::Datetime::new(2026, 11, 17, 9, self.minute, 0, 0)
+            .expect("an instant")
+    }
+
+    fn seat(&self, key: &prodrome_data::sign::PublicKey) -> suzatary_signatures::signatures::Seat {
+        if self.root_is_operator && *key == suzatary_connect::cast::keys::root() {
+            suzatary_signatures::signatures::Seat::Operator
+        } else {
+            suzatary_signatures::signatures::Seat::Device
+        }
+    }
+
+    fn upload(
+        &self,
+        _: &suzatary_held::attachment::AttachmentId,
+    ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
+        Ok(None)
+    }
+}
+
+/// The phones the laws trust: the box's rule admits a post signed by the phone's key for each.
+pub static TRUSTING: std::sync::LazyLock<suzatary_signatures::signatures::Trusting> =
+    std::sync::LazyLock::new(|| {
+        suzatary_signatures::signatures::Trusting::held(
+            &suzatary_signatures::signatures::Keeping::stores(&[
+                &suzatary_stores::stores::phone_trusted(&["device0", "ada", "bob"]),
+            ]),
+            &suzatary_connect::cast::keys::root(),
+        )
+        .expect("reads")
+    });
+
+/// A conversation's opening as a tab writes it: an untitled topic.
+pub fn opened<T>(second: u32) -> Entry<T> {
+    topic(second, "The garden")
+}
+
+/// A topic's opening, titled `title`.
+pub fn topic<T>(second: u32, title: &str) -> Entry<T> {
+    Entry::Opened {
+        at: at(second),
+        title: Words::kept(title.to_owned()),
+        model: String::new(),
+        kind: Kind::Topic,
+    }
+}
+
+/// `by`'s rename of a conversation to `title`.
+pub fn titled<T>(second: u32, by: &str, title: &str) -> Entry<T> {
+    Entry::Titled {
+        at: at(second),
+        title: Words::kept(Title::new(title).expect("a title")),
+        by: Namer::Person {
+            actor: by.to_owned(),
+        },
+    }
+}
+
+/// The device's question, stamped as its poster.
+pub fn question<T: From<Spoken>>(second: u32, text: &str) -> Entry<T> {
+    question_at(at(second), text)
+}
+
+/// [`question`] at any instant.
+pub fn question_at<T: From<Spoken>>(when: Datetime, text: &str) -> Entry<T> {
+    Entry::Said {
+        at: when,
+        turn: Spoken::person(text.to_owned(), Vec::new(), Vec::new()).into(),
+        by: Some(Stamp::Actor(Speaker::device("device0"))),
+    }
+}
+
+/// A turn with no stamp on it, as the box writes one.
+pub fn unstamped(second: u32, turn: Turn) -> Entry {
+    Entry::Said {
+        at: at(second),
+        turn,
+        by: None,
+    }
+}
+
+/// A person's turn of `text`, with no reference or upload.
+pub fn person(text: &str) -> Turn {
+    Turn::Person {
+        text: text.to_owned(),
+        references: Vec::new(),
+        attachments: Vec::new(),
+    }
+}
+
+/// The box's turn of `text`, calling nothing.
+pub fn model(text: &str) -> Turn {
+    Turn::Model {
+        text: text.to_owned(),
+        calls: Vec::new(),
+    }
+}
+
+/// The box's answer to a question.
+pub fn answer(second: u32) -> Entry {
+    unstamped(second, model("Here it is."))
+}
+
+/// The box's claim of a round over `covers`.
+pub fn claim<T>(second: u32, covers: &Hash) -> Entry<T> {
+    Entry::Began {
+        at: at(second),
+        covers: vec![Covered {
+            line: covers.clone(),
+            taint: Taint::Clean,
+        }],
+        run: RunId::of([3; 16]),
+    }
+}
+
+/// `by`'s stop of what is being answered.
+pub fn stopped<T>(second: u32, by: &str) -> Entry<T> {
+    Entry::Stopped {
+        at: at(second),
+        by: by.to_owned(),
+    }
+}
+
+/// The device asks `question` again, `how`.
+pub fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
+    Entry::Again {
+        at: at(second),
+        question: question.clone(),
+        how,
+        by: "device0".to_owned(),
+    }
+}
+
+/// A Gmail setup's opening: every one of them at one instant names one id.
+pub fn gmail_setup<T>(second: u32) -> Entry<T> {
+    use suzatary_connect::connect::TemplateId;
+    Entry::SetUp {
+        at: at(second),
+        title: Words::kept(TemplateId::Gmail.template().called()),
+        template: TemplateId::Gmail,
+    }
+}
