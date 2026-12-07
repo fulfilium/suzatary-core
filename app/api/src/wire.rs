@@ -683,6 +683,14 @@ pub struct DrawnPayload {
     pub proposals: Vec<ProposalRow>,
 }
 
+/// `GET …/proposals/<n>/key`: the public half of the one-time key a card that takes a value is
+/// answered under.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct SealTo {
+    /// 64 lowercase hex.
+    pub key: String,
+}
+
 /// `GET /api/waiting`, read on the box.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct WaitingPayload {
@@ -998,6 +1006,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<RecordPayload>();
     visit.visit::<InboxProposalsPayload>();
     visit.visit::<DrawnPayload>();
+    visit.visit::<SealTo>();
     visit.visit::<Frame>();
     visit.visit::<BlockRender>();
     visit.visit::<AttachmentRow>();

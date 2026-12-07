@@ -38,6 +38,36 @@ pub(crate) fn drawn(
         .map(Json)
 }
 
+/// `GET …/proposals/<n>/key`: the public half of the key the card takes its value under, which a
+/// first read draws and keeps. A card that takes no value has none.
+pub(crate) fn key(
+    call: &Call<Reader, ProposalRef, ()>,
+) -> Result<Json<suzatary_api::wire::SealTo>, Refusal> {
+    let (state, card) = (&call.state, &call.params);
+    let keys = state
+        .card_keys
+        .as_deref()
+        .ok_or_else(|| Refusal::conflict("this box keeps no card keys"))?;
+    let (id, proposal) = state.with_cards(|caps, _| {
+        let stored = conversations::read(caps.secretary.conversations, &card.conversation)?;
+        let fold = inbox::fold(caps.secretary.inbox)?;
+        let standing = stored.standing(card.index, &fold)?;
+        Ok((
+            standing.object.id.clone(),
+            standing.object.asked.proposal.clone(),
+        ))
+    })?;
+    if !proposal.takes_value() {
+        return Err(Refusal::conflict("this card takes no value"));
+    }
+    let public = keys
+        .public(&id)
+        .map_err(|e| Refusal::conflict(e.to_string()))?;
+    Ok(Json(suzatary_api::wire::SealTo {
+        key: public.print(),
+    }))
+}
+
 /// What a tap that is no tap object carries: a typed value or a device's endorsement beside a
 /// line, or the tap of the card's fix. A plain tap, a dismissal and a drop are objects the tab
 /// posts to the inbox.

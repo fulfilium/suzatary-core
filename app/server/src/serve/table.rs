@@ -84,6 +84,11 @@ pub fn table() -> Vec<Route> {
             proposals::tap,
         ),
         Route::get(
+            "/api/secretary/conversations/{conversation}/proposals/{index}/key",
+            Scope::Box,
+            proposals::key,
+        ),
+        Route::get(
             "/api/secretary/conversations/{conversation}/drawn",
             Scope::Box,
             proposals::drawn,
