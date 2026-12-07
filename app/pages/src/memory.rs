@@ -4,7 +4,7 @@
 use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
 use suzatary_topics::wire::topics::{FactRow, FactSaid, MemoryPayload, SaidOn};
-use viewtree::Attr::{Class, Data, Disabled, Type};
+use viewtree::Attr::{Class, Data, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 

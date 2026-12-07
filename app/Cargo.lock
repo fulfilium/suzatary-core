@@ -5572,6 +5572,7 @@ dependencies = [
  "suzatary-stores",
  "suzatary-todo",
  "suzatary-topics",
+ "suzatary-triage",
  "wasm-bindgen",
 ]
 

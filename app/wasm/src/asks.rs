@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed, refused};
 
-crate::object_rows::objects_store!(Asks = AskEvent, written);
+crate::object_rows::objects_store!(Asks = AskEvent, written, unread);
 
 /// What a page asks, as the web spells it.
 #[derive(serde::Deserialize)]

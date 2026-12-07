@@ -10,7 +10,7 @@ pub(crate) use suzatary_cards::wire::cards::{AboutPayload, HeldTodo};
 pub(crate) use suzatary_memory::secretary::memory::{FactId, Kind};
 pub(crate) use suzatary_pages::reading::One;
 pub(crate) use suzatary_pages::runtime::{
-    AppEffect, Body, Context, Effect, Gate, Input, Opened, Reach, Sub, Untrusted,
+    AppEffect, Context, Effect, Gate, Input, Opened, Reach, Sub, Untrusted,
 };
 pub(crate) use suzatary_pages::todoparts::{Seal, Verb};
 pub(crate) use suzatary_pages::waiting::Watched;

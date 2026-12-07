@@ -4,7 +4,6 @@ use crate::secretary::routes as secretary_routes;
 use axum::Json;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use prodrome_data::event::Actor;
 use prodrome_data::event::Hash;
 use suzatary_api::wire::BlockRender;
 use suzatary_api::wire::Erasing;

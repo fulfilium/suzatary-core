@@ -7,8 +7,8 @@ use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaCurrent, AriaLabel, Class, Data, EnterKeyHint, Hidden, Href, Placeholder, Title, Type,
-    Value,
+    AriaCurrent, AriaLabel, Class, Data, Disabled, EnterKeyHint, Hidden, Href, Placeholder, Title,
+    Type, Value,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};

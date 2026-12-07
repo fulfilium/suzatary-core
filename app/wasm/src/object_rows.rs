@@ -622,9 +622,13 @@ struct Text {
 /// `waiting`; a store not named so is asserted the box's alone.
 macro_rules! objects_store {
     ($name:ident = $schema:ty, written) => {
+        $crate::object_rows::objects_store!($name = $schema, written, unread);
+        $crate::object_rows::objects_store!(@readings $name);
+    };
+    // A written store whose schema has no JSON view, so no register readings.
+    ($name:ident = $schema:ty, written, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
-        $crate::object_rows::objects_store!(@readings $name);
         $crate::object_rows::objects_store!(@waiting $name);
     };
     // A todo chain: a tab writes it, under the policy the box serves it with; the asks name none

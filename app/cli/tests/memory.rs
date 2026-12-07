@@ -28,7 +28,7 @@ fn served(tag: &str, model: FakeModel) -> (Arc<Fakes>, String) {
 
 /// The fact `id` forgotten as a tab asks it, and the box's answer.
 fn forgot(base: &str, id: u64) -> String {
-    common::asked(
+    common::box_asked(
         base,
         suzatary_stores::asks::Ask::Forget {
             fact: suzatary_memory::secretary::memory::FactId(id),

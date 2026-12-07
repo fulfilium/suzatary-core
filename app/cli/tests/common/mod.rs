@@ -3632,7 +3632,7 @@ pub fn signed_by<E: prodrome_data::schema::Schema>(
 /// What a tab does to ask the box for `ask`: the ask posted to the asks store as the owner's
 /// phone, each at an instant of its own, and the print of the box's answer once it holds one.
 #[must_use]
-pub fn asked(base: &str, ask: suzatary_stores::asks::Ask) -> String {
+pub fn box_asked(base: &str, ask: suzatary_stores::asks::Ask) -> String {
     use prodrome_data::schema::Schema as _;
     use suzatary_stores::asks::AskEvent;
     static AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
