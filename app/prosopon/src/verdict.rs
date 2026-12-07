@@ -5,6 +5,8 @@
 use viewtree::Verdict::{Drops, Performs, Waits};
 use viewtree::{Owing, Verdicts};
 
+use crate::Effect;
+
 /// An effect without its fields: one case for each case of [`Effect`](crate::Effect) but `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -26,7 +28,38 @@ pub enum Kind {
     Release,
 }
 
+/// Which case an effect is: one of the framework's own, or the application's, which declares its own verdicts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Case<'a, X> {
+    Framework(Kind),
+    Application(&'a X),
+}
+
 impl Kind {
+    /// The case of `effect`.
+    #[must_use]
+    pub const fn of<A, P, X>(effect: &Effect<A, P, X>) -> Case<'_, X> {
+        match effect {
+            Effect::Again { .. } => Case::Framework(Kind::Again),
+            Effect::Rendered { .. } => Case::Framework(Kind::Rendered),
+            Effect::Get { .. } => Case::Framework(Kind::Get),
+            Effect::Post { .. } => Case::Framework(Kind::Post),
+            Effect::Timer { .. } => Case::Framework(Kind::Timer),
+            Effect::Focus { .. } => Case::Framework(Kind::Focus),
+            Effect::Scroll { .. } => Case::Framework(Kind::Scroll),
+            Effect::Copy { .. } => Case::Framework(Kind::Copy),
+            Effect::Go { .. } => Case::Framework(Kind::Go),
+            Effect::Leave { .. } => Case::Framework(Kind::Leave),
+            Effect::Replace { .. } => Case::Framework(Kind::Replace),
+            Effect::Back { .. } => Case::Framework(Kind::Back),
+            Effect::Toast { .. } => Case::Framework(Kind::Toast),
+            Effect::Offer { .. } => Case::Framework(Kind::Offer),
+            Effect::Mark { .. } => Case::Framework(Kind::Mark),
+            Effect::Release => Case::Framework(Kind::Release),
+            Effect::Other(own) => Case::Application(own),
+        }
+    }
+
     pub const ALL: [Kind; 16] = [
         Kind::Again,
         Kind::Rendered,
