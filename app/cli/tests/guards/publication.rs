@@ -175,6 +175,19 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
         allowed.iter().map(|a| (*a).to_owned()).collect(),
         "every allowed output is built, and nothing else"
     );
+}
+
+/// The push job, which holds the token, runs nothing of the build job's and compiles nothing: master's
+/// tools are built by Nix before the build job's paths are read, and the served references come from
+/// the caches before the import.
+#[test]
+fn publication_push_builds_masters_tools_before_reading_the_build() {
+    let text = workflow("publication.yml");
+    let push = section(&text, "\n  push:\n    needs: build");
+    let at = |job: &str, needle: &str| {
+        job.find(needle)
+            .unwrap_or_else(|| panic!("the job has {needle:?}"))
+    };
     let code: Vec<&str> = text
         .lines()
         .filter(|l| !l.trim_start().starts_with('#'))
