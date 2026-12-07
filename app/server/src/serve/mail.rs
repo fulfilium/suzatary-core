@@ -5,8 +5,7 @@ use suzatary_api::{query, routes, wire};
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::Refusal;
 
-use suzatary_signatures::signatures::Tap;
-use suzatary_triage::mail::watch::{self, WatchId};
+use suzatary_triage::mail::watch;
 
 use super::Chained;
 use super::call::Call;
@@ -53,16 +52,6 @@ impl Params for Search {
 impl Params for Message {
     fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
         Ok(Self(asked.segment("id")?.to_owned()))
-    }
-}
-
-pub(crate) struct Watched(WatchId);
-
-impl Params for Watched {
-    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
-        WatchId::new(asked.segment("id")?)
-            .map(Self)
-            .map_err(|refused| Refusal::not_found(refused.to_string()))
     }
 }
 
@@ -141,15 +130,5 @@ pub(crate) fn watches(
 ) -> Result<Json<suzatary_triage::wire::triage::WatchesPayload>, Refusal> {
     let caps = call.chain.caps;
     let now = prodrome_data::instant::instant_of(caps.secretary.clock.now());
-    Ok(Json(watch::listed(caps.secretary.watches, now)?))
-}
-
-/// `POST /api/mail/watches/<id>/cancel`: the owner's tap closes a watch; answers the rest.
-pub(crate) fn cancel_watch(
-    call: &Call<Tap, Watched, ()>,
-) -> Result<Json<suzatary_triage::wire::triage::WatchesPayload>, Refusal> {
-    let caps = call.chain.caps;
-    let now = prodrome_data::instant::instant_of(caps.secretary.clock.now());
-    watch::cancel(caps.secretary.watches, &call.params.0, now)?;
     Ok(Json(watch::listed(caps.secretary.watches, now)?))
 }

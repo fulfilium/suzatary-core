@@ -2252,17 +2252,6 @@ fn card_words(memories: Memories<'_>) -> Result<Vec<wire::CardWords>, Refusal> {
     Ok(words)
 }
 
-/// `POST /api/secretary/memory/<id>/forget`: the fact forgotten and its words deleted.
-pub fn forget(
-    memories: Memories<'_>,
-    clock: &dyn Clock,
-    by: &Actor,
-    id: memory::FactId,
-) -> Answered<wire::MemoryPayload> {
-    memories.forget(id, clock.now(), by)?;
-    memory(memories)
-}
-
 /// `GET /api/secretary/record`: the summaries a call is told.
 pub fn record(
     digests: &suzatary_digest::secretary::digests::Digests<'_>,
@@ -2282,17 +2271,6 @@ pub fn record(
             })
             .collect(),
     })
-}
-
-/// `POST /api/secretary/record/<node>/retract`: the summary and every one above it are asked again.
-pub fn retract(
-    memories: Memories<'_>,
-    clock: &dyn Clock,
-    tap: &signatures::Tap,
-    node: &Hash,
-) -> Answered<RecordPayload> {
-    memories.hold()?.retract(node, clock.now(), tap)?;
-    record(&memories.digests)
 }
 
 fn memory_payload(memory: &memory::Memory) -> wire::MemoryPayload {

@@ -11,7 +11,7 @@ export namespace topics {
     | { readonly type: "Remove"; readonly target: string; readonly topic: string }
     | { readonly type: "Rename"; readonly from: string; readonly to: string }
 
-  export type Store = Exclude<stores.Written, "lines" | "inbox">
+  export type Store = Exclude<stores.Written, "lines" | "inbox" | "asks">
 
   export const store = (w: Write): Store => (w.type === "Rename" ? "topic-aliases" : "topics")
 

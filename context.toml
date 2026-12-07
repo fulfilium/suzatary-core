@@ -436,7 +436,7 @@ scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"
 name = "wasm"
 path = "app/wasm"
 shape = "crate"
-depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "skeleton", "store", "stores", "todo", "topics"]
+depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/web-inputs.sh"]
 
 [[unit]]

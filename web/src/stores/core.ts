@@ -38,7 +38,7 @@ export interface Core {
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
   TopicAliases: new () => TopicStore;
-  Asks: new () => ObjectStore;
+  Asks: new () => AskStore;
   Chain: new () => ChainStore;
   EarlierChain: new () => EarlierChain;
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
@@ -91,6 +91,8 @@ export interface Core {
   erase_warning: () => string;
   /** The print of the owner's tap `answer` (`TapAnswer` JSON) of the proposal `proposal`, an event for `Proposals.append`. */
   tap_event: (proposal: string, at: string, actor: string, answer: string) => string;
+  /** `{name, event}`: the ask `ask` (an `asks.Ask` as JSON) as an event of the asks store, and the name it holds there. */
+  ask_event: (ask: string, at: string, actor: string) => string;
   /** `value` sealed to the card `proposal`'s one-time key `to`, with the 32 bytes `entropy` drew: a value tap's `sealed`. */
   seal_value: (proposal: string, to: string, value: string, entropy: Uint8Array) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
@@ -399,6 +401,12 @@ export interface Lines extends Written, Refusable, Pulls {
 }
 
 export type TopicStore = ObjectStore & Written & Refusable;
+
+/** The asks store: what this tab asks of the box, and what the box answered. */
+export type AskStore = ObjectStore & Written & Refusable & {
+  /** Where the ask `name` stands, as JSON: `{type: "Waiting" | "Done" | "Found" | "Conflict"}` or `{type: "Declined", reason}`. */
+  standing: (name: string) => string;
+};
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
 export interface Printed {

@@ -6,10 +6,6 @@ use super::route::{Route, Scope};
 use super::{card_keys, chain, google, held, mail, secretary, settings, stores, stream, the_box};
 
 #[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one entry per route, so the table reads against the path strings"
-)]
 pub fn table() -> Vec<Route> {
     vec![
         Route::get("/chain", Scope::Chain, chain::chain),
@@ -61,11 +57,6 @@ pub fn table() -> Vec<Route> {
         Route::get("/api/mail/message/{id}", Scope::Box, mail::message),
         Route::get("/api/mail/thread/{id}", Scope::Box, mail::thread),
         Route::get("/api/mail/watches", Scope::Box, mail::watches),
-        Route::post(
-            "/api/mail/watches/{id}/cancel",
-            Scope::Box,
-            mail::cancel_watch,
-        ),
         // A tab posts only to the topic stores.
         Route::get("/api/stores/{store}/objects", Scope::Box, stores::objects),
         Route::post("/api/stores/{store}/objects", Scope::Box, stores::take),
@@ -117,17 +108,7 @@ pub fn table() -> Vec<Route> {
             secretary::photo,
         ),
         Route::get("/api/secretary/memory", Scope::Box, secretary::memory),
-        Route::post(
-            "/api/secretary/memory/{id}/forget",
-            Scope::Box,
-            secretary::forget,
-        ),
         Route::get("/api/secretary/record", Scope::Box, secretary::record),
-        Route::post(
-            "/api/secretary/record/{node}/retract",
-            Scope::Box,
-            secretary::retract,
-        ),
     ]
 }
 

@@ -622,9 +622,13 @@ struct Text {
 /// `waiting`; a store not named so is asserted the box's alone.
 macro_rules! objects_store {
     ($name:ident = $schema:ty, written) => {
+        $crate::object_rows::objects_store!($name = $schema, written, unread);
+        $crate::object_rows::objects_store!(@readings $name);
+    };
+    // A written store whose schema has no JSON view, so no register readings.
+    ($name:ident = $schema:ty, written, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
-        $crate::object_rows::objects_store!(@readings $name);
         $crate::object_rows::objects_store!(@waiting $name);
     };
     // A todo chain: a tab writes it, under the policy the box serves it with; the asks name none
@@ -710,12 +714,6 @@ macro_rules! objects_store {
     ($name:ident = $schema:ty) => {
         $crate::object_rows::objects_store!($name = $schema, unread);
         $crate::object_rows::objects_store!(@readings $name);
-    };
-    // The asks: the tab reads the box's refusals now, and writes its own asks from stage 5's second
-    // pull request, which makes the store `written`.
-    ($name:ident = $schema:ty, asked) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
-        $crate::object_rows::objects_store!(@refusable $name);
     };
     ($name:ident = $schema:ty, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());

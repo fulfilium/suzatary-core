@@ -166,6 +166,10 @@ export namespace questions {
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string }; a: null }
+    // Sealed as this tab's ask and handed over behind the answer: the name the ask holds in the asks store.
+    Ask: { q: { readonly ask: string; readonly at: string; readonly actor: string }; a: string }
+    // Where an ask stands in the asks store this tab holds.
+    AskStanding: { q: { readonly name: string }; a: storeset.Standing }
     // The copies this device keeps from before the last change of form: the stores it writes and the chains, by name.
     Earlier: { q: Readonly<Record<never, never>>; a: readonly string[] }
   }
@@ -521,6 +525,10 @@ export namespace questions {
           return stores.acted(q.lines).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
+        case "Ask":
+          return stores.ask(q.ask, q.at, q.actor)
+        case "AskStanding":
+          return Promise.resolve(stores.standing(q.name))
         case "Earlier":
           return Promise.all([stores.earlier(), Promise.all(chains.held().map(c => c.sync.earlier().then(e => (e ? [`chain/${c.name}`] : []))))]).then(
             ([written, chained]) => [...written, ...chained.flat()],

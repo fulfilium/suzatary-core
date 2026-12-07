@@ -351,7 +351,7 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      leaves the asks out until the tab seals an ask (2). Law 1 and 2 of §8 over asks, extended
      from `app/stores/tests/executor.rs`: its script gains `Ask`, and its deaths, restarts and
      restores apply to the asks too.
-  2. **The tab asks.** The wasm module spells an `Asked`; forget, retract and cancel a watch are
+  2. **The tab asks** (built). The wasm module spells an `Asked`; forget, retract and cancel a watch are
      sealed in the tab, drawn at once as "forgetting", "retracting", "cancelling", and ended by
      the answer the asks store holds. Goes: `…/memory/{id}/forget`, `…/record/{node}/retract`,
      `…/watches/{id}/cancel` and the three `http.act` calls; `CLIENT_MIN` rises. The
@@ -384,6 +384,21 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   stays a store the tab reads until (2) makes it `written`. `refusals` is now read
   over the asks' own events, a copy of `receipt::refusals`' join that `app/store` can take back
   once it takes events rather than envelopes.
+
+  Revised by the code (2): the asks are sealed by the path the inbox's taps take (`written.of`'s
+  `own` and `handOver`), and the wasm `Asks` store is `written`, its `asked` arm gone. The
+  wasm module spells the ask (`ask_event`, which also says its name) and reads where one stands
+  (`Asks.standing`, through `asks::read`, the reading the executor uses). The plan has a
+  refusal drawn until the person acts, in every tab and across reloads; this pull request draws
+  it from the intents the page already holds, so it survives a second tab or a reload only as far
+  as the in-memory intents do, and the pending reading of (6) is what makes it a function of the
+  stores alone. The tab waits for the answer by pulling the asks store and reading `standing`,
+  for as long as a fix waits (30 s); an ask the box has not answered by then is drawn as one the
+  box may still do, and asking again is a new name. A door refusal of an ask is said by the shell
+  as any refused write is, and the wait ends by the same bound. The asks store does not read its
+  own refusals (`refused_in` of the asks into the asks would borrow one object twice), so an ask
+  the box refused waits the bound. The cancel of a watch had no `Act` of the intents, so it
+  gains one beside `Forget` and `Retract`. `CLIENT_MIN` is 22.
 - **Stage 6, devices.** `/api/act/key` and `/api/act/pair` become one request route for the
   untrusted device, `POST /api/devices/ask`, answered idempotently by key (LOCALWRITES §4.1).
 

@@ -26,6 +26,16 @@ fn served(tag: &str, model: FakeModel) -> (Arc<Fakes>, String) {
     (fakes, base)
 }
 
+/// The fact `id` forgotten as a tab asks it, and the box's answer.
+fn forgot(base: &str, id: u64) -> String {
+    common::box_asked(
+        base,
+        suzatary_stores::asks::Ask::Forget {
+            fact: suzatary_memory::secretary::memory::FactId(id),
+        },
+    )
+}
+
 fn said(base: &str, words: &str) -> (String, serde_json::Value) {
     let id = common::opened(base, "Memory");
     let _ = common::say(base, &id, words);
@@ -88,28 +98,12 @@ fn his_clean_round_remembers_at_once() {
     assert_eq!(listed["facts"][0]["said"]["on"]["kind"], "turn");
     assert_eq!(listed["facts"][0]["said"]["on"]["turn"], 0);
 
-    let mut forgot = common::act(
-        &format!("{base}/api/secretary/memory/1/forget"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&forgot), 200);
-    assert_eq!(
-        common::body_json(&mut forgot)["facts"],
-        serde_json::json!([])
-    );
-    let again = common::act(
-        &format!("{base}/api/secretary/memory/1/forget"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&again), 404, "a forgotten fact is gone");
-    let unnamed = common::act(
-        &format!("{base}/api/secretary/memory/first/forget"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(
-        common::status(&unnamed),
-        400,
-        "a fact is named by its number, parsed at the route"
+    assert!(forgot(&base, 1).contains("AnsweredDone"));
+    let mut left = common::get(&format!("{base}/api/secretary/memory"));
+    assert_eq!(common::body_json(&mut left)["facts"], serde_json::json!([]));
+    assert!(
+        forgot(&base, 1).contains("AnsweredFound"),
+        "a forgotten fact stands forgotten, and is not forgotten twice"
     );
     let after = common::settled(&base, &id);
     assert_eq!(
@@ -256,11 +250,7 @@ fn a_forgotten_facts_words_are_left_nowhere() {
         "the search sees the memory's own copy while it stands: {before:?}"
     );
 
-    let forgot = common::act(
-        &format!("{base}/api/secretary/memory/1/forget"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&forgot), 200);
+    assert!(forgot(&base, 1).contains("AnsweredDone"));
 
     erased_by_forgetting(&fakes, &id, words);
     let drawn = common::settled(&base, &id);
@@ -356,11 +346,7 @@ fn forgetting_a_consolidation_leaves_its_sources_words_nowhere() {
             "a replaced fact's words leave the memory: {left:?}"
         );
     }
-    let forgot = common::act(
-        &format!("{base}/api/secretary/memory/3/forget"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&forgot), 200);
+    assert!(forgot(&base, 3).contains("AnsweredDone"));
     erased_by_forgetting(&fakes, &first, one);
     erased_by_forgetting(&fakes, &second, two);
     erased_call(&fakes, &third, both, "consolidate");
@@ -551,11 +537,7 @@ fn a_cards_words_are_left_only_in_the_models_call_once_dismissed_or_forgotten() 
         &serde_json::json!({}),
     );
     assert_eq!(common::status(&tapped), 200);
-    let forgot = common::act(
-        &format!("{base}/api/secretary/memory/1/forget"),
-        &serde_json::json!({}),
-    );
-    assert_eq!(common::status(&forgot), 200);
+    assert!(forgot(&base, 1).contains("AnsweredDone"));
     erased_by_forgetting(&fakes, &id, words);
     gone(&common::settled(&base, &id));
 }

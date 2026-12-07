@@ -70,48 +70,59 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
     ]
 }
 
-/// A second Cancel tap asks nothing until the first is answered; a refusal lets it be tapped again.
+/// A cancel the tab asked is drawn from its intent: pending while the box has not answered, its
+/// refusal beside the control until the person asks again, and nothing once the history holds it.
 #[test]
-fn a_cancel_runs_once_until_it_is_answered() {
+fn a_cancel_is_drawn_from_its_intent() {
     let (mut rt, _) = Runtime::<mail::Mail>::start(mail::Flags {
         context: context(true),
         query: String::new(),
         account: String::new(),
     });
-    let cancel = || mail::Msg::Cancel("w0".to_owned());
-    let (_, first) = rt.step(cancel());
-    let (_, second) = rt.step(cancel());
-    assert_eq!(
-        first,
-        vec![Effect::Post {
-            ask: mail::Ask::Cancel {
-                id: "w0".to_owned()
+    let held = |ask, v: &Value| {
+        mail::Msg::Host(Box::new(Input::Held {
+            ask,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(v),
+                },
             },
-            path: "/api/mail/watches/w0/cancel".to_owned(),
-            body: Body::Empty {},
-        }]
-    );
-    assert_eq!(second, Vec::new());
-    let refused = Input::Answered {
-        ask: mail::Ask::Cancel {
-            id: "w0".to_owned(),
-        },
-        answer: Answer::Refused {
-            status: 403,
-            words: "This login only reads.".to_owned(),
-        },
+            behind: None,
+        }))
     };
-    let (_, said) = rt.step(mail::Msg::Host(Box::new(refused)));
-    assert_eq!(
-        said,
-        vec![Effect::Toast {
-            words: "This login only reads.".to_owned()
-        }]
-    );
-    assert_eq!(
-        rt.step(cancel()).1.len(),
-        1,
-        "a refused act may be tapped again"
+    rt.step(held(
+        mail::Hold::First,
+        &json!({"q": "", "accounts": [], "messages": []}),
+    ));
+    rt.step(held(mail::Hold::Watches, &json!({"watches": [
+        {"id": "w0", "on": "sender", "text": "ada", "set": "2026-10-01T00:00:00Z", "until": "2026-12-01T00:00:00Z"}
+    ]})));
+    let drawn = |rt: &Runtime<mail::Mail>| {
+        format!(
+            "{:?}",
+            viewtree::dom::fresh(&<mail::Mail as viewtree::Program>::view(rt.model()))
+        )
+    };
+    let intent = |answer: Value, retracted: bool| json!({"asked": [{"act": {"type": "CancelWatch", "watch": "w0"}, "answer": answer, "retracted": retracted}]});
+    rt.step(held(mail::Hold::Intents, &intent(Value::Null, false)));
+    let pending = drawn(&rt);
+    assert!(pending.contains("Cancelling"), "{pending}");
+    assert!(!pending.contains("act-cancel"), "{pending}");
+    rt.step(held(
+        mail::Hold::Intents,
+        &intent(json!({"type": "Refused", "e": "No such watch."}), false),
+    ));
+    let refused = drawn(&rt);
+    assert!(refused.contains("No such watch."), "{refused}");
+    assert!(refused.contains("act-cancel"), "{refused}");
+    rt.step(held(
+        mail::Hold::Intents,
+        &intent(json!({"type": "Taken"}), true),
+    ));
+    let held_by_history = drawn(&rt);
+    assert!(
+        !held_by_history.contains("Cancelling") && !held_by_history.contains("No such watch."),
+        "{held_by_history}"
     );
 }
 
