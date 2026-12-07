@@ -570,12 +570,13 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        handle names it. The directory imports itself and the two generated framework files
        alone (`web/test/framework.test.ts`). The application passes the framework a table of ports
        (`read`, `post`, `toast`, how long an offer stays) and its own handlers.
+       Sources are the same cut: `sources.ts` listens to `At` (through a clock port) and `Frames`.
        *Left in the application, each with its reason:* the handlers of `Again`, `Rendered`, `Go`,
-       `Replace`, `Leave`, `Back` and `Release` (they name its registers, its address and its tiles, so
-       they are ports a second application writes for itself, not code the framework can share);
-       `program.listen`, which turns `Hold`, `Watch`, `Stream` and `Keys` into the application's readings
-       and keyboard; and `app/perf.ts`, which re-exports the framework's `measure` until the stores and
-       the device host import it from `prosopon/`.
+       `Replace`, `Leave`, `Back`, `Release` and `Press` (they name its registers, its address and its
+       tiles, so a second application writes its own, and a framework wrapper would only call a port);
+       and the listeners of `Hold` (its held-question registers), `Watch` (its `Local` readings),
+       `Keys` (its keyboard) and `Stream`. `Stream` needs nothing of the application but
+       `algebra/stream`; it moves when that file does, which is the next step.
     3. *Left:* the example application of §4 (a counter, a keyed list, a Typst block); one command
        that builds and serves the example with no deployment; then the repository, and Suzatary taking
        it by revision.

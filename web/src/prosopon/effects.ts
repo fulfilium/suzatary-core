@@ -12,7 +12,7 @@ export namespace effects {
   export type Performed = "Get" | "Post" | "Timer" | "Focus" | "Scroll" | "Copy" | "Toast" | "Offer" | "Mark"
 
   // The input a handler sends: the answer to its effect's ask.
-  type Answering = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Answered" }>
+  export type Answering = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Answered" }>
 
   export type Action = { readonly label: string; readonly onClick: () => void }
 

@@ -21,6 +21,7 @@ import host from "../prosopon/host"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import effects from "../prosopon/effects"
+import sources from "../prosopon/sources"
 import blocks from "../app/blocks"
 import rendered from "../app/rendered"
 import door from "./door"
@@ -279,16 +280,9 @@ export namespace program {
         return () => ((keys.held = keys.held === target ? null : keys.held), clearKeyTarget(target))
       }
       case "At":
-        // Answered with the instant at the earliest, so a timer that fires a moment early still reaches it.
-        return clock.wake(clock.at(source.instant), () => send({ type: "Answered", ask, answer: done(Math.max(time.now(), source.instant)) }))
-      case "Frames": {
-        // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
-        let f = requestAnimationFrame(function tick() {
-          f = requestAnimationFrame(tick)
-          send({ type: "Answered", ask, answer: done(null) })
-        })
-        return () => cancelAnimationFrame(f)
-      }
+        return sources.at((instant, k) => clock.wake(clock.at(instant), k), ask, source.instant, send)
+      case "Frames":
+        return sources.frames(ask, send)
     }
   }
 

@@ -13,8 +13,8 @@ const SRC = "web/src";
 // What a framework file may reach, by path from web/src.
 const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
 
-// What a file of the device host may reach: IndexedDB, the decoders and the timing measure (the framework's, through `app/perf.ts`) besides the algebra.
-const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^app\/perf\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
+// What a file of the device host may reach: IndexedDB, the decoders and the timing measure (the framework's) besides the algebra.
+const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
 
 const filesOf = (dir: string): string[] => readdirSync(join(SRC, dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => `${dir}/${f}`);
 
