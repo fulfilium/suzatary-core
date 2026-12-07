@@ -130,6 +130,9 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
         interpreters::upload_store(instance),
         Arc::new(interpreters::drive_vault(instance)),
     )
+    .with_card_keys(suzatary_server::serve::card_keys::CardKeys::open(
+        instance.secretary.card_keys(),
+    ))
     .with_titler(Arc::new(serving.titler))
     .with_keys(world.signers.held().cloned())
     .with_plugins(instance.plugins.clone())

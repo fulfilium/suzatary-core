@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, RecordPayload, Registering, Revealing, SealTo, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -40,31 +40,9 @@ export const block = (id: string, sha: string): Promise<BlockRender> =>
 export const blockBySource = async (id: string, source: string): Promise<BlockRender> =>
   block(id, [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)))].map((b) => b.toString(16).padStart(2, "0")).join(""));
 
-/** A send answers in seconds; past this the card asks the box what happened. */
-export const TAP_BOUND = 30_000;
-
-/** The irreversible act: it carries an index, never a body that could change what is performed. */
-export const tapProposal = (
-  id: string,
-  index: number,
-  note = "",
-  value?: string,
-  endorsement?: { readonly key: string; readonly signature: string },
-): Promise<ConversationPayload> =>
-  http.act(
-    proposalPath(id, index, "tap"),
-    // `value` and `endorsement` only when set.
-    {
-      note,
-      ...(value === undefined ? {} : { value }),
-      ...(endorsement === undefined ? {} : { endorsement }),
-    } satisfies Tapping,
-    payload.ConversationPayload,
-    TAP_BOUND,
-  );
-
-export const fixProposal = (id: string, index: number): Promise<ConversationPayload> =>
-  http.act(proposalPath(id, index, "tap"), { fix: true } satisfies Tapping, payload.ConversationPayload, TAP_BOUND);
+/** The one-time key that a card taking a value is answered under, which the box draws on the first ask. */
+export const cardKey = (id: string, index: number): Promise<SealTo> =>
+  http.get(proposalPath(id, index, "key"), payload.SealTo);
 
 export const getMemory = (): Promise<MemoryPayload> => http.get("/api/secretary/memory", payload.MemoryPayload);
 

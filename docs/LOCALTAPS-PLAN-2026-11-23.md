@@ -278,9 +278,28 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      is answered by the card's settled reading. The tab does not re-plan a refused tap over a
      later epoch of the inbox (the topic stores' `rebase`): a tap rests on a card, and a card of
      an earlier epoch is refused in the box's words.
-  4. **Secrets and endorsements as taps.** The value sealed to the card's one-time key, a
-     Device card's endorsement, and the card's fix as constructors of the tap. Goes: `Endorsing`,
-     the value in `Tapping`, the settings page's last write. Law 7.
+  4. **Secrets and endorsements as taps** (built). The value, a Device card's endorsement and the
+     card's fix are constructors of the tap, `TappedValue`, `TappedEndorsed` and `TappedFix`,
+     sealed and posted by the path (3) built; the door treats each as a perform, so a card that
+     sends mail is refused to the root key as before. A value is sealed in the tab to the card's
+     one-time X25519 key (`suzatary_inbox::secretary::sealed_value`): a fresh exchange key per
+     seal, the key agreed with the card's public half, and the value locked under it by the
+     lines' own cipher (`locked_text`), bound to the card's id and padded. The box keeps the
+     private half in `secretary-card-keys`, one file per card, beside the conversations and in no
+     list of the vault, which `script-guards` pins. The executor opens a value with that key
+     (`serve::executor::opened`), and each pass destroys the key of every card that no tap can
+     perform any more, so the stored tap's value opens for no one (law 7). Goes: `…/tap`,
+     `Tapping`, `Endorsing`, `sending::performs` and the route's copy of its check, `proposals.rs`'s
+     `Answer`, and the page's two routes to the box (`tapProposal`, `fixProposal`); `CLIENT_MIN`
+     is 20. The settings page wrote nothing of its own: its setup cards' taps are these taps.
+
+     Revised by the code: the plan has the box draw the key and carry its public half in the
+     card when it files it. A card that takes a value is filed at three places (a secret, a
+     sign-in's code, the Google client's file), and the card's row is built by pure functions
+     that hold no key store, so the key is drawn on the first ask of `GET …/proposals/{n}/key`,
+     which answers a card that takes a value (`Proposal::takes_value`) and stands. `Tap::of`
+     stays: the door mints a `Tap` with it for every route that still takes one. A value tapped
+     while the box is unreachable waits for the key: only the key's fetch needs the network.
   5. **The hold goes.** `submit.lock` no longer spans an effect, and `MayHaveGone` and `Checked`
      are no longer written (stored ones are read forever). `proposals.rs` is deleted whole.
 - **Stage 5, asks.** Forget, retract, cancel a watch, build, the push token: `Asked` and

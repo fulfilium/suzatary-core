@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { atTheBox, atTheTerminal, BASE, PHONE, suite, WRITE_BASE } from "./harness";
+import { atTheBox, atTheTerminal, BASE, PHONE, notInTheClear, suite, WRITE_BASE } from "./harness";
 
 const app = await suite("overview");
 
@@ -142,17 +142,15 @@ app.scene("a calendar that lost its link draws its fix card, and storing it heal
   assert.equal(await app.page.evaluate<string>(`document.querySelector('${boxCard} .proposaltag').textContent`), "Setup");
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".act-ask") !== null`), "a writer is offered Ask");
 
-  const stopCapture = await app.page.captureNetwork(["/tap", "/api/overview"]);
+  const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/api/overview"]);
   await app.page.type(`${boxCard} .proposalsecretfield input`, FIXTURE_VALUE);
   await app.page.click(`${boxCard} .act-store`);
   await app.page.waitFor(`document.querySelector('${calendarLine}:not(.settingsline-failing)') !== null`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${calendarLine} .settingshealth').textContent`), /^Synced /);
 
-  // ⚠️ NOT ONLY THE DOM: the tap's REQUEST carries the value (it has to, to store it); no response, and no other request, does.
+  // ⚠️ NOT ONLY THE DOM: the one object the tab posts holds the value sealed to the card's key; no request holds it in the clear, and no response does.
   const traffic = await stopCapture();
-  const carrying = traffic.filter((exchange) => exchange.requestBody.includes(FIXTURE_VALUE));
-  assert.equal(carrying.length, 1, `one request carried the value: ${JSON.stringify(traffic.map((e) => e.url))}`);
-  assert.match(carrying[0]?.url ?? "", /\/tap$/, "the one that carried it is the card's tap");
+  notInTheClear(traffic, FIXTURE_VALUE)
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(FIXTURE_VALUE), false, `a response carried the value: ${exchange.url}`);
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "the value never reached the page");
 });

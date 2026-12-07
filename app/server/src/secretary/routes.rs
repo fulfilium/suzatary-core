@@ -42,7 +42,6 @@ use suzatary_inbox::secretary::proposal::{Draft, Proposal};
 use suzatary_inbox::secretary::proposal::{Reasons, Style};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
-use suzatary_inbox::secretary::sending::performs;
 use suzatary_inbox::secretary::sign_in::{Sessions, SignInUrl};
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_inbox::secretary::tapped::Tapped;
@@ -792,7 +791,6 @@ pub fn tap(
     let (id, index) = (&card.conversation, card.index);
     let stored = conversations::read(caps.secretary.conversations, id)?;
     let standing = stored.standing(index, &inbox::fold(caps.secretary.inbox)?)?;
-    performs(tap, &standing.object.asked.proposal)?;
     let hold = || caps.secretary.memories.hold();
     let withdrawn =
         |card: &ProposalRef| suzatary_cards::secretary::undo::withdrawn(caps.secretary.inbox, card);
@@ -1014,7 +1012,6 @@ pub fn fix(
     let lacked = stored
         .standing(index, &inbox::fold(caps.secretary.inbox)?)?
         .object;
-    performs(tap, &lacked.asked.proposal)?;
     let lacking = lacked
         .reading
         .shown()

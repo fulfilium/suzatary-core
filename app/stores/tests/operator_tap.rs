@@ -6,12 +6,10 @@ use suzatary_google::calendar::When;
 use suzatary_google::google::Scope;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_inbox::secretary::sending::performs;
+use suzatary_inbox::secretary::sending::Sending;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
-use suzatary_signatures::signatures::ActHeaders;
 use suzatary_signatures::signatures::Seat;
-use suzatary_signatures::signatures::Tap;
 
 const SHA: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
@@ -109,20 +107,6 @@ fn sends(proposal: &Proposal) -> bool {
     }
 }
 
-fn tap(seat: Seat) -> Tap {
-    Tap::of(
-        &suzatary_stores::stores::scene("ada"),
-        &ActHeaders {
-            act: Some("1"),
-            client: None,
-            content_type: Some("application/json"),
-            site: None,
-        },
-        seat,
-    )
-    .expect("a tap")
-}
-
 #[test]
 fn the_operators_tap_performs_every_card_but_the_ones_that_send() {
     let every = every_kind();
@@ -142,20 +126,14 @@ fn the_operators_tap_performs_every_card_but_the_ones_that_send() {
         every.len(),
         "one proposal of each kind: {kinds:?}"
     );
-    let (device, operator) = (tap(Seat::Device), tap(Seat::Operator));
     for proposal in &every {
-        assert!(performs(&device, proposal).is_ok(), "{proposal:?}");
-        match performs(&operator, proposal) {
-            Ok(()) => assert!(!sends(proposal), "the operator sends: {proposal:?}"),
-            Err(refused) => {
-                assert!(
-                    sends(proposal),
-                    "refused a card that sends nothing: {proposal:?}"
-                );
-                assert_eq!(refused.status().code(), 403);
-                assert!(refused.message().contains("sending stays the owner's tap"));
-            }
-        }
+        let sending = Sending::of(proposal);
+        assert!(sending.performed_from(Seat::Device), "{proposal:?}");
+        assert_eq!(
+            sending.performed_from(Seat::Operator),
+            !sends(proposal),
+            "{proposal:?}"
+        );
     }
     assert_eq!(every.iter().filter(|p| sends(p)).count(), 4);
 }

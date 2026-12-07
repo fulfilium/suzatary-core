@@ -18,7 +18,6 @@ use suzatary_store::admission::{Admission, Inadmissible, Post};
 use crate::secretary::inbox::ProposalId;
 use crate::secretary::inbox_event::{InboxEvent, Said};
 use crate::secretary::sending::{OPERATOR_MAY_NOT_SEND, Sending};
-use crate::secretary::tap_answer::TapAnswer;
 
 #[derive(Debug, Clone, Copy)]
 pub enum InboxRule {}
@@ -55,14 +54,15 @@ impl Admission for InboxRule {
                 "this proposal is not one the box holds",
             ));
         };
-        match answer {
-            TapAnswer::Perform { .. } => post
-                .signers
-                .iter()
-                .any(|key| !sending.performed_from(Seat::of_signer(key, post.world)))
-                .then(|| Inadmissible::finally(OPERATOR_MAY_NOT_SEND)),
-            TapAnswer::Dismiss { .. } | TapAnswer::Drop { .. } | TapAnswer::Check => None,
-        }
+        answer
+            .performs()
+            .then(|| {
+                post.signers
+                    .iter()
+                    .any(|key| !sending.performed_from(Seat::of_signer(key, post.world)))
+                    .then(|| Inadmissible::finally(OPERATOR_MAY_NOT_SEND))
+            })
+            .flatten()
     }
 
     fn take(_: &mut Self::Held<'_>, _: &Hash, _: &Change<InboxEvent>) {}

@@ -107,7 +107,11 @@ pub fn verdict(object: &Object, tap: &TapHeld, now: Datetime) -> Verdict {
         }
         (
             Reading::Standing | Reading::One(_),
-            TapAnswer::Perform { .. } | TapAnswer::Dismiss { .. },
+            TapAnswer::Perform { .. }
+            | TapAnswer::Value { .. }
+            | TapAnswer::Endorse { .. }
+            | TapAnswer::Fix
+            | TapAnswer::Dismiss { .. },
         ) => {
             if (Tapped { now }).holds(object) {
                 Verdict::Perform
