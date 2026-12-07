@@ -7,18 +7,22 @@ use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaCurrent, AriaLabel, Class, Data, Disabled, EnterKeyHint, Hidden, Href, Placeholder, Title,
-    Type, Value,
+    AriaCurrent, AriaLabel, Class, Data, EnterKeyHint, Hidden, Href, Placeholder, Title, Type,
+    Value,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, mark};
+use crate::card::unanswered;
+use crate::chrome::{self, Chrome, Masthead, Shape, inline_wait, mark};
+use crate::intents::{Intents, Shown};
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::places::{PAGE, Place, Question};
-use crate::runtime::{self, Body, Context, Effect, Gate, Input, Listening};
+use crate::runtime::{
+    self, AppEffect, Context, Effect, Gate, Input, Listening, Local, Outcome, Said, Secret, Told,
+};
 use crate::zone::when;
-use prosopon::{Held, Slot, answered, hold, read};
+use prosopon::{Held, Slot, answered, hold, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "MailFlags")]
@@ -34,9 +38,10 @@ pub struct Flags {
 pub enum Hold {
     First,
     Watches,
+    Intents,
 }
 
-viewtree::kinded!(Hold: First, Watches);
+viewtree::kinded!(Hold: First, Watches, Intents);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -75,7 +80,7 @@ pub struct Model {
     watches: Held<Vec<MailWatch>>,
     after: Vec<MailRow>,
     more: More,
-    cancelling: Vec<String>,
+    intents: Intents,
 }
 
 #[derive(Debug, Clone)]
@@ -144,7 +149,7 @@ impl Program for Mail {
             watches: Held::loading(),
             after: Vec::new(),
             more: More::Open,
-            cancelling: Vec::new(),
+            intents: Intents::default(),
         };
         (model, Vec::new())
     }
@@ -153,6 +158,7 @@ impl Program for Mail {
         [
             hold(Hold::First, first(&m.flags)),
             hold(Hold::Watches, Question::Watches.path()),
+            watch(Hold::Intents, Local::Intents),
         ]
         .into_iter()
         .collect()
@@ -187,15 +193,13 @@ impl Program for Mail {
                     path: question(&m.flags, &before).path(),
                 }]
             }
-            Msg::Cancel(id) if m.cancelling.contains(&id) => Vec::new(),
-            Msg::Cancel(id) => {
-                m.cancelling.push(id.clone());
-                vec![Effect::Post {
-                    path: Question::Cancel(&id).path(),
-                    ask: Ask::Cancel { id },
-                    body: Body::Empty {},
-                }]
-            }
+            // A second tap of a cancel the tab already asked is one ask: the intents answer it `Already`.
+            Msg::Cancel(id) => vec![Effect::Other(AppEffect::Act {
+                act: runtime::Act::CancelWatch { watch: id.clone() },
+                ask: Ask::Cancel { id },
+                secret: Secret::None,
+                told: Told::Held,
+            })],
             Msg::Retry => vec![
                 Effect::Again {
                     path: first(&m.flags),
@@ -293,15 +297,29 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             }
             Err(e) => m.more = More::Failed(e),
         },
+        Input::Held {
+            ask: Hold::Intents,
+            reading,
+            ..
+        } => {
+            if let Reading::Val { v } = read(reading) {
+                m.intents = v;
+            }
+        }
         Input::Answered {
-            ask: Ask::Cancel { id },
+            ask: Ask::Cancel { .. },
             answer,
         } => {
-            m.cancelling.retain(|c| *c != id);
-            match answered::<WatchesPayload>(answer) {
-                Ok(p) => m.watches.reading = Reading::Val { v: p.watches },
-                Err(words) => return vec![Effect::Toast { words }],
-            }
+            return match answered::<Outcome>(answer) {
+                Ok(Outcome::Answered {
+                    answer: Said::Taken,
+                    ..
+                }) => vec![Effect::Again {
+                    path: Question::Watches.path(),
+                }],
+                Ok(Outcome::Already | Outcome::Answered { .. }) => Vec::new(),
+                Err(words) => vec![Effect::Toast { words }],
+            };
         }
     }
     keeps
@@ -322,11 +340,30 @@ fn what(w: &MailWatch) -> String {
     }
 }
 
-fn watch(m: &Model, w: &MailWatch) -> Node<Msg> {
+/// The control closes the watch; while the box has not answered it says so, and a refusal stays
+/// beside it, in the box's words, until the person asks again.
+fn cancel(m: &Model, w: &MailWatch) -> Node<Msg> {
+    let idle = || {
+        view! { Button "act act-cancel" {Type => "button", AriaLabel => format!("Stop watching for {}", what(w))} @click(Msg::Cancel(w.id.clone())) ["Cancel"] }
+    };
+    let asked = runtime::Act::CancelWatch {
+        watch: w.id.clone(),
+    };
+    match m.intents.about(|i| *i == asked, |_| false) {
+        Shown::Pending | Shown::Taken => {
+            view! { Span "watchdoing" [inline_wait(), "Cancelling…"] }
+        }
+        Shown::Refused { e } => view! { Span "watchdoing" [para("problem", e), idle()] },
+        Shown::Unanswered { e } => {
+            view! { Span "watchdoing" [para("problem", unanswered(&e)), idle()] }
+        }
+        Shown::Absent => idle(),
+    }
+}
+
+fn watch_row(m: &Model, w: &MailWatch) -> Node<Msg> {
     let cancel = match m.flags.context.gate {
-        Gate::Writes => Some(
-            view! { Button "act act-cancel" {Type => "button", AriaLabel => format!("Stop watching for {}", what(w)), Disabled => m.cancelling.contains(&w.id)} @click(Msg::Cancel(w.id.clone())) ["Cancel"] },
-        ),
+        Gate::Writes => Some(cancel(m, w)),
         Gate::Reads | Gate::Views => None,
     };
     let until = when(&m.flags.context.offsets, &w.until);
@@ -395,7 +432,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         failed,
     ] };
     let watches = (!watches.is_empty()).then(|| {
-        view! { Ul "watchlist" {AriaLabel => "Watches on expected mail"} => watches.iter().map(|w| (w.id.clone(), watch(m, w))) }
+        view! { Ul "watchlist" {AriaLabel => "Watches on expected mail"} => watches.iter().map(|w| (w.id.clone(), watch_row(m, w))) }
     });
     vec![
         watches,

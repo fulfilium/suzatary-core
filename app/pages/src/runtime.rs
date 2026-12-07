@@ -551,6 +551,14 @@ pub(crate) enum Act {
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },
+    /// A summary and every one above it, written again from the owner's lines.
+    Retract {
+        node: String,
+    },
+    /// A watch on expected mail, closed.
+    CancelWatch {
+        watch: String,
+    },
     /// The words of these lines, by name.
     Erase {
         conversation: String,

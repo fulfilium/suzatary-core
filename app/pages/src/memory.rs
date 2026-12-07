@@ -8,21 +8,25 @@ use viewtree::Attr::{Class, Data, Disabled, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link};
+use crate::card::unanswered;
+use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, inline_wait, link};
+use crate::intents::{Intents, Shown};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
-use crate::runtime::{self, Body, Context, Effect, Gate, Input, Listening};
+use crate::runtime::{
+    self, AppEffect, Context, Effect, Gate, Input, Listening, Local, Outcome, Said, Secret, Told,
+};
 use prosopon::Nothing;
-use prosopon::{Held, Slot, hold};
-use viewtree::Answer;
+use prosopon::{Held, Slot, answered, hold, read, watch};
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Memory,
     Record,
+    Intents,
 }
 
-viewtree::kinded!(Hold: Memory, Record);
+viewtree::kinded!(Hold: Memory, Record, Intents);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -34,15 +38,27 @@ pub enum Act {
 viewtree::kinded!(Act: Forget, Retract);
 
 impl Act {
-    fn effect(&self) -> Effect<Act> {
-        let path = match self {
-            Act::Forget(id) => Question::Forget(id.0).path(),
-            Act::Retract(node) => Question::Retract(node).path(),
-        };
-        Effect::Post {
-            ask: self.clone(),
-            path,
-            body: Body::Empty {},
+    /// What the tab asks of the box.
+    fn asked(&self) -> runtime::Act {
+        match self {
+            Act::Forget(id) => runtime::Act::Forget { fact: *id },
+            Act::Retract(node) => runtime::Act::Retract { node: node.clone() },
+        }
+    }
+
+    /// The reading the act changes, read again once it is done.
+    fn rereads(&self) -> Question<'static> {
+        match self {
+            Act::Forget(_) => Question::Memory,
+            Act::Retract(_) => Question::Record,
+        }
+    }
+
+    /// What the control says while the box has not answered.
+    fn doing(&self) -> &'static str {
+        match self {
+            Act::Forget(_) => "Forgetting…",
+            Act::Retract(_) => "Retracting…",
         }
     }
 }
@@ -54,7 +70,7 @@ pub struct Model {
     context: Context,
     memory: Held<MemoryPayload>,
     record: Held<RecordPayload>,
-    running: Vec<Act>,
+    intents: Intents,
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +99,7 @@ impl Program for Memory {
             context: o.context,
             memory: Held::loading(),
             record: Held::loading(),
-            running: Vec::new(),
+            intents: Intents::default(),
         };
         (m, Vec::new())
     }
@@ -93,6 +109,7 @@ impl Program for Memory {
             .into_iter()
             .zip(READS)
             .map(|(ask, q)| hold(ask, q.path()))
+            .chain([watch(Hold::Intents, Local::Intents)])
             .collect()
     }
 
@@ -110,25 +127,29 @@ impl Program for Memory {
                     reading,
                     behind,
                 } => m.record = Held::of(reading, behind),
+                Input::Held {
+                    ask: Hold::Intents,
+                    reading,
+                    ..
+                } => {
+                    if let Reading::Val { v } = read(reading) {
+                        m.intents = v;
+                    }
+                }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
                 }
                 Input::Answered { ask, answer } => {
-                    m.running.retain(|a| *a != ask);
-                    return vec![match (ask, answer) {
-                        (Act::Forget(_), Answer::Done { .. }) => Effect::Again {
-                            path: Question::Memory.path(),
-                        },
-                        (Act::Retract(_), Answer::Done { .. }) => Effect::Again {
-                            path: Question::Record.path(),
-                        },
-                        (Act::Forget(id), Answer::Refused { words, .. }) => Effect::Toast {
-                            words: format!("Could not forget fact {id}: {words}"),
-                        },
-                        (Act::Retract(_), Answer::Refused { words, .. }) => Effect::Toast {
-                            words: format!("Could not retract the summary: {words}"),
-                        },
-                    }];
+                    return match answered::<Outcome>(answer) {
+                        Ok(Outcome::Answered {
+                            answer: Said::Taken,
+                            ..
+                        }) => vec![Effect::Again {
+                            path: ask.rereads().path(),
+                        }],
+                        Ok(Outcome::Already | Outcome::Answered { .. }) => Vec::new(),
+                        Err(words) => vec![Effect::Toast { words }],
+                    };
                 }
             },
             Msg::Back => {
@@ -137,12 +158,15 @@ impl Program for Memory {
                 }];
             }
             Msg::Retry => return READS.map(|q| Effect::Again { path: q.path() }).into(),
-            // A double tap would be two writes: an act runs once until it is answered.
-            Msg::Run(act) if !m.running.contains(&act) => {
-                m.running.push(act.clone());
-                return vec![act.effect()];
+            // A second tap of an act the tab already asked is one ask: the intents answer it `Already`.
+            Msg::Run(act) => {
+                return vec![Effect::Other(AppEffect::Act {
+                    act: act.asked(),
+                    ask: act,
+                    secret: Secret::None,
+                    told: Told::Held,
+                })];
             }
-            Msg::Run(_) => {}
         }
         Vec::new()
     }
@@ -318,11 +342,24 @@ fn provenance(s: &FactSaid) -> Node<Msg> {
     }
 }
 
-/// Offered only to a login that writes, and disabled while it runs.
+/// Offered only to a login that writes. While the box has not answered the ask it says so; a refusal
+/// stays beside the control, in the box's words, until the person asks again.
 fn act(m: &Model, class: &str, label: &str, a: Act) -> Option<Node<Msg>> {
-    let busy = m.running.contains(&a);
-    (m.context.gate == Gate::Writes)
-        .then(|| view! { Button {Type => "button", Class => class, Disabled => busy} @click(Msg::Run(a)) [label] })
+    let idle =
+        |a: Act| view! { Button {Type => "button", Class => class} @click(Msg::Run(a)) [label] };
+    (m.context.gate == Gate::Writes).then(|| {
+        let asked = a.asked();
+        match m.intents.about(|i| *i == asked, |_| false) {
+            Shown::Pending | Shown::Taken => {
+                view! { Span "memorydoing" [inline_wait(), a.doing()] }
+            }
+            Shown::Refused { e } => view! { Span "memorydoing" [para("problem", e), idle(a)] },
+            Shown::Unanswered { e } => {
+                view! { Span "memorydoing" [para("problem", unanswered(&e)), idle(a)] }
+            }
+            Shown::Absent => idle(a),
+        }
+    })
 }
 
 fn row(
