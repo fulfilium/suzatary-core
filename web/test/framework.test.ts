@@ -12,7 +12,10 @@ import { dirname, join } from "node:path";
 const SRC = "web/src";
 
 // What a framework file may reach, by path from web/src.
-const FRAMEWORK = [/^prosopon\//, /^example\/example\.js$/, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
+const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
+
+// What a file of the example's page may reach besides: its own wasm module.
+const EXAMPLE = [...FRAMEWORK, /^example\/example\.js$/];
 
 // What a file of the device host may reach: IndexedDB, the decoders and the timing measure (the framework's) besides the algebra.
 const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
@@ -39,9 +42,15 @@ const reached = (roots: readonly string[]): Map<string, string> => {
 };
 
 test("the framework imports nothing of the application, by path, however far an import leads", () => {
-  const roots = [...filesOf("prosopon"), ...filesOf("example")];
-  assert.ok(roots.length >= 13, "the framework's files and the example's page were found");
+  const roots = filesOf("prosopon");
+  assert.ok(roots.length >= 12, "the framework's files were found");
   for (const [to, by] of reached(roots)) assert.ok(FRAMEWORK.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
+});
+
+test("the example's page imports nothing of the application, by path, however far an import leads", () => {
+  const roots = filesOf("example");
+  assert.ok(roots.length >= 1, "the example's page was found");
+  for (const [to, by] of reached(roots)) assert.ok(EXAMPLE.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
 });
 
 const codeOf = (file: string): string =>
