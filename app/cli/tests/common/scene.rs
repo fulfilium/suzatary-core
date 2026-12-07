@@ -176,20 +176,43 @@ impl Live {
     }
 }
 
-/// An answer, with the name of the step that earned it.
+/// An answer, with the name of the step that earned it: its status, headers, raw text and the
+/// JSON the text reads as (`Null` where it is none).
 pub struct Reply {
     step: String,
     pub status: u16,
     pub body: Value,
+    pub text: String,
+    headers: ureq::http::HeaderMap,
 }
 
 impl Reply {
     fn of(step: &str, response: &mut ureq::http::Response<ureq::Body>) -> Self {
+        let status = super::status(response);
+        let headers = response.headers().clone();
+        let text = response.body_mut().read_to_string().unwrap_or_default();
         Self {
             step: step.to_owned(),
-            status: super::status(response),
-            body: response.body_mut().read_json().unwrap_or(Value::Null),
+            status,
+            body: serde_json::from_str(&text).unwrap_or(Value::Null),
+            text,
+            headers,
         }
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+
+    /// The header `name` is `value`.
+    pub fn with_header(self, name: &str, value: &str) -> Self {
+        assert_eq!(
+            self.header(name),
+            Some(value),
+            "step `{}`: header {name}",
+            self.step
+        );
+        self
     }
 
     /// The one check: the status is `status` and every JSON pointer of the body meets its

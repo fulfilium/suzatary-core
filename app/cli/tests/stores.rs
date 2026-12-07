@@ -2,16 +2,17 @@
 //! decorations only the box can give, by content; and the topic stores, which a tab also writes.
 
 use crate::common;
-use common::ada;
-
-use std::sync::Arc;
-
+use common::scene::{Live, Want, Want::Len, World, has, is, text};
 use common::{FakeModel, Fakes};
 
-fn writing(tag: &str) -> String {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let model = FakeModel::saying([
-        r#"{"say": "= Drafted\n\nHere is the reply.",
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+fn writing(tag: &str) -> Live {
+    World::ada(tag)
+        .model(FakeModel::saying([
+            r#"{"say": "= Drafted\n\nHere is the reply.",
             "calls": [{"verb": "propose_email", "args": {
               "account": "her@example.invalid",
               "to": "counsel@example.test",
@@ -20,45 +21,36 @@ fn writing(tag: &str) -> String {
               "why": "Counsel asked for it.",
               "sources": "mail:a1b2c3d4e5f6"
             }}]}"#,
-        r#"{"say": "Proposed."}"#,
-    ]);
-    let fakes = Fakes::new(tag).whois(whois).model(model);
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    common::Server::new(Arc::new(fakes), deployment, Vec::new())
+            r#"{"say": "Proposed."}"#,
+        ]))
         .start()
-        .base
 }
 
-fn answered(base: &str) -> String {
-    common::exchange(base, "The deed", "write to counsel").0
+fn answered(live: &Live) -> String {
+    common::exchange(&live.base, "The deed", "write to counsel").0
 }
 
-fn objects(base: &str, store: &str, since: &str) -> serde_json::Value {
-    let mut answer = common::get(&format!("{base}/api/stores/{store}/objects?since={since}"));
-    assert_eq!(common::status(&answer), 200);
-    common::body_json(&mut answer)
+fn objects(live: &Live, store: &str, since: &str) -> Value {
+    let path = format!("/api/stores/{store}/objects?since={since}");
+    live.get(store, &path).expect(200, &[]).body
 }
 
 /// A page from before the lines is told to load the new version rather than answered that
 /// nothing is there.
 #[test]
 fn a_page_asking_for_the_retired_store_is_told_to_reload() {
-    let base = writing("stores-retired");
-    assert_eq!(
-        common::status(&common::get(&format!(
-            "{base}/api/stores/conversations/objects"
-        ))),
-        426
-    );
+    let live = writing("stores-retired");
+    live.get("retired", "/api/stores/conversations/objects")
+        .expect(426, &[]);
 }
 
 /// What only the box can give is asked by content: a stored answer's block by its sha, and a
 /// proposal's drawing by its index.
 #[test]
 fn the_decorations_are_asked_by_content() {
-    let base = writing("stores-dress");
-    let id = answered(&base);
-    let reading = common::reading(&base, &id, &[]);
+    let live = writing("stores-dress");
+    let id = answered(&live);
+    let reading = common::reading(&live.base, &id, &[]);
     let block = reading["turns"]
         .as_array()
         .expect("turns")
@@ -68,52 +60,28 @@ fn the_decorations_are_asked_by_content() {
         .next()
         .expect("the answer has a block");
     let sha = suzatary_base::answer::sha(block["source"].as_str().expect("a source"));
-    let mut rendered = common::get(&format!(
-        "{base}/api/secretary/conversations/{id}/blocks/{sha}"
-    ));
-    assert_eq!(common::status(&rendered), 200);
-    let html = common::body_json(&mut rendered)["html"].clone();
-    assert!(html.is_string());
-    assert_eq!(
-        block["html"], html,
-        "the tab dresses the block with the box's rendering"
-    );
-
-    let mut drawn = common::get(&format!(
-        "{base}/api/secretary/conversations/{id}/drawn?indices=0,0"
-    ));
-    assert_eq!(common::status(&drawn), 200);
-    let drawn = common::body_json(&mut drawn);
-    assert_eq!(
-        drawn["proposals"],
-        serde_json::json!([reading["proposals"][0], reading["proposals"][0]]),
-        "an email draws nothing against a chain, so its row is the replica's, once per index asked"
-    );
-    assert_eq!(
-        drawn["title"], reading["title"],
-        "with the conversation's title"
-    );
-    assert_eq!(
-        common::status(&common::get(&format!(
-            "{base}/api/secretary/conversations/{id}/drawn?indices=0,9"
-        ))),
-        404,
-        "one index there is no proposal of refuses the read"
-    );
-    assert_eq!(
-        common::status(&common::get(&format!(
-            "{base}/api/secretary/conversations/{id}/drawn?indices=x"
-        ))),
-        400
-    );
-    for asked in ["", "?indices=", "?indices=0,,1"] {
-        assert_eq!(
-            common::status(&common::get(&format!(
-                "{base}/api/secretary/conversations/{id}/drawn{asked}"
-            ))),
-            400,
-            "{asked:?} names no proposal, or one that is not an index"
+    let conversation = format!("/api/secretary/conversations/{id}");
+    assert!(block["html"].is_string());
+    live.get("block", &format!("{conversation}/blocks/{sha}"))
+        .expect(
+            200,
+            &[("/html", is(block["html"].clone()))], // the tab dresses the block with the box's rendering
         );
+    let drawn = |step: &str, asked: &str| live.get(step, &format!("{conversation}/drawn{asked}"));
+    // An email draws nothing against a chain, so its row is the replica's, once per index asked.
+    drawn("drawn", "?indices=0,0").expect(
+        200,
+        &[
+            (
+                "/proposals",
+                is(json!([reading["proposals"][0], reading["proposals"][0]])),
+            ),
+            ("/title", is(reading["title"].clone())),
+        ],
+    );
+    drawn("an index with no proposal", "?indices=0,9").expect(404, &[]);
+    for asked in ["?indices=x", "", "?indices=", "?indices=0,,1"] {
+        drawn(&format!("{asked:?} names no proposal"), asked).expect(400, &[]);
     }
 }
 
@@ -121,60 +89,46 @@ const KEPT: &str = "private, max-age=31536000, immutable";
 
 /// Each object of a store by name, with its literal, asked by the names its skeleton gives and
 /// checked against its name.
-fn literals(base: &str, store: &str) -> std::collections::BTreeMap<String, String> {
-    let mut names: Vec<String> = skeleton_of(base, store)["nodes"]
+fn literals(live: &Live, store: &str) -> BTreeMap<String, String> {
+    let skeleton = skeleton_of(live, store);
+    let mut names: Vec<&str> = skeleton["nodes"]
         .as_array()
         .expect("nodes")
         .iter()
-        .map(|node| node["hash"].as_str().expect("a name").to_owned())
+        .map(|node| node["hash"].as_str().expect("a name"))
         .collect();
     names.sort_unstable();
-    let (status, _, body) = content(&format!(
-        "{base}/api/stores/{store}/content?hashes={}",
-        names.join(",")
-    ));
-    assert_eq!(status, 200, "{body}");
-    serde_json::from_str::<serde_json::Value>(&body).expect("JSON")["objects"]
-        .as_array()
-        .expect("objects")
-        .iter()
-        .map(|object| {
-            let (hash, literal) = (
-                object["hash"].as_str().expect("a name"),
-                object["literal"].as_str().expect("a literal"),
-            );
+    let path = format!("/api/stores/{store}/content?hashes={}", names.join(","));
+    pairs(&live.get("literals", &path).expect(200, &[]).body)
+        .into_iter()
+        .inspect(|(hash, literal)| {
             assert_eq!(
                 hex::encode(<sha2::Sha256 as sha2::Digest>::digest(literal.as_bytes())),
-                hash
+                *hash
             );
-            (hash.to_owned(), literal.to_owned())
         })
         .collect()
 }
 
-fn skeleton(base: &str) -> serde_json::Value {
-    skeleton_of(base, "lines")
+/// The (name, literal) of each object of a content answer, in its order.
+fn pairs(body: &Value) -> Vec<(String, String)> {
+    body["objects"]
+        .as_array()
+        .expect("objects")
+        .iter()
+        .map(|object| {
+            (
+                object["hash"].as_str().expect("a name").to_owned(),
+                object["literal"].as_str().expect("a literal").to_owned(),
+            )
+        })
+        .collect()
 }
 
-fn skeleton_of(base: &str, store: &str) -> serde_json::Value {
-    let mut asked = common::get(&format!("{base}/api/stores/{store}/skeleton"));
-    assert_eq!(common::status(&asked), 200);
-    let skeleton = common::body_json(&mut asked);
-    assert_eq!(skeleton["rest"], 0, "the fixture's skeleton fits one piece");
-    skeleton
-}
-
-fn content(url: &str) -> (u16, String, String) {
-    let mut answer = common::get(url);
-    let cache = answer
-        .headers()
-        .get("cache-control")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default()
-        .to_owned();
-    let status = common::status(&answer);
-    let body = answer.body_mut().read_to_string().expect("a body");
-    (status, cache, body)
+fn skeleton_of(live: &Live, store: &str) -> Value {
+    let path = format!("/api/stores/{store}/skeleton");
+    // The fixture's skeleton fits one piece.
+    live.get(store, &path).expect(200, &[("/rest", is(0))]).body
 }
 
 /// Every object of each store is asked for by its name and answered with its literal, kept for
@@ -182,39 +136,30 @@ fn content(url: &str) -> (u16, String, String) {
 /// asked after the store moved answers the same bytes.
 #[test]
 fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
-    let base = writing("stores-content");
-    let _ = answered(&base);
+    let live = writing("stores-content");
+    let _ = answered(&live);
     for store in ["inbox", "lines"] {
-        let held = literals(&base, store);
+        let held = literals(&live, store);
         let names: Vec<&str> = held.keys().map(String::as_str).collect();
-        let url = format!(
-            "{base}/api/stores/{store}/content?hashes={}",
-            names.join(",")
-        );
-        let (status, cache, body) = content(&url);
-        assert_eq!(status, 200, "{store}: {body}");
+        let path = format!("/api/stores/{store}/content?hashes={}", names.join(","));
+        let cache = if store == "lines" { "no-store" } else { KEPT };
+        let first = live
+            .get(store, &path)
+            .expect(200, &[])
+            .with_header("cache-control", cache);
         assert_eq!(
-            cache,
-            if store == "lines" { "no-store" } else { KEPT },
-            "{store}"
+            pairs(&first.body).into_iter().collect::<BTreeMap<_, _>>(),
+            held,
+            "{store}: the literal of each object asked"
         );
-        let answered: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-        let got: std::collections::BTreeMap<String, String> = answered["objects"]
-            .as_array()
-            .expect("objects")
-            .iter()
-            .map(|object| {
-                (
-                    object["hash"].as_str().expect("a name").to_owned(),
-                    object["literal"].as_str().expect("a literal").to_owned(),
-                )
-            })
-            .collect();
-        assert_eq!(got, held, "{store}: the literal of each object asked");
         // The lines and the inbox move: another conversation is opened.
-        let _ = common::opened(&base, &format!("After {store}"));
-        assert_ne!(literals(&base, "lines").len(), 0);
-        assert_eq!(content(&url), (status, cache, body), "{store}: asked again");
+        let _ = common::opened(&live.base, &format!("After {store}"));
+        assert_ne!(literals(&live, "lines").len(), 0);
+        let again = live
+            .get(store, &path)
+            .expect(200, &[])
+            .with_header("cache-control", cache);
+        assert_eq!(again.text, first.text, "{store}: asked again");
     }
     // Every other answer stays `no-store`, a stream's included, whose own header says less.
     for path in [
@@ -222,7 +167,7 @@ fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
         "/api/stores/events",
         "/api/tip",
     ] {
-        let answer = common::get(&format!("{base}{path}"));
+        let answer = common::get(&format!("{}{path}", live.base));
         assert_eq!(
             answer
                 .headers()
@@ -238,83 +183,75 @@ fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
 /// chain, or nothing; and a refusal is never kept.
 #[test]
 fn a_hash_outside_the_store_is_refused_as_an_unknown_one() {
-    let base = writing("stores-content-refused");
-    let _ = answered(&base);
-    let inbox = literals(&base, "inbox");
-    let lines = literals(&base, "lines");
-    let mut tip = common::get(&format!("{base}/api/tip"));
-    let chain = common::body_json(&mut tip)["heads"][0]
+    let live = writing("stores-content-refused");
+    let _ = answered(&live);
+    let inbox = literals(&live, "inbox");
+    let lines = literals(&live, "lines");
+    let chain = live.get("tip", "/api/tip").expect(200, &[]).body["heads"][0]
         .as_str()
         .expect("a head")
         .to_owned();
     let nowhere = "0".repeat(64);
-    let refused = |url: &str, hash: &str| {
-        let (status, cache, body) = content(url);
-        assert_eq!(cache, "no-store", "{url}: a refusal is never kept");
-        (status, body.replace(hash, "<hash>"))
+    let refused = |path: &str, hash: &str| {
+        let answer = live
+            .get(path, path)
+            .with_header("cache-control", "no-store"); // a refusal is never kept
+        (answer.status, answer.text.replace(hash, "<hash>"))
     };
-    let first_of = |held: &std::collections::BTreeMap<String, String>| {
-        held.keys().next().expect("an object").clone()
-    };
+    let first_of = |held: &BTreeMap<String, String>| held.keys().next().expect("an object").clone();
     let unknown = refused(
-        &format!("{base}/api/stores/lines/content?hashes={nowhere}"),
+        &format!("/api/stores/lines/content?hashes={nowhere}"),
         &nowhere,
     );
     assert_eq!(unknown.0, 404);
-    for (url, hash) in [
+    for (path, hash) in [
         (
-            format!(
-                "{base}/api/stores/lines/content?hashes={}",
-                first_of(&inbox)
-            ),
+            format!("/api/stores/lines/content?hashes={}", first_of(&inbox)),
             first_of(&inbox),
         ),
         (
-            format!("{base}/api/stores/lines/content?hashes={chain}"),
+            format!("/api/stores/lines/content?hashes={chain}"),
             chain.clone(),
         ),
         (
-            format!(
-                "{base}/api/stores/inbox/content?hashes={}",
-                first_of(&lines)
-            ),
+            format!("/api/stores/inbox/content?hashes={}", first_of(&lines)),
             first_of(&lines),
         ),
         (
-            format!("{base}/api/content?hashes={}", first_of(&lines)),
+            format!("/api/content?hashes={}", first_of(&lines)),
             first_of(&lines),
         ),
     ] {
-        assert_eq!(refused(&url, &hash), unknown, "{url}");
+        assert_eq!(refused(&path, &hash), unknown, "{path}");
     }
     // One held and one not refuses the whole question.
     let mut both = [first_of(&lines), nowhere.clone()];
     both.sort();
     assert_eq!(
         refused(
-            &format!("{base}/api/stores/lines/content?hashes={}", both.join(",")),
+            &format!("/api/stores/lines/content?hashes={}", both.join(",")),
             &nowhere
         ),
         unknown
     );
     // A store a tab does not hold is no store.
-    assert_eq!(
-        content(&format!(
-            "{base}/api/stores/memory/content?hashes={nowhere}"
-        ))
-        .0,
-        404
-    );
+    live.get(
+        "no such store",
+        &format!("/api/stores/memory/content?hashes={nowhere}"),
+    )
+    .expect(404, &[]);
 }
 
 /// The question is bounded and spelled one way: one to sixty-four names, ascending, none twice.
 #[test]
 fn a_content_question_is_bounded() {
-    let base = writing("stores-content-bound");
-    let names: Vec<String> = (0..=suzatary_api::query::MOST_HASHES)
-        .map(|n| format!("{n:064x}"))
-        .collect();
-    let at = |hashes: &str| content(&format!("{base}/api/stores/lines/content?hashes={hashes}"));
+    use suzatary_api::query::MOST_HASHES;
+    let live = writing("stores-content-bound");
+    let names: Vec<String> = (0..=MOST_HASHES).map(|n| format!("{n:064x}")).collect();
+    let at = |hashes: &str| {
+        let path = format!("/api/stores/lines/content?hashes={hashes}");
+        live.get(&format!("hashes {hashes:.40}"), &path)
+    };
     for asked in [
         String::new(),
         names.join(","),
@@ -322,62 +259,44 @@ fn a_content_question_is_bounded() {
         format!("{},{}", names[0], names[0]),
         "not-a-hash".to_owned(),
     ] {
-        let (status, cache, body) = at(&asked);
-        assert_eq!(status, 400, "{asked:.80}: {body}");
-        assert_eq!(cache, "no-store");
+        at(&asked)
+            .expect(400, &[])
+            .with_header("cache-control", "no-store");
     }
-    assert_eq!(
-        content(&format!("{base}/api/stores/lines/content")).0,
-        400,
-        "no hashes at all"
-    );
-    assert_eq!(
-        at(&names[..suzatary_api::query::MOST_HASHES].join(",")).0,
-        404,
-        "sixty-four names are a question, of objects this store does not hold"
-    );
+    live.get("no hashes at all", "/api/stores/lines/content")
+        .expect(400, &[]);
+    // Sixty-four names are a question, of objects this store does not hold.
+    at(&names[..MOST_HASHES].join(",")).expect(404, &[]);
 }
 
 /// A chain's objects are asked for by hash too, at the bare path and the chain's own.
 #[test]
 fn a_chain_s_objects_are_asked_for_by_hash() {
-    let base = writing("stores-content-chain");
-    let mut me = common::get(&format!("{base}/api/me"));
-    let name = common::body_json(&mut me)["chains"][0]
+    let live = writing("stores-content-chain");
+    let name = live.get("me", "/api/me").expect(200, &[]).body["chains"][0]
         .as_str()
         .expect("the chain's name")
         .to_owned();
-    let (_, prints) = common::fetched(&base, "/api");
-    let mut held: Vec<(&str, &str)> = prints
+    let (_, prints) = common::fetched(&live.base, "/api");
+    let mut held: Vec<(String, String)> = prints
         .iter()
         .map(|(hash, literal)| {
             (
-                hash.as_str(),
-                std::str::from_utf8(literal).expect("a literal"),
+                hash.as_str().to_owned(),
+                String::from_utf8(literal.clone()).expect("a literal"),
             )
         })
         .collect();
     held.sort_unstable();
     held.truncate(suzatary_api::query::MOST_HASHES);
-    let names: Vec<&str> = held.iter().map(|(name, _)| *name).collect();
-    for path in ["/api", &format!("/api/{name}")] {
-        let (status, cache, body) =
-            content(&format!("{base}{path}/content?hashes={}", names.join(",")));
-        assert_eq!(status, 200, "{path}: {body}");
-        assert_eq!(cache, KEPT);
-        let answered: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-        let got: Vec<(&str, &str)> = answered["objects"]
-            .as_array()
-            .expect("objects")
-            .iter()
-            .map(|object| {
-                (
-                    object["hash"].as_str().expect("a name"),
-                    object["literal"].as_str().expect("a literal"),
-                )
-            })
-            .collect();
-        assert_eq!(got, held, "{path}");
+    let names: Vec<&str> = held.iter().map(|(name, _)| name.as_str()).collect();
+    for path in ["/api".to_owned(), format!("/api/{name}")] {
+        let at = format!("{path}/content?hashes={}", names.join(","));
+        let answer = live
+            .get(&path, &at)
+            .expect(200, &[])
+            .with_header("cache-control", KEPT);
+        assert_eq!(pairs(&answer.body), held, "{path}");
     }
 }
 
@@ -385,21 +304,22 @@ fn a_chain_s_objects_are_asked_for_by_hash() {
 /// sent key opens comes as its husk, its words never leaving the box.
 #[test]
 fn the_lines_skeleton_and_their_content_are_the_whole_pull() {
-    let base = writing("stores-skeleton");
-    let id = answered(&base);
-    let whole = skeleton(&base);
+    let live = writing("stores-skeleton");
+    let id = answered(&live);
+    let whole = skeleton_of(&live, "lines");
     assert_eq!(whole["heads"]["are"], "these");
-    let held = literals(&base, "lines");
+    let held = literals(&live, "lines");
     for node in whole["nodes"].as_array().expect("nodes") {
         let hash = node["hash"].as_str().expect("a name");
         assert_eq!(node["size"], held[hash].len(), "{hash}");
     }
-    let erased = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &common::erasing(&base, &id, &[0]),
-    );
-    assert_eq!(common::status(&erased), 200);
-    let after = skeleton(&base);
+    live.post(
+        "erase",
+        &format!("/api/secretary/conversations/{id}/erase"),
+        &common::erasing(&live.base, &id, &[0]),
+    )
+    .expect(200, &[]);
+    let after = skeleton_of(&live, "lines");
     let keys = after["keys"].as_object().expect("keys");
     let nodes = after["nodes"].as_array().expect("nodes");
     let mut names: Vec<&str> = nodes
@@ -407,13 +327,9 @@ fn the_lines_skeleton_and_their_content_are_the_whole_pull() {
         .map(|node| node["hash"].as_str().expect("a name"))
         .collect();
     names.sort_unstable();
-    let (status, _, body) = content(&format!(
-        "{base}/api/stores/lines/content?hashes={}",
-        names.join(",")
-    ));
-    assert_eq!(status, 200, "{body}");
-    let answered: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-    let by_name: std::collections::BTreeMap<&str, &serde_json::Value> = answered["objects"]
+    let path = format!("/api/stores/lines/content?hashes={}", names.join(","));
+    let answered = live.get("content", &path).expect(200, &[]).body;
+    let by_name: BTreeMap<&str, &Value> = answered["objects"]
         .as_array()
         .expect("objects")
         .iter()
@@ -461,22 +377,32 @@ fn the_lines_skeleton_and_their_content_are_the_whole_pull() {
         }
     }
     assert!(husks > 0, "the erased turn's line comes as its husk");
-    let mut none = common::get(&format!(
-        "{base}/api/stores/lines/skeleton?since={}",
-        after["frontier"]["digest"].as_str().expect("a frontier")
-    ));
-    let none = common::body_json(&mut none);
-    assert_eq!(none["nodes"], serde_json::json!([]));
-    assert_eq!(none["keys"], serde_json::json!({}));
-    assert_eq!(none["heads"], serde_json::json!({"are": "held"}));
+    let since = after["frontier"]["digest"].as_str().expect("a frontier");
+    live.get(
+        "nothing since",
+        &format!("/api/stores/lines/skeleton?since={since}"),
+    )
+    .expect(
+        200,
+        &[
+            ("/nodes", is(json!([]))),
+            ("/keys", is(json!({}))),
+            ("/heads", is(json!({"are": "held"}))),
+        ],
+    );
 }
 
-fn topics_begun(base: &str) -> (prodrome_data::event::Hash, Vec<String>) {
-    let all = objects(base, "topics", "");
-    let objects = all["objects"].as_array().expect("objects");
-    assert_eq!(objects.len(), 1, "the box began the store: {all}");
-    let genesis = prodrome_data::event::Hash::new(objects[0]["hash"].as_str().expect("a name"))
-        .expect("a name");
+fn topics_begun(live: &Live) -> (prodrome_data::event::Hash, Vec<String>) {
+    let all = live
+        .get(
+            "the box began the store",
+            "/api/stores/topics/objects?since=",
+        )
+        .expect(200, &[("/objects", Len(1))])
+        .body;
+    let genesis =
+        prodrome_data::event::Hash::new(all["objects"][0]["hash"].as_str().expect("a name"))
+            .expect("a name");
     let heads = all["heads"]
         .as_array()
         .expect("heads")
@@ -505,6 +431,7 @@ fn added(
     )
 }
 
+/// `change`'s print, then the print of `key`'s signature of it.
 fn signed_by<E: prodrome_data::schema::Schema>(
     change: &prodrome_data::event::Envelope<E>,
     key: &prodrome_dag::sign::Secret,
@@ -517,12 +444,9 @@ fn signed_by<E: prodrome_data::schema::Schema>(
     ]
 }
 
-fn phone() -> prodrome_dag::sign::Secret {
-    suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE)
-}
-
-fn recorded(base: &str) -> Vec<String> {
-    objects(base, "asks", "")["objects"]
+/// The asks the box recorded as refused changes.
+fn recorded(live: &Live) -> Vec<String> {
+    objects(live, "asks", "")["objects"]
         .as_array()
         .expect("objects")
         .iter()
@@ -536,45 +460,50 @@ fn recorded(base: &str) -> Vec<String> {
 /// change refused for good is refused for good and recorded once in the asks, however often posted.
 #[test]
 fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
-    let base = writing("stores-topic");
-    let (genesis, _) = topics_begun(&base);
-    let url = format!("{base}/api/stores/topics/objects");
-    let prints = signed_by(&added(&genesis, Vec::new(), "ada"), &phone());
-    let mut taken = common::act(&url, &serde_json::json!({ "objects": prints }));
-    assert_eq!(common::status(&taken), 200);
-    let receipt = common::body_json(&mut taken);
+    let live = writing("stores-topic");
+    let (genesis, _) = topics_begun(&live);
+    let phone = common::phone();
+    let post = |step: &str, prints: &[String]| {
+        live.post(
+            step,
+            "/api/stores/topics/objects",
+            &json!({ "objects": prints }),
+        )
+        .expect(200, &[])
+        .body
+    };
+    let prints = signed_by(&added(&genesis, Vec::new(), "ada"), &phone);
+    let receipt = post("taken", &prints);
     assert_eq!(
         receipt["adopted"].as_array().map(Vec::len),
         Some(2),
         "{receipt}"
     );
     let heads = &receipt["heads"];
-    assert_eq!(objects(&base, "topics", "")["heads"], *heads);
-    let mut again = common::act(&url, &serde_json::json!({ "objects": prints }));
+    assert_eq!(objects(&live, "topics", "")["heads"], *heads);
     assert_eq!(
-        common::body_json(&mut again)["already"]
-            .as_array()
-            .map(Vec::len),
+        post("again", &prints)["already"].as_array().map(Vec::len),
         Some(2)
     );
-    let theirs = signed_by(&added(&genesis, Vec::new(), "triage"), &phone());
-    let mut foreign = common::act(&url, &serde_json::json!({ "objects": theirs }));
-    let refused = common::body_json(&mut foreign);
-    assert!(
-        refused["refused"][0]["reason"]
-            .as_str()
-            .is_some_and(|why| why.contains("triage's")),
-        "{refused}"
+    let refused = post(
+        "foreign",
+        &signed_by(&added(&genesis, Vec::new(), "triage"), &phone),
     );
-    assert_eq!(objects(&base, "topics", "")["heads"], *heads);
-    assert_eq!(recorded(&base), Vec::<String>::new());
+    text(
+        "foreign",
+        refused["refused"][0]["reason"].as_str().unwrap_or_default(),
+        [has("triage's")],
+    );
+    assert_eq!(objects(&live, "topics", "")["heads"], *heads);
+    assert_eq!(recorded(&live), Vec::<String>::new());
 
     let unheld = prodrome_data::event::Hash::new("f".repeat(64)).expect("a name");
     let orphan = added(&genesis, vec![unheld], "ada");
-    let posted = serde_json::json!({ "objects": signed_by(&orphan, &phone()) });
-    let mut waits = common::act(&url, &posted);
-    assert_eq!(common::body_json(&mut waits)["refused"][0]["kind"], "later");
-    assert_eq!(recorded(&base), Vec::<String>::new());
+    assert_eq!(
+        post("orphan", &signed_by(&orphan, &phone))["refused"][0]["kind"],
+        "later"
+    );
+    assert_eq!(recorded(&live), Vec::<String>::new());
 
     let triage = added(&genesis, Vec::new(), "triage");
     let on_theirs = added(
@@ -583,11 +512,10 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
         "ada",
     );
     let mut objects = vec![prodrome_data::event::canonical_envelope(&triage)];
-    objects.extend(signed_by(&on_theirs, &phone()));
+    objects.extend(signed_by(&on_theirs, &phone));
     objects.push(prodrome_data::event::canonical_envelope(&on_theirs));
     for _ in 0..2 {
-        let mut rests = common::act(&url, &serde_json::json!({ "objects": objects }));
-        let receipt = common::body_json(&mut rests);
+        let receipt = post("rests on a refused change", &objects);
         assert!(
             receipt["refused"]
                 .as_array()
@@ -595,13 +523,13 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
             "{receipt}"
         );
     }
-    let refusals = recorded(&base);
+    let refusals = recorded(&live);
     assert_eq!(refusals.len(), 1, "{refusals:?}");
-    assert!(
-        refusals[0].contains(prodrome_data::event::seal_hash(&on_theirs).as_str())
-            && refusals[0].contains("store='topics'"),
-        "{}",
-        refusals[0]
+    let name = prodrome_data::event::seal_hash(&on_theirs);
+    text(
+        "the one record",
+        &refusals[0],
+        [has(name.as_str()), has("store='topics'")],
     );
 }
 
@@ -609,33 +537,41 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
 /// inbox, the lines and the asks.
 #[test]
 fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
-    let base = writing("stores-topic-refused");
-    let (genesis, heads) = topics_begun(&base);
-    let url = format!("{base}/api/stores/topics/objects");
+    let live = writing("stores-topic-refused");
+    let (genesis, heads) = topics_begun(&live);
     let change = added(&genesis, Vec::new(), "ada");
     let stranger = prodrome_dag::sign::Secret::new(&"7".repeat(64)).expect("a seed");
     for posted in [
         signed_by(&change, &stranger),
         vec![prodrome_data::event::canonical_envelope(&change)],
     ] {
-        let mut answer = common::act(&url, &serde_json::json!({ "objects": posted }));
-        assert_eq!(common::status(&answer), 200);
-        let receipt = common::body_json(&mut answer);
-        assert_eq!(receipt["refused"][0]["kind"], "trust", "{receipt}");
-        assert_eq!(receipt["adopted"].as_array().map(Vec::len), Some(0));
+        live.post(
+            "untrusted",
+            "/api/stores/topics/objects",
+            &json!({ "objects": posted }),
+        )
+        .expect(
+            200,
+            &[("/refused/0/kind", is("trust")), ("/adopted", Len(0))],
+        );
     }
-    assert_eq!(recorded(&base), Vec::<String>::new());
+    assert_eq!(recorded(&live), Vec::<String>::new());
+    // A login the deployment names no writer for only reads.
     let viewer = {
-        let whois = common::FakeWhois::new().naming(common::v4(), ada());
+        let whois = common::FakeWhois::new().naming(common::v4(), common::ada());
         let fakes = Fakes::new("stores-topic-viewer").whois(whois);
-        let deployment = common::deployment([ada()], []);
+        let deployment = common::deployment([common::ada()], []);
         common::Server::new(Arc::new(fakes), deployment, Vec::new())
             .start()
             .base
     };
-    let (viewer_genesis, viewer_heads) = topics_begun(&viewer);
-    let asked = serde_json::json!({
-        "objects": signed_by(&added(&viewer_genesis, Vec::new(), "ada"), &phone())
+    let begun = common::get(&format!("{viewer}/api/stores/topics/objects?since="));
+    let begun = common::body_json(&mut { begun });
+    let viewer_genesis =
+        prodrome_data::event::Hash::new(begun["objects"][0]["hash"].as_str().expect("a name"))
+            .expect("a name");
+    let asked = json!({
+        "objects": signed_by(&added(&viewer_genesis, Vec::new(), "ada"), &common::phone())
     });
     assert_eq!(
         common::status(&common::act(
@@ -644,21 +580,17 @@ fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
         )),
         403
     );
-    assert_eq!(
-        objects(&viewer, "topics", "")["heads"],
-        serde_json::json!(viewer_heads)
-    );
-    assert_eq!(
-        objects(&base, "topics", "")["heads"],
-        serde_json::json!(heads)
-    );
-    assert_eq!(
-        common::status(&common::act(
-            &format!("{base}/api/stores/asks/objects"),
-            &serde_json::json!({"objects": []})
-        )),
-        405
-    );
+    let after = common::body_json(&mut common::get(&format!(
+        "{viewer}/api/stores/topics/objects?since="
+    )));
+    assert_eq!(after["heads"], begun["heads"]);
+    assert_eq!(objects(&live, "topics", "")["heads"], json!(heads));
+    live.post(
+        "the asks",
+        "/api/stores/asks/objects",
+        &json!({"objects": []}),
+    )
+    .expect(405, &[]);
 }
 
 /// Each key one more than the last.
@@ -678,14 +610,10 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     use suzatary_conversations::secretary::store::{Entry, Kind, Namer, Title};
     use suzatary_lines::secretary::line_event::LineEvent;
     use suzatary_memory::secretary::words::Words;
-    let base = writing("stores-lines");
-    let _ = answered(&base);
-    let skeleton = |base: &str| {
-        let mut answer = common::get(&format!("{base}/api/stores/lines/skeleton"));
-        common::body_json(&mut answer)
-    };
+    let live = writing("stores-lines");
+    let _ = answered(&live);
     let genesis = prodrome_data::event::Hash::new(
-        skeleton(&base)["geneses"][0]
+        skeleton_of(&live, "lines")["geneses"][0]
             .as_str()
             .expect("the lines began"),
     )
@@ -729,32 +657,21 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     let name = |o: &prodrome_data::event::Envelope<LineEvent>| {
         prodrome_data::event::seal_hash(o).as_str().to_owned()
     };
-    let signed = |o: &prodrome_data::event::Envelope<LineEvent>| {
-        let signature: prodrome_data::event::Envelope<LineEvent> =
-            prodrome_data::event::Envelope::Signed(
-                phone().sign(&prodrome_data::event::seal_hash(o)),
-            );
-        [
-            prodrome_data::event::canonical_envelope(o),
-            prodrome_data::event::canonical_envelope(&signature),
-        ]
-    };
-    let posted = serde_json::json!({
-        "objects": signed(&open).into_iter().chain(signed(&forged)).collect::<Vec<_>>(),
+    let posted = json!({
+        "objects": signed_by(&open, &common::phone()).into_iter()
+            .chain(signed_by(&forged, &common::phone())).collect::<Vec<_>>(),
         "keys": { name(&open): hex(&open_keys), name(&forged): hex(&forged_keys) },
     });
-    let mut answer = common::act(&format!("{base}/api/stores/lines/objects"), &posted);
-    let status = common::status(&answer);
-    let receipt = common::body_json(&mut answer);
-    assert_eq!(status, 200, "{receipt}");
-    assert_eq!(
-        receipt["adopted"].as_array().map(Vec::len),
-        Some(2),
-        "{receipt}"
-    );
-    assert_eq!(receipt["refused"][0]["hash"], name(&forged), "{receipt}");
-    assert_eq!(receipt["refused"][0]["kind"], "final", "{receipt}");
-    let keys = skeleton(&base)["keys"].clone();
+    live.post("open and forge", "/api/stores/lines/objects", &posted)
+        .expect(
+            200,
+            &[
+                ("/adopted", Len(2)),
+                ("/refused/0/hash", is(name(&forged))),
+                ("/refused/0/kind", is("final")),
+            ],
+        );
+    let keys = skeleton_of(&live, "lines")["keys"].clone();
     assert!(
         keys.get(open_keys[0].name().to_string()).is_some(),
         "{keys}"
@@ -764,29 +681,34 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
         "{keys}"
     );
 
-    let keyed = serde_json::json!({ "objects": [], "keys": { name(&open): hex(&open_keys) } });
-    assert_eq!(
-        common::status(&common::act(
-            &format!("{base}/api/stores/topics/objects"),
-            &keyed
-        )),
-        422,
-        "the post's own fault, in this build's word for it"
-    );
+    // The post's own fault, in this build's word for it.
+    let keyed = json!({ "objects": [], "keys": { name(&open): hex(&open_keys) } });
+    live.post(
+        "keys to a store that takes none",
+        "/api/stores/topics/objects",
+        &keyed,
+    )
+    .expect(422, &[]);
+}
+
+/// A posted line, sealed, of a conversation `title` the box holds.
+fn a_line_posted(live: &Live, title: &str) -> common::Sealed {
+    let id = common::opened(&live.base, title);
+    common::sealed(
+        &live.base,
+        &id,
+        &common::question(&live.base, "is it due?", Vec::new(), Vec::new()),
+    )
 }
 
 /// Keys travel beside the lines they open and nothing else, and no key of a refused post is kept.
 #[test]
 fn a_key_beside_anything_but_a_posted_line_is_refused() {
-    let base = writing("stores-keys-beside");
-    let id = common::opened(&base, "keys beside");
-    let posted = common::sealed(
-        &base,
-        &id,
-        &common::question(&base, "is it due?", Vec::new(), Vec::new()),
-    );
-    let objects = posted.body["objects"].as_array().expect("objects").clone();
-    let signature = objects
+    let live = writing("stores-keys-beside");
+    let posted = a_line_posted(&live, "keys beside");
+    let signature = posted.body["objects"]
+        .as_array()
+        .expect("objects")
         .iter()
         .filter_map(|o| o.as_str())
         .find(|o| o.starts_with("Signed("))
@@ -798,82 +720,77 @@ fn a_key_beside_anything_but_a_posted_line_is_refused() {
         )
         .expect("parses"),
     );
-    let junk = hex::encode([0x5a_u8; 32]);
     let mut body = posted.body.clone();
-    body["keys"][signature_name.as_str()] = serde_json::json!([junk]);
-    let mut answer = common::act(&format!("{base}/api/stores/lines/objects"), &body);
-    let status = common::status(&answer);
-    let said = common::body_json(&mut answer);
-    assert_eq!(status, 422, "{said}");
+    body["keys"][signature_name.as_str()] = json!([hex::encode([0x5a_u8; 32])]);
+    live.post(
+        "a key beside a signature",
+        "/api/stores/lines/objects",
+        &body,
+    )
+    .expect(422, &[]);
 }
 
 /// A post this build does not read is another build's (409, which the page posts again), never the
 /// post's fault, and one it reads and refuses whole stays a 400.
 #[test]
 fn a_post_of_another_build_names_the_build() {
-    let base = writing("stores-another-build");
-    let id = common::opened(&base, "another build");
-    let posted = common::sealed(
-        &base,
-        &id,
-        &common::question(&base, "is it due?", Vec::new(), Vec::new()),
-    );
+    let live = writing("stores-another-build");
+    let posted = a_line_posted(&live, "another build");
     let mut shaped = posted.body.clone();
-    shaped["asked_by"] = serde_json::json!("a field this build does not know");
-    let mut answer = common::act(&format!("{base}/api/stores/lines/objects"), &shaped);
-    let status = common::status(&answer);
-    let said = common::body_json(&mut answer);
-    assert_eq!(status, 409, "{said}");
-    assert!(said.to_string().contains("another build"), "{said}");
-
-    let mut answer = common::act(&format!("{base}/api/stores/notes/objects"), &posted.body);
-    let status = common::status(&answer);
-    let said = common::body_json(&mut answer);
-    assert_eq!(status, 409, "{said}");
-    assert!(said.to_string().contains("another build"), "{said}");
+    shaped["asked_by"] = json!("a field this build does not know");
+    live.post(
+        "a field it does not know",
+        "/api/stores/lines/objects",
+        &shaped,
+    )
+    .expect(409, &[("", has("another build"))]);
+    live.post(
+        "a store it does not know",
+        "/api/stores/notes/objects",
+        &posted.body,
+    )
+    .expect(409, &[("", has("another build"))]);
 }
 
 /// The page's table (`written.failed`) refuses a 413 or 422 piece for good, while a 400 would be
 /// read as another build's and the piece posted again for ever.
 #[test]
 fn every_fault_of_a_post_is_413_or_422() {
-    let base = writing("stores-faults");
-    let url = format!("{base}/api/stores/lines/objects");
-    let objects = |n: usize| serde_json::json!(vec!["Change(junk)"; n]);
+    use suzatary_api::routes::{MAX_POSTED, MAX_POSTED_BYTES};
+    let live = writing("stores-faults");
+    let zeros = "0".repeat(64);
     let faults = [
         (
             "over the cap",
-            serde_json::json!({ "objects": [ "x".repeat(suzatary_api::routes::MAX_POSTED_BYTES) ], "since": "", "keys": {} }),
+            json!({ "objects": ["x".repeat(MAX_POSTED_BYTES)], "since": "", "keys": {} }),
             413,
         ),
-        ("an array", serde_json::json!([]), 422),
-        ("a string", serde_json::json!("post"), 422),
+        ("an array", json!([]), 422),
+        ("a string", json!("post"), 422),
         (
             "a bad frontier",
-            serde_json::json!({ "objects": [], "since": "not a frontier", "keys": {} }),
+            json!({ "objects": [], "since": "not a frontier", "keys": {} }),
             422,
         ),
         (
             "a key that is no key",
-            serde_json::json!({ "objects": [], "since": "", "keys": { "0".repeat(64): ["zz"] } }),
+            json!({ "objects": [], "since": "", "keys": { &zeros: ["zz"] } }),
             422,
         ),
         (
             "a key beside no line",
-            serde_json::json!({ "objects": [], "since": "", "keys": { "0".repeat(64): ["0".repeat(64)] } }),
+            json!({ "objects": [], "since": "", "keys": { &zeros: [&zeros] } }),
             422,
         ),
         (
             "too many objects",
-            serde_json::json!({ "objects": objects(suzatary_api::routes::MAX_POSTED + 1), "since": "", "keys": {} }),
+            json!({ "objects": vec!["Change(junk)"; MAX_POSTED + 1], "since": "", "keys": {} }),
             422,
         ),
     ];
     for (fault, body, status) in faults {
-        let mut answer = common::act(&url, &body);
-        let got = common::status(&answer);
-        let said = common::body_json(&mut answer);
-        assert_eq!(got, status, "{fault}: {said}");
+        live.post(fault, "/api/stores/lines/objects", &body)
+            .expect(status, &[]);
     }
 }
 
@@ -885,10 +802,9 @@ fn a_trusted_tab_taps_a_filed_card_and_a_retry_is_held() {
     use suzatary_inbox::secretary::inbox::ProposalId;
     use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
     use suzatary_inbox::secretary::tap_answer::TapAnswer;
-    let base = writing("stores-tap");
-    let _ = answered(&base);
-    let mut answer = common::get(&format!("{base}/api/stores/inbox/skeleton"));
-    let skeleton = common::body_json(&mut answer);
+    let live = writing("stores-tap");
+    let _ = answered(&live);
+    let skeleton = skeleton_of(&live, "inbox");
     let genesis =
         Hash::new(skeleton["geneses"][0].as_str().expect("the inbox began")).expect("a name");
     let asking = skeleton["nodes"]
@@ -914,28 +830,11 @@ fn a_trusted_tab_taps_a_filed_card_and_a_retry_is_held() {
         )
         .expect("a change"),
     );
-    let post = || {
-        let mut answer = common::act(
-            &format!("{base}/api/stores/inbox/objects"),
-            &serde_json::json!({ "objects": signed_by(&tap, &phone()) }),
-        );
-        assert_eq!(common::status(&answer), 200);
-        common::body_json(&mut answer)
+    let post = |step: &str, wants: &[(&str, Want)]| {
+        let body = json!({ "objects": signed_by(&tap, &common::phone()) });
+        live.post(step, "/api/stores/inbox/objects", &body)
+            .expect(200, wants);
     };
-    let (first, again) = (post(), post());
-    assert_eq!(
-        first["adopted"].as_array().map(Vec::len),
-        Some(2),
-        "{first}"
-    );
-    assert_eq!(
-        again["adopted"].as_array().map(Vec::len),
-        Some(0),
-        "{again}"
-    );
-    assert_eq!(
-        again["already"].as_array().map(Vec::len),
-        Some(2),
-        "{again}"
-    );
+    post("first", &[("/adopted", Len(2))]);
+    post("again", &[("/adopted", Len(0)), ("/already", Len(2))]);
 }
