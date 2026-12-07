@@ -140,20 +140,19 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     .expect("a prodrome");
     let endorsed = phone.sign(&seal_hash(&added));
     let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
-    let (status, tapped) = act(
-        &base,
-        &format!("/api/secretary/conversations/{default}/proposals/{index}/tap"),
+    let tapped = common::act_card_signed(
+        &format!("{base}/api/secretary/conversations/{default}/proposals/{index}/tap"),
         &serde_json::json!({
             "endorsement": {"key": endorsed.key.as_str(), "signature": endorsed.signature.as_str()}
         }),
         &phone,
     );
-    assert_eq!(status, 200, "{tapped}");
+    assert_eq!(common::status(&tapped), 200);
     assert_eq!(listed(&root, &new), keyed("trusted"));
     untouched("the trust card's tap");
 
-    let dismiss = "/api/secretary/conversations/nothing/proposals/0/tap";
-    let reason = serde_json::json!({ "value": "not now" });
+    let dismiss = "/api/secretary/conversations/nothing/erase";
+    let reason = serde_json::json!({ "lines": ["a".repeat(64)] });
     let (status, refused) = act(&base, dismiss, &reason, &stranger);
     assert_eq!(status, 403, "{refused}");
     let why = refused["error"].as_str().unwrap_or_default();

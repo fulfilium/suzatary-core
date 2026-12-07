@@ -40,6 +40,7 @@ use suzatary_mail::mail::{AttachmentMeta, MailMessage, MailRow};
 use suzatary_record::record::{
     EventStore, SubTodo, chain_vocabulary, mk_authored, mk_source, mk_subtodo,
 };
+use suzatary_server::serve::card_keys::CardKeys;
 use suzatary_server::serve::{self, Chained, State};
 use suzatary_services::repository::{Repository, RepositoryError};
 use suzatary_todo::render::{Html, Render};
@@ -3332,7 +3333,8 @@ impl Server {
         .with_keys(self.keys)
         .with_projects(suzatary_cli::commands::serve::projects(self.mounts))
         .with_wall(stamped)
-        .with_uploads(upload_store(&held.root), vault.clone());
+        .with_uploads(upload_store(&held.root), vault.clone())
+        .with_card_keys(CardKeys::open(held.root.join("secretary-card-keys")));
         let state = match self.checks {
             Some(checks) => state.with_checks(checks),
             None => state,
@@ -3773,9 +3775,8 @@ pub fn act_card(url: &str, body: &serde_json::Value) -> ureq::http::Response<ure
 
 /// What a device does when it taps, dismisses or drops a card: the answer is an object of the
 /// inbox, which the device signs and posts and the box's executor answers. A plain or `always`
-/// tap, a dismissal and a drop go so, and the answer is the conversation once the executor
-/// has written a response to the card, or the door's refusal; a value, an endorsement and a
-/// fix are still the route's.
+/// tap, a value, an endorsement, a fix, a dismissal and a drop all go so, and the answer is the
+/// conversation once the executor has written a response to the card, or the door's refusal.
 #[must_use]
 pub fn act_card_signed(
     url: &str,
@@ -3785,7 +3786,7 @@ pub fn act_card_signed(
     card_acted(url, body, key, || act_signed(url, body, key))
 }
 
-/// [`act_card`] with `route` the request a value, an endorsement or a fix is sent by.
+/// [`act_card`] with `route` the request any other url is sent by.
 fn card_acted(
     url: &str,
     body: &serde_json::Value,
@@ -3793,30 +3794,8 @@ fn card_acted(
     route: impl Fn() -> ureq::http::Response<ureq::Body>,
 ) -> ureq::http::Response<ureq::Body> {
     use suzatary_cli::commands::tap;
-    use suzatary_inbox::secretary::tap_answer::TapAnswer;
     let Some((base, id, index, verb)) = card_of(url) else {
         return route();
-    };
-    let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
-    let answer = match verb {
-        "tap"
-            if ["value", "endorsement", "fix"]
-                .iter()
-                .any(|k| body.get(k).is_some()) =>
-        {
-            return route();
-        }
-        "tap" => TapAnswer::Perform {
-            note: text("note"),
-            always: body["always"] == true,
-        },
-        "dismiss" => TapAnswer::Dismiss {
-            reason: text("reason"),
-        },
-        "drop" => TapAnswer::Drop {
-            reason: text("reason"),
-        },
-        other => panic!("{other} is no card route"),
     };
     let mut drawn = get(&format!(
         "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
@@ -3829,6 +3808,10 @@ fn card_acted(
         .as_str()
         .expect("the card names its proposal")
         .to_owned();
+    let answer = match card_answer(base, (id, index, verb), &proposal, body) {
+        Ok(answer) => answer,
+        Err(refused) => return *refused,
+    };
     // A card no tap performs again is answered by the response on record; nothing is awaited.
     // A card that ran is still answered by a drop of its session.
     let settled = [
@@ -3886,6 +3869,81 @@ fn card_acted(
         until_answered(base, (id, index, verb), &card, &proposal, &before);
     }
     answer_of(200, &reading(base, id, &[]))
+}
+
+/// The answer a card route's body is, as the tab would tap it, or the box's refusal.
+fn card_answer(
+    base: &str,
+    (id, index, verb): (&str, &str, &str),
+    proposal: &str,
+    body: &serde_json::Value,
+) -> Result<suzatary_inbox::secretary::tap_answer::TapAnswer, Box<ureq::http::Response<ureq::Body>>>
+{
+    use suzatary_inbox::secretary::tap_answer::TapAnswer;
+    let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
+    Ok(match verb {
+        "tap" if body.get("fix").is_some() => TapAnswer::Fix,
+        "tap" if body.get("endorsement").is_some() => TapAnswer::Endorse {
+            note: text("note"),
+            key: prodrome_data::sign::PublicKey::new(
+                body["endorsement"]["key"].as_str().unwrap_or_default(),
+            )
+            .expect("a key"),
+            signature: prodrome_data::sign::Signature::new(
+                body["endorsement"]["signature"]
+                    .as_str()
+                    .unwrap_or_default(),
+            )
+            .expect("a signature"),
+        },
+        "tap" if body.get("value").is_some() => {
+            sealed_value(base, (id, index), proposal, &text("note"), &text("value"))?
+        }
+        "tap" => TapAnswer::Perform {
+            note: text("note"),
+            always: body["always"] == true,
+        },
+        "dismiss" => TapAnswer::Dismiss {
+            reason: text("reason"),
+        },
+        "drop" => TapAnswer::Drop {
+            reason: text("reason"),
+        },
+        other => panic!("{other} is no card route"),
+    })
+}
+
+/// The tap that carries `value` sealed to the key the box gives for the card, or the box's refusal.
+fn sealed_value(
+    base: &str,
+    (id, index): (&str, &str),
+    proposal: &str,
+    note: &str,
+    value: &str,
+) -> Result<suzatary_inbox::secretary::tap_answer::TapAnswer, Box<ureq::http::Response<ureq::Body>>>
+{
+    let mut given = get(&format!(
+        "{base}/api/secretary/conversations/{id}/proposals/{index}/key"
+    ));
+    if status(&given) != 200 {
+        return Err(Box::new(given));
+    }
+    let to = body_json(&mut given)["key"]
+        .as_str()
+        .expect("the card's key")
+        .to_owned();
+    let card = suzatary_inbox::secretary::inbox::ProposalId::new(proposal).expect("an id");
+    Ok(suzatary_inbox::secretary::tap_answer::TapAnswer::Value {
+        note: note.to_owned(),
+        sealed: suzatary_inbox::secretary::sealed_value::CardPublic::parse(&to)
+            .expect("a key")
+            .seal(
+                &card,
+                &suzatary_base::capability::Secret::new(value),
+                &suzatary_io_local::texts::SystemEntropy,
+            )
+            .expect("sealed"),
+    })
 }
 
 /// Waits for the executor to answer a tap, and fails the test if it does not. A drop ends the

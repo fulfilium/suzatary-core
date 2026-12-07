@@ -1,7 +1,6 @@
-//! `suzatary tap`: the operator's tap on a card. A plain tap or an always is a signed `Tapped`
-//! object posted to the inbox, refused at its door on every card that sends mail
-//! (`suzatary_inbox::secretary::sending`), because sending stays the owner's tap; a value or an
-//! endorsement goes by the route a device's tap of that kind takes.
+//! `suzatary tap`: the operator's tap on a card, a signed `Tapped` object posted to the inbox,
+//! refused at its door on every card that sends mail (`suzatary_inbox::secretary::sending`),
+//! because sending stays the owner's tap. A value is sealed to the card's one-time key first.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -13,8 +12,8 @@ use prodrome_data::literal::Datetime;
 use suzatary_base::reference::ProposalRef;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
+use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
-use suzatary_server::secretary::routes::TapAnswer;
 
 use super::call::Operator;
 use crate::instance::Instance;
@@ -36,23 +35,32 @@ pub struct Args {
 }
 
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
-    let answer = match (args.always, args.value_from_stdin) {
-        (true, _) => TapAnswer::Always,
+    let given = match (args.always, args.value_from_stdin) {
+        (true, _) => Given::Plain { always: true },
         (false, true) => {
             let mut value = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut value)
                 .context("reading the value")?;
-            TapAnswer::Value(suzatary_base::capability::Secret::new(
+            Given::Value(suzatary_base::capability::Secret::new(
                 value.trim_end_matches(['\r', '\n']),
             ))
         }
-        (false, false) => TapAnswer::Plain,
+        (false, false) => Given::Plain { always: false },
     };
     let operator = Operator::of(&Instance::open(path)?)?;
-    let tapped = tap(&operator, &args.card, &args.note, &answer)?;
+    let tapped = tap(&operator, &args.card, &args.note, &given)?;
     println!("{}", tapped.conversation);
     eprintln!("request: {}", tapped.request.as_str());
     Ok(())
+}
+
+/// What the operator gives for the card.
+pub enum Given {
+    Plain {
+        always: bool,
+    },
+    /// The value a secret or code card asks for.
+    Value(suzatary_base::capability::Secret),
 }
 
 #[derive(Debug)]
@@ -147,9 +155,14 @@ pub fn refusal(receipt: &serde_json::Value) -> Option<String> {
         .map(|refused| refused["reason"].as_str().unwrap_or("refused").to_owned())
 }
 
-/// The tap `answer` of `card` as the operator's object, posted to the inbox, and the box's
+/// The tap `given` on `card` as the operator's object, posted to the inbox, and the box's
 /// receipt once the executor has written a response, or after `ANSWER`.
-fn tapped(operator: &Operator, card: &ProposalRef, answer: Asked) -> anyhow::Result<Tapped> {
+pub fn tap(
+    operator: &Operator,
+    card: &ProposalRef,
+    note: &str,
+    given: &Given,
+) -> anyhow::Result<Tapped> {
     let drawn = operator.request(
         Method::Get,
         &format!(
@@ -165,6 +178,19 @@ fn tapped(operator: &Operator, card: &ProposalRef, answer: Asked) -> anyhow::Res
             .context("the card names no proposal")?,
     )
     .context("a proposal id")?;
+    let note = note.to_owned();
+    let answer = match given {
+        Given::Plain { always } => Asked::Perform {
+            note,
+            always: *always,
+        },
+        Given::Value(value) => Asked::Value {
+            note,
+            sealed: card_key(operator, card)?
+                .seal(&id, value, &suzatary_io_local::texts::SystemEntropy)
+                .map_err(anyhow::Error::msg)?,
+        },
+    };
     let skeleton = |operator: &Operator| -> anyhow::Result<serde_json::Value> {
         let read = operator.request(Method::Get, "/api/stores/inbox/skeleton", b"")?;
         serde_json::from_slice(&read.body).context("the inbox's skeleton")
@@ -198,57 +224,17 @@ fn tapped(operator: &Operator, card: &ProposalRef, answer: Asked) -> anyhow::Res
     })
 }
 
-/// The route refuses a card that sends mail.
-pub fn tap(
-    operator: &Operator,
-    card: &ProposalRef,
-    note: &str,
-    answer: &TapAnswer,
-) -> anyhow::Result<Tapped> {
-    let (note, always) = match answer {
-        TapAnswer::Plain => (note, false),
-        TapAnswer::Always => (note, true),
-        TapAnswer::Value(_) | TapAnswer::Endorsed(_) => {
-            return routed_tap(operator, card, note, answer);
-        }
-    };
-    tapped(
-        operator,
-        card,
-        Asked::Perform {
-            note: note.to_owned(),
-            always,
-        },
-    )
-}
-
-fn routed_tap(
-    operator: &Operator,
-    card: &ProposalRef,
-    note: &str,
-    answer: &TapAnswer,
-) -> anyhow::Result<Tapped> {
-    let mut body = serde_json::json!({ "note": note });
-    match answer {
-        TapAnswer::Plain | TapAnswer::Always => {}
-        TapAnswer::Value(value) => body["value"] = value.expose().into(),
-        TapAnswer::Endorsed(endorsement) => {
-            body["endorsement"] = serde_json::json!({
-                "key": endorsement.key.as_str(),
-                "signature": endorsement.signature.as_str(),
-            });
-        }
-    }
+/// The public half of the key the box keeps for the card.
+fn card_key(operator: &Operator, card: &ProposalRef) -> anyhow::Result<CardPublic> {
     let answered = operator.request(
-        Method::Post,
+        Method::Get,
         &format!(
-            "/api/secretary/conversations/{}/proposals/{}/tap",
+            "/api/secretary/conversations/{}/proposals/{}/key",
             card.conversation, card.index
         ),
-        &serde_json::to_vec(&body)?,
+        b"",
     )?;
-    Ok(Tapped {
-        conversation: serde_json::from_slice(&answered.body).context("the tap's answer")?,
-        request: answered.request,
-    })
+    let read: serde_json::Value =
+        serde_json::from_slice(&answered.body).context("the card's key")?;
+    CardPublic::parse(read["key"].as_str().context("the card's key")?).map_err(Into::into)
 }

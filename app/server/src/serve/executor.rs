@@ -5,14 +5,16 @@
 
 use std::time::{Duration, Instant};
 
+use suzatary_base::capability::Secret;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
-use suzatary_inbox::secretary::inbox::{self, Object};
+use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::responded::{Performed, Tried};
+use suzatary_inbox::secretary::sealed_value::SealedValue;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
-use suzatary_signatures::signatures::{Keeping, Tap};
+use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
 use super::State;
 use crate::secretary::routes::{self, AfterTap, Effectors, TapAnswer};
@@ -171,9 +173,10 @@ impl State {
     }
 }
 
-/// What a stored tap asks, as the order the tap route gives.
-fn order_of(answer: &Asked) -> OwnedOrder {
-    match answer {
+/// What a stored tap asks, as the order the tap route gave, with a sealed value opened by the
+/// card's key.
+fn order_of(state: &State, card: &ProposalId, answer: &Asked) -> Result<OwnedOrder, Refusal> {
+    Ok(match answer {
         Asked::Perform { note, always } => OwnedOrder::Tap {
             note: note.clone(),
             answer: if *always {
@@ -182,14 +185,46 @@ fn order_of(answer: &Asked) -> OwnedOrder {
                 TapAnswer::Plain
             },
         },
+        Asked::Value { note, sealed } => OwnedOrder::Tap {
+            note: note.clone(),
+            answer: TapAnswer::Value(opened(state, card, sealed)?),
+        },
+        Asked::Endorse {
+            note,
+            key,
+            signature,
+        } => OwnedOrder::Tap {
+            note: note.clone(),
+            answer: TapAnswer::Endorsed(Endorsement {
+                key: key.clone(),
+                signature: signature.clone(),
+            }),
+        },
+        Asked::Fix => OwnedOrder::Fix,
         Asked::Dismiss { reason } => OwnedOrder::Dismiss(reason.clone()),
         Asked::Drop { reason } => OwnedOrder::Drop(reason.clone()),
         Asked::Check => OwnedOrder::Check,
-    }
+    })
+}
+
+/// The value a tap sealed to the card, opened with the key the box kept for it.
+fn opened(state: &State, card: &ProposalId, sealed: &SealedValue) -> Result<Secret, Refusal> {
+    let key = match state.card_keys.as_deref() {
+        Some(keys) => keys
+            .get(card)
+            .map_err(|e| Refusal::conflict(e.to_string()))?,
+        None => None,
+    };
+    key.and_then(|key| key.open(card, sealed)).ok_or_else(|| {
+        Refusal::conflict(
+            "this card's key no longer opens the value, so it was not used: type it again",
+        )
+    })
 }
 
 enum OwnedOrder {
     Tap { note: String, answer: TapAnswer },
+    Fix,
     Dismiss(String),
     Drop(String),
     Check,
@@ -202,6 +237,7 @@ impl OwnedOrder {
             card,
             &match self {
                 OwnedOrder::Tap { note, answer } => Order::Tap { note, answer },
+                OwnedOrder::Fix => Order::Fix,
                 OwnedOrder::Dismiss(reason) => Order::Dismiss { reason },
                 OwnedOrder::Drop(reason) => Order::Drop { reason },
                 OwnedOrder::Check => Order::Check,
@@ -237,7 +273,32 @@ fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
             Act::Record(done) => record(state, held, Performed::Done(done.clone())),
         }
     }
+    destroy_settled_keys(state)?;
     Ok(due.waiting)
+}
+
+/// Destroy the key of every card that no tap can perform any more, so the values sealed to it
+/// open for no one. The inbox is read again, after the taps of this pass.
+fn destroy_settled_keys(state: &State) -> Result<(), Refusal> {
+    let Some(keys) = state.card_keys.as_deref() else {
+        return Ok(());
+    };
+    let held = keys.held().map_err(|e| Refusal::conflict(e.to_string()))?;
+    if held.is_empty() {
+        return Ok(());
+    }
+    let fold = inbox::fold(state.first.caps.secretary.inbox)?;
+    for card in held {
+        if fold
+            .one(&card)
+            .is_ok_and(|object| object.reading.performs())
+        {
+            continue;
+        }
+        keys.remove(&card)
+            .map_err(|e| Refusal::conflict(e.to_string()))?;
+    }
+    Ok(())
 }
 
 /// Write `outcome` as the response to the card, under the inbox's hold.
@@ -303,9 +364,29 @@ fn perform_held(state: &State, held: &Pending<'_>) {
     }
     let witness = Tap::of_stored(held.tap.actor.clone());
     let card = held.object.asked.asked.clone();
-    if let Err(refusal) = order_of(&held.tap.answer).performed(state, &witness, &card) {
-        let reason = refusal.message().to_owned();
-        record(state, held, Performed::Tried(Tried::NotSent { reason }));
+    let performed = order_of(state, &held.object.id, &held.tap.answer)
+        .and_then(|order| order.performed(state, &witness, &card));
+    match performed {
+        Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
+        Ok(_) => {}
+        Err(refusal) => {
+            let reason = refusal.message().to_owned();
+            record(state, held, Performed::Tried(Tried::NotSent { reason }));
+        }
+    }
+}
+
+/// A fix performs the card that connects what the lacking card lacked, and writes its response
+/// there, so the fix is answered by the card's lack as it stands: a later tap of the card tries it
+/// again once the connection is made.
+fn answer_fix(state: &State, held: &Pending<'_>) {
+    let lacking = held
+        .object
+        .reading
+        .shown()
+        .and_then(|answer| answer.response.lacking());
+    if let Some(lacking) = lacking {
+        record(state, held, Performed::Tried(Tried::Lacks(lacking.clone())));
     }
 }
 
