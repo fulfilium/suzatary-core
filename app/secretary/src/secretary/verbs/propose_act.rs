@@ -295,12 +295,14 @@ fn default_provider(account: &EmailAddress, call: &Call<'_>) -> Result<Provider,
         .iter()
         .find(|held| held.email.is(account.as_str()))
         .ok_or_else(|| Refusal::bad_request("account is no account the instance file declares"))?;
+    let microsoft = Provider::is_microsoft(&held.sync, &declared.plugins);
     let providers = Provider::held(
         &held.sync,
         &call.caps.secrets.google_grant(account),
-        call.caps.secrets.mail_grants(held).calendar,
+        microsoft && call.caps.secrets.mail_grants(held).calendar,
     );
-    only_provider(&providers, Provider::home(&held.sync)).map_err(Refusal::bad_request)
+    only_provider(&providers, Provider::home(&held.sync, &declared.plugins))
+        .map_err(Refusal::bad_request)
 }
 
 /// The provider an event goes to when the proposal names none: the only one held, else where the

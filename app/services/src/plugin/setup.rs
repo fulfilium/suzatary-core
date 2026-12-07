@@ -62,9 +62,28 @@ pub struct SignIn {
 }
 
 impl Account {
-    /// The `[[plugins]]` table for `option`; none when it is not in the choice's list.
+    /// The `[[plugins]]` table named `plugin` for `option`, with the bundle's names in the
+    /// table's namespace; none when `option` is not in the choice's list.
     #[must_use]
     pub fn table(
+        &self,
+        plugin: &PluginName,
+        (pin, origins): (&Pin, &[Origin]),
+        option: &str,
+    ) -> Option<Table> {
+        let (from, to) = (
+            pin.from.bundle().credential_prefix(),
+            plugin.credential_prefix(),
+        );
+        let table = self.spelled(plugin, (pin, origins), option)?;
+        Some(
+            (table.into_iter())
+                .map(|(key, value)| (key, renamed(value, (&from, &to))))
+                .collect(),
+        )
+    }
+
+    fn spelled(
         &self,
         plugin: &PluginName,
         (pin, origins): (&Pin, &[Origin]),
@@ -118,6 +137,29 @@ impl Account {
             table.map_or(Ok(()), |table| Manifest::from_table(table).map(drop))?;
         }
         Ok(())
+    }
+}
+
+/// `value` with each text in the namespace `from` moved to the namespace `to`.
+fn renamed(value: Value, (from, to): (&str, &str)) -> Value {
+    match value {
+        Value::String(text) => Value::String(match text.strip_prefix(from) {
+            Some(rest) => format!("{to}{rest}"),
+            None => text,
+        }),
+        Value::Array(values) => Value::Array(
+            (values.into_iter())
+                .map(|value| renamed(value, (from, to)))
+                .collect(),
+        ),
+        Value::Table(table) => Value::Table(
+            (table.into_iter())
+                .map(|(key, value)| (key, renamed(value, (from, to))))
+                .collect(),
+        ),
+        held @ (Value::Integer(_) | Value::Float(_) | Value::Boolean(_) | Value::Datetime(_)) => {
+            held
+        }
     }
 }
 
@@ -709,9 +751,9 @@ mod tests {
         );
     }
 
-    /// A security boundary: the table an account setup writes holds only grants in the plugin's
+    /// A security boundary: the table an account setup writes holds only grants in the table's
     /// namespace, each signed in at the chosen option's endpoints, and no text outside the list
-    /// is an option.
+    /// is an option. A second table of the bundle holds them in its own.
     #[test]
     fn an_account_table_holds_the_chosen_option_in_each_grant_s_urls() {
         let both = ["PLUGIN_MICROSOFT_IMAP", "PLUGIN_MICROSOFT_CALENDAR"];
@@ -745,6 +787,17 @@ mod tests {
             );
         }
         assert_eq!(account.table(&plugin, (&pin, &[]), "common"), None);
+        let second = PluginName::known("microsoft2");
+        let table = account.table(&second, (&pin, setup.origins()), "consumers");
+        let manifest = Manifest::from_table(table.expect("an option")).expect("it reads back");
+        assert_eq!(manifest.pin().from.bundle(), &plugin);
+        let names: Vec<&str> = (manifest.allowed().grants())
+            .map(|grant| grant.name().as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["PLUGIN_MICROSOFT2_CALENDAR", "PLUGIN_MICROSOFT2_IMAP"]
+        );
     }
 
     /// A choice's options are tokens a grant's URL may hold, none twice.
