@@ -27,3 +27,6 @@ pub type Slot = prosopon::Slot<Never, Ask>;
 
 /// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.
 pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
+
+#[cfg(target_arch = "wasm32")]
+viewtree::export_element!(ExamplePage = example::Example);

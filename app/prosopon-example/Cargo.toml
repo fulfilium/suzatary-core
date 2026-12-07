@@ -13,11 +13,16 @@ publish = false
 [lib]
 name = "prosopon_example"
 path = "src/lib.rs"
+# The browser's module (`scripts/prosopon-example.sh`) and a library the scene test links.
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
 prodrome_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
 
 [dev-dependencies]
 serde_json.workspace = true
