@@ -367,9 +367,27 @@ fn perform_held(state: &State, held: &Pending<'_>) {
     let card = held.object.asked.asked.clone();
     let performed = order_of(state, &held.object.id, &held.tap.answer)
         .and_then(|order| order.performed(state, &witness, &card));
-    if let Err(refusal) = performed {
-        let reason = refusal.message().to_owned();
-        record(state, held, Performed::Tried(Tried::NotSent { reason }));
+    match performed {
+        Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
+        Ok(_) => {}
+        Err(refusal) => {
+            let reason = refusal.message().to_owned();
+            record(state, held, Performed::Tried(Tried::NotSent { reason }));
+        }
+    }
+}
+
+/// A fix performs the card that connects what the lacking card lacked, and writes its response
+/// there, so the fix is answered by the card's lack as it stands: a later tap of the card tries it
+/// again once the connection is made.
+fn answer_fix(state: &State, held: &Pending<'_>) {
+    let lacking = held
+        .object
+        .reading
+        .shown()
+        .and_then(|answer| answer.response.lacking());
+    if let Some(lacking) = lacking {
+        record(state, held, Performed::Tried(Tried::Lacks(lacking.clone())));
     }
 }
 
