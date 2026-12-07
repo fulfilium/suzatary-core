@@ -31,10 +31,10 @@ pub enum Door<'a> {
 impl<'a> Door<'a> {
     /// The door of `account`, or `None` for an account that is not Microsoft's.
     #[must_use]
-    pub fn of(account: &'a MailAccount) -> Option<Self> {
+    pub fn of(account: &'a MailAccount, tables: &Tables) -> Option<Self> {
         match &account.sync {
             Sync::MsImap(_) => Some(Door::TokenStore),
-            Sync::Plugin(by) if Provider::of_table(by) == Some(Provider::Microsoft) => {
+            Sync::Plugin(by) if Provider::is_microsoft(&account.sync, tables.manifests()) => {
                 Some(Door::Table(by))
             }
             Sync::Plugin(_) | Sync::Google | Sync::Gmail | Sync::Proton(_) => None,

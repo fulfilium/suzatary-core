@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use suzatary_connect::connect::{Connection, Declared, Params, Table};
+use suzatary_connect::connect::{Connection, Declared, Fragment, Params, Table};
 use suzatary_connect::settings::EditError;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_services::plugin::Release;
@@ -40,7 +40,9 @@ pub(crate) fn add(
             }
         }
         (Table::Plugin(fragment, account), Params::Plugin { email, choice }) => {
-            let plugin = fragment.account_table(release, account, choice)?;
+            let table = (before.new_table(&fragment.plugin))
+                .ok_or_else(|| not_a("plugins", "list with room for another table"))?;
+            let plugin = fragment.account_table(release, account, (&table, choice))?;
             let listed = toml::Table::from_iter([(
                 "plugins".to_owned(),
                 toml::Value::Array(vec![toml::Value::Table(plugin)]),
@@ -54,7 +56,7 @@ pub(crate) fn add(
                 .and_then(|tables| tables.get(0))
                 .ok_or_else(|| not_a("plugins", "list of tables"))?;
             plugins_mut(&mut doc)?.push(first.clone());
-            let entry = fragment.account_entry(email);
+            let entry = Fragment::account_entry(&table, email);
             let entry = toml::to_string(&entry)
                 .map_err(|failed| EditError::Malformed(failed.to_string()))?;
             append(
@@ -110,7 +112,8 @@ pub(crate) fn remove(
     connection: &Connection,
     release: &Release,
 ) -> Result<String, EditError> {
-    let expected = declared(path, text, release)?.without(connection)?;
+    let before = declared(path, text, release)?;
+    let expected = before.without(connection)?;
     let connection = &connection.clone().shipped(release)?;
     let mut doc = parse(text)?;
     let key = connection.key();
@@ -125,7 +128,8 @@ pub(crate) fn remove(
                 mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
             }
         }
-        Table::Plugin(fragment, _) => {
+        Table::Plugin(..) => {
+            let read_by = before.table_of(&key.name).map(str::to_owned);
             let mail = table_mut(&mut doc, "mail")?;
             let left = take(mail, "accounts", |held| {
                 held.get("email").and_then(Item::as_str) == Some(key.name.as_str())
@@ -134,7 +138,7 @@ pub(crate) fn remove(
                 mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
             }
             let plugins = plugins_mut(&mut doc)?;
-            plugins.retain(|held| !named(held, fragment.plugin.as_str()));
+            plugins.retain(|held| read_by.as_deref().is_none_or(|table| !named(held, table)));
         }
         Table::Link(fragment) => {
             let name = link(connection)?;
