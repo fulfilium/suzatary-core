@@ -136,7 +136,7 @@ mod tests {
     fn named(wanted: impl Fn(Verdicts) -> bool) -> Vec<String> {
         let mut names: Vec<String> = Kind::all()
             .filter(|k| wanted(k.verdicts()))
-            .map(|k| k.name())
+            .map(Kind::name)
             .collect();
         names.sort();
         names
