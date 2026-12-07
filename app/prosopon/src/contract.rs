@@ -24,10 +24,12 @@ fn declared() -> [String; 7] {
 /// The module's text.
 #[must_use]
 pub fn typescript() -> String {
-    module(
-        "// GENERATED FROM app/prosopon BY `cargo test -p prosopon --test contract`. DO NOT EDIT.\nimport type { Answer, Reading, Scroll } from \"./viewtree\"\n",
+    let mut out = module(
+        "// GENERATED FROM app/prosopon BY `cargo test -p prosopon --test contract`. DO NOT EDIT.\nimport type { Answer, Reading, Scroll, Verdicts } from \"./viewtree\"\n",
         declared(),
-    )
+    );
+    out.push_str(&crate::verdict::typescript());
+    out
 }
 
 /// Whether this module declares the type that `decl` declares, so an application's own contract
