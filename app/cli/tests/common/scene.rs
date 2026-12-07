@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use serde_json::Value;
+use prodrome_dag::sign::Secret;
+use serde_json::{Value, json};
 
 use super::{Fakes, Running, Server};
 
@@ -16,9 +17,20 @@ type Tune = Box<dyn FnOnce(&Fakes, Server) -> Server>;
 pub struct World {
     fakes: Fakes,
     viewers: Vec<suzatary_base::capability::Login>,
+    writers: Vec<(
+        suzatary_base::capability::Login,
+        prodrome_data::event::Actor,
+    )>,
     whois: super::FakeWhois,
     this_box: Vec<std::net::IpAddr>,
+    signing: Option<Signing>,
     tune: Tune,
+}
+
+/// A box whose chain is rooted at `keys` and which trusts each listed key at the terminal.
+struct Signing {
+    keys: suzatary_signatures::signatures::BoxKeys,
+    trusted: Vec<(prodrome_data::event::Actor, prodrome_data::sign::PublicKey)>,
 }
 
 impl World {
@@ -26,8 +38,10 @@ impl World {
         Self {
             fakes: Fakes::new(tag),
             viewers: vec![super::ada()],
+            writers: vec![(super::ada(), super::actor("ada"))],
             whois: super::FakeWhois::new().naming(super::v4(), super::ada()),
             this_box: Vec::new(),
+            signing: None,
             tune: Box::new(|_, server| server),
         }
     }
@@ -36,6 +50,15 @@ impl World {
         let guest = super::login("guest@example.com");
         self.whois = self.whois.naming(super::v6(), guest.clone());
         self.viewers.push(guest);
+        self
+    }
+
+    /// A second writer, `name@example.com` acting as `name`, whom the daemon names at `at`.
+    pub fn writer(mut self, name: &str, at: std::net::IpAddr) -> Self {
+        let login = super::login(&format!("{name}@example.com"));
+        self.whois = self.whois.naming(at, login.clone());
+        self.viewers.push(login.clone());
+        self.writers.push((login, super::actor(name)));
         self
     }
 
@@ -65,11 +88,37 @@ impl World {
         self
     }
 
+    /// The box's chain is rooted at `keys`, the box signs with them, and each of `trusted` is a
+    /// key the terminal trusted for its actor before the server starts.
+    pub fn rooted(
+        mut self,
+        keys: suzatary_signatures::signatures::BoxKeys,
+        trusted: Vec<(prodrome_data::event::Actor, prodrome_data::sign::PublicKey)>,
+    ) -> Self {
+        self.signing = Some(Signing { keys, trusted });
+        self
+    }
+
     pub fn start(self) -> Live {
-        let deployment = super::deployment(self.viewers, [(super::ada(), super::actor("ada"))]);
+        let mut deployment = super::deployment(self.viewers, self.writers);
         let fakes = Arc::new(self.fakes.whois(self.whois));
+        let mut tune = self.tune;
+        if let Some(Signing { keys, trusted }) = self.signing {
+            for (actor, key) in &trusted {
+                suzatary_signatures::signatures::trust(&fakes.chain, keys.root(), actor, key)
+                    .expect("trusted at the terminal");
+            }
+            deployment.chains =
+                suzatary_base::chains::Chains::of(vec![suzatary_base::chains::ChainPolicy {
+                    root: keys.root().public(),
+                    ..super::chain()
+                }])
+                .expect("one chain");
+            let before = tune;
+            tune = Box::new(move |fakes, server| before(fakes, server).keys(keys));
+        }
         let server = Server::new(Arc::clone(&fakes), deployment, self.this_box);
-        let running = (self.tune)(&fakes, server).start();
+        let running = tune(&fakes, server).start();
         Live { running, fakes }
     }
 }
@@ -98,6 +147,24 @@ impl Live {
         Reply::of(step, &mut response)
     }
 
+    /// `post` as the device holding `key`, with the nonce every test device draws.
+    pub fn post_as(&self, step: &str, path: &str, body: &Value, key: &Secret) -> Reply {
+        let mut response = super::act_signed(&format!("{}{path}", self.base), body, key);
+        Reply::of(step, &mut response)
+    }
+
+    /// `post` with no signature at all.
+    pub fn post_unsigned(&self, step: &str, path: &str, body: &Value) -> Reply {
+        let mut response = super::act_unsigned(&format!("{}{path}", self.base), body);
+        Reply::of(step, &mut response)
+    }
+
+    /// `get` signed by the device holding `key`.
+    pub fn get_as(&self, step: &str, path: &str, key: &Secret) -> Reply {
+        let mut response = super::get_signed(&format!("{}{path}", self.base), key);
+        Reply::of(step, &mut response)
+    }
+
     /// `verb` (`tap`, `dismiss`) on proposal `index` of `conversation`.
     pub fn proposal(
         &self,
@@ -112,22 +179,104 @@ impl Live {
         let mut response = super::act_card(&format!("{}{path}", self.base), body);
         Reply::of(step, &mut response)
     }
+
+    pub fn tap(&self, conversation: &str, index: usize, body: &Value) -> Reply {
+        self.proposal(
+            &format!("tap {conversation}/{index}"),
+            conversation,
+            index,
+            "tap",
+            body,
+        )
+    }
+
+    /// A tap that answers 200 and leaves card `index` in `state`; the answer.
+    pub fn tapped(&self, conversation: &str, index: usize, body: &Value, state: &str) -> Value {
+        let state_at = format!("/proposals/{index}/state");
+        self.tap(conversation, index, body)
+            .expect(200, &[(&state_at, is(state))])
+            .body
+    }
+
+    pub fn dismiss(&self, conversation: &str, index: usize, reason: &str) -> Reply {
+        let step = format!("dismiss {conversation}/{index}");
+        self.proposal(
+            &step,
+            conversation,
+            index,
+            "dismiss",
+            &json!({ "reason": reason }),
+        )
+    }
+
+    /// `Reply::expect`'s rows over conversation `id` as the box now holds it; the reading.
+    pub fn read(&self, step: &str, id: &str, wants: &[(&str, Want)]) -> Value {
+        let body = super::reading(&self.base, id, &[]);
+        check(step, &body, wants);
+        body
+    }
+
+    /// The lines of the overview's `group` group (all of them when `None`).
+    pub fn lines(&self, group: Option<&str>) -> Vec<Value> {
+        let page = self.get("overview", "/api/overview").expect(200, &[]).body;
+        page["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|each| group.is_none_or(|wanted| each["group"] == wanted))
+            .flat_map(|each| each["lines"].as_array().cloned().unwrap_or_default())
+            .collect()
+    }
 }
 
-/// An answer, with the name of the step that earned it.
+/// An answer, with the name of the step that earned it: its status, headers, raw text and the
+/// JSON the text reads as (`Null` where it is none).
 pub struct Reply {
     step: String,
     pub status: u16,
     pub body: Value,
+    pub text: String,
+    headers: ureq::http::HeaderMap,
 }
 
 impl Reply {
     fn of(step: &str, response: &mut ureq::http::Response<ureq::Body>) -> Self {
+        let status = super::status(response);
+        let headers = response.headers().clone();
+        let text = response.body_mut().read_to_string().unwrap_or_default();
         Self {
             step: step.to_owned(),
-            status: super::status(response),
-            body: response.body_mut().read_json().unwrap_or(Value::Null),
+            status,
+            body: serde_json::from_str(&text).unwrap_or(Value::Null),
+            text,
+            headers,
         }
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+
+    /// The header `name` is `value`.
+    pub fn with_header(self, name: &str, value: &str) -> Self {
+        assert_eq!(
+            self.header(name),
+            Some(value),
+            "step `{}`: header {name}",
+            self.step
+        );
+        self
+    }
+
+    /// The answer carries no header `name`.
+    pub fn without_header(self, name: &str) -> Self {
+        assert_eq!(
+            self.header(name),
+            None,
+            "step `{}`: header {name}",
+            self.step
+        );
+        self
     }
 
     /// The one check: the status is `status` and every JSON pointer of the body meets its
@@ -155,6 +304,29 @@ pub fn check(step: &str, body: &Value, wants: &[(&str, Want)]) {
     }
 }
 
+/// `check` over a text: each [`Want`] holds of the whole text.
+pub fn text<const N: usize>(step: &str, text: &str, wants: [Want; N]) {
+    let rows: Vec<(&str, Want)> = wants.into_iter().map(|want| ("", want)).collect();
+    check(step, &Value::String(text.to_owned()), &rows);
+}
+
+/// A command that must have succeeded.
+pub fn took(step: &str, run: &std::process::Output) {
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "step `{step}`: {said}");
+}
+
+/// A command that must have failed, with each [`Want`] true of what it said; that text.
+pub fn refused<const N: usize>(step: &str, run: &std::process::Output, wants: [Want; N]) -> String {
+    let said = String::from_utf8_lossy(&run.stderr).into_owned();
+    assert!(
+        !run.status.success(),
+        "step `{step}`: taken, and said {said}"
+    );
+    text(step, &said, wants);
+    said
+}
+
 /// What one pointer of a body must be.
 #[derive(Debug)]
 pub enum Want {
@@ -164,6 +336,8 @@ pub enum Want {
     /// A value whose text does not hold the text, or no value.
     Lacks(String),
     Absent,
+    /// An array of this many items.
+    Len(usize),
 }
 
 pub fn is(value: impl Into<Value>) -> Want {
@@ -184,8 +358,9 @@ impl Want {
             (Self::Is(want), Some(got)) => want == got,
             (Self::Has(text), Some(got)) => text_of(got).contains(text),
             (Self::Lacks(text), Some(got)) => !text_of(got).contains(text),
+            (Self::Len(len), Some(got)) => got.as_array().is_some_and(|items| items.len() == *len),
             (Self::Lacks(_) | Self::Absent, None) => true,
-            (Self::Is(_) | Self::Has(_), None) | (Self::Absent, Some(_)) => false,
+            (Self::Is(_) | Self::Has(_) | Self::Len(_), None) | (Self::Absent, Some(_)) => false,
         }
     }
 }

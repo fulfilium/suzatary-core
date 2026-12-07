@@ -8,6 +8,45 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.371] - 2026-12-07
+
+### Added
+- `prosopon-example`, a program written against the page framework's crates alone: a counter, a keyed list with a field per row, and a Typst block. A scene test drives it through the JSON host.
+
+### Changed
+- The plugin host's start failure is one error, and the tailscaled lookup reports an I/O failure once instead of per step.
+
+### Fixed
+- **A Google calendar with long event descriptions syncs again.** The events request now asks
+  Google only for the fields the reader decodes, so the answer's size depends on the number of
+  events and not on their descriptions or attachments. Before, one page of whole events passed
+  the 1 MiB limit on an answer and every sync failed.
+
+## [2.1.370] - 2026-12-07
+
+### Added
+- **A plugin account signs in from the app.** `suzatary auth` and the tapped sign-in card now
+  work for an account whose `[[plugins]]` table is named for Microsoft: the code is asked at the
+  grant's `device` endpoint, and the refresh token is kept under the grant the table declares for
+  the slot (`PLUGIN_MICROSOFT_IMAP` takes `imap`) and under no other name. A calendar write that
+  lacks the sign-in now offers that card.
+- **A bundle's `[setup]` may ask a choice and a sign-in.** A setup is a link (one secret step) or
+  an account (an `address`, one `choice` of a closed list, then one `consent` for each slot's
+  grant). Settings does not yet offer an account setup.
+
+### Changed
+- The api tests state the lines' admission laws through one shared world (`kit`, `verdict`, `door`, `scene`), and `lines_rule.rs`, `asked_again.rs`, `own_lines.rs` and `pieces.rs` are shorter by it.
+- **The lines' index holds a line's parents once.** A warm load builds it with fewer allocations.
+- **A `device-code` grant declares its `device` endpoint**, the one that issues the code, beside
+  its `token` endpoint.
+- **An administrator's approval is its own class for a plugin grant.** A refusal that names one
+  reads as the administrator's, as the token store's does, and no tap offers a retry for it.
+- **The connection and Google sign-in tests are shorter and state the same checks.** The two
+  suites that cover connection cards and "Sign in with Google" now go through the scene
+  combinator of `secretary.rs`. The combinator gained a second named writer, the tap and
+  dismiss steps, a reading step, the overview's lines and a length check. No product code
+  changed.
+
 ## [2.1.369] - 2026-12-07
 
 ### Changed

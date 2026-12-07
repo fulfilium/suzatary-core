@@ -143,7 +143,7 @@
         # manifest, or cargo cannot load the workspace.
         members = part: except: map (crate: ./app + "/${crate}${part}") (lib.subtractLists except [
           "cli" "os" "io-access" "io-local" "io-typeset" "io-chains" "io-model" "io-mail" "io-sources" "server" "plugin" "plugin-fence" "plugin-ics" "testkit" "script-guards"
-          "viewtree" "tiles" "prosopon" "pages" "wasm" "tooling" ]);
+          "viewtree" "tiles" "prosopon" "prosopon-example" "pages" "wasm" "tooling" ]);
 
         # THE SOURCE IS `app/` AND THE FILES ITS TESTS READ: a `fileset`, so a briefing, a commit
         # or a document does not change this hash, and `target/` never reaches the store.

@@ -25,370 +25,44 @@ use prodrome_dag::dag::Dag;
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use suzatary_api::sync::{Holding, Received};
-use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::model::Turn;
-use suzatary_conversations::secretary::store::{Covered, Entry, Kind, Namer, Rewind, RunId, Title};
-use suzatary_conversations::secretary::taint::Taint;
+use suzatary_conversations::secretary::model::{ToolCall, Turn};
+use suzatary_conversations::secretary::store::{Entry, Kind, Rewind};
 use suzatary_held::redact::Rules;
 use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::line_shape::LineShape;
-use suzatary_lines::secretary::lines_rule::{LinesRule, SlotKeys};
-use suzatary_lines::secretary::spoken::Plain;
-use suzatary_lines::secretary::spoken::Spoken;
-use suzatary_lines::secretary::spoken::widened;
+use suzatary_lines::secretary::lines_rule::World;
+use suzatary_lines::secretary::spoken::{Plain, widened};
 use suzatary_memory::secretary::locked_text::TextKey;
 use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
-use suzatary_signatures::wire::signatures::RefusalKind;
-use suzatary_store::admission::Beside as _;
-use suzatary_testkit::world::Counting;
 
-fn at(second: u32) -> Datetime {
-    Datetime::new(2026, 11, 17, 9, 0, second, 0).expect("an instant")
-}
-
-fn ada() -> Actor {
-    Actor::new("device0").expect("an actor")
-}
-
-/// A post from a device, of a box that keeps no uploads, whose clock reads 09:`minute`:00 on the
-/// day of the laws. With `root_is_operator`, a signature by the root key sits at the operator's
-/// seat and every other at a device's.
-struct Clocked {
-    minute: u32,
-    root_is_operator: bool,
-}
-
-/// The box's clock once it has moved past every line the laws date ahead.
-const MOVED: Clocked = Clocked {
-    minute: 20,
-    root_is_operator: false,
+use crate::door::{Door, Posted, Seal, stored};
+use crate::kit::{
+    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, fixed, gmail_setup, minute, opened,
+    person, question, question_at, stopped, titled, topic, unstamped,
 };
-
-/// The box's seats by key.
-const BY_KEY: Clocked = Clocked {
-    minute: 1,
-    root_is_operator: true,
-};
-
-impl suzatary_lines::secretary::lines_rule::World for Clocked {
-    fn release(&self) -> &suzatary_services::plugin::Release {
-        suzatary_services::plugin::Release::none()
-    }
-
-    fn now(&self) -> prodrome_data::literal::Datetime {
-        prodrome_data::literal::Datetime::new(2026, 11, 17, 9, self.minute, 0, 0)
-            .expect("an instant")
-    }
-
-    fn seat(&self, key: &prodrome_data::sign::PublicKey) -> suzatary_signatures::signatures::Seat {
-        if self.root_is_operator && *key == suzatary_connect::cast::keys::root() {
-            suzatary_signatures::signatures::Seat::Operator
-        } else {
-            suzatary_signatures::signatures::Seat::Device
-        }
-    }
-
-    fn upload(
-        &self,
-        _: &suzatary_held::attachment::AttachmentId,
-    ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
-        Ok(None)
-    }
-}
-
-fn opened<T>(second: u32) -> Entry<T> {
-    Entry::Opened {
-        at: at(second),
-        title: Words::kept("The garden".to_owned()),
-        model: String::new(),
-        kind: Kind::Topic,
-    }
-}
-
-fn titled<T>(second: u32, by: &str, title: &str) -> Entry<T> {
-    Entry::Titled {
-        at: at(second),
-        title: Words::kept(Title::new(title).expect("a title")),
-        by: Namer::Person {
-            actor: by.to_owned(),
-        },
-    }
-}
-
-/// The lines' store at the door: its genesis, and the conversations it holds.
-struct Door {
-    genesis: Hash,
-    /// Every object the store holds, by name.
-    history: Dag<LineEvent>,
-    /// Every object of a line the store holds: `default`'s opening, and what it took.
-    lines: Vec<(Hash, Envelope<LineEvent>)>,
-    entropy: Counting,
-    /// What the box reads beyond the lines: its clock among it.
-    world: &'static dyn suzatary_lines::secretary::lines_rule::World,
-}
-
-/// One line posted: its object, its signature by the device's key, and its slots' keys.
-struct Posted {
-    change: Envelope<LineEvent>,
-    keys: Vec<TextKey>,
-}
-
-impl Posted {
-    fn name(&self) -> Hash {
-        seal_hash(&self.change)
-    }
-
-    fn prints(&self) -> [String; 2] {
-        let key = suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE);
-        let signed: Envelope<LineEvent> = Envelope::Signed(key.sign(&self.name()));
-        [
-            canonical_envelope(&self.change),
-            canonical_envelope(&signed),
-        ]
-    }
-
-    fn hex(&self) -> Vec<String> {
-        self.keys
-            .iter()
-            .map(|key| hex::encode(key.bytes()))
-            .collect()
-    }
-}
-
-static TRUSTING: std::sync::LazyLock<suzatary_signatures::signatures::Trusting> =
-    std::sync::LazyLock::new(|| {
-        suzatary_signatures::signatures::Trusting::held(
-            &suzatary_signatures::signatures::Keeping::stores(&[
-                &suzatary_stores::stores::phone_trusted(&["device0"]),
-            ]),
-            &suzatary_connect::cast::keys::root(),
-        )
-        .expect("reads")
-    });
-
-impl Door {
-    fn new() -> Self {
-        let begun: Envelope<LineEvent> =
-            Envelope::Genesis(mk_genesis("lines", &"0".repeat(32)).expect("a genesis"));
-        let genesis = seal_hash(&begun);
-        let entropy = Counting::default();
-        let (default, _) = LineEvent::older(
-            ConversationId::new("default").expect("a slug"),
-            Actor::new("assistant").expect("an actor"),
-            0,
-            &Entry::Opened {
-                at: at(0),
-                title: Words::kept("Secretary".to_owned()),
-                model: "a-cli/small".to_owned(),
-                kind: Kind::Default,
-            },
-            &entropy,
-        )
-        .expect("a line");
-        let default = stored(&genesis, default, Vec::new());
-        Self {
-            history: [(genesis.clone(), begun), default.clone()]
-                .into_iter()
-                .collect(),
-            genesis,
-            lines: vec![default],
-            entropy,
-            world: &crate::own_lines::OnADevice,
-        }
-    }
-
-    /// `line` as a tab seals it: a line of `default` rests on its opening, as a tab's line rests on
-    /// its conversation's heads.
-    fn change(&self, line: LineEvent, keys: Vec<TextKey>) -> Posted {
-        let deps = if line.conversation().as_str() == "default" {
-            vec![self.default_opening()]
-        } else {
-            Vec::new()
-        };
-        let change = mk_change(self.genesis.clone(), deps, line).expect("a change");
-        Posted {
-            change: Envelope::Change(change),
-            keys,
-        }
-    }
-
-    /// An opening as a tab seals it: its id its own.
-    fn opening(&self, entry: &Plain) -> Posted {
-        let (line, keys) = LineEvent::begin(ada(), entry, &self.entropy).expect("a line");
-        self.change(line, keys)
-    }
-
-    /// A line of `conversation` as a tab seals it, resting on `deps`.
-    fn line_on(&self, conversation: &str, entry: &Entry, deps: &[&Hash]) -> Posted {
-        let id = ConversationId::new(conversation).expect("a slug");
-        let (line, keys) = LineEvent::older(id, ada(), 0, entry, &self.entropy).expect("a line");
-        let deps = deps.iter().map(|dep| (*dep).clone()).collect();
-        let change = mk_change(self.genesis.clone(), deps, line).expect("a change");
-        Posted {
-            change: Envelope::Change(change),
-            keys,
-        }
-    }
-
-    /// A line the box wrote to `default`, resting on `deps`: its name.
-    fn box_wrote(&mut self, entry: &Entry, deps: &[&Hash]) -> Hash {
-        let (line, _) = LineEvent::older(
-            ConversationId::new("default").expect("a slug"),
-            Actor::new("assistant").expect("an actor"),
-            0,
-            entry,
-            &self.entropy,
-        )
-        .expect("a line");
-        self.hold(line, deps)
-    }
-
-    /// A line of `default` as a tab seals it, under the shared key `key` (one of four; the first
-    /// is a held line's), resting on `on`.
-    fn sealed_under(&self, entry: &Entry, key: u8, on: Hash) -> Posted {
-        let (line, keys) = LineEvent::older(
-            ConversationId::new("default").expect("a slug"),
-            ada(),
-            0,
-            entry,
-            &Given([200 + key; 32]),
-        )
-        .expect("a line");
-        Posted {
-            change: Envelope::Change(
-                mk_change(self.genesis.clone(), vec![on], line).expect("a change"),
-            ),
-            keys,
-        }
-    }
-
-    /// `line` held as the store holds a line, resting on `deps`: its name.
-    fn hold(&mut self, line: LineEvent, deps: &[&Hash]) -> Hash {
-        let held = stored(
-            &self.genesis,
-            line,
-            deps.iter().map(|dep| (*dep).clone()).collect(),
-        );
-        let name = held.0.clone();
-        self.history.extend([held.clone()]);
-        self.lines.push(held);
-        name
-    }
-
-    /// The name of `default`'s opening.
-    fn default_opening(&self) -> Hash {
-        self.lines[0].0.clone()
-    }
-
-    /// A line of `conversation` as a tab seals it.
-    fn line(&self, conversation: &str, entry: &Entry) -> Posted {
-        let id = ConversationId::new(conversation).expect("a slug");
-        let (line, keys) = LineEvent::older(id, ada(), 0, entry, &self.entropy).expect("a line");
-        self.change(line, keys)
-    }
-
-    /// `posted` handed over, with each slot's key beside its line.
-    fn post(&self, posted: &[&Posted]) -> Received {
-        self.post_in(posted, &[], self.world)
-    }
-
-    /// `posted` handed over beside the extra objects `beside`, read by `world`.
-    fn post_in(
-        &self,
-        posted: &[&Posted],
-        beside: &[String],
-        world: &'static dyn suzatary_lines::secretary::lines_rule::World,
-    ) -> Received {
-        let prints: Vec<String> = posted
-            .iter()
-            .flat_map(|p| p.prints())
-            .chain(beside.iter().cloned())
-            .collect();
-        let keys: BTreeMap<String, Vec<String>> = posted
-            .iter()
-            .map(|p| (p.name().as_str().to_owned(), p.hex()))
-            .collect();
-        let keys = SlotKeys::parse(&keys).expect("the keys parse");
-        suzatary_api::sync::receive_changes::<LinesRule>(
-            Holding {
-                history: &self.history,
-                world,
-            },
-            &prints,
-            &keys,
-            &ada(),
-            &TRUSTING,
-        )
-    }
-
-    /// The post taken in, as the store's accept does.
-    fn take(&mut self, received: &Received) {
-        for (name, print) in &received.outcome.taken {
-            let envelope: Envelope<LineEvent> = prodrome_data::event::parse_envelope(
-                &suzatary_lines::secretary::line_event::LineVocabulary,
-                print,
-            )
-            .expect("parses");
-            self.history.extend([(name.clone(), envelope.clone())]);
-            if matches!(envelope, Envelope::Change(_)) {
-                self.lines.push((name.clone(), envelope));
-            }
-        }
-    }
-}
-
-/// What the door said of `posted`'s line: taken, or refused on which kind of grounds.
-fn said(received: &Received, posted: &Posted) -> Result<(), (RefusalKind, String)> {
-    let name = posted.name();
-    if received.outcome.taken.iter().any(|(n, _)| *n == name) {
-        return Ok(());
-    }
-    let refused = received
-        .outcome
-        .refused
-        .iter()
-        .find(|r| r.name.as_ref() == Some(&name))
-        .expect("taken or refused");
-    Err((refused.reason.kind(), refused.reason.said()))
-}
-
-fn refused_finally(received: &Received, posted: &Posted) -> String {
-    match said(received, posted) {
-        Err((RefusalKind::Final, why)) => why,
-        other => panic!("refused for good, got {other:?}"),
-    }
-}
+use crate::verdict::{Said, Want, expect};
 
 /// A tab's opening, its rename in the same post, a setup and a rename of a held conversation
 /// are taken; each again is `already`, and changes nothing.
 #[test]
 fn a_tab_s_lines_sealed_as_the_box_seals_them_are_taken_once() {
-    use suzatary_connect::connect::TemplateId;
     let mut door = Door::new();
     let open = door.opening(&opened(1));
-    let conversation = open.change.event().expect("a line").conversation().clone();
-    let rename = door.line_on(
-        conversation.as_str(),
+    let rename = door.seal(
         &titled(2, "device0", "The zephyr filing"),
-        &[&open.name()],
+        Seal::of(open.conversation().as_str()).on(&[&open.name()]),
     );
-    let setup = door.opening(&Entry::SetUp {
-        at: at(3),
-        title: Words::kept(TemplateId::Gmail.template().called()),
-        template: TemplateId::Gmail,
-    });
-    let renamed = door.line("default", &titled(4, "device0", "Secretary"));
-    let received = door.post(&[&open, &rename, &setup, &renamed]);
-    for posted in [&open, &rename, &setup, &renamed] {
-        assert_eq!(said(&received, posted), Ok(()));
-    }
+    let setup = door.opening(&gmail_setup(3));
+    let renamed = door.seal(&titled(4, "device0", "Secretary"), Seal::default());
+    let posts = [&open, &rename, &setup, &renamed];
+    let received =
+        door.judges_together("a tab's lines", &posts.map(|posted| (posted, Want::Taken)));
     assert!(received.recorded.is_empty());
     door.take(&received);
-    let again = door.post(&[&open, &rename, &setup, &renamed]);
+    let again = door.post(&posts);
     assert!(again.outcome.taken.is_empty() && again.outcome.refused.is_empty());
     assert_eq!(
         again.outcome.already.len(),
@@ -401,69 +75,70 @@ fn a_tab_s_lines_sealed_as_the_box_seals_them_are_taken_once() {
 #[test]
 fn the_rule_refuses_what_the_signer_does_not_prove_and_words_the_box_would_not_seal() {
     let door = Door::new();
-
-    // A slot whose words the current rules would change: sealed as if scrubbed, and not.
-    let unscrubbed = Entry::Said {
-        at: at(5),
-        turn: Turn::Person {
-            text: "Your verification code is 482913.".to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
-        by: None,
+    let default = || ConversationId::new("default").expect("a slug");
+    let unscrubbed = "Your verification code is 482913.";
+    let written_under = |rules: ScrubbedUnder, title: &str| {
+        let (line, keys) = LineEvent::written_under(
+            &rules,
+            default(),
+            ada(),
+            0,
+            &titled(5, "device0", title),
+            &door.entropy,
+        )
+        .expect("a line");
+        door.change(line, keys)
     };
-    let title_of = |text: &str| Entry::Titled {
-        at: at(5),
-        title: Words::kept(Title::new(text).expect("a title")),
-        by: Namer::Person {
-            actor: "device0".to_owned(),
-        },
-    };
-    let current = ScrubbedUnder::Version(Rules::current(()).clone());
-    let (line, keys) = LineEvent::written_under(
-        &current,
-        ConversationId::new("default").expect("a slug"),
-        ada(),
-        0,
-        &title_of("Your verification code is 482913."),
-        &door.entropy,
-    )
-    .expect("a line");
-    let dirty = door.change(line, keys);
-    assert!(refused_finally(&door.post(&[&dirty]), &dirty).contains("as the box would seal them"));
-
-    // A slot under rules older than the box's: outdated, not final.
     let older = ScrubbedUnder::Version(
         Rules::new("67d7f8df2fd4d019fd90b6d59f17f44b046e102ea2d8ad4da122d6e7517c4f4a")
             .expect("a rules name"),
     );
-    let (line, keys) = LineEvent::written_under(
-        &older,
-        ConversationId::new("default").expect("a slug"),
-        ada(),
-        0,
-        &title_of("Garden"),
-        &door.entropy,
-    )
-    .expect("a line");
-    let stale = door.change(line, keys);
-    let received = door.post(&[&stale]);
-    assert!(matches!(
-        said(&received, &stale),
-        Err((RefusalKind::Outdated, _))
-    ));
-    assert_eq!(received.recorded.len(), 1, "an outdated line is recorded");
-
     // A slot posted with another line's key.
-    let mut wrong = door.line("default", &titled(6, "device0", "Garden"));
-    let other = door.line("default", &titled(7, "device0", "Invoices"));
-    wrong.keys = other.keys;
-    assert!(refused_finally(&door.post(&[&wrong]), &wrong).contains("does not open"));
-
-    // A rename naming someone else.
-    let forged = door.line("default", &titled(8, "bob", "Garden"));
-    assert!(refused_finally(&door.post(&[&forged]), &forged).contains("someone else"));
-
+    let mut wrong = door.seal(&titled(6, "device0", "Garden"), Seal::default());
+    wrong.keys = door
+        .seal(&titled(7, "device0", "Invoices"), Seal::default())
+        .keys;
+    let review = door.opening(&Entry::Opened {
+        at: at(11),
+        title: Words::kept("Review".to_owned()),
+        model: "claude".to_owned(),
+        kind: Kind::Review,
+    });
+    let mut cases = vec![
+        (
+            "a slot the current rules would change".to_owned(),
+            written_under(
+                ScrubbedUnder::Version(Rules::current(()).clone()),
+                unscrubbed,
+            ),
+            Want::Final("as the box would seal them"),
+        ),
+        (
+            "another line's key".to_owned(),
+            wrong,
+            Want::Final("does not open"),
+        ),
+        (
+            "a rename naming someone else".to_owned(),
+            door.seal(&titled(8, "bob", "Garden"), Seal::default()),
+            Want::Final("someone else"),
+        ),
+        (
+            "an opening of a kind the box opens".to_owned(),
+            review,
+            Want::Final("a tab opens a topic"),
+        ),
+        (
+            "a person's turn the signer does not stamp".to_owned(),
+            door.seal(&unstamped(5, person(unscrubbed)), Seal::default()),
+            Want::Final("stamped as its poster"),
+        ),
+        (
+            "a shape the box alone writes".to_owned(),
+            door.seal(&unstamped(5, crate::kit::model("Done.")), Seal::default()),
+            Want::Final("the box alone writes"),
+        ),
+    ];
     // An opening under an id that is not its own, and one the box mints.
     for id in [
         "0123456789abcdef0123456789abcdef",
@@ -471,13 +146,12 @@ fn the_rule_refuses_what_the_signer_does_not_prove_and_words_the_box_would_not_s
         "2026-11-17-3",
         "setup",
     ] {
-        let misnamed = door.line(id, &opened(9));
-        assert!(
-            refused_finally(&door.post(&[&misnamed]), &misnamed).contains("named by its opening"),
-            "{id}"
-        );
+        cases.push((
+            format!("an opening under {id}"),
+            door.seal(&opened(9), Seal::of(id)),
+            Want::Final("named by its opening"),
+        ));
     }
-
     // A rename of a conversation the store does not hold and the post does not begin: no tab
     // names tomorrow's round, a dated id or a fixed one before the box does.
     for id in [
@@ -486,39 +160,26 @@ fn the_rule_refuses_what_the_signer_does_not_prove_and_words_the_box_would_not_s
         "2026-11-17-3",
         "setup",
     ] {
-        let early = door.line(id, &titled(10, "device0", "Mine"));
-        assert!(
-            refused_finally(&door.post(&[&early]), &early).contains("to rename"),
-            "{id}"
-        );
+        cases.push((
+            format!("a rename of {id}"),
+            door.seal(&titled(10, "device0", "Mine"), Seal::of(id)),
+            Want::Final("to rename"),
+        ));
+    }
+    for (step, posted, want) in &cases {
+        door.judges(step, posted, *want);
     }
 
-    // An opening of a kind the box opens.
-    let review = door.opening(&Entry::Opened {
-        at: at(11),
-        title: Words::kept("Review".to_owned()),
-        model: "claude".to_owned(),
-        kind: Kind::Review,
-    });
-    assert!(refused_finally(&door.post(&[&review]), &review).contains("a tab opens a topic"));
-
-    // A person's turn the signer does not stamp: a tab's turn names its poster.
-    let spoken = door.line("default", &unscrubbed);
-    assert!(refused_finally(&door.post(&[&spoken]), &spoken).contains("stamped as its poster"));
-
-    // A shape the box alone writes: the model's turn.
-    let answered = door.line(
-        "default",
-        &Entry::Said {
-            at: at(5),
-            turn: Turn::Model {
-                text: "Done.".to_owned(),
-                calls: Vec::new(),
-            },
-            by: None,
-        },
+    // A slot under rules older than the box's: outdated, not final, and recorded.
+    let stale = written_under(older, "Garden");
+    let received = door.post(&[&stale]);
+    expect(
+        "a slot under older rules",
+        &received,
+        &stale.name(),
+        Want::Outdated,
     );
-    assert!(refused_finally(&door.post(&[&answered]), &answered).contains("the box alone writes"));
+    assert_eq!(received.recorded.len(), 1, "an outdated line is recorded");
 }
 
 /// Only the box claims a round, so no tab can say a turn of its own was answered or judged: a
@@ -526,19 +187,14 @@ fn the_rule_refuses_what_the_signer_does_not_prove_and_words_the_box_would_not_s
 #[test]
 fn a_posted_claim_is_refused_for_good() {
     let door = Door::new();
-    let claim = door.line(
-        "default",
-        &Entry::Began {
-            at: at(12),
-            covers: vec![suzatary_conversations::secretary::store::Covered {
-                line: Hash::new("a".repeat(64)).expect("a name"),
-                taint: suzatary_conversations::secretary::taint::Taint::Clean,
-            }],
-            run: suzatary_conversations::secretary::store::RunId::of([7; 16]),
-        },
+    let began = door.seal(
+        &claim(12, &Hash::new("a".repeat(64)).expect("a name")),
+        Seal::default(),
     );
-    assert!(
-        refused_finally(&door.post(&[&claim]), &claim).contains("the box alone writes a Began")
+    door.judges(
+        "a Began",
+        &began,
+        Want::Final("the box alone writes a Began"),
     );
 }
 
@@ -548,15 +204,9 @@ fn a_posted_claim_is_refused_for_good() {
 /// an empty opening is taken.
 #[test]
 fn the_rule_takes_a_title_only_as_the_box_reads_one() {
-    use suzatary_connect::connect::TemplateId;
-    use suzatary_lines::secretary::line_shape::LineShape;
+    use suzatary_conversations::secretary::store::Namer;
     use suzatary_memory::secretary::line_words::LineWords;
     let door = Door::new();
-    let words = |title: &str| {
-        [LineWords::Title {
-            title: title.to_owned(),
-        }]
-    };
     let renamed = |title: &str, second: u32| {
         let (line, keys) = LineEvent::sealed_as(
             ConversationId::new("default").expect("a slug"),
@@ -568,26 +218,14 @@ fn the_rule_takes_a_title_only_as_the_box_reads_one() {
                     actor: "device0".to_owned(),
                 },
             },
-            &words(title),
+            &[LineWords::Title {
+                title: title.to_owned(),
+            }],
             &door.entropy,
         )
         .expect("a line");
         door.change(line, keys)
     };
-    let long = "a".repeat(81);
-    for (second, title) in [
-        (20, long.as_str()),
-        (21, "two\nlines"),
-        (22, ""),
-        (23, " padded "),
-    ] {
-        let posted = renamed(title, second);
-        assert!(
-            refused_finally(&door.post(&[&posted]), &posted).contains("title"),
-            "{title:?}"
-        );
-    }
-
     let opening = |title: &str, model: &str, second: u32| {
         door.opening(&Entry::Opened {
             at: at(second),
@@ -596,30 +234,50 @@ fn the_rule_takes_a_title_only_as_the_box_reads_one() {
             kind: Kind::Topic,
         })
     };
-    for (second, title) in [(24, long.as_str()), (25, "two\nlines")] {
-        let posted = opening(title, "", second);
-        assert!(
-            refused_finally(&door.post(&[&posted]), &posted).contains("title"),
-            "{title:?}"
-        );
+    let long = "a".repeat(81);
+    let mut cases = Vec::new();
+    for (second, title) in [
+        (20, long.as_str()),
+        (21, "two\nlines"),
+        (22, ""),
+        (23, " padded "),
+    ] {
+        cases.push((
+            format!("a rename to {title:?}"),
+            renamed(title, second),
+            Want::Final("title"),
+        ));
     }
-    let empty = opening("", "", 26);
-    assert_eq!(
-        said(&door.post(&[&empty]), &empty),
-        Ok(()),
-        "an untitled topic is taken"
-    );
-    let modelled = opening("Garden", "a-cli/small", 27);
-    assert!(refused_finally(&door.post(&[&modelled]), &modelled).contains("names no model"));
-
+    for (second, title) in [(24, long.as_str()), (25, "two\nlines")] {
+        cases.push((
+            format!("an opening titled {title:?}"),
+            opening(title, "", second),
+            Want::Final("title"),
+        ));
+    }
+    cases.push((
+        "an untitled topic".to_owned(),
+        opening("", "", 26),
+        Want::Taken,
+    ));
+    cases.push((
+        "an opening naming a model".to_owned(),
+        opening("Garden", "a-cli/small", 27),
+        Want::Final("names no model"),
+    ));
     let elsewhere = door.opening(&Entry::SetUp {
         at: at(28),
         title: Words::kept("Garden".to_owned()),
-        template: TemplateId::Gmail,
+        template: suzatary_connect::connect::TemplateId::Gmail,
     });
-    assert!(
-        refused_finally(&door.post(&[&elsewhere]), &elsewhere).contains("titled by its template")
-    );
+    cases.push((
+        "a setup titled otherwise".to_owned(),
+        elsewhere,
+        Want::Final("titled by its template"),
+    ));
+    for (step, posted, want) in &cases {
+        door.judges(step, posted, *want);
+    }
 }
 
 /// No post brings back a key a line the store holds names, whether the box keeps it for that
@@ -627,30 +285,25 @@ fn the_rule_takes_a_title_only_as_the_box_reads_one() {
 /// key store never takes it again and the words it opened stay closed.
 #[test]
 fn a_key_a_held_line_names_is_never_taken_again() {
-    let key = [7u8; 32];
-    let default = || ConversationId::new("default").expect("a slug");
     let mut door = Door::new();
-    let (held, _) = LineEvent::older(
-        default(),
-        Actor::new("assistant").expect("an actor"),
-        1,
+    let held = door.seal(
         &titled(29, "device0", "Invoices"),
-        &Given(key),
-    )
-    .expect("a line");
-    let held = stored(&door.genesis, held, Vec::new());
-    door.history.extend([held.clone()]);
-    door.lines.push(held);
-    let (line, keys) = LineEvent::older(
-        default(),
-        ada(),
-        2,
+        Seal::default()
+            .by("assistant")
+            .held(1)
+            .on(&[])
+            .under(fixed(7)),
+    );
+    door.keep(&held);
+    let reused = door.seal(
         &titled(31, "device0", "Garden"),
-        &Given(key),
-    )
-    .expect("a line");
-    let reused = door.change(line, keys);
-    assert!(refused_finally(&door.post(&[&reused]), &reused).contains("a key of its own"));
+        Seal::default().held(2).under(fixed(7)),
+    );
+    door.judges(
+        "a key a held line names",
+        &reused,
+        Want::Final("a key of its own"),
+    );
 }
 
 /// No two lines the box takes share a key: of a new topic's opening and its first question sealed
@@ -660,47 +313,40 @@ fn a_key_a_held_line_names_is_never_taken_again() {
 #[test]
 fn no_two_slots_of_one_post_share_a_key() {
     let door = Door::new();
-    let (opening, keys) = LineEvent::begin(ada(), &opened(40), &Given([9; 32])).expect("a line");
-    let id = opening.conversation().clone();
+    let (opening, keys) = LineEvent::begin(ada(), &opened(40), &fixed(9)).expect("a line");
     let opening = door.change(opening, keys);
-    let (first, keys) = LineEvent::older(
-        id,
-        ada(),
-        1,
+    let first = door.seal(
         &question(41, "Is the permit due?"),
-        &Given([9; 32]),
-    )
-    .expect("a line");
-    let first = Posted {
-        change: Envelope::Change(
-            mk_change(door.genesis.clone(), vec![opening.name()], first).expect("a change"),
-        ),
-        keys,
-    };
-    let received = door.post(&[&opening, &first]);
-    assert_eq!(said(&received, &opening), Ok(()));
-    assert!(refused_finally(&received, &first).contains("already names"));
-
-    let (called, keys) = LineEvent::older(
-        ConversationId::new("default").expect("a slug"),
-        ada(),
-        0,
-        &Entry::Said {
-            at: at(42),
-            turn: Turn::Model {
+        Seal::of(opening.conversation().as_str())
+            .held(1)
+            .on(&[&opening.name()])
+            .under(fixed(9)),
+    );
+    door.judges_together(
+        "an opening and its question under one key",
+        &[
+            (&opening, Want::Taken),
+            (&first, Want::Final("already names")),
+        ],
+    );
+    let called = door.seal(
+        &unstamped(
+            42,
+            Turn::Model {
                 text: "Looking.".to_owned(),
-                calls: vec![suzatary_conversations::secretary::model::ToolCall {
+                calls: vec![ToolCall {
                     verb: "your_memory".into(),
                     args: BTreeMap::new(),
                 }],
             },
-            by: None,
-        },
-        &Given([11; 32]),
-    )
-    .expect("a line");
-    let called = door.change(called, keys);
-    assert!(refused_finally(&door.post(&[&called]), &called).contains("two of its slots"));
+        ),
+        Seal::default().under(fixed(11)),
+    );
+    door.judges(
+        "a line whose slots share a key",
+        &called,
+        Want::Final("two of its slots"),
+    );
 }
 
 proptest::proptest! {
@@ -716,18 +362,10 @@ proptest::proptest! {
             .iter()
             .zip(0u32..)
             .map(|(byte, n)| {
-                let (line, keys) = LineEvent::older(
-                    ConversationId::new("default").expect("a slug"),
-                    ada(),
-                    0,
-                    &titled(50 + n, "device0", "Garden"),
-                    &Given([*byte; 32]),
-                )
-                .expect("a line");
-                door.change(line, keys)
+                door.seal(&titled(50 + n, "device0", "Garden"), Seal::default().under(fixed(*byte)))
             })
             .collect();
-        let received = door.post(&lines.iter().collect::<Vec<_>>());
+        let received = door.post_all(&lines);
         for (posted, byte) in lines.iter().zip(&drawn) {
             let first = lines
                 .iter()
@@ -736,24 +374,14 @@ proptest::proptest! {
                 .map(|(one, _)| one.name())
                 .min()
                 .expect("itself");
-            match said(&received, posted) {
-                Ok(()) => proptest::prop_assert_eq!(posted.name(), first),
-                Err((RefusalKind::Final, why)) => {
+            match Said::of(&received, &posted.name()) {
+                Said::Taken => proptest::prop_assert_eq!(posted.name(), first),
+                Said::Refused(suzatary_signatures::wire::signatures::RefusalKind::Final, why) => {
                     proptest::prop_assert!(posted.name() != first && why.contains("already names"), "{why}");
                 }
-                Err(other) => proptest::prop_assert!(false, "{other:?}"),
+                other @ Said::Refused(..) => proptest::prop_assert!(false, "{other:?}"),
             }
         }
-    }
-}
-
-/// The same bytes every time.
-struct Given([u8; 32]);
-
-impl Entropy for Given {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.copy_from_slice(&self.0[..bytes.len()]);
-        Ok(())
     }
 }
 
@@ -762,7 +390,6 @@ impl Entropy for Given {
 /// read as its leaf.
 #[test]
 fn a_tab_s_line_carried_from_elsewhere_is_refused() {
-    use suzatary_connect::connect::TemplateId;
     let door = Door::new();
     let elsewhere = Hash::new("a".repeat(64)).expect("a name");
     let carried = |entry: &Plain, conversation: Option<&str>| {
@@ -779,64 +406,15 @@ fn a_tab_s_line_carried_from_elsewhere_is_refused() {
         .expect("a line");
         door.change(line.carried_from(elsewhere.clone()), keys)
     };
-    let setup = Entry::SetUp {
-        at: at(21),
-        title: Words::kept(TemplateId::Gmail.template().called()),
-        template: TemplateId::Gmail,
-    };
-    for posted in [
-        carried(&opened(20), None),
-        carried(&setup, None),
-        carried(&titled(22, "device0", "Garden"), Some("default")),
+    for (step, posted) in [
+        ("an opening", carried(&opened(20), None)),
+        ("a setup", carried(&gmail_setup(21), None)),
+        (
+            "a rename",
+            carried(&titled(22, "device0", "Garden"), Some("default")),
+        ),
     ] {
-        assert!(
-            refused_finally(&door.post(&[&posted]), &posted).contains("carried from another store")
-        );
-    }
-}
-
-/// `line` as the store holds it: a change over `deps`, beside its name.
-fn stored(genesis: &Hash, line: LineEvent, deps: Vec<Hash>) -> (Hash, Envelope<LineEvent>) {
-    let change = Envelope::Change(mk_change(genesis.clone(), deps, line).expect("a change"));
-    (seal_hash(&change), change)
-}
-
-fn question<T: From<Spoken>>(second: u32, text: &str) -> Entry<T> {
-    Entry::Said {
-        at: at(second),
-        turn: Spoken::person(text.to_owned(), Vec::new(), Vec::new()).into(),
-        by: Some(Stamp::Actor(Speaker::device("device0"))),
-    }
-}
-
-fn answer(second: u32) -> Entry {
-    Entry::Said {
-        at: at(second),
-        turn: Turn::Model {
-            text: "Here it is.".to_owned(),
-            calls: Vec::new(),
-        },
-        by: None,
-    }
-}
-
-fn claim<T>(second: u32, covers: &Hash) -> Entry<T> {
-    Entry::Began {
-        at: at(second),
-        covers: vec![Covered {
-            line: covers.clone(),
-            taint: Taint::Clean,
-        }],
-        run: RunId::of([3; 16]),
-    }
-}
-
-fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
-    Entry::Again {
-        at: at(second),
-        question: question.clone(),
-        how,
-        by: "device0".to_owned(),
+        door.judges(step, &posted, Want::Final("carried from another store"));
     }
 }
 
@@ -845,13 +423,11 @@ fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
 #[test]
 fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_is_refused() {
     let door = Door::new();
-    let opening = door.default_opening();
-    let asked = door.line_on("default", &question(1, "Is the permit due?"), &[&opening]);
-    assert_eq!(said(&door.post(&[&asked]), &asked), Ok(()));
+    let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
+    door.judges("a question", &asked, Want::Taken);
 
     let photo = suzatary_held::attachment::Attachment::accept(PNG).expect("a photo");
-    let pictured = door.line_on(
-        "default",
+    let pictured = door.seal(
         &Entry::Said {
             at: at(21),
             turn: Turn::Person {
@@ -861,48 +437,35 @@ fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_is_refused() {
             },
             by: Some(Stamp::Actor(Speaker::device("device0"))),
         },
-        &[&opening],
+        Seal::default(),
     );
-    assert!(refused_finally(&door.post(&[&pictured]), &pictured).contains("no upload"));
+    door.judges(
+        "an upload the box lacks",
+        &pictured,
+        Want::Final("no upload"),
+    );
 }
 
 /// A stop is taken only where something beneath it is being answered.
 #[test]
 fn a_stop_stops_only_what_is_being_answered() {
     let mut door = Door::new();
-    let opening = door.default_opening();
-    let idle = door.line_on(
-        "default",
-        &Entry::Stopped {
-            at: at(1),
-            by: "device0".to_owned(),
-        },
-        &[&opening],
-    );
-    assert!(refused_finally(&door.post(&[&idle]), &idle).contains("nothing stops"));
+    let idle = door.seal(&stopped(1, "device0"), Seal::default());
+    door.judges("a stop of nothing", &idle, Want::Final("nothing stops"));
 
-    let asked = door.line_on("default", &question(2, "Is the permit due?"), &[&opening]);
-    let received = door.post(&[&asked]);
-    door.take(&received);
-    let stop = door.line_on(
-        "default",
-        &Entry::Stopped {
-            at: at(3),
-            by: "device0".to_owned(),
-        },
-        &[&asked.name()],
+    let asked = door.seal(&question(2, "Is the permit due?"), Seal::default());
+    door.adopt(&[&asked]);
+    let on_it = || Seal::default().on(&[&asked.name()]);
+    door.judges(
+        "a stop of a question",
+        &door.seal(&stopped(3, "device0"), on_it()),
+        Want::Taken,
     );
-    assert_eq!(said(&door.post(&[&stop]), &stop), Ok(()));
-
-    let forged = door.line_on(
-        "default",
-        &Entry::Stopped {
-            at: at(4),
-            by: "bob".to_owned(),
-        },
-        &[&asked.name()],
+    door.judges(
+        "a stop naming someone else",
+        &door.seal(&stopped(4, "bob"), on_it()),
+        Want::Final("someone else"),
     );
-    assert!(refused_finally(&door.post(&[&forged]), &forged).contains("someone else"));
 }
 
 /// Law 11: an `Again` is taken only when it rests on every live line descending from its
@@ -911,31 +474,35 @@ fn a_stop_stops_only_what_is_being_answered() {
 #[test]
 fn an_again_is_refused_unless_it_saw_the_whole_answer_and_no_round_runs() {
     let mut door = Door::new();
-    let opening = door.default_opening();
-    let asked = door.line_on("default", &question(1, "Is the permit due?"), &[&opening]);
-    let received = door.post(&[&asked]);
-    door.take(&received);
+    let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
+    door.adopt(&[&asked]);
     let q = asked.name();
+    let ask_again = |door: &Door, second, of: &Hash, how, on: &Hash| {
+        door.seal(&again(second, of, how), Seal::default().on(&[on]))
+    };
 
-    let early = door.line_on("default", &again(2, &q, Rewind::Regenerate), &[&q]);
-    let why = refused_finally(&door.post(&[&early]), &early);
-    assert!(why.contains("no answer yet"), "{why}");
+    let early = ask_again(&door, 2, &q, Rewind::Regenerate, &q);
+    door.judges("before any answer", &early, Want::Final("no answer yet"));
 
     let began = door.box_wrote(&claim(3, &q), &[&q]);
-    let running = door.line_on("default", &again(4, &q, Rewind::Edit), &[&began]);
-    assert!(refused_finally(&door.post(&[&running]), &running).contains("stop it first"));
+    let running = ask_again(&door, 4, &q, Rewind::Edit, &began);
+    door.judges("while a round runs", &running, Want::Final("stop it first"));
 
     let answered = door.box_wrote(&answer(5), &[&began]);
-    let unseen = door.line_on("default", &again(6, &q, Rewind::Regenerate), &[&began]);
-    assert!(refused_finally(&door.post(&[&unseen]), &unseen).contains("moved on"));
+    let unseen = ask_again(&door, 6, &q, Rewind::Regenerate, &began);
+    door.judges("without the answer", &unseen, Want::Final("moved on"));
 
     for how in [Rewind::Regenerate, Rewind::Edit] {
-        let seen = door.line_on("default", &again(7, &q, how), &[&answered]);
-        assert_eq!(said(&door.post(&[&seen]), &seen), Ok(()), "{how:?}");
+        let seen = ask_again(&door, 7, &q, how, &answered);
+        door.judges(&format!("{how:?} of the whole answer"), &seen, Want::Taken);
     }
 
-    let answer_line = door.line_on("default", &again(8, &answered, Rewind::Edit), &[&answered]);
-    assert!(refused_finally(&door.post(&[&answer_line]), &answer_line).contains("live question"));
+    let of_answer = ask_again(&door, 8, &answered, Rewind::Edit, &answered);
+    door.judges(
+        "an edit of an answer",
+        &of_answer,
+        Want::Final("live question"),
+    );
 }
 
 /// A regenerate makes its answered question owed again, so it asks the queue's bound as a
@@ -943,35 +510,31 @@ fn an_again_is_refused_unless_it_saw_the_whole_answer_and_no_round_runs() {
 /// is refused.
 #[test]
 fn an_again_that_makes_a_question_owed_asks_the_queue() {
-    for (owed, taken) in [(15, true), (16, false)] {
+    for (owed, want) in [(15, Want::Taken), (16, Want::Final("already wait"))] {
         let mut door = Door::new();
         let opening = door.default_opening();
-        let asked = door.line_on("default", &question(1, "Is the permit due?"), &[&opening]);
-        let received = door.post(&[&asked]);
-        door.take(&received);
+        let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
+        door.adopt(&[&asked]);
         let q = asked.name();
         let began = door.box_wrote(&claim(2, &q), &[&q]);
         let answered = door.box_wrote(&answer(3), &[&began]);
-        let mut last = opening.clone();
+        let mut last = opening;
         for n in 0..owed {
-            let more = door.line_on("default", &question(4 + n, "and this?"), &[&last]);
-            let received = door.post(&[&more]);
-            assert_eq!(said(&received, &more), Ok(()), "question {n}");
-            door.take(&received);
+            let more = door.seal(&question(4 + n, "and this?"), Seal::default().on(&[&last]));
+            let received = door.adopt(&[&more]);
+            expect(
+                &format!("question {n}"),
+                &received,
+                &more.name(),
+                Want::Taken,
+            );
             last = more.name();
         }
-        let regenerate = door.line_on(
-            "default",
+        let regenerate = door.seal(
             &again(30, &q, Rewind::Regenerate),
-            &[&answered, &last],
+            Seal::default().on(&[&answered, &last]),
         );
-        let received = door.post(&[&regenerate]);
-        if taken {
-            assert_eq!(said(&received, &regenerate), Ok(()), "beside {owed} owed");
-        } else {
-            let why = refused_finally(&received, &regenerate);
-            assert!(why.contains("already wait"), "beside {owed} owed: {why}");
-        }
+        door.judges(&format!("beside {owed} owed"), &regenerate, want);
     }
 }
 
@@ -989,43 +552,35 @@ const PNG: &[u8] = &[
 /// refused for good, and the same question at the device's seat is taken.
 #[test]
 fn a_seat_is_proven_only_by_an_admitted_signature() {
+    use suzatary_signatures::signatures::Seat;
     let door = Door::new();
-    let opening = door.default_opening();
-    let at_seat = |seat, second| Entry::Said {
-        at: at(second),
-        turn: Turn::Person {
-            text: "Is the permit due?".to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
-        by: Some(Stamp::Actor(Speaker::at("device0", seat))),
+    let at_seat = |seat, second| {
+        door.seal(
+            &Entry::Said {
+                at: at(second),
+                turn: person("Is the permit due?"),
+                by: Some(Stamp::Actor(Speaker::at("device0", seat))),
+            },
+            Seal::default(),
+        )
     };
-    let claimed = door.line_on(
-        "default",
-        &at_seat(suzatary_signatures::signatures::Seat::Operator, 1),
-        &[&opening],
-    );
+    let claimed = at_seat(Seat::Operator, 1);
     // A signature that names the root key over the line, made with another key: it never verifies.
     let phone = suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE);
     let mut worthless = phone.sign(&claimed.name());
     worthless.key = suzatary_connect::cast::keys::root();
     let worthless: Envelope<LineEvent> = Envelope::Signed(worthless);
     let received = door.post_in(&[&claimed], &[canonical_envelope(&worthless)], &BY_KEY);
-    assert!(
-        refused_finally(&received, &claimed).contains("where the post came from"),
-        "{:?}",
-        received.outcome
+    expect(
+        "an operator's seat by a worthless signature",
+        &received,
+        &claimed.name(),
+        Want::Final("where the post came from"),
     );
 
-    let honest = door.line_on(
-        "default",
-        &at_seat(suzatary_signatures::signatures::Seat::Device, 2),
-        &[&opening],
-    );
-    assert_eq!(
-        said(&door.post_in(&[&honest], &[], &BY_KEY), &honest),
-        Ok(())
-    );
+    let honest = at_seat(Seat::Device, 2);
+    let received = door.post_in(&[&honest], &[], &BY_KEY);
+    expect("a device's seat", &received, &honest.name(), Want::Taken);
 }
 
 /// The queue's bound counts what a question rests on, held or posted beneath it: of a tab's
@@ -1033,17 +588,15 @@ fn a_seat_is_proven_only_by_an_admitted_signature() {
 /// refused for good, whether they come in one post or in two.
 #[test]
 fn the_queue_counts_what_a_question_rests_on() {
-    let door = Door::new();
-    let chain = asked_in_a_row(&door, 17);
+    let chain = asked_in_a_row(&Door::new(), 17);
     let taken = |posts: &[&[Posted]]| -> Vec<bool> {
         let mut door = Door::new();
         let mut verdicts = BTreeMap::new();
         for post in posts {
-            let received = door.post(&post.iter().collect::<Vec<_>>());
+            let received = door.adopt(&post.iter().collect::<Vec<_>>());
             for q in *post {
-                verdicts.insert(q.name(), said(&received, q).is_ok());
+                verdicts.insert(q.name(), Said::of(&received, &q.name()).is_taken());
             }
-            door.take(&received);
         }
         chain.iter().map(|q| verdicts[&q.name()]).collect()
     };
@@ -1054,10 +607,9 @@ fn the_queue_counts_what_a_question_rests_on() {
         expected,
         "sixteen, then one"
     );
-    let held = Door::new();
-    let mut door = held;
-    door.take(&door.post(&chain[..16].iter().collect::<Vec<_>>()));
-    assert!(refused_finally(&door.post(&[&chain[16]]), &chain[16]).contains("already wait"));
+    let mut door = Door::new();
+    door.adopt(&chain[..16].iter().collect::<Vec<_>>());
+    door.judges("the seventeenth", &chain[16], Want::Final("already wait"));
 }
 
 /// `n` questions of `default` a tab seals one after another, each resting on the one before.
@@ -1065,10 +617,9 @@ fn asked_in_a_row(door: &Door, n: u32) -> Vec<Posted> {
     let mut head = door.default_opening();
     (0..n)
         .map(|k| {
-            let q = door.line_on(
-                "default",
+            let q = door.seal(
                 &question(30 + k, &format!("question {k}")),
-                &[&head],
+                Seal::default().on(&[&head]),
             );
             head = q.name();
             q
@@ -1099,46 +650,40 @@ fn written_in_a_row(owed: u32, script: &[Written]) -> (Door, Vec<Posted>) {
         let entry = match written {
             Written::Ask => question(second, "Is the permit due?"),
             Written::Empty => question(second, " "),
-            Written::Stop => Entry::Stopped {
-                at: at(second),
-                by: "device0".to_owned(),
-            },
+            Written::Stop => stopped(second, "device0"),
         };
-        let line = door.line_on("default", &entry, &[&head]);
+        let line = door.seal(&entry, Seal::default().on(&[&head]));
         head = line.name();
         lines.push(line);
     }
     (door, lines)
 }
 
-/// The names of `lines` taken by a door holding what `written_in_a_row` held, posted in `posts`
-/// (each a list of indices into `lines`), as a tab hands them over: what the box holds back for
-/// now (a line whose parent it does not hold yet) goes again with the next post, and once more at
-/// the end until nothing moves.
-fn taken_in(
-    owed: u32,
-    script: &[Written],
+/// What a store holds, handed `lines` in `posts` (each a list of indices into `lines`), as a tab
+/// does: what the box holds back for now (a line whose parent it does not hold yet) goes again
+/// with the next post, and at the end, once the box's clock reads as `later` does, until nothing
+/// moves. The door after, and the names taken.
+fn handed_over(
+    mut door: Door,
     lines: &[Posted],
     posts: &[Vec<usize>],
-) -> BTreeSet<Hash> {
-    let (mut door, _) = written_in_a_row(owed, script);
+    later: &'static dyn World,
+) -> (Door, BTreeSet<Hash>) {
     let mut taken = BTreeSet::new();
     let mut again: Vec<usize> = Vec::new();
     let mut hand = |door: &mut Door, these: Vec<usize>| -> Vec<usize> {
         if these.is_empty() {
             return these;
         }
-        let received = door.post(&these.iter().map(|&k| &lines[k]).collect::<Vec<_>>());
-        door.take(&received);
+        let received = door.adopt(&these.iter().map(|&k| &lines[k]).collect::<Vec<_>>());
         these
             .into_iter()
-            .filter(|&k| match said(&received, &lines[k]) {
-                Ok(()) => {
+            .filter(|&k| {
+                let said = Said::of(&received, &lines[k].name());
+                if said.is_taken() {
                     taken.insert(lines[k].name());
-                    false
                 }
-                Err((RefusalKind::Final | RefusalKind::Outdated, _)) => false,
-                Err(_) => true,
+                !said.is_settled()
             })
             .collect()
     };
@@ -1146,14 +691,15 @@ fn taken_in(
         let these: Vec<usize> = again.iter().copied().chain(post.iter().copied()).collect();
         again = hand(&mut door, these);
     }
-    while !again.is_empty() {
+    door.world = later;
+    loop {
         let before = again.len();
         again = hand(&mut door, again);
-        if again.len() == before {
+        if again.is_empty() || again.len() == before {
             break;
         }
     }
-    taken
+    (door, taken)
 }
 
 proptest::proptest! {
@@ -1178,7 +724,10 @@ proptest::proptest! {
         shuffle in proptest::prelude::any::<u64>(),
     ) {
         let (_, lines) = written_in_a_row(owed, &script);
-        let whole = taken_in(owed, &script, &lines, &[(0..lines.len()).collect()]);
+        let taken_in = |posts: &[Vec<usize>]| {
+            handed_over(written_in_a_row(owed, &script).0, &lines, posts, &ON_A_DEVICE).1
+        };
+        let whole = taken_in(&[(0..lines.len()).collect()]);
         // The lines cut into pieces, each piece shuffled, and the pieces turned.
         let mut at: Vec<usize> = cuts.iter().map(|cut| cut.index(lines.len() + 1)).collect();
         at.extend([0, lines.len()]);
@@ -1194,7 +743,7 @@ proptest::proptest! {
         }
         let turn = order.index(posts.len());
         posts.rotate_left(turn);
-        let split = taken_in(owed, &script, &lines, &posts);
+        let split = taken_in(&posts);
         proptest::prop_assert_eq!(whole, split, "posts {:?}", posts);
     }
 }
@@ -1205,8 +754,8 @@ proptest::proptest! {
 #[test]
 fn a_tab_s_line_rests_on_its_conversation_s_opening() {
     let door = Door::new();
-    let loose = door.line_on("default", &question(40, "Is the permit due?"), &[]);
-    assert!(refused_finally(&door.post(&[&loose]), &loose).contains("opening"));
+    let loose = door.seal(&question(40, "Is the permit due?"), Seal::default().on(&[]));
+    door.judges("a question on nothing", &loose, Want::Final("opening"));
 
     // An opening the box refuses (it names a model), and a question of it resting on nothing.
     let refused_opening = door.opening(&Entry::Opened {
@@ -1215,43 +764,42 @@ fn a_tab_s_line_rests_on_its_conversation_s_opening() {
         model: "a-cli/small".to_owned(),
         kind: Kind::Topic,
     });
-    let id = conversation_of(&refused_opening);
-    let orphan = door.line(&id, &question(42, "and this?"));
-    let received = door.post(&[&refused_opening, &orphan]);
-    assert!(refused_finally(&received, &refused_opening).contains("names no model"));
-    assert!(said(&received, &orphan).is_err(), "{:?}", received.outcome);
+    let id = refused_opening.conversation().as_str().to_owned();
+    let orphan = door.seal(&question(42, "and this?"), Seal::of(&id));
+    door.judges_together(
+        "a question beside a refused opening",
+        &[
+            (&refused_opening, Want::Final("names no model")),
+            (&orphan, Want::Refused),
+        ],
+    );
 
-    let resting = door.line_on(&id, &question(43, "and on it?"), &[&refused_opening.name()]);
-    let received = door.post(&[&refused_opening, &resting]);
-    assert!(refused_finally(&received, &refused_opening).contains("names no model"));
-    let why = refused_finally(&received, &resting);
-    assert!(why.contains("which this box refused"), "{why}");
+    let resting = door.seal(
+        &question(43, "and on it?"),
+        Seal::of(&id).on(&[&refused_opening.name()]),
+    );
+    door.judges_together(
+        "a question on a refused opening",
+        &[
+            (&refused_opening, Want::Final("names no model")),
+            (&resting, Want::Final("which this box refused")),
+        ],
+    );
 }
 
 /// A stop posted with the question it stops, as a tab sends both while the box is away, stops it.
 #[test]
 fn a_stop_posted_with_its_question_is_taken() {
     let door = Door::new();
-    let opening = door.default_opening();
-    let asked = door.line_on("default", &question(50, "Is the permit due?"), &[&opening]);
-    let stop = door.line_on(
-        "default",
-        &Entry::Stopped {
-            at: at(51),
-            by: "device0".to_owned(),
-        },
-        &[&asked.name()],
+    let asked = door.seal(&question(50, "Is the permit due?"), Seal::default());
+    let stop = door.seal(
+        &stopped(51, "device0"),
+        Seal::default().on(&[&asked.name()]),
     );
-    let received = door.post(&[&asked, &stop]);
-    assert_eq!(said(&received, &asked), Ok(()));
-    assert_eq!(said(&received, &stop), Ok(()), "{:?}", received.outcome);
-}
-
-fn conversation_of(posted: &Posted) -> String {
-    match &posted.change {
-        Envelope::Change(change) => change.event.conversation().as_str().to_owned(),
-        _ => panic!("a change"),
-    }
+    door.judges_together(
+        "a question and its stop",
+        &[(&asked, Want::Taken), (&stop, Want::Taken)],
+    );
 }
 
 /// A tab's line dated more than `MAX_AHEAD_SECONDS` ahead of the box's clock is refused for now,
@@ -1259,39 +807,33 @@ fn conversation_of(posted: &Posted) -> String {
 #[test]
 fn a_line_dated_ahead_of_the_box_is_posted_again_later() {
     let door = Door::new();
-    let opening = door.default_opening();
-    // The box's clock reads 09:01:00 (`OnADevice`).
-    let dated = |minute: u32| Entry::Said {
-        at: Datetime::new(2026, 11, 17, 9, minute, 0, 0).expect("an instant"),
-        turn: Turn::Person {
-            text: format!("asked at {minute}"),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
-        by: Some(Stamp::Actor(Speaker::device("device0"))),
-    };
-    let far = door.line_on("default", &dated(11), &[&opening]);
-    match said(&door.post(&[&far]), &far) {
-        Err((RefusalKind::Later, why)) => {
-            assert!(why.contains("ahead of the box's clock"), "{why}");
-        }
-        other => panic!("refused for now, got {other:?}"),
-    }
-    let near = door.line_on("default", &dated(5), &[&opening]);
-    assert_eq!(said(&door.post(&[&near]), &near), Ok(()));
+    // The box's clock reads 09:01:00 (`ON_A_DEVICE`).
+    let dated = |m: u32| question_at(minute(m), &format!("asked at {m}"));
+    let far = door.seal(&dated(11), Seal::default());
+    door.judges(
+        "ten minutes ahead",
+        &far,
+        Want::Later("ahead of the box's clock"),
+    );
+    let near = door.seal(&dated(5), Seal::default());
+    door.judges("a little ahead", &near, Want::Taken);
 
     // A line resting on one that waits waits with it, and says so: never "refused".
-    let after = door.line_on("default", &question(50, "and then?"), &[&far.name()]);
-    match said(&door.post(&[&far, &after]), &after) {
-        Err((RefusalKind::Later, why)) => {
-            assert!(
-                why.contains("has not taken yet, and waits with it"),
-                "{why}"
-            );
-            assert!(!why.contains("refused"), "{why}");
-        }
-        other => panic!("waiting with what it rests on, got {other:?}"),
-    }
+    let after = door.seal(
+        &question(50, "and then?"),
+        Seal::default().on(&[&far.name()]),
+    );
+    let received = door.post(&[&far, &after]);
+    expect(
+        "a line on one that waits",
+        &received,
+        &after.name(),
+        Want::Later("has not taken yet, and waits with it"),
+    );
+    let Said::Refused(_, why) = Said::of(&received, &after.name()) else {
+        panic!("waiting with what it rests on");
+    };
+    assert!(!why.contains("refused"), "{why}");
 }
 
 /// A conversation is opened once however its openings arrive: a second opening of one id is
@@ -1301,24 +843,22 @@ fn a_line_dated_ahead_of_the_box_is_posted_again_later() {
 fn a_conversation_is_opened_once() {
     let mut door = Door::new();
     let first = door.opening(&opened(12));
-    let twin = |door: &Door| {
-        let (line, keys) = LineEvent::begin(ada(), &opened(12), &door.entropy).expect("a line");
-        door.change(line, keys)
-    };
-    let beside = twin(&door);
-    assert_eq!(conversation_of(&first), conversation_of(&beside), "one id");
+    let beside = door.opening(&opened(12));
+    assert_eq!(first.conversation(), beside.conversation(), "one id");
     let received = door.post(&[&first, &beside]);
-    let taken = [&first, &beside]
-        .iter()
-        .filter(|posted| said(&received, posted).is_ok())
-        .count();
-    assert_eq!(taken, 1, "{:?}", received.outcome);
+    let both = [first, beside];
+    assert_eq!(
+        Door::taken_of(&received, &both),
+        1,
+        "{:?}",
+        received.outcome
+    );
+    let [first, _] = both;
 
-    let received = door.post(&[&first]);
-    door.take(&received);
-    let later = twin(&door);
+    door.adopt(&[&first]);
+    let later = door.opening(&opened(12));
     assert_ne!(later.name(), first.name(), "other keys, another object");
-    assert!(refused_finally(&door.post(&[&later]), &later).contains("already exists"));
+    door.judges("a second opening", &later, Want::Final("already exists"));
 }
 
 /// The queue's bound holds over a post of questions that rest on one head beside each other: of
@@ -1330,34 +870,35 @@ fn sibling_questions_never_pass_the_queue() {
     let head = door.lines.last().expect("a held line").0.clone();
     let siblings: Vec<Posted> = (0..20)
         .map(|k| {
-            door.line_on(
-                "default",
+            door.seal(
                 &question(30 + k, &format!("beside {k}")),
-                &[&head],
+                Seal::default().on(&[&head]),
             )
         })
         .collect();
-    let received = door.post(&siblings.iter().collect::<Vec<_>>());
-    let taken = siblings
-        .iter()
-        .filter(|q| said(&received, q).is_ok())
-        .count();
-    assert_eq!(taken, 1, "{:?}", received.outcome.refused.first());
+    let received = door.post_all(&siblings);
+    assert_eq!(
+        Door::taken_of(&received, &siblings),
+        1,
+        "{:?}",
+        received.outcome.refused.first()
+    );
 
     let door = Door::new();
     let opening = door.default_opening();
     let many: Vec<Posted> = (0..500)
         .map(|k| {
-            door.line_on(
-                "default",
+            door.seal(
                 &question(k % 59, &format!("many {k}")),
-                &[&opening],
+                Seal::default().on(&[&opening]),
             )
         })
         .collect();
-    let received = door.post(&many.iter().collect::<Vec<_>>());
-    let taken = many.iter().filter(|q| said(&received, q).is_ok()).count();
-    assert_eq!(taken, suzatary_conversations::secretary::queue::MAX_PENDING);
+    let received = door.post_all(&many);
+    assert_eq!(
+        Door::taken_of(&received, &many),
+        suzatary_conversations::secretary::queue::MAX_PENDING
+    );
 }
 
 /// One line a tab writes, for the post laws: where each rests is an index into what came before
@@ -1438,60 +979,54 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
         .skip(1)
         .map(|(name, _)| name.clone())
         .collect();
-    let mut topic: Vec<Hash> = Vec::new();
+    let mut topic_lines: Vec<Hash> = Vec::new();
     let mut lines = Vec::new();
     for (k, wrote) in script.iter().enumerate() {
         let second = 30 + u32::try_from(k).expect("few lines");
         let pick = |from: &[Hash], at: usize| from[at % from.len()].clone();
         let line = match *wrote {
-            Wrote::Ask { on, key: None } => door.line_on(
-                "default",
-                &question(second, "asked"),
-                &[&pick(&default, on)],
+            Wrote::Ask { on, key } => {
+                let on = Seal::default().on(&[&pick(&default, on)]);
+                match key {
+                    None => door.seal(&question(second, "asked"), on),
+                    Some(key) => door.seal(
+                        &question(second, "asked under a shared key"),
+                        on.under(fixed(200 + key)),
+                    ),
+                }
+            }
+            Wrote::Stop { on } => door.seal(
+                &stopped(second, "device0"),
+                Seal::default().on(&[&pick(&default, on)]),
             ),
-            Wrote::Ask { on, key: Some(key) } => door.sealed_under(
-                &question(second, "asked under a shared key"),
-                key,
-                pick(&default, on),
-            ),
-            Wrote::Stop { on } => door.line_on(
-                "default",
-                &Entry::Stopped {
-                    at: at(second),
-                    by: "device0".to_owned(),
-                },
-                &[&pick(&default, on)],
-            ),
-            Wrote::Again { of, on, regenerate } if !questions.is_empty() => door.line_on(
-                "default",
+            Wrote::Again { of, on, regenerate } if !questions.is_empty() => door.seal(
                 &again(
                     second,
                     &pick(&questions, of),
                     [Rewind::Edit, Rewind::Regenerate][usize::from(regenerate)],
                 ),
-                &[&pick(&default, on)],
+                Seal::default().on(&[&pick(&default, on)]),
             ),
             Wrote::Again { .. } => continue,
-            Wrote::Rename { key, on } => door.sealed_under(
+            Wrote::Rename { key, on } => door.seal(
                 &titled(second, "device0", "Garden"),
-                key,
-                pick(&default, on),
+                Seal::default()
+                    .on(&[&pick(&default, on)])
+                    .under(fixed(200 + key)),
             ),
             Wrote::Open { form } => door.opening(&topic_opening(form)),
-            Wrote::AskTopic { .. } if topic.is_empty() => continue,
-            Wrote::AskTopic { on } => {
-                let id = topic_id();
-                door.line_on(
-                    &id,
-                    &question(second, "and the trip?"),
-                    &[&pick(&topic, on)],
-                )
-            }
-            Wrote::Ahead { on } => door.line_on("default", &ahead(), &[&pick(&default, on)]),
-            Wrote::Orphan => door.line_on(
-                "default",
+            Wrote::AskTopic { .. } if topic_lines.is_empty() => continue,
+            Wrote::AskTopic { on } => door.seal(
+                &question(second, "and the trip?"),
+                Seal::of(&topic_id()).on(&[&pick(&topic_lines, on)]),
+            ),
+            Wrote::Ahead { on } => door.seal(
+                &question_at(minute(11), "ahead"),
+                Seal::default().on(&[&pick(&default, on)]),
+            ),
+            Wrote::Orphan => door.seal(
                 &question(second, "on nothing held"),
-                &[&Hash::new("f".repeat(64)).expect("a name")],
+                Seal::default().on(&[&Hash::new("f".repeat(64)).expect("a name")]),
             ),
             Wrote::Reopen { form } => door.opening(&held_topic(form)),
             Wrote::Regenerate { on } => {
@@ -1501,13 +1036,16 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
                 } else {
                     vec![&answered, &beside]
                 };
-                door.line_on("default", &again(second, &asked, Rewind::Regenerate), &deps)
+                door.seal(
+                    &again(second, &asked, Rewind::Regenerate),
+                    Seal::default().on(&deps),
+                )
             }
-            Wrote::SetUp => door.opening(&gmail_setup()),
+            Wrote::SetUp => door.opening(&gmail_setup(6)),
         };
         let name = line.name();
         match wrote {
-            Wrote::Open { .. } | Wrote::AskTopic { .. } => topic.push(name),
+            Wrote::Open { .. } | Wrote::AskTopic { .. } => topic_lines.push(name),
             Wrote::Ask { .. } | Wrote::Ahead { .. } => {
                 questions.push(name.clone());
                 default.push(name);
@@ -1532,65 +1070,35 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
 fn law_store(owed: u32) -> (Door, Hash, Hash) {
     let (mut door, _) = written_in_a_row(owed, &[]);
     let opening = door.default_opening();
-    let (asked, _) = LineEvent::older(
-        ConversationId::new("default").expect("a slug"),
-        Actor::new("assistant").expect("an actor"),
-        0,
+    let asked = door.seal(
         &question(8, "answered before"),
-        &Given([200; 32]),
-    )
-    .expect("a line");
-    let asked = door.hold(asked, &[&opening]);
+        Seal::default()
+            .by("assistant")
+            .on(&[&opening])
+            .under(fixed(200)),
+    );
+    let asked = door.keep(&asked);
     let began = door.box_wrote(&claim(8, &asked), &[&asked]);
     let answered = door.box_wrote(&answer(9), &[&began]);
-    let (topic, _) = LineEvent::begin(ada(), &held_topic(true), &door.entropy).expect("a line");
-    door.hold(topic, &[]);
+    let topic = door.opening(&held_topic(true));
+    door.keep(&topic);
     (door, asked, answered)
-}
-
-/// A question dated ten minutes past the box's clock.
-fn ahead<T: From<Spoken>>() -> Entry<T> {
-    Entry::Said {
-        at: Datetime::new(2026, 11, 17, 9, 11, 0, 0).expect("an instant"),
-        turn: Spoken::person("ahead".to_owned(), Vec::new(), Vec::new()).into(),
-        by: Some(Stamp::Actor(Speaker::device("device0"))),
-    }
 }
 
 /// An opening of the one topic every such opening of [`written_beside`] names, in one of two
 /// forms.
 fn topic_opening<T>(form: bool) -> Entry<T> {
-    Entry::Opened {
-        at: at(5),
-        title: Words::kept(if form { "The garden" } else { "The trip" }.to_owned()),
-        model: String::new(),
-        kind: Kind::Topic,
-    }
-}
-
-/// A Gmail setup's opening: every one of them at one instant names one id.
-fn gmail_setup<T>() -> Entry<T> {
-    use suzatary_connect::connect::TemplateId;
-    Entry::SetUp {
-        at: at(6),
-        title: Words::kept(TemplateId::Gmail.template().called()),
-        template: TemplateId::Gmail,
-    }
+    topic(5, if form { "The garden" } else { "The trip" })
 }
 
 /// The opening of the topic [`written_beside`]'s store holds, in one of two forms: one id.
 fn held_topic<T>(form: bool) -> Entry<T> {
-    Entry::Opened {
-        at: at(7),
-        title: Words::kept(if form { "The permit" } else { "The lease" }.to_owned()),
-        model: String::new(),
-        kind: Kind::Topic,
-    }
+    topic(7, if form { "The permit" } else { "The lease" })
 }
 
 /// The id every opening of [`written_beside`] names.
 fn topic_id() -> String {
-    let (line, _) = LineEvent::begin(ada(), &opened(5), &Given([1; 32])).expect("a line");
+    let (line, _) = LineEvent::begin(ada(), &opened(5), &fixed(1)).expect("a line");
     line.conversation().as_str().to_owned()
 }
 
@@ -1616,52 +1124,6 @@ fn canonical_order(lines: &[Posted]) -> Vec<usize> {
         done.push(next);
     }
     done
-}
-
-/// What a door holding `owed` of the box's questions takes of `lines` handed over in `posts`, as
-/// a tab does: what is held back for now goes again with the next post and at the end. The door
-/// after, and the names taken.
-fn handed_over(
-    owed: u32,
-    script: &[Wrote],
-    lines: &[Posted],
-    posts: &[Vec<usize>],
-) -> (Door, BTreeSet<Hash>) {
-    let (mut door, _) = written_beside(owed, script);
-    let mut taken = BTreeSet::new();
-    let mut again: Vec<usize> = Vec::new();
-    let mut hand = |door: &mut Door, these: Vec<usize>| -> Vec<usize> {
-        if these.is_empty() {
-            return these;
-        }
-        let received = door.post(&these.iter().map(|&k| &lines[k]).collect::<Vec<_>>());
-        door.take(&received);
-        these
-            .into_iter()
-            .filter(|&k| match said(&received, &lines[k]) {
-                Ok(()) => {
-                    taken.insert(lines[k].name());
-                    false
-                }
-                Err((RefusalKind::Final | RefusalKind::Outdated, _)) => false,
-                Err(_) => true,
-            })
-            .collect()
-    };
-    for post in posts {
-        let these: Vec<usize> = again.iter().copied().chain(post.iter().copied()).collect();
-        again = hand(&mut door, these);
-    }
-    // The box's clock moves past the lines dated ahead, and what waited goes again.
-    door.world = &MOVED;
-    loop {
-        let before = again.len();
-        again = hand(&mut door, again);
-        if again.is_empty() || again.len() == before {
-            break;
-        }
-    }
-    (door, taken)
 }
 
 /// The store's invariants: each conversation opened once, no key named by two lines, and no
@@ -1733,9 +1195,12 @@ proptest::proptest! {
     ) {
         let (_, lines) = written_beside(owed, &script);
         proptest::prop_assume!(!lines.is_empty());
-        let whole = handed_over(owed, &script, &lines, &[(0..lines.len()).collect()]);
+        let handed = |posts: &[Vec<usize>]| {
+            handed_over(written_beside(owed, &script).0, &lines, posts, &MOVED)
+        };
+        let whole = handed(&[(0..lines.len()).collect()]);
         let one_by_one: Vec<Vec<usize>> = canonical_order(&lines).into_iter().map(|k| vec![k]).collect();
-        let single = handed_over(owed, &script, &lines, &one_by_one);
+        let single = handed(&one_by_one);
         proptest::prop_assert_eq!(&whole.1, &single.1, "(i)");
         proptest::prop_assert_eq!(invariants(&whole.0, owed), Ok(()), "(ii) in one post");
 
@@ -1746,12 +1211,12 @@ proptest::proptest! {
         let mut posts: Vec<Vec<usize>> = at.windows(2).map(|w| (w[0]..w[1]).rev().collect()).collect();
         let first = turn.index(posts.len());
         posts.rotate_left(first);
-        let (door, _) = handed_over(owed, &script, &lines, &posts);
+        let (door, _) = handed(&posts);
         proptest::prop_assert_eq!(invariants(&door, owed), Ok(()), "(ii) in {:?}", posts);
     }
 }
 
-/// A rename of `conversation` by the device, under keys of its own drawn from `seed`, resting on
+/// A rename of `conversation` by the device, under keys of its own drawn from `n`, resting on
 /// `deps` under the genesis `genesis`.
 fn renamed(conversation: &ConversationId, n: u8, genesis: &Hash, deps: Vec<Hash>) -> Posted {
     let (line, keys) = LineEvent::older(
@@ -1759,7 +1224,7 @@ fn renamed(conversation: &ConversationId, n: u8, genesis: &Hash, deps: Vec<Hash>
         ada(),
         0,
         &titled(50 + u32::from(n), "device0", "Garden"),
-        &Given([100 + n; 32]),
+        &fixed(100 + n),
     )
     .expect("a line");
     Posted {
@@ -1833,31 +1298,30 @@ fn the_door_refuses_each_finding_of_one_change_in_the_check_s_words() {
     );
     let whole = renamed(&default, 4, &genesis, vec![second.clone()]);
     let received = door.post(&[&redundant, &foreign, &stranger, &crossing, &whole]);
-    let found = |posted: &Posted, finding: &str| {
-        let why = refused_finally(&received, posted);
-        assert!(
-            why.starts_with("the store's check would report it for ever once held: ")
-                && why.contains(finding),
-            "{why}"
-        );
-    };
-    found(
-        &redundant,
-        &format!("depends on {first}, which its dep {second} already rests on"),
-    );
-    found(
-        &foreign,
-        &format!("depends on {opening}, which is not a write to its entity"),
-    );
-    found(
-        &stranger,
-        &format!("names genesis {second}, which the store does not hold"),
-    );
-    found(
-        &crossing,
-        &format!("rests on {}, of another genesis", theirs.0),
-    );
-    assert_eq!(said(&received, &whole), Ok(()), "{received:?}");
+    let reported = "the store's check would report it for ever once held: ";
+    for (posted, finding) in [
+        (
+            &redundant,
+            format!("depends on {first}, which its dep {second} already rests on"),
+        ),
+        (
+            &foreign,
+            format!("depends on {opening}, which is not a write to its entity"),
+        ),
+        (
+            &stranger,
+            format!("names genesis {second}, which the store does not hold"),
+        ),
+        (
+            &crossing,
+            format!("rests on {}, of another genesis", theirs.0),
+        ),
+    ] {
+        for part in [reported, finding.as_str()] {
+            expect("a finding", &received, &posted.name(), Want::Final(part));
+        }
+    }
+    expect("the whole change", &received, &whole.name(), Want::Taken);
     door.take(&received);
     assert_eq!(
         findings(&door.history),
@@ -1897,8 +1361,7 @@ proptest::proptest! {
             pool.push(line.name());
             posted.push(line);
         }
-        let received = door.post(&posted.iter().collect::<Vec<_>>());
-        door.take(&received);
+        let received = door.adopt(&posted.iter().collect::<Vec<_>>());
         proptest::prop_assert_eq!(findings(&door.history), before.clone(), "{:?}", received);
         for refused in &received.outcome.refused {
             let (Some(name), suzatary_api::sync::Reason::Reported(said)) = (&refused.name, &refused.reason) else {
