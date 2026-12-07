@@ -21,8 +21,8 @@ pub(crate) fn add(
     let connection = &connection.clone().shipped(release)?;
     let moved = before.connections().contains_key(&connection.key());
     let mut doc = parse(text)?;
-    match &connection.template().table {
-        Table::Account(kind) => {
+    match (&connection.template().table, connection.params()) {
+        (Table::Account(kind), _) => {
             let account = kind.account(connection.params())?;
             let spelled = toml::to_string(&account)
                 .map_err(|failed| EditError::Malformed(failed.to_string()))?;
@@ -39,13 +39,7 @@ pub(crate) fn add(
                 append(mail, "accounts", table)?;
             }
         }
-        Table::Plugin(fragment, account) => {
-            let Params::Plugin { choice, .. } = connection.params() else {
-                return Err(EditError::Malformed(format!(
-                    "{} is no plugin account",
-                    connection.key()
-                )));
-            };
+        (Table::Plugin(fragment, account), Params::Plugin { email, choice }) => {
             let plugin = fragment.account_table(release, account, choice)?;
             let listed = toml::Table::from_iter([(
                 "plugins".to_owned(),
@@ -60,16 +54,8 @@ pub(crate) fn add(
                 .and_then(|tables| tables.get(0))
                 .ok_or_else(|| not_a("plugins", "list of tables"))?;
             plugins_mut(&mut doc)?.push(first.clone());
-            let written = expected
-                .accounts
-                .iter()
-                .find(|held| held.email.as_str() == connection.key().name);
-            let Some(entry) = written else {
-                return Err(EditError::Malformed(
-                    "the account was not declared".to_owned(),
-                ));
-            };
-            let entry = toml::to_string(entry)
+            let entry = fragment.account_entry(email);
+            let entry = toml::to_string(&entry)
                 .map_err(|failed| EditError::Malformed(failed.to_string()))?;
             append(
                 table_mut(&mut doc, "mail")?,
@@ -77,7 +63,7 @@ pub(crate) fn add(
                 parse(&entry)?.as_table().clone(),
             )?;
         }
-        Table::Link(fragment) => {
+        (Table::Link(fragment), _) => {
             let credential = link(connection)?;
             let plugins = plugins_mut(&mut doc)?;
             let held = plugins
@@ -103,16 +89,16 @@ pub(crate) fn add(
                 plugins.push(plugin);
             }
         }
-        Table::Folder => push(
+        (Table::Folder, _) => push(
             table_mut(&mut doc, "secretary")?,
             "drive_allow",
             &connection.key().name,
         )?,
-        Table::Channel(channel) => {
+        (Table::Channel(channel), _) => {
             push(table_mut(&mut doc, "notify")?, "channels", channel.as_str())?;
         }
         // The algebra refused these before any text was touched.
-        Table::Always | Table::Model => {}
+        (Table::Always | Table::Model | Table::Plugin(..), _) => {}
     }
     written(path, &doc, &expected)
 }
@@ -661,6 +647,21 @@ steps = [
         }
         assert!(add(&path(), BASE, &account("common"), &release).is_err());
         let removed = remove(&path(), &added, &account("consumers"), &release).expect("removed");
+        assert_eq!(removed, BASE);
+        // A table the release has since repinned still reads back with its option and goes.
+        let repinned = added.replace(
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        );
+        assert_ne!(repinned, added);
+        let held = declared(&path(), &repinned, &release).expect("it reads");
+        assert_eq!(
+            held.connections()
+                .get(&key)
+                .map(|kept| kept.params().texts()),
+            Some(vec!["ada@example.test".to_owned(), "consumers".to_owned()])
+        );
+        let removed = remove(&path(), &repinned, &account("consumers"), &release).expect("removed");
         assert_eq!(removed, BASE);
     }
 

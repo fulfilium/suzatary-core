@@ -14,8 +14,8 @@ use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, Plu
 /// One `[[plugins]]` table, parsed: what the plugin is allowed, and where its bundle comes from
 /// with the digest of each file the box loads of it.
 ///
-/// [`manifests`] is the one way to build one from text, so a value of this type cannot hold a
-/// place, a credential or a grant the instance's tables did not declare.
+/// [`manifests`] and [`Manifest::from_table`] read one from text, so it holds no place,
+/// credential or grant the instance's tables did not declare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     allowed: Allowed,
@@ -139,11 +139,10 @@ impl Manifest {
 }
 
 impl Manifest {
-    /// The manifest of `pin` with no credential, through the checks the file's tables go
-    /// through: what a template declares when the instance has none of its plugin.
+    /// The manifest of `pin` with no credential, as a template declares it.
     ///
     /// # Errors
-    /// The [`ManifestError`] the file's table would be refused with.
+    /// The [`ManifestError`] the file's table would get.
     pub fn declare(name: &str, pin: Pin, origins: &[&str]) -> Result<Self, ManifestError> {
         Ok(Self {
             allowed: Allowed::new(name, origins)?,
@@ -151,7 +150,9 @@ impl Manifest {
         })
     }
 
-    pub(super) fn from_table(table: toml::Table) -> Result<Self, ManifestError> {
+    /// # Errors
+    /// A [`ManifestError`].
+    pub fn from_table(table: toml::Table) -> Result<Self, ManifestError> {
         let raw = Raw::deserialize(toml::Value::Table(table))
             .map_err(|failed| ManifestError::SetupTable(failed.message().to_owned()))?;
         let (unshared, pin) = raw.unshared()?;

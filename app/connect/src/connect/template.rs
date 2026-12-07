@@ -8,10 +8,13 @@ use prodrome_data::literal::codec::Literal;
 use prodrome_data::literal::{ProdromeError, Value};
 use suzatary_health::health::Refused;
 use suzatary_health::health::plugin::{Origin, PluginName};
-use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Proton, Sync, slug_of};
+use suzatary_mail::mail::account::{
+    Authority, ByPlugin, MailAccount, MsImap, Proton, Sync, slug_of,
+};
 use suzatary_mail::mail::account_email::AccountEmail;
+use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
-use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps, manifests};
+use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -363,14 +366,24 @@ impl Fragment {
         account: &Account,
         choice: &str,
     ) -> Result<Manifest, Refused> {
-        let table = self.account_table(release, account, choice)?;
-        let listed = toml::Value::Array(vec![toml::Value::Table(table)]);
-        let read = manifests(listed).map_err(|failed| {
-            suzatary_health::health::plugin::ManifestError::SetupTable(failed.message().to_owned())
-        })?;
-        read.into_iter()
-            .next()
-            .ok_or_else(|| Refused::Roster("the table is no manifest".to_owned()))
+        Ok(Manifest::from_table(
+            self.account_table(release, account, choice)?,
+        )?)
+    }
+
+    /// The roster entry of the account `email`, which this plugin's table reads.
+    #[must_use]
+    pub fn account_entry(&self, email: &EmailAddress) -> MailAccount {
+        let email = AccountEmail::folded(email);
+        MailAccount {
+            subdir: slug_of(email.as_str()),
+            email,
+            sync: Sync::Plugin(ByPlugin {
+                plugin: self.plugin.to_string(),
+                inbox_folders: Folders::inbox(),
+                kept_folders: Vec::new(),
+            }),
+        }
     }
 
     /// The plugin's first table, pinned to the bundle `release` ships.

@@ -2,13 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use super::{AccountKind, Channel, Connection, Fragment, Key, Params, Table, Template, TemplateId};
+use super::{AccountKind, Channel, Connection, Key, Params, Table, Template, TemplateId};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
-use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync, slug_of};
-use suzatary_mail::mail::account_email::AccountEmail;
-use suzatary_mail::mail::folders::Folders;
+use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 use suzatary_services::plugin::{Manifest, Release};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
@@ -108,15 +106,18 @@ impl Declared {
         let Table::Plugin(fragment, setup) = &template.table else {
             return None;
         };
-        let origins: Vec<Origin> = held.origins().cloned().collect();
-        let written = Fragment {
-            plugin: fragment.plugin.clone(),
-            origins,
-        };
+        // The option is read from the grants' flows alone, so a repin or an edit of another
+        // field does not hide the account.
         let choice = setup.choice.options.iter().find(|option| {
-            written
+            fragment
                 .account_manifest(&self.release, setup, option)
-                .is_ok_and(|manifest| manifest == *held)
+                .is_ok_and(|written| {
+                    written.allowed().grants().all(|grant| {
+                        held.allowed()
+                            .granted(grant.name().as_str())
+                            .is_some_and(|kept| kept.flow() == grant.flow())
+                    })
+                })
         })?;
         let params = Params::Plugin {
             email: account.email.address().clone(),
@@ -189,16 +190,7 @@ impl Declared {
                 }
                 next.plugins
                     .push(fragment.account_manifest(&self.release, setup, choice)?);
-                let email = AccountEmail::folded(email);
-                next.accounts.push(MailAccount {
-                    subdir: slug_of(email.as_str()),
-                    email,
-                    sync: Sync::Plugin(ByPlugin {
-                        plugin: fragment.plugin.to_string(),
-                        inbox_folders: Folders::inbox(),
-                        kept_folders: Vec::new(),
-                    }),
-                });
+                next.accounts.push(fragment.account_entry(email));
                 Roster::new(next.accounts.clone())
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }
