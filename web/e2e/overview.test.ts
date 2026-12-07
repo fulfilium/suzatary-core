@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { atTheBox, atTheTerminal, BASE, PHONE, sealedPosts, suite, WRITE_BASE } from "./harness";
+import { atTheBox, atTheTerminal, BASE, PHONE, notInTheClear, suite, WRITE_BASE } from "./harness";
 
 const app = await suite("overview");
 
@@ -150,7 +150,7 @@ app.scene("a calendar that lost its link draws its fix card, and storing it heal
 
   // ⚠️ NOT ONLY THE DOM: the one object the tab posts holds the value sealed to the card's key; no request holds it in the clear, and no response does.
   const traffic = await stopCapture();
-  assert.equal(sealedPosts(traffic, FIXTURE_VALUE).length, 1, `one object held the value, sealed: ${JSON.stringify(traffic.map((e) => e.url))}`);
+  notInTheClear(traffic, FIXTURE_VALUE)
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(FIXTURE_VALUE), false, `a response carried the value: ${exchange.url}`);
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "the value never reached the page");
 });

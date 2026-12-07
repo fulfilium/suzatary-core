@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { sealedPosts, suite, trustThisDevice, opened } from "./harness";
+import { notInTheClear, suite, trustThisDevice, opened } from "./harness";
 
 const app = await suite("google");
 
@@ -134,7 +134,7 @@ app.scene("a Google account connects from Settings in one walk, and a calendar c
   await app.page.click(`${clientCard} .act-store`);
   await app.page.waitFor(`document.querySelector('${cardOf("google_sign_in")} .act-sign_in') !== null`, { timeout: 20000 });
   const traffic = await stopCapture();
-  assert.equal(sealedPosts(traffic, SECRET).length, 1, `one object held the client, sealed: ${JSON.stringify(traffic.map((e) => e.url))}`);
+  notInTheClear(traffic, SECRET)
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(SECRET), false, `an answer carried it: ${exchange.url}`);
   assert.ok(stored().includes(SECRET), "the client's secret is kept");
 

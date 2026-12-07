@@ -2,14 +2,14 @@
  * A secret asked for in the Inbox: the card the fixture's `a_secret_ask` seeds asks for the coding routine's token over
  * the write server's isolated `secretspec` store, because the scene proves the secretary's card and the box's card on
  * the Settings line are the same tap. The card names the key in words over a masked field, Store over an empty field
- * sends nothing, and the tap settles the decision with the value in exactly one signed object, sealed, and no request or response in the clear; the key may
+ * sends nothing, and the tap settles the decision with the value in no request or response in the clear; the key may
  * already resolve when the scene starts (`overview.test.ts` checks the fresh start). The model's credential is asked
  * for only by its sign-in card, never by a Secret card.
  */
 
 import assert from "node:assert/strict";
 
-import { WRITE_BASE, sealedPosts, suite } from "./harness";
+import { WRITE_BASE, notInTheClear, suite } from "./harness";
 
 const app = await suite("tapsecret");
 
@@ -79,11 +79,7 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
   await app.page.waitFor(`document.querySelector('${CARD}') === null`, { timeout: 10000 });
 
   const traffic = await stopCapture();
-  assert.equal(
-    sealedPosts(traffic, FIXTURE_VALUE).length,
-    1,
-    `exactly one object held the value, sealed: ${JSON.stringify(traffic.map((exchange) => exchange.url))}`,
-  );
+  notInTheClear(traffic, FIXTURE_VALUE);
   for (const exchange of traffic) {
     assert.equal(
       exchange.responseBody.includes(FIXTURE_VALUE),

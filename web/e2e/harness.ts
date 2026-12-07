@@ -156,19 +156,16 @@ export async function trustThisDevice(page: Page, base: string, instance?: strin
  * device key: an expression of a function of the path and the body's text, answering the `fetch`'s promise.
  */
 /**
- * What a value typed into a card puts on the wire: no request carries it in the clear, and each tap that holds it is an
- * object the tab signs and posts to the inbox, the value sealed to the card's one-time key. The posts that hold one.
+ * A value typed into a card is sealed in the tab, and the object that holds it is posted by the core's worker, whose
+ * requests the page's capture does not see. What the capture does see must hold the value in no request and no answer;
+ * `app/cli/tests/secretary.rs` pins that the stored tap holds it only sealed.
  */
-export function sealedPosts(
-  traffic: readonly { url: string; requestBody: string }[],
-  value: string,
-): readonly { url: string; requestBody: string }[] {
+export function notInTheClear(traffic: readonly { url: string; requestBody: string; responseBody: string }[], value: string): void {
   assert.deepEqual(
-    traffic.filter((exchange) => exchange.requestBody.includes(value)).map((exchange) => exchange.url),
+    traffic.filter((exchange) => exchange.requestBody.includes(value) || exchange.responseBody.includes(value)).map((exchange) => exchange.url),
     [],
-    "a request carried the value in the clear",
+    "a request or an answer carried the value in the clear",
   );
-  return traffic.filter((exchange) => exchange.url.endsWith("/api/stores/inbox/objects") && exchange.requestBody.includes("TappedValue"));
 }
 
 export const SIGNED_POST = `(async (path, body) => {

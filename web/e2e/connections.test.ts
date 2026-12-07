@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { sealedPosts, suite, trustThisDevice, opened } from "./harness";
+import { notInTheClear, suite, trustThisDevice, opened } from "./harness";
 
 const app = await suite("connections");
 
@@ -48,7 +48,7 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere, a
   await app.page.waitFor(`document.querySelector('${grant}') !== null`, { timeout: 20000 });
   const traffic = await stopCapture();
 
-  assert.equal(sealedPosts(traffic, LINK).length, 1, `one object held the link, sealed: ${JSON.stringify(traffic.map((e) => e.url))}`);
+  notInTheClear(traffic, LINK)
   for (const exchange of traffic) {
     assert.equal(exchange.responseBody.includes("private-e2e-9b1c"), false, `a response carried the link: ${exchange.url}`);
   }

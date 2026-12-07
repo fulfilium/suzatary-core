@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { sealedPosts, suite, trustThisDevice } from "./harness";
+import { notInTheClear, suite, trustThisDevice } from "./harness";
 
 const app = await suite("links");
 
@@ -55,8 +55,7 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   const traffic = await stopCapture();
   assert.equal(stored().includes(LINK), true, "the link pasted once is stored");
   assert.match(readFileSync(INSTANCE, "utf8"), /"https:\/\/cal\.example\.test"/, "the origin is allowed in the instance file");
-  const carrying = sealedPosts(traffic, LINK);
-  assert.equal(carrying.length, 2, `the refused tap and the one Allow sent, sealed: ${JSON.stringify(carrying.map((e) => e.url))}`);
+  notInTheClear(traffic, LINK)
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes("private-links-4d2e"), false, `a response carried the link: ${exchange.url}`);
 
   // Checked at the tap, not at the timer: unreachable, in the owner's words, and asked for again on its line.

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { sealedPosts, suite, trustThisDevice } from "./harness";
+import { notInTheClear, suite, trustThisDevice } from "./harness";
 
 const app = await suite("bootstrap");
 
@@ -51,7 +51,7 @@ app.scene("with no model answering, Settings connects one by signing in", async 
   await app.page.waitFor(`document.querySelector(".settingsunanswered") === null`, { timeout: 30000 });
 
   const traffic = await stopCapture();
-  assert.equal(sealedPosts(traffic, CODE).length, 1, `one object held the code, sealed: ${JSON.stringify(traffic.map((e) => e.url))}`);
+  notInTheClear(traffic, CODE)
   for (const exchange of traffic) {
     assert.equal(exchange.requestBody.includes(TOKEN), false, `a request carried the token: ${exchange.url}`);
     assert.equal(exchange.responseBody.includes(TOKEN), false, `a response carried the token: ${exchange.url}`);
