@@ -456,7 +456,8 @@ outputs_maker=web-inputs
 # The tree entry (a path no checkout holds) of each output of web-inputs, by the variable that
 # names its store path.
 declare -A output_at=([SUZATARY_WIRE_TS]=web/src/wire/generated [SUZATARY_PRODROME_WASM]=web/modules/prodrome
-  [SUZATARY_VIEWS_WASM]=web/modules/views [SUZATARY_TYPST_WASM]=web/modules/typst [SUZATARY_PRODROME_CONFORMANCE]=web/modules/vectors)
+  [SUZATARY_VIEWS_WASM]=web/modules/views [SUZATARY_TYPST_WASM]=web/modules/typst [SUZATARY_PRODROME_CONFORMANCE]=web/modules/vectors
+  [SUZATARY_FRAMEWORK_WEB]=web/src/prosopon)
 # What the steps never read; app/cli/tests/guards/merge_gate.rs holds the sources to it.
 # `cli_only`: files every Rust and web unit skips unless crate_reads declares one for it.
 cli_only=CHANGELOG.md,changelog.d,CLAUDE.md,app/release.toml
@@ -611,7 +612,8 @@ web_outputs() {
   done
 }
 web_outputs=(SUZATARY_WIRE_TS=suzatary-web-ts SUZATARY_PRODROME_CONFORMANCE=suzatary-vector-json
-  SUZATARY_PRODROME_WASM=suzatary-wasm SUZATARY_VIEWS_WASM=suzatary-views-wasm SUZATARY_TYPST_WASM=suzatary-typst-wasm)
+  SUZATARY_PRODROME_WASM=suzatary-wasm SUZATARY_VIEWS_WASM=suzatary-views-wasm SUZATARY_TYPST_WASM=suzatary-typst-wasm
+  SUZATARY_FRAMEWORK_WEB=suzatary-framework-web)
 # in_build <build> <output>: the output in that wasm build (flake.nix's wasmBuilds).
 in_build() { case "$1 $2" in "development suzatary-wasm" | "development suzatary-views-wasm") echo "$2-dev" ;; *) echo "$2" ;; esac; }
 # content_digest <dir>: a hash of the names and bytes of the files under <dir>, through links, so
@@ -733,7 +735,7 @@ live_reads=(CLAUDE.md app/Cargo.toml app/Cargo.lock app/wit app/address app/base
   app/services app/grant app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml app/plugin-ics/plugin.toml
   app/plugin-fence/Cargo.toml app/wasm/Cargo.toml app/cli/Cargo.toml app/cli/src
   app/cli/tests/common app/cli/tests/this_box.rs app/cli/tests/all.rs
-  app/testkit app/script-guards/Cargo.toml app/viewtree/Cargo.toml app/tiles/Cargo.toml app/prosopon/Cargo.toml app/prosopon-example/Cargo.toml app/pages/Cargo.toml app/tooling tokens.typ
+  app/testkit app/script-guards/Cargo.toml app/pages/Cargo.toml app/tooling tokens.typ
   web/static/tokens.css
   web/static/style.css)
 for module in "${live_modules[@]}"; do live_reads+=("app/cli/tests/$module.rs"); done
@@ -864,9 +866,9 @@ if [[ -n "$affected" ]]; then
 fi
 
 # One `<unit>\t<the paths it skips>` line each, or a failure, saying why on stderr, when the graph
-# cannot be read. It reads the tree alone: the generated wire, which no checkout holds before
-# web-inputs, is external.
-generated_wire=('--external:*/generated/wire' '--external:*/generated/payload' '--external:*/generated/pages' '--external:*/generated/viewtree')
+# cannot be read. It reads the tree alone: the generated wire and the framework's runtime, which no checkout holds before
+# web-inputs, are external.
+generated_wire=('--external:*/generated/wire' '--external:*/generated/payload' '--external:*/generated/pages' '--external:*/generated/viewtree' '--external:./prosopon/*' '--external:../prosopon/*' '--external:../src/prosopon/*')
 units_for() {
   local i="$1" dir
   case "${s_reads[i]}" in

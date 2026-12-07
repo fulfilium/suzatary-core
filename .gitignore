@@ -41,6 +41,9 @@ app/target-*/
 # kept in step by hand.
 web/src/wire/generated/
 
+# The page framework's runtime, put here from its flake input by scripts/web-inputs.sh.
+web/src/prosopon/
+
 # proptest's shrunk counterexamples. A cache of seeds, not source: this repo
 # has never tracked one, and a checked-in case from an agent's own development
 # would pin the generator it happened to have that afternoon.

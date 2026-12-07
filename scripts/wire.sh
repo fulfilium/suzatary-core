@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Generates the browser's wire into web/src/wire/generated/ (git-ignored): wire.ts (the types of
 # app/api/src/wire.rs and core's wire/, via ts-rs), payload.ts (their decoders), pages.ts (each
-# page's host contract) and viewtree.ts and prosopon.ts (the framework's own: what a host and a program exchange, the second with the
-# application's types as parameters).
+# page's host contract) and viewtree.ts and prosopon.ts (the framework's own, from its flake input: what a host and a
+# program exchange, the second with the application's types as parameters).
 # The wire is declared once, in Rust.
 #
 # `$SUZATARY_WIRE_TS` names a directory holding them already (`nix build .#suzatary-web-ts`);
-# without it this runs the derivation's own `cargo test` into a scratch directory.
+# without it this runs the derivation's own `cargo test` into a scratch directory, and takes the framework's two files
+# from `nix build .#suzatary-framework-ts`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,12 +21,11 @@ else
   trap 'rm -rf "$wire_dir"' EXIT
   echo "==> generating the wire's TypeScript (cargo test -p suzatary-api; no .#suzatary-web-ts supplied)"
   if ! ( cd app && TS_RS_EXPORT_DIR="$wire_dir" cargo test -p suzatary-api --lib -- wire::tests::generates &&
-    TS_RS_EXPORT_DIR="$wire_dir" cargo test -p suzatary-pages --test boundary -- generates &&
-    TS_RS_EXPORT_DIR="$wire_dir" cargo test -p viewtree --features host --test contract &&
-    TS_RS_EXPORT_DIR="$wire_dir" cargo test -p prosopon --test contract ) >&2; then
+    TS_RS_EXPORT_DIR="$wire_dir" cargo test -p suzatary-pages --test boundary -- generates ) >&2; then
     echo "wire.sh: generating wire.ts failed — run inside 'nix develop .#triage', or set SUZATARY_WIRE_TS" >&2
     exit 1
   fi
+  cp -t "$wire_dir" "$(nix build "$root#suzatary-framework-ts" --no-link --print-out-paths)"/{viewtree,prosopon}.ts
 fi
 generated=web/src/wire/generated
 rm -rf "$generated"
