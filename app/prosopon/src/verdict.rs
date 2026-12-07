@@ -7,7 +7,7 @@ use viewtree::{Owing, Verdicts};
 
 use crate::Effect;
 
-/// An effect without its fields: one case for each case of [`Effect`](crate::Effect) but `Other`.
+/// An effect without its fields: one case for each case of [`Effect`] but `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Again,
