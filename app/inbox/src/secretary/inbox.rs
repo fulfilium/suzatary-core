@@ -835,18 +835,6 @@ pub fn end<C: Prodrome<InboxEvent> + ?Sized>(
         .map(|response| matches!(response, Response::Ran(_)))
 }
 
-/// [`end`] under the inbox's lock, which the caller has taken.
-pub fn end_held<C: Prodrome<InboxEvent> + ?Sized>(
-    caps: &C,
-    id: &ProposalId,
-    by: &Actor,
-    at: Datetime,
-    ended: Performed,
-) -> Result<bool, Refusal> {
-    transition_held(caps, id, by, at, |object| Ok(ending(object, ended)))
-        .map(|response| matches!(response, Response::Ran(_)))
-}
-
 fn shown(object: &Object) -> Option<&Responded<Check>> {
     object.reading.shown().map(|answer| &answer.response)
 }

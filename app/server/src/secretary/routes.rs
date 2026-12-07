@@ -15,7 +15,6 @@ use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
-use suzatary_cards::secretary::noticed::Lock;
 use suzatary_cards::secretary::{connections, google_sign_in};
 use suzatary_connect::connect;
 use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
@@ -1185,17 +1184,14 @@ fn afterwards(
         .map(|_| ()),
         Some(Then::Grant(plugin, origin)) => connections::grant(
             caps.secretary.files_into(),
-            Lock::Take,
             &plugin,
             &origin,
             &caps.secretary.configuration.release(),
         ),
         Some(Then::Connect(connection)) => {
-            connections::connect(caps.secretary.files_into(), Lock::Take, connection, card)
+            connections::connect(caps.secretary.files_into(), connection, card)
         }
-        Some(Then::Retire(link)) => {
-            connections::retire(caps.secretary.files_into(), Lock::Take, link, card)
-        }
+        Some(Then::Retire(link)) => connections::retire(caps.secretary.files_into(), link, card),
         Some(Then::Check(plugin)) => {
             effectors
                 .checks
