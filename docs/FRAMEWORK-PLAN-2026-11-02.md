@@ -560,10 +560,20 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        a union of the same cases. `context.toml` lists `[framework]` units, and the context guard
        refuses one whose `depends` names a unit that is not in that list.
     2. *Left:* the painter and the runtime's effect handlers (`web/src/painter/`) as a package of
-       the framework, with the wire types of `prosopon` generated for it; the example application
-       of §4 (a counter, a keyed list, a Typst block); one command that builds and serves the
-       example with no deployment; then the repository, and Suzatary taking it by revision.
-    3. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
+       the framework, with the wire types of `prosopon` generated for it; one command that builds
+       and serves the example with no deployment; then the repository, and Suzatary taking it by
+       revision.
+    3. *Built (2026-12-07), the example application:* the crate `app/prosopon-example`, a
+       framework unit that depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone.
+       It is a counter, a keyed list with a field per row (typing, Up, Down, and a focus effect
+       for a new row) and the count as a Typst block; the host answers the block's ask with HTML,
+       and the program hands it back as `Effect::Rendered`. Its scene test
+       (`app/prosopon-example/tests/scene.rs`) drives it through the JSON host and checks that a
+       reorder makes and removes no node and each row keeps its field and words. It found one
+       missing piece, now in `prosopon`: `Never` had no `Asks` impl, so a program with no effects
+       of its own could not use `Effect`. *Left:* a browser page for it, which waits on the web
+       package of step 2, and the one command that serves it (stage 4).
+    4. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
        references (`named.rs`), `reading::View` and `reading::One`, which draw Suzatary's masthead
        and look up its references. A generic one-reading page needs a chrome parameter; it joins
        step 2 once the example application has a chrome of its own.
