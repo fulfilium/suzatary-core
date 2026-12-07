@@ -36,8 +36,10 @@ fn heard(input: Input) -> Option<Msg> {
     match input {
         Input::Answered { ask, answer } => Some(Msg::Answered(ask, answer)),
         Input::Context(Nothing {}) => None,
-        Input::Held { ask, .. } => match ask {},
-        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+        Input::Held { ask, .. }
+        | Input::Heard { ask, .. }
+        | Input::Opened { ask }
+        | Input::Lost { ask } => match ask {},
     }
 }
 
