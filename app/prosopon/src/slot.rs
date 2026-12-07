@@ -3,7 +3,7 @@ use viewtree::asks::Kinded;
 use crate::never::Never;
 
 /// A page's name for a source, and for each ask it makes of the host; the case is the input the
-/// ask comes back as. The host names it by a [`Handle`].
+/// ask comes back as. The host names it by a [`Handle`](viewtree::asks::Handle).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot<H, A, S = Never> {
     Held(H),
