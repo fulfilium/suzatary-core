@@ -165,7 +165,17 @@ pub(crate) fn device(
 ) -> Result<Json<suzatary_signatures::wire::signatures::DevicePayload>, Refusal> {
     let caps = call.chain.caps;
     let Registrant(actor, key) = &call.guard;
-    devices::register_device(caps.devices, caps.secretary.clock, &call.body, actor, key).map(Json)
+    let token = devices::PushToken::new(&call.body.token)
+        .map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let at = caps.secretary.clock.now();
+    devices::register(caps.devices, actor, call.body.platform, &token, at, key)?;
+    let count = devices::everyone(caps.devices)?
+        .get(actor.as_str())
+        .map_or(0, |phones| phones.0.len());
+    Ok(Json(suzatary_signatures::wire::signatures::DevicePayload {
+        ok: true,
+        devices: u32::try_from(count).unwrap_or(u32::MAX),
+    }))
 }
 
 pub(crate) struct DeviceKey(PublicKey);

@@ -34,7 +34,7 @@ use suzatary_memory::secretary::memory::{Fact, Kind, Origin};
 use suzatary_record::record::{ChainEvent, mk_authored};
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
-use suzatary_testkit::world::{At, Fixed};
+use suzatary_testkit::world::Fixed;
 use suzatary_triage::mail::known::Known;
 use suzatary_triage::mail::local_state::Kept;
 use suzatary_triage::mail::state::Decision;
@@ -477,12 +477,12 @@ fn calendar_schema() -> prodrome_declared::Declaration {
 fn devices(root: &Path) {
     let store = suzatary_io_chains::devices::Devices::open(root.join("devices"));
     let register = |actor: &str, platform: &str, token: &str, minute: u32| {
-        suzatary_signatures::devices::register_device(
+        suzatary_signatures::devices::register(
             &store,
-            &At(at(14, minute)),
-            &serde_json::from_value(serde_json::json!({"platform": platform, "token": token}))
-                .expect("a registration"),
             &Actor::new(actor).expect("an actor"),
+            serde_json::from_value(serde_json::json!(platform)).expect("a platform"),
+            &suzatary_signatures::devices::PushToken::new(token).expect("a token"),
+            at(14, minute),
             &suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         )
         .expect("registers");
