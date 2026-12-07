@@ -1123,13 +1123,13 @@ pub fn retry(
                     "only a calendar event is performed again",
                 ));
             };
-            let performed = calendar_event(
+            let again = calendar_event(
                 (edits, (caps.secrets, settables), performer),
                 (&at.conversation, at.index, card, &asked.proposer),
                 (act, account),
                 consent,
             );
-            inbox::submit(caps.inbox, card, by, now, performed)?;
+            inbox::submit(caps.inbox, card, by, now, again)?;
         }
         Performed::Tried(tried) => {
             let Some(why) = tried.said() else {
