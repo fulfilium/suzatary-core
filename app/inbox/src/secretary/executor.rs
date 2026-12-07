@@ -68,12 +68,13 @@ pub enum Looked {
     Unread,
 }
 
-/// What to do with a due tap.
+/// What to do with a due tap, or with any held request whose effect can be found: `R` is what a
+/// found effect records.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Act {
+pub enum Act<R = Done> {
     Perform,
     /// Record that the effect took place, perform nothing.
-    Record(Done),
+    Record(R),
 }
 
 /// What a card's reading lets a tap do.
