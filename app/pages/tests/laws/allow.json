@@ -402,7 +402,6 @@
          "by": {
           "kind": "setup"
          },
-         "check": "I checked",
          "failed": "Not done",
          "fields": [],
          "files": [],
@@ -454,7 +453,6 @@
          "by": {
           "kind": "box"
          },
-         "check": "I checked",
          "failed": "Not done",
          "fields": [
           {
@@ -516,7 +514,6 @@
          "by": {
           "kind": "box"
          },
-         "check": "I checked",
          "failed": "Not done",
          "fields": [
           {
@@ -587,7 +584,6 @@
          "by": {
           "kind": "box"
          },
-         "check": "I checked",
          "failed": "Not done",
          "fields": [
           {
