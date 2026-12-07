@@ -39,7 +39,8 @@ pub(crate) fn drawn(
 }
 
 /// `GET …/proposals/<n>/key`: the public half of the key the card takes its value under, which a
-/// first read draws and keeps. A card that takes no value has none.
+/// first read draws and keeps. A card that takes no value, or that no tap performs any more, has
+/// none.
 pub(crate) fn key(
     call: &Call<Reader, ProposalRef, ()>,
 ) -> Result<Json<suzatary_api::wire::SealTo>, Refusal> {
@@ -48,16 +49,16 @@ pub(crate) fn key(
         .card_keys
         .as_deref()
         .ok_or_else(|| Refusal::conflict("this box keeps no card keys"))?;
-    let (id, proposal) = state.with_cards(|caps, _| {
+    let (id, takes_value) = state.with_cards(|caps, _| {
         let stored = conversations::read(caps.secretary.conversations, &card.conversation)?;
         let fold = inbox::fold(caps.secretary.inbox)?;
         let standing = stored.standing(card.index, &fold)?;
         Ok((
             standing.object.id.clone(),
-            standing.object.asked.proposal.clone(),
+            standing.object.reading.performs() && standing.object.asked.proposal.takes_value(),
         ))
     })?;
-    if !proposal.takes_value() {
+    if !takes_value {
         return Err(Refusal::conflict("this card takes no value"));
     }
     let public = keys
