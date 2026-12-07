@@ -14,6 +14,8 @@ pub enum Shape {
     Address,
     /// A Microsoft account's address and tenant.
     Microsoft,
+    /// A plugin account's address and the option its bundle's choice lists.
+    Plugin,
     Folder,
 }
 
@@ -25,6 +27,7 @@ impl Shape {
             Shape::Label => "a label",
             Shape::Address => "an email address",
             Shape::Microsoft => "an email address and a tenant (organizations or consumers)",
+            Shape::Plugin => "an email address and one option of the bundle's choice",
             Shape::Folder => "a Drive folder",
         }
     }
@@ -42,6 +45,10 @@ impl Shape {
             Shape::Microsoft => {
                 "reply with its email address and whether it is a work or school account or a \
                  personal one, and the card that connects it comes next"
+            }
+            Shape::Plugin => {
+                "reply with its email address and which of the bundle's options it uses, and the \
+                 card that connects it comes next"
             }
             Shape::Folder => {
                 "reply with the folder's path in your Drive, such as /Documents/Taxes, and the \
@@ -62,6 +69,11 @@ pub enum Params {
         email: EmailAddress,
         tenant: Authority,
     },
+    /// The option is checked against the bundle's choice where the connection is written.
+    Plugin {
+        email: EmailAddress,
+        choice: String,
+    },
     Folder(DrivePath),
 }
 
@@ -73,6 +85,7 @@ impl Params {
             Params::Label(_) => Shape::Label,
             Params::Address(_) => Shape::Address,
             Params::Microsoft { .. } => Shape::Microsoft,
+            Params::Plugin { .. } => Shape::Plugin,
             Params::Folder(_) => Shape::Folder,
         }
     }
@@ -86,6 +99,9 @@ impl Params {
             Params::Address(email) => vec![email.as_str().to_owned()],
             Params::Microsoft { email, tenant } => {
                 vec![email.as_str().to_owned(), tenant.as_str().to_owned()]
+            }
+            Params::Plugin { email, choice } => {
+                vec![email.as_str().to_owned(), choice.clone()]
             }
             Params::Folder(folder) => vec![folder.to_string()],
         }
@@ -115,6 +131,10 @@ impl Params {
                     param: "tenant",
                     said: refused.to_string(),
                 })?,
+            },
+            (Shape::Plugin, [address, choice]) => Params::Plugin {
+                email: email(address)?,
+                choice: choice.clone(),
             },
             (Shape::Folder, [folder]) => Params::Folder(folder.parse().map_err(
                 |refused: suzatary_base::drive_path::DrivePathError| Refused::Param {

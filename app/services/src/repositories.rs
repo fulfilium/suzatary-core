@@ -8,7 +8,7 @@ pub use suzatary_base::repo_ids::{CommitId, RepoName, RepoPath, Rev};
 pub const MAX_FILE_BYTES: u64 = suzatary_held::secretary::attached::MAX_TOTAL;
 
 /// The most of one file [`readable`] shows, in bytes.
-pub const MAX_TEXT_BYTES: usize = 100 * 1024;
+const MAX_TEXT_BYTES: usize = 100 * 1024;
 
 /// Why a read produced nothing.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -114,7 +114,7 @@ pub struct InBranch {
     pub tip: CommitId,
 }
 
-/// Cut at [`MAX_TEXT_BYTES`], saying so.
+/// Cut at `MAX_TEXT_BYTES`, saying so.
 ///
 /// # Errors
 /// A binary file, which is attached, never read.
