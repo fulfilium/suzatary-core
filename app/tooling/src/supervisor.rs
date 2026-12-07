@@ -55,35 +55,25 @@ pub fn keep_children() -> std::io::Result<()> {
 /// gate's own, so a gate told to stop has stopped its lanes before the train kills it.
 pub(crate) const GRACE: Duration = Duration::from_secs(10);
 
-/// Where a child's output goes.
-pub(crate) enum Capture {
-    /// Stdout and stderr written to the file and shown on stderr, as `tee`.
-    Tee(PathBuf),
-    /// The train's own stdin, stdout and stderr, and its process group: a command the train
-    /// runs on its own behalf (`train locked`), which the terminal's signals reach directly.
-    Own,
-}
-
 enum Mail<K, A> {
     Event(Event<K, A>),
     Value(Box<dyn std::any::Any + Send>),
 }
 
-/// A child the runner started: a process group led by it, or a `Capture::Own` process alone.
+/// A child the runner started: the process group it leads.
 #[derive(Clone, Copy, Debug)]
-pub enum Child {
-    Group(Pid),
-    Process(Pid),
-}
+pub struct Child(Pid);
 
 impl Child {
-    /// Sends `signal` to every process of the group, or to the process; one already gone is no
-    /// error.
+    /// Sends `signal` to every process of the group; one already gone is no error.
     pub fn signal(self, signal: Signal) {
-        let _ = match self {
-            Child::Group(pid) => rustix::process::kill_process_group(pid, signal),
-            Child::Process(pid) => rustix::process::kill_process(pid, signal),
-        };
+        let _ = rustix::process::kill_process_group(self.0, signal);
+    }
+
+    /// The group's id.
+    #[must_use]
+    pub fn group(self) -> Pid {
+        self.0
     }
 }
 
@@ -123,24 +113,17 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
         })
     }
 
-    /// Starts `cmd` as `key`; its `Exited` comes once its whole group is gone. When the leader
+    /// Starts `cmd` as `key`, its output written to the file `log` and shown on stderr, as `tee`;
+    /// its `Exited` comes once its whole group is gone. When the leader
     /// ends, the rest of its group is stopped (TERM, then KILL after `GRACE`), as the shell's
     /// `group_wait` did, and its output is read only until the group is gone, whatever else still
     /// holds the pipe. A command that cannot start ends at once, its status unread.
-    pub fn start(&mut self, key: K, mut cmd: Command, capture: Capture) -> Option<Child> {
-        let own = matches!(capture, Capture::Own);
-        if !own {
-            cmd.process_group(0).stdin(Stdio::null());
-        }
+    pub fn start(&mut self, key: K, mut cmd: Command, log: PathBuf) -> Option<Child> {
+        cmd.process_group(0).stdin(Stdio::null());
         let spawned = (|| {
-            let copy = match capture {
-                Capture::Own => None,
-                Capture::Tee(path) => {
-                    let (read, write) = std::io::pipe()?;
-                    cmd.stdout(write.try_clone()?).stderr(write);
-                    Some((read, std::fs::File::create(path)?))
-                }
-            };
+            let (read, write) = std::io::pipe()?;
+            cmd.stdout(write.try_clone()?).stderr(write);
+            let copy = (read, std::fs::File::create(log)?);
             // The wake-up is made before the child, so its failure is a start that failed.
             let wake = std::io::pipe()?;
             Ok::<_, std::io::Error>((cmd.spawn()?, copy, wake))
@@ -162,23 +145,18 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
         let to = self.to.clone();
         std::thread::spawn(move || {
             let reader = std::thread::spawn(move || {
-                if let Some((read, mut log)) = copy {
-                    drain(read, &woken, |bytes| {
-                        let _ = log.write_all(bytes);
-                        let _ = std::io::stderr().write_all(bytes);
-                    });
-                }
+                let (read, mut log) = copy;
+                drain(read, &woken, |bytes| {
+                    let _ = log.write_all(bytes);
+                    let _ = std::io::stderr().write_all(bytes);
+                });
             });
-            let status = if own { reap(pid) } else { reap_group(pid) };
+            let status = reap_group(pid);
             drop(wake);
             let _ = reader.join();
             let _ = to.send(Mail::Event(Event::Exited { key, status }));
         });
-        Some(if own {
-            Child::Process(pid)
-        } else {
-            Child::Group(pid)
-        })
+        Some(Child(pid))
     }
 
     /// `alarm` comes as an event once `after` has passed.
@@ -264,16 +242,6 @@ fn reap_group(pid: Pid) -> Status {
     }
     drop(gone);
     status
-}
-
-fn reap(pid: Pid) -> Status {
-    loop {
-        match rustix::process::waitpid(Some(pid), WaitOptions::empty()) {
-            Ok(Some((_, st))) => return Status::Read(code(st)),
-            Err(rustix::io::Errno::INTR) | Ok(None) => {}
-            Err(_) => return Status::Unread,
-        }
-    }
 }
 
 /// Copies what `from` gives to `sink` until its end, or, once `woken` is readable (the group is

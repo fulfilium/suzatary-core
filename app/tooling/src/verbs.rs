@@ -1,13 +1,12 @@
 //! The verbs that run a gate: `nightly`, `failing` and `locked`.
 
 use crate::data::Data;
-use crate::gate_run::{Depth, HOLDER, Kept, SCRIPTS, TRAIN_READS, Train, said};
+use crate::gate_run::{Depth, Kept, SCRIPTS, TRAIN_READS, Train, said};
 use crate::gating::Plan;
 use crate::job_log::Red;
 use crate::lock::Holder;
 use crate::oid::Oid;
 use crate::{Error, Half, Outcome, Reading, git};
-use std::process::Command;
 
 impl Train {
     /// A nightly gate's start: inside `.#triage` with nothing beside it, the lock taken (after a
@@ -93,13 +92,6 @@ impl Train {
         Ok(())
     }
 
-    /// `scripts/train.sh <verb>` under this train's lock: its status.
-    fn shell(&mut self, verb: &[&str]) -> Result<u8, Error> {
-        let mut cmd = Command::new(self.scripts.join("train.sh"));
-        cmd.args(verb).env(HOLDER, std::process::id().to_string());
-        self.attend(cmd)
-    }
-
     /// What a red half's log says.
     pub fn red(&self, half: Half, commit: &Oid) -> Result<Red, Error> {
         Ok(Red::of(&read_or_empty(&self.log(half, commit)?)?))
@@ -113,23 +105,22 @@ impl Train {
     }
 
     /// `nightly`: both halves of origin/master, full, neither stopping the other; a red half files
-    /// a todo (`train.sh nightly-report`). It waits for a running train's lock.
+    /// a todo (`report`). It waits for a running train's lock.
     pub fn nightly(&mut self) -> Result<u8, Error> {
         self.begin()?;
         let commit = git::commit("origin/master")?;
         self.run(Plan::nightly(commit.clone()))?;
-        let commit_word = commit.to_string();
-        let (mut report, mut silent) = (vec!["nightly-report", &commit_word], Vec::new());
+        let (mut reds, mut silent) = (Vec::new(), Vec::new());
         for half in Half::BOTH {
             match self.reading(half, &commit)? {
                 Reading::Agreed(Outcome::Green) => {}
-                Reading::Agreed(Outcome::Red) => report.push(half.name()),
+                Reading::Agreed(Outcome::Red) => reds.push(half),
                 Reading::Unjudged | Reading::Finding => silent.push(half.name()),
             }
         }
         // A night with no red and a half that said nothing did not pass: the report would say so.
-        let status = if report.len() > 2 || silent.is_empty() {
-            self.shell(&report)?
+        let status = if !reds.is_empty() || silent.is_empty() {
+            self.report_nightly(&commit, &reds)?
         } else {
             0
         };
@@ -142,16 +133,6 @@ impl Train {
             )));
         }
         Ok(status)
-    }
-
-    /// `locked <verb> -- <command>...`: the command run under the train's lock, a signal passed on
-    /// to it; its status.
-    pub fn locked(&mut self, verb: &str, command: &[String]) -> Result<u8, Error> {
-        self.lock = Some(self.holder(verb).take()?);
-        let mut cmd = Command::new(&command[0]);
-        cmd.args(&command[1..])
-            .env(HOLDER, std::process::id().to_string());
-        self.attend(cmd)
     }
 }
 
