@@ -80,6 +80,7 @@ pub enum RawFlowTable {
         scope: String,
     },
     DeviceCode {
+        device: String,
         token: String,
         #[serde(rename = "client-id")]
         client_id: String,
@@ -117,11 +118,15 @@ impl RawFlow {
         match self {
             RawFlow::Word(word) => Flow::parse(&word),
             RawFlow::Table(RawFlowTable::DeviceCode {
+                device,
                 token,
                 client_id,
                 scope,
             }) => Ok(Flow::DeviceCode(DeviceCode::declare(
-                grant, &token, &client_id, &scope,
+                grant,
+                (&device, &token),
+                &client_id,
+                &scope,
             )?)),
             RawFlow::Table(RawFlowTable::JwtBearer { token, scope }) => {
                 Ok(Flow::JwtBearer(JwtBearer::declare(grant, &token, &scope)?))

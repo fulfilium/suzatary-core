@@ -14,7 +14,7 @@ use suzatary_grant::{
 };
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
 use suzatary_io_access::http::{HttpError, Req};
-use suzatary_mail::mail::oauth::{Answered, FormPost};
+use suzatary_mail::mail::oauth::{Answered, FormPost, OauthError};
 use suzatary_services::plugin::{Admitted, Use};
 
 use crate::{Credential, Effects, Rotated, Wall};
@@ -104,7 +104,17 @@ pub(crate) fn mint<U: Use>(
         }
     };
     let answered = answer(effects, &post, left)?;
-    match Refreshed::read(&answered).map_err(|refused| failed(refused.to_string()))? {
+    let read = Refreshed::read(&answered).map_err(|refused| match refused {
+        OauthError::AdminApproval { code, description } => Refusal::NeedsAdministrator {
+            grant: name.clone(),
+            code: Said::clip(code),
+            description: Said::clip(description),
+        },
+        other @ (OauthError::Unreadable { .. }
+        | OauthError::Refused { .. }
+        | OauthError::NotMicrosoft { .. }) => failed(other.to_string()),
+    });
+    match read? {
         Refreshed::Token(access) => Ok(access.token),
         Refreshed::Rotated(access, refresh) => {
             let rotated = match stored {
@@ -179,7 +189,11 @@ fn seconds(wall: Wall) -> i64 {
 }
 
 /// One token request, answered as the provider's JSON.
-fn answer(effects: &Effects, post: &FormPost, left: Duration) -> Result<Answered, Refusal> {
+pub(crate) fn answer(
+    effects: &Effects,
+    post: &FormPost,
+    left: Duration,
+) -> Result<Answered, Refusal> {
     let fields: Vec<(&str, &str)> = post
         .form
         .iter()
@@ -242,6 +256,7 @@ mod tests {
     const DEVICE_CODE: &str = r#"
         kind = "device-code"
         token = "https://login.example.test/token"
+        device = "https://login.example.test/devicecode"
         client-id = "client-1"
         scope = "api offline_access"
     "#;

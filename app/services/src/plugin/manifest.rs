@@ -325,7 +325,7 @@ pub(super) mod tests {
 
         [[plugins.grants]]
         name = "PLUGIN_MAIL_READ"
-        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "s" }
+        flow = { kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "s" }
         purpose = ["read"]
         server = "imap.example.test:993"
 
@@ -337,7 +337,7 @@ pub(super) mod tests {
 
         [[plugins.grants]]
         name = "PLUGIN_MAIL_API"
-        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "s" }
+        flow = { kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "s" }
         purpose = ["read", "send"]
         origin = "https://api.example.test"
         paths = ["/mail/v1/"]
@@ -585,7 +585,7 @@ pub(super) mod tests {
         purpose = ["read"]
         origin = "https://api.example.test"
         paths = ["/v1/"]
-        flow = { kind = "device-code", token = "https://login.example.test/token", client-id = "client-1", scope = "https://api.example.test/statements offline_access" }
+        flow = { kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "https://api.example.test/statements offline_access" }
     "#;
 
     /// A bundle selects a sign-in flow by data, and each way its table could send a secret

@@ -5,28 +5,54 @@ use toml::{Table, Value};
 
 use super::Purpose;
 use crate::group::Group;
-use suzatary_health::health::plugin::{MAX_SETUP_TEXT, ManifestError, Origin, PluginName};
+use suzatary_health::health::plugin::{
+    CredentialName, MAX_SETUP_TEXT, ManifestError, Origin, PluginName,
+};
+use suzatary_mail::mail::slot::Slot;
 
-/// `[setup]`, parsed. In this stage a setup writes one `[[plugins]]` link per label and asks for
-/// that link in one secret step, so a manifest holds no other step, parameter or purpose.
+/// `[setup]`, parsed: one of the two shapes of [`Steps`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setup {
     group: Group,
     title: String,
     origins: Vec<Origin>,
-    link: Asked,
+    steps: Steps,
 }
 
-/// What the secret step tells the owner, each text at most [`MAX_SETUP_TEXT`] bytes and shown as
-/// text.
+/// What a setup asks, by the parameters it declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Steps {
+    /// One secret step per label.
+    Link(Asked),
+    /// An account's `address`, one choice, then a sign-in for each grant.
+    Account {
+        choice: Choice,
+        consents: Vec<SignIn>,
+    },
+}
+
+/// What a step tells the owner, each text at most [`MAX_SETUP_TEXT`] bytes and shown as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
     label: String,
     text: String,
 }
 
+/// A parameter chosen from a closed list, and the step that asks for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    pub name: String,
+    pub options: Vec<String>,
+}
+
+/// A sign-in to the grant that takes `slot`, by its name's last word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignIn {
+    pub slot: Slot,
+    pub grant: CredentialName,
+}
+
 impl Asked {
-    /// What the owner calls the secret; `{label}` stands for the connection's label.
     #[must_use]
     pub fn label(&self) -> &str {
         &self.label
@@ -38,12 +64,16 @@ impl Asked {
     }
 }
 
-/// The step kinds of the plan's `[setup]`; only `secret` is hosted in this stage.
+/// The step kinds of the plan's `[setup]`; `secret`, `choice` and `consent` are hosted.
 const STEP_KINDS: [&str; 5] = ["secret", "consent", "oauth-client", "auth-code", "choice"];
-/// The parameter kinds of the plan's `[setup]`; only `label` is hosted in this stage.
-const PARAM_KINDS: [&str; 4] = ["label", "address", "addresses", "folders"];
-/// The one parameter, which names the link: `{label}` in a secret's name and in its words.
+/// The parameter kinds of the plan's `[setup]`; `label`, `address` and `choice` are hosted.
+const PARAM_KINDS: [&str; 5] = ["label", "address", "addresses", "folders", "choice"];
+/// The parameter that names a link: `{label}` in a secret's name and in its words.
 const LABEL: &str = "label";
+/// The parameter that names an account.
+const ADDRESS: &str = "address";
+/// The parameter kind a bundle gives a choice.
+const CHOICE: &str = "choice";
 
 impl Setup {
     /// `table`, the `[setup]` of `plugin`'s bundle.
@@ -58,9 +88,10 @@ impl Setup {
             "title",
         )?;
         let origins = origins(table.remove("origins"))?;
-        params(take(&mut table, "params", "params as a list of tables")?)?;
-        let link = steps(
+        let params = params(take(&mut table, "params", "params as a list of tables")?)?;
+        let steps = steps(
             plugin,
+            params,
             take(&mut table, "steps", "steps as a list of tables")?,
         )?;
         rest(table)?;
@@ -68,7 +99,7 @@ impl Setup {
             group,
             title,
             origins,
-            link,
+            steps,
         })
     }
 
@@ -89,10 +120,9 @@ impl Setup {
         &self.origins
     }
 
-    /// The secret step's words.
     #[must_use]
-    pub fn link(&self) -> &Asked {
-        &self.link
+    pub fn steps(&self) -> &Steps {
+        &self.steps
     }
 }
 
@@ -161,53 +191,158 @@ fn origins(value: Option<Value>) -> Result<Vec<Origin>, ManifestError> {
     Ok(origins)
 }
 
-/// The one label parameter, `{ name = "label", kind = "label" }`.
-fn params(value: Value) -> Result<(), ManifestError> {
-    let mut params = tables(value, "params as a list of tables")?.into_iter();
-    let (Some(mut param), None) = (params.next(), params.next()) else {
-        return Err(ManifestError::SetupUnhosted(
-            "parameter list other than the one label".to_owned(),
-        ));
-    };
-    let kind = string(
-        take(&mut param, "kind", "parameter kind")?,
-        "parameter kind",
-    )?;
-    let name = string(
-        take(&mut param, "name", "parameter name")?,
-        "parameter name",
-    )?;
-    if param.contains_key("default") {
-        return Err(ManifestError::SetupUnhosted("parameter default".to_owned()));
+/// One entry of `params`, as the manifest spells it.
+struct Param {
+    kind: String,
+    name: String,
+    /// Only a choice has options, at least one.
+    options: Vec<String>,
+}
+
+/// The parameters of the two shapes: `label`, or `address` and one choice.
+enum Params {
+    Label,
+    Account {
+        choice: String,
+        options: Vec<String>,
+    },
+}
+
+fn params(value: Value) -> Result<Params, ManifestError> {
+    let mut listed = Vec::new();
+    for table in tables(value, "params as a list of tables")? {
+        listed.push(param(table)?);
     }
-    rest(param)?;
-    if !PARAM_KINDS.contains(&kind.as_str()) {
-        Err(ManifestError::SetupKey(kind))
-    } else if kind != LABEL {
-        Err(ManifestError::SetupUnhosted(format!(
-            "parameter kind {kind}"
-        )))
-    } else if name != LABEL {
-        Err(ManifestError::SetupUnhosted(format!("parameter {name:?}")))
-    } else {
-        Ok(())
+    match <[Param; 1]>::try_from(listed) {
+        Ok([one]) if one.kind != LABEL => Err(ManifestError::SetupUnhosted(format!(
+            "parameter kind {}",
+            one.kind
+        ))),
+        Ok([one]) if one.name != LABEL => Err(ManifestError::SetupUnhosted(format!(
+            "parameter {:?}",
+            one.name
+        ))),
+        Ok(_) => Ok(Params::Label),
+        Err(listed) => match <[Param; 2]>::try_from(listed) {
+            Ok([address, choice])
+                if address.kind == ADDRESS && address.name == ADDRESS && choice.kind == CHOICE =>
+            {
+                Ok(Params::Account {
+                    choice: choice.name,
+                    options: choice.options,
+                })
+            }
+            Ok(_) | Err(_) => Err(ManifestError::SetupUnhosted(
+                "parameter list other than a label, or an address and a choice".to_owned(),
+            )),
+        },
     }
 }
 
-/// The one secret step, refusing a step of any other kind by its name.
-fn steps(plugin: &PluginName, value: Value) -> Result<Asked, ManifestError> {
-    let mut secrets = Vec::new();
+/// The longest option, which a grant's declaration may put in a URL.
+const MAX_OPTION: usize = 32;
+
+fn param(mut table: Table) -> Result<Param, ManifestError> {
+    let kind = string(
+        take(&mut table, "kind", "parameter kind")?,
+        "parameter kind",
+    )?;
+    let name = string(
+        take(&mut table, "name", "parameter name")?,
+        "parameter name",
+    )?;
+    if table.contains_key("default") {
+        return Err(ManifestError::SetupUnhosted("parameter default".to_owned()));
+    }
+    if !PARAM_KINDS.contains(&kind.as_str()) {
+        return Err(ManifestError::SetupKey(kind));
+    }
+    let options = match (kind == CHOICE, table.remove("options")) {
+        (true, Some(options)) => strings(options, "options as a list of texts")?,
+        (true, None) => return Err(ManifestError::SetupMissing("choice options")),
+        (false, Some(_)) => return Err(ManifestError::SetupKey("options".to_owned())),
+        (false, None) => Vec::new(),
+    };
+    rest(table)?;
+    if kind == CHOICE && options.is_empty() {
+        return Err(ManifestError::SetupMissing("choice options"));
+    }
+    for (at, option) in options.iter().enumerate() {
+        let token = !option.is_empty()
+            && option.len() <= MAX_OPTION
+            && option
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !token || options[..at].contains(option) {
+            return Err(ManifestError::SetupKey(option.clone()));
+        }
+    }
+    Ok(Param {
+        kind,
+        name,
+        options,
+    })
+}
+
+/// One step, before the parameters say which steps the setup holds.
+enum Step {
+    Secret(Asked),
+    Choice(String, Asked),
+    Consent(SignIn),
+}
+
+impl Step {
+    const fn kind(&self) -> &'static str {
+        match self {
+            Step::Secret(_) => "secret",
+            Step::Choice(..) => "choice",
+            Step::Consent(_) => "consent",
+        }
+    }
+}
+
+/// The steps of the shape `params` names, refusing a step of any other kind by its name.
+fn steps(plugin: &PluginName, params: Params, value: Value) -> Result<Steps, ManifestError> {
+    let mut parsed = Vec::new();
     for mut step in tables(value, "steps as a list of tables")? {
         let mut kinds = STEP_KINDS.iter().filter(|kind| step.contains_key(**kind));
-        match (kinds.next(), kinds.next()) {
-            (Some(&"secret"), None) => secrets.push(secret(plugin, &mut step)?),
+        parsed.push(match (kinds.next(), kinds.next()) {
+            (Some(&"secret"), None) => Step::Secret(secret(plugin, &mut step)?),
+            (Some(&"choice"), None) => {
+                let name = string(take(&mut step, "choice", "choice name")?, "choice name")?;
+                Step::Choice(name, asked(&mut step)?)
+            }
+            (Some(&"consent"), None) => Step::Consent(consent(plugin, &mut step)?),
             (Some(kind), None) => {
                 return Err(ManifestError::SetupUnhosted(format!("step kind {kind}")));
             }
-            (None, _) => return Err(ManifestError::SetupMissing("step kind (secret)")),
+            (None, _) => {
+                return Err(ManifestError::SetupMissing(
+                    "step kind (secret, choice or consent)",
+                ));
+            }
             (Some(_), Some(other)) => return Err(ManifestError::SetupKey((*other).to_owned())),
-        }
+        });
         rest(step)?;
+    }
+    match params {
+        Params::Label => link(parsed).map(Steps::Link),
+        Params::Account { choice, options } => account(parsed, (choice, options)),
+    }
+}
+
+fn link(parsed: Vec<Step>) -> Result<Asked, ManifestError> {
+    let mut secrets = Vec::new();
+    for step in parsed {
+        match step {
+            Step::Secret(asked) => secrets.push(asked),
+            other @ (Step::Choice(..) | Step::Consent(_)) => {
+                return Err(ManifestError::SetupUnhosted(format!(
+                    "step kind {}",
+                    other.kind()
+                )));
+            }
+        }
     }
     let mut secrets = secrets.into_iter();
     match (secrets.next(), secrets.next()) {
@@ -217,6 +352,63 @@ fn steps(plugin: &PluginName, value: Value) -> Result<Asked, ManifestError> {
             "second secret step".to_owned(),
         )),
     }
+}
+
+fn account(
+    parsed: Vec<Step>,
+    (name, options): (String, Vec<String>),
+) -> Result<Steps, ManifestError> {
+    let (mut choice, mut consents): (Option<Asked>, Vec<SignIn>) = (None, Vec::new());
+    for step in parsed {
+        match step {
+            Step::Secret(_) => {
+                return Err(ManifestError::SetupUnhosted("step kind secret".to_owned()));
+            }
+            Step::Choice(named, _) if named != name => {
+                return Err(ManifestError::SetupKey(named));
+            }
+            Step::Choice(_, asked) if choice.is_none() => choice = Some(asked),
+            Step::Choice(named, _) => return Err(ManifestError::SetupKey(named)),
+            Step::Consent(consent) if consents.iter().any(|held| held.slot == consent.slot) => {
+                return Err(ManifestError::SetupKey(consent.grant.to_string()));
+            }
+            Step::Consent(consent) => consents.push(consent),
+        }
+    }
+    choice.ok_or(ManifestError::SetupMissing("choice step"))?;
+    if consents.is_empty() {
+        return Err(ManifestError::SetupMissing("consent step"));
+    }
+    Ok(Steps::Account {
+        choice: Choice { name, options },
+        consents,
+    })
+}
+
+/// The words every step carries.
+fn asked(step: &mut Table) -> Result<Asked, ManifestError> {
+    Ok(Asked {
+        label: bounded(
+            string(take(step, "label", "step label")?, "step label")?,
+            "step label",
+        )?,
+        text: bounded(
+            string(take(step, "text", "step text")?, "step text")?,
+            "step text",
+        )?,
+    })
+}
+
+/// A consent step: the grant it names is in the plugin's namespace and ends in a slot's word.
+fn consent(plugin: &PluginName, step: &mut Table) -> Result<SignIn, ManifestError> {
+    let named = string(take(step, "consent", "grant name")?, "grant name")?;
+    let grant = CredentialName::parse(plugin, &named)?;
+    let slot = Slot::ALL
+        .into_iter()
+        .find(|slot| grant.label().eq_ignore_ascii_case(slot.name()))
+        .ok_or(ManifestError::SetupKey(named))?;
+    asked(step)?;
+    Ok(SignIn { slot, grant })
 }
 
 /// A secret step: its name is the link its label names, under the plugin's namespace, and its
@@ -246,16 +438,7 @@ fn secret(plugin: &PluginName, step: &mut Table) -> Result<Asked, ManifestError>
             return Err(ManifestError::SetupUnhosted("purpose send".to_owned()));
         }
     }
-    Ok(Asked {
-        label: bounded(
-            string(take(step, "label", "secret label")?, "secret label")?,
-            "step label",
-        )?,
-        text: bounded(
-            string(take(step, "text", "secret text")?, "secret text")?,
-            "step text",
-        )?,
-    })
+    asked(step)
 }
 
 #[cfg(test)]
@@ -278,9 +461,29 @@ mod tests {
         )
     }
 
-    fn parsed(text: &str) -> Result<Setup, ManifestError> {
+    /// An account setup as a Microsoft bundle spells it; `choice` and `consents` are its steps.
+    fn account(choice: &str, consents: &[&str]) -> String {
+        let words = "label = \"l\", text = \"t\"";
+        let consents: Vec<String> = consents
+            .iter()
+            .map(|grant| format!("{{ consent = \"{grant}\", {words} }}"))
+            .collect();
+        format!(
+            "group = \"mail\"\ntitle = \"a mail account\"\n\
+             params = [{{ name = \"address\", kind = \"address\" }}, \
+             {{ name = \"authority\", kind = \"choice\", options = [\"organizations\", \"consumers\"] }}]\n\
+             steps = [{{ choice = \"{choice}\", {words} }}, {}]\n",
+            consents.join(", ")
+        )
+    }
+
+    fn parsed_for(plugin: &'static str, text: &str) -> Result<Setup, ManifestError> {
         let table: Table = toml::from_str(text).expect("a table");
-        Setup::parse(&PluginName::known("ics"), table)
+        Setup::parse(&PluginName::known(plugin), table)
+    }
+
+    fn parsed(text: &str) -> Result<Setup, ManifestError> {
+        parsed_for("ics", text)
     }
 
     /// The ICS bundle's own `[setup]` parses into its group, title, origin and link's words.
@@ -297,7 +500,10 @@ mod tests {
             setup.origins(),
             [Origin::parse("https://outlook.office365.com").expect("an origin")]
         );
-        assert_eq!(setup.link().label(), "your {label} calendar's secret link");
+        let Steps::Link(link) = setup.steps() else {
+            panic!("a link setup");
+        };
+        assert_eq!(link.label(), "your {label} calendar's secret link");
     }
 
     /// A security boundary: a step names a secret only as the link its label names, inside its
@@ -325,11 +531,92 @@ mod tests {
         );
     }
 
+    /// A security boundary: a consent names a grant of its own plugin that takes a slot, once
+    /// each, so a sign-in keeps a refresh token under no other name.
+    #[test]
+    fn a_consent_names_only_a_slot_grant_of_its_own_plugin() {
+        let microsoft =
+            |choice: &str, consents: &[&str]| parsed_for("microsoft", &account(choice, consents));
+        let both = ["PLUGIN_MICROSOFT_IMAP", "PLUGIN_MICROSOFT_CALENDAR"];
+        let Ok(setup) = microsoft("authority", &both) else {
+            panic!("an account setup");
+        };
+        let Steps::Account { choice, consents } = setup.steps() else {
+            panic!("an account setup");
+        };
+        assert_eq!(choice.name, "authority");
+        assert_eq!(choice.options, ["organizations", "consumers"]);
+        let slots: Vec<(Slot, &str)> = consents
+            .iter()
+            .map(|consent| (consent.slot, consent.grant.as_str()))
+            .collect();
+        assert_eq!(
+            slots,
+            [
+                (Slot::Imap, "PLUGIN_MICROSOFT_IMAP"),
+                (Slot::Calendar, "PLUGIN_MICROSOFT_CALENDAR")
+            ]
+        );
+        for outside in ["MODEL_TOKEN", "PLUGIN_OTHER_IMAP"] {
+            assert_eq!(
+                microsoft("authority", &[outside]),
+                Err(ManifestError::CredentialOutsideNamespace {
+                    name: outside.to_owned(),
+                    prefix: "PLUGIN_MICROSOFT_".to_owned(),
+                }),
+                "{outside}"
+            );
+        }
+        for unkeyed in ["PLUGIN_MICROSOFT_TOKEN", "PLUGIN_MICROSOFT_IMAPX"] {
+            assert_eq!(
+                microsoft("authority", &[unkeyed]),
+                Err(ManifestError::SetupKey(unkeyed.to_owned()))
+            );
+        }
+        assert_eq!(
+            microsoft(
+                "authority",
+                &["PLUGIN_MICROSOFT_IMAP", "PLUGIN_MICROSOFT_IMAP"]
+            ),
+            Err(ManifestError::SetupKey("PLUGIN_MICROSOFT_IMAP".to_owned()))
+        );
+        assert_eq!(
+            microsoft("tenant", &both),
+            Err(ManifestError::SetupKey("tenant".to_owned()))
+        );
+        assert_eq!(
+            microsoft("authority", &[]),
+            Err(ManifestError::SetupMissing("consent step"))
+        );
+    }
+
+    /// A choice's options are tokens a grant's URL may hold, none twice.
+    #[test]
+    fn a_choice_lists_distinct_url_tokens() {
+        let with = |options: &str| {
+            parsed_for(
+                "microsoft",
+                &account("authority", &["PLUGIN_MICROSOFT_IMAP"])
+                    .replace("[\"organizations\", \"consumers\"]", options),
+            )
+        };
+        assert!(with("[\"organizations\"]").is_ok());
+        for bad in [
+            "[]",
+            "[\"a/b\"]",
+            "[\"Common\"]",
+            "[\"a\", \"a\"]",
+            "[\"\"]",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+    }
+
     /// A security boundary: a manifest gives no command. A step of a kind the host does not host,
     /// a send secret, or any key a step does not hold is refused by its name.
     #[test]
     fn what_this_stage_does_not_host_is_refused_by_name() {
-        for kind in ["consent", "oauth-client", "auth-code", "choice"] {
+        for kind in ["oauth-client", "auth-code"] {
             assert_eq!(
                 parsed(&setup(&format!("{{ {kind} = \"x\" }}"), "")),
                 Err(ManifestError::SetupUnhosted(format!("step kind {kind}")))

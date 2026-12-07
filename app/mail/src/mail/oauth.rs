@@ -104,7 +104,8 @@ impl Endpoints {
         &self.graph
     }
 
-    fn devicecode(&self, authority: Authority) -> String {
+    #[must_use]
+    pub fn devicecode(&self, authority: Authority) -> String {
         format!("{}/{authority}/oauth2/v2.0/devicecode", self.login)
     }
 
@@ -390,12 +391,46 @@ pub fn poll_request(endpoints: &Endpoints, authority: Authority, code: &DeviceCo
     }
 }
 
+/// Polls with `ask`, sleeping with `wait`, until `read` gives a grant, an error, or the code expires
+/// (`expired_token`).
+///
+/// # Errors
+/// The first error of `ask` or `read`, or the expiry.
+pub fn poll_until<T>(
+    code: &DeviceCode,
+    who: &str,
+    wait: &dyn Fn(std::time::Duration),
+    mut ask: impl FnMut() -> Result<Answered, OauthError>,
+    read: impl Fn(&Answered, u64) -> Result<Polled<T>, OauthError>,
+) -> Result<T, OauthError> {
+    let mut interval = code.interval_seconds;
+    let mut elapsed = 0u64;
+    loop {
+        match read(&ask()?, interval)? {
+            Polled::Granted(grant) => return Ok(grant),
+            Polled::Pending { wait_seconds } => {
+                interval = wait_seconds;
+                elapsed += wait_seconds;
+                if elapsed > code.expires_in_seconds {
+                    return Err(OauthError::Refused {
+                        code: "expired_token".to_owned(),
+                        description: format!(
+                            "the device code for {who} expired before it was used"
+                        ),
+                    });
+                }
+                wait(std::time::Duration::from_secs(wait_seconds));
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Polled<P: Protocol> {
+pub enum Polled<G> {
     /// Nobody has typed the code yet; wait this many seconds and poll again.
     Pending { wait_seconds: u64 },
-    /// Done: the grant, for this protocol only.
-    Granted(Minted<P>),
+    /// Done: the grant.
+    Granted(G),
 }
 
 /// A grant for one protocol, whose `token` cannot become the other kind.
@@ -410,23 +445,30 @@ pub struct Minted<P: Protocol> {
 pub fn read_poll<P: Protocol>(
     answered: &Answered,
     interval_seconds: u64,
-) -> Result<Polled<P>, OauthError> {
-    if let Some(code) = error_code(answered) {
-        return match code.as_str() {
-            "authorization_pending" => Ok(Polled::Pending {
-                wait_seconds: interval_seconds,
-            }),
-            // The endpoint's guidance is to add five seconds each time.
-            "slow_down" => Ok(Polled::Pending {
-                wait_seconds: interval_seconds + 5,
-            }),
-            _ => Err(refusal(answered).unwrap_or(OauthError::Unreadable {
-                step: "token",
-                why: code,
-            })),
-        };
+) -> Result<Polled<Minted<P>>, OauthError> {
+    match pending(answered, interval_seconds)? {
+        Some(wait_seconds) => Ok(Polled::Pending { wait_seconds }),
+        None => Ok(Polled::Granted(read_grant::<P>(answered)?)),
     }
-    Ok(Polled::Granted(read_grant::<P>(answered)?))
+}
+
+/// Seconds to wait before the next poll, or `None` when the answer is no wait.
+///
+/// # Errors
+/// The endpoint's refusal.
+pub fn pending(answered: &Answered, interval_seconds: u64) -> Result<Option<u64>, OauthError> {
+    let Some(code) = error_code(answered) else {
+        return Ok(None);
+    };
+    match code.as_str() {
+        "authorization_pending" => Ok(Some(interval_seconds)),
+        // The endpoint's guidance is to add five seconds each time.
+        "slow_down" => Ok(Some(interval_seconds + 5)),
+        _ => Err(refusal(answered).unwrap_or(OauthError::Unreadable {
+            step: "token",
+            why: code,
+        })),
+    }
 }
 
 #[must_use]
@@ -552,7 +594,7 @@ fn aadsts(answered: &Answered) -> Option<u32> {
 
 /// The refusal this answer is; a non-2xx with no `error` field is one, named by its status. The
 /// one place a refusal is read for the class an administrator alone mends.
-fn refusal(answered: &Answered) -> Option<OauthError> {
+pub fn refusal(answered: &Answered) -> Option<OauthError> {
     match error_code(answered) {
         Some(code) => {
             let description = answered

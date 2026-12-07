@@ -19,7 +19,7 @@ use suzatary_io_access::tokens::{Bearer, Fresh, Grant, unix_now};
 use suzatary_mail::mail::account::{Authority, MailAccount};
 use suzatary_mail::mail::oauth::{
     Answered, CLIENT_ID, Calendar, Consent, DeviceCode, Endpoints, FormPost, Imap, NeedsLogin,
-    OauthError, Polled, Protocol, Silent, Smtp, device_request, poll_request, read_device_code,
+    OauthError, Protocol, Silent, Smtp, device_request, poll_request, poll_until, read_device_code,
     read_poll, read_silent, refresh_request, scope,
 };
 use suzatary_mail::mail::slot::Slot;
@@ -61,7 +61,10 @@ pub(crate) fn device_code<P: Protocol>(
 ) -> Result<suzatary_grant::DeviceCode, suzatary_health::health::plugin::ManifestError> {
     suzatary_grant::DeviceCode::declare(
         grant,
-        &Endpoints::microsoft().token(Authority::Organizations),
+        (
+            &Endpoints::microsoft().devicecode(Authority::Organizations),
+            &Endpoints::microsoft().token(Authority::Organizations),
+        ),
         CLIENT_ID,
         &scope::<P>(),
     )
@@ -399,44 +402,27 @@ impl<P: Protocol> Pending<P> {
     /// Poll until the flow grants, expires, or is refused, storing the grant when it lands; an
     /// expired code is `OauthError::Refused { code: "expired_token", .. }`.
     pub fn finish(self, wait: &dyn Fn(Duration)) -> Result<(), OauthError> {
-        let mut interval = self.code.interval_seconds;
-        let mut elapsed = 0u64;
-        loop {
-            let poll = poll_request(&self.store.endpoints, self.authority, &self.code);
-            let answered = post(self.store.http.as_ref(), &poll)?;
-            match read_poll::<P>(&answered, interval)? {
-                Polled::Pending { wait_seconds } => {
-                    interval = wait_seconds;
-                    elapsed += wait_seconds;
-                    if elapsed > self.code.expires_in_seconds {
-                        return Err(OauthError::Refused {
-                            code: "expired_token".to_owned(),
-                            description: format!(
-                                "the device code for {} expired before it was used",
-                                self.account.email
-                            ),
-                        });
-                    }
-                    wait(Duration::from_secs(wait_seconds));
-                }
-                Polled::Granted(minted) => {
-                    // Without a refresh token the next sync needs a human anyway, so refuse.
-                    let Some(refresh) = minted.refresh else {
-                        return Err(OauthError::Unreadable {
-                            step: "token",
-                            why: "the grant carried no refresh token to store".to_owned(),
-                        });
-                    };
-                    self.store.write_grant::<P>(
-                        &self.account,
-                        self.authority,
-                        &refresh,
-                        Writing::Granted,
-                    )?;
-                    return Ok(());
-                }
-            }
-        }
+        let minted = poll_until(
+            &self.code,
+            self.account.email.as_str(),
+            wait,
+            || {
+                post(
+                    self.store.http.as_ref(),
+                    &poll_request(&self.store.endpoints, self.authority, &self.code),
+                )
+            },
+            read_poll::<P>,
+        )?;
+        // Without a refresh token the next sync needs a human anyway, so refuse.
+        let Some(refresh) = minted.refresh else {
+            return Err(OauthError::Unreadable {
+                step: "token",
+                why: "the grant carried no refresh token to store".to_owned(),
+            });
+        };
+        self.store
+            .write_grant::<P>(&self.account, self.authority, &refresh, Writing::Granted)
     }
 }
 

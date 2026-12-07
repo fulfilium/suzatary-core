@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.369] - 2026-12-07
+
+### Changed
+- The digest and signature tests of the stores crate state their checks through one small module (`tests/scene.rs`: `claim` and `each`), and their worlds through one-line steps.
+- The page framework's vocabulary between a page and its host (`Effect`, `Input`, `Reply`, `Sub`, `Slot`) is the crate `prosopon`, which depends on no crate of this application; `context.toml` names the framework units and the context guard refuses a dependency from one on any other unit.
+- **A tap is the tab's own object.** Tapping a card to perform it, dismissing it or dropping its
+  coding session is now a signed object the tab keeps and sends as it sends a line, so a tap
+  made with no signal waits on the device and goes when the signal returns. The card says
+  "Tapped 14:02 · not at the box yet", then "at the box", and says "sent" only when the box
+  records it; a tap the box refuses stays on the card in the box's words until you tap again.
+  The routes for these taps are gone, and a page of an older build is told to reload.
+
 ## [2.1.368] - 2026-12-07
 
 ### Changed
