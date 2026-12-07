@@ -6,10 +6,6 @@ use super::route::{Route, Scope};
 use super::{card_keys, chain, google, held, mail, secretary, settings, stores, stream, the_box};
 
 #[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one entry per route, so the table reads against the path strings"
-)]
 pub fn table() -> Vec<Route> {
     vec![
         Route::get("/chain", Scope::Chain, chain::chain),

@@ -59,7 +59,7 @@ impl Asks {
     pub fn standing(&self, name: &str) -> Result<String, JsError> {
         let name = Hash::new(name.to_owned()).map_err(|e| refused(format!("name: {e}")))?;
         let reading = self.0.reading()?.read().map_err(refused)?;
-        let said = read(&reading.nodes)
+        let said = read(reading.nodes)
             .into_iter()
             .find(|held| held.name == name)
             .map_or(Said::Waiting, |held| match held.standing {
