@@ -5,7 +5,7 @@ import deliver, { named } from "./deliver"
 import mailbox from "./mailbox"
 import painter from "./painter"
 import scroll from "./scroll"
-import { measure } from "../app/perf"
+import { measure } from "./measure"
 
 export namespace run {
   export type Module = {

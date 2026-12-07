@@ -5,10 +5,10 @@
  * when the timer answers.
  */
 
-import host from "../src/host/host";
-import type drain from "../src/host/drain";
-import painter from "../src/painter/painter";
-import type run from "../src/painter/run";
+import host from "../src/prosopon/host";
+import type drain from "../src/prosopon/drain";
+import painter from "../src/prosopon/painter";
+import type run from "../src/prosopon/run";
 import shell from "../src/app/shell";
 import { OP, TAGS, type Handle } from "../src/wire/generated/viewtree";
 

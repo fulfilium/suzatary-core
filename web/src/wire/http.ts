@@ -7,7 +7,7 @@ import lease from "../app/lease"
 import inflight from "../app/inflight"
 import wait from "./wait"
 import text from "./text"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 
 export namespace http {
   // `status` is 0 when the answer came and its shape was wrong, so a page can tell a 404 from a drift without reading prose.

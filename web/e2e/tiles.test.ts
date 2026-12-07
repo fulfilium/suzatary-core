@@ -786,7 +786,7 @@ app.scene("fifty opens and Backs at a desk leave no node, listener, measure or r
   assert.equal(await app.page.evaluate<number>(running), 2, "the list and the todo run, and nothing else");
   assert.ok(after.listeners <= before.listeners, `listeners ${before.listeners} -> ${after.listeners}`);
   assert.ok(after.nodes <= before.nodes * 1.05, `nodes ${before.nodes} -> ${after.nodes}`);
-  // Each name the tab measures keeps its latest `KEPT` (app/perf.ts), so the count is bounded whatever the rounds.
+  // Each name the tab measures keeps its latest `KEPT` (prosopon/measure.ts), so the count is bounded whatever the rounds.
   assert.ok(after.measures <= 256 * 12, `measures ${before.measures} -> ${after.measures}`);
 });
 

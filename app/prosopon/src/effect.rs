@@ -11,7 +11,7 @@ use crate::slot::Slot;
 /// verbs stay one vocabulary beside them.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
-#[ts(concrete(P = Never, X = Never))]
+#[ts(concrete(P = Never))]
 pub enum Effect<A, P, X> {
     Again {
         path: String,
@@ -77,7 +77,7 @@ pub enum Effect<A, P, X> {
     Release,
     /// An effect of the application's own, spelled as its own tagged sum.
     #[serde(untagged)]
-    Other(#[ts(type = "AppEffect<A>")] X),
+    Other(X),
 }
 
 /// The asks an application's own effects name, which [`Effect::map`] maps as it maps the rest.
