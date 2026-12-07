@@ -13,7 +13,6 @@ pub fn table() -> Vec<Route> {
         Route::get("/fold", Scope::Chain, chain::fold),
         Route::get("/todo/{id}", Scope::Chain, chain::todo),
         // Files a card and fires nothing: the owner's tap on that card starts the session.
-        Route::post("/todo/{id}/build", Scope::Chain, chain::build),
         Route::get("/tree", Scope::Chain, chain::tree),
         Route::get("/me", Scope::Chain, chain::me),
         // Replica sync: the skeleton is what the caller lacks, the POST its objects, rehashed.

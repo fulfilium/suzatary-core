@@ -25,7 +25,7 @@ use suzatary_stores::stores::InMemory;
 use super::inbox::{Memory, filed, now};
 
 const PROPOSALS: usize = 2;
-const ASKS: usize = 3;
+const ASKS: usize = 4;
 
 type AskStore = InMemory<AskEvent>;
 
@@ -37,9 +37,12 @@ fn ask_of(n: usize) -> Ask {
         1 => Ask::Retract {
             node: prodrome_data::event::Hash::new("ab".repeat(32)).expect("a name"),
         },
-        _ => Ask::Register {
+        2 => Ask::Register {
             platform: suzatary_signatures::devices::Platform::Android,
             token: suzatary_signatures::devices::PushToken::new("a-token").expect("a token"),
+        },
+        _ => Ask::Build {
+            todo: "todo:life/reply".parse().expect("a ref"),
         },
     }
 }

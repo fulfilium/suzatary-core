@@ -10,10 +10,12 @@ use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::Act;
+use suzatary_inbox::secretary::inbox;
 use suzatary_signatures::devices;
 use suzatary_signatures::signatures::Tap;
 use suzatary_store::store::{Prodrome as _, Reads as _};
 use suzatary_stores::asks::{self, Answer, Ask, AskEvent, Effect, Held, Standing};
+use suzatary_topics::secretary::build;
 use suzatary_triage::mail::watch;
 
 use super::State;
@@ -78,10 +80,15 @@ fn look(state: &State, held: &Held) -> Effect {
             ),
             None => Effect::Unread,
         },
+        Ask::Build { todo } => match inbox::fold(caps.secretary.inbox) {
+            Ok(fold) if build::filed_by(&fold, todo, &held.name) => Effect::Stands,
+            Ok(_) => Effect::Absent,
+            Err(_) => Effect::Unread,
+        },
     }
 }
 
-/// The effect of `ask`, as the route it replaces performed it, for the actor that asked.
+/// The effect of `ask`, for the actor that asked.
 fn perform(state: &State, held: &Held) -> Result<(), Refusal> {
     let caps = state.first.caps;
     let now = caps.secretary.clock.now();
@@ -103,6 +110,13 @@ fn perform(state: &State, held: &Held) -> Result<(), Refusal> {
             let key = signing_key(state, held)
                 .ok_or_else(|| Refusal::forbidden("the ask carries no signature of a device"))?;
             devices::register(caps.devices, by, *platform, token, now, &key)
+        }
+        Ask::Build { todo } => {
+            let project = state.project()?;
+            let plan_store = project.as_ref().map(|project| &project.chain);
+            state.with_cards(|caps, cards| {
+                crate::secretary::routes::build(caps, by, cards, todo, plan_store, &held.name)
+            })
         }
     }
 }
