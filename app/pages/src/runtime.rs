@@ -391,8 +391,6 @@ pub enum Body {
     Upload(suzatary_api::wire::Uploading),
     /// `POST /api/<chain>/author`: an event the box prints.
     Author(suzatary_api::wire::Authoring),
-    /// `POST /api/<chain>/todo/<id>/build`, which reads no field.
-    Build {},
 }
 
 /// A reading the tab keeps of its own, which no GET answers.
@@ -558,6 +556,10 @@ pub(crate) enum Act {
     /// A watch on expected mail, closed.
     CancelWatch {
         watch: String,
+    },
+    /// A todo, by its reference, for which the box files the coding-session card.
+    Build {
+        todo: String,
     },
     /// The words of these lines, by name.
     Erase {
