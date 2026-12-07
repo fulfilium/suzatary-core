@@ -322,11 +322,68 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      no longer excludes is a withdrawal written while the effect runs: the card then reads
      withdrawn and the effect has happened, which is the window of §4.7 for a tap that is
      performed from another device.
-- **Stage 5, asks.** (Unblocked by 5: an ask is performed by the loop of `serve/executor.rs`
-  with no lock to design, and answered by one outcome the same way.) Forget, retract, cancel a watch, build, the push token: `Asked` and
-  `Answered` in the asks store. Erase: an `Erased` line. Goes: their five routes,
-  `POST /api/act/device`, `Registering`, `Erasing`, and `intents.ts`, `intentsync.ts`,
-  `asks.ts`.
+- **Stage 5, asks.** (Unblocked by stage 4, pull request 5: an ask is performed by the loop of `serve/executor.rs`
+  with no lock to design, and answered by one outcome the same way.) Forget, retract, cancel a
+  watch, build, the push token: `Asked` and `Answered` in the asks store. Erase: an `Erased` line.
+  Goes: their five routes, `POST /api/act/device`, `Registering`, `Erasing`, and `intents.ts`,
+  `intentsync.ts`, `asks.ts`.
+
+  **What an ask is.** One object, named by what it says, when and by whom (the SHA-256 of its
+  print without a name), so asking twice at one instant is one ask and a retry is the same
+  request. The box answers it with one object resting on it: `AnsweredDone` (it did it),
+  `AnsweredFound` (the effect stood already when it looked, so it did nothing) or
+  `AnsweredDeclined` (it would not, in words). An ask no answer rests on waits; two different
+  answers beside each other are a conflict shown whole, and nothing is performed for a conflict.
+  The effect says whether it stands (a fact forgotten, a summary retracted, a watch that no
+  longer waits), so the loop reads that before it performs and a run that died between the
+  effect and its answer writes the answer and nothing more. No lock is held while an effect
+  runs; the asks' lock covers the question "does it still wait?" and the append of the answer.
+
+  **The cut, six pull requests, each landing alone with the laws it makes true.** The routes
+  stay until the page that replaces them ships, so every pull request leaves a working page.
+  1. **The door and the performer** (built). `AskEvent` takes `Asked` and `Answered` beside
+     the box's refusals, which print as they always did; `Ask` is `Forget`, `Retract` and
+     `CancelWatch`, and a kind added later is a constructor of its own. `AskRule` makes the asks
+     a store the tab writes (`WrittenName::Asks`): it takes an ask named by its content and
+     refuses an answer, a refusal and an ask under another name. The loop of `serve/executor.rs`
+     performs the asks after the taps, each once, through the effect functions the routes call
+     today, and answers each once. No route, body or page changes; the web's `stores.Written`
+     leaves the asks out until the tab seals an ask (2). Law 1 and 2 of §8 over asks, extended
+     from `app/stores/tests/executor.rs`: its script gains `Ask`, and its deaths, restarts and
+     restores apply to the asks too.
+  2. **The tab asks.** The wasm module spells an `Asked`; forget, retract and cancel a watch are
+     sealed in the tab, drawn at once as "forgetting", "retracting", "cancelling", and ended by
+     the answer the asks store holds. Goes: `…/memory/{id}/forget`, `…/record/{node}/retract`,
+     `…/watches/{id}/cancel` and the three `http.act` calls; `CLIENT_MIN` rises. The
+     refusal shown until the person acts is the asks' own (law 4).
+  3. **The push token.** `Ask::Register { platform, token }`, sealed by the page the APK holds,
+     so the APK is untouched (§6). Goes: `POST /api/act/device`, `Registering`. The token is a
+     register, so an ask repeated changes nothing.
+  4. **Build.** `Ask::Build { todo }`; the box files the card that serves the todo under a name
+     the ask gives it, so a repeat finds the card it filed. Goes: `…/todo/{id}/build`.
+  5. **Erase.** An `Erased` line in the lines, sealed in the tab, and the box deletes the keys
+     when it holds the line. Goes: `…/{id}/erase`, `Erasing`. The line, not an ask, because the
+     erasure is a fact about a conversation's words and the device deletes its keys when it
+     holds that fact (LOCALWRITES §4.3).
+  6. **The pending reading replaces the intents.** The reading of §2.5 over the tab's replicas
+     draws every pending write, including the seal, topic, rename and answer asks the in-memory
+     set still carries after (2) to (5). Goes: `intents.ts`, `intentsync.ts`, `asks.ts`. These
+     three go last, not with the forget route, because `Seal`, `Topic`, `Rename` and `Answer`
+     asks still live in them until this reading exists.
+
+  Revised by the code (1): the plan has `Asked < Answered` as a register of its own and a
+  `Refused` incomparable with it. The asks keep no `Phase`: an answer rests on its ask, so
+  ancestry already says it is later, and an `Answered` of an ask no tab wrote has nothing to rest
+  on. A `Refused` is keyed by the request it refuses and never by an ask, so the two share no
+  entity. The plan has the outcome as a field of `Answered`; it is three constructors, since a
+  shipped constructor's fields are frozen. The store's schema is one hand-written event over the
+  refusal body, not `Both<RefusalEvent, Asked>`: the Prodrome's `Union` vocabulary has no
+  `Default`, which every generic store path (`receive_changes`, the wasm rows) asks of a schema.
+  Where `Union` gains one, the asks become `Both` and the file shrinks. The box begins the asks
+  store as it begins the topic stores, since a replica may not begin one, and the wasm `Asks`
+  stays a store the tab reads until (2) makes it `written`. `refusals` is now read
+  over the asks' own events, a copy of `receipt::refusals`' join that `app/store` can take back
+  once it takes events rather than envelopes.
 - **Stage 6, devices.** `/api/act/key` and `/api/act/pair` become one request route for the
   untrusted device, `POST /api/devices/ask`, answered idempotently by key (LOCALWRITES §4.1).
 
