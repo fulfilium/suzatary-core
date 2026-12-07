@@ -33,7 +33,6 @@ pub(crate) enum Order<'a> {
     Drop {
         reason: &'a str,
     },
-    Check,
 }
 
 /// How long the loop sleeps when nothing waits on the filing bound and nothing nudged it.
@@ -92,14 +91,6 @@ impl State {
                         Order::Fix => routes::fix(caps, &effectors, tap, cards, card),
                         Order::Dismiss { reason } => {
                             routes::dismiss(caps, tap, cards, card, reason).map(|conversation| {
-                                AfterTap {
-                                    conversation,
-                                    opened: None,
-                                }
-                            })
-                        }
-                        Order::Check => {
-                            routes::acknowledge(caps, tap, cards, card).map(|conversation| {
                                 AfterTap {
                                     conversation,
                                     opened: None,
@@ -204,7 +195,7 @@ fn order_of(state: &State, card: &ProposalId, answer: &Asked) -> Result<OwnedOrd
         Asked::Fix => OwnedOrder::Fix,
         Asked::Dismiss { reason } => OwnedOrder::Dismiss(reason.clone()),
         Asked::Drop { reason } => OwnedOrder::Drop(reason.clone()),
-        Asked::Check => OwnedOrder::Check,
+        Asked::Check => return Err(Refusal::conflict("a check of Sent is no longer asked")),
     })
 }
 
@@ -228,7 +219,6 @@ enum OwnedOrder {
     Fix,
     Dismiss(String),
     Drop(String),
-    Check,
 }
 
 impl OwnedOrder {
@@ -241,7 +231,6 @@ impl OwnedOrder {
                 OwnedOrder::Fix => Order::Fix,
                 OwnedOrder::Dismiss(reason) => Order::Dismiss { reason },
                 OwnedOrder::Drop(reason) => Order::Drop { reason },
-                OwnedOrder::Check => Order::Check,
             },
         )
     }

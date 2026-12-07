@@ -811,16 +811,6 @@ pub fn withdraw_held<C: Prodrome<InboxEvent> + ?Sized>(
     transition_held(caps, id, by, at, |object| withdrawing(object, withdrawal))
 }
 
-/// Record the owner's check of a send that may have gone; performs nothing.
-pub fn acknowledge<C: Prodrome<InboxEvent> + ?Sized>(
-    caps: &C,
-    id: &ProposalId,
-    by: &Actor,
-    at: Datetime,
-) -> Result<Response, Refusal> {
-    transition(caps, id, by, at, checking)
-}
-
 /// End a running act with what its flow came to; `false` for one no longer running.
 pub fn end<C: Prodrome<InboxEvent> + ?Sized>(
     caps: &C,
@@ -872,25 +862,6 @@ fn closing(object: &Object, closed: Responded) -> Result<Step, Refusal> {
         ))),
         Some(Responded::Done(_) | Responded::Checked(_)) => Err(Refusal::conflict(format!(
             "proposal {} was already performed and cannot be answered no",
-            object.id
-        ))),
-    }
-}
-
-fn checking(object: &Object) -> Result<Step, Refusal> {
-    match shown(object) {
-        Some(Responded::Done(Done::MayHaveGone { .. })) => Ok(Step::Record(Responded::Checked(()))),
-        Some(Responded::Checked(_)) => Ok(Step::Answer),
-        None
-        | Some(
-            Responded::Tried { .. }
-            | Responded::Done(
-                Done::Sent { .. } | Done::Found { .. } | Done::Applied { .. } | Done::Acted { .. },
-            )
-            | Responded::Dismissed { .. }
-            | Responded::Withdrawn(_),
-        ) => Err(Refusal::conflict(format!(
-            "proposal {} is no send that may have gone; there is nothing to acknowledge",
             object.id
         ))),
     }
@@ -1216,9 +1187,6 @@ mod tests {
                 expires_at: "2026-09-28T09:15:00".to_owned(),
             },
         };
-        let gone = Responded::Done(Done::MayHaveGone {
-            reason: "no answer".to_owned(),
-        });
         let sent = Responded::Done(Done::Sent {
             recipients: Vec::new(),
             message_id: "<1@box>".to_owned(),
@@ -1261,15 +1229,6 @@ mod tests {
         }
         assert!(withdrawing(&object(std::slice::from_ref(&running)), replaced()).is_err());
         assert!(withdrawing(&object(std::slice::from_ref(&sent)), replaced()).is_err());
-        assert!(matches!(
-            checking(&object(std::slice::from_ref(&gone))),
-            Ok(Step::Record(Responded::Checked(())))
-        ));
-        assert!(matches!(
-            checking(&object(&[gone, Responded::Checked(())])),
-            Ok(Step::Answer)
-        ));
-        assert!(checking(&object(&[sent])).is_err());
         let acted = Performed::Done(Done::Acted {
             what: "signed in".to_owned(),
         });

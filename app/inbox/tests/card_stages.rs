@@ -18,7 +18,6 @@ fn a_repository_card_says_each_stage_in_its_own_words() {
         patch: "--- a/cv.typ\n+++ b/cv.typ\n@@ -1 +1 @@\n-a\n+b\n".to_owned(),
         sentence: "open a pull request on owner/cv (1 file): Retitle".to_owned(),
     });
-    assert_eq!(card.check, "I checked owner/cv's pull requests");
     assert_eq!(card.failed, "Not published");
     let after = |tried| {
         at(

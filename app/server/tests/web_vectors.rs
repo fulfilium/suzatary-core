@@ -946,7 +946,19 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
         if index == checked {
             inbox::submit(&bundle.inbox, &object, &ada, now(), uncertain.clone())
                 .expect("submitted");
-            inbox::acknowledge(&bundle.inbox, &object, &ada, now()).expect("checked");
+            // A check of Sent is no longer written, and a stored one is read forever.
+            suzatary_store::store::Prodrome::append(
+                &bundle.inbox,
+                suzatary_inbox::secretary::inbox_event::InboxEvent {
+                    proposal: object.clone(),
+                    at: now(),
+                    actor: ada.clone(),
+                    said: suzatary_inbox::secretary::inbox_event::Said::Responded(
+                        suzatary_inbox::secretary::responded::Responded::Checked(()),
+                    ),
+                },
+            )
+            .expect("checked");
             continue;
         }
         match index.checked_sub(1).map(|at| given[at].clone()) {
@@ -2165,7 +2177,6 @@ fn the_answers_vector_holds_every_answer() {
                 problem: String::new(),
                 answers: Vec::new(),
                 uncertain: String::new(),
-                check: String::new(),
                 failed: String::new(),
                 readonly: String::new(),
                 link: None,

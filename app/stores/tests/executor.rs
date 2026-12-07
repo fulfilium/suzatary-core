@@ -238,41 +238,6 @@ impl Sim {
     }
 }
 
-/// A check of Sent is performed on a card that reads as a send that may have gone, and on no other.
-#[test]
-fn a_check_is_performed_only_on_a_send_that_may_have_gone() {
-    let due = |gone: bool| {
-        let store = Memory::default();
-        let id = filed(&store, 0);
-        if gone {
-            inbox::submit(
-                &store,
-                &id,
-                &Actor::new("ada").expect("an actor"),
-                now(),
-                Performed::Done(Done::MayHaveGone {
-                    reason: "no answer".to_owned(),
-                }),
-            )
-            .expect("recorded");
-        }
-        store
-            .append(InboxEvent {
-                proposal: id,
-                at: now(),
-                actor: Actor::new("ada").expect("an actor"),
-                said: Said::Tapped(TapAnswer::Check),
-            })
-            .expect("a tap is appended");
-        let fold = inbox::fold(&store).expect("reads");
-        let executor = Executor::start(&fold);
-        let due = executor.due(&fold, now(), MAIL_FILING, |_| Looked::Missing);
-        due.acts.len()
-    };
-    assert_eq!(due(true), 1, "a send that may have gone is checked");
-    assert_eq!(due(false), 0, "a card that stands has nothing to check");
-}
-
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         4 => (0..PROPOSALS).prop_map(Op::Tap),
