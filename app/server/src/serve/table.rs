@@ -3,7 +3,7 @@
 use axum::routing::get;
 
 use super::route::{Route, Scope};
-use super::{chain, google, held, mail, proposals, secretary, settings, stores, stream, the_box};
+use super::{card_keys, chain, google, held, mail, secretary, settings, stores, stream, the_box};
 
 #[must_use]
 #[expect(
@@ -81,12 +81,12 @@ pub fn table() -> Vec<Route> {
         Route::get(
             "/api/secretary/conversations/{conversation}/proposals/{index}/key",
             Scope::Box,
-            proposals::key,
+            card_keys::key,
         ),
         Route::get(
             "/api/secretary/conversations/{conversation}/drawn",
             Scope::Box,
-            proposals::drawn,
+            secretary::drawn,
         ),
         Route::post(
             "/api/secretary/replace/{handle}",

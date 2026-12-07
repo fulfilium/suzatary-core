@@ -47,7 +47,6 @@ pub mod models;
 mod noting;
 mod params;
 mod patches;
-mod proposals;
 pub(crate) mod reply;
 pub mod route;
 mod secretary;

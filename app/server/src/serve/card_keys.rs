@@ -4,12 +4,22 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use axum::Json;
+use suzatary_base::reference::ProposalRef;
+use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::card_key::CardKey;
-use suzatary_inbox::secretary::inbox::ProposalId;
+use suzatary_inbox::secretary::inbox::{self, ProposalId};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_io_local::docs::{DocCodec, Docs};
 use suzatary_io_local::texts::SystemEntropy;
+use suzatary_lines::secretary::conversations;
 use suzatary_store::store::{Doc, Gets, StoreError};
+
+use super::Chained;
+use super::call::Call;
+use super::guard::Reader;
+use super::params::{Asked, Params};
+use super::secretary::conversation_named;
 
 pub struct CardKeys {
     docs: Docs<ProposalId, CardKey>,
@@ -78,5 +88,50 @@ impl CardKeys {
             held.extend(name.to_str().and_then(|name| ProposalId::new(name).ok()));
         }
         Ok(held)
+    }
+}
+
+/// `GET …/proposals/<n>/key`: the public half of the key the card takes its value under, which a
+/// first read draws and keeps. A card that takes no value, or that no tap performs any more, has
+/// none.
+pub(crate) fn key(
+    call: &Call<Reader, ProposalRef, ()>,
+) -> Result<Json<suzatary_api::wire::SealTo>, Refusal> {
+    let (state, card) = (&call.state, &call.params);
+    let keys = state
+        .card_keys
+        .as_deref()
+        .ok_or_else(|| Refusal::conflict("this box keeps no card keys"))?;
+    let (id, takes_value) = state.with_cards(|caps, _| {
+        let stored = conversations::read(caps.secretary.conversations, &card.conversation)?;
+        let fold = inbox::fold(caps.secretary.inbox)?;
+        let standing = stored.standing(card.index, &fold)?;
+        Ok((
+            standing.object.id.clone(),
+            standing.object.reading.performs() && standing.object.asked.proposal.takes_value(),
+        ))
+    })?;
+    if !takes_value {
+        return Err(Refusal::conflict("this card takes no value"));
+    }
+    let public = keys
+        .public(&id)
+        .map_err(|e| Refusal::conflict(e.to_string()))?;
+    Ok(Json(suzatary_api::wire::SealTo {
+        key: public.print(),
+    }))
+}
+
+impl Params for ProposalRef {
+    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
+        let id = conversation_named(asked)?;
+        let text = asked.segment("index")?;
+        let index = text
+            .parse()
+            .map_err(|_| Refusal::not_found(format!("proposal {text} is not an index")))?;
+        Ok(Self {
+            conversation: id,
+            index,
+        })
     }
 }
