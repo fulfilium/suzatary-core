@@ -1,6 +1,6 @@
 //! What the box's merge-train scripts leave to guard: the nightly gate (`scripts/train.sh nightly`
-//! on a stub gate), the roadmap's push door (`scripts/roadmap-push.sh`), and the deployment fixture
-//! the release guards (`release.rs`) share. The merge queue's own laws are `app/tooling/tests`.
+//! on a stub gate), the roadmap's push door (`scripts/roadmap-push.sh`), and the release
+//! cut's purity. The merge queue's own laws are `app/tooling/tests`.
 
 use super::Scratch;
 use super::repo;
@@ -8,12 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-pub(super) const CHANGELOG: &str =
+const CHANGELOG: &str =
     "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n- the first release\n";
 
 /// A command that reads no global or system git configuration and commits as one
 /// fixed identity, so the operator's own hooks and settings cannot reach the fixture.
-pub(super) fn isolated(mut cmd: Command) -> Command {
+fn isolated(mut cmd: Command) -> Command {
     cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "t")
@@ -33,18 +33,18 @@ fn run(cmd: &mut Command, what: &str) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-pub(super) fn run_git(cwd: &Path, args: &[&str]) -> String {
+fn run_git(cwd: &Path, args: &[&str]) -> String {
     let mut cmd = isolated(Command::new("git"));
     run(cmd.args(args).current_dir(cwd), &format!("git {args:?}"))
 }
 
-pub(super) fn write(dir: &Path, rel: &str, content: &str) {
+fn write(dir: &Path, rel: &str, content: &str) {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("parent dirs");
     std::fs::write(&path, content).unwrap_or_else(|e| panic!("{rel}: {e}"));
 }
 
-pub(super) fn text(out: &[u8]) -> String {
+fn text(out: &[u8]) -> String {
     String::from_utf8_lossy(out).into_owned()
 }
 
@@ -108,7 +108,7 @@ const PLAN: &str = "base = 1\n\n[[release]]\ntodo = \"alpha\"\nmajor = 1\nminor 
 
 /// The deployment a release reads, under `data`: the roadmap store in a clone of `roadmap.git` with
 /// its plan, the upkeep chain `ops`, the lists doors 1 and 2 read, and the instance naming them.
-pub(super) fn a_release_deployment(data: &Path) -> PathBuf {
+fn a_release_deployment(data: &Path) -> PathBuf {
     use prodrome_term::fpl;
     use suzatary_record::record::{GENESIS, MarkupSource, mk_authored, open, stored};
     let at = prodrome_data::literal::Datetime::new(2026, 9, 1, 9, 0, 0, 0).expect("an instant");
@@ -216,7 +216,7 @@ fn genesis_of(store: &Path) -> String {
         .expect("a genesis")
 }
 
-pub(super) fn pinned(rev: &str) -> String {
+fn pinned(rev: &str) -> String {
     format!(
         "{{\n  \"nodes\": {{\n    \"suzatary\": {{\n      \"locked\": {{\n        \"rev\": \"{rev}\"\n      }}\n    }}\n  }}\n}}\n"
     )
@@ -236,18 +236,13 @@ fn drawing(data: &Path) -> PathBuf {
     )
 }
 
-/// The stub of `nix flake lock` a land moves the pin with: `<clone> <rev>` pins `rev`.
-const PIN: &str = "#!/bin/sh\nprintf '{\\n  \"nodes\": {\\n    \"suzatary\": {\\n      \"locked\": {\\n        \"rev\": \"%s\"\\n      }\\n    }\\n  }\\n}\\n' \"$2\" >\"$1/flake.lock\"\n";
-
-pub(super) fn release_env(instance: &Path) -> Vec<(&'static str, String)> {
+fn release_env(instance: &Path) -> Vec<(&'static str, String)> {
     let data = instance.parent().expect("the instance's directory");
     for dir in ["home", "run"] {
         std::fs::create_dir_all(data.join(dir)).expect("a scratch directory");
     }
-    let pin = suzatary_testkit::fake_program(&data.join("bin"), "pin", PIN);
     vec![
         ("SUZATARY_INSTANCE", instance.display().to_string()),
-        ("SUZATARY_TRAIN_PIN", pin.display().to_string()),
         ("SUZATARY_TRAIN_BIN", drawing(data).display().to_string()),
         // A login session's, as the box's operator has: the binary's paths live under them.
         ("HOME", data.join("home").display().to_string()),
@@ -300,37 +295,12 @@ fn a_release_cut_changes_no_file_a_crate_compiles() {
     }
 }
 
-pub(super) fn release_files(version: &str) -> Vec<(&'static str, String)> {
-    vec![
-        (
-            "app/Cargo.toml",
-            "[workspace.package]\nversion = \"0.0.0\"\n".to_owned(),
-        ),
-        ("app/release.toml", format!("version = \"{version}\"\n")),
-    ]
-}
-
-pub(super) fn roadmap_origin(data: &Path, args: &[&str]) -> String {
+fn roadmap_origin(data: &Path, args: &[&str]) -> String {
     run_git(&data.join("roadmap.git"), args)
 }
 
-/// The roadmap's origin's commits naming `rev` in a `Shipped:` trailer.
-pub(super) fn shipped(data: &Path, rev: &str) -> usize {
-    roadmap_origin(
-        data,
-        &[
-            "log",
-            "--format=%(trailers:key=Shipped,valueonly,separator=%x2C)",
-            "master",
-        ],
-    )
-    .lines()
-    .filter(|line| *line == rev)
-    .count()
-}
-
 /// The `Completed` events of `todo` in the store `dir` under `data`, as (actor, note).
-pub(super) fn completions(data: &Path, dir: &str, todo: &str) -> Vec<(String, String)> {
+fn completions(data: &Path, dir: &str, todo: &str) -> Vec<(String, String)> {
     suzatary_record::record::open(data.join(dir), prodrome_data::policy::Untrusted::none())
         .events()
         .expect("the store reads")
@@ -785,11 +755,7 @@ fn a_night(name: &str) -> (Night, PathBuf, Vec<(&'static str, String)>) {
     let night = Night::new(name);
     let data = night.scratch.join("data");
     std::fs::create_dir_all(&data).expect("a data root");
-    // The pin stub is `release.sh`'s seam, which the gate refuses beside the .#triage shell.
-    let env = release_env(&a_release_deployment(&data))
-        .into_iter()
-        .filter(|(name, _)| *name != "SUZATARY_TRAIN_PIN")
-        .collect();
+    let env = release_env(&a_release_deployment(&data));
     (night, data, env)
 }
 
