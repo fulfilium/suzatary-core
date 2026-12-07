@@ -155,6 +155,22 @@ export async function trustThisDevice(page: Page, base: string, instance?: strin
  * A write as the app sends it (`web/src/wire/http.ts`), stamped, named by its content and signed by this browser's
  * device key: an expression of a function of the path and the body's text, answering the `fetch`'s promise.
  */
+/**
+ * What a value typed into a card puts on the wire: no request carries it in the clear, and each tap that holds it is an
+ * object the tab signs and posts to the inbox, the value sealed to the card's one-time key. The posts that hold one.
+ */
+export function sealedPosts(
+  traffic: readonly { url: string; requestBody: string }[],
+  value: string,
+): readonly { url: string; requestBody: string }[] {
+  assert.deepEqual(
+    traffic.filter((exchange) => exchange.requestBody.includes(value)).map((exchange) => exchange.url),
+    [],
+    "a request carried the value in the clear",
+  );
+  return traffic.filter((exchange) => exchange.url.endsWith("/api/stores/inbox/objects") && exchange.requestBody.includes("TappedValue"));
+}
+
 export const SIGNED_POST = `(async (path, body) => {
   const request = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const opening = indexedDB.open("suzatary-keys", 1);
