@@ -1,19 +1,22 @@
 use std::collections::BTreeSet;
 
-use prodrome_dag::dag::Dag;
-use prodrome_dag::sign::{Registrar, Secret};
-use prodrome_data::event::{Actor, Envelope, Hash};
+use prodrome_dag::dag::{Dag, Finding};
+use prodrome_dag::sign::{Checks, Proof, Proved, Registrar, Secret};
+use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_data::sign::Signed;
+use prodrome_data::sign::{KeyAdded, Signed, mk_key_revoked};
 use prodrome_todo::event::mk_completed;
 use proptest::prelude::*;
 
+use suzatary_base::chains::{ChainName, ChainPolicy, Naming};
 use suzatary_record::record::{ChainEvent, TodoEvent, chain_vocabulary, stored};
 use suzatary_signatures::signatures::*;
 use suzatary_store::store::Reads as _;
-use suzatary_store::store::{Prodrome, Signing, sign};
-use suzatary_stores::stores::{Faulty, Health, InMemory};
+use suzatary_store::store::{Prodrome, Signing, StoreError, sign};
+use suzatary_stores::stores::{Faulty, Health, Healthy, InMemory};
+
+use crate::scene::{Verdict, claim, each};
 
 fn key(byte: char) -> Secret {
     Secret::new(&byte.to_string().repeat(64)).expect("a seed")
@@ -76,27 +79,47 @@ fn begun<H: Health>(store: InMemory<ChainEvent, H>) -> InMemory<ChainEvent, H> {
     store
 }
 
+/// A begun chain; `H` says whether it can be made to fail.
+fn fresh<H: Health>() -> InMemory<ChainEvent, H> {
+    begun(InMemory::at(chain_vocabulary()))
+}
+
+/// `key` registered to `who` by the root.
+fn registered<H: Health>(store: &InMemory<ChainEvent, H>, key: &Secret, who: &str) -> Vec<Hash> {
+    trust(store, &root(), &actor(who), &key.public()).expect("registered")
+}
+
+/// `key` revoked for `who` by the root.
+fn revoked<H: Health>(store: &InMemory<ChainEvent, H>, key: &Secret, who: &str) -> Vec<Hash> {
+    revoke(store, &root(), &actor(who), &key.public()).expect("revoked")
+}
+
+/// What the store's chain says of `key` speaking for `who`.
+fn standing<H: Health>(store: &InMemory<ChainEvent, H>, who: &str, key: &Secret) -> KeyStanding {
+    trust_of(store).standing(&home(store), &actor(who), &key.public())
+}
+
+/// How many objects the store holds.
+fn held_in<H: Health>(store: &InMemory<ChainEvent, H>) -> usize {
+    store.objects().expect("reads").len()
+}
+
 #[test]
 fn an_untrusted_key_proves_nothing_until_the_root_registers_it() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
+    let store = fresh::<Healthy>();
     let phone = key('1');
     let written = signed(&store, &phone, done("alpha", "ada"));
-    assert_eq!(
-        trust_of(&store).why(&written),
-        Some(Unproven::Untrusted {
-            key: phone.public()
-        })
-    );
+    let untrusted = Unproven::Untrusted {
+        key: phone.public(),
+    };
+    assert_eq!(trust_of(&store).why(&written), Some(untrusted));
     // A registration nobody signed, or one only the key itself signed, does not count.
     let added = trust(&store, &phone, &actor("ada"), &phone.public()).expect("written");
     assert!(
         !trust_of(&store).proves(&written),
         "a key cannot register itself"
     );
-    assert_eq!(
-        trust_of(&store).standing(&home(&store), &actor("ada"), &phone.public()),
-        KeyStanding::Untrusted
-    );
+    assert_eq!(standing(&store, "ada", &phone), KeyStanding::Untrusted);
     for name in &added {
         sign(&store, root().sign(name)).expect("signed");
     }
@@ -108,9 +131,9 @@ fn an_untrusted_key_proves_nothing_until_the_root_registers_it() {
 
 #[test]
 fn a_key_proves_only_for_the_actor_it_was_registered_to() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
+    let store = fresh::<Healthy>();
     let phone = key('1');
-    trust(&store, &root(), &actor("ada"), &phone.public()).expect("registered");
+    registered(&store, &phone, "ada");
     let theirs = signed(&store, &phone, done("alpha", "triage"));
     assert!(matches!(
         trust_of(&store).why(&theirs),
@@ -120,11 +143,11 @@ fn a_key_proves_only_for_the_actor_it_was_registered_to() {
 
 #[test]
 fn a_revoked_key_proves_what_it_signed_before_and_nothing_after() {
-    let store = begun(InMemory::<ChainEvent, Faulty>::at(chain_vocabulary()));
+    let store = fresh::<Faulty>();
     let phone = key('1');
-    trust(&store, &root(), &actor("ada"), &phone.public()).expect("registered");
+    registered(&store, &phone, "ada");
     let before = signed(&store, &phone, done("alpha", "ada"));
-    revoke(&store, &root(), &actor("ada"), &phone.public()).expect("revoked");
+    revoked(&store, &phone, "ada");
     let after = signed(&store, &phone, done("beta", "ada"));
     let reading = trust_of(&store);
     assert!(reading.proves(&before), "its earlier objects still read");
@@ -134,12 +157,9 @@ fn a_revoked_key_proves_what_it_signed_before_and_nothing_after() {
             key: phone.public()
         })
     );
-    assert_eq!(
-        reading.standing(&home(&store), &actor("ada"), &phone.public()),
-        KeyStanding::Revoked
-    );
+    assert_eq!(standing(&store, "ada", &phone), KeyStanding::Revoked);
     // Registering it again is the same object: revoked stays revoked.
-    trust(&store, &root(), &actor("ada"), &phone.public()).expect("again");
+    registered(&store, &phone, "ada");
     assert!(!trust_of(&store).proves(&after));
 }
 
@@ -147,20 +167,15 @@ fn a_revoked_key_proves_what_it_signed_before_and_nothing_after() {
 /// every other that still trusts it, and nothing is written where it already is.
 #[test]
 fn a_revocation_reaches_every_chain_or_is_completed() {
-    let (life, project) = (
-        begun(InMemory::<ChainEvent>::at(chain_vocabulary())),
-        begun(InMemory::<ChainEvent>::at(chain_vocabulary())),
-    );
+    let (life, project) = (fresh::<Healthy>(), fresh::<Healthy>());
     let phone = key('1');
     for chain in [&life, &project] {
-        trust(chain, &root(), &actor("ada"), &phone.public()).expect("trusted");
+        registered(chain, &phone, "ada");
     }
-    revoke(&life, &root(), &actor("ada"), &phone.public()).expect("revoked on one");
-    let standing = |chain: &InMemory<ChainEvent>| {
-        trust_of(chain).standing(&home(chain), &actor("ada"), &phone.public())
-    };
+    revoked(&life, &phone, "ada");
+    let stands = |chain: &InMemory<ChainEvent>| standing(chain, "ada", &phone);
     assert_eq!(
-        standing(&project),
+        stands(&project),
         KeyStanding::Trusted,
         "the interrupted state"
     );
@@ -168,26 +183,21 @@ fn a_revocation_reaches_every_chain_or_is_completed() {
         panic!("two keyed chains");
     };
     let stores = keyed.map(|chain| chain.store);
+    let completed = || complete_revocations(&stores, &root());
+    assert!(!completed().expect("completed").is_empty());
+    assert_eq!(stands(&project), KeyStanding::Revoked);
+    assert_eq!(stands(&life), KeyStanding::Revoked);
     assert!(
-        !complete_revocations(&stores, &root())
-            .expect("completed")
-            .is_empty()
-    );
-    assert_eq!(standing(&project), KeyStanding::Revoked);
-    assert_eq!(standing(&life), KeyStanding::Revoked);
-    assert!(
-        complete_revocations(&stores, &root())
-            .expect("again")
-            .is_empty(),
+        completed().expect("again").is_empty(),
         "nothing left to complete"
     );
 }
 
 #[test]
 fn history_beneath_the_epoch_predates_signatures_and_nothing_after_it_does() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
+    let store = fresh::<Healthy>();
     let earlier = store.append(stored(done("alpha", "ada"))).expect("appends");
-    trust(&store, &root(), &actor("ada"), &root().public()).expect("registered");
+    registered(&store, &root(), "ada");
     epoch(&store, &root()).expect("the epoch");
     let later = store.append(stored(done("beta", "ada"))).expect("appends");
     let reading = trust_of(&store);
@@ -256,10 +266,7 @@ fn signer() -> impl Strategy<Value = Signer> {
 
 fn held<H: Health>(store: &InMemory<ChainEvent, H>, object: &Envelope<ChainEvent>) {
     store
-        .accept(&[(
-            prodrome_data::event::seal_hash(object),
-            prodrome_data::event::canonical_envelope(object),
-        )])
+        .accept(&[(seal_hash(object), canonical_envelope(object))])
         .expect("held");
 }
 
@@ -273,26 +280,26 @@ proptest! {
     /// (here, the store's own and a reversed copy) answer alike.
     #[test]
     fn why_is_none_exactly_where_the_proof_proves(signers in proptest::collection::vec(signer(), 1..8)) {
-        let store = begun(InMemory::<ChainEvent, Faulty>::at(chain_vocabulary()));
-        let (registered, stranger, late) = (key('1'), key('2'), key('3'));
-        trust(&store, &root(), &actor("ada"), &registered.public()).expect("registered");
-        trust(&store, &root(), &actor("ada"), &late.public()).expect("registered");
+        let store = fresh::<Faulty>();
+        let (member, stranger, late) = (key('1'), key('2'), key('3'));
+        registered(&store, &member, "ada");
+        registered(&store, &late, "ada");
         let mut written: Vec<(Hash, Signer)> = Vec::new();
         for (n, signer) in signers.iter().enumerate() {
             let name = store.append(stored(done(&format!("todo{n}"), "ada"))).expect("appends");
             match signer {
                 // A late key signs after its revocation, below.
                 Signer::Nobody | Signer::RevokedAfter => {}
-                Signer::Registered => { sign(&store, registered.sign(&name)).expect("signed"); }
+                Signer::Registered => { sign(&store, member.sign(&name)).expect("signed"); }
                 Signer::Stranger => { sign(&store, stranger.sign(&name)).expect("signed"); }
                 Signer::Forger => {
                     let other = Hash::new("a".repeat(64)).expect("a name");
-                    held(&store, &Envelope::Signed(Signed { object: name.clone(), ..registered.sign(&other) }));
+                    held(&store, &Envelope::Signed(Signed { object: name.clone(), ..member.sign(&other) }));
                 }
             }
             written.push((name, *signer));
         }
-        revoke(&store, &root(), &actor("ada"), &late.public()).expect("revoked");
+        revoked(&store, &late, "ada");
         for (name, signer) in &written {
             if matches!(signer, Signer::RevokedAfter) {
                 sign(&store, late.sign(name)).expect("signed");
@@ -321,18 +328,16 @@ proptest! {
 #[test]
 fn a_signing_store_writes_nothing_unsigned() {
     let phone = key('1');
-    let store = Signing::new(
-        begun(InMemory::<ChainEvent>::at(chain_vocabulary())),
-        suzatary_store::store::Signer::Key(key('1').into()),
-    );
-    trust(store.inner(), &root(), &actor("ada"), &phone.public()).expect("registered");
+    let signer = suzatary_store::store::Signer::Key(key('1').into());
+    let store = Signing::new(fresh::<Healthy>(), signer);
+    registered(store.inner(), &phone, "ada");
     let written = store.append(stored(done("alpha", "ada"))).expect("appends");
-    let count = store.objects().expect("reads").len();
+    let count = held_in(store.inner());
     assert_eq!(
         store.append(stored(done("alpha", "ada"))).expect("a twin"),
         written
     );
-    assert_eq!(store.objects().expect("reads").len(), count);
+    assert_eq!(held_in(store.inner()), count);
     let reading = trust_of(store.inner());
     assert!(reading.proves(&written));
 }
@@ -341,44 +346,46 @@ fn a_signing_store_writes_nothing_unsigned() {
 /// unsigned write after the epoch.
 #[test]
 fn adopting_signatures_makes_history_earlier_and_a_later_unsigned_write_a_finding() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
+    let store = fresh::<Healthy>();
     let earlier = store.append(stored(done("alpha", "ada"))).expect("appends");
     let keys = box_keys();
-    let chain = chain_trusting(Untrusted::of([actor("triage")]));
-    adopt(&store, &keys, &chain).expect("adopted");
-    let findings = |store: &InMemory<ChainEvent>| findings_of(&dag(store), &chain.untrusted);
-    assert!(findings(&store).is_empty(), "{:?}", findings(&store));
-    let reading = trust_of(&store);
-    assert_eq!(reading.provenance(&earlier), Some(Provenance::Predates));
+    let policy = chain_trusting(Untrusted::of([actor("triage")]));
+    adopt(&store, &keys, &policy).expect("adopted");
+    let findings = || findings_of(&dag(&store), &policy.untrusted);
+    assert!(findings().is_empty(), "{:?}", findings());
     assert_eq!(
-        reading.standing(&home(&store), &actor("triage"), &keys.agent().public()),
+        trust_of(&store).provenance(&earlier),
+        Some(Provenance::Predates)
+    );
+    assert_eq!(
+        standing(&store, "triage", keys.agent()),
         KeyStanding::Trusted
     );
     assert_eq!(
-        reading.standing(&home(&store), &actor("ada"), &keys.agent().public()),
+        standing(&store, "ada", keys.agent()),
         KeyStanding::Untrusted,
         "the agent's key speaks for the agent alone"
     );
     let later = store.append(stored(done("beta", "ada"))).expect("appends");
     assert!(matches!(
-        findings(&store).as_slice(),
-        [prodrome_dag::dag::Finding::Unsigned { object, .. }] if *object == later
+        findings().as_slice(),
+        [Finding::Unsigned { object, .. }] if *object == later
     ));
     sign(&store, keys.root().sign(&later)).expect("signed");
-    assert!(findings(&store).is_empty());
+    assert!(findings().is_empty());
 }
 
 /// A chain as the instance sample writes it, `untrusted` named or empty: the agent's actor is
 /// the agent key's either way.
-fn chain_trusting(untrusted: Untrusted) -> suzatary_base::chains::ChainPolicy {
-    suzatary_base::chains::ChainPolicy {
-        name: suzatary_base::chains::ChainName::new("life").expect("a slug"),
+fn chain_trusting(untrusted: Untrusted) -> ChainPolicy {
+    ChainPolicy {
+        name: ChainName::new("life").expect("a slug"),
         untrusted,
         roster: [actor("ada"), actor("assistant"), actor("triage")]
             .into_iter()
             .collect(),
         root: root().public(),
-        naming: suzatary_base::chains::Naming::AsActs,
+        naming: Naming::AsActs,
     }
 }
 
@@ -386,45 +393,49 @@ fn chain_trusting(untrusted: Untrusted) -> suzatary_base::chains::ChainPolicy {
 /// instance file may name: after it, the agent's write as its actor is proven and the box's key
 /// speaking as that actor is not.
 #[test]
-fn adoption_registers_each_actor_with_the_key_that_signs_its_writes() {
-    for untrusted in [Untrusted::none(), Untrusted::of([actor("triage")])] {
-        let store = begun(InMemory::<ChainEvent, Faulty>::at(chain_vocabulary()));
+fn adoption_registers_each_actor_with_the_key_that_signs_its_writes() -> Verdict {
+    use KeyStanding::{Trusted, Untrusted as Not};
+    let policies = [Untrusted::none(), Untrusted::of([actor("triage")])];
+    each(policies, |untrusted| {
+        let store = fresh::<Faulty>();
         let keys = box_keys();
-        let chain = chain_trusting(untrusted);
-        adopt(&store, &keys, &chain).expect("adopted");
-        let reading = trust_of(&store);
-        let standing =
-            |who: &str, key: &Secret| reading.standing(&home(&store), &actor(who), &key.public());
-        assert_eq!(standing("triage", keys.agent()), KeyStanding::Trusted);
-        assert_eq!(
-            standing("triage", keys.root()),
-            KeyStanding::Untrusted,
-            "the box's key never speaks for the agent's actor"
-        );
-        for trusted in ["ada", "assistant"] {
-            assert_eq!(standing(trusted, keys.root()), KeyStanding::Trusted);
-            assert_eq!(standing(trusted, keys.agent()), KeyStanding::Untrusted);
+        let policy = chain_trusting(untrusted.clone());
+        adopt(&store, &keys, &policy).expect("adopted");
+        let (agent, boxs) = (keys.agent(), keys.root());
+        let standings = [
+            ("the agent's key for its actor", "triage", agent, Trusted),
+            ("the box's key for the agent's actor", "triage", boxs, Not),
+            ("the box's key for the owner", "ada", boxs, Trusted),
+            ("the agent's key for the owner", "ada", agent, Not),
+            (
+                "the box's key for the assistant",
+                "assistant",
+                boxs,
+                Trusted,
+            ),
+            ("the agent's key for the assistant", "assistant", agent, Not),
+        ];
+        for (step, who, key, want) in standings {
+            claim(step, &standing(&store, who, key), &want)?;
         }
 
-        let agents = signed(&store, keys.agent(), done("alpha", "triage"));
-        let boxs = signed(&store, keys.root(), done("beta", "triage"));
+        let agents = signed(&store, agent, done("alpha", "triage"));
+        let boxed = signed(&store, boxs, done("beta", "triage"));
         let reading = trust_of(&store);
-        assert!(reading.proves(&agents), "{:?}", reading.why(&agents));
-        assert_eq!(
-            reading.why(&boxs),
-            Some(Unproven::Untrusted {
-                key: keys.root().public()
-            })
-        );
-        let findings = findings_of(&dag(&store), &chain.untrusted);
-        assert!(
-            matches!(
-                findings.as_slice(),
-                [prodrome_dag::dag::Finding::Unsigned { object, .. }] if *object == boxs
-            ),
+        prop_assert!(reading.proves(&agents), "{:?}", reading.why(&agents));
+        let untrusted_box = Unproven::Untrusted { key: boxs.public() };
+        claim(
+            "what the box's key signed as the agent",
+            &reading.why(&boxed),
+            &Some(untrusted_box),
+        )?;
+        let findings = findings_of(&dag(&store), &policy.untrusted);
+        prop_assert!(
+            matches!(findings.as_slice(), [Finding::Unsigned { object, .. }] if *object == boxed),
             "{findings:?}"
         );
-    }
+        Ok(())
+    })
 }
 
 /// The signer a box writer holds for an actor is the key adoption registered for it.
@@ -447,31 +458,35 @@ fn a_writer_signs_as_each_actor_with_the_key_adoption_registered() {
 /// before stays proven. Revoked twice, it is revoked once.
 #[test]
 fn revoking_a_key_for_one_actor_leaves_its_other_actors_trusted() {
-    let store = begun(InMemory::<ChainEvent, Faulty>::at(chain_vocabulary()));
+    let store = fresh::<Faulty>();
     let keys = box_keys();
     for who in ["ada", "assistant", "triage"] {
-        trust(&store, keys.root(), &actor(who), &keys.root().public()).expect("registered");
+        registered(&store, keys.root(), who);
     }
     let earlier = signed(&store, keys.root(), done("alpha", "triage"));
     let owners = signed(&store, keys.root(), done("beta", "ada"));
+    let trusted_for_box = || trusted_for(&store, &keys.root().public(), &keys.root().public());
     // Read, and so kept by the store's heads, before the revocation moves them.
-    assert!(
-        trusted_for(&store, &keys.root().public(), &keys.root().public())
-            .expect("reads")
-            .contains(&actor("triage"))
+    assert!(trusted_for_box().expect("reads").contains(&actor("triage")));
+    assert_eq!(
+        revoked(&store, keys.root(), "triage").len(),
+        1,
+        "one prodrome, one revocation"
     );
-    let revoked =
-        revoke(&store, keys.root(), &actor("triage"), &keys.root().public()).expect("revoked");
-    assert_eq!(revoked.len(), 1, "one prodrome, one revocation");
     let later = signed(&store, keys.root(), done("gamma", "triage"));
     let owners_later = signed(&store, keys.root(), done("delta", "ada"));
     let assistants_later = signed(&store, keys.root(), done("epsilon", "assistant"));
 
     let reading = trust_of(&store);
-    let standing = |who: &str| reading.standing(&home(&store), &actor(who), &keys.root().public());
-    assert_eq!(standing("triage"), KeyStanding::Revoked);
-    assert_eq!(standing("ada"), KeyStanding::Trusted);
-    assert_eq!(standing("assistant"), KeyStanding::Trusted);
+    assert_eq!(
+        standing(&store, "triage", keys.root()),
+        KeyStanding::Revoked
+    );
+    assert_eq!(standing(&store, "ada", keys.root()), KeyStanding::Trusted);
+    assert_eq!(
+        standing(&store, "assistant", keys.root()),
+        KeyStanding::Trusted
+    );
     for proven in [&earlier, &owners, &owners_later, &assistants_later] {
         assert!(reading.proves(proven), "{:?}", reading.why(proven));
     }
@@ -482,17 +497,15 @@ fn revoking_a_key_for_one_actor_leaves_its_other_actors_trusted() {
         })
     );
     assert_eq!(
-        trusted_for(&store, &keys.root().public(), &keys.root().public()).expect("reads"),
+        trusted_for_box().expect("reads"),
         [actor("ada"), actor("assistant")].into_iter().collect()
     );
-    let count = store.objects().expect("reads").len();
+    let count = held_in(&store);
     assert!(
-        revoke(&store, keys.root(), &actor("triage"), &keys.root().public())
-            .expect("again")
-            .is_empty(),
+        revoked(&store, keys.root(), "triage").is_empty(),
         "revoked twice is revoked once"
     );
-    assert_eq!(store.objects().expect("reads").len(), count);
+    assert_eq!(held_in(&store), count);
 }
 
 /// A store adopted before custody (the box's key for every actor) adopted again registers the
@@ -500,43 +513,39 @@ fn revoking_a_key_for_one_actor_leaves_its_other_actors_trusted() {
 /// asked again do nothing.
 #[test]
 fn adopting_again_and_repairing_converge_on_custody_and_then_do_nothing() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
+    let store = fresh::<Healthy>();
     let keys = box_keys();
-    let chain = chain_trusting(Untrusted::none());
-    for who in &chain.roster {
+    let policy = chain_trusting(Untrusted::none());
+    for who in &policy.roster {
         trust(&store, keys.root(), who, &keys.root().public()).expect("registered as before");
     }
     epoch(&store, keys.root()).expect("the epoch");
 
-    let adoption = adopt(&store, &keys, &chain).expect("adopted again");
+    let adoption = adopt(&store, &keys, &policy).expect("adopted again");
     assert_eq!(
         adoption.registered,
         vec![(actor("triage"), keys.agent().public())]
     );
     assert_eq!(
-        revoke_misplaced(&store, &keys, &chain).expect("repaired"),
+        revoke_misplaced(&store, &keys, &policy).expect("repaired"),
         vec![(actor("triage"), keys.root().public())]
     );
-    let count = store.objects().expect("reads").len();
+    let count = held_in(&store);
     assert!(
-        adopt(&store, &keys, &chain)
+        adopt(&store, &keys, &policy)
             .expect("again")
             .registered
             .is_empty()
     );
     assert!(
-        revoke_misplaced(&store, &keys, &chain)
+        revoke_misplaced(&store, &keys, &policy)
             .expect("again")
             .is_empty()
     );
-    assert_eq!(
-        store.objects().expect("reads").len(),
-        count,
-        "nothing written"
-    );
+    assert_eq!(held_in(&store), count, "nothing written");
     let reading = trust_of(&store);
-    for who in &chain.roster {
-        let custody = Custody::of(who, &chain.untrusted);
+    for who in &policy.roster {
+        let custody = Custody::of(who, &policy.untrusted);
         let standing =
             |custody| reading.standing(&home(&store), who, &keys.of_custody(custody).public());
         assert_eq!(standing(custody), KeyStanding::Trusted, "{who}");
@@ -580,7 +589,7 @@ fn written_by<H: Health>(
     object: &Envelope<ChainEvent>,
 ) {
     held(store, object);
-    sign(store, by.sign(&prodrome_data::event::seal_hash(object))).expect("signed");
+    sign(store, by.sign(&seal_hash(object))).expect("signed");
 }
 
 fn taken<H: Health>(store: &InMemory<ChainEvent, H>, step: Step, n: usize) {
@@ -605,33 +614,27 @@ fn taken<H: Health>(store: &InMemory<ChainEvent, H>, step: Step, n: usize) {
             }
         }
         Step::Register(by, true) => {
-            trust(store, &root(), &actor("ada"), &numbered(by).public()).expect("registered");
+            registered(store, &numbered(by), "ada");
         }
-        Step::Register(by, false) => written_by(
-            store,
-            &key('5'),
-            &Envelope::KeyAdded(prodrome_data::sign::KeyAdded {
+        Step::Register(by, false) => {
+            let added = KeyAdded {
                 genesis,
                 actor: actor("ada"),
                 key: numbered(by).public(),
-            }),
-        ),
-        Step::Revoke(by) => {
-            revoke(store, &root(), &actor("ada"), &numbered(by).public()).expect("revoked");
+            };
+            written_by(store, &key('5'), &Envelope::KeyAdded(added));
         }
-        Step::RevokeAll(by) => written_by(
-            store,
-            &root(),
-            &Envelope::KeyRevoked(
-                prodrome_data::sign::mk_key_revoked(
-                    genesis,
-                    vec![],
-                    actor("ada"),
-                    numbered(by).public(),
-                )
-                .expect("a revocation"),
-            ),
-        ),
+        Step::Revoke(by) => {
+            revoked(store, &numbered(by), "ada");
+        }
+        Step::RevokeAll(by) => {
+            let revocation = mk_key_revoked(genesis, vec![], actor("ada"), numbered(by).public());
+            written_by(
+                store,
+                &root(),
+                &Envelope::KeyRevoked(revocation.expect("a revocation")),
+            );
+        }
         // Refused once an unsigned write follows the epoch, which is the history still.
         Step::Epoch => {
             let _ = epoch(store, &root());
@@ -654,8 +657,8 @@ proptest! {
         steps in proptest::collection::vec(step(), 1..24),
         capacity in prop_oneof![1..4_usize, Just(KEPT_CHECKS)],
     ) {
-        let store = begun(InMemory::<ChainEvent, Faulty>::at(chain_vocabulary()));
-        let warm = prodrome_dag::sign::Checks::new(capacity);
+        let store = fresh::<Faulty>();
+        let warm = Checks::new(capacity);
         for (n, step) in steps.iter().enumerate() {
             taken(&store, *step, n);
             if n == steps.len() / 2 {
@@ -665,8 +668,8 @@ proptest! {
         let history = dag(&store);
         let reversed: Dag<ChainEvent> = store.objects().expect("reads").into_iter().rev().collect();
         for registrar in [roots(), Registrar::Anyone] {
-            let cold = Trust::through(&history, &registrar, &prodrome_dag::sign::Checks::new(KEPT_CHECKS));
-            let proof = prodrome_dag::sign::Proof::of(&history, &registrar);
+            let cold = Trust::through(&history, &registrar, &Checks::new(KEPT_CHECKS));
+            let proof = Proof::of(&history, &registrar);
             for name in history.objects().keys() {
                 prop_assert_eq!(cold.proves(name), proof.proves(name), "{}", name);
             }
@@ -682,9 +685,9 @@ proptest! {
 /// two asks is refused on the second, since the revocation is an object and moves the heads.
 #[test]
 fn a_key_revoked_between_two_asks_is_refused_on_the_second() {
-    let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
+    let store = fresh::<Healthy>();
     let phone = key('1');
-    trust(&store, &root(), &actor("ada"), &phone.public()).expect("registered");
+    registered(&store, &phone, "ada");
     let request = phone.sign(&prodrome_memo::name(b"a request", []));
     let first = Trust::held(&store, &roots()).expect("reads");
     assert_eq!(first.admits(first.home(), &actor("ada"), &request), Ok(()));
@@ -693,7 +696,7 @@ fn a_key_revoked_between_two_asks_is_refused_on_the_second() {
         std::sync::Arc::ptr_eq(&first, &again),
         "an unmoved chain is read once"
     );
-    revoke(&store, &root(), &actor("ada"), &phone.public()).expect("revoked");
+    revoked(&store, &phone, "ada");
     let after = Trust::held(&store, &roots()).expect("reads");
     assert_eq!(
         after.admits(after.home(), &actor("ada"), &request),
@@ -709,20 +712,16 @@ fn a_key_revoked_between_two_asks_is_refused_on_the_second() {
 /// say signed or proven, while the same line held whole is proven.
 #[test]
 fn a_signed_line_held_as_its_husk_is_vouched_for_and_not_proven() {
-    use prodrome_dag::sign::{Proof, Proved};
-    use prodrome_data::event::{canonical_envelope, seal_hash};
     use prodrome_data::husk::{HuskObject, Sender};
-    use prodrome_data::sign::KeyAdded;
     use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
 
-    let ada = actor("ada");
     let phone = key('1');
     let genesis: Envelope<LineEvent> = Envelope::Genesis(
         prodrome_data::genesis::mk_genesis("lines", &"0".repeat(32)).expect("a genesis"),
     );
     let registered: Envelope<LineEvent> = Envelope::KeyAdded(KeyAdded {
         genesis: seal_hash(&genesis),
-        actor: ada.clone(),
+        actor: actor("ada"),
         key: phone.public(),
     });
     let opened = suzatary_conversations::secretary::store::Entry::Opened {
@@ -733,14 +732,8 @@ fn a_signed_line_held_as_its_husk_is_vouched_for_and_not_proven() {
     };
     let id =
         suzatary_base::conversation_id::ConversationId::new("2026-10-05-vouched").expect("a slug");
-    let (line, _) = LineEvent::write(
-        id,
-        ada,
-        0,
-        &opened,
-        &suzatary_testkit::world::Counting::default(),
-    )
-    .expect("a line");
+    let counting = suzatary_testkit::world::Counting::default();
+    let (line, _) = LineEvent::write(id, actor("ada"), 0, &opened, &counting).expect("a line");
     let change =
         prodrome_data::change::mk_change(seal_hash(&genesis), Vec::new(), line).expect("a change");
     let husk = HuskObject::of(&change).expect("a line with words has a husk");
@@ -832,58 +825,39 @@ enum Answer {
 /// A chain's store that does not read.
 struct Unreadable;
 
+fn gone() -> &'static str {
+    "the disk is gone"
+}
+
 impl suzatary_store::store::Reads<ChainEvent> for Unreadable {
-    fn objects(
-        &self,
-    ) -> Result<Vec<(Hash, Envelope<ChainEvent>)>, suzatary_store::store::StoreError> {
-        Err(suzatary_store::store::StoreError::unreadable(
-            "chain",
-            "the disk is gone",
-        ))
+    fn objects(&self) -> Result<Vec<(Hash, Envelope<ChainEvent>)>, StoreError> {
+        Err(StoreError::unreadable("chain", gone()))
     }
 
-    fn excluded(&self) -> Result<BTreeSet<Hash>, suzatary_store::store::StoreError> {
-        Err(suzatary_store::store::StoreError::unreadable(
-            "chain",
-            "the disk is gone",
-        ))
+    fn excluded(&self) -> Result<BTreeSet<Hash>, StoreError> {
+        Err(StoreError::unreadable("chain", gone()))
     }
 
-    fn tips(&self) -> Result<Vec<Hash>, suzatary_store::store::StoreError> {
-        Err(suzatary_store::store::StoreError::unreadable(
-            "chain",
-            "the disk is gone",
-        ))
+    fn tips(&self) -> Result<Vec<Hash>, StoreError> {
+        Err(StoreError::unreadable("chain", gone()))
     }
 
     fn verify(&self) -> Vec<String> {
-        vec!["the disk is gone".to_owned()]
+        vec![gone().to_owned()]
     }
 }
 
 impl Prodrome<ChainEvent> for Unreadable {
-    fn append(&self, _: ChainEvent) -> Result<Hash, suzatary_store::store::StoreError> {
-        Err(suzatary_store::store::StoreError::unwritable(
-            "chain",
-            "the disk is gone",
-        ))
+    fn append(&self, _: ChainEvent) -> Result<Hash, StoreError> {
+        Err(StoreError::unwritable("chain", gone()))
     }
 
-    fn accept(&self, _: &[(Hash, String)]) -> Result<Vec<Hash>, suzatary_store::store::StoreError> {
-        Err(suzatary_store::store::StoreError::unwritable(
-            "chain",
-            "the disk is gone",
-        ))
+    fn accept(&self, _: &[(Hash, String)]) -> Result<Vec<Hash>, StoreError> {
+        Err(StoreError::unwritable("chain", gone()))
     }
 
-    fn locked(
-        &self,
-    ) -> Result<Box<dyn suzatary_store::store::WriteLock + '_>, suzatary_store::store::StoreError>
-    {
-        Err(suzatary_store::store::StoreError::unwritable(
-            "chain",
-            "the disk is gone",
-        ))
+    fn locked(&self) -> Result<Box<dyn suzatary_store::store::WriteLock + '_>, StoreError> {
+        Err(StoreError::unwritable("chain", gone()))
     }
 }
 
@@ -954,34 +928,31 @@ fn door(chains: &[Chained]) -> Answer {
                 Chained::Private(standing) => (*standing, Held::Nothing),
                 Chained::Public(held) => (Standing::Unregistered, *held),
             };
-            let store = begun(InMemory::<ChainEvent>::at(chain_vocabulary()));
-            let ada = actor("ada");
+            let store = fresh::<Healthy>();
             match (standing, held) {
                 (Standing::Trusted, _) | (_, Held::KeyAdded) => {
-                    trust(&store, &root(), &ada, &phone.public()).expect("trusted");
+                    registered(&store, &phone, "ada");
                 }
                 (Standing::Revoked, _) | (_, Held::KeyRevoked) => {
-                    trust(&store, &root(), &ada, &phone.public()).expect("trusted");
-                    revoke(&store, &root(), &ada, &phone.public()).expect("revoked");
+                    registered(&store, &phone, "ada");
+                    revoked(&store, &phone, "ada");
                 }
                 (Standing::Elsewhere, _) => {
-                    trust(&store, &root(), &actor("bob"), &phone.public()).expect("trusted");
+                    registered(&store, &phone, "bob");
                 }
                 (Standing::Unregistered | Standing::Unread, Held::Nothing) => {}
             }
             Box::new(store)
         })
         .collect();
-    let policies: Vec<suzatary_base::chains::ChainPolicy> = chains
+    let policies: Vec<ChainPolicy> = chains
         .iter()
         .enumerate()
-        .map(|(n, chain)| suzatary_base::chains::ChainPolicy {
-            name: suzatary_base::chains::ChainName::new(format!("c{n}")).expect("a slug"),
+        .map(|(n, chain)| ChainPolicy {
+            name: ChainName::new(format!("c{n}")).expect("a slug"),
             naming: match chain {
-                Chained::Private(_) => suzatary_base::chains::Naming::AsActs,
-                Chained::Public(_) => {
-                    suzatary_base::chains::Naming::Published(std::collections::BTreeMap::new())
-                }
+                Chained::Private(_) => Naming::AsActs,
+                Chained::Public(_) => Naming::Published(std::collections::BTreeMap::new()),
             },
             ..chain_trusting(Untrusted::none())
         })
