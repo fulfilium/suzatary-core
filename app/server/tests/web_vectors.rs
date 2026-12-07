@@ -944,10 +944,8 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
         let object: ProposalId = object.clone();
         entries.push(line);
         if index == checked {
-            inbox::submit(&bundle.inbox, &object, &ada, now(), |_| {
-                Ok(uncertain.clone())
-            })
-            .expect("submitted");
+            inbox::submit(&bundle.inbox, &object, &ada, now(), uncertain.clone())
+                .expect("submitted");
             inbox::acknowledge(&bundle.inbox, &object, &ada, now()).expect("checked");
             continue;
         }
@@ -958,8 +956,7 @@ fn every_stage(bundle: &Bundle, id: &ConversationId) -> Vec<ConversationEntry> {
                     .expect("dismissed");
             }
             Some(Some(performed)) => {
-                inbox::submit(&bundle.inbox, &object, &ada, now(), |_| Ok(performed))
-                    .expect("submitted");
+                inbox::submit(&bundle.inbox, &object, &ada, now(), performed).expect("submitted");
             }
         }
     }
@@ -1195,18 +1192,28 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
     );
     let ada = actor("ada");
     assert!(
-        inbox::submit(&bundle.inbox, &bad_id, &ada, now(), |_| unreachable!(
-            "never performed"
-        ))
+        inbox::submit(
+            &bundle.inbox,
+            &bad_id,
+            &ada,
+            now(),
+            Performed::Done(Done::Acted {
+                what: "nothing".to_owned()
+            })
+        )
         .is_err()
     );
     assert!(matches!(
-        inbox::submit(&bundle.inbox, &good_id, &ada, now(), |_| {
-            Ok(Performed::Done(Done::Sent {
+        inbox::submit(
+            &bundle.inbox,
+            &good_id,
+            &ada,
+            now(),
+            Performed::Done(Done::Sent {
                 recipients: vec![CAST.counsel.email.to_owned()],
                 message_id: "<lease@box.example>".to_owned(),
-            }))
-        }),
+            })
+        ),
         Ok(inbox::Response::Ran(_))
     ));
     let key = prodrome_dag::sign::Secret::new(&"1".repeat(64))

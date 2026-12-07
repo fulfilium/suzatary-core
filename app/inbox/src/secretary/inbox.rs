@@ -739,19 +739,20 @@ pub fn ask_held<C: Prodrome<InboxEvent> + ?Sized>(
     Ok(id)
 }
 
-/// Perform the proposal while the tap's rule ([`Tapped`]) holds, and record what it answered.
+/// Record what performing the proposal came to, while the tap's rule ([`Tapped`]) still holds.
+/// The effect has run before this call and holds no lock; the lock covers this read and append alone.
 pub fn submit<C: Prodrome<InboxEvent> + ?Sized>(
     caps: &C,
     id: &ProposalId,
     by: &Actor,
     at: Datetime,
-    perform: impl FnOnce(&Asked) -> Result<Performed, Refusal>,
+    performed: Performed,
 ) -> Result<Response, Refusal> {
     use suzatary_triage::rule::Rule as _;
     transition(caps, id, by, at, |object| {
         Ok(if (Tapped { now: at }).holds(object) {
             Step::Record(Responded::performed(
-                perform(&object.asked)?,
+                performed,
                 object.reading.next_attempt(),
             ))
         } else {

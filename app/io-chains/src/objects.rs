@@ -492,10 +492,7 @@ mod tests {
     use suzatary_digest::model_name::ModelName;
 
     use super::*;
-    use suzatary_inbox::secretary::inbox;
-    use suzatary_inbox::secretary::inbox::Response;
-    use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
-    use suzatary_inbox::secretary::responded::{Done, Performed};
+    use suzatary_inbox::secretary::proposal::Reasons;
 
     fn owners() -> std::collections::BTreeSet<prodrome_data::event::Actor> {
         [suzatary_testkit::world::ada()].into()
@@ -1220,79 +1217,6 @@ mod tests {
             refused.message().contains(retracted.as_str()),
             "{}",
             refused.message()
-        );
-    }
-
-    fn now() -> Datetime {
-        Datetime::new(2026, 9, 28, 9, 0, 0, 0).expect("an instant")
-    }
-
-    /// Two threads submitting one proposal on the real store send once: the
-    /// hold is the file's, and it waits across threads as across processes.
-    #[test]
-    fn two_threads_on_the_store_send_once() {
-        let dir = suzatary_testkit::this_test().join("inbox");
-        let _ = std::fs::remove_dir_all(&dir);
-        let caps = Objects::open(&dir);
-        let asked = inbox::Asked {
-            proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
-            proposal: Proposal::Email(Draft {
-                account: "ada@example.com".to_owned(),
-                to: vec!["mira@example.com".to_owned()],
-                cc: Vec::new(),
-                subject: "Thursday".to_owned(),
-                body: "Thursday works.".to_owned(),
-                attachments: Vec::new(),
-            }),
-            reasons: Reasons::new(
-                "she asked",
-                vec!["mail:abcdef012345".parse().expect("a ref")],
-            )
-            .expect("reasons"),
-            asked: "proposal:default/0".parse().expect("a ref"),
-            price: inbox::Price::unpriced(),
-        };
-        let assistant = Actor::new("assistant").expect("an actor");
-        let id = inbox::ask(&caps, asked, &assistant, now()).expect("filed");
-        let sends = std::sync::atomic::AtomicUsize::new(0);
-        let owner = suzatary_testkit::world::ada();
-        let responses: Vec<Response> = std::thread::scope(|scope| {
-            let taps: Vec<_> = (0..2)
-                .map(|_| {
-                    scope.spawn(|| {
-                        inbox::submit(&caps, &id, &owner, now(), |_| {
-                            sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                            std::thread::sleep(std::time::Duration::from_millis(50));
-                            Ok(Performed::Done(Done::Sent {
-                                recipients: vec!["mira@example.com".to_owned()],
-                                message_id: "<1@box>".to_owned(),
-                            }))
-                        })
-                        .expect("answered")
-                    })
-                })
-                .collect();
-            taps.into_iter()
-                .map(|tap| tap.join().expect("a thread"))
-                .collect()
-        });
-        assert_eq!(sends.load(std::sync::atomic::Ordering::SeqCst), 1);
-        let said: Vec<String> = responses
-            .iter()
-            .map(|response| match response {
-                Response::Ran(ran) => ran.to_string(),
-                Response::Recorded(reading) => reading
-                    .shown()
-                    .map_or_else(String::new, |answer| answer.response.to_string()),
-            })
-            .collect();
-        assert_eq!(
-            said[0], said[1],
-            "the second tap answers what the first recorded"
-        );
-        assert!(
-            said[0].starts_with("Sent("),
-            "the one send is what both answer: {said:?}"
         );
     }
 }

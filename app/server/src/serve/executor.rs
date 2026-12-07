@@ -309,7 +309,7 @@ fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
         &held.object.id,
         &held.tap.actor,
         caps.secretary.clock.now(),
-        |_| Ok(outcome),
+        outcome,
     );
     if let Err(refusal) = recorded {
         tracing::warn!(card = %held.object.id, refused = %refusal, "executor: not recorded");

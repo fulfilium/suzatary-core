@@ -12,7 +12,6 @@ use prodrome_data::event::Actor;
 use proptest::prelude::*;
 
 use suzatary_base::reference::{MailHash, Reference};
-use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{Act, Executor, Looked, MAIL_FILING};
 use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
@@ -153,31 +152,30 @@ impl Sim {
             .iter()
             .filter(|(held, _)| only.is_none_or(|id| *id == held.object.id))
         {
-            let answered = inbox::submit(
+            let performed = match act {
+                Act::Perform => {
+                    let delay = self.delays[self.sink.effects.len() % self.delays.len()];
+                    self.sink
+                        .effects
+                        .push((held.object.id.clone(), self.clock + delay));
+                    if std::mem::take(&mut dying) {
+                        return true;
+                    }
+                    Performed::Done(Done::Sent {
+                        recipients: vec!["mira@example.com".to_owned()],
+                        message_id: "<e@example.com>".to_owned(),
+                    })
+                }
+                Act::Record(done) => Performed::Done(done.clone()),
+            };
+            inbox::submit(
                 &self.store,
                 &held.object.id,
                 &held.tap.actor,
                 now(),
-                |_| match act {
-                    Act::Perform => {
-                        let delay = self.delays[self.sink.effects.len() % self.delays.len()];
-                        self.sink
-                            .effects
-                            .push((held.object.id.clone(), self.clock + delay));
-                        if std::mem::take(&mut dying) {
-                            return Err(Refusal::internal("the run died"));
-                        }
-                        Ok(Performed::Done(Done::Sent {
-                            recipients: vec!["mira@example.com".to_owned()],
-                            message_id: "<e@example.com>".to_owned(),
-                        }))
-                    }
-                    Act::Record(done) => Ok(Performed::Done(done.clone())),
-                },
-            );
-            if answered.is_err() {
-                return true;
-            }
+                performed,
+            )
+            .expect("an outcome is recorded");
         }
         false
     }
@@ -228,11 +226,9 @@ fn a_check_is_performed_only_on_a_send_that_may_have_gone() {
                 &id,
                 &Actor::new("ada").expect("an actor"),
                 now(),
-                |_| {
-                    Ok(Performed::Done(Done::MayHaveGone {
-                        reason: "no answer".to_owned(),
-                    }))
-                },
+                Performed::Done(Done::MayHaveGone {
+                    reason: "no answer".to_owned(),
+                }),
             )
             .expect("recorded");
         }

@@ -70,6 +70,7 @@ use suzatary_topics::secretary::readings::{self, Draw, Dress, Window};
 use suzatary_topics::secretary::tap_drawn::Here;
 use suzatary_topics::secretary::{build, filed};
 use suzatary_topics::wire::topics as wire;
+use suzatary_triage::rule::Rule as _;
 
 /// Sending a proposed message; in no capability bundle, so no verb can send.
 pub trait Post {
@@ -776,8 +777,8 @@ fn minted(settables: &Settables, name: &str) -> Result<Settable, Refusal> {
     })
 }
 
-/// `POST …/proposals/<n>/tap`: submits one proposal, at most once under the inbox's hold; a
-/// failure that may have happened completes the proposal, and one that did not is a note.
+/// Performs one proposal the executor holds a tap of, then records what it came to; a failure
+/// that may have happened is recorded as it is, and one that did not is a note.
 #[allow(clippy::too_many_arguments)]
 pub fn tap(
     caps: &Server<'_>,
@@ -805,36 +806,36 @@ pub fn tap(
             withdrawn: &withdrawn,
         },
     )?;
+    let mut then = None;
+    let done = performed(
+        &Performing {
+            caps,
+            effectors,
+            cards,
+            tap,
+        },
+        prepared,
+        (id, index, &standing.object),
+        &mut then,
+    )?;
+    // What the tap leaves for after it (a card it asks for, a file it writes) is done before the
+    // response is recorded, so whoever reads the response reads what the act made. A source's
+    // check is slow: left for after the response, which nothing reads it by. What a removal
+    // forgets is read by whoever reads its response (its turn says what was kept), so that is done
+    // before it.
     let mut opened = None;
     let mut later = None;
-    let response = Tapped {
-        now: caps.secretary.clock.now(),
+    match then {
+        Some(then @ Then::Check(_)) => later = Some(then),
+        then => opened = afterwards(caps, effectors, then, card)?,
     }
-    // The proposal read under the hold is the one prepared: its id names its content. What the
-    // tap leaves for after it (a card it asks for, a file it writes) is done under the same hold,
-    // before the response is recorded, so whoever reads the response reads what the act made.
-    .fire(caps.secretary.inbox, &standing.object.id, tap, |_| {
-        let mut then = None;
-        let done = performed(
-            &Performing {
-                caps,
-                effectors,
-                cards,
-                tap,
-            },
-            prepared,
-            (id, index, &standing.object),
-            &mut then,
-        )?;
-        match then {
-            // A source's check is slow: left for after the response, which nothing reads it by. What a
-            // removal forgets is read by whoever reads its response (its turn says what was kept), so
-            // that is done before it.
-            Some(then @ Then::Check(_)) => later = Some(then),
-            then => opened = afterwards(caps, effectors, then, card)?,
-        }
-        Ok(done)
-    })?;
+    let response = inbox::submit(
+        caps.secretary.inbox,
+        &standing.object.id,
+        tap.who(),
+        caps.secretary.clock.now(),
+        done,
+    )?;
     afterwards(caps, effectors, later, card)?;
     summaries_after(caps, &standing.object.asked.proposal);
     if matches!(response, Response::Ran(_)) {
@@ -1052,20 +1053,18 @@ pub fn fix(
             }
         }
         Fix::GoogleSignIn { .. } | Fix::Consent { .. } => {
-            let answered = Tapped { now }.fire(caps.secretary.inbox, fixing, tap, |_| {
-                Ok(match &fix {
-                    Fix::GoogleSignIn { account, scopes } => begin(account, scopes),
-                    Fix::Consent { .. } | Fix::GoogleClient { .. } => effectors.performer.begin(
-                        &at.asked.asked.conversation,
-                        at.asked.asked.index,
-                        fixing,
-                        &at.asked.proposer,
-                        &fix.act(),
-                        Consent::given_by_tap(tap),
-                    ),
-                })
-            })?;
-            match answered {
+            let performed = match &fix {
+                Fix::GoogleSignIn { account, scopes } => begin(account, scopes),
+                Fix::Consent { .. } | Fix::GoogleClient { .. } => effectors.performer.begin(
+                    &at.asked.asked.conversation,
+                    at.asked.asked.index,
+                    fixing,
+                    &at.asked.proposer,
+                    &fix.act(),
+                    Consent::given_by_tap(tap),
+                ),
+            };
+            match inbox::submit(caps.secretary.inbox, fixing, tap.who(), now, performed)? {
                 Response::Ran(responded::Responded::Tried { tried, .. }) => tried.said(),
                 Response::Ran(_) | Response::Recorded(_) => None,
             }
@@ -1107,31 +1106,27 @@ pub fn retry(
     signed: &Performed,
 ) -> Result<Option<ConversationId>, Refusal> {
     let fold = inbox::fold(caps.inbox)?;
-    let Some(asked) = fold
-        .objects()
-        .find(|object| object.id == *card)
-        .map(|object| object.asked.clone())
-    else {
+    let Some(object) = fold.objects().find(|object| object.id == *card) else {
         return Ok(None);
     };
+    let asked = &object.asked;
     let now = caps.clock.now();
     let at = &asked.asked;
     match signed {
+        Performed::Done(_) if !(Tapped { now }).holds(object) => {}
         Performed::Done(_) => {
-            inbox::submit(caps.inbox, card, by, now, |asked| {
-                let Proposal::Act(act @ Act::CalendarEvent { account, .. }) = &asked.proposal
-                else {
-                    return Err(Refusal::conflict(
-                        "only a calendar event is performed again",
-                    ));
-                };
-                Ok(calendar_event(
-                    (edits, (caps.secrets, settables), performer),
-                    (&at.conversation, at.index, card, &asked.proposer),
-                    (act, account),
-                    consent,
-                ))
-            })?;
+            let Proposal::Act(act @ Act::CalendarEvent { account, .. }) = &asked.proposal else {
+                return Err(Refusal::conflict(
+                    "only a calendar event is performed again",
+                ));
+            };
+            let performed = calendar_event(
+                (edits, (caps.secrets, settables), performer),
+                (&at.conversation, at.index, card, &asked.proposer),
+                (act, account),
+                consent,
+            );
+            inbox::submit(caps.inbox, card, by, now, performed)?;
         }
         Performed::Tried(tried) => {
             let Some(why) = tried.said() else {
@@ -1180,7 +1175,7 @@ fn afterwards(
     let done = match then {
         None => Ok(()),
         Some(Then::Opened(opened)) => return Ok(Some(opened)),
-        Some(Then::End(began, ended)) => inbox::end_held(
+        Some(Then::End(began, ended)) => inbox::end(
             caps.secretary.inbox,
             &began,
             &transcript::writer(),
@@ -1190,16 +1185,16 @@ fn afterwards(
         .map(|_| ()),
         Some(Then::Grant(plugin, origin)) => connections::grant(
             caps.secretary.files_into(),
-            Lock::Held,
+            Lock::Take,
             &plugin,
             &origin,
             &caps.secretary.configuration.release(),
         ),
         Some(Then::Connect(connection)) => {
-            connections::connect(caps.secretary.files_into(), Lock::Held, connection, card)
+            connections::connect(caps.secretary.files_into(), Lock::Take, connection, card)
         }
         Some(Then::Retire(link)) => {
-            connections::retire(caps.secretary.files_into(), Lock::Held, link, card)
+            connections::retire(caps.secretary.files_into(), Lock::Take, link, card)
         }
         Some(Then::Check(plugin)) => {
             effectors

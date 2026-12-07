@@ -92,12 +92,10 @@ impl World {
     fn tap(&mut self, name: &str, minute: u32) {
         let id = self.card_for(name).expect("a card");
         let owner = prodrome_data::event::Actor::new("ada").expect("an actor");
-        inbox::submit(&self.inbox, &id, &owner, at(minute), |_| {
-            Ok(Performed::Done(Done::Acted {
-                what: format!("stored {name}"),
-            }))
-        })
-        .expect("taps");
+        let stored = Performed::Done(Done::Acted {
+            what: format!("stored {name}"),
+        });
+        inbox::submit(&self.inbox, &id, &owner, at(minute), stored).expect("taps");
         self.stored.insert(name.to_owned());
     }
 
