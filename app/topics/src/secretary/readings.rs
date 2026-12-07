@@ -825,7 +825,7 @@ fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) 
             .collect(),
         // The plugin's origins as declared now, or its template's for a first link.
         reach: match &connection.template().table {
-            Table::Link(fragment) => draws
+            Table::Link(fragment) | Table::Plugin(fragment, _) => draws
                 .origins(fragment.plugin.as_str())
                 .unwrap_or_else(|| fragment.origins.iter().map(ToString::to_string).collect()),
             Table::Always
@@ -856,7 +856,7 @@ fn disconnect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: Strin
             })
             .collect(),
         cached: match &connection.template().table {
-            Table::Account(_) => Cached::Mail,
+            Table::Account(_) | Table::Plugin(..) => Cached::Mail,
             _ => Cached::Nothing,
         },
         sentence,

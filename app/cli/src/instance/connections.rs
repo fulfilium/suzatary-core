@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use suzatary_connect::connect::{Connection, Declared, Table};
+use suzatary_connect::connect::{Connection, Declared, Params, Table};
 use suzatary_connect::settings::EditError;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_services::plugin::Release;
@@ -21,8 +21,8 @@ pub(crate) fn add(
     let connection = &connection.clone().shipped(release)?;
     let moved = before.connections().contains_key(&connection.key());
     let mut doc = parse(text)?;
-    match &connection.template().table {
-        Table::Account(kind) => {
+    match (&connection.template().table, connection.params()) {
+        (Table::Account(kind), _) => {
             let account = kind.account(connection.params())?;
             let spelled = toml::to_string(&account)
                 .map_err(|failed| EditError::Malformed(failed.to_string()))?;
@@ -39,7 +39,31 @@ pub(crate) fn add(
                 append(mail, "accounts", table)?;
             }
         }
-        Table::Link(fragment) => {
+        (Table::Plugin(fragment, account), Params::Plugin { email, choice }) => {
+            let plugin = fragment.account_table(release, account, choice)?;
+            let listed = toml::Table::from_iter([(
+                "plugins".to_owned(),
+                toml::Value::Array(vec![toml::Value::Table(plugin)]),
+            )]);
+            let spelled = toml::to_string(&listed)
+                .map_err(|failed| EditError::Malformed(failed.to_string()))?;
+            let spelled = parse(&spelled)?;
+            let first = spelled
+                .get("plugins")
+                .and_then(Item::as_array_of_tables)
+                .and_then(|tables| tables.get(0))
+                .ok_or_else(|| not_a("plugins", "list of tables"))?;
+            plugins_mut(&mut doc)?.push(first.clone());
+            let entry = fragment.account_entry(email);
+            let entry = toml::to_string(&entry)
+                .map_err(|failed| EditError::Malformed(failed.to_string()))?;
+            append(
+                table_mut(&mut doc, "mail")?,
+                "accounts",
+                parse(&entry)?.as_table().clone(),
+            )?;
+        }
+        (Table::Link(fragment), _) => {
             let credential = link(connection)?;
             let plugins = plugins_mut(&mut doc)?;
             let held = plugins
@@ -65,16 +89,16 @@ pub(crate) fn add(
                 plugins.push(plugin);
             }
         }
-        Table::Folder => push(
+        (Table::Folder, _) => push(
             table_mut(&mut doc, "secretary")?,
             "drive_allow",
             &connection.key().name,
         )?,
-        Table::Channel(channel) => {
+        (Table::Channel(channel), _) => {
             push(table_mut(&mut doc, "notify")?, "channels", channel.as_str())?;
         }
         // The algebra refused these before any text was touched.
-        Table::Always | Table::Model => {}
+        (Table::Always | Table::Model | Table::Plugin(..), _) => {}
     }
     written(path, &doc, &expected)
 }
@@ -100,6 +124,17 @@ pub(crate) fn remove(
             if left == 0 {
                 mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
             }
+        }
+        Table::Plugin(fragment, _) => {
+            let mail = table_mut(&mut doc, "mail")?;
+            let left = take(mail, "accounts", |held| {
+                held.get("email").and_then(Item::as_str) == Some(key.name.as_str())
+            })?;
+            if left == 0 {
+                mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
+            }
+            let plugins = plugins_mut(&mut doc)?;
+            plugins.retain(|held| !named(held, fragment.plugin.as_str()));
         }
         Table::Link(fragment) => {
             let name = link(connection)?;
@@ -544,6 +579,90 @@ sync = "gmail"
             remove(&path(), &added, &work, &release()),
             Ok(format!("{BASE}{}", ICS[2]))
         );
+    }
+
+    /// A bundle whose setup is a plugin account: one device-code grant per slot, whose endpoints
+    /// name the chosen authority.
+    const MICROSOFT: &str = r#"
+name = "microsoft"
+component = "microsoft.wasm"
+schema = "microsoft.schema"
+
+[setup]
+group = "mail"
+title = "a Microsoft account"
+origins = ["https://graph.example.test"]
+servers = ["imap.example.test:993"]
+params = [{ name = "address", kind = "address" }, { name = "authority", kind = "choice", options = ["organizations", "consumers"] }]
+steps = [
+  { choice = "authority", label = "its kind", text = "Work or personal." },
+  { consent = "PLUGIN_MICROSOFT_IMAP", label = "read", text = "Sign in.", purpose = ["read"], server = "imap.example.test:993", flow = { kind = "device-code", client-id = "client-1", scope = "s", token = "https://login.example.test/{authority}/token", device = "https://login.example.test/{authority}/devicecode" } },
+  { consent = "PLUGIN_MICROSOFT_CALENDAR", label = "calendar", text = "Sign in.", purpose = ["read", "send"], origin = "https://graph.example.test", paths = ["/v1.0/"], flow = { kind = "device-code", client-id = "client-1", scope = "s", token = "https://login.example.test/{authority}/token", device = "https://login.example.test/{authority}/devicecode" } },
+]
+"#;
+
+    /// A plugin account is written as a table of grants in the plugin's namespace and a roster
+    /// entry; the chosen option is in each grant's endpoints, is read back as the account's
+    /// choice, and leaves with the account.
+    #[test]
+    fn a_plugin_account_writes_its_table_with_the_chosen_option() {
+        let release = release().or_shipping(Release::default().shipping(MICROSOFT));
+        let account = |choice: &str| {
+            Connection::parse(
+                "microsoft",
+                &["ada@example.test".to_owned(), choice.to_owned()],
+            )
+            .expect("an account")
+        };
+        let added = add(&path(), BASE, &account("consumers"), &release).expect("added");
+        assert_eq!(
+            added.matches("login.example.test/consumers/token").count(),
+            2,
+            "{added}"
+        );
+        assert_eq!(
+            added
+                .matches("login.example.test/consumers/devicecode")
+                .count(),
+            2
+        );
+        assert!(!added.contains("organizations"));
+        let held = declared(&path(), &added, &release).expect("it reads");
+        let read = held.connections();
+        let key = account("consumers")
+            .shipped(&release)
+            .expect("shipped")
+            .key();
+        let kept = read.get(&key).expect("the account is a connection");
+        assert_eq!(
+            kept.params().texts(),
+            ["ada@example.test", "consumers"],
+            "{added}"
+        );
+        for (twice, why) in [
+            (account("consumers"), "the same account again"),
+            (account("organizations"), "another choice of the same table"),
+        ] {
+            assert!(add(&path(), &added, &twice, &release).is_err(), "{why}");
+        }
+        assert!(add(&path(), BASE, &account("common"), &release).is_err());
+        let removed = remove(&path(), &added, &account("consumers"), &release).expect("removed");
+        assert_eq!(removed, BASE);
+        // A table the release has since repinned still reads back with its option and goes.
+        let repinned = added.replace(
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        );
+        assert_ne!(repinned, added);
+        let held = declared(&path(), &repinned, &release).expect("it reads");
+        assert_eq!(
+            held.connections()
+                .get(&key)
+                .map(|kept| kept.params().texts()),
+            Some(vec!["ada@example.test".to_owned(), "consumers".to_owned()])
+        );
+        let removed = remove(&path(), &repinned, &account("consumers"), &release).expect("removed");
+        assert_eq!(removed, BASE);
     }
 
     #[test]

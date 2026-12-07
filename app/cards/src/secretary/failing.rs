@@ -170,6 +170,7 @@ impl Failing {
             Table::Always
             | Table::Model
             | Table::Account(_)
+            | Table::Plugin(..)
             | Table::Folder
             | Table::Channel(_) => self.class.remedy(),
         }
@@ -311,7 +312,12 @@ fn quiet_calendar(
 ) -> Option<Owed> {
     match connection.template().table {
         Table::Link(_) => {}
-        Table::Always | Table::Model | Table::Account(_) | Table::Folder | Table::Channel(_) => {
+        Table::Always
+        | Table::Model
+        | Table::Account(_)
+        | Table::Plugin(..)
+        | Table::Folder
+        | Table::Channel(_) => {
             return None;
         }
     }

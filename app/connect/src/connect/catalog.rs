@@ -181,7 +181,7 @@ fn bundles(release: &Release) -> impl Iterator<Item = Template> + '_ {
                 .iter()
                 .all(|id| id.as_str() != name.as_str())
         })
-        .filter_map(|(name, setup)| Template::of_setup(name, setup))
+        .map(|(name, setup)| Template::of_setup(name, setup))
 }
 
 /// The templates a person may add, by group: every catalog template whose table the box writes,
@@ -191,7 +191,7 @@ pub fn offered(release: &Release, held: &[Channel]) -> Vec<Template> {
     let catalog = CATALOG
         .iter()
         .filter(|template| match template.table {
-            Table::Link(_) | Table::Account(_) | Table::Folder => true,
+            Table::Link(_) | Table::Account(_) | Table::Plugin(..) | Table::Folder => true,
             Table::Channel(channel) => !held.contains(&channel),
             Table::Always | Table::Model => false,
         })
@@ -238,6 +238,7 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                 Table::Always
                 | Table::Model
                 | Table::Account(_)
+                | Table::Plugin(..)
                 | Table::Folder
                 | Table::Channel(_) => false,
             };

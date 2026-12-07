@@ -8,10 +8,13 @@ use prodrome_data::literal::codec::Literal;
 use prodrome_data::literal::{ProdromeError, Value};
 use suzatary_health::health::Refused;
 use suzatary_health::health::plugin::{Origin, PluginName};
-use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Proton, Sync, slug_of};
+use suzatary_mail::mail::account::{
+    Authority, ByPlugin, MailAccount, MsImap, Proton, Sync, slug_of,
+};
 use suzatary_mail::mail::account_email::AccountEmail;
+use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
-use suzatary_services::plugin::{Manifest, Release, Setup, Steps};
+use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -27,31 +30,46 @@ pub struct Template {
 
 impl Template {
     /// The template the bundle `plugin` declares by `setup`: a link per label, asked for in its
-    /// card's field. A setup that signs an account in has none yet, since no table writes the
-    /// plugin account it would add.
+    /// card's field, or a plugin account, whose steps are the sign-in to each grant.
     #[must_use]
-    pub fn of_setup(plugin: &PluginName, setup: &Setup) -> Option<Self> {
-        let Steps::Link(asked) = setup.steps() else {
-            return None;
+    pub fn of_setup(plugin: &PluginName, setup: &Setup) -> Self {
+        let fragment = Fragment {
+            plugin: plugin.clone(),
+            origins: setup.origins().to_vec(),
         };
-        Some(Self {
+        let (table, steps) = match setup.steps() {
+            Steps::Link(asked) => (
+                Table::Link(fragment),
+                vec![StepShape::Secret {
+                    name: SecretName::Link,
+                    help: Words {
+                        label: Cow::Owned(asked.label().to_owned()),
+                        text: Cow::Owned(asked.text().to_owned()),
+                        page: Page::Unknown,
+                    },
+                }],
+            ),
+            Steps::Account(account) => (
+                Table::Plugin(fragment, account.clone()),
+                account
+                    .consents
+                    .iter()
+                    .map(|consent| StepShape::Consent(consent.slot))
+                    .collect(),
+            ),
+        };
+        let check = match table {
+            Table::Plugin(..) => Check::MailSynced,
+            _ => Check::Synced,
+        };
+        Self {
             id: TemplateId::Bundle(plugin.clone()),
             group: setup.group(),
             title: Cow::Owned(setup.title().to_owned()),
-            table: Table::Link(Fragment {
-                plugin: plugin.clone(),
-                origins: setup.origins().to_vec(),
-            }),
-            steps: Cow::Owned(vec![StepShape::Secret {
-                name: SecretName::Link,
-                help: Words {
-                    label: Cow::Owned(asked.label().to_owned()),
-                    text: Cow::Owned(asked.text().to_owned()),
-                    page: Page::Unknown,
-                },
-            }]),
-            check: Check::Synced,
-        })
+            table,
+            steps: Cow::Owned(steps),
+            check,
+        }
     }
 
     /// The template of the bundle `plugin` where its setup is not in hand, as in the browser:
@@ -134,6 +152,9 @@ pub enum Table {
     Link(Fragment),
     /// A `[[mail.accounts]]` entry of this kind.
     Account(AccountKind),
+    /// A bundle's table with the grants its account setup declares, and the `[[mail.accounts]]`
+    /// entry that names it.
+    Plugin(Fragment, Account),
     /// A folder in `[secretary] drive_allow`.
     Folder,
     Channel(Channel),
@@ -207,6 +228,7 @@ impl Table {
             Table::Account(AccountKind::Gmail | AccountKind::Google | AccountKind::Proton) => {
                 Shape::Address
             }
+            Table::Plugin(..) => Shape::Plugin,
             Table::Folder => Shape::Folder,
         }
     }
@@ -308,6 +330,62 @@ pub struct Fragment {
 }
 
 impl Fragment {
+    /// The `[[plugins]]` table that `account` declares for the option `choice`, pinned to the
+    /// bundle `release` ships.
+    ///
+    /// # Errors
+    /// [`Refused::Param`] for a text that is no option of the choice, and [`Refused::NoBundle`]
+    /// when the release ships none.
+    pub fn account_table(
+        &self,
+        release: &Release,
+        account: &Account,
+        choice: &str,
+    ) -> Result<toml::Table, Refused> {
+        let pin = release
+            .pin(&self.plugin)
+            .ok_or_else(|| Refused::NoBundle(self.plugin.to_string()))?;
+        account
+            .table(&self.plugin, (pin, &self.origins), choice)
+            .ok_or_else(|| Refused::Param {
+                param: "choice",
+                said: format!(
+                    "{choice:?} is none of {}",
+                    account.choice.options.join(", ")
+                ),
+            })
+    }
+
+    /// [`Fragment::account_table`], read as the instance file reads a `[[plugins]]` table.
+    ///
+    /// # Errors
+    /// The refusals of the table, and of the file's reading of it.
+    pub fn account_manifest(
+        &self,
+        release: &Release,
+        account: &Account,
+        choice: &str,
+    ) -> Result<Manifest, Refused> {
+        Ok(Manifest::from_table(
+            self.account_table(release, account, choice)?,
+        )?)
+    }
+
+    /// The roster entry of the account `email`, which this plugin's table reads.
+    #[must_use]
+    pub fn account_entry(&self, email: &EmailAddress) -> MailAccount {
+        let email = AccountEmail::folded(email);
+        MailAccount {
+            subdir: slug_of(email.as_str()),
+            email,
+            sync: Sync::Plugin(ByPlugin {
+                plugin: self.plugin.to_string(),
+                inbox_folders: Folders::inbox(),
+                kept_folders: Vec::new(),
+            }),
+        }
+    }
+
     /// The plugin's first table, pinned to the bundle `release` ships.
     ///
     /// # Errors

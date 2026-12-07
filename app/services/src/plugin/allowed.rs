@@ -172,7 +172,7 @@ impl Allowed {
     ///
     /// # Errors
     /// The [`ManifestError`] that `Submitting::declare` refuses it with.
-    pub fn with_submission(&self, raw: RawSubmission) -> Result<Self, ManifestError> {
+    pub(crate) fn with_submission(&self, raw: RawSubmission) -> Result<Self, ManifestError> {
         Ok(Self {
             submission: Some(Submitting::declare(self, raw)?),
             ..self.clone()

@@ -1,9 +1,12 @@
 //! A bundle's `[setup]`: how Settings offers to connect one of its links, as data the host
 //! renders with the cards it has.
 
+use std::collections::BTreeMap;
+
 use toml::{Table, Value};
 
-use super::Purpose;
+use super::spelling::Spelling;
+use super::{Digest, Manifest, Pin, Purpose, Whence};
 use crate::group::Group;
 use suzatary_health::health::plugin::{
     CredentialName, MAX_SETUP_TEXT, ManifestError, Origin, PluginName,
@@ -24,11 +27,16 @@ pub struct Setup {
 pub enum Steps {
     /// One secret step per label.
     Link(Asked),
-    /// An account's `address`, one choice, then a sign-in for each grant.
-    Account {
-        choice: Choice,
-        consents: Vec<SignIn>,
-    },
+    /// An account's address, a choice and a sign-in for each grant.
+    Account(Account),
+}
+
+/// A plugin account's setup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub choice: Choice,
+    pub consents: Vec<SignIn>,
+    rest: BTreeMap<String, Spelling>,
 }
 
 /// What a step tells the owner, each text at most [`MAX_SETUP_TEXT`] bytes and shown as text.
@@ -45,11 +53,72 @@ pub struct Choice {
     pub options: Vec<String>,
 }
 
-/// A sign-in to the grant that takes `slot`, by its name's last word.
+/// A sign-in to the grant that takes `slot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignIn {
     pub slot: Slot,
     pub grant: CredentialName,
+    declares: BTreeMap<String, Spelling>,
+}
+
+impl Account {
+    /// The `[[plugins]]` table for `option`; none when it is not in the choice's list.
+    #[must_use]
+    pub fn table(
+        &self,
+        plugin: &PluginName,
+        (pin, origins): (&Pin, &[Origin]),
+        option: &str,
+    ) -> Option<Table> {
+        let option = self.choice.options.iter().find(|held| *held == option)?;
+        let blank = &self.choice.name;
+        let fill = |spelling: &BTreeMap<String, Spelling>| -> Vec<(String, Value)> {
+            spelling
+                .iter()
+                .map(|(key, value)| (key.clone(), value.filled(blank, option)))
+                .collect()
+        };
+        let text = |text: String| Value::String(text);
+        let mut table: Table = [
+            ("name", text(plugin.to_string())),
+            ("from", text(pin.from.to_string())),
+            ("component", text(pin.component.to_string())),
+            ("schema", text(pin.schema.to_string())),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .chain(fill(&self.rest))
+        .collect();
+        if !origins.is_empty() {
+            let origins = origins.iter().map(|origin| text(origin.to_string()));
+            table.insert("origins".to_owned(), Value::Array(origins.collect()));
+        }
+        let grants = self.consents.iter().map(|consent| {
+            let name = ("name".to_owned(), text(consent.grant.to_string()));
+            Value::Table(
+                std::iter::once(name)
+                    .chain(fill(&consent.declares))
+                    .collect(),
+            )
+        });
+        table.insert("grants".to_owned(), Value::Array(grants.collect()));
+        Some(table)
+    }
+
+    /// Each option's table through the manifest parser, so a table written for any option
+    /// reads back.
+    fn check(&self, plugin: &PluginName, origins: &[Origin]) -> Result<(), ManifestError> {
+        let probe = Pin {
+            from: Whence::Release(plugin.clone()),
+            component: Digest::of(b""),
+            schema: Digest::of(b""),
+        };
+        for option in &self.choice.options {
+            let table = self.table(plugin, (&probe, origins), option);
+            table.map_or(Ok(()), |table| Manifest::from_table(table).map(drop))?;
+        }
+        Ok(())
+    }
 }
 
 impl Asked {
@@ -74,6 +143,10 @@ const LABEL: &str = "label";
 const ADDRESS: &str = "address";
 /// The parameter kind a bundle gives a choice.
 const CHOICE: &str = "choice";
+/// The keys of `[setup]` that only an account has: the plugin's `servers` and its `[submission]`.
+const ACCOUNT_KEYS: [&str; 2] = ["servers", "submission"];
+/// The keys of a consent step that declare its grant beyond its name.
+const GRANT_KEYS: [&str; 6] = ["flow", "purpose", "parts", "server", "origin", "paths"];
 
 impl Setup {
     /// `table`, the `[setup]` of `plugin`'s bundle.
@@ -89,12 +162,20 @@ impl Setup {
         )?;
         let origins = origins(table.remove("origins"))?;
         let params = params(take(&mut table, "params", "params as a list of tables")?)?;
+        let account_rest = ACCOUNT_KEYS
+            .into_iter()
+            .filter_map(|key| table.remove(key).map(|value| (key, value)))
+            .collect();
         let steps = steps(
             plugin,
             params,
             take(&mut table, "steps", "steps as a list of tables")?,
+            account_rest,
         )?;
         rest(table)?;
+        if let Steps::Account(account) = &steps {
+            account.check(plugin, &origins)?;
+        }
         Ok(Self {
             group,
             title,
@@ -302,7 +383,12 @@ impl Step {
 }
 
 /// The steps of the shape `params` names, refusing a step of any other kind by its name.
-fn steps(plugin: &PluginName, params: Params, value: Value) -> Result<Steps, ManifestError> {
+fn steps(
+    plugin: &PluginName,
+    params: Params,
+    value: Value,
+    account_rest: Vec<(&'static str, Value)>,
+) -> Result<Steps, ManifestError> {
     let mut parsed = Vec::new();
     for mut step in tables(value, "steps as a list of tables")? {
         let mut kinds = STEP_KINDS.iter().filter(|kind| step.contains_key(**kind));
@@ -326,8 +412,11 @@ fn steps(plugin: &PluginName, params: Params, value: Value) -> Result<Steps, Man
         rest(step)?;
     }
     match params {
-        Params::Label => link(parsed).map(Steps::Link),
-        Params::Account { choice, options } => account(parsed, (choice, options)),
+        Params::Label => match account_rest.into_iter().next() {
+            Some((key, _)) => Err(ManifestError::SetupKey(key.to_owned())),
+            None => link(parsed).map(Steps::Link),
+        },
+        Params::Account { choice, options } => account(parsed, (choice, options), account_rest),
     }
 }
 
@@ -357,6 +446,7 @@ fn link(parsed: Vec<Step>) -> Result<Asked, ManifestError> {
 fn account(
     parsed: Vec<Step>,
     (name, options): (String, Vec<String>),
+    rest: Vec<(&'static str, Value)>,
 ) -> Result<Steps, ManifestError> {
     let (mut choice, mut consents): (Option<Asked>, Vec<SignIn>) = (None, Vec::new());
     for step in parsed {
@@ -379,10 +469,15 @@ fn account(
     if consents.is_empty() {
         return Err(ManifestError::SetupMissing("consent step"));
     }
-    Ok(Steps::Account {
+    let rest = rest
+        .into_iter()
+        .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
+        .collect::<Result<_, _>>()?;
+    Ok(Steps::Account(Account {
         choice: Choice { name, options },
         consents,
-    })
+        rest,
+    }))
 }
 
 /// The words every step carries.
@@ -407,8 +502,17 @@ fn consent(plugin: &PluginName, step: &mut Table) -> Result<SignIn, ManifestErro
         .into_iter()
         .find(|slot| grant.label().eq_ignore_ascii_case(slot.name()))
         .ok_or(ManifestError::SetupKey(named))?;
+    let declares = GRANT_KEYS
+        .into_iter()
+        .filter_map(|key| step.remove(key).map(|value| (key, value)))
+        .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
+        .collect::<Result<_, _>>()?;
     asked(step)?;
-    Ok(SignIn { slot, grant })
+    Ok(SignIn {
+        slot,
+        grant,
+        declares,
+    })
 }
 
 /// A secret step: its name is the link its label names, under the plugin's namespace, and its
@@ -462,14 +566,26 @@ mod tests {
     }
 
     /// An account setup as a Microsoft bundle spells it; `choice` and `consents` are its steps.
+    /// Each grant is a device code whose endpoints name the chosen `{authority}`.
     fn account(choice: &str, consents: &[&str]) -> String {
+        let flow = "flow = { kind = \"device-code\", client-id = \"client-1\", scope = \"s\", \
+                    token = \"https://login.example.test/{authority}/token\", \
+                    device = \"https://login.example.test/{authority}/devicecode\" }";
         let words = "label = \"l\", text = \"t\"";
         let consents: Vec<String> = consents
             .iter()
-            .map(|grant| format!("{{ consent = \"{grant}\", {words} }}"))
+            .map(|grant| {
+                let place = if grant.ends_with("CALENDAR") {
+                    "origin = \"https://graph.example.test\", paths = [\"/v1.0/\"], purpose = [\"read\", \"send\"]"
+                } else {
+                    "server = \"imap.example.test:993\", purpose = [\"read\"]"
+                };
+                format!("{{ consent = \"{grant}\", {flow}, {place}, {words} }}")
+            })
             .collect();
         format!(
             "group = \"mail\"\ntitle = \"a mail account\"\n\
+             origins = [\"https://graph.example.test\"]\nservers = [\"imap.example.test:993\"]\n\
              params = [{{ name = \"address\", kind = \"address\" }}, \
              {{ name = \"authority\", kind = \"choice\", options = [\"organizations\", \"consumers\"] }}]\n\
              steps = [{{ choice = \"{choice}\", {words} }}, {}]\n",
@@ -541,7 +657,10 @@ mod tests {
         let Ok(setup) = microsoft("authority", &both) else {
             panic!("an account setup");
         };
-        let Steps::Account { choice, consents } = setup.steps() else {
+        let Steps::Account(Account {
+            choice, consents, ..
+        }) = setup.steps()
+        else {
             panic!("an account setup");
         };
         assert_eq!(choice.name, "authority");
@@ -588,6 +707,44 @@ mod tests {
             microsoft("authority", &[]),
             Err(ManifestError::SetupMissing("consent step"))
         );
+    }
+
+    /// A security boundary: the table an account setup writes holds only grants in the plugin's
+    /// namespace, each signed in at the chosen option's endpoints, and no text outside the list
+    /// is an option.
+    #[test]
+    fn an_account_table_holds_the_chosen_option_in_each_grant_s_urls() {
+        let both = ["PLUGIN_MICROSOFT_IMAP", "PLUGIN_MICROSOFT_CALENDAR"];
+        let plugin = PluginName::known("microsoft");
+        let setup = parsed_for("microsoft", &account("authority", &both)).expect("a setup");
+        let Steps::Account(account) = setup.steps() else {
+            panic!("an account setup");
+        };
+        let pin = Pin {
+            from: Whence::Release(plugin.clone()),
+            component: Digest::of(b""),
+            schema: Digest::of(b""),
+        };
+        let table = account.table(&plugin, (&pin, setup.origins()), "consumers");
+        let table = table.expect("an option");
+        let manifest = Manifest::from_table(table).expect("the table reads back");
+        let grants: Vec<_> = manifest.allowed().grants().collect();
+        assert_eq!(grants.len(), 2);
+        for grant in grants {
+            assert!(grant.name().as_str().starts_with("PLUGIN_MICROSOFT_"));
+            let suzatary_grant::Flow::DeviceCode(flow) = grant.flow() else {
+                panic!("a device code");
+            };
+            assert_eq!(
+                flow.device().to_string(),
+                "https://login.example.test/consumers/devicecode"
+            );
+            assert_eq!(
+                flow.token().to_string(),
+                "https://login.example.test/consumers/token"
+            );
+        }
+        assert_eq!(account.table(&plugin, (&pin, &[]), "common"), None);
     }
 
     /// A choice's options are tokens a grant's URL may hold, none twice.
