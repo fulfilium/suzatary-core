@@ -3332,7 +3332,10 @@ impl Server {
         .with_keys(self.keys)
         .with_projects(suzatary_cli::commands::serve::projects(self.mounts))
         .with_wall(stamped)
-        .with_uploads(upload_store(&held.root), vault.clone());
+        .with_uploads(upload_store(&held.root), vault.clone())
+        .with_card_keys(serve::card_keys::CardKeys::open(
+            held.root.join("secretary-card-keys"),
+        ));
         let state = match self.checks {
             Some(checks) => state.with_checks(checks),
             None => state,
