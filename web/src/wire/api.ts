@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, MePayload, MemoryPayload, Registering, Revealing, SealTo, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DrawnPayload, Erasing, MePayload, MemoryPayload, Revealing, SealTo, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -58,7 +58,3 @@ export const revealHeld = (conversation: string | null): heldvalue.Reveal => (ha
         return { type: "Gone" };
     }
   });
-
-/** Signed here for the native code, which holds no key. */
-export const reportPushToken = (token: string): Promise<DevicePayload> =>
-  http.act("/api/act/device", { platform: "android", token } satisfies Registering, payload.DevicePayload);
