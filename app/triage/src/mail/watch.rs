@@ -21,7 +21,10 @@ pub const MAX_DAYS: u16 = 60;
 pub(crate) const GRACE: chrono::TimeDelta = chrono::TimeDelta::days(1);
 
 /// The first 16 hex digits of the hash of its [`Set`] line.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, prodrome_data::literal::codec::Literal,
+)]
+#[literal(crate = prodrome_data, new = WatchId::stored)]
 pub struct WatchId(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -30,8 +33,17 @@ pub struct NotAWatchId;
 
 impl WatchId {
     pub fn new(text: &str) -> Result<Self, NotAWatchId> {
+        Self::shaped(text.to_owned())
+    }
+
+    fn stored(text: String) -> Result<Self, prodrome_data::literal::ProdromeError> {
+        Self::shaped(text)
+            .map_err(|failed| prodrome_data::literal::ProdromeError::invalid(failed.to_string()))
+    }
+
+    fn shaped(text: String) -> Result<Self, NotAWatchId> {
         (text.len() == 16 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-            .then(|| Self(text.to_owned()))
+            .then_some(Self(text))
             .ok_or(NotAWatchId)
     }
 
