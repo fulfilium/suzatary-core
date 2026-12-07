@@ -1,4 +1,5 @@
 pub(crate) use proptest::prelude::*;
+pub(crate) use prosopon::{Behind, Nothing, Slot};
 pub(crate) use serde_json::{Value, json};
 pub(crate) use suzatary_api::wire::{
     BriefRow, BriefingDay, BriefingPayload, BriefingRow, BriefingsPayload, CalendarPayload,
@@ -7,9 +8,9 @@ pub(crate) use suzatary_api::wire::{
 pub(crate) use suzatary_base::answer::Kind as BlockKind;
 pub(crate) use suzatary_cards::wire::cards::{AboutPayload, HeldTodo};
 pub(crate) use suzatary_memory::secretary::memory::{FactId, Kind};
-pub(crate) use suzatary_pages::reading::{Nothing, One, Opened};
+pub(crate) use suzatary_pages::reading::One;
 pub(crate) use suzatary_pages::runtime::{
-    Answer, Behind, Body, Context, Effect, Gate, Input, Reach, Slot, Sub, Text, Untrusted,
+    AppEffect, Body, Context, Effect, Gate, Input, Opened, Reach, Sub, Untrusted,
 };
 pub(crate) use suzatary_pages::todoparts::{Seal, Verb};
 pub(crate) use suzatary_pages::waiting::Watched;
@@ -26,6 +27,7 @@ pub(crate) use suzatary_topics::wire::topics::{
 };
 pub(crate) use viewtree::Runtime;
 pub(crate) use viewtree::kit::Reading;
+pub(crate) use viewtree::{Answer, Text};
 
 pub(crate) fn context(writes: bool) -> Context {
     Context {

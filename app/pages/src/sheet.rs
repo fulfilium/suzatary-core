@@ -11,10 +11,9 @@ use viewtree::{Node, Program, view};
 use crate::keys;
 use crate::palette::{self, Find, Stage, Then};
 use crate::route::Route;
-use crate::runtime::{
-    Effect, KeyKind, Keyed, Listening, Local, Slot, Sub, keys as keyed, read, watch,
-};
+use crate::runtime::{AppEffect, Effect, KeyKind, Keyed, Listening, Local, Sub};
 use crate::todos::Listen;
+use prosopon::{Slot, keys as keyed, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[serde(tag = "type")]
@@ -209,7 +208,7 @@ fn found(m: &mut Model, ev: palette::Ev) -> Vec<Effect<Ask>> {
     };
     match then {
         Some(Then::Go(route)) => go(&route),
-        Some(Then::Press(key)) => vec![Effect::Press { key }],
+        Some(Then::Press(key)) => vec![Effect::Other(AppEffect::Press { key })],
         Some(Then::Keys) => {
             *m = Model::Keys;
             vec![focus_box()]
@@ -260,7 +259,8 @@ mod tests {
 
     use super::{Ask, Flags, Hold, Input, Listen, Msg, Sheet};
     use crate::palette::Ev;
-    use crate::runtime::{Answer, Effect, KeyKind, Text};
+    use crate::runtime::{Effect, KeyKind};
+    use viewtree::{Answer, Text};
 
     /// The text of every node of `seen`, in order.
     fn text_of(seen: &[Seen]) -> String {

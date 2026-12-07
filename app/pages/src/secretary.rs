@@ -31,11 +31,12 @@ use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::runtime::{
-    self, Act, Answer, Context, Listening, Local, Outcome, Reach, Said, Scroll, Secret, Slot,
-    TopicWrite, answered, at, frames, read, watch,
+    self, Act, AppEffect, Context, Listening, Local, Outcome, Reach, Said, Secret, TopicWrite,
 };
 use crate::slices::Slices;
 use crate::zone::{self, recent};
+use prosopon::{Slot, answered, at, frames, read, watch};
+use viewtree::{Answer, Scroll};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "SecretaryFlags")]
@@ -281,12 +282,12 @@ fn toggled(chosen: &[String], topic: &str) -> Vec<String> {
 }
 
 fn wrote(write: TopicWrite, follows: Wrote) -> Vec<Effect> {
-    vec![Effect::Act {
+    vec![Effect::Other(AppEffect::Act {
         ask: Ask::Topic(follows),
         act: Act::Topic { write },
         secret: Secret::None,
         told: runtime::Told::Held,
-    }]
+    })]
 }
 
 impl Program for Secretary {
@@ -495,7 +496,7 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
             topics: m.chosen.clone(),
         });
     }
-    effects.push(Effect::Core {
+    effects.push(Effect::Other(AppEffect::Core {
         ask: Ask::Said(Box::new(Spoken::from(sent))),
         question: runtime::Core::Line {
             line: runtime::Sealing::Say {
@@ -503,7 +504,7 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
                 question: runtime::Asking::of(sent),
             },
         },
-    });
+    }));
     effects
 }
 
@@ -993,9 +994,10 @@ fn escape(Key { name, .. }: Key) -> Option<Msg> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::{Keys, Text};
+    use crate::runtime::Keys;
     use serde_json::json;
     use viewtree::Runtime;
+    use viewtree::Text;
 
     fn page(topics: &[&str]) -> Runtime<Secretary> {
         let context = Context::writer(Keys::Touch);
@@ -1102,10 +1104,10 @@ mod tests {
         effects
             .iter()
             .filter_map(|e| match e {
-                Effect::Core {
+                Effect::Other(AppEffect::Core {
                     question: runtime::Core::Line { line },
                     ..
-                } => Some(line.clone()),
+                }) => Some(line.clone()),
                 _ => None,
             })
             .collect()
@@ -1115,10 +1117,10 @@ mod tests {
         effects
             .iter()
             .filter_map(|e| match e {
-                Effect::Act {
+                Effect::Other(AppEffect::Act {
                     act: Act::Topic { write },
                     ..
-                } => Some(write.clone()),
+                }) => Some(write.clone()),
                 _ => None,
             })
             .collect()

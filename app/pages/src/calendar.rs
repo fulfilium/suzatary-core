@@ -8,9 +8,10 @@ use viewtree::{Node, view};
 use crate::chrome::{link, rich};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View, json};
-use crate::runtime::Answer;
+use crate::reading::{Msg, View};
 use crate::zone::{Offset, shift};
+use prosopon::answered;
+use viewtree::Answer;
 
 /// The router resolves `""` to today.
 #[derive(Debug, Clone, FromJson, TS)]
@@ -33,7 +34,7 @@ impl View for Calendar {
     }
 
     fn read(a: Answer) -> Result<CalendarPayload, String> {
-        json(a)
+        answered(a)
     }
 
     fn title(_: &At, _: Option<&CalendarPayload>) -> String {

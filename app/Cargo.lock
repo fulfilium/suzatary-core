@@ -3395,6 +3395,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon"
+version = "0.0.0"
+dependencies = [
+ "prodrome-json",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "viewtree",
+]
+
+[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5019,6 +5030,7 @@ dependencies = [
  "prodrome-reading",
  "prodrome-term",
  "proptest",
+ "prosopon",
  "serde",
  "serde_json",
  "suzatary-api",

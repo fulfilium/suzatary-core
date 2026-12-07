@@ -9,8 +9,9 @@ use viewtree::Attr::{Href, Role, Title, Type};
 use viewtree::{Node, Program, view};
 
 use crate::places::Place;
-use crate::runtime::{self, Context, Listening, Local, Never, Slot, read, watch};
+use crate::runtime::{self, Context, Listening, Local};
 use crate::waiting::{CHAINS, Readings, Waiting, Watched, Where, open};
+use prosopon::{Never, Slot, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "NeedsYouFlags")]

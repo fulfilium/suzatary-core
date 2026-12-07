@@ -22,11 +22,11 @@ use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::intents::Intents;
 use crate::places::{Place, Question};
-use crate::runtime::{
-    self, Answer, Body, Context, Gate, Held, Listening, Local, Screenshots, Slot, hold, read, watch,
-};
+use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local, Screenshots};
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
+use prosopon::{Held, Slot, hold, read, watch};
+use viewtree::Answer;
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "SettingsFlags")]
@@ -125,7 +125,7 @@ impl Act {
             body,
         };
         match self {
-            Act::Begin { template, title } => Effect::Core {
+            Act::Begin { template, title } => Effect::Other(AppEffect::Core {
                 ask: Ask::Run(self.clone()),
                 question: runtime::Core::Line {
                     line: runtime::Sealing::SetUp {
@@ -133,14 +133,14 @@ impl Act {
                         title: title.clone(),
                     },
                 },
-            },
+            }),
             Act::AskTrust { key } => post(
                 Question::Key,
                 Body::Key(wire::KeyAsked { key: key.clone() }),
             ),
-            Act::Renew => Effect::NewKey {
+            Act::Renew => Effect::Other(AppEffect::NewKey {
                 ask: Ask::Run(self.clone()),
-            },
+            }),
             Act::Pair { code } => post(
                 Question::Pair,
                 Body::Pair(wire::Pairing { code: code.clone() }),
@@ -320,7 +320,7 @@ impl Program for Settings {
                 m.pairing = p;
                 Vec::new()
             }
-            Msg::Screenshots(to) => vec![Effect::Screenshots { to }],
+            Msg::Screenshots(to) => vec![Effect::Other(AppEffect::Screenshots { to })],
             Msg::Retry => vec![again()],
             Msg::Card(key, ev) => {
                 let rows = m.rows.rows();
@@ -431,7 +431,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
             }
         }
         Answer::Done { body } => match act {
-            Act::Begin { .. } => vec![match runtime::answered::<runtime::Sealed>(Answer::Done { body }) {
+            Act::Begin { .. } => vec![match prosopon::answered::<runtime::Sealed>(Answer::Done { body }) {
                 Ok(runtime::Sealed { conversation }) => Effect::Go {
                     href: focused(&conversation),
                 },

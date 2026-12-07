@@ -12,9 +12,10 @@ use crate::chrome::mark;
 use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View, json};
-use crate::runtime::Answer;
+use crate::reading::{Msg, View};
 use crate::zone::Offset;
+use prosopon::answered;
+use viewtree::Answer;
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "ThreadAt")]
@@ -45,7 +46,7 @@ impl View for Thread {
     }
 
     fn read(a: Answer) -> Result<ThreadPayload, String> {
-        json(a)
+        answered(a)
     }
 
     fn title(_: &At, v: Option<&ThreadPayload>) -> String {

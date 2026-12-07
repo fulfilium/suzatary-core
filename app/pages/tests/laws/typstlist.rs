@@ -7,8 +7,8 @@ fn typst_msg() -> impl Strategy<Value = typstlist::Msg> {
         |selected| json!({"page": "typst", "conversation": null, "selected": selected, "shared": ""}),
     );
     prop_oneof![
-        held::<Hold, Ask, suzatary_pages::runtime::Never>(Hold::Fold, list_fold()).prop_map(host),
-        held::<Hold, Ask, suzatary_pages::runtime::Never>(Hold::Route, route).prop_map(host),
+        held::<Hold, Ask, prosopon::Never>(Hold::Fold, list_fold()).prop_map(host),
+        held::<Hold, Ask, prosopon::Never>(Hold::Route, route).prop_map(host),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
         prop::sample::select(vec![
             "open todo:life/a",

@@ -4,8 +4,10 @@
 use suzatary_api::wire::{AuthoredPayload, Authoring};
 
 use crate::places::Question;
-use crate::runtime::{Act, Answer, Body, Effect, Secret, Told, answered};
+use crate::runtime::{Act, AppEffect, Body, Effect, Secret, Told};
 use crate::todoparts::Seal;
+use prosopon::answered;
+use viewtree::Answer;
 
 /// Ask the box to print `body` for `chain`, answered once as `ask`.
 #[must_use]
@@ -34,14 +36,16 @@ pub(crate) fn sealed<A>(
     let todo = printed.todo;
     let seals = std::iter::once((Seal::Event, printed.event))
         .chain(printed.revision.map(|r| (Seal::Parent, r)))
-        .map(|(seal, event)| Effect::Act {
-            ask: ask(&todo, seal),
-            act: Act::Seal {
-                chain: chain.to_owned(),
-                event,
-            },
-            secret: Secret::None,
-            told: Told::Answered,
+        .map(|(seal, event)| {
+            Effect::Other(AppEffect::Act {
+                ask: ask(&todo, seal),
+                act: Act::Seal {
+                    chain: chain.to_owned(),
+                    event,
+                },
+                secret: Secret::None,
+                told: Told::Answered,
+            })
         })
         .collect();
     Ok((todo, seals))

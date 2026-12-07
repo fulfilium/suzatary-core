@@ -35,6 +35,7 @@ prodrome_data.workspace = true
 prodrome_json.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 tiles = { path = "../tiles" }
+prosopon = { path = "../prosopon" }
 serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true

@@ -18,7 +18,9 @@ use crate::named::Known;
 use crate::places::{GLANCE, Question};
 use crate::rank::{Folded, Needle, rank};
 use crate::route::Route;
-use crate::runtime::{Answer, Effect, KeyKind, Keyed, answered};
+use crate::runtime::{Effect, KeyKind, Keyed};
+use prosopon::answered;
+use viewtree::Answer;
 
 /// The name of the field, which the host focuses.
 pub(crate) const FIELD: &str = "palette";

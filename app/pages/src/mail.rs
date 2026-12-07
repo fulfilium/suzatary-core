@@ -16,10 +16,9 @@ use viewtree::{Node, Program, view};
 use crate::chrome::{self, Chrome, Masthead, Shape, mark};
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::places::{PAGE, Place, Question};
-use crate::runtime::{
-    self, Body, Context, Effect, Gate, Held, Input, Listening, Slot, answered, hold, read,
-};
+use crate::runtime::{self, Body, Context, Effect, Gate, Input, Listening};
 use crate::zone::when;
+use prosopon::{Held, Slot, answered, hold, read};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "MailFlags")]

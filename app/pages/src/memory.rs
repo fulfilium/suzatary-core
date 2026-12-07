@@ -10,10 +10,11 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link};
 use crate::places::{Place, Question};
-use crate::reading::{Nothing, Opened};
-use crate::runtime::{
-    self, Answer, Body, Context, Effect, Gate, Held, Input, Listening, Slot, hold,
-};
+use crate::runtime::Opened;
+use crate::runtime::{self, Body, Context, Effect, Gate, Input, Listening};
+use prosopon::Nothing;
+use prosopon::{Held, Slot, hold};
+use viewtree::Answer;
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {

@@ -16,9 +16,10 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::intents::Intents;
 use crate::named::Known;
 use crate::places::Place;
-use crate::runtime::{self, Context, Listening, Local, Slot, read, watch};
+use crate::runtime::{self, Context, Listening, Local};
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
 use crate::zone;
+use prosopon::{Slot, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "InboxFlags")]
@@ -286,7 +287,7 @@ fn seen(m: &mut Model) -> Vec<Effect> {
         (Opening::Pending(k), Some((setup, field))) => {
             m.setup |= setup;
             effects.push(Effect::Scroll {
-                to: runtime::Scroll::Into { field },
+                to: viewtree::Scroll::Into { field },
             });
             m.opening = Opening::Scrolled(k.clone());
         }

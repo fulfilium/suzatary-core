@@ -3,19 +3,18 @@
 
 use std::marker::PhantomData;
 
-use prodrome_json::{At, Claimed, FromJson, FromMembers, Refused, Unknown, View as Members};
+use prodrome_json::FromMembers;
 use suzatary_base::reference::Reference;
-use ts_rs::TS;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program};
 
 use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::named::{Known, Names};
 use crate::places::Place;
-use crate::runtime::{
-    self, Answer, Behind, Context, Effect, Input, Listening, Never, Slot, answered, hold,
-};
+use crate::runtime::{self, Context, Effect, Input, Listening, Opened};
 use crate::zone::Offset;
+use prosopon::{Behind, Never, Slot, hold};
+use viewtree::Answer;
 
 pub trait View {
     type At: std::fmt::Debug + Clone + FromMembers;
@@ -59,37 +58,6 @@ pub enum Hold {
 }
 
 viewtree::kinded!(Hold: Page, Titles, Subject);
-
-/// A page's flags: the context, and where the page was opened, which flattens beside it.
-#[derive(Debug, Clone)]
-pub struct Opened<A> {
-    pub context: Context,
-    pub at: A,
-}
-
-impl<A: FromMembers> FromJson for Opened<A> {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        let object = at.object()?;
-        let mut slots = [None];
-        object.slots(
-            &["context"],
-            &mut slots,
-            Unknown::Pass,
-            Members::Whole(Claimed::Empty),
-        )?;
-        let [context] = slots;
-        Ok(Opened {
-            context: object.get(context, "context")?,
-            at: A::read_in(
-                object,
-                Members::Flattened(Claimed::Also(&["context"], &Claimed::Empty)),
-            )?,
-        })
-    }
-}
-
-#[derive(Debug, Clone, FromJson, TS)]
-pub struct Nothing {}
 
 #[derive(Debug, Clone)]
 pub struct Model<V: View> {
@@ -227,17 +195,13 @@ impl<V: View> Program for One<V> {
     }
 }
 
-/// The default reading of a `View`; fails when the box refused or answered in another shape.
-pub(crate) fn json<T: prodrome_json::FromJson>(a: Answer) -> Result<T, String> {
-    answered(a)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::briefing::{At, Briefing, TODAY};
-    use crate::runtime::{Answer, Keys, Local, Text};
+    use crate::runtime::{Keys, Local};
     use viewtree::Runtime;
+    use viewtree::{Answer, Text};
 
     fn held(ask: Hold, body: &serde_json::Value) -> Msg {
         Msg::Host(Box::new(Input::Held {

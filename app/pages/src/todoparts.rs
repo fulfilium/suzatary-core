@@ -5,7 +5,7 @@ use viewtree::Attr::{AriaLabel, Class, Role, Title};
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct, percent, pie};
-use crate::runtime::{Effect, Lifecycle};
+use crate::runtime::{AppEffect, Effect, Lifecycle};
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -323,7 +323,7 @@ pub(crate) fn begin<A>(
     let printed = |body| crate::authoring::author(ask(Phase::Printed), chain, body);
     match acting {
         Acting::Verb(verb) => match verb.spelled() {
-            Spelled::Here(kind) => Effect::Act {
+            Spelled::Here(kind) => Effect::Other(AppEffect::Act {
                 ask: ask(Phase::Sealed(Seal::Event)),
                 act: crate::runtime::Act::Lifecycle {
                     chain: chain.to_owned(),
@@ -333,7 +333,7 @@ pub(crate) fn begin<A>(
                 },
                 secret: crate::runtime::Secret::None,
                 told: crate::runtime::Told::Answered,
-            },
+            }),
             Spelled::ByTheBox => printed(suzatary_api::wire::Authoring::Confirm(
                 suzatary_api::wire::ConfirmTodo {
                     todo: todo.to_owned(),
@@ -349,10 +349,11 @@ pub(crate) fn begin<A>(
 pub(crate) fn came<A>(
     chain: &str,
     phase: Phase,
-    answer: crate::runtime::Answer,
+    answer: viewtree::Answer,
     ask: impl Fn(Phase) -> A,
 ) -> Came<A> {
-    use crate::runtime::{Outcome, Said, answered};
+    use crate::runtime::{Outcome, Said};
+    use prosopon::answered;
     match phase {
         Phase::Printed => {
             match crate::authoring::sealed(chain, answer, |_, seal| ask(Phase::Sealed(seal))) {
@@ -405,11 +406,7 @@ impl Asked {
     }
 
     /// What follows the box's `answer` to this ask.
-    pub(crate) fn answered(
-        self,
-        chain: &str,
-        answer: crate::runtime::Answer,
-    ) -> Vec<Effect<Asked>> {
+    pub(crate) fn answered(self, chain: &str, answer: viewtree::Answer) -> Vec<Effect<Asked>> {
         match self {
             Asked::Undo { todo } => vec![Asked::begin(chain, &todo, Acting::Undo)],
             Asked::Act {

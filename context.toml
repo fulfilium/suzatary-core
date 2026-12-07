@@ -448,10 +448,17 @@ depends = []
 scripts = []
 
 [[unit]]
+name = "prosopon"
+path = "app/prosopon"
+shape = "crate"
+depends = ["prodrome-json", "viewtree"]
+scripts = ["scripts/wire.sh"]
+
+[[unit]]
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]
