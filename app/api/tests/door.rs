@@ -54,11 +54,19 @@ impl Posted {
     }
 }
 
+/// What a sealed line rests on.
+enum Rest {
+    /// Its conversation's heads as a tab holds them: the opening of `default`, nothing of any
+    /// other conversation.
+    Heads,
+    On(Vec<Hash>),
+}
+
 /// How a line is sealed, each variation named: of `default`, resting on that conversation's
 /// opening, by the device, as its first line, under keys the door draws.
 pub struct Seal<'a> {
     conversation: &'a str,
-    deps: Option<Vec<Hash>>,
+    rest: Rest,
     by: Actor,
     held: u32,
     under: Option<Given>,
@@ -75,7 +83,7 @@ impl<'a> Seal<'a> {
     pub fn of(conversation: &'a str) -> Self {
         Self {
             conversation,
-            deps: None,
+            rest: Rest::Heads,
             by: ada(),
             held: 0,
             under: None,
@@ -83,7 +91,7 @@ impl<'a> Seal<'a> {
     }
 
     pub fn on(mut self, deps: &[&Hash]) -> Self {
-        self.deps = Some(deps.iter().map(|dep| (*dep).clone()).collect());
+        self.rest = Rest::On(deps.iter().map(|dep| (*dep).clone()).collect());
         self
     }
 
@@ -162,17 +170,17 @@ impl Door {
     /// `line` as a tab seals it: a line of `default` rests on its opening, as a tab's line rests
     /// on its conversation's heads.
     pub fn change(&self, line: LineEvent, keys: Vec<TextKey>) -> Posted {
-        self.resting(line, keys, None)
+        self.resting(line, keys, Rest::Heads)
     }
 
-    fn resting(&self, line: LineEvent, keys: Vec<TextKey>, deps: Option<Vec<Hash>>) -> Posted {
-        let deps = deps.unwrap_or_else(|| {
-            if line.conversation().as_str() == "default" {
+    fn resting(&self, line: LineEvent, keys: Vec<TextKey>, rest: Rest) -> Posted {
+        let deps = match rest {
+            Rest::On(deps) => deps,
+            Rest::Heads if line.conversation().as_str() == "default" => {
                 vec![self.default_opening()]
-            } else {
-                Vec::new()
             }
-        });
+            Rest::Heads => Vec::new(),
+        };
         let change = mk_change(self.genesis.clone(), deps, line).expect("a change");
         Posted {
             change: Envelope::Change(change),
@@ -188,7 +196,7 @@ impl Door {
             None => LineEvent::older(id, seal.by, seal.held, entry, &self.entropy),
         }
         .expect("a line");
-        self.resting(line, keys, seal.deps)
+        self.resting(line, keys, seal.rest)
     }
 
     /// An opening as a tab seals it: its id its own.
