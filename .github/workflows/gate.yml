@@ -15,7 +15,7 @@ name: Gate
 # start) fails the job as `no verdict`, which says nothing of the tree.
 #
 # NO JOB HOLDS A SECRET. A pull request's run holds a token that reads this repository alone, and
-# an outside contributor's run waits for a maintainer's approval (scripts/core-settings.sh). The
+# an outside contributor's run waits for a maintainer's approval (scripts/train.sh core-settings). The
 # checkout does not keep the token. The jobs push nothing: they read the Cachix as a plain
 # substituter (only publication.yml writes it) and the Actions store gate-store.yml writes from
 # master, and gate-passes.yml saves no pass a pull request's run made.

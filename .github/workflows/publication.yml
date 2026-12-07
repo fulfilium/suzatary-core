@@ -11,11 +11,12 @@
 #
 # WHO REACHES THE CACHE'S TOKEN. The code that reads the tree and the token are never in one job:
 # `build` holds no environment and no secret and hands its paths on as an artifact; `push` enters
-# the environment `cachix` on a fresh runner with master's checkout alone, and builds master's
-# cachix before it reads anything the build made. So a build the tree compromises can choose what
-# one push contains (at most 1 GB, in the paths the list names) and never holds the token. Only
-# master's copy of this file holds it: the environment admits master alone
-# (scripts/core-settings.sh), the jobs refuse any other ref and any run the owner did not start,
+# the environment `cachix` on a fresh runner with master's checkout alone, and builds two things from
+# master's pins, cachix and the train's tool (`.#suzatary-tooling`, which measures what is pushed),
+# before it reads anything the build made. The build job measures with the same tool. So a build
+# the tree compromises can choose what one push contains (at most 1 GB, in the paths the list
+# names) and never holds the token. Only master's copy of this file holds it: the environment admits master alone
+# (scripts/train.sh core-settings), the jobs refuse any other ref and any run the owner did not start,
 # and core's ruleset lets only an administrator move master, so no workflow a gate branch carries
 # can run code of its own here. A pull request never runs it.
 #
@@ -94,6 +95,11 @@ jobs:
             extra-substituters = https://bmabsout.cachix.org
             extra-trusted-public-keys = bmabsout.cachix.org-1:/GhCEayGQ3NHMIlJiUelQrLtHHXVdGjHtyDz32xNAo4=
 
+      # The train's tool from master's pins, so both jobs measure with one binary; no toolchain of
+      # the runner and no crate of the tree is run.
+      - name: Master's train tool
+        run: nix build --option accept-flake-config false --no-update-lock-file --out-link train-tool .#suzatary-tooling
+
       # The store gate-store.yml saves on master, restored and never saved; a
       # miss, or a restore that fails, builds from a cold store.
       - name: The gate's store
@@ -137,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           nix path-info --recursive ./result-* | sort -u >closure.txt
-          scripts/cache-unserved.sh closure closure.txt .
+          ./train-tool/bin/train cache-unserved closure closure.txt .
 
       # Each unserved path after what it refers to, with the served paths the
       # push job fetches first.
@@ -164,7 +170,7 @@ jobs:
     needs: build
     if: ${{ !github.event.repository.private && github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
     # The token is this environment's secret, which only a run on master enters
-    # (scripts/core-settings.sh), handed over when the job starts, so nothing
+    # (scripts/train.sh core-settings), handed over when the job starts, so nothing
     # here reads or runs the tree.
     environment: cachix
     permissions:
@@ -191,8 +197,11 @@ jobs:
 
       # cachix from master's pinned nixpkgs, built before anything the build
       # job made is in the store, so no import can stand in for a path of it.
-      - name: Master's cachix
-        run: nix build --inputs-from . --out-link cachix nixpkgs#cachix
+      - name: Master's cachix and train tool
+        run: |
+          set -euo pipefail
+          nix build --inputs-from . --out-link cachix nixpkgs#cachix
+          nix build --option accept-flake-config false --no-update-lock-file --out-link train-tool .#suzatary-tooling
 
       - name: The build job's paths
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -219,7 +228,7 @@ jobs:
       # delay a train's run).
       - name: Measure the push again
         env: *measure
-        run: scripts/cache-unserved.sh list publication/unserved.txt push
+        run: ./train-tool/bin/train cache-unserved list publication/unserved.txt push
 
       # Master's cachix pushes the paths measured above and nothing else.
       - name: Push the builds to the cache

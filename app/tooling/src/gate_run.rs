@@ -5,7 +5,7 @@ use crate::data::{Beside, Data};
 use crate::gating::{self, Alarm, Done, Effect, Gating, Msg, Plan, Steps};
 use crate::lock::{Holder, Lock};
 use crate::oid::Oid;
-use crate::supervisor::{Capture, Child, Event, Status, Supervisor};
+use crate::supervisor::{Child, Event, Status, Supervisor};
 use crate::{Ended, Error, Half, Reading, Row, Scope, Seen, Table, git};
 use rustix::process::Signal;
 use std::ffi::{OsStr, OsString};
@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// The train's own test seams and signing keys, and the variables it hands its own children: a
 /// gate is handed none.
-pub(crate) const TRAIN_READS: [&str; 9] = [
+pub(crate) const TRAIN_READS: [&str; 8] = [
     "SUZATARY_TRAIN_BIN",
     "SUZATARY_TRAIN_GATE",
     "SUZATARY_TRAIN_GH",
@@ -24,18 +24,14 @@ pub(crate) const TRAIN_READS: [&str; 9] = [
     "SUZATARY_BOX_KEY",
     "SUZATARY_AGENT_KEY",
     "SUZATARY_DEDUP_KEY",
-    HOLDER,
 ];
 /// The directory of the `train.sh` that ran the tool, whose scripts the train runs.
 pub(crate) const SCRIPTS: &str = "SUZATARY_SCRIPTS";
-/// Set in what the train runs under its lock, so `train.sh` knows it holds it.
-pub(crate) const HOLDER: &str = "SUZATARY_LOCK_HOLDER";
 
-/// Who a child is: a half's run of the gate, or a command the train runs on its own behalf.
+/// Who a child is: a half's run of the gate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Key {
     Gate(Half),
-    Attended,
 }
 
 /// The gates' flag, and the rows they write.
@@ -152,38 +148,10 @@ impl Train {
             .read(half, seen, &git::tree(&commit.to_string())?)
     }
 
-    pub(crate) fn repo(&self) -> Result<&str, Error> {
+    pub fn repo(&self) -> Result<&str, Error> {
         self.repo
             .as_deref()
             .ok_or_else(|| said("the remote `core` is not a GitHub repository."))
-    }
-
-    /// `cmd` in the train's own process group; a signal is passed on to it, and the train ends,
-    /// stopped, once it has.
-    pub(crate) fn attend(&mut self, cmd: Command) -> Result<u8, Error> {
-        let child = self.sup.start(Key::Attended, cmd, Capture::Own);
-        let mut stop = None;
-        loop {
-            match self.sup.recv() {
-                Event::Signal(signal) => {
-                    child.inspect(|child| child.signal(signal));
-                    stop.get_or_insert(signal);
-                }
-                Event::Exited {
-                    key: Key::Attended,
-                    status,
-                } => {
-                    return match (stop, status) {
-                        (Some(signal), _) => Err(Error::Stopped(signal.as_raw())),
-                        (None, Status::Read(code)) => Ok(code),
-                        (None, Status::Unread) => Err(Error::Unrun(
-                            "no wait read the command's exit status".into(),
-                        )),
-                    };
-                }
-                Event::Exited { .. } | Event::Woke(_) => {}
-            }
-        }
     }
 
     /// Runs `plan` to its end. An effect that fails stops the run as a signal would, so no
@@ -221,7 +189,7 @@ impl Train {
                             children[slot(half)] = None;
                             Msg::Ended(half, Ended::of(status))
                         }
-                        Event::Exited { .. } | Event::Woke(Alarm::Poll) => continue,
+                        Event::Woke(Alarm::Poll) => continue,
                         Event::Signal(signal) => Msg::Stop(signal),
                         Event::Woke(Alarm::Grace) => Msg::Grace,
                     }
@@ -283,9 +251,9 @@ impl Train {
         let cmd = self.merge_gate(half, steps);
         let child = self
             .sup
-            .start(Key::Gate(half), cmd, Capture::Tee(self.log(half, commit)?));
-        if let Some(Child::Group(pid)) = child {
-            let (name, group) = (half.name(), pid.as_raw_nonzero());
+            .start(Key::Gate(half), cmd, self.log(half, commit)?);
+        if let Some(child) = child {
+            let (name, group) = (half.name(), child.group().as_raw_nonzero());
             eprintln!("train: the {name} half runs as process group {group}");
         }
         Ok(child)

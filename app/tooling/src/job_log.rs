@@ -1,13 +1,4 @@
-//! What a red half's logs say: the names of its failed steps and red scenes, and the lines to show.
-
-/// The most lines a failed job prints.
-pub(crate) const MOST: usize = 40;
-
-/// The gate's own summary of its failed steps, which ends at the first line of a [`TAIL`].
-const BLOCK: &str = "==> the failing steps' last lines";
-const TAIL: [&str; 3] = ["size: ", "free after the gate: ", "##["];
-/// Lines under a failed e2e test that are read for its reason.
-const UNDER: usize = 6;
+//! What a red half's logs say: the names of its failed steps and red scenes.
 
 /// A line without its escape sequences and without what a carriage return overwrote.
 #[must_use]
@@ -48,38 +39,13 @@ pub(crate) fn plain(line: &str) -> String {
     out
 }
 
-/// A word of the line, without punctuation around it.
-fn has_word(line: &str, words: &[&str]) -> bool {
-    line.split_whitespace()
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
-        .any(|w| words.contains(&w))
-}
-
-/// A line that says by itself that something failed.
-fn fails(line: &str) -> bool {
-    line.contains("FAILED")
-        || line.contains("panicked at")
-        || line.starts_with("error")
-        || line.starts_with("##[error]")
-        || line.trim_start().starts_with("-->")
-        || ((line.starts_with("train:") || line.starts_with("merge-gate"))
-            && has_word(line, &["red", "refused"]))
-}
-
-/// A failed test of an e2e scene or of TAP.
-fn test_failed(line: &str) -> bool {
-    line.contains('✖') || line.contains("not ok")
-}
-
-/// What a red half's logs say, read once. The names are of the whole logs and are not capped; the
-/// lines to show are what a person reads, and alone are capped.
+/// What a red half's logs say, read once; the names are of the whole logs.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Red {
     /// The steps whose summary row says `<step> FAILED`, each once.
     pub steps: Vec<String>,
     /// The red scenes (`<file>: <scene>`), each once, without their assertions.
     pub scenes: Vec<String>,
-    pub shown: Vec<String>,
 }
 
 impl Red {
@@ -89,7 +55,6 @@ impl Red {
         Red {
             steps: once(lines.iter().filter_map(|line| failed_step(line))),
             scenes: once(lines.iter().filter_map(|line| red_scene(line))),
-            shown: failing_lines(log),
         }
     }
 }
@@ -126,64 +91,10 @@ fn red_scene(line: &str) -> Option<String> {
     (named && timed && !scene.is_empty()).then(|| name.replace('`', ""))
 }
 
-/// The lines of `log` that say why it failed, in its order, each once, at most [`MOST`]: the gate's
-/// own block of failing steps where the log holds one, else a test's `FAILED` and `panicked at`
-/// lines, a compiler's `error` with its `-->` place, an e2e test's name with its `Error:` and the
-/// lines under it up to the stack, and a `train:` or `merge-gate` line that says red or refused.
-#[must_use]
-pub(crate) fn failing_lines(log: &str) -> Vec<String> {
-    let lines: Vec<String> = log.lines().map(plain).collect();
-    let picked = match lines.iter().position(|line| line == BLOCK) {
-        Some(at) => {
-            let block = &lines[at..];
-            let end = block[1..]
-                .iter()
-                .position(|line| TAIL.iter().any(|p| line.starts_with(p)));
-            block[..end.map_or(block.len(), |n| n + 1)].to_vec()
-        }
-        None => scan(&lines),
-    };
-    let mut once: Vec<String> = Vec::new();
-    for line in picked {
-        if !once.contains(&line) {
-            once.push(line);
-        }
-    }
-    once.truncate(MOST);
-    once
-}
-
-fn scan(lines: &[String]) -> Vec<String> {
-    let mut picked = Vec::new();
-    let mut under = 0;
-    for line in lines {
-        if under > 0
-            && line.starts_with(char::is_whitespace)
-            && !line.trim_start().starts_with("at ")
-        {
-            picked.push(line.clone());
-            under -= 1;
-            continue;
-        }
-        under = 0;
-        if test_failed(line) {
-            picked.push(line.clone());
-            under = UNDER;
-        } else if fails(line) {
-            picked.push(line.clone());
-        }
-    }
-    picked
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{MOST, Red, failing_lines, plain};
+    use super::{Red, plain};
     use proptest::prelude::*;
-
-    fn lines(log: &str) -> Vec<String> {
-        failing_lines(log)
-    }
 
     #[test]
     fn escapes_are_removed() {
@@ -193,61 +104,6 @@ mod tests {
         );
         assert_eq!(plain("\x1b]0;title\x07text\x1b(B"), "text");
         assert_eq!(plain("10%\r50%\r100%"), "100%");
-    }
-
-    #[test]
-    fn the_lines_that_name_a_failure_are_kept_with_their_place() {
-        let cases: [(&str, &[&str]); 5] = [
-            (
-                "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/x.rs:3:5:\nassertion failed\n\ntest result: FAILED. 1 passed; 1 failed\n",
-                &[
-                    "test b ... FAILED",
-                    "thread 'b' panicked at src/x.rs:3:5:",
-                    "test result: FAILED. 1 passed; 1 failed",
-                ],
-            ),
-            (
-                "   Compiling x v0.1.0\nerror[E0308]: mismatched types\n  --> src/x.rs:4:9\n   |\n4  |     let a: u8 = \"s\";\nwarning: unused\n",
-                &["error[E0308]: mismatched types", "  --> src/x.rs:4:9"],
-            ),
-            (
-                "\x1b[32m✔ list: a row (12ms)\x1b[39m\n\x1b[31m✖ inbox: it opens (240ms)\x1b[39m\n  Error: waited for it\n    last: false\n      at Context.<anonymous> (file:///b.mjs:1:1)\n  Error: not read\nnext line\n",
-                &[
-                    "✖ inbox: it opens (240ms)",
-                    "  Error: waited for it",
-                    "    last: false",
-                ],
-            ),
-            (
-                "train: building\ntrain: tree half is red\nmerge-gate: clippy refused\nmerge-gate: tired\n",
-                &["train: tree half is red", "merge-gate: clippy refused"],
-            ),
-            (
-                "error[E1]: early\n==> the failing steps' last lines\n--- clippy\nerror[E1]: early\nsize: rust 1\nerror[E2]: after\n",
-                &[
-                    "==> the failing steps' last lines",
-                    "--- clippy",
-                    "error[E1]: early",
-                ],
-            ),
-        ];
-        for (log, want) in cases {
-            assert_eq!(lines(log), want, "{log}");
-        }
-    }
-
-    #[test]
-    fn lines_are_once_and_at_most_forty() {
-        let names: Vec<String> = (0..100)
-            .map(|n| format!("t{} ... FAILED", n % 60))
-            .collect();
-        let log = names.join("\nt0 ... FAILED\n");
-        let got = lines(&log);
-        assert_eq!(got.len(), MOST);
-        assert_eq!(
-            (got[0].as_str(), got[1].as_str()),
-            ("t0 ... FAILED", "t1 ... FAILED")
-        );
     }
 
     /// A line of a generated log: noise, a failing line, an assertion of a scene, a summary row.
@@ -283,14 +139,6 @@ mod tests {
                 let name = format!("step-{n}");
                 prop_assert!(red.steps.contains(&name), "{name}");
             }
-        }
-
-        #[test]
-        fn the_lines_shown_never_exceed_the_cap(
-            before in prop::collection::vec(line(), 0..200),
-            block in any::<bool>(),
-        ) {
-            prop_assert!(Red::of(&log(&before, &[], block)).shown.len() <= MOST);
         }
 
         #[test]

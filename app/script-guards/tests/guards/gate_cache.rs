@@ -80,7 +80,6 @@ fn checkout(scratch: &Scratch) -> std::path::PathBuf {
     std::fs::create_dir_all(checkout.join("scripts")).expect("the checkout");
     for script in [
         "app-builds.sh",
-        "deployed-shape.sh",
         "merge-gate.sh",
         "groups.sh",
         "nix-out.sh",
@@ -144,8 +143,6 @@ fn a_miss_at_any_fetch_of_a_gate_for_the_runners_is_no_verdict() {
         ("public-tree", "#suzatary "),
         ("public-tree", "#suzatary-web"),
         ("public-tree", "#suzatary-plugins"),
-        ("deployed-shape", "#suzatary "),
-        ("deployed-shape", "nixpkgs#bash"),
     ] {
         let (scratch, out) = gate("gate-cache", steps, Some("cache"), miss);
         let stderr = String::from_utf8_lossy(&out.stderr);

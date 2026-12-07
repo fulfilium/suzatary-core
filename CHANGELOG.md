@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.376] - 2026-12-07
+
+### Changed
+- `scripts/train.sh` runs core's settings (`core-settings`) and the signature adoption (`adopt-signatures`), and publication.yml runs the cache measure (`cache-unserved`) from the flake's `suzatary-tooling`, as typed code in `app/tooling`; `scripts/core-settings.sh`, `scripts/cache-unserved.sh` and `scripts/adopt-signatures.sh` are gone. A red nightly gate files its todo from the same program, with no child `train.sh`.
+- `train table read`, `train failing`, `train locked` and `train live --ruleset` are gone, with the shell that called them.
+- **The stop test that writes a question with no nudge no longer races the conversation's task.**
+  The task `open` starts could read the conversation after the test's write and answer the
+  question, so the stop was refused with "nothing here is being answered". The test now waits
+  until that task has left the table, and `secretary.rs` shares the same wait. No product code
+  changed.
+
 ## [2.1.375] - 2026-12-07
 
 ### Changed

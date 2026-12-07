@@ -240,6 +240,27 @@
           };
         };
 
+        # THE MERGE TRAIN'S TOOL (`train`, app/tooling), built alone from the flake's pins: the
+        # publication's two jobs measure what they push with it, and it runs nothing of the tree.
+        toolingSrc = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions ([ ./app/Cargo.toml ./app/Cargo.lock ./app/tooling ]
+            ++ members "/Cargo.toml" [ "tooling" ] ++ library "/Cargo.toml");
+        };
+        toolingArgs = commonArgs // {
+          pname = "suzatary-tooling";
+          src = toolingSrc;
+          cargoExtraArgs = "--locked -p suzatary-tooling";
+        };
+        suzatary-tooling = craneLib.buildPackage (toolingArgs // {
+          cargoArtifacts = depsOf toolingArgs;
+          doCheck = false;
+          meta = {
+            description = "The merge train's typed program";
+            mainProgram = "train";
+          };
+        });
+
         # The binary COPIED (a link would resolve to `suzatary-bin`, which holds no release) beside
         # its release, so a release commit rebuilds this copy alone. The binary finds gitleaks,
         # the mail tools and the design system at these paths, so no unit's PATH needs them.
@@ -689,6 +710,7 @@
           apk-sign = apk.sign;
           suzatary = suzatary-app;
           inherit suzatary-bin;
+          inherit suzatary-tooling;
           # The dependency builds, exposed so a gate can root them: no output keeps them alive.
           suzatary-deps = cargoArtifacts;
           inherit suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps;
