@@ -470,7 +470,7 @@ web=all-but:android,docs,memory,$cli_only,$web_app_skips
 web_bundle=only:web
 
 # Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
-crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-services=app/plugin-ics/plugin.toml suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11 suzatary-plugin=app/io-mail/tests/fixtures)
+crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-services=app/plugin-ics/plugin.toml suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11 suzatary-plugin=app/io-mail/tests/fixtures suzatary-tooling=app/release.toml)
 # What every unit skips unless it declares the path, and the step's reads when its graph cannot
 # be read.
 rust_skips="${rust#all-but:}" web_skips="${web#all-but:}"
