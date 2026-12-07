@@ -208,7 +208,7 @@ mod tests {
     const MICROSOFT: &str = r#"
         [[plugins]]
         name = "microsoft"
-        from = "data:plugins/microsoft"
+        from = "data:plugins/microsoftmail"
         component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
         schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
         origins = ["https://graph.example.test"]
@@ -479,7 +479,7 @@ mod tests {
         let bundles: Vec<&str> = (tables.manifests().iter())
             .map(|table| table.pin().from.bundle().as_str())
             .collect();
-        assert_eq!(bundles, ["microsoft", "microsoft"]);
+        assert_eq!(bundles, ["microsoftmail", "microsoftmail"]);
         let borrowed = second.replace("PLUGIN_MICROSOFT2_CALENDAR", "PLUGIN_MICROSOFT_CALENDAR");
         let refused = read(&format!("{MICROSOFT}{borrowed}"))
             .expect_err("a grant of another table, declared with a flow");

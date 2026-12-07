@@ -61,15 +61,27 @@ impl Provider {
             .find(|provider| provider.word() == word)
     }
 
-    /// The provider whose calendars a plugin table keeps: the one its bundle spells, whatever the
-    /// table is named, so every account of one bundle has its provider.
+    /// The directory names of the plugin bundles that serve this provider.
+    #[must_use]
+    pub const fn bundles(self) -> &'static [&'static str] {
+        match self {
+            Provider::Google => &["google-calendar", "gmail"],
+            Provider::Microsoft => &["graph-calendar", "microsoftmail"],
+        }
+    }
+
+    /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
+    /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]
     pub fn of_table(table: &Manifest) -> Option<Self> {
-        Self::of_word(table.pin().from.bundle().as_str())
+        let bundle = table.pin().from.bundle().as_str();
+        [Provider::Google, Provider::Microsoft]
+            .into_iter()
+            .find(|provider| provider.bundles().contains(&bundle))
     }
 
     /// Whether the account's calendars are Microsoft's: it signs in to Microsoft over IMAP, or the
-    /// table of `tables` that reads it runs a bundle named for Microsoft.
+    /// table of `tables` that reads it runs a bundle that `Provider::bundles` lists for Microsoft.
     #[must_use]
     pub fn is_microsoft(sync: &Sync, tables: &[Manifest]) -> bool {
         match sync {
