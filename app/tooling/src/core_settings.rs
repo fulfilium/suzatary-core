@@ -3,7 +3,7 @@
 //! master, else a gate branch's workflow could move master and run its own code beside the cache
 //! token, and the token goes to GitHub on stdin, so it is in no argument, file or printed line.
 //!
-//! Every call goes through [`Hub`], which names a read and a write apart, so `--dry` sends the
+//! Every call goes through `Hub`, which names a read and a write apart, so `--dry` sends the
 //! reads and prints the writes by what each call is, never by reading its arguments.
 
 use crate::Error;
