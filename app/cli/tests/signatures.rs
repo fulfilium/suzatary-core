@@ -3,15 +3,16 @@
 //! reads. Both "devices" post from one login, which is why a login cannot be what trusts a key.
 
 use crate::common;
-use common::ada;
+use common::scene::{Live, Reply, Want::Len, World, has, is, lacks, text};
+use common::{Fakes, ada};
 
 use std::sync::Arc;
 
-use common::Fakes;
 use prodrome_dag::dag::Dag;
 use prodrome_dag::sign::{Registrar, Secret};
 use prodrome_data::event::{Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_todo::event::mk_completed;
+use serde_json::{Value, json};
 use suzatary_cli::commands::device::{NodeFate, revoke_key};
 use suzatary_inbox::secretary::inbox;
 use suzatary_record::record::ChainEvent;
@@ -20,6 +21,11 @@ use suzatary_store::store::Reads as _;
 
 fn seed(byte: char) -> Secret {
     Secret::new(&byte.to_string().repeat(64)).expect("a seed")
+}
+
+/// The phone every scene trusts for Ada.
+fn phone() -> Secret {
+    seed('1')
 }
 
 fn keys() -> BoxKeys {
@@ -31,52 +37,40 @@ fn keys() -> BoxKeys {
     .expect("the deployment's keys")
 }
 
-fn signing_box(tag: &str, phone: &Secret) -> (String, Arc<Fakes>) {
-    let (running, fakes) = signing_server(tag, phone);
-    (running.base, fakes)
-}
-
-fn signing_server(tag: &str, phone: &Secret) -> (common::Running, Arc<Fakes>) {
-    signing_over(
-        Fakes::new(tag),
-        common::deployment([ada()], [(ada(), common::actor("ada"))]),
-        None,
-        phone,
+/// A box that trusts the phone for Ada and a key for triage, rooted at [`keys`].
+fn signing(tag: &str) -> World {
+    World::ada(tag).rooted(
+        keys(),
+        vec![
+            (common::actor("ada"), phone().public()),
+            (common::actor("triage"), seed('8').public()),
+        ],
     )
 }
 
-fn signing_over(
-    fakes: Fakes,
-    mut deployment: suzatary_connect::deployment::Deployment,
-    settings: Option<common::SettingsFixture>,
-    phone: &Secret,
-) -> (common::Running, Arc<Fakes>) {
-    let whois = common::FakeWhois::new().naming(common::v4(), ada());
-    let fakes = Arc::new(fakes.whois(whois));
-    let keys = keys();
-    for (actor, key) in [("ada", phone.public()), ("triage", seed('8').public())] {
-        suzatary_signatures::signatures::trust(
-            &fakes.chain,
-            keys.root(),
-            &common::actor(actor),
-            &key,
-        )
-        .expect("trusted at the terminal");
-    }
-    deployment.chains =
-        suzatary_base::chains::Chains::of(vec![suzatary_base::chains::ChainPolicy {
-            root: keys.root().public(),
-            ..common::chain()
-        }])
-        .expect("one chain");
-    let server = common::Server::new(Arc::clone(&fakes), deployment, Vec::new()).keys(keys);
-    let server = match settings {
-        Some(settings) => server.settings(settings),
-        None => server,
-    };
-    (server.start(), fakes)
+/// `key` revoked at the terminal.
+fn revoke(live: &Live, key: &Secret) {
+    suzatary_signatures::signatures::revoke(
+        &live.fakes.chain,
+        keys().root(),
+        &common::actor("ada"),
+        &key.public(),
+    )
+    .expect("revoked at the terminal");
 }
 
+/// `key` trusted at the terminal.
+fn trust(live: &Live, key: &Secret) {
+    suzatary_signatures::signatures::trust(
+        &live.fakes.chain,
+        keys().root(),
+        &common::actor("ada"),
+        &key.public(),
+    )
+    .expect("trusted at the terminal");
+}
+
+/// Ada's completion of `todo`, as `key` signs it: its name and the two prints a tab posts.
 fn act(fakes: &Fakes, key: &Secret, todo: &str) -> (Hash, Vec<String>) {
     let at = prodrome_data::literal::Datetime::new(2026, 9, 2, 11, 0, 0, 0).expect("an instant");
     let change = common::written(
@@ -91,21 +85,20 @@ fn act(fakes: &Fakes, key: &Secret, todo: &str) -> (Hash, Vec<String>) {
     )
 }
 
-fn post(base: &str, objects: &[String]) -> serde_json::Value {
-    let mut response = common::act(
-        &format!("{base}/api/objects"),
-        &serde_json::json!({ "objects": objects }),
-    );
-    assert_eq!(common::status(&response), 200);
-    common::body_json(&mut response)
+/// `prints` handed over as a tab posts them.
+fn hand(live: &Live, prints: &[String]) -> Reply {
+    live.post("objects", "/api/objects", &json!({ "objects": prints }))
 }
 
-fn adopted(receipt: &serde_json::Value) -> usize {
-    receipt["adopted"].as_array().map_or(0, Vec::len)
-}
-
-fn tap(base: &str, fakes: &Fakes, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
-    let history: Dag<ChainEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
+/// A tap of card `index` by `key`, endorsing `new`: its status and the name of its request.
+fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
+    let history: Dag<ChainEvent> = live
+        .fakes
+        .chain
+        .objects()
+        .expect("reads")
+        .into_iter()
+        .collect();
     let added = Enrolment {
         actor: common::actor("ada"),
         key: new.public(),
@@ -114,76 +107,77 @@ fn tap(base: &str, fakes: &Fakes, index: u64, key: &Secret, new: &Secret) -> (u1
     .expect("a prodrome");
     let signed = key.sign(&seal_hash(&added));
     let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
-    let url = format!("{base}/api/secretary/conversations/{default}/proposals/{index}/tap");
-    let body = serde_json::json!({
+    let path = format!("/api/secretary/conversations/{default}/proposals/{index}/tap");
+    let body = json!({
         "endorsement": {"key": signed.key.as_str(), "signature": signed.signature.as_str()}
     });
     (
-        common::status(&common::act_signed(&url, &body, key)),
-        common::request_named(&url, &body, common::STAMPED, &key.public()),
+        live.post_as("tap", &path, &body, key).status,
+        common::request_named(
+            &format!("{}{path}", live.base),
+            &body,
+            common::STAMPED,
+            &key.public(),
+        ),
+    )
+}
+
+/// `new` asks to be trusted: the answer.
+fn ask(live: &Live, new: &Secret) -> Reply {
+    live.post_as(
+        "ask",
+        "/api/act/key",
+        &json!({ "key": new.public().as_str() }),
+        new,
     )
 }
 
 #[test]
 fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
-    let (phone, new) = (seed('1'), seed('2'));
-    let (running, fakes) = signing_server("signatures-enrol", &phone);
-    let base = running.base.clone();
+    let (phone, new) = (phone(), seed('2'));
+    let live = signing("signatures-enrol").start();
 
-    let (_, mine) = act(&fakes, &phone, "alpha");
-    assert_eq!(
-        adopted(&post(&base, &mine)),
-        2,
-        "the trusted phone's act and its signature"
+    // The trusted phone's act and its signature.
+    hand(&live, &act(&live.fakes, &phone, "alpha").1).expect(200, &[("/adopted", Len(2))]);
+    let (_, theirs) = act(&live.fakes, &new, "beta");
+    hand(&live, &theirs).expect(
+        200,
+        &[
+            ("/adopted", Len(0)),
+            ("/refused/0/reason", has("not trusted")),
+        ],
     );
 
-    let (_, theirs) = act(&fakes, &new, "beta");
-    let refused = post(&base, &theirs);
-    assert_eq!(adopted(&refused), 0, "{refused}");
-    assert!(
-        refused["refused"][0]["reason"]
-            .as_str()
-            .is_some_and(|why| why.contains("not trusted")),
-        "{refused}"
-    );
-
-    let body = serde_json::json!({ "key": new.public().as_str() });
-    assert_eq!(
-        common::status(&common::act(&format!("{base}/api/act/key"), &body)),
-        403,
-        "an unsigned ask"
-    );
-    assert_eq!(
-        common::status(&common::act_signed(
-            &format!("{base}/api/act/key"),
-            &body,
-            &phone
-        )),
-        403,
-        "an ask for a key the asker does not hold"
-    );
-    let mut asked = common::act_signed(&format!("{base}/api/act/key"), &body, &new);
-    assert_eq!(common::status(&asked), 200);
-    let index = common::body_json(&mut asked)["proposed"]
-        .as_u64()
-        .expect("an index");
+    let body = json!({ "key": new.public().as_str() });
+    live.post("an unsigned ask", "/api/act/key", &body)
+        .expect(403, &[]);
+    live.post_as(
+        "an ask for a key the asker does not hold",
+        "/api/act/key",
+        &body,
+        &phone,
+    )
+    .expect(403, &[]);
+    let asked = ask(&live, &new).expect(200, &[]);
+    let index = asked.body["proposed"].as_u64().expect("an index");
 
     assert_eq!(
-        tap(&base, &fakes, index, &new, &new).0,
+        tap(&live, index, &new, &new).0,
         403,
         "a device cannot vouch for itself"
     );
-    assert_eq!(adopted(&post(&base, &theirs)), 0);
-    let (tapped, request) = tap(&base, &fakes, index, &phone, &new);
+    hand(&live, &theirs).expect(200, &[("/adopted", Len(0))]);
+    let (tapped, request) = tap(&live, index, &phone, &new);
     assert_eq!(tapped, 200);
-    let record = running
+    let record = live
         .requests
         .get(&request)
         .expect("the record reads")
         .expect("kept");
     assert_eq!(record.key, phone.public().as_str());
     assert!(record.verifies());
-    let written: Vec<Envelope<ChainEvent>> = fakes
+    let written: Vec<Envelope<ChainEvent>> = live
+        .fakes
         .chain
         .objects()
         .expect("reads")
@@ -198,34 +192,27 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
         "the record names the key object the tap wrote: {:?}",
         record.wrote
     );
-    let receipt = post(&base, &theirs);
-    assert_eq!(adopted(&receipt), 2, "{receipt}");
+    hand(&live, &theirs).expect(200, &[("/adopted", Len(2))]);
 }
 
 #[test]
 fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
-    let phone = seed('1');
-    let (base, fakes) = signing_box("signatures-revoke", &phone);
-    let (before, mine) = act(&fakes, &phone, "alpha");
-    assert_eq!(adopted(&post(&base, &mine)), 2);
-
-    suzatary_signatures::signatures::revoke(
-        &fakes.chain,
-        keys().root(),
-        &common::actor("ada"),
-        &phone.public(),
-    )
-    .expect("revoked at the terminal");
-    let (_, after) = act(&fakes, &phone, "beta");
-    let refused = post(&base, &after);
-    assert_eq!(adopted(&refused), 0, "{refused}");
-    assert!(
-        refused["refused"][0]["reason"]
-            .as_str()
-            .is_some_and(|why| why.contains("revoked")),
-        "{refused}"
+    let phone = phone();
+    let live = signing("signatures-revoke").start();
+    let (before, mine) = act(&live.fakes, &phone, "alpha");
+    hand(&live, &mine).expect(200, &[("/adopted", Len(2))]);
+    revoke(&live, &phone);
+    hand(&live, &act(&live.fakes, &phone, "beta").1).expect(
+        200,
+        &[("/adopted", Len(0)), ("/refused/0/reason", has("revoked"))],
     );
-    let history: Dag<ChainEvent> = fakes.chain.objects().expect("reads").into_iter().collect();
+    let history: Dag<ChainEvent> = live
+        .fakes
+        .chain
+        .objects()
+        .expect("reads")
+        .into_iter()
+        .collect();
     let trust = Trust::of(
         &history,
         &Registrar::Roots([keys().root().public()].into_iter().collect()),
@@ -237,27 +224,21 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
 /// request, a body changed after signing and an untrusted key are refused before any work.
 #[test]
 fn a_box_route_is_held_to_the_key_that_asked() {
-    let phone = seed('1');
-    let (running, fakes) = signing_server("signatures-requests", &phone);
-    let base = running.base.clone();
-    let accept = format!("{base}/api/secretary/conversations/nothing/proposals/0/tap");
-    let body = serde_json::json!({ "value": "not now" });
-    let said = |mut response: ureq::http::Response<ureq::Body>| {
-        (
-            common::status(&response),
-            common::body_json(&mut response)["error"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-        )
-    };
+    let phone = phone();
+    let live = signing("signatures-requests").start();
+    let accept = "/api/secretary/conversations/nothing/proposals/0/tap";
+    let body = json!({ "value": "not now" });
 
-    let (status, why) = said(common::act_signed(&accept, &body, &phone));
-    assert_ne!(status, 403, "a trusted phone passes the door: {why}");
-    let recorded = running
+    let passed = live.post_as("a trusted phone", accept, &body, &phone);
+    assert_ne!(
+        passed.status, 403,
+        "a trusted phone passes the door: {}",
+        passed.body
+    );
+    let recorded = live
         .requests
         .get(&common::request_named(
-            &accept,
+            &format!("{}{accept}", live.base),
             &body,
             common::STAMPED,
             &phone.public(),
@@ -265,75 +246,42 @@ fn a_box_route_is_held_to_the_key_that_asked() {
         .expect("the record reads")
         .expect("kept");
     assert_eq!(recorded.key, phone.public().as_str());
-    assert_eq!(
-        recorded.target,
-        "/api/secretary/conversations/nothing/proposals/0/tap"
-    );
+    assert_eq!(recorded.target, accept);
     assert_eq!(recorded.actor, "ada");
     assert!(recorded.verifies());
 
-    let (status, why) = said(common::act_unsigned(&accept, &body));
-    assert_eq!((status, why.contains("no signature")), (403, true), "{why}");
-    let (status, why) = said(common::act_signed(&accept, &body, &seed('3')));
-    assert_eq!((status, why.contains("not trusted")), (403, true), "{why}");
-
-    suzatary_signatures::signatures::revoke(
-        &fakes.chain,
-        keys().root(),
-        &common::actor("ada"),
-        &phone.public(),
-    )
-    .expect("revoked at the terminal");
-    let (status, why) = said(common::act_signed(&accept, &body, &phone));
-    assert_eq!((status, why.contains("revoked")), (410, true), "{why}");
+    live.post_unsigned("unsigned", accept, &body)
+        .expect(403, &[("/error", has("no signature"))]);
+    live.post_as("an untrusted key", accept, &body, &seed('3'))
+        .expect(403, &[("/error", has("not trusted"))]);
+    revoke(&live, &phone);
+    live.post_as("a revoked key", accept, &body, &phone)
+        .expect(410, &[("/error", has("revoked"))]);
 }
 
 /// A read signed by a revoked key is answered with the wipe, and nothing else is.
 #[test]
 fn a_read_signed_by_a_revoked_key_is_answered_with_the_wipe() {
-    let phone = seed('1');
-    let (base, fakes) = signing_box("signatures-revoked-read", &phone);
-    let fold = format!("{base}/api/fold");
-    assert_eq!(common::status(&common::get_signed(&fold, &phone)), 200);
-    suzatary_signatures::signatures::revoke(
-        &fakes.chain,
-        keys().root(),
-        &common::actor("ada"),
-        &phone.public(),
-    )
-    .expect("revoked at the terminal");
-    let mut wiped = common::get_signed(&fold, &phone);
-    assert_eq!(common::status(&wiped), 410);
-    assert_eq!(
-        wiped
-            .headers()
-            .get("cache-control")
-            .and_then(|v| v.to_str().ok()),
-        Some("no-store"),
-        "a cached wipe would answer the new device the tab comes back as"
-    );
-    assert_eq!(
-        wiped
-            .headers()
-            .get("clear-site-data")
-            .and_then(|v| v.to_str().ok()),
-        Some("\"cache\""),
-        "the browser clears the HTTP cache the tab cannot reach"
-    );
-    let why = common::body_json(&mut wiped)["error"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    assert!(why.contains("revoked") && why.contains("deletes"), "{why}");
-    assert_eq!(common::status(&common::get(&fold)), 200, "an unsigned read");
-    assert_eq!(
-        common::status(&common::get_signed(&fold, &seed('3'))),
-        200,
-        "a key nobody revoked"
-    );
+    let phone = phone();
+    let live = signing("signatures-revoked-read").start();
+    live.get_as("before", "/api/fold", &phone).expect(200, &[]);
+    revoke(&live, &phone);
+    live.get_as("wiped", "/api/fold", &phone)
+        .expect(
+            410,
+            &[("/error", has("revoked")), ("/error", has("deletes"))],
+        )
+        // A cached wipe would answer the new device the tab comes back as.
+        .with_header("cache-control", "no-store")
+        // The browser clears the HTTP cache the tab cannot reach.
+        .with_header("clear-site-data", "\"cache\"");
+    live.get("an unsigned read", "/api/fold").expect(200, &[]);
+    live.get_as("a key nobody revoked", "/api/fold", &seed('3'))
+        .expect(200, &[]);
 }
 
-fn paired(running: &common::Running, code: &str) {
+/// The box holds a pairing code `code` for Ada, minted at the test clock's instant.
+fn paired(live: &Live, code: &str) {
     use suzatary_signatures::signatures::{Code, Pairing, Pairings as _, Salt};
     let at = chrono::DateTime::parse_from_rfc3339(common::STAMPED)
         .expect("an instant")
@@ -344,19 +292,14 @@ fn paired(running: &common::Running, code: &str) {
         &common::actor("ada"),
         at,
     );
-    running
-        .pairings
+    live.pairings
         .rewrite(&mut |_| Some(minted.clone()))
         .expect("kept");
 }
 
-fn typed(base: &str, key: &Secret, code: &str) -> (u16, serde_json::Value) {
-    let mut response = common::act_signed(
-        &format!("{base}/api/act/pair"),
-        &serde_json::json!({ "code": code }),
-        key,
-    );
-    (common::status(&response), common::body_json(&mut response))
+/// `key` types `code` as a pairing code.
+fn typed(live: &Live, key: &Secret, code: &str) -> Reply {
+    live.post_as("typed", "/api/act/pair", &json!({ "code": code }), key)
 }
 
 /// THE FIRST DEVICE'S CODE: the device whose signed request carries the code the box printed is
@@ -364,75 +307,34 @@ fn typed(base: &str, key: &Secret, code: &str) -> (u16, serde_json::Value) {
 /// try is counted and named, and nothing the box keeps of the request holds the code.
 #[test]
 fn a_pairing_code_trusts_the_one_device_that_typed_it() {
-    let (phone, new, other) = (seed('1'), seed('2'), seed('3'));
-    let (running, fakes) = signing_server("signatures-pair", &phone);
-    let base = running.base.clone();
-    let mut asked = common::act_signed(
-        &format!("{base}/api/act/key"),
-        &serde_json::json!({ "key": new.public().as_str() }),
-        &new,
-    );
-    assert_eq!(common::status(&asked), 200);
-    common::body_json(&mut asked);
+    let (new, other) = (seed('2'), seed('3'));
+    let live = signing("signatures-pair").start();
+    ask(&live, &new).expect(200, &[]);
 
-    let (status, said) = typed(&base, &new, "BCDF-GHJK");
-    assert_eq!(status, 403, "no code waits yet: {said}");
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("No pairing code is waiting"))
-    );
+    typed(&live, &new, "BCDF-GHJK").expect(403, &[("/error", has("No pairing code is waiting"))]);
+    paired(&live, "BCDF-GHJK");
+    typed(&live, &new, "ZZZZ-ZZZZ").expect(403, &[("/error", has("4 tries left"))]);
+    typed(&live, &new, "not a code").expect(400, &[]); // malformed, and not counted
+    live.post_unsigned(
+        "an unsigned code",
+        "/api/act/pair",
+        &json!({ "code": "BCDF-GHJK" }),
+    )
+    .expect(403, &[]);
 
-    paired(&running, "BCDF-GHJK");
-    let (status, said) = typed(&base, &new, "ZZZZ-ZZZZ");
-    assert_eq!(status, 403);
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("4 tries left")),
-        "{said}"
-    );
-    let (status, said) = typed(&base, &new, "not a code");
-    assert_eq!(status, 400, "malformed, and not counted: {said}");
-    assert_eq!(
-        common::status(&common::act_unsigned(
-            &format!("{base}/api/act/pair"),
-            &serde_json::json!({ "code": "BCDF-GHJK" })
-        )),
-        403,
-        "an unsigned request trusts no key"
-    );
+    typed(&live, &new, "bcdf ghjk").expect(200, &[("/trusted", is(new.public().as_str()))]);
+    // The paired device writes.
+    hand(&live, &act(&live.fakes, &new, "beta").1).expect(200, &[("/adopted", Len(2))]);
 
-    let (status, said) = typed(&base, &new, "bcdf ghjk");
-    assert_eq!(status, 200, "{said}");
-    assert_eq!(said["trusted"], new.public().as_str());
-    let (_, theirs) = act(&fakes, &new, "beta");
-    assert_eq!(
-        adopted(&post(&base, &theirs)),
-        2,
-        "the paired device writes"
-    );
-
-    let cards = inbox::fold(&fakes.inbox).expect("reads");
+    let cards = inbox::fold(&live.fakes.inbox).expect("reads");
     let waiting: Vec<_> = cards.objects().filter(|o| o.reading.performs()).collect();
     assert!(waiting.is_empty(), "its card left the Inbox: {waiting:?}");
 
-    let (status, said) = typed(&base, &other, "BCDF-GHJK");
-    assert_eq!(status, 403);
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("already used")),
-        "{said}"
-    );
-    let (_, others) = act(&fakes, &other, "gamma");
-    assert_eq!(
-        adopted(&post(&base, &others)),
-        0,
-        "a used code trusts nobody else"
-    );
+    typed(&live, &other, "BCDF-GHJK").expect(403, &[("/error", has("already used"))]);
+    // A used code trusts nobody else.
+    hand(&live, &act(&live.fakes, &other, "gamma").1).expect(200, &[("/adopted", Len(0))]);
 
-    let kept = std::fs::read_dir(common::requests_dir(running.port()))
+    let kept = std::fs::read_dir(common::requests_dir(live.port()))
         .into_iter()
         .flatten()
         .flatten()
@@ -448,35 +350,16 @@ fn a_pairing_code_trusts_the_one_device_that_typed_it() {
 /// nothing: the code still takes its five tries, and another device then pairs with it.
 #[test]
 fn a_revoked_key_is_refused_a_code_and_spends_no_try() {
-    let phone = seed('1');
-    let (running, fakes) = signing_server("signatures-pair-revoked", &phone);
-    let base = running.base.clone();
-    suzatary_signatures::signatures::revoke(
-        &fakes.chain,
-        keys().root(),
-        &common::actor("ada"),
-        &phone.public(),
-    )
-    .expect("revoked at the terminal");
-    paired(&running, "BCDF-GHJK");
-    let (status, said) = typed(&base, &phone, "BCDF-GHJK");
-    assert_eq!(status, 403, "{said}");
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("was revoked")),
-        "{said}"
-    );
+    let phone = phone();
+    let live = signing("signatures-pair-revoked").start();
+    revoke(&live, &phone);
+    paired(&live, "BCDF-GHJK");
+    typed(&live, &phone, "BCDF-GHJK").expect(403, &[("/error", has("was revoked"))]);
     let new = seed('2');
-    let (_, said) = typed(&base, &new, "ZZZZ-ZZZZ");
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("4 tries left")),
-        "the revoked key's try was not counted: {said}"
-    );
-    let (status, said) = typed(&base, &new, "BCDF-GHJK");
-    assert_eq!(status, 200, "the code was not spent: {said}");
+    // The revoked key's try was not counted.
+    typed(&live, &new, "ZZZZ-ZZZZ").expect(403, &[("/error", has("4 tries left"))]);
+    // The code was not spent.
+    typed(&live, &new, "BCDF-GHJK").expect(200, &[]);
 }
 
 /// A key trusted at the terminal leaves no request behind: its waiting card is withdrawn, and
@@ -484,16 +367,10 @@ fn a_revoked_key_is_refused_a_code_and_spends_no_try() {
 #[test]
 fn a_key_trusted_at_the_terminal_withdraws_its_card() {
     let new = seed('2');
-    let (running, fakes) = signing_server("signatures-withdraw", &seed('1'));
-    let mut asked = common::act_signed(
-        &format!("{}/api/act/key", running.base),
-        &serde_json::json!({ "key": new.public().as_str() }),
-        &new,
-    );
-    assert_eq!(common::status(&asked), 200);
-    common::body_json(&mut asked);
+    let live = signing("signatures-withdraw").start();
+    ask(&live, &new).expect(200, &[]);
     let waiting = || {
-        inbox::fold(&fakes.inbox)
+        inbox::fold(&live.fakes.inbox)
             .expect("reads")
             .objects()
             .filter(|object| object.reading.performs())
@@ -502,8 +379,8 @@ fn a_key_trusted_at_the_terminal_withdraws_its_card() {
     assert_eq!(waiting(), 1);
     let withdraw = || {
         suzatary_server::secretary::routes::withdraw_trusted(
-            &fakes.inbox,
-            &fakes.chain,
+            &live.fakes.inbox,
+            &live.fakes.chain,
             &keys().root().public(),
             prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
         )
@@ -511,13 +388,7 @@ fn a_key_trusted_at_the_terminal_withdraws_its_card() {
         .len()
     };
     assert_eq!(withdraw(), 0, "an untrusted key's card stays");
-    suzatary_signatures::signatures::trust(
-        &fakes.chain,
-        keys().root(),
-        &common::actor("ada"),
-        &new.public(),
-    )
-    .expect("trusted at the terminal");
+    trust(&live, &new);
     assert_eq!(withdraw(), 1);
     assert_eq!(waiting(), 0, "its card left the Inbox");
     assert_eq!(withdraw(), 0, "run again, it withdraws nothing");
@@ -526,9 +397,8 @@ fn a_key_trusted_at_the_terminal_withdraws_its_card() {
 /// Five wrong tries end a code, and the right one after them is refused in plain words.
 #[test]
 fn five_wrong_tries_end_a_pairing_code() {
-    let (running, _fakes) = signing_server("signatures-pair-tries", &seed('1'));
-    let base = running.base.clone();
-    paired(&running, "BCDF-GHJK");
+    let live = signing("signatures-pair-tries").start();
+    paired(&live, "BCDF-GHJK");
     let new = seed('2');
     // Each try differs: the same signed request again is a replay, answered from its record.
     for (wrong, left) in [
@@ -537,51 +407,22 @@ fn five_wrong_tries_end_a_pairing_code() {
         ("ZZZZ-ZZZD", "2 tries left"),
         ("ZZZZ-ZZZF", "1 try left"),
     ] {
-        let (status, said) = typed(&base, &new, wrong);
-        assert_eq!(status, 403);
-        assert!(
-            said["error"].as_str().is_some_and(|w| w.contains(left)),
-            "{said}"
-        );
+        typed(&live, &new, wrong).expect(403, &[("/error", has(left))]);
     }
-    let (_, said) = typed(&base, &new, "ZZZZ-ZZZG");
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("last try")),
-        "{said}"
-    );
-    let (status, said) = typed(&base, &new, "BCDF-GHJK");
-    assert_eq!(status, 403);
-    assert!(
-        said["error"]
-            .as_str()
-            .is_some_and(|w| w.contains("no longer works")),
-        "{said}"
-    );
+    typed(&live, &new, "ZZZZ-ZZZG").expect(403, &[("/error", has("last try"))]);
+    typed(&live, &new, "BCDF-GHJK").expect(403, &[("/error", has("no longer works"))]);
 }
 
 /// A key nobody trusts may ask, so asking is bounded: past three waiting device cards a new key
 /// is refused until the owner answers them, while a key already waiting is answered its card.
 #[test]
 fn a_stray_key_cannot_flood_the_inbox_with_device_cards() {
-    let (base, _fakes) = signing_box("signatures-flood", &seed('1'));
-    let ask = |key: &Secret| {
-        common::status(&common::act_signed(
-            &format!("{base}/api/act/key"),
-            &serde_json::json!({ "key": key.public().as_str() }),
-            key,
-        ))
-    };
+    let live = signing("signatures-flood").start();
     for byte in ['2', '3', '4'] {
-        assert_eq!(ask(&seed(byte)), 200, "key {byte} asks");
+        ask(&live, &seed(byte)).expect(200, &[]);
     }
-    assert_eq!(ask(&seed('5')), 429, "a fourth waits for the owner");
-    assert_eq!(
-        ask(&seed('2')),
-        200,
-        "a key already waiting is answered its card"
-    );
+    ask(&live, &seed('5')).expect(429, &[]); // a fourth waits for the owner
+    ask(&live, &seed('2')).expect(200, &[]); // a key already waiting is answered its card
 }
 
 fn replaying_model() -> common::FakeModel {
@@ -609,101 +450,59 @@ fn ntfy() -> suzatary_connect::settings::Settables {
     )
 }
 
-fn ntfy_settings(settings: common::SettingsFixture) -> common::SettingsFixture {
-    common::SettingsFixture {
-        live: suzatary_server::serve::Live {
-            settables: ntfy(),
-            ..settings.live
-        },
-        ..settings
-    }
+/// A signing box over `model` whose settings take the NTFY topic into the recorder it returns.
+fn replaying_with(tag: &str, model: common::FakeModel) -> (Live, Arc<common::SecretRecorder>) {
+    let secrets = Arc::new(common::SecretRecorder::new());
+    let writer = Arc::clone(&secrets);
+    let live = signing(tag)
+        .model(model)
+        .served(move |server| {
+            let settings = common::SettingsFixture::with_writer(writer as _);
+            server.settings(common::SettingsFixture {
+                live: suzatary_server::serve::Live {
+                    settables: ntfy(),
+                    ..settings.live
+                },
+                ..settings
+            })
+        })
+        .start();
+    (live, secrets)
 }
 
-struct Replaying {
-    running: common::Running,
-    fakes: Arc<Fakes>,
-    secrets: Arc<common::SecretRecorder>,
-    phone: Secret,
-}
-
-fn replaying(tag: &str) -> Replaying {
+fn replaying(tag: &str) -> (Live, Arc<common::SecretRecorder>) {
     replaying_with(tag, replaying_model())
 }
 
-fn replaying_with(tag: &str, model: common::FakeModel) -> Replaying {
-    let phone = seed('1');
-    let secrets = Arc::new(common::SecretRecorder::new());
-    let settings = ntfy_settings(common::SettingsFixture::with_writer(
-        Arc::clone(&secrets) as _
-    ));
-    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
-    let (running, fakes) = signing_over(
-        Fakes::new(tag).model(model),
-        deployment,
-        Some(settings),
-        &phone,
-    );
-    Replaying {
-        running,
-        fakes,
-        secrets,
-        phone,
-    }
+/// `body` sent to `path` by the phone: the answer, which is not a replay.
+fn fresh(live: &Live, path: &str, body: &Value) -> Reply {
+    live.post_as(path, path, body, &phone())
+        .without_header("x-suzatary-replayed") // a fresh request is performed
 }
 
-impl Replaying {
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.running.base)
-    }
-
-    fn fresh(&self, path: &str, body: &serde_json::Value) -> (u16, String) {
-        let mut answer = common::act_signed(&self.url(path), body, &self.phone);
-        assert!(
-            answer.headers().get("x-suzatary-replayed").is_none(),
-            "{path}: a fresh request is performed"
+/// `body` sent to `path` again: answered from the record, marked as a replay, with the first
+/// answer's status and its digest in place of its body.
+fn replayed(live: &Live, path: &str, body: &Value, first: &Reply) {
+    use sha2::Digest as _;
+    live.post_as(path, path, body, &phone())
+        .with_header("x-suzatary-replayed", "1")
+        .expect(
+            first.status,
+            &[
+                ("/type", is("NotKept")),
+                (
+                    "/sha256",
+                    is(hex::encode(sha2::Sha256::digest(first.text.as_bytes()))),
+                ),
+            ],
         );
-        let text = answer.body_mut().read_to_string().expect("a body");
-        (common::status(&answer), text)
-    }
+}
 
-    fn replayed(&self, path: &str, body: &serde_json::Value, first: &(u16, String)) {
-        use sha2::Digest as _;
-        let mut again = common::act_signed(&self.url(path), body, &self.phone);
-        assert_eq!(
-            again
-                .headers()
-                .get("x-suzatary-replayed")
-                .and_then(|value| value.to_str().ok()),
-            Some("1"),
-            "{path}: the second is answered from the record"
-        );
-        assert_eq!(
-            (common::status(&again), common::body_json(&mut again)),
-            (
-                first.0,
-                serde_json::json!({
-                    "type": "NotKept",
-                    "sha256": hex::encode(sha2::Sha256::digest(first.1.as_bytes())),
-                })
-            ),
-            "{path}: the same status, and the first answer's digest"
-        );
-    }
-
-    fn twice(&self, path: &str, body: &serde_json::Value, ok: u16) -> serde_json::Value {
-        let first = self.fresh(path, body);
-        assert_eq!(first.0, ok, "{path}: {}", first.1);
-        self.replayed(path, body, &first);
-        serde_json::from_str(&first.1).expect("a JSON body")
-    }
-
-    fn open(&self, title: &str) -> String {
-        common::opened(&self.running.base, title)
-    }
-
-    fn settled(&self, id: &str) -> serde_json::Value {
-        common::settled(&self.running.base, id)
-    }
+/// `fresh` answered `ok`, then `replayed`; the first body.
+fn twice(live: &Live, path: &str, body: &Value, ok: u16) -> Value {
+    let first = fresh(live, path, body).expect(ok, &[]);
+    replayed(live, path, body, &first);
+    first.body
 }
 
 /// A REQUEST IS PERFORMED ONCE: each route sent again with the same name is answered from its
@@ -711,21 +510,21 @@ impl Replaying {
 /// effect is not repeated.
 #[test]
 fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
-    let r = replaying("signatures-replay");
-    let carded = r.open("A key");
-    let _ = common::say(
-        &r.running.base,
-        &carded,
-        "the notifications topic is missing",
+    let (live, secrets) = replaying("signatures-replay");
+    let carded = common::opened(&live.base, "A key");
+    let _ = common::say(&live.base, &carded, "the notifications topic is missing");
+    assert_eq!(
+        common::settled(&live.base, &carded)["proposals"][0]["act"]["kind"],
+        "secret"
     );
-    assert_eq!(r.settled(&carded)["proposals"][0]["act"]["kind"], "secret");
-    r.twice(
+    twice(
+        &live,
         &format!("/api/secretary/conversations/{carded}/proposals/0/tap"),
-        &serde_json::json!({ "value": "sk-tapped-once" }),
+        &json!({ "value": "sk-tapped-once" }),
         200,
     );
     assert_eq!(
-        r.secrets.calls(),
+        secrets.calls(),
         vec![("NTFY_TOPIC".to_owned(), "sk-tapped-once".to_owned())],
         "the tapped secret was set exactly once"
     );
@@ -735,15 +534,15 @@ fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
 /// names it already held, and the turn is said once.
 #[test]
 fn a_line_handed_over_many_times_at_once_is_taken_once() {
-    let r = replaying("signatures-race");
-    let id = r.open("At once");
-    let base = &r.running.base;
+    let (live, _) = replaying("signatures-race");
+    let base = &live.base;
+    let id = common::opened(base, "At once");
     let sealed = common::sealed(
         base,
         &id,
         &common::question(base, "only once", Vec::new(), Vec::new()),
     );
-    let receipts: Vec<serde_json::Value> = std::thread::scope(|scope| {
+    let receipts: Vec<Value> = std::thread::scope(|scope| {
         let copies: Vec<_> = (0..8)
             .map(|_| scope.spawn(|| common::post_lines(base, &sealed.body)))
             .collect();
@@ -760,13 +559,10 @@ fn a_line_handed_over_many_times_at_once_is_taken_once() {
                     .as_array()
                     .is_some_and(|names| names.iter().any(|n| n == sealed.name.as_str()))
             };
-            if has("adopted") {
-                "adopted"
-            } else if has("already") {
-                "already"
-            } else {
-                "refused"
-            }
+            ["adopted", "already"]
+                .into_iter()
+                .find(|list| has(list))
+                .unwrap_or("refused")
         })
         .collect();
     assert_eq!(
@@ -775,7 +571,7 @@ fn a_line_handed_over_many_times_at_once_is_taken_once() {
         "{receipts:?}"
     );
     assert!(!statuses.contains(&"refused"), "{receipts:?}");
-    let reading = r.settled(&id);
+    let reading = common::settled(base, &id);
     let said = reading["turns"]
         .as_array()
         .expect("turns")
@@ -790,6 +586,7 @@ const MARKER: &str = "marker-unpushed-9c2e";
 const KEPT: &str = "The car is on level four of the Elm garage";
 const GONE: &str = "Ada moved to Oslo in September";
 
+/// The requests a test sent: the digest of each body and the name each was recorded under.
 #[derive(Default)]
 struct Sent {
     digests: Vec<String>,
@@ -797,92 +594,81 @@ struct Sent {
 }
 
 impl Sent {
-    fn send(
-        &mut self,
-        r: &Replaying,
-        path: &str,
-        body: &serde_json::Value,
-        key: &Secret,
-    ) -> (u16, String) {
-        let url = r.url(path);
+    fn send(&mut self, live: &Live, path: &str, body: &Value, key: &Secret) -> Reply {
         self.digests
             .push(suzatary_signatures::signatures::body_digest(
                 &serde_json::to_vec(body).expect("JSON prints"),
             ));
-        let mut answer = common::act_signed(&url, body, key);
-        let status = common::status(&answer);
+        let answer = live.post_as(path, path, body, key);
         self.requests.push((
             path.to_owned(),
-            status,
-            common::request_named(&url, body, common::STAMPED, &key.public()),
+            answer.status,
+            common::request_named(
+                &format!("{}{path}", live.base),
+                body,
+                common::STAMPED,
+                &key.public(),
+            ),
         ));
-        (
-            status,
-            answer.body_mut().read_to_string().unwrap_or_default(),
-        )
+        answer
     }
 }
 
-fn performed_body(route: &str) -> (serde_json::Value, Secret) {
+fn performed_body(route: &str) -> (Value, Secret) {
     use base64::Engine as _;
-    let phone = seed('1');
     let body = match route
         .trim_start_matches("/api/")
         .trim_start_matches("{chain}/")
     {
-        "act/device" => serde_json::json!({ "platform": "android", "token": SECRET }),
+        "act/device" => json!({ "platform": "android", "token": SECRET }),
         "act/key" => {
-            return (
-                serde_json::json!({ "key": seed('7').public().as_str() }),
-                seed('7'),
-            );
+            return (json!({ "key": seed('7').public().as_str() }), seed('7'));
         }
         // A code typed by a device nobody trusts yet; none waits, so the box refuses it.
         "act/pair" => {
-            return (serde_json::json!({ "code": "BCDF-GHJK" }), seed('7'));
+            return (json!({ "code": "BCDF-GHJK" }), seed('7'));
         }
-        "held/reveal" => serde_json::json!({
+        "held/reveal" => json!({
             "handle": suzatary_held::held_value::Handle::new(MARKER, 0).expect("a handle").print(),
         }),
-        "author" => serde_json::json!({ "add": {
+        "author" => json!({ "add": {
             "body": MARKER, "category": "home",
             "priority": { "how": "flat", "percent": 75 }, "rationale": SECRET,
         }}),
         "secretary/attachments" => {
             let jpeg = [&[0xFF, 0xD8, 0xFF, 0xE0][..], SECRET.as_bytes()].concat();
-            serde_json::json!({
+            json!({
                 "file": base64::engine::general_purpose::STANDARD.encode(jpeg),
                 "name": MARKER,
             })
         }
-        "secretary/conversations/{conversation}/erase" => {
-            serde_json::json!({ "lines": ["a".repeat(64)] })
-        }
+        "secretary/conversations/{conversation}/erase" => json!({ "lines": ["a".repeat(64)] }),
         "secretary/conversations/{conversation}/proposals/{index}/tap" => {
-            serde_json::json!({ "value": SECRET })
+            json!({ "value": SECRET })
         }
         // The rest read no body, and each request still signs the bytes it carries.
-        _ => serde_json::json!({ "said": MARKER }),
+        _ => json!({ "said": MARKER }),
     };
-    (body, phone)
+    (body, phone())
 }
 
 fn provenance_only(dir: &std::path::Path, words: &[&str], digests: &[String]) {
     for entry in std::fs::read_dir(dir).expect("the records") {
         let path = entry.expect("an entry").path();
-        let text = std::fs::read_to_string(&path).expect("a record");
+        let record = std::fs::read_to_string(&path).expect("a record");
+        let where_ = path.display().to_string();
         for said in words {
-            assert!(!text.contains(said), "{} holds {said:?}", path.display());
+            text(&where_, &record, [lacks(said)]);
         }
         for digest in digests {
-            assert!(
-                !text.contains(digest.as_str()),
-                "{} holds a body's digest",
-                path.display()
+            text(
+                &format!("{where_}: a body's digest"),
+                &record,
+                [lacks(digest)],
             );
         }
         if path.extension().is_some_and(|ext| ext == "json") {
-            let fields: Vec<String> = serde_json::from_str::<serde_json::Value>(&text)
+            let fields: Vec<String> = serde_json::from_str::<Value>(&record)
                 .expect("JSON")
                 .as_object()
                 .expect("an object")
@@ -902,8 +688,7 @@ fn provenance_only(dir: &std::path::Path, words: &[&str], digests: &[String]) {
                     "target",
                     "wrote"
                 ],
-                "{}",
-                path.display()
+                "{where_}"
             );
         }
     }
@@ -932,29 +717,22 @@ fn private_model() -> common::FakeModel {
 /// no store holds the value, and each record holds exactly the provenance fields.
 #[test]
 fn a_pushed_request_record_holds_nothing_said_either_way() {
-    let r = replaying_with("signatures-private", private_model());
+    let (live, _) = replaying_with("signatures-private", private_model());
+    let base = &live.base;
     let mut sent = Sent::default();
-    let remembered = r.open("Remember");
-    let _ = common::say(&r.running.base, &remembered, "remember both");
-    r.settled(&remembered);
-    let carded = r.open("A key");
-    let _ = common::say(
-        &r.running.base,
-        &carded,
-        "the notifications topic is missing",
-    );
-    r.settled(&carded);
-    let (status, forgot) = sent.send(
-        &r,
+    let remembered = common::opened(base, "Remember");
+    let _ = common::say(base, &remembered, "remember both");
+    common::settled(base, &remembered);
+    let carded = common::opened(base, "A key");
+    let _ = common::say(base, &carded, "the notifications topic is missing");
+    common::settled(base, &carded);
+    sent.send(
+        &live,
         "/api/secretary/memory/2/forget",
-        &serde_json::json!({}),
-        &r.phone,
-    );
-    assert_eq!(status, 200, "{forgot}");
-    assert!(
-        forgot.contains(KEPT),
-        "the answer lists the standing fact: {forgot}"
-    );
+        &json!({}),
+        &phone(),
+    )
+    .expect(200, &[("", has(KEPT))]); // the answer lists the standing fact
     let mut listed = 0;
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -963,30 +741,29 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         }
         listed += 1;
         let route = words[1];
-        let (conversation, index) = if route.ends_with("/tap") {
-            (carded.as_str(), 0)
+        let conversation = if route.ends_with("/tap") {
+            &carded
         } else {
-            (remembered.as_str(), 0)
+            &remembered
         };
         let path = route
             .replace("{chain}", "life")
             .replace("{conversation}", conversation)
-            .replace("{index}", &index.to_string())
+            .replace("{index}", "0")
             .replace("{id}", id_in(route))
             .replace("{node}", &"0".repeat(64))
             .replace("{store}", "topics")
             .replace("{template}", "google");
         let (body, key) = performed_body(route);
-        let (status, said) = sent.send(&r, &path, &body, &key);
+        let answer = sent.send(&live, &path, &body, &key);
         // A body the route cannot read is refused before it performs, and leaves no record; every
         // body here is one it reads, so each route performs (its own 404 or 409 included).
-        assert_ne!(status, 400, "{path}: {said}");
+        assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
     assert!(listed >= 15, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
-        let record = r
-            .running
+        let record = live
             .requests
             .get(name)
             .expect("reads")
@@ -1007,7 +784,15 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_eq!(&named(common::NONCE), name, "{path}");
         assert_ne!(&named(""), name, "{path}: named without its nonce");
     }
-    nothing_kept(&r, &sent);
+    provenance_only(
+        &common::requests_dir(live.port()),
+        &[SECRET, MARKER, KEPT, GONE, common::NONCE],
+        &sent.digests,
+    );
+    common::never_stored(&live.fakes.root, SECRET);
+    for words in [SECRET, KEPT, MARKER] {
+        common::never_stored(&common::answers_dir(live.port()), words);
+    }
 }
 
 /// The `{id}` in `route`'s path: a watch is named by 16 hex digits, and a path naming none is
@@ -1020,26 +805,15 @@ fn id_in(route: &str) -> &'static str {
     }
 }
 
-fn nothing_kept(r: &Replaying, sent: &Sent) {
-    provenance_only(
-        &common::requests_dir(r.running.port()),
-        &[SECRET, MARKER, KEPT, GONE, common::NONCE],
-        &sent.digests,
-    );
-    common::never_stored(&r.fakes.root, SECRET);
-    for words in [SECRET, KEPT, MARKER] {
-        common::never_stored(&common::answers_dir(r.running.port()), words);
-    }
-}
-
 /// A request is stamped by its device, and one stamped far from the box's clock is refused, so a
 /// capture kept past the window cannot be sent at all; one with no stamp or no nonce is unsigned.
 #[test]
 fn a_request_outside_the_window_or_unstamped_is_refused() {
-    let phone = seed('1');
-    let (base, _fakes) = signing_box("signatures-window", &phone);
-    let url = format!("{base}/api/act/device");
-    let body = serde_json::json!({ "platform": "android", "token": "a-push-token" });
+    let phone = phone();
+    let live = signing("signatures-window").start();
+    let path = "/api/act/device";
+    let url = format!("{}{path}", live.base);
+    let body = json!({ "platform": "android", "token": "a-push-token" });
     // Whole seconds: a minute and a half past ten minutes is outside, as is one second past.
     for at in [
         "2026-09-02T12:11:00.000Z",
@@ -1049,23 +823,17 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
     ] {
         let mut late = common::act_signed_at(&url, &body, &phone, at);
         assert_eq!(common::status(&late), 403, "{at}");
-        assert!(
+        text(
+            at,
             common::body_json(&mut late)["error"]
                 .as_str()
-                .is_some_and(|why| why.contains("minutes from the box's clock")),
-            "{at}"
+                .unwrap_or_default(),
+            [has("minutes from the box's clock")],
         );
     }
-    assert_eq!(
-        common::status(&common::act_signed_at(
-            &url,
-            &body,
-            &phone,
-            "2026-09-02T14:10:00.000+02:00"
-        )),
-        200,
-        "inside the window, read in UTC whatever the offset"
-    );
+    // Inside the window, read in UTC whatever the offset.
+    let inside = common::act_signed_at(&url, &body, &phone, "2026-09-02T14:10:00.000+02:00");
+    assert_eq!(common::status(&inside), 200);
 
     let bytes = serde_json::to_vec(&body).expect("JSON prints");
     let name = common::request_named(&url, &body, common::STAMPED, &phone.public());
@@ -1099,134 +867,107 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
     );
 }
 
-fn revoked(r: &Replaying, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
-    let chain: &dyn suzatary_store::store::Prodrome<ChainEvent> = &r.fakes.chain;
+fn revoked(live: &Live, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
+    let chain: &dyn suzatary_store::store::Prodrome<ChainEvent> = &live.fakes.chain;
     revoke_key(
         &[("life", chain)],
         keys().root(),
         &std::collections::BTreeSet::from([common::actor("ada")]),
         &key.public(),
-        &suzatary_io_chains::devices::Devices::open(r.fakes.root.join("devices")),
-        &suzatary_io_local::nodes::Nodes::open(&r.fakes.root.join("nodes")),
+        &suzatary_io_chains::devices::Devices::open(live.fakes.root.join("devices")),
+        &suzatary_io_local::nodes::Nodes::open(&live.fakes.root.join("nodes")),
         whole_node,
     )
     .expect("revokes")
 }
 
 /// `key` registers a push token from its node, which a trusted write records.
-fn registered(r: &Replaying, key: &Secret, token: &str) {
-    let mut answer = common::act_signed(
-        &r.url("/api/act/device"),
-        &serde_json::json!({ "platform": "android", "token": token }),
+fn registered(live: &Live, key: &Secret, token: &str) {
+    live.post_as(
+        token,
+        "/api/act/device",
+        &json!({ "platform": "android", "token": token }),
         key,
-    );
-    assert_eq!(
-        common::status(&answer),
-        200,
-        "{}",
-        common::body_json(&mut answer)
-    );
+    )
+    .expect(200, &[]);
 }
+
+const FOLD: &str = "/api/fold?limit=5";
 
 /// Law: after the owner revokes a stolen phone's key, its node reads nothing. The old key is told
 /// to wipe, any other is refused, the shell loads, and another node of the login still reads.
 #[test]
 fn a_revoked_device_s_node_reads_nothing_until_it_is_admitted_again() {
-    let r = replaying("signatures-revoked-node");
-    registered(&r, &r.phone, "tok-stolen");
-    let nodes = suzatary_io_local::nodes::Nodes::open(&r.fakes.root.join("nodes"));
+    let (live, _) = replaying("signatures-revoked-node");
+    let phone = phone();
+    registered(&live, &phone, "tok-stolen");
+    let nodes = suzatary_io_local::nodes::Nodes::open(&live.fakes.root.join("nodes"));
     let elsewhere = common::node_at("100.64.0.9".parse().expect("an address"));
     nodes
         .refuse(&elsewhere, &seed('3').public())
         .expect("refuses");
-    let fold = r.url("/api/fold?limit=5");
-    assert_eq!(
-        common::status(&common::get(&fold)),
-        200,
-        "another node's refusal is its own"
-    );
+    // Another node's refusal is its own.
+    live.get("another node", FOLD).expect(200, &[]);
 
-    let (dropped, fate) = revoked(&r, &r.phone, false);
+    let (dropped, fate) = revoked(&live, &phone, false);
     assert_eq!(dropped, 1, "the phone's token goes with its key");
     let node = common::node_at(common::v4());
     assert_eq!(fate, NodeFate::Refused(node.clone()));
     assert!(
         suzatary_signatures::signatures::trusted_for(
-            &r.fakes.chain,
+            &live.fakes.chain,
             &keys().root().public(),
-            &r.phone.public()
+            &phone.public()
         )
         .expect("reads")
         .is_empty(),
         "the key is revoked on the chain"
     );
-    assert_eq!(common::status(&common::get_signed(&fold, &r.phone)), 410);
-    for url in [
-        fold.clone(),
-        r.url("/api/chain"),
-        r.url("/api/secretary/conversations"),
-    ] {
-        assert_eq!(common::status(&common::get(&url)), 403, "{url}");
+    live.get_as("the old key", FOLD, &phone).expect(410, &[]);
+    for path in [FOLD, "/api/chain", "/api/secretary/conversations"] {
+        live.get(path, path).expect(403, &[]);
     }
-    assert_ne!(
-        common::status(&common::get(&r.url("/"))),
-        403,
-        "the shell loads"
-    );
+    assert_ne!(live.get("the shell", "/").status, 403, "the shell loads");
     assert!(nodes.admit(&node).expect("admits"));
-    assert_eq!(common::status(&common::get(&fold)), 200);
+    live.get("admitted again", FOLD).expect(200, &[]);
 }
 
 /// Law: a trusted key's signed read records its node as a write does, so a phone that only ever
 /// read is refused when its key is revoked.
 #[test]
 fn a_device_that_only_read_is_refused_by_its_node() {
-    let r = replaying("signatures-read-node");
-    let fold = r.url("/api/fold?limit=5");
-    assert_eq!(common::status(&common::get_signed(&fold, &r.phone)), 200);
-    let (_, fate) = revoked(&r, &r.phone, false);
+    let (live, _) = replaying("signatures-read-node");
+    live.get_as("a read", FOLD, &phone()).expect(200, &[]);
+    let (_, fate) = revoked(&live, &phone(), false);
     assert_eq!(fate, NodeFate::Refused(common::node_at(common::v4())));
-    assert_eq!(common::status(&common::get(&fold)), 403);
+    live.get("after the revoke", FOLD).expect(403, &[]);
 }
 
 /// Law: revoking a stale key leaves its node admitted while another trusted key last asked from
 /// it, and names that key; only `whole_node` refuses it then.
 #[test]
 fn a_stale_key_s_revoke_spares_a_live_key_s_node() {
-    let r = replaying("signatures-stale-revoke");
-    let live = seed('3');
-    suzatary_signatures::signatures::trust(
-        &r.fakes.chain,
-        keys().root(),
-        &common::actor("ada"),
-        &live.public(),
-    )
-    .expect("trusted at the terminal");
-    registered(&r, &r.phone, "tok-old");
-    registered(&r, &live, "tok-live");
+    let (live, _) = replaying("signatures-stale-revoke");
+    let (old, current) = (phone(), seed('3'));
+    trust(&live, &current);
+    registered(&live, &old, "tok-old");
+    registered(&live, &current, "tok-live");
     let node = common::node_at(common::v4());
-    let (_, fate) = revoked(&r, &r.phone, false);
+    let (_, fate) = revoked(&live, &old, false);
     assert_eq!(
         fate,
         NodeFate::Spared {
             node: node.clone(),
-            live: vec![live.public()]
+            live: vec![current.public()]
         }
     );
-    let fold = r.url("/api/fold?limit=5");
-    assert_eq!(
-        common::status(&common::get_signed(&fold, &live)),
-        200,
-        "the live key reads"
-    );
-    let (_, fate) = revoked(&r, &live, true);
+    live.get_as("the live key reads", FOLD, &current)
+        .expect(200, &[]);
+    let (_, fate) = revoked(&live, &current, true);
     assert_eq!(fate, NodeFate::Refused(node));
-    assert_eq!(common::status(&common::get(&fold)), 403);
-    assert_eq!(
-        common::status(&common::get_signed(&fold, &r.phone)),
-        410,
-        "the first key still wipes"
-    );
+    live.get("the node", FOLD).expect(403, &[]);
+    live.get_as("the first key still wipes", FOLD, &old)
+        .expect(410, &[]);
 }
 
 /// Law: the box's own node is never refused, whatever the node store holds.
@@ -1242,8 +983,5 @@ fn the_box_s_own_node_is_never_refused() {
     suzatary_io_local::nodes::Nodes::open(&root.join("nodes"))
         .refuse(&common::node_at(common::v4()), &seed('3').public())
         .expect("refuses");
-    assert_eq!(
-        common::status(&common::get(&format!("{base}/api/fold?limit=5"))),
-        200
-    );
+    assert_eq!(common::status(&common::get(&format!("{base}{FOLD}"))), 200);
 }

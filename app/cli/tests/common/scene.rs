@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use prodrome_dag::sign::Secret;
 use serde_json::{Value, json};
 
 use super::{Fakes, Running, Server};
@@ -22,7 +23,14 @@ pub struct World {
     )>,
     whois: super::FakeWhois,
     this_box: Vec<std::net::IpAddr>,
+    signing: Option<Signing>,
     tune: Tune,
+}
+
+/// A box whose chain is rooted at `keys` and which trusts each listed key at the terminal.
+struct Signing {
+    keys: suzatary_signatures::signatures::BoxKeys,
+    trusted: Vec<(prodrome_data::event::Actor, prodrome_data::sign::PublicKey)>,
 }
 
 impl World {
@@ -33,6 +41,7 @@ impl World {
             writers: vec![(super::ada(), super::actor("ada"))],
             whois: super::FakeWhois::new().naming(super::v4(), super::ada()),
             this_box: Vec::new(),
+            signing: None,
             tune: Box::new(|_, server| server),
         }
     }
@@ -79,11 +88,37 @@ impl World {
         self
     }
 
+    /// The box's chain is rooted at `keys`, the box signs with them, and each of `trusted` is a
+    /// key the terminal trusted for its actor before the server starts.
+    pub fn rooted(
+        mut self,
+        keys: suzatary_signatures::signatures::BoxKeys,
+        trusted: Vec<(prodrome_data::event::Actor, prodrome_data::sign::PublicKey)>,
+    ) -> Self {
+        self.signing = Some(Signing { keys, trusted });
+        self
+    }
+
     pub fn start(self) -> Live {
-        let deployment = super::deployment(self.viewers, self.writers);
+        let mut deployment = super::deployment(self.viewers, self.writers);
         let fakes = Arc::new(self.fakes.whois(self.whois));
+        let mut tune = self.tune;
+        if let Some(Signing { keys, trusted }) = self.signing {
+            for (actor, key) in &trusted {
+                suzatary_signatures::signatures::trust(&fakes.chain, keys.root(), actor, key)
+                    .expect("trusted at the terminal");
+            }
+            deployment.chains =
+                suzatary_base::chains::Chains::of(vec![suzatary_base::chains::ChainPolicy {
+                    root: keys.root().public(),
+                    ..super::chain()
+                }])
+                .expect("one chain");
+            let before = tune;
+            tune = Box::new(move |fakes, server| before(fakes, server).keys(keys));
+        }
         let server = Server::new(Arc::clone(&fakes), deployment, self.this_box);
-        let running = (self.tune)(&fakes, server).start();
+        let running = tune(&fakes, server).start();
         Live { running, fakes }
     }
 }
@@ -109,6 +144,24 @@ impl Live {
 
     pub fn get(&self, step: &str, path: &str) -> Reply {
         let mut response = super::get(&format!("{}{path}", self.base));
+        Reply::of(step, &mut response)
+    }
+
+    /// `post` as the device holding `key`, with the nonce every test device draws.
+    pub fn post_as(&self, step: &str, path: &str, body: &Value, key: &Secret) -> Reply {
+        let mut response = super::act_signed(&format!("{}{path}", self.base), body, key);
+        Reply::of(step, &mut response)
+    }
+
+    /// `post` with no signature at all.
+    pub fn post_unsigned(&self, step: &str, path: &str, body: &Value) -> Reply {
+        let mut response = super::act_unsigned(&format!("{}{path}", self.base), body);
+        Reply::of(step, &mut response)
+    }
+
+    /// `get` signed by the device holding `key`.
+    pub fn get_as(&self, step: &str, path: &str, key: &Secret) -> Reply {
+        let mut response = super::get_signed(&format!("{}{path}", self.base), key);
         Reply::of(step, &mut response)
     }
 
@@ -209,6 +262,17 @@ impl Reply {
         assert_eq!(
             self.header(name),
             Some(value),
+            "step `{}`: header {name}",
+            self.step
+        );
+        self
+    }
+
+    /// The answer carries no header `name`.
+    pub fn without_header(self, name: &str) -> Self {
+        assert_eq!(
+            self.header(name),
+            None,
             "step `{}`: header {name}",
             self.step
         );
