@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import mailbox from "../src/painter/mailbox"
+import mailbox from "../src/prosopon/mailbox"
 import { rng } from "./gen"
 
 // A step and the inputs its effects answer at once are one instant: were one taken in a later task, the page would be

@@ -559,14 +559,30 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        POST. The wire is unchanged except that `Effect` in `pages.ts` now ends in `AppEffect<A>`,
        a union of the same cases. `context.toml` lists `[framework]` units, and the context guard
        refuses one whose `depends` names a unit that is not in that list.
-    2. *Left:* the painter and the runtime's effect handlers (`web/src/painter/`) as a package of
-       the framework, with the wire types of `prosopon` generated for it; the example application
-       of §4 (a counter, a keyed list, a Typst block); one command that builds and serves the
-       example with no deployment; then the repository, and Suzatary taking it by revision.
-    3. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
+    2. *Built (2026-12-07):* the painter and the host are the directory `web/src/prosopon/`
+       (painter, patch delivery, mailbox, scroll, files, the run loop, the host, its drain and
+       subscriptions, the timing measure) and the handlers of the effects that need nothing of the
+       application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`, `Scroll`, `Copy`, `Toast`,
+       `Offer`, `Mark`). `prosopon.ts` is generated from `app/prosopon` by `cargo test -p prosopon
+       --test contract` (`scripts/wire.sh`): `Effect<A, X>`, `Input<C, H, A, S>`, `Sub<L, K>`,
+       `Reply<H, A>`, `Behind` and `Nothing`, each with the application's types as parameters;
+       `pages.ts` instantiates them in three lines. `Slot` is not in it: it never crosses, as the
+       handle names it. The directory imports itself and the two generated framework files
+       alone (`web/test/framework.test.ts`). The application passes the framework a table of ports
+       (`read`, `post`, `toast`, how long an offer stays) and its own handlers.
+       *Left in the application, each with its reason:* the handlers of `Again`, `Rendered`, `Go`,
+       `Replace`, `Leave`, `Back` and `Release` (they name its registers, its address and its tiles, so
+       they are ports a second application writes for itself, not code the framework can share);
+       `program.listen`, which turns `Hold`, `Watch`, `Stream` and `Keys` into the application's readings
+       and keyboard; and `app/perf.ts`, which re-exports the framework's `measure` until the stores and
+       the device host import it from `prosopon/`.
+    3. *Left:* the example application of §4 (a counter, a keyed list, a Typst block); one command
+       that builds and serves the example with no deployment; then the repository, and Suzatary taking
+       it by revision.
+    4. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
        references (`named.rs`), `reading::View` and `reading::One`, which draw Suzatary's masthead
        and look up its references. A generic one-reading page needs a chrome parameter; it joins
-       step 2 once the example application has a chrome of its own.
+       step 3 once the example application has a chrome of its own.
 
 Stages 4 to 8 can run in parallel once stage 2 has landed. Stage 10 can happen any time after
 stage 3.
