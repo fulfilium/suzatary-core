@@ -2,11 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use super::{AccountKind, Channel, Connection, Key, Params, Table, Template, TemplateId};
+use super::{AccountKind, Channel, Connection, Fragment, Key, Params, Table, Template, TemplateId};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
-use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync, slug_of};
+use suzatary_mail::mail::account_email::AccountEmail;
+use suzatary_mail::mail::folders::Folders;
 use suzatary_services::plugin::{Manifest, Release};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
@@ -75,6 +77,12 @@ impl Declared {
                 );
             }
         }
+        connections.extend(
+            self.accounts
+                .iter()
+                .filter_map(|account| self.plugin_connection(account))
+                .map(|(template, params)| made(template, params)),
+        );
         connections.push(made(TemplateId::Model.template(), Params::Nothing));
         connections.extend(
             self.channels
@@ -86,6 +94,36 @@ impl Declared {
             .flatten()
             .map(|connection| (connection.key(), connection))
             .collect()
+    }
+
+    /// The account a plugin reads, as the template its bundle's setup declares: the option the
+    /// table was written for is the one whose table equals the one held.
+    fn plugin_connection(&self, account: &MailAccount) -> Option<(Template, Params)> {
+        let Sync::Plugin(by) = &account.sync else {
+            return None;
+        };
+        let plugin = PluginName::parse(&by.plugin).ok()?;
+        let held = self.manifest(&plugin)?;
+        let template = super::template(&self.release, &TemplateId::Bundle(plugin)).ok()?;
+        let Table::Plugin(fragment, setup) = &template.table else {
+            return None;
+        };
+        let origins: Vec<Origin> = held.origins().cloned().collect();
+        let written = Fragment {
+            plugin: fragment.plugin.clone(),
+            origins,
+        };
+        let choice = setup.choice.options.iter().find(|option| {
+            written
+                .account_table(&self.release, setup, option)
+                .and_then(|table| Manifest::from_table(table).map_err(Refused::from))
+                .is_ok_and(|manifest| manifest == *held)
+        })?;
+        let params = Params::Plugin {
+            email: account.email.address().clone(),
+            choice: choice.clone(),
+        };
+        Some((template, params))
     }
 
     fn links(&self, plugin: &PluginName) -> Vec<Label> {
@@ -143,6 +181,28 @@ impl Declared {
                         .push(fragment.manifest(&self.release)?.with_link(&name)?),
                 }
             }
+            (Table::Plugin(fragment, setup), Params::Plugin { email, choice }) => {
+                if self.manifest(&fragment.plugin).is_some() {
+                    return Err(Refused::Unwritten {
+                        template: connection.id().as_str().to_owned(),
+                        why: "the instance file already declares a table of that plugin",
+                    });
+                }
+                let table = fragment.account_table(&self.release, setup, choice)?;
+                next.plugins.push(Manifest::from_table(table)?);
+                let email = AccountEmail::folded(email);
+                next.accounts.push(MailAccount {
+                    subdir: slug_of(email.as_str()),
+                    email,
+                    sync: Sync::Plugin(ByPlugin {
+                        plugin: fragment.plugin.to_string(),
+                        inbox_folders: Folders::inbox(),
+                        kept_folders: Vec::new(),
+                    }),
+                });
+                Roster::new(next.accounts.clone())
+                    .map_err(|refused| Refused::Roster(refused.to_string()))?;
+            }
             (Table::Account(kind), params) => {
                 next.accounts.push(kind.account(params)?);
                 Roster::new(next.accounts.clone())
@@ -176,6 +236,11 @@ impl Declared {
             Table::Account(_) => next
                 .accounts
                 .retain(|account| account.email.as_str() != key.name),
+            Table::Plugin(fragment, _) => {
+                next.accounts
+                    .retain(|account| account.email.as_str() != key.name);
+                next.plugins.retain(|held| *held.name() != fragment.plugin);
+            }
             Table::Folder => next.drive.retain(|folder| folder.to_string() != key.name),
             Table::Channel(channel) => next.channels.retain(|held| held != channel),
             table @ (Table::Always | Table::Model) => {
@@ -217,9 +282,11 @@ fn unwritten(connection: &Connection, table: &Table) -> Refused {
         why: match table {
             Table::Always => "every deployment has exactly one data repository",
             Table::Model => "every deployment runs its model, and its sign-in is its own card",
-            Table::Link(_) | Table::Account(_) | Table::Folder | Table::Channel(_) => {
-                "its parameters are not of the shape its table reads"
-            }
+            Table::Link(_)
+            | Table::Account(_)
+            | Table::Plugin(..)
+            | Table::Folder
+            | Table::Channel(_) => "its parameters are not of the shape its table reads",
         },
     }
 }

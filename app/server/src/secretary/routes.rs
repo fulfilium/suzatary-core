@@ -686,7 +686,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 connection,
                 mail: match (answer.choice()?, &connection.template().table) {
                     (Choice::Once, _) => KeptMail::Kept,
-                    (Choice::Always, Table::Account(_)) => KeptMail::Deleted,
+                    (Choice::Always, Table::Account(_) | Table::Plugin(..)) => KeptMail::Deleted,
                     (
                         Choice::Always,
                         Table::Always

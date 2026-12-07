@@ -94,8 +94,17 @@ impl Connection {
     /// is in hand: a bundle's template is [unshipped](Template::unshipped) until
     /// [`Connection::shipped`].
     pub fn parse(template: &str, params: &[String]) -> Result<Self, Refused> {
-        let template = TemplateId::parse(template)?.template();
-        let params = Params::parse(template.shape(), template.id.as_str(), params)?;
+        let id = TemplateId::parse(template)?;
+        let template = id.template();
+        // A bundle's shape is its setup's, which only the release knows; two texts are an account.
+        let shape = match (&id, params.len()) {
+            (TemplateId::Bundle(_), 2) => super::Shape::Plugin,
+            _ => template.shape(),
+        };
+        let params = Params::parse(shape, template.id.as_str(), params)?;
+        if params.shape() == shape && shape != template.shape() {
+            return Ok(Self { template, params });
+        }
         Self::new(template, params)
     }
 
@@ -104,10 +113,7 @@ impl Connection {
     /// # Errors
     /// [`Refused::Template`] for a bundle the release ships with no setup, or not at all.
     pub fn shipped(self, release: &Release) -> Result<Self, Refused> {
-        Ok(Self {
-            template: super::template(release, &self.template.id)?,
-            params: self.params,
-        })
+        Self::new(super::template(release, &self.template.id)?, self.params)
     }
 
     /// This connection with its template's words from `release`, or as it is where the release
@@ -142,9 +148,12 @@ impl Connection {
             (Table::Model, _) => MODEL_KEY.to_owned(),
             (Table::Channel(channel), _) => channel.as_str().to_owned(),
             (_, Params::Label(label)) => label.as_str().to_owned(),
-            (_, Params::Address(email) | Params::Microsoft { email, .. }) => {
-                email.as_str().to_owned()
-            }
+            (
+                _,
+                Params::Address(email)
+                | Params::Microsoft { email, .. }
+                | Params::Plugin { email, .. },
+            ) => email.as_str().to_owned(),
             (_, Params::Folder(folder)) => folder.to_string(),
             (_, Params::Nothing) => template.id.as_str().to_owned(),
         };
@@ -191,6 +200,18 @@ impl Connection {
                 }
                 sources
             }
+            (Table::Plugin(_, account), Params::Plugin { email, .. }) => {
+                let email = AccountEmail::folded(email);
+                let mut sources = vec![SourceKey::Mail(email.clone())];
+                if account
+                    .consents
+                    .iter()
+                    .any(|consent| consent.slot == suzatary_mail::mail::slot::Slot::Calendar)
+                {
+                    sources.push(SourceKey::GoogleCalendar(email));
+                }
+                sources
+            }
             (Table::Link(fragment), Params::Label(label)) => vec![SourceKey::Link {
                 plugin: fragment.plugin.clone(),
                 credential: CredentialName::link(&fragment.plugin, label),
@@ -199,8 +220,13 @@ impl Connection {
             // `Connection::new` refuses the mismatched shapes; the box reads nothing from the rest.
             (
                 Table::Link(_),
-                Params::Nothing | Params::Address(_) | Params::Microsoft { .. } | Params::Folder(_),
+                Params::Nothing
+                | Params::Address(_)
+                | Params::Microsoft { .. }
+                | Params::Plugin { .. }
+                | Params::Folder(_),
             )
+            | (Table::Plugin(..), _)
             | (Table::Account(_) | Table::Always | Table::Model | Table::Channel(_), _) => {
                 Vec::new()
             }
@@ -216,7 +242,12 @@ impl Connection {
                 format!("your {} calendar", label.shown())
             }
             (Table::Link(_), Params::Label(label)) => format!("the {} link", label.shown()),
-            (_, Params::Address(email) | Params::Microsoft { email, .. }) => email.to_string(),
+            (
+                _,
+                Params::Address(email)
+                | Params::Microsoft { email, .. }
+                | Params::Plugin { email, .. },
+            ) => email.to_string(),
             (_, Params::Folder(folder)) => format!("the Drive folder {folder}"),
             (Table::Always, _) => "the data repository".to_owned(),
             (
@@ -224,6 +255,7 @@ impl Connection {
                 | Table::Channel(_)
                 | Table::Link(_)
                 | Table::Account(_)
+                | Table::Plugin(..)
                 | Table::Folder,
                 _,
             ) => template.title.clone().into_owned(),
@@ -239,6 +271,11 @@ impl Connection {
                 super::catalog::grouped(self.template.group, fragment.plugin.as_str())
             ),
             (Table::Account(_), _) => format!("a [[mail.accounts]] entry for {}", self.key().name),
+            (Table::Plugin(fragment, _), _) => format!(
+                "a [[plugins]] table for {} and a [[mail.accounts]] entry for {}",
+                fragment.plugin,
+                self.key().name
+            ),
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
             (Table::Channel(channel), _) => {
                 format!("the {} channel in [notify]", channel.as_str())
@@ -252,7 +289,7 @@ impl Connection {
     pub fn steps(&self) -> Vec<Step> {
         let template = self.template();
         let plugin = match &template.table {
-            Table::Link(fragment) => Some(&fragment.plugin),
+            Table::Link(fragment) | Table::Plugin(fragment, _) => Some(&fragment.plugin),
             Table::Always
             | Table::Model
             | Table::Account(_)
