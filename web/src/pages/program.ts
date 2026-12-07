@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Act, ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags,  Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Act, ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
@@ -14,7 +14,6 @@ import portal from "../app/portal"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
-import stream from "../algebra/stream"
 import { toast } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
 import host from "../prosopon/host"
@@ -258,7 +257,7 @@ export namespace program {
         return () => (unhear(), unwatch())
       }
       case "Stream":
-        return stream.open(stream.of(source.path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: frame => send({ type: "Heard", ask, frame }) }, stream.browser)
+        return sources.open(source.path, ask, send)
       case "Keys": {
         const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key) })
         const on = new Set(source.keys)

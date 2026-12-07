@@ -13,7 +13,7 @@ import kv from "./app/kv";
 import rendered from "./app/rendered";
 import asked from "./app/asked";
 import d from "./wire/decoder";
-import stream from "./algebra/stream";
+import stream from "./prosopon/stream";
 import bfcache from "./app/bfcache";
 import payload from "./wire/generated/payload";
 import { listTitle, remember, said } from "./app/chain";

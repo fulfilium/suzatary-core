@@ -570,13 +570,13 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        handle names it. The directory imports itself and the two generated framework files
        alone (`web/test/framework.test.ts`). The application passes the framework a table of ports
        (`read`, `post`, `toast`, how long an offer stays) and its own handlers.
-       Sources are the same cut: `sources.ts` listens to `At` (through a clock port) and `Frames`.
+       Sources are the same cut: `sources.ts` listens to `At` (through a clock port), `Frames` and `Stream`
+       (`stream.ts`, moved from `algebra/`).
        *Left in the application, each with its reason:* the handlers of `Again`, `Rendered`, `Go`,
        `Replace`, `Leave`, `Back`, `Release` and `Press` (they name its registers, its address and its
        tiles, so a second application writes its own, and a framework wrapper would only call a port);
-       and the listeners of `Hold` (its held-question registers), `Watch` (its `Local` readings),
-       `Keys` (its keyboard) and `Stream`. `Stream` needs nothing of the application but
-       `algebra/stream`; it moves when that file does, which is the next step.
+       and the listeners of `Hold` (its held-question registers), `Watch` (its `Local` readings)
+       and `Keys` (its keyboard).
     3. *Built (2026-12-07), the example application:* the crate `app/prosopon-example`, a
        framework unit that depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone.
        It is a counter, a keyed list with a field per row (typing, Up, Down, and a focus effect
