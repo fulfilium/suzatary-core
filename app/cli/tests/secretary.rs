@@ -504,21 +504,12 @@ fn a_tap_with_no_note_asks_the_model_nothing() {
     let (id, _) = exchange(&live, "propose the harrow reply");
     let conversation =
         suzatary_base::conversation_id::ConversationId::new(id.clone()).expect("a slug");
-    let idle = || {
-        for _ in 0..200 {
-            if !live.workers.is_running(&conversation) {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        panic!("the worker never went idle");
-    };
-    idle();
+    common::worker_gone(&live.workers, &conversation);
     let before = turns(&common::settled(&live.base, &id)).len();
 
     tap(&live, &id).expect(200, &[]);
     assert_eq!(live.sent.sent().len(), 1);
-    idle();
+    common::worker_gone(&live.workers, &conversation);
     let quiet = common::settled(&live.base, &id);
     assert_eq!(turns(&quiet).len(), before, "no round ran: {quiet:?}");
 

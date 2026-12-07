@@ -1983,6 +1983,21 @@ pub fn poll_conversation(
     );
 }
 
+/// Wait until the conversation's task has left `workers`, which it does once nothing is due and
+/// the server's idle wait is over.
+pub fn worker_gone(
+    workers: &suzatary_server::serve::Workers,
+    id: &suzatary_base::conversation_id::ConversationId,
+) {
+    for _ in 0..200 {
+        if !workers.is_running(id) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the worker of {id} never left the table");
+}
+
 pub fn settled(base: &str, id: &str) -> serde_json::Value {
     poll_conversation(base, id, |read| read["state"] == "idle")
 }
