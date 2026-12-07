@@ -7,6 +7,7 @@ import storesync from "./storesync"
 import { appendAct } from "./sync"
 import time from "../app/time"
 import http from "../wire/http"
+import { cardKey } from "../wire/api"
 import sources from "../algebra/source"
 import beacon from "../app/beacon"
 import lo from "../algebra/lo"
@@ -47,6 +48,10 @@ export namespace intentsync {
     retract(asks.holds(id => read.get(id) ?? null))
   }
 
+  // A typed value is sealed to the key the box keeps for the card, which it gives to a device that may tap it.
+  const valued = async ({ conversation, index }: asks.Proposal, secret: string | undefined): Promise<asks.Value | undefined> =>
+    secret === undefined ? undefined : { text: secret, to: (await cardKey(conversation, index)).key }
+
   // One ask: nothing if it is already asked; otherwise sent, answered (told to `heard`), and read back. A seal, a topic, a
   // rename or a tap object is held once the tab's replica has it, and a forgotten fact or a retracted summary by the box's answer, since no
   // replica carries the memory's words or the record's.
@@ -55,7 +60,7 @@ export namespace intentsync {
     if (!intents.wants(source.state(), key)) return { type: "Already" }
     source.dispatch({ type: "Asked", key, act: a })
     const asked = source.state().asked.get(key)?.asks ?? 0
-    const sealed = a.type === "Answer" && asks.taking(a.answer, secret).type === "Seal"
+    const sealed = a.type === "Answer"
     const delivered = (): Promise<unknown> => {
       switch (a.type) {
         case "Seal":
@@ -64,10 +69,8 @@ export namespace intentsync {
           return storesync.write(a.write, a.at)
         case "Rename":
           return storesync.seal({ type: "Rename", conversation: a.conversation, title: a.title }, time.moment())
-        case "Answer": {
-          const taking = asks.taking(a.answer, secret)
-          return taking.type === "Seal" ? storesync.tap(a.at.proposal, taking.tap, time.moment()) : asks.route(a.at, taking.answer, secret)
-        }
+        case "Answer":
+          return valued(a.at, secret).then(value => storesync.tap(a.at.proposal, asks.taking(a.answer, value), time.moment()))
         case "Erase":
         case "Retract":
         case "Forget":

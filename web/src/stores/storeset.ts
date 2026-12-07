@@ -42,8 +42,12 @@ export namespace storeset {
   // What a seal tells the page of it: its name, and its conversation, a new one's the id of its opening line.
   export type Told = Pick<Sealed, "name" | "conversation">
   // What the owner asked of a card by tapping it, as the core's `TapAnswer` spells it.
+  // A typed value is sealed to the card's key `to` when the tap is made, so no object holds it in the clear.
   export type Tap =
     | { readonly type: "Perform"; readonly note: string; readonly always: boolean }
+    | { readonly type: "Value"; readonly note: string; readonly to: string; readonly value: string }
+    | { readonly type: "Endorse"; readonly note: string; readonly key: string; readonly signature: string }
+    | { readonly type: "Fix" }
     | { readonly type: "Dismiss"; readonly reason: string }
     | { readonly type: "Drop"; readonly reason: string }
     | { readonly type: "Check" }
@@ -105,6 +109,8 @@ export namespace storeset {
   // The bytes a seal draws its keys from: one key of 32 for each slot. A line this tab writes holds one, and a seal
   // makes at most two lines (a begun topic's opening and question, an edit's `Again` and question).
   const ENTROPY = 64
+  // The exchange key a value tap draws for its seal.
+  const TAP_ENTROPY = 32
   // The topic stores this tab writes, each with the noun a refusal names.
   const NOUNS: { readonly [N in topics.Store]: string } = { topics: "topic", "topic-aliases": "topic's new name" }
   const TAP = "tap"
@@ -403,7 +409,10 @@ export namespace storeset {
     const tap = async (proposal: string, answer: Tap, at: string, actor: string): Promise<void> => {
       await readies.Inbox.get()
       await inbox.whole()
-      const event = core.tap_event(proposal, at, actor, JSON.stringify(answer))
+      const spelled = answer.type === "Value"
+        ? { type: "Value", note: answer.note, sealed: core.seal_value(proposal, answer.to, answer.value, crypto.getRandomValues(new Uint8Array(TAP_ENTROPY))) }
+        : answer
+      const event = core.tap_event(proposal, at, actor, JSON.stringify(spelled))
       const signed = await inbox.engine.exclusive(() => writes.own("inbox", proposals, [event], frame => inbox.engine.kept(frame)))
       if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${TAP} was kept unsigned (${signed.why}); the next sync signs it.` })
       void writes.handOver("inbox").catch(failed("inbox"))

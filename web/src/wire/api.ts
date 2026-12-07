@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, RecordPayload, Registering, Revealing, SealTo, Tapping, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -62,6 +62,10 @@ export const tapProposal = (
     payload.ConversationPayload,
     TAP_BOUND,
   );
+
+/** The one-time key that a card taking a value is answered under, which the box draws on the first ask. */
+export const cardKey = (id: string, index: number): Promise<SealTo> =>
+  http.get(proposalPath(id, index, "key"), payload.SealTo);
 
 export const fixProposal = (id: string, index: number): Promise<ConversationPayload> =>
   http.act(proposalPath(id, index, "tap"), { fix: true } satisfies Tapping, payload.ConversationPayload, TAP_BOUND);

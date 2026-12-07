@@ -2,7 +2,7 @@
 // A monotone act is sealed into the tab's own replica; every other is a request the box answers under its lock.
 
 import type { ConversationPayload, FactId, ProposalRow } from "../wire/generated/wire"
-import { eraseLines, fixProposal, forgetFact, retractSummary, tapProposal } from "../wire/api"
+import { eraseLines, forgetFact, retractSummary } from "../wire/api"
 import type storeset from "./storeset"
 import type vouch from "./vouch"
 import type topics from "./topics"
@@ -81,23 +81,24 @@ export namespace asks {
     Erase: a => a.conversation,
   })
 
-  // What the box is given for an answer: a tap object the tab seals (a tap that carries no value and no endorsement, a
-  // dismissal and a drop), or one of the two the box's route still takes (a value or an endorsement beside a line, and a fix).
-  export type Routed = Extract<Answer, { readonly type: "Tap" | "Fix" }>
-  export type Taking = { readonly type: "Seal"; readonly tap: storeset.Tap } | { readonly type: "Route"; readonly answer: Routed }
+  // A typed value, with the key of the card it is sealed to.
+  export type Value = { readonly text: string; readonly to: string }
 
-  export const taking = (a: Answer, secret: string | undefined): Taking =>
-    a.type === "Fix" ? { type: "Route", answer: a }
-    : a.type === "Tap" ? (secret === undefined && a.endorsement === undefined ? { type: "Seal", tap: { type: "Perform", note: a.note, always: a.always } } : { type: "Route", answer: a })
-    : a.type === "Dismiss" ? { type: "Seal", tap: { type: "Dismiss", reason: a.reason } }
-    : a.type === "Acknowledge" ? { type: "Seal", tap: { type: "Check" } }
-    : { type: "Seal", tap: { type: "Drop", reason: a.reason } }
+  // The tap object an answer is: every answer is sealed into the tab's own replica.
+  export const taking = (a: Answer, value: Value | undefined): storeset.Tap =>
+    a.type === "Fix" ? { type: "Fix" }
+    : a.type === "Tap" ? tapped(a, value)
+    : a.type === "Dismiss" ? { type: "Dismiss", reason: a.reason }
+    : a.type === "Acknowledge" ? { type: "Check" }
+    : { type: "Drop", reason: a.reason }
 
-  export const route = ({ conversation: c, index: i }: Proposal, a: Routed, secret?: string): Promise<unknown> =>
-    a.type === "Fix" ? fixProposal(c, i) : tapProposal(c, i, a.note, secret, a.endorsement)
+  const tapped = (a: Extract<Answer, { readonly type: "Tap" }>, value: Value | undefined): storeset.Tap =>
+    value !== undefined ? { type: "Value", note: a.note, to: value.to, value: value.text }
+    : a.endorsement !== undefined ? { type: "Endorse", note: a.note, key: a.endorsement.key, signature: a.endorsement.signature }
+    : { type: "Perform", note: a.note, always: a.always }
 
   // A secret's value travels beside the ask, never in it, so no key, set or log holds it. A seal, a topic, a rename and an
-  // answer are the shell's: each writes the tab's own replica or is `taking`'s.
+  // answer are the shell's: each writes the tab's own replica.
   export const send = (a: Exclude<Ask, { type: "Seal" | "Topic" | "Rename" | "Answer" }>): Promise<unknown> =>
     a.type === "Erase" ? eraseLines(a.conversation, a.lines)
     : a.type === "Retract" ? retractSummary(a.node)
