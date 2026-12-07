@@ -71,7 +71,7 @@ struct Release {
 
 /// Cuts and records the release; the status to exit with.
 pub fn run() -> Result<u8, Error> {
-    let root = git::top().map_err(|_| said("run it inside a clone of the public repository."))?;
+    let root = git::top()?;
     std::env::set_current_dir(&root).map_err(|source| Error::Io {
         path: root.clone(),
         source,
@@ -84,8 +84,7 @@ pub fn run() -> Result<u8, Error> {
              stash them first:\n{short}"
         )));
     }
-    let url = git::out(&["config", "--get", "remote.origin.url"])
-        .map_err(|_| said("the clone has no origin."))?;
+    let url = git::out(&["config", "--get", "remote.origin.url"])?;
     let slug = github_repo(&url).ok_or_else(|| {
         said(format!(
             "origin ({url}) is not a GitHub repository, so no pull request can be read."
@@ -98,11 +97,7 @@ pub fn run() -> Result<u8, Error> {
     let master = git::commit("origin/master")?;
     let scripts = std::env::var_os(SCRIPTS).map_or_else(|| root.join("scripts"), PathBuf::from);
     let bin = app(&scripts, &master)?;
-    let roadmap = process::out(Command::new(&bin).args(["release", "store"])).map_err(|e| {
-        said(format!(
-            "the deployment's plan store could not be found: {e}"
-        ))
-    })?;
+    let roadmap = process::out(Command::new(&bin).args(["release", "store"]))?;
     if roadmap.is_empty() {
         return Err(said(
             "the deployment mounts no roadmap, so no release is cut.",
@@ -132,8 +127,7 @@ fn app(scripts: &Path, master: &Oid) -> Result<PathBuf, Error> {
         "no cache holds {}'s app: the deployed one runs in its place",
         master.short()
     ));
-    let deployed = process::out(Command::new(&script).arg("--deployed"))
-        .map_err(|_| said("there is no deployed app either (scripts/deploy.sh <rev> first)."))?;
+    let deployed = process::out(Command::new(&script).arg("--deployed"))?;
     Ok(PathBuf::from(deployed).join("bin/suzatary"))
 }
 
@@ -216,13 +210,9 @@ impl Release {
         for todo in &public {
             cut.args(["--completes", todo.as_str()]);
         }
-        let printed = process::out(cut.stderr(Stdio::inherit()))
-            .map_err(|_| said("the release could not be cut (above). Nothing is released."))?;
-        let Cut { version } = serde_json::from_str(&printed).map_err(|e| {
-            said(format!(
-                "suzatary release cut printed no version ({e}): {printed}"
-            ))
-        })?;
+        let printed = process::out(cut.stderr(Stdio::inherit()))?;
+        let Cut { version } = serde_json::from_str(&printed)
+            .map_err(|e| Error::Malformed(format!("`release cut` printed {printed}: {e}")))?;
         let tag = format!("v{version}");
         let on_origin = git::holds(&[
             "ls-remote",
@@ -437,10 +427,8 @@ impl Release {
         let range = format!("{from}..{to}");
         for commit in git::out(&["rev-list", "--first-parent", "--reverse", &range])?.lines() {
             let short = &commit[..12.min(commit.len())];
-            let pulls: Vec<Pull> = Self::gh(&format!("repos/{}/commits/{commit}/pulls", self.slug))
-                .map_err(|e| {
-                    said(format!("GitHub could not say which pull request merged {short} ({e}). Nothing is released."))
-                })?;
+            let pulls: Vec<Pull> =
+                Self::gh(&format!("repos/{}/commits/{commit}/pulls", self.slug))?;
             let mut numbers = pulls
                 .iter()
                 .filter(|pull| pull.merge_commit_sha.as_deref() == Some(commit))
@@ -452,22 +440,16 @@ impl Release {
                 ));
             }
             for n in numbers {
-                let described: Described = Self::gh(&format!("repos/{}/pulls/{n}", self.slug))
-                    .map_err(|e| {
-                        said(format!(
-                            "GitHub could not give #{n}'s description ({e}). Nothing is released."
-                        ))
-                    })?;
+                let described: Described = Self::gh(&format!("repos/{}/pulls/{n}", self.slug))?;
                 found.extend(claims(n, described.body.as_deref().unwrap_or(""))?);
             }
         }
         Ok(found)
     }
 
-    fn gh<T: for<'de> Deserialize<'de>>(endpoint: &str) -> Result<T, String> {
-        let text =
-            process::out(Command::new("gh").args(["api", endpoint])).map_err(|e| e.to_string())?;
-        serde_json::from_str(&text).map_err(|e| format!("its answer is not what was asked: {e}"))
+    fn gh<T: for<'de> Deserialize<'de>>(endpoint: &str) -> Result<T, Error> {
+        let text = process::out(Command::new("gh").args(["api", endpoint]))?;
+        serde_json::from_str(&text).map_err(|e| Error::Malformed(format!("gh api {endpoint}: {e}")))
     }
 
     /// The todos among `todos` the roadmap at `store` holds; one found nowhere stops the release.
@@ -491,32 +473,31 @@ impl Release {
 
     /// The roadmap's tree at `rev`, written out under `into`.
     fn unpack(&self, rev: &Oid, into: &Path) -> Result<(), Error> {
-        let failed = || {
-            said(format!(
-                "the roadmap at {} could not be written out.",
-                rev.short()
-            ))
-        };
-        std::fs::create_dir(into).map_err(|source| Error::Io {
+        let io = |source| Error::Io {
             path: into.into(),
             source,
-        })?;
+        };
+        std::fs::create_dir(into).map_err(io)?;
         let mut archive = self.roadmap_git(&["archive", &rev.to_string()]);
-        let mut archive = archive
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|_| failed())?;
+        let mut archive = archive.stdout(Stdio::piped()).spawn().map_err(io)?;
+        let piped = archive
+            .stdout
+            .take()
+            .ok_or_else(|| said("git archive gave no output."))?;
         let tar = Command::new("tar")
             .arg("-x")
             .arg("-C")
             .arg(into)
-            .stdin(archive.stdout.take().ok_or_else(failed)?)
+            .stdin(piped)
             .status()
-            .map_err(|_| failed())?;
-        if archive.wait().map_err(|_| failed())?.success() && tar.success() {
+            .map_err(io)?;
+        if archive.wait().map_err(io)?.success() && tar.success() {
             Ok(())
         } else {
-            Err(failed())
+            Err(said(format!(
+                "the roadmap at {} could not be written out.",
+                rev.short()
+            )))
         }
     }
 }
