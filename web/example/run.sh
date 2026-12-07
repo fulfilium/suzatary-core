@@ -29,11 +29,14 @@ build() {
   local out="$1"
   input SUZATARY_EXAMPLE_WASM prosopon-example-wasm
   input SUZATARY_EXAMPLE_TS prosopon-example-ts
-  mkdir -p web/src/wire/generated "$out"
-  cp "$SUZATARY_EXAMPLE_TS/viewtree.ts" "$SUZATARY_EXAMPLE_TS/prosopon.ts" web/src/wire/generated/
-  chmod u+w web/src/wire/generated/viewtree.ts web/src/wire/generated/prosopon.ts
+  # Bundled from a copy of what the page imports, so a build never writes into the checkout's `web/src`.
+  local scratch
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-example-src.XXXXXX")"
+  mkdir -p "$scratch/web/src/wire/generated" "$out"
+  cp -r web/src/example web/src/prosopon "$scratch/web/src/"
+  cp "$SUZATARY_EXAMPLE_TS/viewtree.ts" "$SUZATARY_EXAMPLE_TS/prosopon.ts" "$scratch/web/src/wire/generated/"
   echo "==> esbuild web/src/example/main.ts -> $out/main.js"
-  esbuild web/src/example/main.ts --bundle --minify --format=esm --target=es2022 --external:./example.js --outfile="$out/main.js"
+  esbuild "$scratch/web/src/example/main.ts" --bundle --minify --format=esm --target=es2022 --external:./example.js --outfile="$out/main.js"
   cp "$SUZATARY_EXAMPLE_WASM/web/example.js" "$SUZATARY_EXAMPLE_WASM/web/example_bg.wasm" web/example/index.html web/example/serve.mjs "$out/"
   chmod u+w "$out"/*
 }
