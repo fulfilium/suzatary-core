@@ -22,7 +22,7 @@ over_use = ["cli", "inbox", "lines", "secretary"]
 # page framework (docs/FRAMEWORK-PLAN-2026-11-02.md §4), which can leave for a repository of its own
 # as they are. The guard refuses a `depends` of one of them that names a unit outside this list.
 [framework]
-units = ["prosopon", "tiles", "viewtree"]
+units = ["prosopon", "prosopon-example", "tiles", "viewtree"]
 
 # Characters per token for each kind of file, measured with Claude's tokenizer by
 # `scripts/context.sh calibrate` over the files of `tokens.sample`.
@@ -459,6 +459,13 @@ path = "app/prosopon"
 shape = "crate"
 depends = ["prodrome-json", "viewtree"]
 scripts = ["scripts/wire.sh"]
+
+[[unit]]
+name = "prosopon-example"
+path = "app/prosopon-example"
+shape = "crate"
+depends = ["prodrome-json", "prosopon", "viewtree"]
+scripts = []
 
 [[unit]]
 name = "pages"
