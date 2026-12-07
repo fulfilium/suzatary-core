@@ -139,6 +139,12 @@ impl Operator {
             .map_err(|failed| anyhow::anyhow!("the operator's clock: {failed}"))
     }
 
+    /// The key that signs every request, and the objects the operator posts.
+    #[must_use]
+    pub fn key(&self) -> &Secret {
+        &self.key
+    }
+
     #[must_use]
     pub fn actor(&self) -> &Actor {
         &self.actor

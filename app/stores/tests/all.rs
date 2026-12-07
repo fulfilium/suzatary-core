@@ -60,6 +60,8 @@ mod store_memoised;
 mod store_signing;
 #[path = "tap.rs"]
 mod tap;
+#[path = "tap_drawn.rs"]
+mod tap_drawn;
 #[path = "title.rs"]
 mod title;
 #[path = "transcript_store.rs"]

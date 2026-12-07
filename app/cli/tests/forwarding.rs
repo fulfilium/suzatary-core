@@ -165,7 +165,7 @@ fn exchange(base: &str) -> serde_json::Value {
 }
 
 fn tap(base: &str, id: &str) -> serde_json::Value {
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
         &serde_json::json!({}),
     );

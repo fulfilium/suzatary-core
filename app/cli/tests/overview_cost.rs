@@ -316,7 +316,7 @@ fn an_overview_asks_the_secret_store_nothing_the_last_filing_answered() {
         assert_eq!(overview(), first);
     }
     assert_eq!(store.0.load(Ordering::SeqCst), 0, "nothing moved");
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{}/api/secretary/conversations/connect/proposals/0/tap",
             served.base

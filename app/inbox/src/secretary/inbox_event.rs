@@ -88,6 +88,7 @@ pub const SIGNATURES: &[Constructor] = &[
     ("Tapped", &["proposal", "at", "actor", "note", "always"]),
     ("TappedDismiss", &["proposal", "at", "actor", "reason"]),
     ("TappedDrop", &["proposal", "at", "actor", "reason"]),
+    ("TappedChecked", &["proposal", "at", "actor"]),
 ];
 
 /// The inbox's whitelist: its constructors, an act's, then §7's terms for a spec.
@@ -189,7 +190,7 @@ impl InboxEvent {
                     why: fields.get("why")?,
                 },
             ))),
-            "Tapped" | "TappedDismiss" | "TappedDrop" => {
+            "Tapped" | "TappedDismiss" | "TappedDrop" | "TappedChecked" => {
                 Ok(Said::Tapped(TapAnswer::of_fields(fields)?))
             }
             other => Err(prodrome_data::literal::codec::no_arm("InboxEvent", other)),

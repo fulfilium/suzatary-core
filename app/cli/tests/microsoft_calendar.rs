@@ -100,7 +100,7 @@ fn serving_for(tag: &str, provider: &str) -> Serving {
 }
 
 fn tap_event(serving: &Serving, id: &str, body: &serde_json::Value) -> serde_json::Value {
-    let mut tapped = common::act(
+    let mut tapped = common::act_card(
         &format!(
             "{}/api/secretary/conversations/{id}/proposals/0/tap",
             serving.base

@@ -233,11 +233,28 @@ pub enum ProposalState {
     Unreadable,
 }
 
+/// What a card says of the owner's latest tap on it, from the objects a replica holds
+/// (`secretary::tap_drawn`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TapDrawn {
+    /// No tap awaits a response.
+    Quiet {},
+    /// This device holds the tap and the box does not yet.
+    Held { at: String },
+    /// The box holds the tap and no response answers it.
+    AtBox { at: String },
+    /// The box refused the tap for good, in its own words.
+    Refused { at: String, why: String },
+}
+
 /// Every field whole: the tap names an index, so what is shown is exactly what is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ProposalRow {
-    /// What a tap names.
+    /// What the box's routes name: the card's place in its conversation.
     pub index: usize,
+    /// What a tap names: the filed proposal, so its signature covers what was shown.
+    pub proposal: String,
     pub act: ProposedAct,
     pub card: Card,
     pub why: String,
@@ -246,6 +263,7 @@ pub struct ProposalRow {
     pub sources: Vec<Reference>,
     pub at: String,
     pub state: ProposalState,
+    pub tapped: TapDrawn,
     /// The transport's words, the recipients, or the owner's reason; `""` while standing.
     pub outcome: String,
     pub tries: u32,

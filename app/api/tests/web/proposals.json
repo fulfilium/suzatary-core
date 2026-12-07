@@ -1,6 +1,7 @@
 [
   {
     "index": 0,
+    "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -74,6 +75,9 @@
     ],
     "at": "2026-09-02T12:00:00",
     "state": "standing",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "",
     "tries": 0,
     "turn": 0,
@@ -83,6 +87,7 @@
   },
   {
     "index": 1,
+    "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -147,6 +152,9 @@
     ],
     "at": "2026-09-02T12:00:01",
     "state": "sent",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "counsel@example.test",
     "tries": 1,
     "turn": 0,
@@ -156,6 +164,7 @@
   },
   {
     "index": 2,
+    "proposal": "pa2ac208eeba032952a041b43717e7cc1",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -220,6 +229,9 @@
     ],
     "at": "2026-09-02T12:00:02",
     "state": "applied",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "1 change",
     "tries": 1,
     "turn": 0,
@@ -229,6 +241,7 @@
   },
   {
     "index": 3,
+    "proposal": "p18602ce05b8a2240ef3b2981a1387195",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -302,6 +315,9 @@
     ],
     "at": "2026-09-02T12:00:03",
     "state": "failed",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "auth: 535 5.7.8 Authentication failed",
     "tries": 1,
     "turn": 0,
@@ -311,6 +327,7 @@
   },
   {
     "index": 4,
+    "proposal": "pf90805efc793c48ccc402e5231a26a38",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -375,6 +392,9 @@
     ],
     "at": "2026-09-02T12:00:04",
     "state": "unknown",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "the message was handed over and no answer came: reset",
     "tries": 1,
     "turn": 0,
@@ -384,6 +404,7 @@
   },
   {
     "index": 5,
+    "proposal": "p44b0ea0991617eca60209b906c905cc9",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -448,6 +469,9 @@
     ],
     "at": "2026-09-02T12:00:05",
     "state": "started",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
     "tries": 1,
     "turn": 0,
@@ -457,6 +481,7 @@
   },
   {
     "index": 6,
+    "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -521,6 +546,9 @@
     ],
     "at": "2026-09-02T12:00:06",
     "state": "acted",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "the grant is stored",
     "tries": 1,
     "turn": 0,
@@ -530,6 +558,7 @@
   },
   {
     "index": 7,
+    "proposal": "p792da8264bc159c4fbbb93d333866e6a",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -594,6 +623,9 @@
     ],
     "at": "2026-09-02T12:00:07",
     "state": "dismissed",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "wrong person",
     "tries": 0,
     "turn": 0,
@@ -603,6 +635,7 @@
   },
   {
     "index": 8,
+    "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
     "act": {
       "kind": "email",
       "account": "her@example.invalid",
@@ -667,6 +700,9 @@
     ],
     "at": "2026-09-02T12:00:08",
     "state": "checked",
+    "tapped": {
+      "kind": "quiet"
+    },
     "outcome": "the message was handed over and no answer came: reset",
     "tries": 1,
     "turn": 0,

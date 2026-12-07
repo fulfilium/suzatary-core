@@ -89,6 +89,8 @@ export interface Core {
   answer_key: (source: string) => string;
   /** `Erasure::for_good`'s sentence. */
   erase_warning: () => string;
+  /** The print of the owner's tap `answer` (`TapAnswer` JSON) of the proposal `proposal`, an event for `Proposals.append`. */
+  tap_event: (proposal: string, at: string, actor: string, answer: string) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
@@ -227,17 +229,11 @@ export interface EarlierChain {
   free: () => void;
 }
 
-/** The inbox the core holds (`inbox_rows::Proposals`): the box's skeleton of it, and the literals fetched by name. A
- * reading is of every object a fold reads, or it throws for want of the content `lacking` names. */
-export interface Proposals extends Pulls, Literals {
-  piece: (answer: string, fetchedAt: number) => Uint8Array;
-  land: () => Stepped;
-  version: () => number;
-  tips: () => string;
+/** The inbox the core holds (`inbox_rows::Proposals`): the box's skeleton of it, the literals fetched by name and the
+ * taps this tab wrote. A reading is of every object a fold reads, or it throws for want of the content `lacking` names. */
+export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
-  since: () => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
-  free: () => void;
 }
 
 export interface Chains {

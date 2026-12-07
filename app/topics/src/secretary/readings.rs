@@ -6,6 +6,7 @@ use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_signatures::chain_set::ChainSet;
 
 use crate::secretary::answers::{AnswerError, Answers};
+use crate::secretary::tap_drawn::{self, Here};
 use crate::wire::topics as wire;
 use suzatary_base::answer::Renderable;
 use suzatary_base::capability::Datetime;
@@ -80,6 +81,8 @@ pub const SEARCH_LIMIT: usize = 50;
 #[derive(Clone, Copy)]
 pub struct Dress<'a> {
     pub answers: &'a dyn Answers,
+    /// What this device knows of its own taps.
+    pub taps: &'a Here,
     /// For a receipt's words; `None` reads every receipt as unread.
     pub memory: Option<&'a wire::MemoryPayload>,
     pub draws: &'a dyn Draw,
@@ -89,6 +92,7 @@ impl Dress<'static> {
     /// Every block as its source, every receipt unread, no changeset drawn.
     pub const BARE: Self = Self {
         answers: &Unrendered,
+        taps: &Here::at_the_box(),
         memory: None,
         draws: &Undrawn,
     };
@@ -444,7 +448,7 @@ pub fn conversation(
                     stored,
                     standing.asking.index,
                     standing,
-                    dress.draws,
+                    (dress.draws, dress.taps),
                     dress.memory,
                 )
             })
@@ -551,13 +555,13 @@ pub fn drawn(
     stored: &Stored,
     index: usize,
     standing: &Standing,
-    draws: &dyn Draw,
+    (draws, taps): (&dyn Draw, &Here),
     memory: Option<&wire::MemoryPayload>,
 ) -> wire::ProposalRow {
     wire::ProposalRow {
         coding: stored.coding.get(&index).map(session_on_wire),
         announced: announced(stored, index, standing),
-        ..proposal(index, standing, draws, memory)
+        ..proposal(index, standing, draws, memory, taps)
     }
 }
 
@@ -1187,6 +1191,7 @@ pub fn proposal(
     standing: &Standing,
     draws: &dyn Draw,
     memory: Option<&wire::MemoryPayload>,
+    taps: &Here,
 ) -> wire::ProposalRow {
     let act = match &standing.object.asked.proposal {
         Proposal::Email(draft) => ProposedAct::Email {
@@ -1241,12 +1246,14 @@ pub fn proposal(
     };
     wire::ProposalRow {
         index,
+        proposal: standing.object.id.as_str().to_owned(),
         card,
         act,
         why: standing.object.asked.reasons.why().to_owned(),
         sources: standing.object.asked.reasons.sources().to_vec(),
         at: stamp(standing.asking.at),
         state,
+        tapped: tap_drawn::drawn(&standing.object, taps),
         outcome,
         tries: u32::try_from(standing.object.tries()).unwrap_or(u32::MAX),
         turn: standing.asking.after_turn,

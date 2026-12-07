@@ -1,6 +1,6 @@
-//! The inbox as a device holds it: its skeleton, and the literals fetched by name. A reading is
-//! of every object a fold reads, or it is [`Standing::Fetching`] what it waits for, never a
-//! reading of part. What the headers say alone ([`InboxReplica::open`]) needs no literal.
+//! The inbox as a device holds it: its skeleton nodes, and the literals fetched by name. A
+//! reading is of every object a fold reads, or it is [`Standing::Fetching`] what it waits for,
+//! never a reading of part. What the headers say alone ([`open`]) needs no literal.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,7 +8,7 @@ use prodrome_data::event::Hash;
 use prodrome_data::fold::Order as _;
 use suzatary_skeleton::prints::Prints;
 use suzatary_skeleton::reading;
-use suzatary_skeleton::replica::{Header, Skeletal, Skeleton};
+use suzatary_skeleton::replica::{Header, Skeletal};
 
 use crate::secretary::phase::Phase;
 use crate::wire::skeleton::InboxHeader;
@@ -30,88 +30,66 @@ impl InboxHeader {
 
 type Node = Skeletal<InboxHeader>;
 
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct InboxReplica {
-    pub skeleton: Skeleton<InboxHeader>,
-    pub prints: Prints,
-}
-
 /// What a reading of the inbox answers.
 pub type Standing<'r> = reading::Standing<'r, InboxHeader>;
 
-impl InboxReplica {
-    #[must_use]
-    pub fn standing(&self) -> Standing<'_> {
-        reading::standing(
-            self.skeleton.landed(),
-            &self.prints,
-            InboxHeader::read_by_a_fold,
-        )
-    }
+#[must_use]
+pub fn standing<'r>(landed: &[&'r Node], prints: &'r Prints) -> Standing<'r> {
+    reading::standing(landed.iter().copied(), prints, InboxHeader::read_by_a_fold)
+}
 
-    /// The nodes a fold reads whose literals are not held.
-    #[must_use]
-    pub fn lacking(&self) -> Vec<&Node> {
-        match self.standing() {
-            Standing::Whole(_) => Vec::new(),
-            Standing::Fetching(lacking) => lacking,
-        }
-    }
+/// [`standing`]'s nodes in two parts: the objects of the proposals that wait on the owner, and
+/// the objects no proposal names, which every reading needs, then all the others.
+#[must_use]
+pub fn lacking_first<'r>(
+    landed: &[&'r Node],
+    prints: &'r Prints,
+) -> (Vec<&'r Node>, Vec<&'r Node>) {
+    let Standing::Fetching(lacking) = standing(landed, prints) else {
+        return (Vec::new(), Vec::new());
+    };
+    let open = open(landed);
+    lacking.into_iter().partition(|node| match node.header() {
+        InboxHeader::Structure { .. } => true,
+        InboxHeader::Asked { proposal }
+        | InboxHeader::Responded { proposal, .. }
+        | InboxHeader::Tapped { proposal } => open.contains(proposal),
+    })
+}
 
-    /// [`InboxReplica::lacking`] in two parts: the objects of the proposals that wait on the
-    /// owner, and the objects no proposal names, which every reading needs, then all the others.
-    #[must_use]
-    pub fn lacking_first(&self) -> (Vec<&Node>, Vec<&Node>) {
-        let open = self.open();
-        self.lacking()
-            .into_iter()
-            .partition(|node| match node.header() {
-                InboxHeader::Structure { .. } => true,
-                InboxHeader::Asked { proposal }
-                | InboxHeader::Responded { proposal, .. }
-                | InboxHeader::Tapped { proposal } => open.contains(proposal),
-            })
-    }
-
-    /// The proposals that wait on the owner or on their own flow, as a fold shows them: asked,
-    /// and either answered by nothing, or by the least named of the responses no other response
-    /// of the proposal rests on, a try or a send that may have gone. Read from headers alone.
-    #[must_use]
-    pub fn open(&self) -> BTreeSet<String> {
-        let nodes: BTreeMap<&Hash, &Node> = self
-            .skeleton
-            .landed()
-            .into_iter()
-            .map(|node| (node_name(node), node))
-            .collect();
-        let mut asked = BTreeSet::new();
-        let mut responses: BTreeMap<&str, Vec<(&Hash, Phase)>> = BTreeMap::new();
-        for node in nodes.values() {
-            match node.header() {
-                InboxHeader::Asked { proposal } => {
-                    asked.insert(proposal.as_str());
-                }
-                InboxHeader::Responded { proposal, phase } => responses
-                    .entry(proposal)
-                    .or_default()
-                    .push((node_name(node), *phase)),
-                InboxHeader::Structure { .. } | InboxHeader::Tapped { .. } => {}
+/// The proposals that wait on the owner or on their own flow, as a fold shows them: asked, and
+/// either answered by nothing, or by the least named of the responses no other response of the
+/// proposal rests on, a try or a send that may have gone. Read from headers alone.
+#[must_use]
+pub fn open(landed: &[&Node]) -> BTreeSet<String> {
+    let nodes: BTreeMap<&Hash, &Node> =
+        landed.iter().map(|node| (node_name(node), *node)).collect();
+    let mut asked = BTreeSet::new();
+    let mut responses: BTreeMap<&str, Vec<(&Hash, Phase)>> = BTreeMap::new();
+    for node in nodes.values() {
+        match node.header() {
+            InboxHeader::Asked { proposal } => {
+                asked.insert(proposal.as_str());
             }
+            InboxHeader::Responded { proposal, phase } => responses
+                .entry(proposal)
+                .or_default()
+                .push((node_name(node), *phase)),
+            InboxHeader::Structure { .. } | InboxHeader::Tapped { .. } => {}
         }
-        asked
-            .into_iter()
-            .filter(|proposal| {
-                let answers = responses.get(proposal).map_or(&[][..], Vec::as_slice);
-                let shown = frontier(&nodes, answers)
-                    .into_iter()
-                    .min_by_key(|(name, _)| *name);
-                shown.is_none_or(|(_, phase)| {
-                    matches!(phase, Phase::Trying { .. } | Phase::MayHaveGone)
-                })
-            })
-            .map(str::to_owned)
-            .collect()
     }
+    asked
+        .into_iter()
+        .filter(|proposal| {
+            let answers = responses.get(proposal).map_or(&[][..], Vec::as_slice);
+            let shown = frontier(&nodes, answers)
+                .into_iter()
+                .min_by_key(|(name, _)| *name);
+            shown
+                .is_none_or(|(_, phase)| matches!(phase, Phase::Trying { .. } | Phase::MayHaveGone))
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 fn node_name(node: &Node) -> &Hash {

@@ -240,8 +240,8 @@ fn a_box_route_is_held_to_the_key_that_asked() {
     let phone = seed('1');
     let (running, fakes) = signing_server("signatures-requests", &phone);
     let base = running.base.clone();
-    let accept = format!("{base}/api/secretary/conversations/nothing/proposals/0/dismiss");
-    let body = serde_json::json!({ "reason": "not now" });
+    let accept = format!("{base}/api/secretary/conversations/nothing/proposals/0/tap");
+    let body = serde_json::json!({ "value": "not now" });
     let said = |mut response: ureq::http::Response<ureq::Body>| {
         (
             common::status(&response),
@@ -267,7 +267,7 @@ fn a_box_route_is_held_to_the_key_that_asked() {
     assert_eq!(recorded.key, phone.public().as_str());
     assert_eq!(
         recorded.target,
-        "/api/secretary/conversations/nothing/proposals/0/dismiss"
+        "/api/secretary/conversations/nothing/proposals/0/tap"
     );
     assert_eq!(recorded.actor, "ada");
     assert!(recorded.verifies());
@@ -729,22 +729,6 @@ fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
         vec![("NTFY_TOPIC".to_owned(), "sk-tapped-once".to_owned())],
         "the tapped secret was set exactly once"
     );
-
-    let mut card = common::act_signed(
-        &r.url("/api/act/key"),
-        &serde_json::json!({ "key": seed('5').public().as_str() }),
-        &seed('5'),
-    );
-    assert_eq!(common::status(&card), 200);
-    let index = common::body_json(&mut card)["proposed"]
-        .as_u64()
-        .expect("an index");
-    let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
-    r.twice(
-        &format!("/api/secretary/conversations/{default}/proposals/{index}/dismiss"),
-        &serde_json::json!({ "reason": "not mine" }),
-        200,
-    );
 }
 
 /// The same line handed over many times AT ONCE is taken once: each copy's receipt adopts it or
@@ -877,10 +861,6 @@ fn performed_body(route: &str) -> (serde_json::Value, Secret) {
         "secretary/conversations/{conversation}/proposals/{index}/tap" => {
             serde_json::json!({ "value": SECRET })
         }
-        "secretary/conversations/{conversation}/proposals/{index}/dismiss"
-        | "secretary/conversations/{conversation}/proposals/{index}/drop" => {
-            serde_json::json!({ "reason": MARKER })
-        }
         // The rest read no body, and each request still signs the bytes it carries.
         _ => serde_json::json!({ "said": MARKER }),
     };
@@ -975,18 +955,6 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         forgot.contains(KEPT),
         "the answer lists the standing fact: {forgot}"
     );
-    let (status, card) = sent.send(
-        &r,
-        "/api/act/key",
-        &serde_json::json!({ "key": seed('6').public().as_str() }),
-        &seed('6'),
-    );
-    assert_eq!(status, 200, "{card}");
-    let device_card = serde_json::from_str::<serde_json::Value>(&card).expect("JSON")["proposed"]
-        .as_u64()
-        .expect("an index");
-    let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
-
     let mut listed = 0;
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -995,9 +963,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         }
         listed += 1;
         let route = words[1];
-        let (conversation, index) = if route.ends_with("/dismiss") {
-            (default.as_str(), device_card)
-        } else if route.ends_with("/tap") {
+        let (conversation, index) = if route.ends_with("/tap") {
             (carded.as_str(), 0)
         } else {
             (remembered.as_str(), 0)
@@ -1017,7 +983,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(status, 400, "{path}: {said}");
     }
 
-    assert!(listed > 15, "the route list was read: {listed}");
+    assert!(listed >= 15, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = r
             .running
