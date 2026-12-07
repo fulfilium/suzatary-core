@@ -114,7 +114,7 @@ pub struct InBranch {
     pub tip: CommitId,
 }
 
-/// Cut at [`MAX_TEXT_BYTES`], saying so.
+/// Cut at `MAX_TEXT_BYTES`, saying so.
 ///
 /// # Errors
 /// A binary file, which is attached, never read.
