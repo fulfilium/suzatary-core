@@ -585,11 +585,27 @@ with the readings once it is in the service worker's cache and compiled. *Size:*
        (`app/prosopon-example/tests/scene.rs`) drives it through the JSON host and checks that a
        reorder makes and removes no node and each row keeps its field and words. It found one
        missing piece, now in `prosopon`: `Never` had no `Asks` impl, so a program with no effects
-       of its own could not use `Effect`. *Left:* a browser page for it, on the web package of step 2, and the one command
-       that serves it (stage 4).
-    4. *Left:* one command that builds and serves the example with no deployment; then the repository, and Suzatary taking
-       it by revision.
-    5. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
+       of its own could not use `Effect`. Its browser page and the one command that serves it are step 4.
+    4. *Built (2026-12-07), the first run:* `nix run .#prosopon-example` builds and serves the example on
+       `127.0.0.1:8788` and reads no deployment: no instance file, no box, no tailnet, no model. The program is
+       compiled to wasm as the application's pages are (`export_element!`, `nix build .#prosopon-example-wasm`), so the
+       page mounts it with the same `host.mount`. The page is `web/src/example/main.ts`, which reaches
+       `web/src/prosopon/` and the two generated framework files alone (`web/test/framework.test.ts` holds it). It
+       gives the host its own ports: the answer to the block's ask (the count and its square as plain words, since no
+       Typst compiler runs in the page), a notice, and the handlers of the effects the framework leaves to an
+       application. The one command is the flake app over two derivations, the module and the page
+       (`web/example/run.sh build`, which the checkout's `web/example/run.sh` also serves). Two pieces
+       the application held moved into the framework because the page needed them: the content a block waits for
+       (`prosopon/awaited.ts`, which `app/blocks.ts` now uses) and the verdicts of the framework's own effects
+       (`prosopon::verdict`, generated into `prosopon.ts` as `VERDICTS`). The scene `web/e2e/example.test.ts` opens the
+       served example, counts, adds two rows, types, reorders, and checks each row kept its words.
+       `app/pages/src/verdict.rs` declares only the application's ten effects and takes the framework's sixteen
+       from `prosopon::verdict`.
+    5. *Left:* the repository `fulfilium/prosopon` taken by revision, as the Prodrome is: the framework's units
+       (`app/viewtree`, `app/tiles`, `app/prosopon`, `app/prosopon-example`), `web/src/prosopon/`,
+       `web/src/example/`, and `web/example/` move; Suzatary takes it in `app/Cargo.toml`
+       and `flake.nix` by the same sha.
+    6. *Not removed from `app/pages`, by design:* the chrome (`chrome.rs`), the names of
        references (`named.rs`), `reading::View` and `reading::One`, which draw Suzatary's masthead
        and look up its references. A generic one-reading page needs a chrome parameter; it joins
        step 3 once the example application has a chrome of its own.

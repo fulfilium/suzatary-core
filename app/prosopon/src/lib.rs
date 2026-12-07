@@ -16,6 +16,7 @@ pub mod reply;
 pub mod slot;
 pub mod sub;
 pub mod url;
+pub mod verdict;
 
 pub use answered::{UNREAD, answered, read};
 pub use behind::Behind;

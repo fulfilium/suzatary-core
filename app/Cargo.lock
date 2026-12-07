@@ -3413,6 +3413,7 @@ dependencies = [
  "prosopon",
  "serde_json",
  "viewtree",
+ "wasm-bindgen",
 ]
 
 [[package]]
