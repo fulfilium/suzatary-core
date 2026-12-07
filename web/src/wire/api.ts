@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, MePayload, Registering, Revealing, SealTo, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, MePayload, MemoryPayload, Registering, Revealing, SealTo, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";

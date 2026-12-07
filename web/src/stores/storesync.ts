@@ -127,7 +127,7 @@ export namespace storesync {
     return inflight.held(remote.ask({ type: "Ask", ask: JSON.stringify(ask), at, actor }, "Page"))
   }
 
-  export const standing = (name: string): Promise<storeset.Standing> => remote.ask({ type: "Standing", name }, "Page")
+  export const standing = (name: string): Promise<storeset.Standing> => remote.ask({ type: "AskStanding", name }, "Page")
 
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
