@@ -215,6 +215,11 @@ pub(crate) enum Sealing {
     },
     /// The answer of `conversation` stopped.
     Stop { conversation: String },
+    /// The words of the lines of `conversation` named, erased.
+    Erase {
+        conversation: String,
+        lines: Vec<String>,
+    },
     /// The question of `conversation` whose line is named `question` asked again, over the lines
     /// named `seen`, those the page drew.
     Again {
@@ -560,11 +565,6 @@ pub(crate) enum Act {
     /// A todo, by its reference, for which the box files the coding-session card.
     Build {
         todo: String,
-    },
-    /// The words of these lines, by name.
-    Erase {
-        conversation: String,
-        lines: Vec<String>,
     },
     /// An event the box printed (`POST …/author`), sealed onto a chain's replica.
     Seal {
