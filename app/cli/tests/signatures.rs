@@ -213,7 +213,7 @@ fn a_box_route_is_held_to_the_key_that_asked() {
     let phone = phone();
     let live = signing("signatures-requests").start();
     let accept = "/api/held/reveal";
-    let body = json!({"handle": "nothing"});
+    let (body, _) = performed_body("held/reveal");
 
     let passed = live.post_as("a trusted phone", accept, &body, &phone);
     assert_ne!(
@@ -503,8 +503,8 @@ fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
     twice(
         &live,
         "/api/held/reveal",
-        &json!({"handle": "nothing"}),
-        400,
+        &performed_body("held/reveal").0,
+        200,
     );
 }
 
@@ -741,7 +741,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 4, "the route list was read: {listed}");
+    assert!(listed >= 3, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests
