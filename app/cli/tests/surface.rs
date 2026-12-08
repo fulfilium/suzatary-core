@@ -136,8 +136,8 @@ fn ask(method: &str, url: &str, triple: bool) -> Answer {
     }
 }
 
-/// The file is sorted, parses, every write carries a write guard, and every write asks for a
-/// trusted device's signature but the three that cannot: a post of objects (each carries its
+/// The file is sorted, parses, every write carries a write guard, and every write, and the
+/// reveal's read, asks for a trusted device's signature but the three that cannot: a post of objects (each carries its
 /// own), a device asking for its key, and an error report.
 #[test]
 fn the_golden_list_is_sorted_and_every_write_is_guarded() {
@@ -170,6 +170,7 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
             line.path
         );
         let asks = match (line.method, line.path) {
+            ("GET", "/api/held/reveal") => "signed",
             ("GET", _)
             | (
                 _,
