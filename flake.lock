@@ -111,6 +111,33 @@
         "type": "github"
       }
     },
+    "prosopon": {
+      "inputs": {
+        "crane": [
+          "crane"
+        ],
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796665279,
+        "narHash": "sha256-vdbTinKkRxtzbuuOljchgGEC292/+/HkQQivzwYc0rw=",
+        "owner": "fulfilium",
+        "repo": "prosopon",
+        "rev": "2e6607365acde3cf31930fcf804f2a56d98de22b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "fulfilium",
+        "repo": "prosopon",
+        "rev": "2e6607365acde3cf31930fcf804f2a56d98de22b",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "blocklist-project": "blocklist-project",
@@ -119,6 +146,7 @@
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs",
         "prodrome": "prodrome",
+        "prosopon": "prosopon",
         "rust-overlay": "rust-overlay",
         "typst-design": "typst-design"
       }

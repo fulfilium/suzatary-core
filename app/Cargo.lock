@@ -3397,23 +3397,13 @@ dependencies = [
 [[package]]
 name = "prosopon"
 version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=2e6607365acde3cf31930fcf804f2a56d98de22b#2e6607365acde3cf31930fcf804f2a56d98de22b"
 dependencies = [
  "prodrome-json",
  "serde",
  "serde_json",
  "ts-rs",
  "viewtree",
-]
-
-[[package]]
-name = "prosopon-example"
-version = "0.0.0"
-dependencies = [
- "prodrome-json",
- "prosopon",
- "serde_json",
- "viewtree",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -5712,8 +5702,8 @@ dependencies = [
 [[package]]
 name = "tiles"
 version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=2e6607365acde3cf31930fcf804f2a56d98de22b#2e6607365acde3cf31930fcf804f2a56d98de22b"
 dependencies = [
- "proptest",
  "serde",
  "serde_json",
  "wasm-bindgen",
@@ -6679,9 +6669,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "viewtree"
 version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=2e6607365acde3cf31930fcf804f2a56d98de22b#2e6607365acde3cf31930fcf804f2a56d98de22b"
 dependencies = [
  "prodrome-json",
- "proptest",
  "serde",
  "serde_json",
  "ts-rs",

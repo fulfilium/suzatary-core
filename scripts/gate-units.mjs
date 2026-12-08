@@ -68,10 +68,11 @@ const units = (metafile, treeFile, entries, rest) => {
   });
   const inputs = JSON.parse(readFileSync(metafile, "utf8")).inputs;
   const tree = treeOf(treeFile);
-  // The generated wire is external to the graph, so a unit that imports it reads all of web/src/wire.
-  const generated = "web/src/wire/generated";
-  const importsWire = p => (inputs[p]?.imports ?? []).some(({ path, external }) =>
-    external === true && under(join(dirname(p), path), generated));
+  // What no checkout holds before web-inputs is external to the graph: the generated wire, so a unit that imports it reads
+  // all of web/src/wire, and the framework's runtime, which a unit that imports it reads whole.
+  const generated = [{ dir: "web/src/wire/generated", reads: "web/src/wire" }, { dir: "web/src/prosopon", reads: "web/src/prosopon" }];
+  const imports = (p, dir) => (inputs[p]?.imports ?? []).some(({ path, external }) =>
+    external === true && under(join(dirname(p), path), dir));
   const roots = Object.keys(inputs).filter(p => dirname(p) === entries && p.endsWith(".test.ts"));
   if (roots.length === 0) fail(`no entry under ${entries} in ${metafile}`);
   return roots.sort().map(root => {
@@ -88,12 +89,11 @@ const units = (metafile, treeFile, entries, rest) => {
       const at = s.indexOf("=");
       return at < 0 ? [s] : s.slice(0, at) === root ? [s.slice(at + 1)] : [];
     });
-    const wire = [...closure].some(importsWire);
-    const reads = [...closure, ...own, ...(wire ? ["web/src/wire"] : [])];
+    const reads = [...closure, ...own, ...generated.filter(({ dir }) => [...closure].some(p => imports(p, dir))).map(g => g.reads)];
     const skips = tree.filter(p => scope.some(s => under(p, s)) && !reads.some(r => under(p, r)));
     const text = [...closure].map(p => { try { return readFileSync(p, "utf8"); } catch { return ""; } });
     const outputs = [
-      ...(reads.some(r => under(generated, r)) ? [] : [generated]),
+      ...generated.filter(({ dir }) => !reads.some(r => under(dir, r))).map(({ dir }) => dir),
       ...loaded.filter(({ path, text: needle }) => !reads.some(r => under(path, r)) && !text.some(t => t.includes(needle))).map(({ path }) => path),
     ];
     const carved = own.filter(p => base.some(b => under(p, b))).map(p => `!${p}`);
