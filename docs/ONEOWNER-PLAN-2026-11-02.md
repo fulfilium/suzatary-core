@@ -1,11 +1,10 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 5974ea0, one node held once: the
-lines' index holds each node once, the own lines' settle scans and reads less, and the tail after the take fell
-from a median 299 ms to 204 ms. The take is 431 ms and the node decode is still its larger part. The stream
-answers a median 1.6 s from asked and the first draw is 2.5 s in this container, so neither target is met in all
-three runs. The next causes are the node decode, which needs a `Hash` from bytes in the Prodrome, and the serial
-device reads of the restore, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 1c57408, the stream's wait: the
+stream no longer waits for the inbox's restore. It answers a median 1.6 s from asked (2.1 s before) and the first
+draw is 2.9 s (3.7 s before) in a slower container, so neither target is met. The next causes are the core's load
+before the stream is answerable, about 310 ms, and the two device reads in the stream's own path, 200 and 110 ms,
+§5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -479,6 +478,38 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    restore's end to the stream's first scope about 100, and from there to the content's first read about
    200: the stream's own work after the lines' load, outside this step. The stream still waits for them
    after the restore, which is why its answer did not move with the tail.
+
+   *Measured at 1c57408, the stream's wait* (master at 50e594e against this branch; the same scene, three pairs of
+   three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the two builds alternating, a 4-core cloud container
+   slower than the one above, so compare the pairs and not the earlier medians; `performance.mark` calls in
+   separate builds, removed again). Medians in milliseconds with the range of the nine loads. **What the stream
+   needs.** Its first scope is chosen from the lines' outlines and the topics' reading, so it needs the lines
+   whole, the own lines put back among them (a stream that answered before `take_own` would lack a line the
+   device wrote and the box has not served), and the two topic stores. It reads nothing of the inbox or the asks,
+   which it waited for, and the inbox is the last store to restore, about 90 after the lines. **The change** is
+   one commit: the stream waits for the restore of the lines, the topics and the topic aliases (a readiness
+   scope, `Stream`, beside `Inbox` and `All`). **Whole scene, before then after:** the stream answered from
+   asked 2103 (1606 to 3005) before and 1603 (1423 to 1906) after, per run of three 2402, 2103 and 1999 before and
+   1603, 1527 and 1698 after; the first draw 3667 (2683 to 4356) and 2870 (2566 to 3004), per run 3996, 3667 and
+   3106 before and 2895, 2805 and 2870 after. Both are lower in every pair. The scene's spread is wide (the
+   before runs differ by 400 ms), so the size of the gain is not resolved, its sign is. **Changes tried and not
+   kept.** (1) The aside read begun with the log's read: it broke the law over two tabs' acts in
+   `web/test/chains.test.ts` (seed 14), since the log's read can move a part aside. (2) The lines' own row read
+   begun before the log's read and taken after the restore is reported, so that its device read hides in the
+   take. Held under the device's lock it kept the lock across the restore; read under a short hold and taken with
+   no lock, with the usual settle after it, it measured the answer at 1823 (1240 to 3409) against 1803 (1513 to
+   2019) and the first draw at 2896 (2520 to 5206) against 2978 (2765 to 3281): no gain. **Neither target is
+   met:** the stream answers in 1.6 s, not under 1 s, and the first draw is 2.9 s here, over 2.5 s in every run.
+   **Where the answer's time goes** (marks, median of three loads, from the stream's first mark in the worker):
+   the lines' log taken 427, the restore of the topics and the inbox 600, the topics' reading 14, `chosen` 94,
+   the first read of the content from the device about 200, the stream's read 90, the read of the blocks the
+   stream drew 110 (5 in one load), and the answer is posted at once after it. The page's question also waits
+   about 310 before that first mark, while the worker loads the core. **The next causes, with their figures.**
+   (1) The core's load before the stream is answerable, about 310 (`app/wasm`, the worker's start). (2) Two
+   device reads in the stream's own path that wait on names known only after the step before: the content, 200,
+   and the blocks, 110; the blocks' keys are known once `stream` has read, so only a copy of the last stream's
+   keys, begun with the content's read, can overlap them. (3) The lines' take, 430, and the stream's two wasm
+   reads, `chosen` 94 and `stream` 90, which are CPU on a capped device.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage

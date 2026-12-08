@@ -175,6 +175,51 @@ mod tests {
         assert_eq!(read[0].token, "tok-keyed");
     }
 
+    /// Law: a token is one phone. Registered again by the key that holds it, nothing changes; registered
+    /// by another key, the later registration replaces the earlier, so revoking the earlier key keeps it.
+    #[test]
+    fn a_token_registered_again_is_one_phone_held_by_the_latest_key() {
+        let dir = suzatary_testkit::scratch("devices");
+        let store = Devices::open(dir.path().to_path_buf());
+        let ada = prodrome_data::event::Actor::new("ada").expect("an actor");
+        let token = devices::PushToken::new("tok-1").expect("a token");
+        let key = |seed| suzatary_connect::cast::keys::secret(seed).public();
+        let (first, second) = (
+            key(suzatary_connect::cast::keys::PHONE),
+            key(suzatary_connect::cast::keys::DEDUP),
+        );
+        let holds = |key: &_| {
+            devices::holds(&store, &ada, devices::Platform::Android, &token, key).expect("reads")
+        };
+        assert!(!holds(&first));
+        for day in [1, 2] {
+            devices::register(
+                &store,
+                &ada,
+                devices::Platform::Android,
+                &token,
+                at(day),
+                &first,
+            )
+            .expect("registers");
+            assert!(holds(&first));
+            assert_eq!(phones(&store, "ada").len(), 1);
+        }
+        devices::register(
+            &store,
+            &ada,
+            devices::Platform::Android,
+            &token,
+            at(3),
+            &second,
+        )
+        .expect("registers");
+        assert!(holds(&second) && !holds(&first));
+        assert_eq!(phones(&store, "ada").len(), 1);
+        devices::forget_device(&store, &first).expect("forgets");
+        assert!(holds(&second));
+    }
+
     #[test]
     fn a_tab_in_a_token_is_refused() {
         let dir = suzatary_testkit::scratch("devices");

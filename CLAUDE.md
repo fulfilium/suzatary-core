@@ -432,7 +432,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   127.0.0.1:8787; the unit binds the tailnet via `scripts/serve-web.sh`).
   - Reads are GETs. The ONE chain write is `POST /api/objects`, a replica
     handing over its objects. `POST /api/author` builds an
-    event and appends nothing; `POST /api/act/device` writes a push token;
+    event and appends nothing;
     `app/cli/tests/writes.rs` pins that nothing else answers a POST.
   - A tab is a trusted actor exactly when the local Tailscale daemon names its
     peer as a login in `web.act_as` (the actor is that mapping's value, never a

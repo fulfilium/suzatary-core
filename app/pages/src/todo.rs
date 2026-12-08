@@ -14,7 +14,8 @@ use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
     Authored, AuthoredSource, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
-use suzatary_topics::wire::topics::{ConversationPayload, InboxState};
+use suzatary_topics::secretary::build;
+use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
 use viewtree::Attr::{
     AriaLabel, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
@@ -28,7 +29,10 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, link, ma
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Unsents};
 use crate::places::{Place, Question};
-use crate::runtime::{self, AppEffect, Body, Context, Core, Effect, Gate, Input, Listening, Local};
+use crate::runtime::{
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Listening, Local, Outcome, Said,
+    Secret, Told,
+};
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
     mark as value_mark, markup, said, worded,
@@ -338,15 +342,14 @@ impl Model {
                 if !self.writes() {
                     return Vec::new();
                 }
-                vec![Effect::Post {
+                vec![Effect::Other(AppEffect::Act {
+                    act: Act::Build {
+                        todo: self.reference(),
+                    },
                     ask: Ask::Built,
-                    path: Question::Build {
-                        chain: &self.chain,
-                        id: &self.id,
-                    }
-                    .path(),
-                    body: Body::Build {},
-                }]
+                    secret: Secret::None,
+                    told: Told::Held,
+                })]
             }
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
@@ -601,10 +604,18 @@ impl Model {
                 };
                 Vec::new()
             }
-            Ask::Built => match answered::<ConversationPayload>(answer) {
-                Ok(c) => vec![Effect::Go {
-                    href: Place::conversation(&c.id).href(),
+            Ask::Built => match answered::<Outcome>(answer) {
+                Ok(Outcome::Answered {
+                    answer: Said::Taken,
+                    ..
+                }) => vec![Effect::Go {
+                    href: Place::conversation(build::CONVERSATION.as_str()).href(),
                 }],
+                Ok(Outcome::Already) => Vec::new(),
+                Ok(Outcome::Answered {
+                    answer: Said::Refused { e } | Said::Lost { e },
+                    ..
+                }) => vec![Effect::Toast { words: e }],
                 Err(words) => vec![Effect::Toast { words }],
             },
             Ask::Undo => self.run(Acting::Undo),

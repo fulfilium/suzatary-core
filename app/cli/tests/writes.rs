@@ -27,7 +27,6 @@ fn a_get_on_an_act_route_is_405_with_allow_post() {
         "/api/act/confirm",
         "/api/act/add",
         "/api/act/batch",
-        "/api/act/device",
         "/api/act/key",
         "/api/act/pair",
         "/api/act/no-such-verb",
@@ -60,14 +59,11 @@ fn nothing_but_the_named_writes_answers_a_post() {
         "/api/briefings",
         "/api/mail/inbox",
         "/api/mail/search",
-        // The watches' read; its one write is `…/watches/<id>/cancel`.
         "/api/mail/watches",
         "/events",
         // A read whose sibling writes are separate paths.
         "/api/overview",
-        // The memory's read; its one write is `…/memory/<id>/forget`.
         "/api/secretary/memory",
-        // The record's read; its one write is `…/record/<node>/retract`.
         "/api/secretary/record",
         // A replica's pull of the lines, which the box alone writes.
         "/api/stores/lines/skeleton",
@@ -119,7 +115,6 @@ fn every_answer_carries_the_policy_and_no_api_answer_is_stored() {
         "/api/me",
         "/api/about",
         "/api/mail/inbox",
-        "/api/act/device",
     ] {
         let response = common::get(&format!("{base}{path}"));
         assert_eq!(

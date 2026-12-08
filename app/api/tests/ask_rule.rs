@@ -35,7 +35,7 @@ static TRUSTING: std::sync::LazyLock<suzatary_signatures::signatures::Trusting> 
         .expect("reads")
     });
 
-fn asks() -> [Ask; 3] {
+fn asks() -> [Ask; 5] {
     [
         Ask::Forget { fact: FactId(3) },
         Ask::Retract {
@@ -43,6 +43,13 @@ fn asks() -> [Ask; 3] {
         },
         Ask::CancelWatch {
             watch: WatchId::new("0123456789abcdef").expect("a watch"),
+        },
+        Ask::Register {
+            platform: suzatary_signatures::devices::Platform::Android,
+            token: suzatary_signatures::devices::PushToken::new("a-token").expect("a token"),
+        },
+        Ask::Build {
+            todo: "todo:life/reply".parse().expect("a ref"),
         },
     ]
 }

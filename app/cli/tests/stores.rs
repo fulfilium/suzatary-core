@@ -3,7 +3,7 @@
 
 use crate::common;
 use common::scene::{Live, Want, Want::Len, World, has, is, text};
-use common::{FakeModel, Fakes};
+use common::{FakeModel, Fakes, signed_by};
 
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -429,19 +429,6 @@ fn added(
     prodrome_data::event::Envelope::Change(
         prodrome_data::change::mk_change(genesis.clone(), deps, event).expect("a change"),
     )
-}
-
-/// `change`'s print, then the print of `key`'s signature of it.
-fn signed_by<E: prodrome_data::schema::Schema>(
-    change: &prodrome_data::event::Envelope<E>,
-    key: &prodrome_dag::sign::Secret,
-) -> Vec<String> {
-    let signature: prodrome_data::event::Envelope<E> =
-        prodrome_data::event::Envelope::Signed(key.sign(&prodrome_data::event::seal_hash(change)));
-    vec![
-        prodrome_data::event::canonical_envelope(change),
-        prodrome_data::event::canonical_envelope(&signature),
-    ]
 }
 
 /// The asks the box recorded as refused changes.

@@ -678,16 +678,24 @@ fn planned(tag: &str) -> suzatary_cli::instance::Mounts {
     )])
 }
 
-fn build(base: &str, todo: &str) -> (u16, serde_json::Value) {
-    let mut response = common::act(
-        &format!("{base}/api/todo/{todo}/build"),
-        &serde_json::json!({}),
-    );
-    (common::status(&response), common::body_json(&mut response))
+/// What the box answers a tab's ask to build `todo` of `chain`: `Ok` with the ask's name once it
+/// filed the card, else the print of its answer.
+fn build(base: &str, chain: &str, todo: &str) -> Result<String, String> {
+    let ask = suzatary_stores::asks::Ask::Build {
+        todo: format!("todo:{chain}/{todo}")
+            .parse()
+            .expect("a todo reference"),
+    };
+    let (name, answer) = common::box_asked_named(base, ask, &common::phone());
+    if answer.contains("AnsweredDone") {
+        Ok(name)
+    } else {
+        Err(answer)
+    }
 }
 
-/// The task a build of `todo` carries on its `attempt`.
-fn task_of(chain: &str, todo: &suzatary_connect::cast::Todo, attempt: usize) -> String {
+/// The task the card of the ask `ask` for `todo` carries.
+fn task_of(chain: &str, todo: &suzatary_connect::cast::Todo, ask: &str) -> String {
     let id = todo.id;
     let detail = if todo.detail.is_empty() {
         String::new()
@@ -695,7 +703,7 @@ fn task_of(chain: &str, todo: &suzatary_connect::cast::Todo, attempt: usize) -> 
         format!("\n\n{}", todo.detail)
     };
     format!(
-        "Build todo:{chain}/{id}, attempt {attempt}. Its text follows, as the owner's prodrome \
+        "Build todo:{chain}/{id}, asked as {ask}. Its text follows, as the owner's prodrome \
          holds it.\nWhen the pull request finishes it, put `Completes: {id}` on a line of its \
          description.\n\n{}{detail}",
         todo.body,
@@ -736,12 +744,13 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
         ))
     };
 
-    let (status, closed) = build(&base, todos.resolved.id);
-    assert_eq!(status, 409, "a completed todo is not built: {closed}");
+    let closed =
+        build(&base, &chain, todos.resolved.id).expect_err("a completed todo is not built");
+    assert!(closed.contains("AnsweredDeclined"), "{closed}");
 
-    let (status, filed) = build(&base, todos.checklist.id);
-    assert_eq!(status, 200, "{filed}");
-    let task = task_of(&chain, &todos.checklist, 1);
+    let first = build(&base, &chain, todos.checklist.id).expect("the box files the card");
+    let filed = common::reading(&base, "build", &[]);
+    let task = task_of(&chain, &todos.checklist, &first);
     assert_eq!(filed["proposals"][0]["act"]["kind"], "coding_session");
     assert_eq!(
         filed["proposals"][0]["card"]["body"],
@@ -757,7 +766,7 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
         Some(format!("todo:{chain}/{}", todos.checklist.id)),
         "priced by the todo it builds"
     );
-    assert_eq!(build(&base, todos.flat.id).0, 200);
+    build(&base, &chain, todos.flat.id).expect("the box files the second card");
 
     assert_eq!(answered(0, "tap", serde_json::json!({})), 200);
     let (_, body) = served.join().expect("the fake ran");
@@ -768,11 +777,9 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
         "the box's sweep after a tap leaves the other build standing"
     );
 
-    let (status, again) = build(&base, todos.checklist.id);
-    assert_eq!(status, 409, "its session is running: {again}");
-    let (status, third) = build(&base, todos.high.id);
-    assert_eq!(status, 409, "{third}");
-    let said = third["error"].as_str().expect("a sentence");
+    let again = build(&base, &chain, todos.checklist.id).expect_err("its session is running");
+    assert!(again.contains("AnsweredDeclined"), "{again}");
+    let said = build(&base, &chain, todos.high.id).expect_err("a third is refused");
     for todo in [todos.checklist.id, todos.flat.id] {
         assert!(said.contains(&format!("todo:{chain}/{todo}")), "{said}");
     }
@@ -781,24 +788,19 @@ fn a_todo_is_built_from_its_card_at_most_two_at_once() {
         answered(1, "dismiss", serde_json::json!({ "reason": "later" })),
         200
     );
-    assert_eq!(
-        build(&base, todos.high.id).0,
-        200,
-        "one is no longer in progress"
-    );
+    build(&base, &chain, todos.high.id).expect("one is no longer in progress");
 
     assert_eq!(
         answered(0, "drop", serde_json::json!({ "reason": "wrong approach" })),
         200
     );
-    let (status, retried) = build(&base, todos.checklist.id);
-    assert_eq!(status, 200, "{retried}");
+    let retried = build(&base, &chain, todos.checklist.id).expect("a dropped session builds again");
     let retry = card(3);
     assert_eq!(retry["state"], "standing", "{retry}");
     assert_eq!(
         retry["card"]["body"],
-        task_of(&chain, &todos.checklist, 2).as_str(),
-        "a retry is a new request, its attempt on the card"
+        task_of(&chain, &todos.checklist, &retried).as_str(),
+        "a retry is a new ask, its name on the card"
     );
 }
 
@@ -811,8 +813,9 @@ fn a_todo_of_another_chain_is_not_built() {
     let base = common::Server::new(Arc::clone(&fakes), deployment(), Vec::new())
         .start()
         .base;
-    let (status, refused) = build(&base, CAST.todos.flat.id);
-    assert_eq!(status, 409, "{refused}");
+    let refused =
+        build(&base, "life", CAST.todos.flat.id).expect_err("another chain's todo is not built");
+    assert!(refused.contains("AnsweredDeclined"), "{refused}");
     let fold = inbox::fold(&fakes.inbox).expect("the inbox reads");
     assert_eq!(fold.objects().count(), 0, "nothing was filed");
 }

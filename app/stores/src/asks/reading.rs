@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use prodrome_dag::dag::Dag;
 use prodrome_dag::registers::{Node, Stamp};
 use prodrome_data::event::{Actor, Envelope, Hash};
 use prodrome_data::fold::Product as _;
@@ -101,7 +102,7 @@ pub struct Due<'a> {
 /// stands is never performed again, so a run that died after performing it and before it answered
 /// writes the answer and nothing more.
 #[must_use]
-pub fn due(held: &[Held], look: impl Fn(&Ask) -> Effect) -> Due<'_> {
+pub fn due(held: &[Held], look: impl Fn(&Held) -> Effect) -> Due<'_> {
     let mut waiting: Vec<&Held> = held
         .iter()
         .filter(|held| held.standing == Standing::Waiting)
@@ -109,7 +110,7 @@ pub fn due(held: &[Held], look: impl Fn(&Ask) -> Effect) -> Due<'_> {
     waiting.sort_by(|a, b| (a.at, &a.name).cmp(&(b.at, &b.name)));
     let mut due = Due::default();
     for held in waiting {
-        match look(&held.ask) {
+        match look(held) {
             Effect::Absent => due.acts.push((held, Act::Perform)),
             Effect::Stands => due.acts.push((held, Act::Record(Answer::Found))),
             Effect::Unread => due.waiting = true,
@@ -144,4 +145,29 @@ pub fn refusals<'a>(
             .or_insert_with(|| (refused.grounds, refused.reason.clone()));
     }
     said
+}
+
+/// The keys that signed the change carrying the ask `name`: the door takes a tab's ask only
+/// with a signature it trusts for the asking actor, so these are the devices that asked.
+#[must_use]
+pub fn signers(dag: &Dag<AskEvent>, name: &Hash) -> Vec<prodrome_data::sign::PublicKey> {
+    let carrying: Vec<&Hash> = dag
+        .objects()
+        .iter()
+        .filter(|(_, object)| {
+            object
+                .event()
+                .is_some_and(|event| event.key() == name && matches!(event.said(), Said::Asked(_)))
+        })
+        .map(|(carrier, _)| carrier)
+        .collect();
+    dag.objects()
+        .values()
+        .filter_map(|object| match object {
+            Envelope::Signed(signed) if carrying.contains(&&signed.object) => {
+                Some(signed.key.clone())
+            }
+            _ => None,
+        })
+        .collect()
 }

@@ -4,7 +4,6 @@ use crate::secretary::routes as secretary_routes;
 use axum::Json;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use prodrome_data::event::Actor;
 use prodrome_data::event::Hash;
 use suzatary_api::wire::BlockRender;
 use suzatary_api::wire::Erasing;
@@ -196,33 +195,9 @@ pub(crate) fn memory(call: &Call<Reader, (), ()>) -> Result<Json<wire::MemoryPay
     secretary_routes::memory(call.chain.caps.secretary.memories).map(Json)
 }
 
-/// `POST …/memory/<id>/forget`.
-pub(crate) fn forget(call: &Call<Actor, FactId, ()>) -> Result<Json<wire::MemoryPayload>, Refusal> {
-    let caps = call.chain.caps;
-    secretary_routes::forget(
-        caps.secretary.memories,
-        caps.secretary.clock,
-        &call.guard,
-        call.params,
-    )
-    .map(Json)
-}
-
 /// `GET …/record`.
 pub(crate) fn record(call: &Call<Reader, (), ()>) -> Result<Json<RecordPayload>, Refusal> {
     secretary_routes::record(&call.chain.caps.secretary.memories.digests).map(Json)
-}
-
-/// `POST …/record/<node>/retract`, by tap.
-pub(crate) fn retract(call: &Call<Tap, Hash, ()>) -> Result<Json<RecordPayload>, Refusal> {
-    let caps = call.chain.caps;
-    secretary_routes::retract(
-        caps.secretary.memories,
-        caps.secretary.clock,
-        &call.guard,
-        &call.params,
-    )
-    .map(Json)
 }
 
 pub(crate) struct Handle(String);

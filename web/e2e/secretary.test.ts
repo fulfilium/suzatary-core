@@ -720,7 +720,8 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
     `[...document.querySelectorAll(${JSON.stringify(`${scope} .turn-person .turntext`)})].some((t) => t.textContent.includes(${JSON.stringify(said)}))`,
     { timeout: 15000 },
   );
-  assert.equal(await app.page.evaluate<string>(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value`), "", `${said}: the box is empty once sent`);
+  // The box empties when the seal's answer reaches the page, a step after the turn is drawn from the move the seal published.
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value === ""`, { timeout: 15000 });
   const send = await app.page.evaluate<{ inside: boolean; hit: boolean }>(`(() => {
     const n = document.querySelector(${JSON.stringify(`${scope} .composesend`)});
     const r = n.getBoundingClientRect();
@@ -1046,14 +1047,19 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
     /^#\/secretary\/[0-9a-f-]+\?at=\d+$/,
     "the fact links to the round that said it",
   );
+  // The ask is sealed in the tab and the page says so until the box's answer is read: a watcher sees every draw of it.
+  await app.page.evaluate(
+    `window.__forgetting = false; new MutationObserver(() => { if (document.querySelector(".memorydoing")?.textContent.includes("Forgetting")) window.__forgetting = true }).observe(document.body, { childList: true, subtree: true, characterData: true })`,
+  );
   await app.page.click(".memoryfact .act.forget");
-  await app.page.waitFor(`document.querySelector(".memoryfact") === null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".memoryfact") === null`, { timeout: 30000 });
+  assert.equal(await app.page.evaluate<boolean>(`window.__forgetting`), true, "the fact said it was being forgotten until the box answered");
   assert.equal(
     await app.page.evaluate<boolean>(
       `fetch("/api/secretary/memory").then((r) => r.text()).then((t) => t.includes("calls after ten"))`,
     ),
     false,
-    "the route no longer answers it",
+    "the box no longer lists the fact",
   );
   await app.page.navigate(`${WRITE_BASE}/${round}`);
   await app.page.waitFor(`document.querySelector(".receipt")?.dataset.state === "forgotten"`, { timeout: 15000 });

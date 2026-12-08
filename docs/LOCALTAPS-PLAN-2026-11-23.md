@@ -11,7 +11,7 @@ they disagree, and says so. Paths are relative to the repository root, measured 
 |---|---|---|---|---|
 | tap a card (and a card's fix) | `POST …/proposals/{n}/tap` (`app/server/src/serve/proposals.rs`) | `api.ts` `tapProposal`, `fixProposal` | a `Tap` minted by `Tap::of` from the request's device signature and the CSRF triple (`app/signatures/src/signatures/tap.rs`) | the request's name (`request_name`: method, target, `at`, nonce, body digest, key) answered from `requests/` within `WINDOW_SECONDS` (600 s) |
 | dismiss, acknowledge, drop | `…/dismiss`, `…/acknowledge`, `…/drop` | `api.ts` | the same door | the same record |
-| forget a fact, retract a summary, cancel a watch, erase, build a coding card | five routes under `/api/secretary`, `/api/mail`, `/todo/{id}/build` | `api.ts`, `pages/` | the door's signed request | the same record |
+| forget a fact, retract a summary, cancel a watch, erase, build a coding card | five routes under `/api/secretary`, `/api/mail`, `/todo/{id}/build` (build: now an ask) | `api.ts`, `pages/` | the door's signed request | the same record |
 | push token | `POST /api/act/device` | the page inside the APK's WebView (`app/pushtoken.ts`); the APK's Java posts nothing | the page's device signature | the token is a register: posting it again changes nothing |
 | ask to trust this device; a pairing code | `POST /api/act/key`, `POST /api/act/pair` | `pages/settings.ts`, `app/pairing.ts` | nothing yet: the device is untrusted, and the code or the owner's tap on the filed card proves it | the pairing file's lock: one use, five tries |
 
@@ -351,16 +351,49 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      leaves the asks out until the tab seals an ask (2). Law 1 and 2 of §8 over asks, extended
      from `app/stores/tests/executor.rs`: its script gains `Ask`, and its deaths, restarts and
      restores apply to the asks too.
-  2. **The tab asks.** The wasm module spells an `Asked`; forget, retract and cancel a watch are
+  2. **The tab asks** (built). The wasm module spells an `Asked`; forget, retract and cancel a watch are
      sealed in the tab, drawn at once as "forgetting", "retracting", "cancelling", and ended by
      the answer the asks store holds. Goes: `…/memory/{id}/forget`, `…/record/{node}/retract`,
      `…/watches/{id}/cancel` and the three `http.act` calls; `CLIENT_MIN` rises. The
      refusal shown until the person acts is the asks' own (law 4).
-  3. **The push token.** `Ask::Register { platform, token }`, sealed by the page the APK holds,
-     so the APK is untouched (§6). Goes: `POST /api/act/device`, `Registering`. The token is a
-     register, so an ask repeated changes nothing.
-  4. **Build.** `Ask::Build { todo }`; the box files the card that serves the todo under a name
-     the ask gives it, so a repeat finds the card it filed. Goes: `…/todo/{id}/build`.
+  3. **The push token** (built). `Ask::Register { platform, token }`, sealed by the page the APK
+     holds, so the APK is untouched (§6): `pushtoken.install` hands each fresh token to
+     `intentsync.answered`, which seals the ask as the forget ask is sealed, and the token is
+     marked reported only once the box answers `Done` or `Found`. Goes: `POST /api/act/device`,
+     `Registering`, `DevicePayload`, the `Registrant` guard and `reportPushToken`; `CLIENT_MIN` is
+     23. The token is a register, so an ask repeated changes nothing: the box looks first
+     (`devices::holds`) and answers `Found` when the asking actor holds the token for that
+     platform under the signing key. A later ask of a held token by another key is performed and
+     replaces the earlier one, as the device log always folded it.
+
+     Revised by the code (3): the plan has no field for the key that registered a token, and the
+     revocation of a key drops its tokens (`forget_device`), so the performer needs that key. A
+     stored ask does not name its signer, so the performer reads the signature of the ask's change
+     from the asks store (`asks::signers`); an ask whose signature has not arrived waits
+     (`Effect::Unread`) and is never performed unsigned. `asks::due` therefore hands its look the
+     whole `Held`, since whether a registration stands depends on who asked. The token and the
+     platform are parsed once, at the wasm edge (`PushToken::new`, `Platform`), so the box holds
+     no check of a body. The page's seven-day report of an unchanged token is a new ask answered
+     `Found`, and no longer refreshes the day the log keeps for a phone, which nothing reads. The
+     bench's push-token line went with the route. `CLIENT_MIN` is 23: a page of 22 posts the
+     removed route.
+  4. **Build** (built). `Ask::Build { todo }`; the box files the card that serves the todo under a name
+     the ask gives it, so a repeat finds the card it filed. Goes: `…/todo/{id}/build`, `Body::Build`
+     and `Question::Build`; `CLIENT_MIN` is 24.
+
+     Revised by the code (4): the card is named by the first sentence of its task, `Build <todo>,
+     asked as <name>.`, since a `CodingSession` act holds nothing else a name can enter without a
+     new constructor of a stored kind. `build::filed_by` reads that sentence and the performer
+     writes it from one function, so `look` answers `Stands` for a card filed by an earlier run, and
+     a crash between the card and the answer writes the answer and files nothing. The route's
+     counted "attempt N" is gone: an ask's name tells one request from the next with no count, and
+     two asks of one todo are two cards. The route took the filing lock itself to number attempts;
+     the performer calls `filed::file`, which takes the inbox's hold as every filer does. The
+     page waits for the answer as a forget does (`Told::Held`); a second tap is
+     answered `Already` and does nothing; it goes to the build conversation on `Done` or `Found`; a refusal (`Declined`) is
+     a toast in the box's words, as the route's 409 was. The route's integration test keeps its
+     laws (a closed todo and another chain's are refused, two at once, a dismissed card frees a
+     slot, a dropped session builds again) and asks through the asks store.
   5. **Erase.** An `Erased` line in the lines, sealed in the tab, and the box deletes the keys
      when it holds the line. Goes: `…/{id}/erase`, `Erasing`. The line, not an ask, because the
      erasure is a fact about a conversation's words and the device deletes its keys when it
@@ -384,6 +417,21 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   stays a store the tab reads until (2) makes it `written`. `refusals` is now read
   over the asks' own events, a copy of `receipt::refusals`' join that `app/store` can take back
   once it takes events rather than envelopes.
+
+  Revised by the code (2): the asks are sealed by the path the inbox's taps take (`written.of`'s
+  `own` and `handOver`), and the wasm `Asks` store is `written`, its `asked` arm gone. The
+  wasm module spells the ask (`ask_event`, which also says its name) and reads where one stands
+  (`Asks.standing`, through `asks::read`, the reading the executor uses). The plan has a
+  refusal drawn until the person acts, in every tab and across reloads; this pull request draws
+  it from the intents the page already holds, so it survives a second tab or a reload only as far
+  as the in-memory intents do, and the pending reading of (6) is what makes it a function of the
+  stores alone. The tab waits for the answer by pulling the asks store and reading `standing`,
+  for as long as a fix waits (30 s); an ask the box has not answered by then is drawn as one the
+  box may still do, and asking again is a new name. A door refusal of an ask is said by the shell
+  as any refused write is, and the wait ends by the same bound. The asks store does not read its
+  own refusals (`refused_in` of the asks into the asks would borrow one object twice), so an ask
+  the box refused waits the bound. The cancel of a watch had no `Act` of the intents, so it
+  gains one beside `Forget` and `Retract`. `CLIENT_MIN` is 22.
 - **Stage 6, devices.** `/api/act/key` and `/api/act/pair` become one request route for the
   untrusted device, `POST /api/devices/ask`, answered idempotently by key (LOCALWRITES §4.1).
 

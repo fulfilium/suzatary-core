@@ -64,41 +64,6 @@ fn act() -> impl Strategy<Value = memory::Act> {
     ]
 }
 
-/// A second Forget of the same fact sends nothing until the first is answered; an answer rereads
-/// the memory.
-#[test]
-fn a_forget_runs_once_until_it_is_answered() {
-    let (mut rt, _) = Runtime::<memory::Memory>::start(opened(true, Nothing {}));
-    let tap = || memory::Msg::Run(memory::Act::Forget(FactId(3)));
-    let sent = rt.step(tap()).1;
-    assert_eq!(
-        sent,
-        vec![Effect::Post {
-            ask: memory::Act::Forget(FactId(3)),
-            path: "/api/secretary/memory/3/forget".to_owned(),
-            body: Body::Empty {},
-        }]
-    );
-    assert_eq!(rt.step(tap()).1, Vec::new());
-    let done = Input::Answered {
-        ask: memory::Act::Forget(FactId(3)),
-        answer: Answer::Done {
-            body: Text::printed(&json!({})),
-        },
-    };
-    assert_eq!(
-        rt.step(memory::Msg::Host(Box::new(done))).1,
-        vec![Effect::Again {
-            path: "/api/secretary/memory".to_owned()
-        }]
-    );
-    assert_eq!(
-        rt.step(tap()).1.len(),
-        1,
-        "an answered act may be tapped again"
-    );
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 

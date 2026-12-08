@@ -19,6 +19,11 @@ fn at(minute: u32) -> Datetime {
     Datetime::new(2026, 10, 27, 9, minute, 0, 0).expect("an instant")
 }
 
+/// The ask that files every build card of this file.
+fn asked() -> prodrome_data::event::Hash {
+    prodrome_data::event::Hash::new("a".repeat(64)).expect("a name")
+}
+
 fn session<'a>(conversation: &'a ConversationId, proposer: Proposer, todo: &str) -> Filing<'a> {
     let serves: suzatary_base::reference::TodoRef = format!("todo:suzatary/{todo}")
         .parse()
@@ -27,8 +32,11 @@ fn session<'a>(conversation: &'a ConversationId, proposer: Proposer, todo: &str)
         conversation,
         proposer,
         proposal: Proposal::Act(Act::CodingSession {
-            task: suzatary_inbox::coding::Task::try_from(format!("Build {serves}."))
-                .expect("a task"),
+            task: suzatary_inbox::coding::Task::try_from(suzatary_topics::secretary::build::frame(
+                &serves,
+                &asked(),
+            ))
+            .expect("a task"),
         }),
         reasons: Reasons::new(
             "asked",
@@ -226,6 +234,19 @@ fn two_filings_at_once_take_one_free_slot() {
         session(&build, Proposer::Box, "first"),
     )
     .expect("the first build files");
+    // The ask is found by its card, so a run that died after filing answers `Found`.
+    let fold = inbox::fold(&inbox).expect("the inbox reads");
+    let first = "todo:suzatary/first".parse().expect("a reference");
+    let (found, other) = (
+        asked(),
+        prodrome_data::event::Hash::new("b".repeat(64)).expect("a name"),
+    );
+    assert!(suzatary_topics::secretary::build::filed_by(
+        &fold, &first, &found
+    ));
+    assert!(!suzatary_topics::secretary::build::filed_by(
+        &fold, &first, &other
+    ));
     let barrier = std::sync::Barrier::new(2);
     let filed: Vec<Result<(Filed, ProposalId), Refusal>> = std::thread::scope(|scope| {
         let threads = [

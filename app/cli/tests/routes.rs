@@ -1,15 +1,8 @@
-//! The small routes: chain segments, `/api/tip`, device tokens and a read's tag.
+//! The small routes: chain segments, `/api/tip` and a read's tag.
 
 use crate::common;
 
-use common::{Fakes, actor, deployment, login, v4};
-use suzatary_store::store::Reads as _;
-
-fn writer() -> (String, Fakes) {
-    let fakes =
-        Fakes::new("routes").whois(common::FakeWhois::new().naming(v4(), login("her@x.test")));
-    (String::new(), fakes)
-}
+use common::{Fakes, actor, deployment};
 
 /// A bare path means the first chain, answering byte for byte as its named path does.
 #[test]
@@ -121,99 +114,6 @@ fn the_tip_route_is_tiny_and_true_and_never_cached() {
         "the tip payload is its heads and nothing else: {payload}"
     );
     assert_eq!(payload.as_object().expect("an object").len(), 1);
-}
-
-/// A push token appends nothing, so no fold would notice this gate failing.
-#[test]
-fn a_named_peer_registers_a_token_and_loopback_may_not() {
-    let (_, fakes) = writer();
-    let heads_before = { fakes.chain.tips().expect("derives") };
-    let base = common::Server::new(
-        std::sync::Arc::new(fakes),
-        deployment([login("her@x.test")], [(login("her@x.test"), actor("ada"))]),
-        Vec::new(),
-    )
-    .start()
-    .base;
-    let token = serde_json::json!({"platform": "android", "token": "a-token-from-the-phone"});
-    let mut response = common::act(&format!("{base}/api/act/device"), &token);
-    assert_eq!(common::status(&response), 200);
-    let payload = common::body_json(&mut response);
-    assert_eq!(payload["ok"], true);
-    assert_eq!(payload["devices"], 1);
-
-    let mut tip = common::get(&format!("{base}/api/tip"));
-    assert_eq!(
-        common::body_json(&mut tip)["heads"],
-        serde_json::json!(
-            heads_before
-                .iter()
-                .map(prodrome_data::event::Hash::as_str)
-                .collect::<Vec<_>>()
-        ),
-        "registering a device must not append an object"
-    );
-}
-
-/// The page's report of the Android app's token (`platform`, `token`) is taken, and a second
-/// report of the same token answers the same: one phone, whatever the count of reports.
-#[test]
-fn the_android_apps_report_and_its_retry_register_one_phone() {
-    let (_, fakes) = writer();
-    let base = common::Server::new(
-        std::sync::Arc::new(fakes),
-        deployment([login("her@x.test")], [(login("her@x.test"), actor("ada"))]),
-        Vec::new(),
-    )
-    .start()
-    .base;
-    let report = serde_json::json!({
-        "platform": "android",
-        "token": "a-token-from-the-phone",
-    });
-    for _ in 0..2 {
-        let mut response = common::act(&format!("{base}/api/act/device"), &report);
-        assert_eq!(common::status(&response), 200);
-        assert_eq!(
-            common::body_json(&mut response),
-            serde_json::json!({"ok": true, "devices": 1})
-        );
-    }
-}
-
-/// A token is one line and a platform one of two, since the file's format is lines.
-#[test]
-fn a_malformed_platform_or_token_is_refused_before_it_is_written() {
-    let (_, fakes) = writer();
-    let base = common::Server::new(
-        std::sync::Arc::new(fakes),
-        deployment([login("her@x.test")], [(login("her@x.test"), actor("ada"))]),
-        Vec::new(),
-    )
-    .start()
-    .base;
-    for (body, why) in [
-        (
-            serde_json::json!({"platform": "windows", "token": "t"}),
-            "unknown variant `windows`, expected `android` or `ios`",
-        ),
-        (
-            serde_json::json!({"platform": "android", "token": "t", "app": "x"}),
-            "unknown field `app`, expected `platform` or `token`",
-        ),
-        (
-            serde_json::json!({"platform": "android", "token": ""}),
-            "token must be one non-empty line",
-        ),
-        (
-            serde_json::json!({"platform": "android", "token": "two\tfields"}),
-            "token must be one non-empty line",
-        ),
-    ] {
-        let mut response = common::act(&format!("{base}/api/act/device"), &body);
-        assert_eq!(common::status(&response), 400, "{body}");
-        assert_eq!(common::body_json(&mut response)["error"], why);
-    }
 }
 
 /// A read's tag is a digest of its bytes: the same answer asked with its tag is a 304 with no

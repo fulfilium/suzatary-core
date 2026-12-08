@@ -1218,6 +1218,9 @@ pub(crate) fn effects<A>(
                     Act::Answer { at, .. } => at.from.clone(),
                     Act::Rename { .. }
                     | Act::Forget { .. }
+                    | Act::Retract { .. }
+                    | Act::CancelWatch { .. }
+                    | Act::Build { .. }
                     | Act::Erase { .. }
                     | Act::Topic { .. }
                     | Act::Seal { .. }

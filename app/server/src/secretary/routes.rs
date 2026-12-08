@@ -2127,15 +2127,16 @@ pub fn dismiss(
     payload(&after.id, caps, cards)
 }
 
-/// `POST …/todo/<id>/build`: file the card whose tap fires a coding session for `todo`, a todo of
-/// the plan store `plan_store`.
+/// Build `todo`, a todo of the plan store `plan_store`, as the ask `ask` of `by` asks: file the
+/// card whose tap fires a coding session for it, named by the ask so that the ask files it once.
 pub fn build(
     caps: &Server<'_>,
-    by: &Tap,
+    by: &Actor,
     cards: &Cards<'_>,
     todo: &TodoRef,
     plan_store: Option<&suzatary_base::chains::ChainName>,
-) -> Answered<wire::ConversationPayload> {
+    ask: &Hash,
+) -> Result<(), Refusal> {
     cards.deployment.builder(&todo.chain, plan_store)?;
     let bound = secretary::bound_of(cards.chains, Some(todo.chain.as_str()))?;
     let at = caps.secretary.clock.now();
@@ -2147,13 +2148,11 @@ pub fn build(
     .map_err(|failed| Refusal::internal(failed.to_string()))?;
     let record = build::record(&believed, todo)?;
     let (conversations, inbox) = (caps.secretary.conversations, caps.secretary.inbox);
-    // One hold, so two builds asked at once are not the same attempt.
-    let _held = inbox.locked()?;
-    let task = build::task(todo, record, build::attempt(&inbox::fold(inbox)?, todo))?;
+    let task = build::task(todo, record, ask)?;
     let conversation = &*build::CONVERSATION;
     let proposer = Proposer::Box;
     filed::opened(conversations, conversation, "Builds", &proposer, at)?;
-    filed::file_held(
+    filed::file(
         conversations,
         inbox,
         &cards
@@ -2167,7 +2166,7 @@ pub fn build(
             proposer,
             proposal: Proposal::Act(Act::CodingSession { task }),
             reasons: Reasons::new(
-                format!("{} asked for {todo} to be built.", by.who().as_str()),
+                format!("{} asked for {todo} to be built.", by.as_str()),
                 vec![Reference::Todo(todo.clone())],
             )
             .map_err(|failed| Refusal::internal(failed.to_string()))?,
@@ -2175,7 +2174,7 @@ pub fn build(
             revises: None,
         },
     )?;
-    payload(conversation, caps, cards)
+    Ok(())
 }
 
 /// `POST …/proposals/<n>/drop`: let a session go, with a reason.
@@ -2252,17 +2251,6 @@ fn card_words(memories: Memories<'_>) -> Result<Vec<wire::CardWords>, Refusal> {
     Ok(words)
 }
 
-/// `POST /api/secretary/memory/<id>/forget`: the fact forgotten and its words deleted.
-pub fn forget(
-    memories: Memories<'_>,
-    clock: &dyn Clock,
-    by: &Actor,
-    id: memory::FactId,
-) -> Answered<wire::MemoryPayload> {
-    memories.forget(id, clock.now(), by)?;
-    memory(memories)
-}
-
 /// `GET /api/secretary/record`: the summaries a call is told.
 pub fn record(
     digests: &suzatary_digest::secretary::digests::Digests<'_>,
@@ -2282,17 +2270,6 @@ pub fn record(
             })
             .collect(),
     })
-}
-
-/// `POST /api/secretary/record/<node>/retract`: the summary and every one above it are asked again.
-pub fn retract(
-    memories: Memories<'_>,
-    clock: &dyn Clock,
-    tap: &signatures::Tap,
-    node: &Hash,
-) -> Answered<RecordPayload> {
-    memories.hold()?.retract(node, clock.now(), tap)?;
-    record(&memories.digests)
 }
 
 fn memory_payload(memory: &memory::Memory) -> wire::MemoryPayload {

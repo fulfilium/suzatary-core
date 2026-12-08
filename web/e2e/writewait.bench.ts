@@ -79,7 +79,6 @@ const results: Timed[] = [
     const asker = await keyed()
     return (await post(asker, "/api/act/key", { key: asker.public })).status
   }),
-  await timed("push token (/api/act/device)", async (n) => (await post(device, "/api/act/device", { platform: "android", token: `measured-${n}` })).status),
 ]
 
 for (const r of results) console.log(`${r.name.padEnd(44)} median ${String(r.median).padStart(6)} ms  slowest ${String(r.slowest).padStart(6)} ms  ${[...new Set(r.statuses)].join(",")}`)
