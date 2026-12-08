@@ -63,7 +63,7 @@ pub fn revoke<E: Schema>(
                                 .is_some_and(|event| event.actor() == actor))
                         && dag.genesis_of(name).as_ref() == Some(&genesis)
                 })
-                .map(|(name, _)| name.clone())
+                .map(|(name, _)| *name)
                 .collect();
             let revoked = mk_key_revoked(genesis, kept, actor.clone(), key.clone())
                 .map_err(|e| StoreError::not_appended("chain", e))?;
@@ -169,10 +169,10 @@ pub fn epoch<E: Schema>(
                 .filter(|name| within(name))
                 .collect();
             match unsigned.first() {
-                None => Ok(Epoch::Standing(epoch.clone())),
+                None => Ok(Epoch::Standing(*epoch)),
                 Some(first) => Err(AdoptError::UnsignedSinceEpoch {
                     count: unsigned.len(),
-                    first: (*first).clone(),
+                    first: *(*first),
                 }),
             }
         })
@@ -241,7 +241,7 @@ pub fn unsigned_writes<E: Schema>(
         .filter(|(name, _)| dag.genesis_of(name).is_some_and(|g| begun.contains(&g)))
         .filter_map(|(name, actor)| {
             Some(UnsignedWrite {
-                name: name.clone(),
+                name: *name,
                 actor: actor.clone(),
                 at: dag.get(name)?.event()?.at(),
             })
@@ -264,7 +264,7 @@ pub fn sign_unsigned<E: Schema>(
         untrusted,
         writes
             .iter()
-            .map(|write| (write.name.clone(), write.actor.clone()))
+            .map(|write| (write.name, write.actor.clone()))
             .collect(),
     )
 }
@@ -295,7 +295,7 @@ fn written<E: Schema>(
     object: &Envelope<E>,
 ) -> Result<Hash, StoreError> {
     let name = seal_hash(object);
-    store.accept(&[(name.clone(), canonical_envelope(object))])?;
+    store.accept(&[(name, canonical_envelope(object))])?;
     sign(store, root.sign(&name))?;
     Ok(name)
 }

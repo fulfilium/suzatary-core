@@ -71,7 +71,7 @@ fn refused(instance: &Path, want: &str) {
 
 fn object(root: &Path, name: &Hash) -> PathBuf {
     root.join("events/objects")
-        .join(format!("{}.py", name.as_str()))
+        .join(format!("{}.py", name.to_hex()))
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn a_chain_that_holds_its_pin_verifies_and_one_never_pinned_does_not() {
 
     let (root, instance, done) = pinned("pins-hold");
     let pins = std::fs::read_to_string(root.join("pins.toml")).expect("the pins are recorded");
-    assert!(pins.contains(done.as_str()), "{pins}");
+    assert!(pins.contains(&done.to_hex()), "{pins}");
     let verified = run(&instance, &["verify", "--pins"]);
     assert!(verified.status.success(), "{}", said(&verified));
     assert!(
@@ -164,7 +164,7 @@ fn a_legacy_chain_holding_an_event_woven_over_two_parents_holds_its_pin() {
         stored(authored("parkingpermit", 1, flat(0.75))),
     ));
     let left = write(&mk_sealed(
-        Some(first.clone()),
+        Some(first),
         stored(authored("left", 2, flat(0.6))),
     ));
     let right = write(&mk_sealed(

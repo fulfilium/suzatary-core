@@ -50,7 +50,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     let operator = Operator::of(&Instance::open(path)?)?;
     let tapped = tap(&operator, &args.card, &args.note, &given)?;
     println!("{}", tapped.conversation);
-    eprintln!("request: {}", tapped.request.as_str());
+    eprintln!("request: {}", tapped.request.to_hex());
     Ok(())
 }
 

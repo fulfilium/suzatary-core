@@ -151,7 +151,7 @@ impl<E: Store, H: Health> Reads<E> for InMemory<E, H> {
             .iter()
             .map(|name| {
                 let object = dag.objects()[name].clone();
-                (name.clone(), object)
+                (*name, object)
             })
             .collect())
     }
@@ -208,7 +208,7 @@ impl<E: Store, H: Health> Prodrome<E> for InMemory<E, H> {
             objects.iter().map(|(name, print)| (name, print)).collect();
         self.store
             .receive(
-                prints.keys().map(|name| (*name).clone()).collect(),
+                prints.keys().map(|name| *(*name)).collect(),
                 &|name| prints.get(name).map(|print| print.as_bytes().to_vec()),
                 Sender::Stranger,
             )

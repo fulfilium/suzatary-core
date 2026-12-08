@@ -413,7 +413,7 @@ pub fn conversation(
         opened: stamp(stored.opened),
         lines: selected
             .iter()
-            .filter_map(|&index| turn_lines.get(index).map(|line| line.as_str().to_owned()))
+            .filter_map(|&index| turn_lines.get(index).map(|line| line.to_hex()))
             .collect(),
         turns: selected
             .iter()

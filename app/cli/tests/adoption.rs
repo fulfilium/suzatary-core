@@ -101,7 +101,7 @@ fn adopting_again_refuses_an_unsigned_write_since_the_epoch_until_it_is_repaired
     assert!(!listed.status.success(), "it signed without being told to");
     let shown = String::from_utf8_lossy(&listed.stdout);
     assert!(
-        shown.contains(&format!("{}\tlife\tada\t", unsigned.as_str())),
+        shown.contains(&format!("{}\tlife\tada\t", unsigned.to_hex())),
         "stdout: {shown}"
     );
     assert!(String::from_utf8_lossy(&listed.stderr).contains("--yes"));

@@ -23,11 +23,11 @@ pub struct Tapped {
 impl Named for Object {
     fn name(&self) -> ReadingName {
         ReadingName::of(
-            std::iter::once(self.id.as_str()).chain(
+            std::iter::once(self.id.as_str().to_owned()).chain(
                 self.reading
                     .answers()
                     .into_iter()
-                    .map(|answer| answer.name.as_str()),
+                    .map(|answer| answer.name.to_hex()),
             ),
         )
     }

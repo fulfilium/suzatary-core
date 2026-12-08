@@ -115,7 +115,7 @@ impl Fold {
             graph
                 .objects()
                 .filter(|(name, _)| !self.lines.holds(name))
-                .map(|(name, object)| (name.clone(), object.clone()))
+                .map(|(name, object)| (*name, object.clone()))
                 .collect()
         });
         let mut given = BTreeMap::new();
@@ -135,7 +135,7 @@ impl Fold {
             self.lines
                 .names()
                 .filter(|name| graph.dag().get(name).is_none())
-                .cloned()
+                .copied()
                 .collect()
         });
         crate::parts::part("ring", || self.lines.keys(&given, &[]));

@@ -44,13 +44,13 @@ impl Requests {
         Self {
             records: Docs::new(
                 "request store",
-                move |name: &Hash| at.join(format!("{}.json", name.as_str())),
+                move |name: &Hash| at.join(format!("{}.json", name.to_hex())),
                 &RECORD,
             ),
             dir,
             answers: Docs::new(
                 "answer store",
-                move |name: &Hash| answered_at.join(format!("{}.json", name.as_str())),
+                move |name: &Hash| answered_at.join(format!("{}.json", name.to_hex())),
                 &DocCodec::JSON,
             ),
             answered,
@@ -155,7 +155,7 @@ const RECORD: DocCodec<Hash, Requested> = DocCodec {
     print: |_, record| serde_json::to_vec(record).map_err(|e| e.to_string()),
     parse: |name, bytes| {
         let record: Requested = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        Ok((record.name == name.as_str()).then_some(record))
+        Ok((record.name == name.to_hex()).then_some(record))
     },
 };
 
@@ -178,7 +178,7 @@ mod tests {
             .expect("a seed")
             .sign(&prodrome_memo::name(seed, []));
         Requested {
-            name: signed.object.as_str().to_owned(),
+            name: signed.object.to_hex(),
             method: "POST".to_owned(),
             target: "/api/act/add".to_owned(),
             at: "2026-10-09T12:00:00".to_owned(),

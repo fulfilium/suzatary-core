@@ -82,7 +82,7 @@ impl serde::Serialize for Covered {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct as _;
         let mut covered = to.serialize_struct("Covered", 2)?;
-        covered.serialize_field("line", self.line.as_str())?;
+        covered.serialize_field("line", &self.line.to_hex())?;
         covered.serialize_field("taint", self.taint.as_str())?;
         covered.end()
     }

@@ -63,7 +63,7 @@ impl Calendar {
                 .into_iter()
                 .flat_map(|slot| registers.reading(slot))
                 .collect();
-            writes.sort_by(|a, b| a.name.cmp(&b.name));
+            writes.sort_by_key(|a| a.name);
             writes.dedup_by(|a, b| a.name == b.name);
             for stamp in writes {
                 match Occurrence::of(&stamp.event) {

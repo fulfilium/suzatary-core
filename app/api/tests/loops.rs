@@ -93,7 +93,7 @@ fn chain() -> Vec<(Hash, Envelope<ChainEvent>)> {
     let mut objects: Vec<(Hash, Envelope<ChainEvent>)> = Vec::new();
     for event in events {
         let object = mk_sealed(
-            objects.last().map(|(name, _)| name.clone()),
+            objects.last().map(|(name, _)| *name),
             suzatary_record::record::stored(event),
         );
         objects.push((seal_hash(&object), object));

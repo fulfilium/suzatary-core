@@ -46,7 +46,7 @@ fn after<E: Schema>(store: &dyn Prodrome<E>) -> Datetime {
 fn names(names: &[Hash]) -> String {
     names
         .iter()
-        .map(|name| &name.as_str()[..12])
+        .map(|name| name.to_hex()[..12].to_owned())
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -60,7 +60,7 @@ fn reading(
 ) -> String {
     let mut out = String::new();
     let objects = store.objects().expect("reads");
-    let order: Vec<Hash> = objects.iter().map(|(name, _)| name.clone()).collect();
+    let order: Vec<Hash> = objects.iter().map(|(name, _)| *name).collect();
     writeln!(out, "## {label}").expect("a string");
     writeln!(out, "order {}", names(&order)).expect("a string");
     writeln!(out, "tips {}", names(&store.tips().expect("tips"))).expect("a string");
@@ -186,10 +186,10 @@ fn writes_on_a_legacy_chain() {
     for name in &written {
         let (_, bytes) = fresh
             .iter()
-            .find(|(path, _)| path.ends_with(format!("{}.py", name.as_str())))
+            .find(|(path, _)| path.ends_with(format!("{}.py", name.to_hex())))
             .expect("a written object");
         let print = std::str::from_utf8(bytes).expect("text");
-        writeln!(shown, "{}\n{print}", name.as_str()).expect("a string");
+        writeln!(shown, "{}\n{print}", name.to_hex()).expect("a string");
     }
     let pinned = std::fs::read_to_string(legacy().join("appended.txt")).expect("the pin");
     assert_eq!(shown, pinned, "the objects two writes add, in order");

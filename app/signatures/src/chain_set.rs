@@ -117,7 +117,7 @@ pub struct Held<'a> {
 impl Held<'_> {
     /// The set's `stores` with `member` as the reading of `genesis`, calling its own bodies.
     fn priced(&self, stores: Stores, genesis: &Hash, member: fpl::Member) -> Stores {
-        let key = Prodrome::Genesis(genesis.clone());
+        let key = Prodrome::Genesis(*genesis);
         let bodies = self.sides.1.get(&key).cloned().unwrap_or_default();
         stores.defining(key.clone(), bodies).with(key, member)
     }
@@ -164,7 +164,7 @@ fn node_of<'s>(
     row: &Entry,
     home: Option<&Hash>,
 ) -> Option<(fpl::Node, &'s fpl::Member)> {
-    let prodrome = Prodrome::Genesis(row.genesis.as_ref().or(home)?.clone());
+    let prodrome = Prodrome::Genesis(*row.genesis.as_ref().or(home)?);
     let member = stores.member(&prodrome)?;
     Some((fpl::Node::new(prodrome, row.key.as_str()), member))
 }
@@ -208,13 +208,12 @@ impl<'a> ChainSet<'a> {
         let member = match read {
             Ok(Some((genesis, member))) => {
                 self.displaced.remove(held.name);
-                let key = Prodrome::Genesis(genesis.clone());
-                if let Some(owner) = self.owners.insert(genesis.clone(), held.name.clone())
+                let key = Prodrome::Genesis(genesis);
+                if let Some(owner) = self.owners.insert(genesis, held.name.clone())
                     && owner != *held.name
                     && let Some(earlier) = self.stores.member(&key)
                 {
-                    self.displaced
-                        .insert(owner, (genesis.clone(), earlier.clone()));
+                    self.displaced.insert(owner, (genesis, earlier.clone()));
                 }
                 self.stores = held
                     .priced(std::mem::take(&mut self.stores), &genesis, member)

@@ -595,7 +595,7 @@ impl Transcript {
                 .iter()
                 .filter_map(|&line| {
                     Some(Covered {
-                        line: self.lines[line].name.clone(),
+                        line: self.lines[line].name,
                         taint: judged(line)?,
                     })
                 })
@@ -730,7 +730,7 @@ pub fn folding(writes: &[(Write<'_>, Entry)]) -> Folding {
     let mut lines: Vec<Written> = order
         .into_iter()
         .map(|(at, rests_on)| Written {
-            name: writes[at].0.name.clone(),
+            name: *writes[at].0.name,
             line: writes[at].0.line.clone(),
             entry: writes[at].1.clone(),
             rests_on,
@@ -903,7 +903,7 @@ impl suzatary_triage::rule::Named for Transcript {
                 .iter()
                 .enumerate()
                 .filter(|(at, _)| !rested_on.contains(at))
-                .map(|(_, written)| written.name.as_str()),
+                .map(|(_, written)| written.name.to_hex()),
         )
     }
 }
@@ -1039,7 +1039,7 @@ impl Retired {
                     .map(|(from, reseals)| {
                         (
                             from.clone(),
-                            reseals.into_iter().map(|(name, _)| name.clone()).collect(),
+                            reseals.into_iter().map(|(name, _)| *name).collect(),
                         )
                     })
                     .collect();
@@ -1945,7 +1945,7 @@ pub fn judgments<'e>(entries: impl IntoIterator<Item = &'e Entry>) -> BTreeMap<H
     for entry in entries {
         if let Entry::Began { covers, .. } = entry {
             for covered in covers {
-                let taint = judgments.entry(covered.line.clone()).or_default();
+                let taint = judgments.entry(covered.line).or_default();
                 *taint = taint.join(covered.taint);
             }
         }

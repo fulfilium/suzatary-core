@@ -66,14 +66,14 @@ fn resting_on(own: &[Bare], refused: &BTreeSet<Hash>) -> BTreeSet<Hash> {
     let mut out: BTreeSet<Hash> = refused.clone();
     for n in own {
         if n.rests_on.iter().any(|p| out.contains(p)) {
-            out.insert(n.name.clone());
+            out.insert(n.name);
         }
     }
     out
 }
 
 fn names<'a>(nodes: impl IntoIterator<Item = &'a Bare>) -> BTreeSet<Hash> {
-    nodes.into_iter().map(|n| n.name.clone()).collect()
+    nodes.into_iter().map(|n| n.name).collect()
 }
 
 fn answer(n: u8) -> Answer {
@@ -111,7 +111,7 @@ proptest! {
             .iter()
             .zip(&refusing)
             .filter(|(_, r)| **r)
-            .map(|(n, _)| n.name.clone())
+            .map(|(n, _)| n.name)
             .collect();
 
         let mut refused = Writes::default();
@@ -121,7 +121,7 @@ proptest! {
                 .enumerate()
                 .map(|(i, n)| {
                     let kind = if i % 2 == 0 { Grounds::Final } else { Grounds::Outdated };
-                    (n.clone(), (kind, "refused".to_owned()))
+                    (*n, (kind, "refused".to_owned()))
                 })
                 .collect(),
         );
@@ -135,12 +135,12 @@ proptest! {
         let of_gone: BTreeSet<Hash> = own
             .iter()
             .filter(|n| n.prodrome.as_ref().is_some_and(|p| gone.contains(p)))
-            .map(|n| n.name.clone())
+            .map(|n| n.name)
             .collect();
         let lost = resting_on(&own, &of_gone);
         let standing: BTreeSet<Hash> = own
             .iter()
-            .map(|n| n.name.clone())
+            .map(|n| n.name)
             .filter(|n| !taken_back.contains(n) && !lost.contains(n))
             .collect();
         prop_assert_eq!(names(never.standing(in_rows, &gone)), standing);
@@ -149,7 +149,7 @@ proptest! {
         let refused_now: BTreeSet<Hash> = refused
             .iter()
             .filter(|o| matches!(&o.answer, Answer::Refused { kind: Refusal::Final | Refusal::Outdated, .. }))
-            .map(|o| o.node.name.clone())
+            .map(|o| o.node.name)
             .collect();
         prop_assert_eq!(refused_now, f);
     }
@@ -171,13 +171,13 @@ proptest! {
             .iter()
             .zip(&letting)
             .filter(|(_, l)| **l)
-            .map(|(n, _)| n.name.clone())
+            .map(|(n, _)| n.name)
             .collect();
 
         let mut let_go = Writes::default();
         let_go.write(own.clone());
         let moved = let_go.let_go(&g);
-        let_go.refused(g.iter().map(|n| (n.clone(), (Grounds::Final, "refused".to_owned()))).collect());
+        let_go.refused(g.iter().map(|n| (*n, (Grounds::Final, "refused".to_owned()))).collect());
         let taken_back = resting_on(&own, &g);
         prop_assert_eq!(names(moved.iter().map(|o| &o.node)), taken_back.clone());
         let mut never = Writes::default();
@@ -203,7 +203,7 @@ proptest! {
         let mut moves: Vec<Vec<Own<Bare>>> = vec![made.write(all.clone())];
         for (i, a) in &answers {
             if let Some(n) = all.get(*i) {
-                moves.push(made.answered([(n.name.clone(), answer(*a))]));
+                moves.push(made.answered([(n.name, answer(*a))]));
             }
         }
         let k = usize::try_from(order % moves.len() as u64).unwrap_or(0);
@@ -211,8 +211,8 @@ proptest! {
         for m in moves[k..].iter().chain(&moves[..k]).chain(&moves) {
             shuffled.apply(m);
         }
-        let held: BTreeMap<Hash, Answer> = made.iter().map(|o| (o.node.name.clone(), o.answer.clone())).collect();
-        let again: BTreeMap<Hash, Answer> = shuffled.iter().map(|o| (o.node.name.clone(), o.answer.clone())).collect();
+        let held: BTreeMap<Hash, Answer> = made.iter().map(|o| (o.node.name, o.answer.clone())).collect();
+        let again: BTreeMap<Hash, Answer> = shuffled.iter().map(|o| (o.node.name, o.answer.clone())).collect();
         prop_assert_eq!(held, again);
         for m in &moves {
             prop_assert_eq!(shuffled.moves(m), 0, "a move taken in already is no news");
@@ -238,7 +238,7 @@ proptest! {
         let all = dag(&parents);
         let mut made = Writes::default();
         let _ = made.write(all.clone());
-        let weight = |n: &Bare| weights[n.name.as_str().chars().last().and_then(|c| c.to_digit(16)).unwrap_or(0) as usize % weights.len()];
+        let weight = |n: &Bare| weights[n.name.to_hex().chars().last().and_then(|c| c.to_digit(16)).unwrap_or(0) as usize % weights.len()];
         let fit = Fit { most, bytes };
         let pieces = made.pieces(|_| false, |_| Role::Change, fit, weight);
         let flat: Vec<&Hash> = pieces.iter().flatten().map(|n| &n.name).collect();
@@ -263,16 +263,16 @@ fn a_write_answered_later_waits_and_goes_again() {
         kind: Refusal::Later,
         reason: "it is dated 600 s ahead of the box's clock".to_owned(),
     };
-    let _ = made.answered([(all[0].name.clone(), later)]);
+    let _ = made.answered([(all[0].name, later)]);
     let waiting: Vec<(Hash, String)> = made
         .waiting()
         .into_iter()
-        .map(|(n, why)| (n.name.clone(), why))
+        .map(|(n, why)| (n.name, why))
         .collect();
     assert_eq!(
         waiting,
         vec![(
-            all[0].name.clone(),
+            all[0].name,
             "it is dated 600 s ahead of the box's clock".to_owned()
         )]
     );
@@ -302,13 +302,13 @@ fn run(writes: &mut Writes<Bare>, all: &[Bare], steps: &[Step]) -> Vec<Vec<Own<B
         .iter()
         .map(|s| match s {
             Step::Write(i) => writes.write(vec![all[*i].clone()]),
-            Step::Answer(i, a) => writes.answered([(all[*i].name.clone(), answer(*a))]),
+            Step::Answer(i, a) => writes.answered([(all[*i].name, answer(*a))]),
             Step::LetGo(i) => {
                 let before: BTreeMap<Hash, Answer> = writes
                     .iter()
-                    .map(|o| (o.node.name.clone(), o.answer.clone()))
+                    .map(|o| (o.node.name, o.answer.clone()))
                     .collect();
-                let moved = writes.let_go(&BTreeSet::from([all[*i].name.clone()]));
+                let moved = writes.let_go(&BTreeSet::from([all[*i].name]));
                 for o in &moved {
                     assert_ne!(
                         before.get(&o.node.name),
@@ -359,7 +359,7 @@ proptest! {
             right.apply(m);
         }
         let read = |w: &Writes<Bare>| -> BTreeMap<Hash, Answer> {
-            w.iter().map(|o| (o.node.name.clone(), o.answer.clone())).collect()
+            w.iter().map(|o| (o.node.name, o.answer.clone())).collect()
         };
         prop_assert_eq!(read(&left), read(&right));
 
@@ -376,7 +376,7 @@ proptest! {
                     matches!(answers.get(&n.name), Some(Answer::Refused { kind: Refusal::Final | Refusal::Outdated, .. }))
                         || n.rests_on.iter().any(|p| back.contains(p) || answers.get(p) == Some(&Answer::LetGo))
                 })
-                .map(|n| n.name.clone())
+                .map(|n| n.name)
                 .collect();
             if more.is_empty() {
                 break;

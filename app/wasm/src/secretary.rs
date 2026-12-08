@@ -60,7 +60,7 @@ fn named(what: &str, names: Vec<String>) -> Result<Copied, JsError> {
 
 /// What every answer block's key begins with: its template's function.
 fn answer_prefix() -> String {
-    format!("{} ", suzatary_todo::rendering::ANSWER.function().as_str())
+    format!("{} ", suzatary_todo::rendering::ANSWER.function().to_hex())
 }
 
 /// A block of a model's answer as a page asks the box for its HTML, and the slot of the turn it
@@ -182,7 +182,14 @@ impl Lines {
 
     /// `[<name>, …]`: every print these lines hold.
     pub fn held(&self) -> Result<String, JsError> {
-        json(&self.0.lines.names().map(Hash::as_str).collect::<Vec<_>>())
+        json(
+            &self
+                .0
+                .lines
+                .names()
+                .map(|name| name.to_hex())
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// Moves with each change of the prints held: a reading of which are held is named by it.
@@ -236,7 +243,7 @@ impl Lines {
         };
         let plan = self.0.plan(quota);
         json(&serde_json::json!({
-            "keep": plan.keep.iter().map(|name| name.as_str()).collect::<Vec<_>>(),
+            "keep": plan.keep.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
             "ahead": plan.ahead,
         }))
     }
@@ -551,9 +558,9 @@ impl Lines {
             .into_iter()
             .map(|out| {
                 serde_json::json!({
-                    "name": out.name.as_str(),
+                    "name": out.name.to_hex(),
                     "why": out.why.as_ref().map_or_else(|| "not held".to_owned(), |why| unread(&out.name, why)),
-                    "resting": out.resting.iter().map(Hash::as_str).collect::<Vec<_>>(),
+                    "resting": out.resting.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
                 })
             })
             .collect();
@@ -636,10 +643,11 @@ impl Lines {
             .rulings(id)
             .into_iter()
             .filter(|(own, ruling)| {
-                matches!(ruling, Ruling::Refused { .. }) || drawn.contains(own.drawn_on().as_str())
+                matches!(ruling, Ruling::Refused { .. })
+                    || drawn.contains(own.drawn_on().to_hex().as_str())
             })
             .map(|(own, ruling)| suzatary_topics::wire::topics::Waiting {
-                line: own.drawn_on().as_str().to_owned(),
+                line: own.drawn_on().to_hex(),
                 ruling: suzatary_topics::wire::topics::Ruling::of(ruling),
             })
             .collect();
@@ -726,7 +734,7 @@ fn unread(name: &Hash, why: &Unread) -> String {
     match why {
         Unread::Tampered(computed) => format!(
             "does not hash to its own name (tampered/corrupt): its bytes hash to {}",
-            computed.as_str()
+            computed.to_hex()
         ),
         Unread::Io(_) | Unread::NotText | Unread::Unparsed(_) => {
             format!("failed to parse: {}", why.refusal(name))
@@ -754,11 +762,7 @@ impl Proposals {
     /// The taps this device wrote, those the box does not hold among them.
     pub(crate) fn here(&self) -> Here {
         let replica = self.0.replica();
-        let unsent = replica
-            .unsent()
-            .into_iter()
-            .map(|o| o.name().clone())
-            .collect();
+        let unsent = replica.unsent().into_iter().map(|o| *o.name()).collect();
         let own = replica
             .own()
             .filter_map(|own| {
@@ -767,7 +771,7 @@ impl Proposals {
                 let event = envelope.event()?;
                 matches!(event.said, Said::Tapped(_)).then(|| Sealed {
                     proposal: event.proposal.clone(),
-                    name: own.node.name().clone(),
+                    name: *own.node.name(),
                     at: event.at,
                     door: match &own.answer {
                         Answer::Refused {

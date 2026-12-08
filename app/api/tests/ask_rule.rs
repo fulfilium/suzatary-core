@@ -59,7 +59,7 @@ fn post(event: AskEvent, seed: Option<&str>) -> Received {
     let genesis: Envelope<AskEvent> =
         Envelope::Genesis(mk_genesis("asks", &"0".repeat(32)).expect("a genesis"));
     let begun = seal_hash(&genesis);
-    let held: Dag<AskEvent> = [(begun.clone(), genesis)].into_iter().collect();
+    let held: Dag<AskEvent> = [(begun, genesis)].into_iter().collect();
     let change = Envelope::Change(mk_change(begun, Vec::new(), event).expect("a change"));
     let mut prints = vec![canonical_envelope(&change)];
     if let Some(seed) = seed {
@@ -97,7 +97,7 @@ fn as_device(event: &AskEvent) -> AskEvent {
 /// The ask as a tab would write it with a name that is not its own.
 fn misnamed(ask: Ask) -> AskEvent {
     let event = AskEvent::asked(ask, at(1), device());
-    let print = canonical(&event).replace(event.key().as_str(), &"f".repeat(64));
+    let print = canonical(&event).replace(&event.key().to_hex(), &"f".repeat(64));
     parse_event(&AskVocabulary, &print).expect("a misnamed ask still reads")
 }
 

@@ -1538,7 +1538,7 @@ fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
             let asked = crate::commands::ask::ask(&operator, &id, text)?;
             println!("{}", asked.answer);
             eprintln!("conversation: {}", asked.conversation);
-            eprintln!("line: {}", asked.line.as_str());
+            eprintln!("line: {}", asked.line.to_hex());
             Ok(())
         }
         Action::Brief {

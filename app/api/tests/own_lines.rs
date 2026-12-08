@@ -77,7 +77,7 @@ fn the_tab_s_own_line_is_the_line_the_box_serves() {
     let theirs = served
         .nodes
         .iter()
-        .find(|n| n.hash == name.as_str())
+        .find(|n| n.hash == name.to_hex())
         .expect("the box serves the tab's line");
     assert_eq!(
         theirs,
@@ -189,11 +189,8 @@ fn through_the_route(
     ada: &Actor,
 ) -> suzatary_lines::wire::lines::ReceiptPayload {
     let objects = signed_objects(own);
-    let keys: BTreeMap<String, Vec<String>> = [(
-        own.name().as_str().to_owned(),
-        own.keys().into_values().collect(),
-    )]
-    .into();
+    let keys: BTreeMap<String, Vec<String>> =
+        [(own.name().to_hex(), own.keys().into_values().collect())].into();
     let slot_keys = SlotKeys::parse(&keys).expect("the keys parse");
     let keep = |taken: &[prodrome_data::event::Hash]| {
         for name in taken {
@@ -248,7 +245,7 @@ fn a_line_posted_through_the_route_is_adopted_with_its_keys_kept() {
         let own = &owned[0].node;
         let receipt = through_the_route(&lines, own, &ada);
         assert!(
-            receipt.adopted.contains(&name.as_str().to_owned()),
+            receipt.adopted.contains(&name.to_hex()),
             "taken: {receipt:?}"
         );
         for key in own.keys().into_keys() {
@@ -294,7 +291,7 @@ fn a_posted_key_never_opens_erased_words() {
     let receipt = through_the_route(&lines, own, &ada);
     assert!(receipt.adopted.is_empty(), "{receipt:?}");
     assert!(
-        receipt.refused.iter().any(|r| r.hash == posted.as_str()),
+        receipt.refused.iter().any(|r| r.hash == posted.to_hex()),
         "{receipt:?}"
     );
     assert!(
@@ -389,7 +386,7 @@ fn an_own_turn_reads_its_words_after_the_skeleton_names_it() {
     let opening: Vec<_> = served
         .nodes
         .iter()
-        .filter(|n| n.hash != owned[0].node.name().as_str())
+        .filter(|n| n.hash != owned[0].node.name().to_hex())
         .map(|n| prodrome_data::event::Hash::new(n.hash.clone()).expect("a name"))
         .collect();
     tab.piece(
@@ -402,7 +399,7 @@ fn an_own_turn_reads_its_words_after_the_skeleton_names_it() {
     let prints: Vec<_> = opening
         .iter()
         .zip(lines.lines.literals(&opening).expect("reads"))
-        .filter_map(|(name, literal)| Some((name.clone(), literal?.into_bytes())))
+        .filter_map(|(name, literal)| Some((*name, literal?.into_bytes())))
         .collect();
     tab.lines.hold(prints, &[]);
     // A purge husks each line no key held opens; the own line's key is held.
@@ -434,7 +431,7 @@ fn a_taken_own_line_is_free_once_its_keys_land() {
         &fixed(17),
     );
     handed_over(&lines, &owned[0].node, &ada);
-    let _ = tab.answered(vec![(name.clone(), Answer::Taken)]);
+    let _ = tab.answered(vec![(name, Answer::Taken)]);
     let free = |tab: &HeldReplica| -> Vec<bool> {
         tab.own_taken()
             .into_iter()
@@ -465,7 +462,7 @@ fn an_own_line_erased_elsewhere_lets_its_key_go() {
     );
     let key_names: std::collections::BTreeSet<_> = owned[0].node.keys().into_keys().collect();
     handed_over(&lines, &owned[0].node, &ada);
-    let _ = tab.answered(vec![(name.clone(), Answer::Taken)]);
+    let _ = tab.answered(vec![(name, Answer::Taken)]);
 
     transcript::erase(
         lines.conversations(),
@@ -503,7 +500,7 @@ fn names(
 )> {
     rulings
         .into_iter()
-        .map(|(own, ruling)| (own.name().clone(), ruling))
+        .map(|(own, ruling)| (*own.name(), ruling))
         .collect()
 }
 
@@ -521,10 +518,7 @@ fn a_line_the_rows_hold_has_no_ruling_whatever_its_answer() {
         1,
         &fixed(23),
     );
-    assert_eq!(
-        names(tab.rulings(&DEFAULT)),
-        [(name.clone(), Ruling::Unsent)]
-    );
+    assert_eq!(names(tab.rulings(&DEFAULT)), [(name, Ruling::Unsent)]);
     // The box takes it, and its answer never reaches the tab.
     handed_over(&lines, &owned[0].node, &ada);
     land_keyless(&mut tab, &lines, 1);
@@ -544,7 +538,7 @@ fn a_refused_own_line_leaves_the_tab_s_transcript() {
     let held: Vec<_> = lines.lines.objects().expect("held").into_iter().collect();
     tab.lines.hold(
         held.iter()
-            .map(|(name, object)| (name.clone(), canonical_envelope(object).into_bytes()))
+            .map(|(name, object)| (*name, canonical_envelope(object).into_bytes()))
             .collect(),
         &[],
     );
@@ -563,7 +557,7 @@ fn a_refused_own_line_leaves_the_tab_s_transcript() {
         kind: Refusal::Final,
         reason: "never".to_owned(),
     };
-    let _ = tab.answered(vec![(name.clone(), never)]);
+    let _ = tab.answered(vec![(name, never)]);
     assert_eq!(turns(&mut tab), 0, "the refused question is no turn");
     assert!(
         matches!(names(tab.rulings(&DEFAULT)).as_slice(), [(n, Ruling::Refused { .. })] if *n == name),
@@ -584,9 +578,9 @@ fn a_refused_edit_gives_its_words_back_as_an_edit() {
         &mut tab,
         Sealing::Again {
             conversation: DEFAULT.clone(),
-            question: asked.clone(),
+            question: asked,
             how: AskedAgain::Edit(question("Is the zephyr permit due this week?")),
-            seen: vec![asked.clone()],
+            seen: vec![asked],
         },
         2,
         &fixed(37),
@@ -594,13 +588,13 @@ fn a_refused_edit_gives_its_words_back_as_an_edit() {
     let edited = owned
         .iter()
         .find(|own| own.node.rests_on().contains(&again))
-        .map(|own| own.node.name().clone())
+        .map(|own| *own.node.name())
         .expect("the edit's question");
     let never = Answer::Refused {
         kind: Refusal::Final,
         reason: "never".to_owned(),
     };
-    let _ = tab.answered(vec![(edited.clone(), never)]);
+    let _ = tab.answered(vec![(edited, never)]);
     let ruled = names(tab.rulings(&DEFAULT));
     assert!(
         ruled.iter().any(|(name, ruling)| *name == edited
@@ -653,7 +647,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     );
     let never = |name: &prodrome_data::event::Hash| {
         (
-            name.clone(),
+            *name,
             Answer::Refused {
                 kind: Refusal::Final,
                 reason: "say something".to_owned(),
@@ -673,7 +667,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     let words: std::collections::BTreeSet<_> = tab
         .rulings(&ConversationId::new(topic.clone()).expect("an id"))
         .into_iter()
-        .map(|(own, _)| own.name().clone())
+        .map(|(own, _)| *own.name())
         .collect();
     let _ = tab.acted(&words);
     assert!(
@@ -730,13 +724,13 @@ fn a_tab_that_missed_a_let_go_never_posts_it_again() {
     let mut second = pulled(&lines);
     let _ = second.take_own(&first.own().iter().cloned().collect::<Vec<_>>());
     let _ = first.answered(vec![(
-        refused.clone(),
+        refused,
         Answer::Refused {
             kind: Refusal::Final,
             reason: "never".to_owned(),
         },
     )]);
-    let acted: BTreeSet<_> = [refused.clone()].into();
+    let acted: BTreeSet<_> = [refused].into();
     let _ = first.acted(&acted);
     let released = first.releasable(&BTreeSet::new());
     assert_eq!(released.refused, acted, "let go as refused, by name");
@@ -752,7 +746,7 @@ fn a_tab_that_missed_a_let_go_never_posts_it_again() {
         )
         .into_iter()
         .flatten()
-        .map(|own| own.name().clone())
+        .map(|own| *own.name())
         .collect()
     };
     assert!(!posts(&second).contains(&refused), "never posted again");
@@ -808,14 +802,14 @@ proptest::proptest! {
         }
         let never = Answer::Refused { kind: Refusal::Final, reason: "never".to_owned() };
         let _ = tab.answered(
-            chain.iter().zip(&refused).filter(|(_, r)| **r).map(|(name, _)| (name.clone(), never.clone())).collect(),
+            chain.iter().zip(&refused).filter(|(_, r)| **r).map(|(name, _)| (*name, never.clone())).collect(),
         );
-        let prints: BTreeMap<_, _> = tab.own().iter().map(|own| (own.node.name().clone(), own.node.print().to_owned())).collect();
+        let prints: BTreeMap<_, _> = tab.own().iter().map(|own| (*own.node.name(), own.node.print().to_owned())).collect();
         let told: BTreeSet<String> = chain.iter().zip(&told).filter(|(_, t)| **t).map(|(name, _)| prints[name].clone()).collect();
-        let acted: BTreeSet<prodrome_data::event::Hash> = chain.iter().zip(&acted).filter(|(_, a)| **a).map(|(name, _)| name.clone()).collect();
+        let acted: BTreeSet<prodrome_data::event::Hash> = chain.iter().zip(&acted).filter(|(_, a)| **a).map(|(name, _)| *name).collect();
         let _ = tab.acted(&acted);
         let going = tab.releasable(&told).prints;
-        let held_back: BTreeSet<_> = tab.own().refusals().into_iter().map(|(own, _, _)| own.name().clone()).collect();
+        let held_back: BTreeSet<_> = tab.own().refusals().into_iter().map(|(own, _, _)| *own.name()).collect();
 
         // No record goes while a line still held back rests on it.
         for own in tab.own().iter() {
@@ -1020,7 +1014,7 @@ fn two_tabs(
                         "a refusal with words not acted on is let go"
                     );
                 }
-                acted_row.extend(released.refused.iter().cloned());
+                acted_row.extend(released.refused.iter().copied());
                 let_go.extend(released.refused);
                 row = Writes::of(
                     &row.iter()
@@ -1056,7 +1050,7 @@ fn two_tabs(
                     .iter()
                     .rev()
                     .find(|own| own.drawn_on() == own.name())
-                    .map(|own| own.name().clone())
+                    .map(|own| *own.name())
                 else {
                     continue;
                 };
@@ -1068,7 +1062,7 @@ fn two_tabs(
                 if let Ok((owned, _, _)) = tabs[t].seal(
                     Sealing::Again {
                         conversation: DEFAULT.clone(),
-                        question: asked.clone(),
+                        question: asked,
                         how,
                         seen: vec![asked],
                     },
@@ -1085,8 +1079,7 @@ fn two_tabs(
                     // The box answers as its door does: a line it holds is taken already, and a
                     // taken line has no ruling to act on.
                     if held().contains(line.name()) {
-                        let (moved, _) =
-                            tabs[t].answered(vec![(line.name().clone(), Answer::Taken)]);
+                        let (moved, _) = tabs[t].answered(vec![(*line.name(), Answer::Taken)]);
                         row.apply(&moved);
                         continue;
                     }
@@ -1095,11 +1088,11 @@ fn two_tabs(
                         kind: Refusal::Final,
                         reason: "never".to_owned(),
                     };
-                    let (moved, _) = tabs[t].answered(vec![(line.name().clone(), never)]);
+                    let (moved, _) = tabs[t].answered(vec![(*line.name(), never)]);
                     row.apply(&moved);
                     if act {
-                        let names: BTreeSet<_> = [line.name().clone()].into();
-                        acted_row.extend(names.iter().cloned());
+                        let names: BTreeSet<_> = [*line.name()].into();
+                        acted_row.extend(names.iter().copied());
                         let _ = tabs[t].acted(&names);
                     }
                 }
@@ -1142,7 +1135,7 @@ fn two_tabs(
                     .filter(|(_, r)| matches!(r, Ruling::Refused { .. }))
                     .map(|(name, _)| name)
                     .collect();
-                acted_row.extend(names.iter().cloned());
+                acted_row.extend(names.iter().copied());
                 let _ = tabs[t].acted(&names);
             }
         }
@@ -1162,7 +1155,7 @@ fn two_tabs(
                 let beneath = dag.closure(
                     deps.iter()
                         .filter(|other| *other != parent)
-                        .map(|other| (*other).clone()),
+                        .map(|other| *(*other)),
                 );
                 proptest::prop_assert!(
                     !beneath.contains(*parent),

@@ -539,10 +539,7 @@ pub(crate) fn whole<E: Schema>(store: &dyn Reads<E>, store_name: &str) -> Result
     if left_out.is_empty() {
         return Ok(());
     }
-    let names: Vec<&str> = left_out
-        .iter()
-        .map(prodrome_data::event::Hash::as_str)
-        .collect();
+    let names: Vec<String> = left_out.iter().map(|name| name.to_hex()).collect();
     Err(Refusal::conflict(format!(
         "the {store_name} store's read left out {}: nothing is deleted or decided until it reads \
          whole",

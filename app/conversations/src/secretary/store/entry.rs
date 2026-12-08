@@ -271,5 +271,5 @@ fn line_name<S: serde::Serializer>(
     name: &prodrome_data::event::Hash,
     to: S,
 ) -> Result<S::Ok, S::Error> {
-    to.serialize_str(name.as_str())
+    to.collect_str(name)
 }

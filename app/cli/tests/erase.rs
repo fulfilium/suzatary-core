@@ -160,16 +160,12 @@ fn an_erasure_takes_the_summaries_that_read_it() {
         .history
         .append(
             suzatary_digest::secretary::digest_event::summarized(
-                root.name().clone(),
+                *root.name(),
                 prodrome_data::literal::Datetime::new(2026, 10, 9, 9, 0, 0, 0).expect("an instant"),
                 suzatary_digest::secretary::digests::compactor(),
                 &text,
                 suzatary_digest::secretary::digest_event::Attempt {
-                    over: root
-                        .children()
-                        .iter()
-                        .map(|child| child.name().clone())
-                        .collect(),
+                    over: root.children().iter().map(|child| *child.name()).collect(),
                     model: suzatary_digest::model_name::ModelName::parse("claude-sonnet-5-5")
                         .expect("a model"),
                     taint: root.measure().taint,

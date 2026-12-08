@@ -21,8 +21,8 @@ pub fn memo_name(own: &str, children: Vec<String>) -> Result<String, JsError> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| refused(e.to_string()))?;
     Ok(prodrome_memo::name(own.as_bytes(), &children)
-        .as_str()
-        .to_owned())
+        .to_hex()
+        .clone())
 }
 
 /// The keys the worker's table holds before the least recently used go.
@@ -248,7 +248,7 @@ impl Blocks {
         Blocks {
             own: suzatary_todo::rendering::kept()
                 .iter()
-                .map(|name| name.as_str().to_owned())
+                .map(|name| name.to_hex())
                 .collect(),
             table: Table::new(capacity),
         }
@@ -467,7 +467,7 @@ mod tests {
     use proptest::prelude::*;
 
     fn key() -> impl Strategy<Value = String> {
-        let function = |i: usize| suzatary_todo::rendering::kept()[i].as_str().to_owned();
+        let function = |i: usize| suzatary_todo::rendering::kept()[i].to_hex();
         prop_oneof![
             (0..2usize, 0..2u8).prop_map(move |(f, n)| format!("{} k{n}", function(f))),
             Just("0000 stranger".to_owned()),
@@ -713,7 +713,7 @@ mod tests {
     #[test]
     fn a_sweep_lets_go_a_key_of_another_build_though_the_lines_keep_it() {
         let mut blocks = Blocks::new();
-        let own = format!("{} a", suzatary_todo::rendering::kept()[1].as_str());
+        let own = format!("{} a", suzatary_todo::rendering::kept()[1].to_hex());
         let held = serde_json::json!([own, "0000 b", format!("{own}2")]).to_string();
         let kept = serde_json::json!([own, "0000 b"]).to_string();
         let gone = blocks.swept(&held, &kept).expect("swept");

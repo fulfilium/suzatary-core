@@ -280,7 +280,7 @@ impl<'g> Reading<'g> {
                 return None;
             };
             let opened = opened
-                .remove(&((*name).clone(), *slot))
+                .remove(&(*(*name), *slot))
                 .unwrap_or_else(|| Opened::of(seal, *slot, key));
             census.opened(place, &opened);
             Some((place, from.as_slice(), opened))
@@ -297,7 +297,7 @@ impl<'g> Reading<'g> {
                     slot,
                     key,
                     ..
-                } => Some((((*name).clone(), *slot), Opened::of(seal, *slot, key))),
+                } => Some(((*(*name), *slot), Opened::of(seal, *slot, key))),
                 Stands::Erased | Stands::Current | Stands::Withheld | Stands::Unopened => None,
             })
             .collect()

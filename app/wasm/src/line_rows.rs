@@ -101,13 +101,13 @@ impl Lines {
             .replica()
             .frontier()
             .digest()
-            .map_or_else(String::new, |d| d.as_str().to_owned())
+            .map_or_else(String::new, |d| d.to_hex())
     }
 
     /// `[<name>, …]`, sorted: the heads of what is held, landed and not.
     pub fn heads(&self) -> Result<String, JsError> {
         let heads = self.0.rows().holding().replica().read().heads();
-        json(&heads.iter().map(Hash::as_str).collect::<Vec<_>>())
+        json(&heads.iter().map(|name| name.to_hex()).collect::<Vec<_>>())
     }
 
     /// Whether the landed row has heard the box: a reading of it is a reading of what the box
@@ -206,7 +206,7 @@ impl Lines {
                 .kept()
                 .husks
                 .keys()
-                .map(Hash::as_str)
+                .map(|name| name.to_hex())
                 .collect::<Vec<_>>(),
         )
     }
@@ -367,19 +367,19 @@ fn row(row: &Row<Parsed, KeyRing>) -> serde_json::Value {
         "frontier": match replica.frontier() {
             Frontier::Nothing => serde_json::Value::Null,
             Frontier::Named { era, count, digest } => serde_json::json!({
-                "digest": digest.as_str(),
+                "digest": digest.to_hex(),
                 "count": count,
                 "era": era,
             }),
         },
-        "nodes": reading.nodes().map(|n| n.name().as_str()).collect::<Vec<_>>(),
+        "nodes": reading.nodes().map(|n| n.name().to_hex()).collect::<Vec<_>>(),
         "heads": names(&reading.heads()),
         "keys": row.keys().iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
     })
 }
 
-fn names(set: &BTreeSet<Hash>) -> Vec<&str> {
-    set.iter().map(Hash::as_str).collect()
+fn names(set: &BTreeSet<Hash>) -> Vec<String> {
+    set.iter().map(|name| name.to_hex()).collect()
 }
 
 fn step(took: &Took) -> Result<Step, JsError> {

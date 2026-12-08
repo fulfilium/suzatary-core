@@ -295,7 +295,7 @@ fn timer(t: Timer) -> &'static str {
 fn since_text(s: &Since) -> String {
     match s {
         Since::Nothing => String::new(),
-        Since::Named(h) => h.as_str().to_owned(),
+        Since::Named(h) => h.to_hex(),
     }
 }
 

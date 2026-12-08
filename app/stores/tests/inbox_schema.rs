@@ -354,9 +354,7 @@ fn one_unreadable_proposal_leaves_every_other_tappable() {
     let mut objects = Vec::new();
     for event in events {
         let object = mk_sealed(
-            objects
-                .last()
-                .map(|(name, _): &(Hash, String)| name.clone()),
+            objects.last().map(|(name, _): &(Hash, String)| *name),
             event,
         );
         objects.push((seal_hash(&object), canonical_envelope(&object)));

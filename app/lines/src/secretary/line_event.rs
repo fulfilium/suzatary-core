@@ -1515,7 +1515,7 @@ mod tests {
         let print = prodrome_data::event::canonical_envelope(&envelope);
         assert_eq!(print, PRINT, "it prints back byte for byte");
         assert_eq!(
-            prodrome_data::event::seal_hash(&envelope).as_str(),
+            prodrome_data::event::seal_hash(&envelope).to_hex(),
             NAME,
             "it keeps its name"
         );

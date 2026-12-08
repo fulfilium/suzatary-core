@@ -30,7 +30,7 @@ pub fn signed(object: &str, key: &str, signature: &str) -> Result<String, JsErro
     }
     let envelope = Envelope::<Event>::Signed(signed);
     printed_json(&SignedObject {
-        hash: seal_hash(&envelope).as_str().to_owned(),
+        hash: seal_hash(&envelope).to_hex(),
         text: canonical_envelope(&envelope),
     })
 }
@@ -74,7 +74,7 @@ impl Todos {
         };
         enrolment
             .added(read.dag)
-            .map(|added| seal_hash(&added).as_str().to_owned())
+            .map(|added| seal_hash(&added).to_hex())
             .ok_or_else(|| refused("these objects begin no prodrome yet"))
     }
 
@@ -108,7 +108,7 @@ impl Todos {
                             .and_then(|object| object.event())
                             .map(|event| {
                                 prodrome_dag::dag::Finding::Unsigned {
-                                    object: name.clone(),
+                                    object: *name,
                                     actor: event.actor().clone(),
                                 }
                                 .to_string()
@@ -136,7 +136,7 @@ impl Todos {
                 trust
                     .provenance(node.name())
                     .map(|provenance| ProvenanceRow {
-                        hash: node.name().as_str().to_owned(),
+                        hash: node.name().to_hex(),
                         proof: (&provenance).into(),
                         said: provenance.said(),
                     })

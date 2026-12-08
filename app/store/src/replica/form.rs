@@ -72,8 +72,8 @@ pub fn row_form<N: Node, K: Keys, NF, KF>(
             .iter()
             .map(|w| WordForm {
                 epoch: w.epoch,
-                heads: w.heads.iter().map(|h| bytes(h.as_str())).collect(),
-                geneses: w.geneses.iter().map(|h| bytes(h.as_str())).collect(),
+                heads: w.heads.iter().map(|h| h.to_digest()).collect(),
+                geneses: w.geneses.iter().map(|h| h.to_digest()).collect(),
                 fetched_at: w.fetched_at,
             })
             .collect(),
@@ -82,7 +82,7 @@ pub fn row_form<N: Node, K: Keys, NF, KF>(
             Frontier::Named { era, count, digest } => Some(FrontierForm {
                 era: *era,
                 count: *count,
-                digest: bytes(digest.as_str()),
+                digest: digest.to_digest(),
             }),
         },
     }
@@ -104,8 +104,8 @@ pub fn row_of<N: Node, K: Keys, NF, KF>(
         .map(|w| {
             Ok(Word {
                 epoch: w.epoch,
-                heads: hashes(&w.heads)?,
-                geneses: hashes(&w.geneses)?,
+                heads: hashes(&w.heads),
+                geneses: hashes(&w.geneses),
                 fetched_at: w.fetched_at,
             })
         })
@@ -115,7 +115,7 @@ pub fn row_of<N: Node, K: Keys, NF, KF>(
         Some(f) => Frontier::Named {
             era: f.era,
             count: f.count,
-            digest: hash(&f.digest)?,
+            digest: hash(&f.digest),
         },
     };
     Ok(Row::of(
@@ -185,12 +185,12 @@ fn nibble(digit: u8) -> u8 {
     }
 }
 
-/// # Errors
-/// Never for 32 bytes; kept as [`Hash::new`]'s refusal.
-pub fn hash(bytes: &Name) -> Result<Hash, String> {
-    Hash::new(hex::encode(bytes)).map_err(|e| e.to_string())
+#[must_use]
+pub fn hash(bytes: &Name) -> Hash {
+    Hash::of_digest(*bytes)
 }
 
-pub fn hashes(names: &[Name]) -> Result<BTreeSet<Hash>, String> {
+#[must_use]
+pub fn hashes(names: &[Name]) -> BTreeSet<Hash> {
     names.iter().map(hash).collect()
 }

@@ -57,7 +57,7 @@ pub fn linearised<E: Schema, Pol: Policy<E>>(
         .iter()
         .map(|name| {
             let object = dag.objects()[name].clone();
-            (name.clone(), object)
+            (*name, object)
         })
         .collect())
 }

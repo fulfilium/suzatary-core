@@ -51,10 +51,10 @@ fn laws<E: Store>(pinned: &str, open: impl Fn(PathBuf) -> Objects<E>) -> Kind {
     assert!(objects.len() > 1, "{pinned} pins a genesis and its writes");
     let prints: Vec<(Hash, String)> = objects
         .iter()
-        .map(|(name, object)| (name.clone(), canonical_envelope(object)))
+        .map(|(name, object)| (*name, canonical_envelope(object)))
         .collect();
 
-    let names: Vec<Hash> = prints.iter().map(|(name, _)| name.clone()).collect();
+    let names: Vec<Hash> = prints.iter().map(|(name, _)| *name).collect();
     let absent = Hash::new("0".repeat(64)).expect("a name");
     let read = source
         .literals(&[names.clone(), vec![absent]].concat())
@@ -74,7 +74,7 @@ fn laws<E: Store>(pinned: &str, open: impl Fn(PathBuf) -> Objects<E>) -> Kind {
     let taken: BTreeSet<Hash> = copy.accept(&prints).expect("takes").into_iter().collect();
     assert_eq!(
         taken,
-        names.iter().cloned().collect(),
+        names.iter().copied().collect(),
         "{pinned}: takes them whole"
     );
     assert!(
@@ -153,7 +153,7 @@ fn appends_each_as_one_by_one<E: Store>(
             .objects()
             .expect("reads")
             .iter()
-            .map(|(name, object)| (name.clone(), canonical_envelope(object)))
+            .map(|(name, object)| (*name, canonical_envelope(object)))
             .collect();
         (objects, reopened.tips().expect("reads"))
     };
@@ -207,12 +207,7 @@ fn readings<E: Store>(store: &Objects<E>) -> Vec<Vec<Hash>> {
             let read = prodrome_dag::fold::read(stream, None, &prodrome_data::policy::Everything);
             read.climbing()
                 .into_iter()
-                .map(|register| {
-                    read.reading(register)
-                        .iter()
-                        .map(|s| s.name.clone())
-                        .collect()
-                })
+                .map(|register| read.reading(register).iter().map(|s| s.name).collect())
                 .collect::<Vec<_>>()
         })
         .collect()
@@ -245,7 +240,7 @@ fn received_below<E: Store<Vocabulary: Default>>(store: &str, honest: Vec<E>, be
     );
     let name = seal_hash(&change);
     objects
-        .accept(&[(name.clone(), canonical_envelope(&change))])
+        .accept(&[(name, canonical_envelope(&change))])
         .expect("taken in");
     assert_eq!(
         readings(&objects),
@@ -254,7 +249,7 @@ fn received_below<E: Store<Vocabulary: Default>>(store: &str, honest: Vec<E>, be
     );
     let found = objects.verify();
     assert!(
-        matches!(found.as_slice(), [only] if only.contains(name.as_str())),
+        matches!(found.as_slice(), [only] if only.contains(&name.to_hex())),
         "{store}: verify names the write below, and nothing else: {found:?}"
     );
 }

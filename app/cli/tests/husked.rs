@@ -125,7 +125,7 @@ fn written(root: &Path) -> BTreeSet<Hash> {
 fn file(root: &Path, name: &Hash) -> Vec<u8> {
     std::fs::read(
         root.join("secretary-lines/objects")
-            .join(format!("{}.py", name.as_str())),
+            .join(format!("{}.py", name.to_hex())),
     )
     .expect("the file")
 }
@@ -140,7 +140,7 @@ fn a_pruned_store_reads_as_it_did_and_a_second_prune_writes_nothing() {
     assert!(dead.len() >= 4, "{dead:?}");
     let held = stores_at(dir.path());
     let before = readings(held.conversations());
-    let first: BTreeSet<Hash> = dead.iter().take(dead.len() / 2).cloned().collect();
+    let first: BTreeSet<Hash> = dead.iter().take(dead.len() / 2).copied().collect();
     for names in [&first, &dead] {
         held.lines.husk(names).expect("pruned");
         assert_eq!(
@@ -182,7 +182,7 @@ fn a_pruned_store_reads_as_it_did_and_a_second_prune_writes_nothing() {
     std::fs::write(
         dir.path()
             .join("secretary-lines/objects")
-            .join(format!("{}.py", live.0.as_str())),
+            .join(format!("{}.py", live.0.to_hex())),
         live.1.print(),
     )
     .expect("written");
@@ -403,7 +403,7 @@ fn a_pruned_store_takes_back_no_dropped_whole() {
         .objects()
         .expect("reads")
         .iter()
-        .map(|(name, object)| (name.clone(), canonical_envelope(object)))
+        .map(|(name, object)| (*name, canonical_envelope(object)))
         .collect();
     let taken = held.lines.accept(&offered).expect("taken");
     assert_eq!(taken.len(), 1, "the new line alone: {taken:?}");
