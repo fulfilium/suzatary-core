@@ -404,7 +404,7 @@ export type TopicStore = ObjectStore & Written & Refusable;
 export type AskStore = ObjectStore & Written & Refusable & {
   /** Whether the latest asking of the ask `ask` (a page's `Act` of the box, as JSON) waits for the box's answer. */
   waits: (ask: string) => boolean;
-  /** Each ask a page draws, as JSON `[{act, standing}]`: the latest asking of each, and where it stands. */
+  /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
   asked: () => string;
 };
 

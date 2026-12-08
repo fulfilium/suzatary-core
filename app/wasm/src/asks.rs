@@ -105,7 +105,13 @@ pub fn ask_event(ask: &str, at: &str, actor: &str) -> Result<String, JsError> {
     Ok(canonical(&AskEvent::asked(ask, at, actor)))
 }
 
-/// An ask a page draws, with its latest asking's name and where that stands.
+/// What a page reads of the asks: `{asked: [..]}`, each ask with its latest asking's name and where
+/// that stands.
+#[derive(serde::Serialize)]
+struct Asked {
+    asked: Vec<Drawn>,
+}
+
 #[derive(serde::Serialize)]
 struct Drawn {
     act: Drawing,
@@ -146,6 +152,6 @@ impl Asks {
                 })
             })
             .collect();
-        json(&drawn)
+        json(&Asked { asked: drawn })
     }
 }
