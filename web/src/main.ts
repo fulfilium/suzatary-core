@@ -1,6 +1,5 @@
 import { me, waitingCount } from "./wire/api";
 import storesync from "./stores/storesync";
-import intentsync from "./stores/intentsync";
 import app from "./app/app";
 import time from "./app/time";
 import chrome from "./shell/chrome";
@@ -443,7 +442,8 @@ http.signWith(async () => {
   return held.type === "Held" ? { key: held.key.public, sign: (name: string) => signer.sign(held.key, name) } : null;
 });
 portal.install();
-pushtoken.install(token => intentsync.answered({ type: "Register", platform: "android", token }));
+// Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
+pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
 installKeyboard(address.here, views, sheet.sheets);
 tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.
@@ -459,7 +459,6 @@ askWhoAndWhere();
 const heardStore = (name: stores.Name): void => void ((name === "inbox" || name === "lines") && refreshWaiting());
 let closeStores = storesync.listen(heardStore);
 storesync.watchProgress(syncing.install(byId("syncing")));
-intentsync.listen();
 bfcache.across(window, {
   close: () => {
     closeStores();

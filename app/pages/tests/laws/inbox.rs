@@ -8,7 +8,6 @@ fn inbox_msg() -> impl Strategy<Value = inbox::Msg> {
     prop_oneof![
         watched().prop_flat_map(move |(w, v)| held(inbox::Hold::Rows(w), Just(v))).prop_map(host),
         held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "entries": [], "failed": [], "next": null}))).prop_map(host),
-        held(inbox::Hold::Intents, Just(json!({"asked": [{"act": {"type": "Answer", "at": {"conversation": "setup", "index": 0, "proposal": "p0", "from": "standing:0:"}, "answer": {"type": "Dismiss", "reason": "no"}}, "answer": null, "retracted": false}]}))).prop_map(host),
         card_ev().prop_map(|(k, ev)| inbox::Msg::Card(k, ev)),
         any::<bool>().prop_map(inbox::Msg::Setup),
         any::<bool>().prop_map(inbox::Msg::Settled),
@@ -183,9 +182,6 @@ enum Standing {
     Ui(card::Ev),
     /// The box's answer to the card's tap: done, refused, or none.
     Answer(Option<bool>),
-    /// This tab's tap of the card, asked from the card in a state, and the box's word on it: on
-    /// its way (`None`), taken, refused or lost; or no tap at all.
-    Intent(Option<(&'static str, Option<&'static str>)>),
     /// The login's reach: writes or reads.
     Reach(bool),
 }
@@ -196,10 +192,10 @@ const FIELD: &str = "secret/s/0";
 const STATES: [&str; 5] = ["standing", "failed", "refused", "unknown", "sent"];
 
 fn standing() -> impl Strategy<Value = Standing> {
-    // The rows, the card's intents and the reach are steps of their own, which the law follows.
+    // The rows and the reach are steps of their own, which the law follows.
     let own = |m: &inbox::Msg| {
         matches!(m, inbox::Msg::Host(i) if matches!(**i,
-        Input::Held { ask: inbox::Hold::Rows(Watched::Proposals) | inbox::Hold::Intents, .. } | Input::Context(_)))
+        Input::Held { ask: inbox::Hold::Rows(Watched::Proposals), .. } | Input::Context(_)))
     };
     prop_oneof![
         inbox_msg()
@@ -210,14 +206,6 @@ fn standing() -> impl Strategy<Value = Standing> {
         proptest::option::weighted(0.8, prop::sample::select(STATES.to_vec()))
             .prop_map(Standing::Body),
         proptest::option::of(any::<bool>()).prop_map(Standing::Answer),
-        proptest::option::weighted(
-            0.8,
-            (
-                prop::sample::select(STATES.to_vec()),
-                proptest::option::of(prop::sample::select(vec!["Taken", "Refused", "Lost"])),
-            ),
-        )
-        .prop_map(Standing::Intent),
         any::<bool>().prop_map(Standing::Reach),
         prop_oneof![
             Just(card::Ev::Open(card::Step::Saying {
@@ -277,8 +265,8 @@ proptest! {
 
     /// Law (the secret ask rests on it): whatever the order of readings (rows, card bodies in any
     /// state, prices, a chain's problem coming and going, a failed ask, the reach), of the
-    /// person's steps (taps and Dismiss among them), of the card's own tap on its way, taken,
-    /// refused or lost, and of the box's answers, a secret card's field is drawn while the card
+    /// person's steps (taps and Dismiss among them, each a tap on its way until the tab keeps it)
+    /// and of the box's answers, a secret card's field is drawn while the card
     /// stands answerable to a writer, once for each such stay, and never made another card's.
     #[test]
     fn a_standing_secret_card_keeps_its_field(
@@ -323,24 +311,14 @@ proptest! {
                     ask: card::Asking::Act {
                         key: key.clone(),
                         then: card::Then { after: card::After::Toast { done: "Stored".to_owned() }, yes: true },
-                        signed: String::new(),
                     },
                     answer: match answer {
-                        Some(true) => Answer::Done { body: Text::printed(&json!({"proposals": [secret_card("sent")]})) },
+                        Some(true) => Answer::Done { body: Text::printed(&json!({})) },
                         Some(false) => Answer::Refused { status: 409, words: "refused".to_owned() },
                         None => Answer::Refused { status: 0, words: "no answer".to_owned() },
                     },
                 })),
                 Standing::Reach(writes) => inbox::Msg::Host(Box::new(Input::Context(context(writes)))),
-                Standing::Intent(intent) => {
-                    let asked: Vec<Value> = intent.into_iter().map(|(state, said)| json!({
-                        "act": {"type": "Answer", "at": {"conversation": "s", "index": 0, "proposal": "p0", "from": format!("{state}:0:")},
-                            "answer": {"type": "Tap", "note": "", "always": false}},
-                        "answer": said.map(|said| json!({"type": said, "e": "the box's word"})),
-                        "retracted": false,
-                    })).collect();
-                    answered(inbox::Hold::Intents, &json!({ "asked": asked }))
-                }
             };
             inbox::Inbox::update(&mut m, msg);
             let patches = painter.paint(inbox::Inbox::view(&m));

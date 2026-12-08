@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Act, ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
@@ -25,14 +25,11 @@ import blocks from "../app/blocks"
 import rendered from "../app/rendered"
 import door from "./door"
 import signer from "../stores/signer"
-import intentsync from "../stores/intentsync"
-import type intents from "../stores/intents"
-import type asks from "../stores/asks"
+import acts from "../stores/acts"
 import vouch from "../stores/vouch"
 import storesync from "../stores/storesync"
 import chains, { resetReplica } from "../stores/sync"
 import lanes from "../prodrome/lanes"
-import { lifecycleEvent, loadCore } from "../stores/core"
 import parts from "./parts"
 import loaded from "./loaded"
 import type { KeyTarget } from "../shell/keyboard"
@@ -135,12 +132,6 @@ export namespace program {
     }
   }
 
-  // A lifecycle event is spelled by the core at the instant it is asked, as this device's actor.
-  const ask = async (a: Act): Promise<asks.Ask> =>
-    a.type === "Topic" ? { type: "Topic", write: a.write, at: time.moment() }
-    : a.type === "Lifecycle" ? { type: "Seal", chain: a.chain, event: lifecycleEvent(await loadCore(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note) }
-    : a
-
   const core = (q: Core, lane: lanes.Lane): Promise<text.Text<unknown>> => {
     switch (q.type) {
       case "Reading":
@@ -152,7 +143,7 @@ export namespace program {
       case "Line":
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":
-        return storesync.acted(q.lines).then(() => text.printed(null))
+        return storesync.acted(q.lines).then(() => text.printed({}))
     }
   }
 
@@ -190,7 +181,7 @@ export namespace program {
   // the keys it holds, installed again when it is drawn again.
   type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null } }
 
-  const { answered, done } = effects
+  const { answered } = effects
 
   // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
   const ports: effects.Ports = {
@@ -209,15 +200,8 @@ export namespace program {
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
-      if (secret === null) return answered(at, e.ask)(done({ type: "Already" }))
-      // Told as answered, a taken answer reaches the page before the read-back; anything else waits for it.
-      let told = false
-      const heard = (a: intents.Answer): void => {
-        if (e.told !== "Answered" || a.type !== "Taken") return
-        told = true
-        answered(at, e.ask)(done({ type: "Answered", answer: a, held: false }))
-      }
-      return void settled(ask(e.act).then(a => intentsync.ask(a, secret.value, heard)).then(text.printed)).then(a => (told ? undefined : answered(at, e.ask)(a)))
+      if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
+      return void settled(acts.keep(e.act, secret.value).then(() => text.printed({}))).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),

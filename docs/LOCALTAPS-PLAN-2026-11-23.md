@@ -416,11 +416,43 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      The tab draws the turn erased as its own line folds, and the line that lands in the rows
      is the erasure the device's purge reads, as for an erasure the box wrote. `CLIENT_MIN` is
      25.
-  6. **The pending reading replaces the intents.** The reading of §2.5 over the tab's replicas
-     draws every pending write, including the seal, topic, rename and answer asks the in-memory
-     set still carries after (2) to (5). Goes: `intents.ts`, `intentsync.ts`, `asks.ts`. These
-     three go last, not with the forget route, because `Seal`, `Topic`, `Rename` and `Answer`
-     asks still live in them until this reading exists.
+  6. **The pending reading replaces the intents** (built). The reading of §2.5 over the tab's
+     replicas draws every pending write, including the seal, topic, rename and answer asks the
+     in-memory set still carried after (2) to (5). Goes: `intents.ts`, `intentsync.ts`,
+     `asks.ts`, the pages' `intents` module and `Local::Intents`. These three went last, not
+     with the forget route, because `Seal`, `Topic`, `Rename` and `Answer` asks still lived in
+     them until this reading existed.
+
+     Revised by the code (6): the plan has one reading for every pending write. The code has the
+     three stores a write lands in, each already read, and one type over them: `Pending`
+     (`app/pages/src/pending.rs`) is `Quiet`, `Waiting` or `Refused`. An ask of the box is read
+     from its latest asking in the asks store (`asks::latest`, the wasm `Asks.asked`, the
+     page's `Local::Asks`); of the asks that say the same, the one asked last counts, so asking
+     again after a refusal is the person acting and clears it, in every tab and after a reload
+     (law 4). A card is read from its own row's `TapDrawn` (law 5). A line or a topic write is
+     read as it always was, by `Local::Unsent` and the refusals the shell says. Only a write the
+     tab has not yet kept is drawn from the page itself, as its effect in flight
+     (`Cards.sealing`): no replica holds it, and it claims no outcome. The page has no set of its
+     own, so the settle, the read-back and the 30 s poll of the box are gone, and so are
+     `Told`, `Outcome`, `Said`, `Asked.from` and `Cards.lost`. A rename is a `Sealing::Rename`
+     line like the others and its title is read from the lines, not from a copy.
+
+     What changed in what a person sees: an ask the box has not answered is drawn "Cancelling…"
+     until it does, since the replica says no more (the old "the box may still do this" line
+     came from the poll's bound); a fix goes on once its card moves (`Cards.following`) and not
+     when a poll sees it; a tap the tab could not keep is a toast, since nothing was written to
+     draw; the push token is marked reported when the tab keeps the ask and not when the box
+     answers it, so a declined registration is asked again after a week, not at the next load.
+     The asks store holds the idempotence the set held: asking while the latest asking of the
+     same ask waits is no new asking (`Asks.waits`, inside the asks' turn), so a double tap, or a
+     page loaded again before the box answered, asks once. The pages read the asks through a
+     `Heard` that says which askings the box did since the last reading, naming the asking, so a
+     reading that skipped the waiting state still makes the page read the box again.
+     `CLIENT_MIN` is unchanged: no route and no object's shape moved, and an older page asks
+     the box the same objects.
+
+     **Stage 5 is done.** Every write the cut named is an object the tab seals, and no page
+     holds a record of what it asked.
 
   Revised by the code (1): the plan has `Asked < Answered` as a register of its own and a
   `Refused` incomparable with it. The asks keep no `Phase`: an answer rests on its ask, so
@@ -442,8 +474,8 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   (`Asks.standing`, through `asks::read`, the reading the executor uses). The plan has a
   refusal drawn until the person acts, in every tab and across reloads; this pull request draws
   it from the intents the page already holds, so it survives a second tab or a reload only as far
-  as the in-memory intents do, and the pending reading of (6) is what makes it a function of the
-  stores alone. The tab waits for the answer by pulling the asks store and reading `standing`,
+  as the in-memory intents do, and the pending reading of (6), which is built, makes it a
+  function of the stores alone. The tab waits for the answer by pulling the asks store and reading `standing`,
   for as long as a fix waits (30 s); an ask the box has not answered by then is drawn as one the
   box may still do, and asking again is a new name. A door refusal of an ask is said by the shell
   as any refused write is, and the wait ends by the same bound. The asks store does not read its

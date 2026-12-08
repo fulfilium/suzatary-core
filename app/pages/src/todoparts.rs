@@ -332,7 +332,6 @@ pub(crate) fn begin<A>(
                     note,
                 },
                 secret: crate::runtime::Secret::None,
-                told: crate::runtime::Told::Answered,
             }),
             Spelled::ByTheBox => printed(suzatary_api::wire::Authoring::Confirm(
                 suzatary_api::wire::ConfirmTodo {
@@ -352,7 +351,7 @@ pub(crate) fn came<A>(
     answer: viewtree::Answer,
     ask: impl Fn(Phase) -> A,
 ) -> Came<A> {
-    use crate::runtime::{Outcome, Said};
+    use crate::runtime::Kept;
     use prosopon::answered;
     match phase {
         Phase::Printed => {
@@ -361,21 +360,10 @@ pub(crate) fn came<A>(
                 Err(words) => Came::Refused(words),
             }
         }
-        Phase::Sealed(seal) => match answered::<Outcome>(answer) {
-            Ok(Outcome::Already) => Came::Already,
-            Ok(Outcome::Answered {
-                answer: Said::Taken,
-                ..
-            }) if seal == Seal::Parent => Came::Already,
-            Ok(Outcome::Answered {
-                answer: Said::Taken,
-                ..
-            }) => Came::Taken,
-            Ok(Outcome::Answered {
-                answer: Said::Refused { e } | Said::Lost { e },
-                ..
-            })
-            | Err(e) => Came::Refused(e),
+        Phase::Sealed(seal) => match answered::<Kept>(answer) {
+            Ok(Kept {}) if seal == Seal::Parent => Came::Already,
+            Ok(Kept {}) => Came::Taken,
+            Err(e) => Came::Refused(e),
         },
     }
 }

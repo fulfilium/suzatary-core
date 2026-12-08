@@ -13,7 +13,7 @@ mod rule;
 
 pub use answer::Answer;
 pub use ask::Ask;
-pub use reading::{Due, Effect, Held, Standing, due, read, refusals, signers};
+pub use reading::{Due, Effect, Held, Standing, due, latest, read, refusals, signers, waits};
 pub use rule::AskRule;
 
 use crate::stores::Kind;

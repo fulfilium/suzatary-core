@@ -8,13 +8,12 @@ use viewtree::Attr::{Class, Data, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::card::unanswered;
 use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, inline_wait, link};
-use crate::intents::{Intents, Shown};
+use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
 use crate::runtime::{
-    self, AppEffect, Context, Effect, Gate, Input, Listening, Local, Outcome, Said, Secret, Told,
+    self, AppEffect, Context, Effect, Gate, Input, Kept, Listening, Local, Secret,
 };
 use prosopon::Nothing;
 use prosopon::{Held, Slot, answered, hold, read, watch};
@@ -23,10 +22,10 @@ use prosopon::{Held, Slot, answered, hold, read, watch};
 pub enum Hold {
     Memory,
     Record,
-    Intents,
+    Asks,
 }
 
-viewtree::kinded!(Hold: Memory, Record, Intents);
+viewtree::kinded!(Hold: Memory, Record, Asks);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
@@ -46,11 +45,17 @@ impl Act {
         }
     }
 
-    /// The reading the act changes, read again once it is done.
-    fn rereads(&self) -> Question<'static> {
-        match self {
-            Act::Forget(_) => Question::Memory,
-            Act::Retract(_) => Question::Record,
+    /// The reading a done ask changes, which this page reads again; none for an ask of another page.
+    fn rereads(done: &runtime::Act) -> Option<Question<'static>> {
+        match done {
+            runtime::Act::Forget { .. } => Some(Question::Memory),
+            runtime::Act::Retract { .. } => Some(Question::Record),
+            runtime::Act::Answer { .. }
+            | runtime::Act::CancelWatch { .. }
+            | runtime::Act::Build { .. }
+            | runtime::Act::Seal { .. }
+            | runtime::Act::Lifecycle { .. }
+            | runtime::Act::Topic { .. } => None,
         }
     }
 
@@ -70,7 +75,7 @@ pub struct Model {
     context: Context,
     memory: Held<MemoryPayload>,
     record: Held<RecordPayload>,
-    intents: Intents,
+    asks: Heard,
 }
 
 #[derive(Debug, Clone)]
@@ -99,7 +104,7 @@ impl Program for Memory {
             context: o.context,
             memory: Held::loading(),
             record: Held::loading(),
-            intents: Intents::default(),
+            asks: Heard::default(),
         };
         (m, Vec::new())
     }
@@ -109,7 +114,7 @@ impl Program for Memory {
             .into_iter()
             .zip(READS)
             .map(|(ask, q)| hold(ask, q.path()))
-            .chain([watch(Hold::Intents, Local::Intents)])
+            .chain([watch(Hold::Asks, Local::Asks)])
             .collect()
     }
 
@@ -128,26 +133,27 @@ impl Program for Memory {
                     behind,
                 } => m.record = Held::of(reading, behind),
                 Input::Held {
-                    ask: Hold::Intents,
+                    ask: Hold::Asks,
                     reading,
                     ..
                 } => {
-                    if let Reading::Val { v } = read(reading) {
-                        m.intents = v;
+                    if let Reading::Val { v } = read::<Asks>(reading) {
+                        // What the box has done since this page saw it waiting is read again.
+                        return m
+                            .asks
+                            .hear(v)
+                            .iter()
+                            .filter_map(Act::rereads)
+                            .map(|q| Effect::Again { path: q.path() })
+                            .collect();
                     }
                 }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
                 }
-                Input::Answered { ask, answer } => {
-                    return match answered::<Outcome>(answer) {
-                        Ok(Outcome::Answered {
-                            answer: Said::Taken,
-                            ..
-                        }) => vec![Effect::Again {
-                            path: ask.rereads().path(),
-                        }],
-                        Ok(Outcome::Already | Outcome::Answered { .. }) => Vec::new(),
+                Input::Answered { answer, .. } => {
+                    return match answered::<Kept>(answer) {
+                        Ok(Kept {}) => Vec::new(),
                         Err(words) => vec![Effect::Toast { words }],
                     };
                 }
@@ -158,13 +164,11 @@ impl Program for Memory {
                 }];
             }
             Msg::Retry => return READS.map(|q| Effect::Again { path: q.path() }).into(),
-            // A second tap of an act the tab already asked is one ask: the intents answer it `Already`.
             Msg::Run(act) => {
                 return vec![Effect::Other(AppEffect::Act {
                     act: act.asked(),
                     ask: act,
                     secret: Secret::None,
-                    told: Told::Held,
                 })];
             }
         }
@@ -349,15 +353,10 @@ fn act(m: &Model, class: &str, label: &str, a: Act) -> Option<Node<Msg>> {
         |a: Act| view! { Button {Type => "button", Class => class} @click(Msg::Run(a)) [label] };
     (m.context.gate == Gate::Writes).then(|| {
         let asked = a.asked();
-        match m.intents.about(|i| *i == asked, |_| false) {
-            Shown::Pending | Shown::Taken => {
-                view! { Span "memorydoing" [inline_wait(), a.doing()] }
-            }
-            Shown::Refused { e } => view! { Span "memorydoing" [para("problem", e), idle(a)] },
-            Shown::Unanswered { e } => {
-                view! { Span "memorydoing" [para("problem", unanswered(&e)), idle(a)] }
-            }
-            Shown::Absent => idle(a),
+        match m.asks.about(&asked) {
+            Pending::Waiting => view! { Span "memorydoing" [inline_wait(), a.doing()] },
+            Pending::Refused { e } => view! { Span "memorydoing" [para("problem", e), idle(a)] },
+            Pending::Quiet => idle(a),
         }
     })
 }

@@ -118,13 +118,13 @@ pub enum AppEffect<A> {
     },
     /// Pull every store now.
     Sync,
-    /// An intent, held until a reading of the replicas holds it, answered once with an `Outcome`.
+    /// A write kept in the tab's replica of the store it goes to, answered once with `Kept`. What it
+    /// does is read from the replicas, never from this answer.
     Act {
         ask: A,
         act: Act,
         /// The page never holds the value a typed answer carries.
         secret: Secret,
-        told: Told,
     },
     /// This device's signature of the registration of `key` for `actor`.
     Endorse { ask: A, actor: String, key: String },
@@ -147,16 +147,10 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             AppEffect::NewKey { ask } => AppEffect::NewKey { ask: f(ask) },
             AppEffect::Keep { register, value } => AppEffect::Keep { register, value },
             AppEffect::Sync => AppEffect::Sync,
-            AppEffect::Act {
-                ask,
-                act,
-                secret,
-                told,
-            } => AppEffect::Act {
+            AppEffect::Act { ask, act, secret } => AppEffect::Act {
                 ask: f(ask),
                 act,
                 secret,
-                told,
             },
             AppEffect::Endorse { ask, actor, key } => AppEffect::Endorse {
                 ask: f(ask),
@@ -215,6 +209,8 @@ pub(crate) enum Sealing {
     },
     /// The answer of `conversation` stopped.
     Stop { conversation: String },
+    /// `conversation` named `title`.
+    Rename { conversation: String, title: String },
     /// The words of the lines of `conversation` named, erased.
     Erase {
         conversation: String,
@@ -378,14 +374,6 @@ pub(crate) enum ActName {
     Confirm,
 }
 
-/// When an act's answer reaches the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub(crate) enum Told {
-    Answered,
-    /// Once the tab's reading holds it or says the box did not.
-    Held,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Body {
@@ -441,8 +429,8 @@ pub enum Local {
     Kept {
         key: String,
     },
-    /// What this tab asked and the replicas do not hold yet (`Intents`).
-    Intents,
+    /// The asks of the box this tab made, each as its latest asking stands in the asks store (`Asks`).
+    Asks,
     /// A composer's unsent words (`Draft`).
     Draft {
         /// The conversation, or the new topic's key.
@@ -475,7 +463,7 @@ pub struct LocalAnswers {
     waiting: Option<suzatary_api::wire::WaitingPayload>,
     #[ts(type = "unknown")]
     kept: serde_json::Value,
-    intents: crate::intents::Intents,
+    asks: crate::pending::Asks,
     draft: crate::composer::Read,
     #[ts(type = "unknown")]
     ui: serde_json::Value,
@@ -539,17 +527,13 @@ pub struct Window {
     pub(crate) about: Option<String>,
 }
 
-/// An act as the tab's set of intents names it (`web/src/stores/asks.ts`).
+/// A write a page asks the tab to keep.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Act {
     Answer {
         at: Asked,
         answer: Answering,
-    },
-    Rename {
-        conversation: String,
-        title: String,
     },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
@@ -566,7 +550,7 @@ pub(crate) enum Act {
     Build {
         todo: String,
     },
-    /// An event the box printed (`POST …/author`), sealed onto a chain's replica.
+    /// An event the box printed, sealed onto a chain's replica.
     Seal {
         chain: String,
         event: String,
@@ -592,14 +576,13 @@ pub(crate) enum Lifecycle {
     Reopened,
 }
 
-/// A proposal as its card saw it: `from` is its signature then.
+/// A proposal as its card saw it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
 pub(crate) struct Asked {
     pub(crate) conversation: String,
     pub(crate) index: u32,
     /// The filed proposal, which a sealed tap names.
     pub(crate) proposal: String,
-    pub(crate) from: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
@@ -652,26 +635,10 @@ pub(crate) enum Secret {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum Outcome {
-    Already,
-    Answered { answer: Said, held: bool },
-}
-
-/// `intents.Answer`.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Said {
-    Taken,
-    Refused {
-        e: String,
-    },
-    /// No answer came: it may or may not have reached the box.
-    Lost {
-        e: String,
-    },
-}
+/// A write kept: sealed into the tab's replica, which hands it to the box. A write the tab could
+/// not keep is a refusal in words.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
+pub(crate) struct Kept {}
 
 #[cfg(test)]
 impl Context {

@@ -203,7 +203,7 @@ impl Unheld {
 
 #[wasm_bindgen]
 impl Lines {
-    /// `asked` (an `app/pages` `Sealing`, or a rename, as `Asked` reads it) sealed by `actor` at `at` (ISO),
+    /// `asked` (an `app/pages` `Sealing`, as `Asked` reads it) sealed by `actor` at `at` (ISO),
     /// its keys drawn from `entropy`, bytes the worker drew: kept unsent and read at once, a begun
     /// topic's two lines and an edit's in one move: [`Sealed`]. Where nothing was sealed for a
     /// cause a pull may cure, [`Unheld`]; any other refusal throws.

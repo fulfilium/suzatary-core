@@ -1,13 +1,7 @@
 {
  "answer": {
   "answer": {
-   "body": {
-    "answer": {
-     "type": "Taken"
-    },
-    "held": true,
-    "type": "Answered"
-   },
+   "body": {},
    "type": "Done"
   },
   "ask": "answered:3",
@@ -158,13 +152,7 @@
   },
   {
    "answer": {
-    "body": {
-     "answer": {
-      "type": "Taken"
-     },
-     "held": true,
-     "type": "Answered"
-    },
+    "body": {},
     "type": "Done"
    },
    "ask": "answered:0",
@@ -645,59 +633,6 @@
        "type": "Idle"
       },
       "text": ""
-     },
-     "type": "Done"
-    }
-   },
-   "type": "Held"
-  },
-  {
-   "ask": "intents",
-   "behind": null,
-   "reading": {
-    "type": "Val",
-    "v": {
-     "body": {
-      "asked": [
-       {
-        "act": {
-         "answer": {
-          "always": false,
-          "note": "",
-          "type": "Tap"
-         },
-         "at": {
-          "conversation": "setup",
-          "from": "standing:0:",
-          "index": 0
-         },
-         "type": "Answer"
-        },
-        "answer": {
-         "type": "Taken"
-        },
-        "retracted": true
-       },
-       {
-        "act": {
-         "answer": {
-          "always": false,
-          "note": "",
-          "type": "Tap"
-         },
-         "at": {
-          "conversation": "setup",
-          "from": "standing:0:",
-          "index": 3
-         },
-         "type": "Answer"
-        },
-        "answer": {
-         "type": "Taken"
-        },
-        "retracted": true
-       }
-      ]
      },
      "type": "Done"
     }

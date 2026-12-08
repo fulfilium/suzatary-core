@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use prodrome_data::event::Actor;
+use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 
 use suzatary_base::reference::{MailHash, Reference};
@@ -115,7 +116,8 @@ struct Sim {
     sink: Sink,
     delays: Vec<i64>,
     asks: AskStore,
-    asked: Vec<usize>,
+    /// Each asking a tab made: which ask, and the clock second it was made at.
+    asked: Vec<(usize, i64)>,
     /// The effects the asks changed in the world, which outlives a restore of the stores.
     world: Vec<Ask>,
 }
@@ -140,19 +142,43 @@ impl Sim {
         }
     }
 
-    /// A tab's ask, which is the same object each time it is written.
+    /// A tab asks, and asks again once the last asking of that content is answered, as a person
+    /// does who has read the answer. While it waits, asking again is no new asking.
     fn ask(&mut self, n: usize) {
-        Self::write_ask(&self.asks, n);
-        if !self.asked.contains(&n) {
-            self.asked.push(n);
+        let held = asks::read(&self.asks.nodes().expect("reads"));
+        if !asks::waits(&held, &ask_of(n)) {
+            Self::write_ask(&self.asks, n, self.clock);
+            self.asked.push((n, self.clock));
         }
     }
 
-    fn write_ask(store: &AskStore, n: usize) {
+    /// Where the latest asking of the content `n` stands, as a page reads it.
+    fn standing(&self, n: usize) -> Option<Standing> {
+        let held = asks::read(&self.asks.nodes().expect("reads"));
+        asks::latest(&held)
+            .into_iter()
+            .find(|held| held.ask == ask_of(n))
+            .map(|held| held.standing.clone())
+    }
+
+    fn write_ask(store: &AskStore, n: usize, second: i64) {
+        let second = u32::try_from(second).expect("a clock");
+        let at = Datetime::new(
+            2026,
+            9,
+            28,
+            9 + second / 3600,
+            second / 60 % 60,
+            second % 60,
+            0,
+        )
+        .expect("an instant");
         let held = asks::read(&store.nodes().expect("reads"));
-        let event = AskEvent::asked(ask_of(n), now(), asker());
-        if !held.iter().any(|held| held.ask == ask_of(n)) {
-            store.append(event).expect("an ask is appended");
+        let name = AskEvent::name_of(&ask_of(n), at, &asker());
+        if !held.iter().any(|held| held.name == name) {
+            store
+                .append(AskEvent::asked(ask_of(n), at, asker()))
+                .expect("an ask is appended");
         }
     }
 
@@ -226,8 +252,8 @@ impl Sim {
         }
         self.store = store;
         self.asks = AskStore::default();
-        for n in self.asked.clone() {
-            Self::write_ask(&self.asks, n);
+        for (n, second) in self.asked.clone() {
+            Self::write_ask(&self.asks, n, second);
         }
         self.restart();
     }
@@ -369,7 +395,17 @@ proptest! {
     ) {
         let mut sim = Sim::new(delays);
         for op in &ops {
+            let before: Vec<Option<Standing>> = (0..ASKS).map(|n| sim.standing(n)).collect();
             sim.step(op);
+            // A page's reading of an ask only moves forward: it holds an answer until the person asks again.
+            if !matches!(op, Op::Restore | Op::Ask(_)) {
+                for (n, was) in before.iter().enumerate() {
+                    if let Some(was) = was.as_ref().filter(|was| **was != Standing::Waiting) {
+                        let now = sim.standing(n);
+                        prop_assert_eq!(now.as_ref(), Some(was), "ask {} moved after {:?}", n, op);
+                    }
+                }
+            }
             for id in sim.ids.clone() {
                 prop_assert!(sim.sink.performed(&id) <= 1, "{id} was performed twice after {op:?}");
             }
@@ -389,13 +425,15 @@ proptest! {
         }
         for n in 0..ASKS {
             let answered = sim.answered(n);
-            if sim.asked.contains(&n) {
+            if sim.asked.iter().any(|(asked, _)| *asked == n) {
                 prop_assert!(
-                    matches!(answered.as_slice(), [Standing::Answered(_)]),
+                    answered.iter().all(|s| matches!(s, Standing::Answered(_))),
                     "ask {n} reads {answered:?}"
                 );
+                prop_assert!(matches!(sim.standing(n), Some(Standing::Answered(_))));
             } else {
                 prop_assert!(answered.is_empty());
+                prop_assert_eq!(sim.standing(n), None);
             }
         }
     }

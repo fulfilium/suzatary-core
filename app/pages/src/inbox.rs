@@ -13,14 +13,13 @@ use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
-use crate::intents::Intents;
 use crate::named::Known;
 use crate::places::Place;
-use crate::runtime::{self, Context, Listening, Local};
+use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
 use crate::zone;
-use prosopon::{Slot, read, watch};
+use prosopon::{Slot, read};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "InboxFlags")]
@@ -35,12 +34,11 @@ pub struct Flags {
 pub enum Hold {
     Rows(Watched),
     Card(card::Key),
-    Intents,
     Titles,
     Subject(String),
 }
 
-viewtree::kinded!(Hold: Rows, Card, Intents, Titles, Subject);
+viewtree::kinded!(Hold: Rows, Card, Titles, Subject);
 
 pub type Ask = card::Asking;
 pub(crate) type Effect = runtime::Effect<Ask>;
@@ -68,7 +66,6 @@ pub struct Model {
     context: Context,
     readings: Readings,
     cards: Cards,
-    intents: Intents,
     known: Known,
     today: chrono::NaiveDate,
     setup: bool,
@@ -102,7 +99,6 @@ impl Program for Inbox {
             context: flags.context,
             readings,
             cards: Cards::default(),
-            intents: Intents::default(),
             known: Known::default(),
             today,
             setup: false,
@@ -129,9 +125,8 @@ impl Program for Inbox {
             }),
             Hold::Card,
         );
-        [watch(Hold::Intents, Local::Intents)]
-            .into_iter()
-            .chain(m.readings.listening(Hold::Rows))
+        m.readings
+            .listening(Hold::Rows)
             .chain(cards)
             .chain(Known::listening(&sources, Hold::Titles, Hold::Subject))
             .collect()
@@ -152,12 +147,6 @@ impl Program for Inbox {
                     Hold::Card(key) => {
                         if let Reading::Val { v } = read::<Opaque>(reading) {
                             m.cards.held(key, &v.0);
-                        }
-                        Vec::new()
-                    }
-                    Hold::Intents => {
-                        if let Reading::Val { v } = read(reading) {
-                            m.intents = v;
                         }
                         Vec::new()
                     }
@@ -354,7 +343,6 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                 row: proposal,
                 placed,
                 reach: &m.context.reach,
-                intents: &m.intents,
                 offsets: &m.context.offsets,
                 names: m.known.names(None),
                 opened,

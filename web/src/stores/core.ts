@@ -80,8 +80,6 @@ export interface Core {
   prose: (markup: string) => string | undefined;
   /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
   local_decisions: (fold: string) => string;
-  /** `Local::Intents`'s answer, of the JSON `[{act, answer, retracted}]` the tab's asks make. */
-  local_intents: (held: string) => string;
   /** The box's tripwire, `suzatary_base::tripwire`: the reason a compiled page is refused, or `undefined`. */
   suspicious: (html: string) => string | undefined;
   /** `prodrome::memo::name`: a node's content name. */
@@ -91,7 +89,7 @@ export interface Core {
   erase_warning: () => string;
   /** The print of the owner's tap `answer` (`TapAnswer` JSON) of the proposal `proposal`, an event for `Proposals.append`. */
   tap_event: (proposal: string, at: string, actor: string, answer: string) => string;
-  /** `{name, event}`: the ask `ask` (an `asks.Ask` as JSON) as an event of the asks store, and the name it holds there. */
+  /** The ask `ask` (a page's `Act` of the box, as JSON) as an event of the asks store. */
   ask_event: (ask: string, at: string, actor: string) => string;
   /** `value` sealed to the card `proposal`'s one-time key `to`, with the 32 bytes `entropy` drew: a value tap's `sealed`. */
   seal_value: (proposal: string, to: string, value: string, entropy: Uint8Array) => string;
@@ -404,8 +402,10 @@ export type TopicStore = ObjectStore & Written & Refusable;
 
 /** The asks store: what this tab asks of the box, and what the box answered. */
 export type AskStore = ObjectStore & Written & Refusable & {
-  /** Where the ask `name` stands, as JSON: `{type: "Waiting" | "Done" | "Found" | "Conflict"}` or `{type: "Declined", reason}`. */
-  standing: (name: string) => string;
+  /** Whether the latest asking of the ask `ask` (a page's `Act` of the box, as JSON) waits for the box's answer. */
+  waits: (ask: string) => boolean;
+  /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
+  asked: () => string;
 };
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */

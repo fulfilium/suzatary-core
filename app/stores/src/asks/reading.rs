@@ -79,6 +79,31 @@ fn held(name: &Hash, stream: &[Stamp<AskEvent>]) -> Option<Held> {
     })
 }
 
+/// What a page draws of its asks: of the asks that say the same, the one asked last, by instant and
+/// then by name, so asking again after a refusal is the person acting and the page reads that
+/// asking alone. Each content is held once, in the order its first asking was read.
+#[must_use]
+pub fn latest(held: &[Held]) -> Vec<&Held> {
+    let mut latest: Vec<&Held> = Vec::new();
+    for held in held {
+        match latest.iter_mut().find(|seen| seen.ask == held.ask) {
+            Some(seen) if (held.at, &held.name) > (seen.at, &seen.name) => *seen = held,
+            Some(_) => {}
+            None => latest.push(held),
+        }
+    }
+    latest
+}
+
+/// Whether the latest asking of `ask` waits for the box's answer, so asking it again is no new
+/// asking.
+#[must_use]
+pub fn waits(held: &[Held], ask: &Ask) -> bool {
+    latest(held)
+        .into_iter()
+        .any(|held| held.ask == *ask && held.standing == Standing::Waiting)
+}
+
 /// What reading the world an ask changes says of its effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {

@@ -20,7 +20,6 @@ use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape};
-use crate::intents::Intents;
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local, Screenshots};
 use crate::waiting::{Readings, Row, Watched};
@@ -63,10 +62,9 @@ pub enum Hold {
     Device,
     Rows(Watched),
     Card(card::Key),
-    Intents,
 }
 
-viewtree::kinded!(Hold: Overview, Device, Rows, Card, Intents);
+viewtree::kinded!(Hold: Overview, Device, Rows, Card);
 
 #[derive(Debug, Clone, FromJson, TS)]
 pub struct Device {
@@ -198,7 +196,6 @@ pub struct Model {
     device: Reading<Option<Device>>,
     rows: Readings,
     cards: Cards,
-    intents: Intents,
     pairing: Pairing,
     running: BTreeSet<Act>,
     /// Each open grant's link, as a line drew the two together: kept until the grant's yes is
@@ -239,7 +236,6 @@ impl Program for Settings {
             device: Reading::Loading,
             rows,
             cards: Cards::default(),
-            intents: Intents::default(),
             pairing: Pairing::Closed,
             running: BTreeSet::new(),
             beside: BTreeMap::new(),
@@ -260,7 +256,6 @@ impl Program for Settings {
         [
             hold(Hold::Overview, Question::Overview.path()),
             watch(Hold::Device, Local::Device),
-            watch(Hold::Intents, Local::Intents),
         ]
         .into_iter()
         .chain(m.rows.listening(Hold::Rows))
@@ -305,12 +300,6 @@ impl Program for Settings {
                         Hold::Card(key) => {
                             if let Reading::Val { v } = read::<Opaque>(reading) {
                                 m.cards.held(key, &v.0);
-                            }
-                            Vec::new()
-                        }
-                        Hold::Intents => {
-                            if let Reading::Val { v } = read(reading) {
-                                m.intents = v;
                             }
                             Vec::new()
                         }
@@ -721,7 +710,6 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         row,
         placed: Placed::Settings,
         reach: &m.context.reach,
-        intents: &m.intents,
         offsets: &m.context.offsets,
         names: crate::named::Names::of(&NO_TITLES, None),
         opened: false,
