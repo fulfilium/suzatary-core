@@ -13,6 +13,7 @@ const STORE_NAME = "chain"
 const CONTENT_NAME = "content"
 const REPLICA_NAME = "replica"
 const BLOCKS_NAME = "blocks"
+const UPLOADS_NAME = "uploads"
 
 /** Every row is kept under its name behind this prefix, which builds before version 14 chose for a chain's row. */
 const keyFor = (name: string): string => `objects:${name}`
@@ -26,11 +27,11 @@ const carryKey = (chain: string): string => `carry:${chain}`
  * what this tab wrote and the box has not taken is carried. A device before version 8 keeps nothing; from 8 the rows'
  * store is kept, its rows that are no chain's deleted, and every other store made anew; 13 adds the rendered blocks; 14
  * moves every chain's row to the chain's carry key, which the worker reads into the chain's core as its own writes,
- * once, and then deletes (`carried`).
+ * once, and then deletes (`carried`); 15 adds the uploads (`uploads`).
  */
 const DB: idb.Db = {
   name: DB_NAME,
-  version: 14,
+  version: 15,
   store: STORE_NAME,
   upgrade: (db, tx, from) => {
     const blocks = (): void => void db.createObjectStore(BLOCKS_NAME, { keyPath: "key" }).createIndex("used", "used")
@@ -42,6 +43,7 @@ const DB: idb.Db = {
       for (const name of [CONTENT_NAME, REPLICA_NAME]) db.createObjectStore(name)
     }
     if (from < 13) blocks()
+    if (from < 15) db.createObjectStore(UPLOADS_NAME)
     if (from >= 8) carryChains(tx.objectStore(STORE_NAME))
   },
 }
@@ -72,6 +74,9 @@ export const REPLICA: idb.Db = { ...DB, store: REPLICA_NAME }
 
 /** Typst's HTML by the key the box names it under, beside the replicas (`rendered.device`). */
 export const BLOCKS: idb.Db = { ...DB, store: BLOCKS_NAME }
+
+/** The files this device holds for the box until it has them, by the hash of their bytes (`uploads`). */
+export const UPLOADS: idb.Db = { ...DB, store: UPLOADS_NAME }
 // Every store's replica on this device: its log beside the lines' content and the rendered blocks a compaction sweeps.
 export const DEVICE: replicalog.Device = { log: REPLICA, prints: CONTENT, beside: BLOCKS }
 

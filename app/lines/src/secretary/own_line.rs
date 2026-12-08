@@ -166,6 +166,17 @@ impl OwnLine {
         }
     }
 
+    /// The files a question names, by id: what the box must hold before it may take this line.
+    #[must_use]
+    pub fn uploads(&self) -> Vec<suzatary_held::attachment::AttachmentId> {
+        match self.words() {
+            Some(Words::Question { attachments, .. } | Words::Edit { attachments, .. }) => {
+                attachments.into_iter().map(|a| a.id).collect()
+            }
+            Some(Words::Title(_)) | None => Vec::new(),
+        }
+    }
+
     #[must_use]
     pub fn opens(&self) -> bool {
         matches!(

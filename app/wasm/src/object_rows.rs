@@ -250,8 +250,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         )
     }
 
-    /// `[[{hash, literal, keys}]]`: the unsent, in posts the box takes whole; an object of a store
-    /// that locks no words travels with no keys.
+    /// `[[{hash, literal, keys, uploads}]]`: the unsent, in posts the box takes whole; an object of a store
+    /// that locks no words travels with no keys, and only a line names uploads.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
             &self
@@ -263,7 +263,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .map(|piece| {
                     piece
                         .iter()
-                        .map(|o| serde_json::json!({ "hash": o.name().as_str(), "literal": o.literal(), "keys": [] }))
+                        .map(|o| serde_json::json!({ "hash": o.name().as_str(), "literal": o.literal(), "keys": [], "uploads": [] }))
                         .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>(),

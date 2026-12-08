@@ -10,6 +10,7 @@ import written from "../src/stores/written"
 import http from "../src/wire/http"
 import storereads from "../src/wire/storereads"
 import signer from "../src/stores/signer"
+import uploads from "../src/stores/uploads"
 import { fakeIndexedDB } from "./fakeidb"
 import { rng } from "./gen"
 
@@ -33,7 +34,7 @@ const fake = (refusals: unknown[] = [], pieces = 1, waiting: unknown[] = []): Fa
   const calls: string[] = []
   const store = {
     unsigned: () => "[]",
-    unsent: () => JSON.stringify(Array.from({ length: pieces }, (_, k) => [{ hash: String(k).repeat(64), literal: "Change(…)", keys: [] }])),
+    unsent: () => JSON.stringify(Array.from({ length: pieces }, (_, k) => [{ hash: String(k).repeat(64), literal: "Change(…)", keys: [], uploads: [] }])),
     since: () => "",
     answered: () => (calls.push("answered"), undefined),
     refuse: (_: string, why: string) => (calls.push(`refuse:${why}`), undefined),
@@ -380,6 +381,83 @@ test("the core's telling says and marks exactly what written.ts did, over genera
       }
       assert.deepEqual(said.now, said.old, `seed ${seed}, step ${step}: said`)
       assert.deepEqual([...device.now].sort(), [...device.old].sort(), `seed ${seed}, step ${step}: marked told`)
+    }
+  }
+})
+
+// The box takes a line only once it holds the files the line names, so a post never meets "later" for its own upload: each
+// file the device holds a row for is put first, a file the box withholds refuses its line and posts nothing, and a put that
+// does not reach the box stops the hand-over before any post. Over generated worlds of files and the lines naming them,
+// handed over twice, the second after the box is reachable again.
+const FILES = ["a", "b", "c", "d"].map(c => c.repeat(64))
+type Fate = "Held" | "Owed" | "Sensitive" | "Unreachable"
+const UPLOAD_SCRIPTS = Number(process.env["SUZATARY_UPLOAD_CASES"] ?? 300)
+test("a line naming files reaches the box only after their puts, and a withheld file posts nothing", async () => {
+  for (let seed = 1; seed <= UPLOAD_SCRIPTS; seed++) {
+    fakeIndexedDB()
+    const r = rng(seed * 2654435761)
+    const fates = new Map<string, Fate>(FILES.map(id => [id, r.pick<Fate>(["Held", "Owed", "Sensitive", "Unreachable"])]))
+    const boxHolds = new Set(FILES.filter(id => fates.get(id) === "Held"))
+    for (const id of FILES) if (fates.get(id) !== "Held") await uploads.hold(id, new Uint8Array([1, 2, 3]))
+    const lines = Array.from({ length: 1 + r.int(3) }, (_, k) => ({ hash: String(k + 1).repeat(64), names: FILES.filter(() => r.bool(0.4)) }))
+    let reachable = false
+    let later = 0
+    const posted: string[] = []
+    const refused: string[] = []
+    const puts: string[] = []
+    Object.assign(globalThis, {
+      fetch: async (input: unknown) => {
+        const id = String(input).split("/").pop() ?? ""
+        const fate = fates.get(id)
+        if (fate === "Unreachable" && !reachable) throw new TypeError("offline")
+        puts.push(id)
+        if (fate === "Sensitive") return new Response(JSON.stringify({ kind: "sensitive", why: "names an identity number", folder: "/Private" }))
+        boxHolds.add(id)
+        return new Response(JSON.stringify({ kind: "kept" }))
+      },
+    })
+    const done = new Set<string>()
+    const store = {
+      unsigned: () => "[]",
+      unsent: () => JSON.stringify(lines.filter(l => !done.has(l.hash)).map(l => [{ hash: l.hash, literal: `Change(${l.hash.slice(0, 1)})`, keys: [], uploads: l.names }])),
+      since: () => "",
+      answered: () => undefined,
+      refuse: (names: string) => {
+        for (const n of JSON.parse(names) as string[]) (refused.push(n), done.add(n))
+      },
+      refusals: () => "[]",
+      waiting: () => "[]",
+      due: () => undefined,
+    } as unknown as Written
+    const entry = (): written.Entry => ({
+      noun: "line",
+      store,
+      exclusive: f => f(),
+      stepped: async () => {},
+      ready: uploads.ready,
+      signs: () => "Signs",
+      post: async literals => {
+        const line = lines.find(l => literals[0]?.includes(`(${l.hash.slice(0, 1)})`))
+        if (line === undefined) throw new Error("a post of no line")
+        if (line.names.some(id => !boxHolds.has(id))) {
+          later++
+          throw new http.ApiError("no upload on the box yet", 409)
+        }
+        posted.push(line.hash)
+        done.add(line.hash)
+        return {} as never
+      },
+    })
+    const writes = written.of(core, entry, () => {})
+    await writes.handOver("lines")
+    reachable = true
+    await writes.handOver("lines")
+    const at = `seed ${seed}`
+    assert.equal(later, 0, `${at}: no post met a file the box did not hold`)
+    for (const line of lines) {
+      const withheld = line.names.some(id => fates.get(id) === "Sensitive")
+      assert.equal(posted.includes(line.hash), !withheld, `${at}: a line is posted unless a file it names is withheld`)
+      assert.equal(refused.includes(line.hash), withheld, `${at}: a line naming a withheld file is refused, never posted`)
     }
   }
 })

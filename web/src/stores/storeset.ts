@@ -13,6 +13,7 @@ import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
 import stores from "./stores"
 import topics from "./topics"
+import uploads from "./uploads"
 import written from "./written"
 import last from "../algebra/last"
 import lo from "../algebra/lo"
@@ -226,7 +227,7 @@ export namespace storeset {
       topics: entry("topics"),
       "topic-aliases": entry("topic-aliases"),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
-      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
+      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), ready: uploads.ready, signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
       inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs" },
       asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs" },
     }
