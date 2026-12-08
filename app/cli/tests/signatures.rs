@@ -122,7 +122,7 @@ fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> u16 {
 fn ask(live: &Live, new: &Secret) -> Reply {
     live.post_as(
         "ask",
-        "/api/act/key",
+        "/api/devices/ask",
         &json!({ "key": new.public().as_str() }),
         new,
     )
@@ -145,11 +145,11 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
     );
 
     let body = json!({ "key": new.public().as_str() });
-    live.post("an unsigned ask", "/api/act/key", &body)
+    live.post("an unsigned ask", "/api/devices/ask", &body)
         .expect(403, &[]);
     live.post_as(
         "an ask for a key the asker does not hold",
-        "/api/act/key",
+        "/api/devices/ask",
         &body,
         &phone,
     )
@@ -285,7 +285,7 @@ fn paired(live: &Live, code: &str) {
 
 /// `key` types `code` as a pairing code.
 fn typed(live: &Live, key: &Secret, code: &str) -> Reply {
-    live.post_as("typed", "/api/act/pair", &json!({ "code": code }), key)
+    live.post_as("typed", "/api/devices/ask", &json!({ "code": code }), key)
 }
 
 /// THE FIRST DEVICE'S CODE: the device whose signed request carries the code the box printed is
@@ -303,7 +303,7 @@ fn a_pairing_code_trusts_the_one_device_that_typed_it() {
     typed(&live, &new, "not a code").expect(400, &[]); // malformed, and not counted
     live.post_unsigned(
         "an unsigned code",
-        "/api/act/pair",
+        "/api/devices/ask",
         &json!({ "code": "BCDF-GHJK" }),
     )
     .expect(403, &[]);
@@ -316,6 +316,9 @@ fn a_pairing_code_trusts_the_one_device_that_typed_it() {
     let waiting: Vec<_> = cards.objects().filter(|o| o.reading.performs()).collect();
     assert!(waiting.is_empty(), "its card left the Inbox: {waiting:?}");
 
+    // A lost answer is asked again by the key the code trusted, and is answered as trusted.
+    // Another print of the code: the same print again is a replay of the first refusal.
+    typed(&live, &new, "BCDFGHJK").expect(200, &[("/trusted", is(new.public().as_str()))]);
     typed(&live, &other, "BCDF-GHJK").expect(403, &[("/error", has("already used"))]);
     // A used code trusts nobody else.
     hand(&live, &act(&live.fakes, &other, "gamma").1).expect(200, &[("/adopted", Len(0))]);
@@ -590,11 +593,8 @@ fn performed_body(route: &str) -> (Value, Secret) {
         .trim_start_matches("/api/")
         .trim_start_matches("{chain}/")
     {
-        "act/key" => {
-            return (json!({ "key": seed('7').public().as_str() }), seed('7'));
-        }
         // A code typed by a device nobody trusts yet; none waits, so the box refuses it.
-        "act/pair" => {
+        "devices/ask" => {
             return (json!({ "code": "BCDF-GHJK" }), seed('7'));
         }
         "held/reveal" => json!({
@@ -712,7 +712,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 7, "the route list was read: {listed}");
+    assert!(listed >= 6, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests

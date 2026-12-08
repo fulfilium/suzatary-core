@@ -70,11 +70,12 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
     { timeout: 20000 },
   );
 
-  const again = await app.page.evaluate<{ status: number; error: string }>(
-    `${SIGNED_POST}("/api/act/pair", JSON.stringify({ code: ${JSON.stringify(code)} })).then(async (r) => ({ status: r.status, error: (await r.json()).error }))`,
+  const again = await app.page.evaluate<{ status: number; trusted: string }>(
+    `${SIGNED_POST}("/api/devices/ask", JSON.stringify({ code: ${JSON.stringify(code)} })).then(async (r) => ({ status: r.status, trusted: (await r.json()).trusted }))`,
   );
-  assert.equal(again.status, 403);
-  assert.match(again.error, /already used/);
+  // A lost answer is asked again by the same key, and the box answers it as trusted.
+  assert.equal(again.status, 200);
+  assert.equal(again.trusted, key);
 });
 
 app.scene("a key trusted at the terminal leaves no card waiting in the Inbox", async () => {

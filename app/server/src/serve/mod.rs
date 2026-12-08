@@ -35,6 +35,7 @@ mod chain;
 pub mod checks;
 pub mod compaction;
 mod conversation_worker;
+mod devices;
 mod executor;
 mod fresh;
 pub mod google;

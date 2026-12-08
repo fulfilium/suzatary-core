@@ -917,8 +917,24 @@ fn ruled(chains: &[Chained]) -> Answer {
     }
 }
 
-/// The door's answer to a request the phone signed as ada, over a deployment of `chains`.
-fn door(chains: &[Chained]) -> Answer {
+/// A store's answer to an object `signed` signs as ada.
+fn accepted(keeping: &Keeping<Keeper<'_>>, signed: &Signed) -> Answer {
+    match Trusting::held(keeping, &root().public()) {
+        Err(unread) => Answer::Unread(unread.chain.to_string()),
+        Ok(trusting) => match trusting.admits(&actor("ada"), signed) {
+            Ok(()) => Answer::Admitted,
+            Err(Unproven::Revoked { .. }) => Answer::Revoked,
+            Err(Unproven::Untrusted { .. }) => Answer::Untrusted,
+            Err(other @ (Unproven::Unsigned | Unproven::Forged)) => {
+                panic!("a verifying signature refused as {other:?}")
+            }
+        },
+    }
+}
+
+/// The door's answer to a request the phone signed as ada, and a store's answer to an object it
+/// signed as ada, over a deployment of `chains`.
+fn door(chains: &[Chained]) -> (Answer, Answer) {
     let phone = key('1');
     let stores: Vec<Box<dyn Prodrome<ChainEvent>>> = chains
         .iter()
@@ -993,7 +1009,8 @@ fn door(chains: &[Chained]) -> Answer {
         now,
     )
     .expect("a well-formed request");
-    match asking.trusted(&keeping, &root().public()) {
+    let accepted = accepted(&keeping, &signed);
+    let asked = match asking.trusted(&keeping, &root().public()) {
         Ok(_) => Answer::Admitted,
         Err(Unadmitted::Keyless) => Answer::Keyless,
         Err(Unadmitted::Unread(unread)) => Answer::Unread(unread.chain.to_string()),
@@ -1008,20 +1025,26 @@ fn door(chains: &[Chained]) -> Answer {
         Err(Unadmitted::Unproven(other @ (Unproven::Unsigned | Unproven::Forged))) => {
             panic!("a verifying signature refused as {other:?}")
         }
-    }
+    };
+    (asked, accepted)
 }
 
 proptest! {
     /// THE DOOR'S LAW, over generated deployments: any mix of private and public chains, the
     /// phone's key in any standing on each keyed chain, and the public chains holding key objects
     /// no real public store takes. The door answers exactly what the rule says, and emptying
-    /// every public chain moves no answer.
+    /// every public chain moves no answer. A store taking an object the phone signed answers as
+    /// the door does, and a key revoked on one keyed chain is refused on all of them.
     #[test]
     fn the_door_admits_exactly_what_the_keyed_chains_prove(
         chains in proptest::collection::vec(chained(), 0..6)
     ) {
-        let answer = door(&chains);
-        prop_assert_eq!(&answer, &ruled(&chains));
+        let (answer, accepted) = door(&chains);
+        let ruled = ruled(&chains);
+        prop_assert_eq!(&answer, &ruled);
+        // With no keyed chain no key is trusted, which the door says as `Keyless`.
+        let taken = if ruled == Answer::Keyless { Answer::Untrusted } else { ruled };
+        prop_assert_eq!(&accepted, &taken);
         let emptied: Vec<Chained> = chains
             .iter()
             .map(|chain| match chain {
@@ -1029,6 +1052,6 @@ proptest! {
                 Chained::Private(standing) => Chained::Private(*standing),
             })
             .collect();
-        prop_assert_eq!(answer, door(&emptied));
+        prop_assert_eq!((answer, accepted), door(&emptied));
     }
 }

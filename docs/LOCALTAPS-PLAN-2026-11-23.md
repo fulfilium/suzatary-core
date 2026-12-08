@@ -485,6 +485,35 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
 - **Stage 6, devices.** `/api/act/key` and `/api/act/pair` become one request route for the
   untrusted device, `POST /api/devices/ask`, answered idempotently by key (LOCALWRITES §4.1).
 
+  **The cut: two pull requests, each merging whole.**
+
+  1. **The route and the rule.** `POST /api/devices/ask` takes `{ code }` or `{ key }` and
+     replaces both old routes in the same pull request (no shim, no second path). The pairing
+     file's used state keeps the key it trusted and the code's hash, and answers that key
+     presenting that code again as trusted (it trusts the key again on every chain, which is
+     idempotent) and every other key or letters as used. The page's two acts post to the new
+     route and still wait for the answer as they do today. `CLIENT_MIN` is 26, since an older
+     page posts to a route that is gone. *Laws:* a code posted twice by the key it trusted is
+     trusted, by another key used; the door's generated law now also asks the store's
+     acceptance (`Trusting::admits`), so a key revoked on one keyed chain is refused on every
+     one.
+  2. **The page does not wait.** The page posts the code and draws "trusting this device" at once
+     from its own act, says a wrong code's refusal ("4 tries left") when an answer comes, and
+     switches to trusted from its reading of `KeyAdded` on a chain it pulls, whatever became of
+     the answer. A lost answer is asked again by the same code, which pull 1 made safe.
+
+  Revised by the code (1): §4.2 needs no work in this stage. Revocation was already read as the
+  union: `Trusting::admits` refuses a key that any keyed chain revoked, at every acceptance of an
+  object (`receive_changes`, which `stores::take` and `POST /api/objects` both call under the
+  store's lock), and `Asking::trusted` does the same for a request. Only chains keep keys: a
+  store takes unsigned objects as its request's proven actor, and that request met the same
+  union. What was missing was the law, so the generated door law asks both. The plan has the
+  used state keep only the key; it keeps the code's hash too, so the same key typing other
+  letters is answered as used and spends no try. The used state's stored shape gains three
+  fields, and a pairing file written before this release does not read: the next `suzatary
+  device pair` fails on it until the file (`pairing/<instance>.json` under the box's state
+  directory) is removed. It holds only a dead code.
+
 ## 8. The laws to generate
 
 Each over generated sequences of taps and outcomes, run at 20,000 cases once before the stage is
