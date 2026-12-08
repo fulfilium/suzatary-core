@@ -51,3 +51,20 @@ pub fn fold_key_of(known: &str) -> Result<Option<String>, wasm_bindgen::JsError>
         FoldKey::Unheard => None,
     })
 }
+
+/// The instant a fold's `next.at` names, in epoch milliseconds: the tab keeps the fold until then.
+///
+/// # Errors
+/// A text that is not an ISO instant, which the box does not send.
+pub fn until_ms(at: &str) -> Result<i64, prodrome_data::instant::FplError> {
+    prodrome_data::instant::parse_iso(at).map(|t| t.and_utc().timestamp_millis())
+}
+
+/// `until_ms` for the page (`web/src/stores/folds.ts`).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = "fold_until")]
+pub fn fold_until(at: &str) -> Result<f64, wasm_bindgen::JsError> {
+    until_ms(at)
+        .map(|ms| ms as f64)
+        .map_err(|e| wasm_bindgen::JsError::new(&e.to_string()))
+}

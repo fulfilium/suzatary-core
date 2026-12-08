@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.385] - 2026-12-08
+
+### Changed
+- The page framework, Prosopon, now comes from its own repository, github.com/fulfilium/prosopon, by revision: its `viewtree`, `tiles` and `prosopon` crates, its page runtime in `web/src/prosopon` and its generated contract types. This repository no longer holds a copy. Nothing the app does has changed.
+- The page reads the instant a fold next changes through the Rust core (`fold_until`), and the TypeScript instant parser `time.ms` is gone. Nothing the app does has changed.
+- What a page draws of a write that is not yet in its history comes from the tab's replicas alone. A cancelled watch, a forgotten fact, a retracted summary and a build read where their latest asking stands in the asks store, and a card reads its tap from the inbox store, so a refusal stays drawn in a second tab and after a reload until the person asks again. The page no longer holds a set of what it asked, so the set, its read-back and its poll of the box are gone. A rename is a line the page seals, like any other.
+
 ## [2.1.384] - 2026-12-08
 
 ### Changed
