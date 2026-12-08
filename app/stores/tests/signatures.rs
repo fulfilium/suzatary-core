@@ -917,6 +917,21 @@ fn ruled(chains: &[Chained]) -> Answer {
     }
 }
 
+/// A store's answer to an object `signed` signs as ada.
+fn accepted(keeping: &Keeping<Keeper<'_>>, signed: &Signed) -> Answer {
+    match Trusting::held(keeping, &root().public()) {
+        Err(unread) => Answer::Unread(unread.chain.to_string()),
+        Ok(trusting) => match trusting.admits(&actor("ada"), signed) {
+            Ok(()) => Answer::Admitted,
+            Err(Unproven::Revoked { .. }) => Answer::Revoked,
+            Err(Unproven::Untrusted { .. }) => Answer::Untrusted,
+            Err(other @ (Unproven::Unsigned | Unproven::Forged)) => {
+                panic!("a verifying signature refused as {other:?}")
+            }
+        },
+    }
+}
+
 /// The door's answer to a request the phone signed as ada, and a store's answer to an object it
 /// signed as ada, over a deployment of `chains`.
 fn door(chains: &[Chained]) -> (Answer, Answer) {
@@ -994,17 +1009,7 @@ fn door(chains: &[Chained]) -> (Answer, Answer) {
         now,
     )
     .expect("a well-formed request");
-    let accepted = match Trusting::held(&keeping, &root().public()) {
-        Err(unread) => Answer::Unread(unread.chain.to_string()),
-        Ok(trusting) => match trusting.admits(&actor("ada"), &signed) {
-            Ok(()) => Answer::Admitted,
-            Err(Unproven::Revoked { .. }) => Answer::Revoked,
-            Err(Unproven::Untrusted { .. }) => Answer::Untrusted,
-            Err(other @ (Unproven::Unsigned | Unproven::Forged)) => {
-                panic!("a verifying signature refused as {other:?}")
-            }
-        },
-    };
+    let accepted = accepted(&keeping, &signed);
     let asked = match asking.trusted(&keeping, &root().public()) {
         Ok(_) => Answer::Admitted,
         Err(Unadmitted::Keyless) => Answer::Keyless,
