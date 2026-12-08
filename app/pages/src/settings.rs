@@ -1062,24 +1062,41 @@ fn pairing(m: &Model) -> Node<Msg> {
             button("act act-paircode", "Trust this device", Msg::Run(Act::Pair { code: typed.clone() }), typed.trim().is_empty()),
             button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed), false),
         ] },
-        Pairing::Asked {
-            trust,
-            reply: Reply::Awaited,
-        } => {
-            let words = match trust {
-                Trust::Code(_) => "Trusting this device…",
-                Trust::Key(_) => "Waiting for a trusted device to tap the card in the Inbox.",
+        Pairing::Asked { trust, reply } => {
+            let line = match (trust, reply) {
+                (Trust::Code(_), Reply::Awaited) => para_wait("Trusting this device…"),
+                (Trust::Key(_), Reply::Awaited) => {
+                    para_wait("Waiting for a trusted device to tap the card in the Inbox.")
+                }
+                (Trust::Code(_) | Trust::Key(_), Reply::Lost) => para(
+                    "settingsmeta settingsasked",
+                    "No answer came from the box, which may have taken the ask. Asking again is safe.",
+                ),
             };
-            view! { Div "pairing" [view! { P "settingsmeta settingsasked" [crate::chrome::inline_wait(), words] }] }
+            let again = matches!(reply, Reply::Lost).then(|| {
+                button(
+                    "act act-askagain",
+                    "Ask again",
+                    Msg::Run(trust.act()),
+                    false,
+                )
+            });
+            // A card and a code are two ways to one trust: the code stays on offer beside a card's ask.
+            let code = matches!(trust, Trust::Key(_)).then(|| {
+                leading(
+                    "act act-pair",
+                    "Enter the code from the box",
+                    code(String::new()),
+                    false,
+                )
+            });
+            view! { Div "pairing" [line, again, code] }
         }
-        Pairing::Asked {
-            trust,
-            reply: Reply::Lost,
-        } => view! { Div "pairing" [
-            para("settingsmeta settingsasked", "No answer came from the box, which may have taken the ask. Asking again is safe."),
-            button("act act-askagain", "Ask again", Msg::Run(trust.act()), false),
-        ] },
     }
+}
+
+fn para_wait(words: &str) -> Node<Msg> {
+    view! { P "settingsmeta settingsasked" [crate::chrome::inline_wait(), words] }
 }
 
 /// A button that is the first control of the device section, so a link to it can focus it.

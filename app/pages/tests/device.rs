@@ -271,4 +271,9 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
         ["Waiting for a trusted device to tap the card in the Inbox."]
     );
     assert!(classed(&m, "act-asktrust").is_empty());
+    assert_eq!(
+        classed(&m, "act-pair").len(),
+        1,
+        "the code stays on offer beside a card's ask"
+    );
 }
