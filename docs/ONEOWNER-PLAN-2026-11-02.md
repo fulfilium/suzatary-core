@@ -4,10 +4,11 @@ Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 843cc
 text form is spelled when asked for and `Outlines::hold` copies a key only on a miss, which cuts the take's mean
 by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a median 1.3 s from asked, not under
 1 s, and the first draw is a median 2.4 s, under 2.5 s in 10 of 18 loads. The core module, measured at 34ddff0,
-cannot reach 1 s on the present design and its cut is not made. The next causes are the names' `Hash` from hex
-(a change to the Prodrome), the replacement's `Outlines::hold` (110 ms; a cut of its children sets and of `naming`
-took 38 ± 38 ms of the take, under the spread, and is not kept) and the stream's two device reads, §5
-item 3). Stages 6 to 9
+cannot reach 1 s on the present design and its cut is not made. The names' `Hash` is now 32 bytes (Prodrome
+62d9f5e): natively the take falls by 34.5 ± 3.7 ms of 90, and its allocations by 45 %; the browser's take, answer
+and first draw are not measured since then. The next causes are the decode's per-line strings and key names (123,055
+allocations), a one-child index for `Outlines::hold` (its allocations fall by 58 % and its time by less than the
+spread, so it is not kept) and the stream's two device reads, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -689,6 +690,36 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    9 to 61, is a scan of every line for a key: a lookup per line, which a key's index to its lines would end.
    (3) The decode before the replacement, 325, is the larger and is the names' `Hash` and `Parsed::named`
    of the paragraph above.
+
+   *Measured at the Prodrome's `Hash` of 32 bytes* (master at `d7fab66` against this plan's first pull request,
+   the Prodrome at `62d9f5e`; a native release run, not the browser: the web build's wasm is built by Nix from the
+   workspace, and `pages` does not build against the committed lock until Prosopon moves to the same Prodrome, so
+   the take, the stream's answer and the first draw are **not measured** here). The run is a test that is not
+   committed: 13,000 generated lines in 300 conversations and 6,000 keys, a snapshot of 2.28 MB, then
+   `snapshot::from_snapshot` (the decode) and `HeldReplica::load` (the load, `Outlines::hold` and `naming`
+   in it), with a counting allocator. Six runs of each build, each the median of nine loads, three pairs with
+   the old build first and three with it second, on a 4-core container. **Before then after, milliseconds, mean
+   of the six medians with the standard deviation:** the decode 46.9 (5.6) and 24.6 (1.1); the load 43.3 (5.6) and
+   31.1 (4.4); the two together 90.2 and 55.7, a fall of 34.5 ± 3.7 (one standard error of the difference), lower
+   in every one of the six pairs. **Allocations:** the decode 175,079 and 123,055; the load 86,552 and 21,849.
+   The fall is what the change makes: a `Hash` of 32 bytes is copied where it was cloned (the copies counted
+   in the paragraph above), and the replica's forms make it from its 32 bytes, with no hex. At 0.67 core the
+   browser's take (450 ms at #166) cannot be read from these figures, which are an eighth of it.
+   **The cut, not kept.** After the change the load's 21,849 allocations are a node of `BTreeSet<Hash>` for each
+   name that has children (about 13,000: one child each in a chain of lines). A `Children` index that holds one
+   child as the name itself and makes a set for the second takes the load to 9,149 allocations. The load's time
+   did not move beyond the spread: the least of 30 loads, six runs, 25.5 and 23.8 ms (1.7 lower), the median
+   29.4 and 31.7 ms (2.3 higher), and the decode, which the cut does not touch, differed between the same two
+   binaries by 5.3 ms in the median and 1.4 ms in the least. The cut is not kept. **The next causes.** (1) The
+   decode, 24.6 of 55.7 ms, is 123,055 allocations, each seventh sampled with its stack: the header form's
+   strings (the conversation, the instant's spelling, the kind) 33 %, the parents' vector 22 %, a `KeyName`
+   cloned out of `Interned` for each key of each line 18 %, the keys' vector 11 %, the form's own vector 11 %.
+   The last two and the parents are a `Vec` for each line, which a node of at most two parents and one key would
+   hold in place. (2) The load, 31.1 ms, has no allocation left to cut that a sample names but the tree nodes
+   (`held`, a conversation's lines, `children`). The key index for `naming` is not made: the allocation sample
+   names `naming` in no cause of the load, and a mark for its time (34 ms median at #166, in the browser) has not
+   been taken since. (3) The browser's figures, once Prosopon builds against the
+   Prodrome: the take, the stream's answer and the first draw, with the builds alternating.
 
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
