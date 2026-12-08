@@ -105,35 +105,41 @@ export namespace content {
     if (run.length > 0) await fx.held(run)
   }
 
-  // What the device's store holds of `names`, read in one transaction over one opened database: the names alone for a
-  // prefetch, whose rows the reader does not take, from the keys of the range they span; else each row by name, since a
-  // scan of the range costs the store's size (0.2 s of keys for 61 names among 17,396), where a read by name costs the
-  // names'. A row is a literal, or `{husk}` for a line the box answered as its husk. A store that does not open holds
-  // nothing.
+  // What the device's store holds of `names`, read in one transaction over one opened database, as the lane asks: a
+  // prefetch (`Ahead`) the names present, from the keys of the range they span, and no rows; the rest of the store
+  // (`Behind`) the rows of that range, which holds most of the store; a conversation's or the stream's lines
+  // (`First`) each row by name, since a scan of the range costs the store's size (0.2 s of keys for 61 names among
+  // 17,396) where a read by name costs the names'. A row is a literal, or `{husk}` for a line the box answered as its
+  // husk. A store that does not open holds nothing.
   type Stored = { readonly present: readonly string[]; readonly answer: Answer }
   const NONE: Stored = { present: [], answer: { literals: [], husks: [] } }
   const stored = async (at: idb.Db, lane: Lane, names: readonly string[]): Promise<Stored> => {
     const wanted = [...new Set(names)].sort()
     const [first, last] = [wanted[0], wanted[wanted.length - 1]]
     if (first === undefined || last === undefined || !idb.available()) return NONE
-    const rows = (values: readonly unknown[]): Stored => {
+    const spelled = new Set(wanted)
+    const rows = (hashes: readonly IDBValidKey[], values: readonly unknown[]): Stored => {
       const literals: Admitted[] = []
       const husks: Husk[] = []
-      wanted.forEach((hash, i) => {
+      hashes.forEach((hash, i) => {
         const v = values[i]
+        if (typeof hash !== "string" || !spelled.has(hash)) return
         if (typeof v === "string") literals.push(admitted({ hash, literal: v }))
         else if (typeof v === "object" && v !== null && "husk" in v && typeof v.husk === "string") husks.push({ hash, husk: v.husk })
       })
       return { present: [...literals.map(r => rowOf(r).hash), ...husks.map(h => h.hash)], answer: { literals, husks } }
     }
+    const range = IDBKeyRange.bound(first, last)
     return idb
-      .within(at, "readonly", async s => {
-        if (lane === "Ahead") {
-          const spelled = new Set(wanted)
-          const keys = await idb.done(s.getAllKeys(IDBKeyRange.bound(first, last)))
-          return { ...NONE, present: keys.filter((k): k is string => typeof k === "string" && spelled.has(k)) }
+      .within(at, "readonly", async (s): Promise<Stored> => {
+        switch (lane) {
+          case "Ahead":
+            return { ...NONE, present: (await idb.done(s.getAllKeys(range))).filter((k): k is string => typeof k === "string" && spelled.has(k)) }
+          case "Behind":
+            return rows(...(await Promise.all([idb.done(s.getAllKeys(range)), idb.done(s.getAll(range))])))
+          case "First":
+            return rows(wanted, await Promise.all(wanted.map(k => idb.done(s.get(k)))))
         }
-        return rows(await Promise.all(wanted.map(k => idb.done(s.get(k)))))
       })
       .catch(() => NONE)
   }
