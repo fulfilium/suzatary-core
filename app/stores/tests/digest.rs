@@ -558,19 +558,8 @@ fn accept_lines(
 
 /// A tap as the door mints one for the owner's trusted phone.
 fn tap() -> suzatary_signatures::signatures::Tap {
-    use suzatary_signatures::signatures::{ActHeaders, CLIENT, Seat, Tap};
-    let headers = ActHeaders {
-        act: Some("1"),
-        content_type: Some("application/json"),
-        site: Some("same-origin"),
-        client: Some(CLIENT),
-    };
-    Tap::of(
-        &suzatary_stores::stores::scene("ada"),
-        &headers,
-        Seat::Device,
-    )
-    .expect("the owner's tap")
+    use suzatary_signatures::signatures::Tap;
+    Tap::of_stored(prodrome_data::event::Actor::new("ada").expect("an actor"))
 }
 
 /// Every summarised node at or above `line`, in a reading.

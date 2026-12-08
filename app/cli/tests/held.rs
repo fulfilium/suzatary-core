@@ -104,10 +104,12 @@ fn a_trusted_device_reveals_the_value_once_and_the_box_keeps_none_of_it() {
     let url = format!("{}/api/held/reveal", running.base);
     let body = serde_json::json!({ "handle": handle(MESSAGE, 0) });
 
-    let (status, first) = answered(common::get_signed(
-        &revealing(&url, &body),
-        &common::phone(),
-    ));
+    let response = common::get_signed(&revealing(&url, &body), &common::phone());
+    assert!(
+        response.headers().get("etag").is_none(),
+        "no tag may stand for the value"
+    );
+    let (status, first) = answered(response);
     assert_eq!(status, 200, "{first}");
     let shown: serde_json::Value = serde_json::from_str(&first).expect("JSON");
     assert_eq!(shown, serde_json::json!({ "type": "Shown", "value": SSN }));
