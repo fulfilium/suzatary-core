@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Each bundle of the public plugins repository that the instance names, fetched from the binary
-# cache and rooted at `<prefix>plugin-<name>`, where `suzatary plugin` reads it (`--fetched
+# cache and rooted at `<prefix>plugin-<name>`, which holds the bundle as `<bundle>/`, where `suzatary plugin` reads it (`--fetched
 # <prefix>`). `--max-jobs 0`: the box compiles no plugin, and a bundle no cache holds fails here.
 #
 #   scripts/plugin-bundles.sh <suzatary> <prefix> [<instance>]

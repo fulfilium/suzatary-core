@@ -53,7 +53,8 @@ impl Settables {
             .join(Self::google(accounts))
     }
 
-    /// A manifest declares names only in its own `PLUGIN_<NAME>_` namespace.
+    /// A manifest declares its credentials and its grants, only in its own `PLUGIN_<NAME>_`
+    /// namespace.
     #[must_use]
     pub fn derive(
         model: &str,
@@ -69,7 +70,11 @@ impl Settables {
                 .map(move |secret| (secret.to_owned(), Declaration::Channel(channel)))
         });
         let credentials = plugins.iter().flat_map(|manifest| {
-            manifest.credentials().map(|name| {
+            let grants = manifest
+                .allowed()
+                .grants()
+                .map(suzatary_services::plugin::Grant::name);
+            manifest.credentials().chain(grants).map(|name| {
                 (
                     name.as_str().to_owned(),
                     Declaration::Plugin(manifest.name().clone()),
@@ -363,6 +368,33 @@ mod tests {
         assert!(Settable::mint(&declared, "PLUGIN_ICS_WORK").is_ok());
         assert!(Settable::mint(&declared, "PLUGIN_ICS_HOME").is_err());
         assert_eq!(declared.names().len(), 2);
+    }
+
+    /// The secret store refuses a name that is not declared, so a table's grant must be.
+    #[test]
+    fn a_plugin_s_grant_is_declared_beside_its_credentials() {
+        let table: toml::Table = toml::from_str(
+            r#"
+            name = "mail"
+            from = "data:plugins/mail"
+            component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            servers = ["smtp.example.test:587"]
+            credentials = ["PLUGIN_MAIL_FEED"]
+
+            [[grants]]
+            name = "PLUGIN_MAIL_SEND"
+            flow = "password"
+            purpose = ["send"]
+            server = "smtp.example.test:587"
+            "#,
+        )
+        .expect("a table");
+        let manifest = suzatary_services::plugin::Manifest::from_table(table).expect("a manifest");
+        let declared = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[manifest]);
+        for name in ["PLUGIN_MAIL_FEED", "PLUGIN_MAIL_SEND"] {
+            assert!(Settable::mint(&declared, name).is_ok(), "{name}");
+        }
     }
 
     #[test]
