@@ -45,9 +45,9 @@ prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium
 prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "62d9f5e7e79bcd3b5c9619484555fcac1a80e728" }
 # THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
 # `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above.
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "2e6607365acde3cf31930fcf804f2a56d98de22b" }
-tiles = { git = "https://github.com/fulfilium/prosopon", rev = "2e6607365acde3cf31930fcf804f2a56d98de22b" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "2e6607365acde3cf31930fcf804f2a56d98de22b" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e" }
+tiles = { git = "https://github.com/fulfilium/prosopon", rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
