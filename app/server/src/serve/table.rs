@@ -82,12 +82,6 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             secretary::replace,
         ),
-        // An erasure takes the same `Tap` witness as a send.
-        Route::post(
-            "/api/secretary/conversations/{conversation}/erase",
-            Scope::Box,
-            secretary::erase,
-        ),
         Route::special(
             "/api/secretary/conversations/{conversation}/stream",
             Scope::Box,

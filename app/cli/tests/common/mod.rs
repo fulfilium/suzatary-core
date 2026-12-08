@@ -4889,22 +4889,6 @@ pub fn a_plan_store(root: &std::path::Path) -> PathBuf {
     dir
 }
 
-pub fn erasing(base: &str, id: &str, turns: &[usize]) -> serde_json::Value {
-    let read = reading(base, id, &[]);
-    let rows = read["turns"].as_array().expect("turns");
-    let lines: Vec<serde_json::Value> = turns
-        .iter()
-        .map(|turn| {
-            let at = rows
-                .iter()
-                .position(|row| row["index"] == *turn)
-                .unwrap_or_else(|| panic!("no turn {turn} drawn"));
-            read["lines"][at].clone()
-        })
-        .collect();
-    serde_json::json!({ "lines": lines })
-}
-
 /// The words of the turns `turns` erased as a tab erases them: one `Erased` line over the first
 /// keys of their lines' slots, which the box takes and then deletes the keys of.
 pub fn erased(base: &str, id: &str, turns: &[usize]) -> prodrome_data::event::Hash {

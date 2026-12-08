@@ -510,47 +510,6 @@ impl std::fmt::Debug for RevealPayload {
     }
 }
 
-/// `true`, the one value a yes takes on the wire, so `{"whole": false}` is no request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, TS)]
-#[ts(type = "true")]
-pub struct Yes;
-
-impl<'de> Deserialize<'de> for Yes {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        if bool::deserialize(deserializer)? {
-            Ok(Yes)
-        } else {
-            Err(serde::de::Error::invalid_value(
-                serde::de::Unexpected::Bool(false),
-                &"true",
-            ))
-        }
-    }
-}
-
-/// A line's name as a request spells it, parsed where it is read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LineName(pub prodrome_data::event::Hash);
-
-impl<'de> Deserialize<'de> for LineName {
-    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        prodrome_data::event::Hash::new(String::deserialize(from)?)
-            .map(Self)
-            .map_err(|_| serde::de::Error::custom("a line is named by its 64-hex object name"))
-    }
-}
-
-/// `POST …/erase`'s body: `{"lines": [<name>, …]}` or `{"whole": true}`. A line is named, never
-/// a turn's index, which another writer's line can move.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum Erasing {
-    /// These lines' words, by name.
-    Lines(#[ts(as = "Vec<String>")] NonEmpty<LineName>),
-    /// Every line's words, the name included.
-    Whole(Yes),
-}
-
 /// `GET /api/portal`: what the Android portal reads from a box.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct PortalPayload {
@@ -999,7 +958,6 @@ fn answers(visit: &mut impl TypeVisitor) {
 fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<Authoring>();
     visit.visit::<WrittenName>();
-    visit.visit::<Erasing>();
     visit.visit::<Uploading>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
@@ -1152,30 +1110,6 @@ mod tests {
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));
         reads::<crate::clienterror::Sent>(&serde_json::json!({"kind": "error", "message": "m"}));
-    }
-
-    #[test]
-    fn an_erasure_is_some_lines_or_the_whole() {
-        let read = |body: serde_json::Value| serde_json::from_value::<Erasing>(body);
-        let name = "a".repeat(64);
-        assert!(matches!(
-            read(serde_json::json!({"lines": [name]})),
-            Ok(Erasing::Lines(_))
-        ));
-        assert_eq!(
-            read(serde_json::json!({"whole": true})).expect("the whole"),
-            Erasing::Whole(Yes)
-        );
-        for refused in [
-            serde_json::json!({"lines": []}),
-            serde_json::json!({"lines": ["not a name"]}),
-            serde_json::json!({"turns": [0]}),
-            serde_json::json!({"whole": false}),
-            serde_json::json!({"lines": [name], "whole": true}),
-            serde_json::json!({}),
-        ] {
-            assert!(read(refused.clone()).is_err(), "{refused}");
-        }
     }
 
     #[test]

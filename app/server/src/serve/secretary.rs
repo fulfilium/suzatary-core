@@ -6,7 +6,6 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use prodrome_data::event::Hash;
 use suzatary_api::wire::BlockRender;
-use suzatary_api::wire::Erasing;
 use suzatary_api::wire::RecordPayload;
 use suzatary_api::wire::Uploaded;
 use suzatary_api::wire::Uploading;
@@ -15,11 +14,10 @@ use suzatary_base::refusal::{Refusal, shown};
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_held::file_read::Withheld;
 use suzatary_io_local::attachments::{Stored, UploadError};
-use suzatary_signatures::signatures::Tap;
 use suzatary_topics::secretary::readings;
 use suzatary_topics::wire::topics as wire;
 
-use super::body::{Body, MAX_ACT_BYTES};
+use super::body::Body;
 use super::call::Call;
 use super::guard::{Reader, Writer};
 use super::params::{Asked, Params};
@@ -127,16 +125,6 @@ impl Params for AttachmentId {
     }
 }
 
-impl Body for Erasing {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = Self;
-
-    fn parse(erasing: Self, _: &State) -> Result<Self, Refusal> {
-        Ok(erasing)
-    }
-}
-
 impl Body for Upload {
     const CAP: usize = MAX_UPLOAD_BYTES;
 
@@ -214,32 +202,6 @@ pub(crate) fn replace(call: &Call<Writer, Handle, ()>) -> Result<Json<serde_json
         .with_cards(|caps, cards| secretary_routes::replace(caps, cards, &call.params.0))?;
     call.state.heard(&suzatary_base::conversation_id::SETUP);
     Ok(Json(serde_json::json!({})))
-}
-
-/// `POST …/<id>/erase`, by tap, after any running round stops.
-pub(crate) fn erase(
-    call: &Call<Tap, ConversationId, Erasing>,
-) -> Result<Json<wire::ConversationPayload>, Refusal> {
-    call.state
-        .workers
-        .halt_round(&call.params, call.guard.who().clone());
-    call.state
-        .with_cards(|caps, cards| {
-            secretary_routes::erase(caps, cards, &call.guard, &call.params, &call.body)
-        })
-        .inspect(|_| {
-            let caps = call.chain.caps;
-            if let Err(failed) = suzatary_secretary::secretary::file_search::reindex(
-                caps.secretary.conversations,
-                caps.secretary.upload_index,
-            ) {
-                tracing::warn!(
-                    "secretary: reindexing the uploads after an erasure: {}",
-                    failed.message()
-                );
-            }
-        })
-        .map(Json)
 }
 
 /// `GET …/<id>/drawn?indices=<n>,…`: the proposals named, drawn in one read.

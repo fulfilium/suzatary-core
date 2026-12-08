@@ -313,12 +313,7 @@ fn the_lines_skeleton_and_their_content_are_the_whole_pull() {
         let hash = node["hash"].as_str().expect("a name");
         assert_eq!(node["size"], held[hash].len(), "{hash}");
     }
-    live.post(
-        "erase",
-        &format!("/api/secretary/conversations/{id}/erase"),
-        &common::erasing(&live.base, &id, &[0]),
-    )
-    .expect(200, &[]);
+    let _ = common::erased(&live.base, &id, &[0]);
     let after = skeleton_of(&live, "lines");
     let keys = after["keys"].as_object().expect("keys");
     let nodes = after["nodes"].as_array().expect("nodes");
