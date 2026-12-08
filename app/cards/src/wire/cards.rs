@@ -67,10 +67,10 @@ pub struct OverviewLine {
     pub replaces: Vec<Replace>,
 }
 
-/// A stored secret a line offers to replace, by `POST /api/secretary/replace/<handle>`.
+/// A stored secret a line offers to replace, by an ask naming its handle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Replace {
     pub label: String,
-    /// How the route names it: never the secret's name.
+    /// How a page names it: never the secret's name.
     pub handle: String,
 }

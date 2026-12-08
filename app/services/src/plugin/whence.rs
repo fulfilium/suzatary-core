@@ -78,10 +78,10 @@ impl Whence {
     pub fn dir(&self, roots: &Roots, table: &PluginName) -> PathBuf {
         match self {
             Whence::Release(bundle) => roots.release.join(bundle.as_str()),
-            Whence::Plugins(..) => {
+            Whence::Plugins(_, bundle) => {
                 let mut link = roots.fetched.clone().into_os_string();
                 link.push(format!("plugin-{table}"));
-                PathBuf::from(link)
+                PathBuf::from(link).join(bundle.as_str())
             }
             Whence::Data(path, _) => roots.data.join(path.as_str()),
         }
@@ -131,7 +131,7 @@ mod tests {
             ("data:plugins/ics", "/d/plugins/ics", None),
             (
                 &*format!("plugins:{commit}#ics"),
-                "/roots/deploy-plugin-ics2",
+                "/roots/deploy-plugin-ics2/ics",
                 Some(format!("{PLUGINS_FLAKE}/{commit}#ics")),
             ),
         ] {

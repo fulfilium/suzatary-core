@@ -76,11 +76,6 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             secretary::drawn,
         ),
-        Route::post(
-            "/api/secretary/replace/{handle}",
-            Scope::Box,
-            secretary::replace,
-        ),
         Route::special(
             "/api/secretary/conversations/{conversation}/stream",
             Scope::Box,
