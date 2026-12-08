@@ -756,16 +756,15 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    set 285 to 500 ms (six loads) after the page's question reaches the worker, the question waiting on `ready` in
    `worker.ts` (`loadCore` and the stores `questions.serve` makes); the scene's answer is measured from the question,
    so this wait is in the answer's 1.4 s, and the plan's 0.74 s "after the restore, with no mark" is partly before the
-   mark, not after the restore. **The cut:** `stored` reads each name by name and scans no range; the prefetch
-   (lane `Ahead`), which wants the names present and no rows, keeps its scan of the keys. Reading the rows of a
-   range in one `getAll` is gone with its choice from the keys. Read by name in a throwaway scene on the same store (17,629 rows, rates 1 and 0.67, one run
+   mark, not after the restore. **The cut:** `stored` chooses its read by the lane, in one match: the lane `First` (the stream's
+   and a conversation's lines) reads each name by name and scans no range; `Behind` (the whole store) keeps the keys
+   and rows of the range in one read; `Ahead` (the prefetch), which wants the names present and no rows, keeps its
+   scan of the keys. The choice from the keys' count, which needed the scan, is gone. Read by name in a throwaway scene on the same store (17,629 rows, rates 1 and 0.67, one run
    each): 64 names took 3 to 4 ms, 1,024 took 110 to 170 ms, 4,096 took 470 to 510 ms, 13,000 took 1.59 to 1.60 s and
    17,000 took 1.80 to 2.01 s, where a scan of the range's keys and rows took 1.11 to 1.40 s. So a read of most of the
-   store (the whole-store read of the lane `Behind`, which a search waits on) is slower by name, by 0.2 to 0.4 s at
-   13,000 names and 0.6 to 0.7 s at all of them, and a sparse read, the stream's or a conversation's window, is cut by
-   the whole of the scan. The old choice, `present.length * 2 >= keys.length`, needed the scan to choose; choosing
-   without it needs the store's size, which no reader here holds, and a size kept in the store would be a stored
-   format (the break-even is at names of about 0.65 of the rows). The loss is named, not paid back here.
+   store is slower by name, by 0.2 to 0.4 s at 13,000 names and 0.6 to 0.7 s at all of them, and a sparse read is cut
+   by the whole of the scan; that is why `Behind`, which a search waits on, keeps its range read, and the cost is not
+   taken on. The break-even is at names of about 0.65 of the rows.
    **In the browser:** the `bigstore` scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, the web as `build-web.sh` ships it
    from each tree and the debug fixture server, three warm loads a run; six runs of each build, the builds
    alternating, the old build first in the first three pairs and second in the last three, on a 4-core cloud
