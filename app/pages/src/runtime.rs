@@ -406,8 +406,6 @@ pub enum Body {
     Empty {},
     /// `POST /api/devices/ask`.
     Device(suzatary_api::wire::DeviceAsked),
-    /// `POST /api/<chain>/author`: an event the box prints.
-    Author(suzatary_api::wire::Authoring),
 }
 
 /// A reading the tab keeps of its own, which no GET answers.
@@ -574,17 +572,23 @@ pub(crate) enum Act {
     Build {
         todo: String,
     },
-    /// An event the box printed, sealed onto a chain's replica.
-    Seal {
-        chain: String,
-        event: String,
-    },
     /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
     Lifecycle {
         chain: String,
         todo: String,
         kind: Lifecycle,
         note: String,
+    },
+    /// A new todo, spelled by the tab's core from the replica and sealed onto it; answered as
+    /// [`Added`].
+    Add {
+        chain: String,
+        todo: Box<suzatary_api::wire::NewTodo>,
+    },
+    /// A change to a todo, spelled by the tab's core from the replica and sealed onto it.
+    Update {
+        chain: String,
+        update: Box<suzatary_api::wire::UpdateTodo>,
     },
     /// A todo's last event confirmed, undone or redone: spelled by the tab's core from what the
     /// chain's replica holds of it, and sealed onto that replica.
@@ -681,6 +685,12 @@ pub(crate) enum Secret {
 /// not keep is a refusal in words.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Kept {}
+
+/// A new todo kept, under the id the tab's core spelled.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
+pub(crate) struct Added {
+    pub(crate) todo: String,
+}
 
 #[cfg(test)]
 impl Context {

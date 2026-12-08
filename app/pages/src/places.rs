@@ -146,8 +146,6 @@ pub(crate) enum Question<'a> {
         chain: &'a str,
         id: &'a str,
     },
-    /// An event the box prints for a chain and appends nothing of (a POST).
-    Author(&'a str),
 }
 
 impl Question<'_> {
@@ -188,7 +186,6 @@ impl Question<'_> {
             Question::Todo { chain, id } => {
                 format!("/api/{}/todo/{}", component(chain), component(id))
             }
-            Question::Author(chain) => format!("/api/{}/author", component(chain)),
         }
     }
 }

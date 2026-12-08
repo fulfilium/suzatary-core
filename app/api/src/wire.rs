@@ -331,7 +331,7 @@ pub enum Authoring {
 }
 
 /// `POST /api/author` `{"add": …}`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct NewTodo {
     /// An empty rationale gets the app's sentence.
@@ -346,6 +346,27 @@ pub struct NewTodo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub parent: Option<String>,
+}
+
+impl FromJson for NewTodo {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        through_serde(at)
+    }
+}
+
+impl FromJson for UpdateTodo {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        through_serde(at)
+    }
+}
+
+fn through_serde<T: serde::de::DeserializeOwned>(
+    at: prodrome_json::At<'_>,
+) -> Result<T, prodrome_json::Refused> {
+    let suzatary_base::opaque::Opaque(value) = FromJson::read(at)?;
+    serde_json::from_value(value).map_err(|why| {
+        prodrome_json::Refused::new(prodrome_json::Problem::Message(why.to_string()))
+    })
 }
 
 /// `POST /api/author` `{"update": …}`.

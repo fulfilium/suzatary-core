@@ -205,7 +205,7 @@ export namespace program {
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
-      return void settled(acts.keep(e.act, secret.value).then(() => text.printed({}))).then(answered(at, e.ask))
+      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     Put: (e, at) => void settled(http.put(uploadPath(e.upload), bytesOf(e.upload.base64))).then(answered(at, e.ask)),

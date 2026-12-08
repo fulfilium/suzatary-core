@@ -12,7 +12,7 @@ pub(crate) use suzatary_pages::reading::One;
 pub(crate) use suzatary_pages::runtime::{
     AppEffect, Context, Effect, Gate, Input, Opened, Reach, Sub, Untrusted,
 };
-pub(crate) use suzatary_pages::todoparts::{Seal, Verb};
+pub(crate) use suzatary_pages::todoparts::Verb;
 pub(crate) use suzatary_pages::waiting::Watched;
 pub(crate) use suzatary_pages::zone::Offset;
 pub(crate) use suzatary_pages::{
@@ -185,30 +185,15 @@ pub(crate) fn todo_write() -> impl Strategy<Value = todo::Write> {
 }
 
 pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
-    let printed = json!({"todo": "renewcard", "event": "Completed(...)", "revision": null});
     let taken = json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false});
     let refused = Answer::Refused {
         status: 409,
         words: "refused".to_owned(),
     };
-    (todo_write(), 0u8..5, any::<bool>()).prop_map(move |(write, which, ok)| {
+    (todo_write(), 0u8..3, any::<bool>()).prop_map(move |(write, which, ok)| {
         let (ask, done) = match which {
-            0 => (todo::Ask::Printed { write }, printed.clone()),
+            0 => (todo::Ask::Written { write }, taken.clone()),
             1 => (
-                todo::Ask::Sealed {
-                    write,
-                    seal: Seal::Event,
-                },
-                taken.clone(),
-            ),
-            2 => (
-                todo::Ask::Sealed {
-                    write,
-                    seal: Seal::Parent,
-                },
-                taken.clone(),
-            ),
-            3 => (
                 todo::Ask::Thirty,
                 json!({"type": "Drawn", "span": {"type": "Unsampled"}}),
             ),
