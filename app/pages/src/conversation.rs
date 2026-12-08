@@ -26,7 +26,7 @@ use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
 use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
 use crate::composer::{self, Composer};
-use crate::intents::{Intents, Shown};
+use crate::intents::Intents;
 use crate::named::{Known, Names};
 use crate::part::Who;
 use crate::places::Place;
@@ -90,6 +90,7 @@ pub enum Ask {
         title: String,
     },
     Forget(u64),
+    /// An erasure sealed in the tab.
     Erase,
     /// The person acted on refused own lines' words.
     Acted,
@@ -569,14 +570,14 @@ impl Program for Conversation {
                 m.erasing = None;
                 line_of(m, turn)
                     .map(|line| {
-                        Effect::Other(AppEffect::Act {
+                        Effect::Other(AppEffect::Core {
                             ask: Ask::Erase,
-                            act: Act::Erase {
-                                conversation: m.id.clone(),
-                                lines: vec![line],
+                            question: runtime::Core::Line {
+                                line: runtime::Sealing::Erase {
+                                    conversation: m.id.clone(),
+                                    lines: vec![line],
+                                },
                             },
-                            secret: Secret::None,
-                            told: runtime::Told::Held,
                         })
                     })
                     .into_iter()
@@ -1163,11 +1164,10 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
         ) => None,
     };
     let refused = match &ask {
-        Ask::Said(_) | Ask::Stop | Ask::Regenerate => sealed(),
+        Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase => sealed(),
         Ask::Acted
         | Ask::Rename { .. }
         | Ask::Forget(_)
-        | Ask::Erase
         | Ask::Card(_)
         | Ask::Composer(_)
         | Ask::Slice => refused,
@@ -1402,25 +1402,18 @@ fn refusals(m: &Model) -> Node<Msg> {
     refused::view(waiting, Msg::Copy, Msg::Dismissed)
 }
 
-/// Whether `a` erases the turn `t` alone.
-fn erases(m: &Model, a: &Act, t: &TurnRow) -> bool {
-    matches!(a, Act::Erase { conversation, lines } if *conversation == m.id && line_of(m, t.index).is_some_and(|line| lines == &vec![line]))
-}
-
-/// The turn is drawn erased once the replica holds the box's erasure.
+/// Erase on a turn, and its confirm. The turn is drawn erased as the tab's own line folds.
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
-    let shown = m.intents.about(|a| erases(m, a, t), |_| t.gone.is_some());
-    let idle = || view! { Button "act act-erase" {Type => "button"} @click(Msg::Erasing(Some(t.index))) ["Erase"] };
-    let parts = match shown {
-        Shown::Pending | Shown::Taken => vec![chrome::inline_wait()],
-        Shown::Refused { e } => vec![para("problem", e), idle()],
-        Shown::Unanswered { e } => vec![para("problem", crate::card::unanswered(&e)), idle()],
-        Shown::Absent if m.erasing == Some(t.index) => vec![
+    let parts = if m.erasing == Some(t.index) {
+        vec![
             view! { Span "proposalconfirm" [format!("Erase these words for good? {}", Erasure::for_good())] },
             view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Erase(t.index)) ["Erase"] },
             view! { Button "act act-keep" {Type => "button"} @click(Msg::Erasing(None)) ["Keep"] },
-        ],
-        Shown::Absent => vec![idle()],
+        ]
+    } else {
+        vec![
+            view! { Button "act act-erase" {Type => "button"} @click(Msg::Erasing(Some(t.index))) ["Erase"] },
+        ]
     };
     view! { Div "turnerase" [parts] }
 }
@@ -1492,9 +1485,7 @@ fn turn(
         && matches!(t.who, Speaker::Model { .. } | Speaker::Person { .. });
     let reply = replies.then(|| view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(t.text.clone())) ["Reply"] });
     let erasable = writes(m) && t.gone.is_none() && !queued(t);
-    let at_rest = !erasable
-        || (m.erasing != Some(t.index)
-            && m.intents.about(|a| erases(m, a, t), |_| t.gone.is_some()) == Shown::Absent);
+    let at_rest = !erasable || m.erasing != Some(t.index);
     let mut items = rich
         .map(|b| answer::copies(&t.text, b, Msg::Copy))
         .unwrap_or_default();
@@ -2193,6 +2184,24 @@ mod tests {
                 seen: drawn(3),
             }]
         );
+    }
+
+    /// An erasure names the line the page drew for the turn, never the turn's index, which
+    /// another writer's line can move.
+    #[test]
+    fn an_erasure_names_the_line_drawn_for_the_turn() {
+        let mut rt = page();
+        rt.step(window_again(3, &json!([]), "idle", &json!(2)));
+        rt.step(Msg::Erasing(Some(1)));
+        let (_, effects) = rt.step(Msg::Erase(1));
+        assert_eq!(
+            sealings(&effects),
+            [runtime::Sealing::Erase {
+                conversation: "c".to_owned(),
+                lines: vec![format!("{:064x}", 1)],
+            }]
+        );
+        assert_eq!(rt.model().erasing, None, "the confirm closes");
     }
 
     /// An edit's question the box refused comes back as an edit of the question it edited: in the

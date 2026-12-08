@@ -2,7 +2,6 @@
 // A monotone act is sealed into the tab's own replica; every other is a request the box answers under its lock.
 
 import type { ConversationPayload, FactId, ProposalRow } from "../wire/generated/wire"
-import { eraseLines } from "../wire/api"
 import type storeset from "./storeset"
 import type vouch from "./vouch"
 import type topics from "./topics"
@@ -30,7 +29,6 @@ export namespace asks {
     | { readonly type: "Register"; readonly platform: "android" | "ios"; readonly token: string }
     // A todo the box files a coding-session card for; the owner's tap on that card fires the session.
     | { readonly type: "Build"; readonly todo: string }
-    | { readonly type: "Erase"; readonly conversation: string; readonly lines: readonly string[] }
 
   // The asks the box performs: forget, retract, cancel a watch, register a token and build a todo, sealed into the asks store.
   export type Boxed = Extract<Ask, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Register" | "Build" }>
@@ -52,7 +50,6 @@ export namespace asks {
       case "CancelWatch": return alg.CancelWatch(a)
       case "Register": return alg.Register(a)
       case "Build": return alg.Build(a)
-      case "Erase": return alg.Erase(a)
     }
   }
 
@@ -76,14 +73,6 @@ export namespace asks {
       CancelWatch: () => false,
       Register: () => false,
       Build: () => false,
-      Erase: a => {
-        const p = read(a.conversation)
-        if (p === null) return false
-        return a.lines.every(line => {
-          const at = p.lines.indexOf(line)
-          return at >= 0 && p.turns[at]?.gone !== null
-        })
-      },
     })
 
   // Where an ask's record lands, which a settle reads.
@@ -97,7 +86,6 @@ export namespace asks {
     CancelWatch: () => null,
     Register: () => null,
     Build: () => null,
-    Erase: a => a.conversation,
   })
 
   // A typed value, with the key of the card it is sealed to.
@@ -114,9 +102,5 @@ export namespace asks {
     value !== undefined ? { type: "Value", note: a.note, to: value.to, value: value.text }
     : a.endorsement !== undefined ? { type: "Endorse", note: a.note, key: a.endorsement.key, signature: a.endorsement.signature }
     : { type: "Perform", note: a.note, always: a.always }
-
-  // A secret's value travels beside the ask, never in it, so no key, set or log holds it. Every ask but an erasure writes the
-  // tab's own replica.
-  export const send = (a: Extract<Ask, { type: "Erase" }>): Promise<unknown> => eraseLines(a.conversation, a.lines)
 }
 export default asks

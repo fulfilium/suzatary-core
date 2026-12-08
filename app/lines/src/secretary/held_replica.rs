@@ -18,13 +18,16 @@ use crate::secretary::own_line::OwnLine;
 use crate::secretary::row::{self, Row};
 use crate::secretary::spoken::Plain;
 use crate::secretary::spoken::Spoken;
-use crate::wire::lines::{Heads, SkeletonNode, SkeletonPayload};
+use crate::secretary::step::Step;
+use crate::wire::lines::{Heads, NodeHeader, SkeletonNode, SkeletonPayload};
 use prodrome_data::event::{Actor, Envelope};
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
+use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_conversations::secretary::store::NotAConversation;
 use suzatary_conversations::secretary::store::{Entry, Kind, Namer, Title};
+use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
@@ -86,6 +89,12 @@ pub enum Sealing {
     },
     /// The answer of a conversation the tab reads stopped.
     Stop { conversation: ConversationId },
+    /// The words of the lines `lines` of a conversation the tab reads erased, each named as the
+    /// page drew it.
+    Erase {
+        conversation: ConversationId,
+        lines: NonEmpty<Hash>,
+    },
     /// The question named `question` asked again over the lines `seen`, those the page drew.
     Again {
         conversation: ConversationId,
@@ -235,6 +244,8 @@ pub enum NotSealed {
     Unseen(Hash),
     #[error("the page drew no line of the conversation, so nothing is asked again")]
     Undrawn,
+    #[error("the lines named hold no words, so nothing is erased")]
+    Wordless,
 }
 
 /// Which conversations a move of the landed row moved: every one, where the row was reset or
@@ -560,6 +571,17 @@ impl HeldReplica {
                     by: actor.as_str().to_owned(),
                 },
             )?],
+            Sealing::Erase {
+                conversation,
+                lines,
+            } => vec![onto(
+                conversation,
+                Entry::Erased {
+                    at,
+                    keys: self.slots_of(lines.as_slice())?,
+                    erasure: Erasure::Asked { by: actor.clone() },
+                },
+            )?],
             Sealing::Again {
                 conversation,
                 question,
@@ -589,6 +611,31 @@ impl HeldReplica {
         owned.extend(self.rested_on(&owned));
         let moved = self.moving(|_| ()).1;
         Ok((owned, name, moved))
+    }
+
+    /// The key of every slot the lines `named` hold, each by the key it was first sealed under: what
+    /// an erasure of them names.
+    fn slots_of(&self, named: &[Hash]) -> Result<BTreeSet<KeyName>, NotSealed> {
+        let mut slots = BTreeSet::new();
+        for name in named {
+            let unseen = || NotSealed::Unseen(name.clone());
+            let Some(NodeHeader::Line { keys, step, .. }) =
+                self.outlines.node(name).map(|node| &node.header)
+            else {
+                return Err(unseen());
+            };
+            if let Step::Resealed { of, .. } = step {
+                slots.insert(of.clone());
+            } else {
+                for key in keys {
+                    slots.insert(KeyName::new(key.as_str()).map_err(|_| unseen())?);
+                }
+            }
+        }
+        if slots.is_empty() {
+            return Err(NotSealed::Wordless);
+        }
+        Ok(slots)
     }
 
     /// The lines of `question` asked again `how` in `conversation`: the `Again` over the

@@ -9,6 +9,8 @@ use suzatary_conversations::secretary::store::{Covered, Entry, Kind, Namer, Rewi
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
 use suzatary_lines::secretary::spoken::Spoken;
+use suzatary_memory::secretary::erasure::Erasure;
+use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
 
 /// Second `second` of 09:00 on the day of the laws.
@@ -192,6 +194,17 @@ pub fn stopped<T>(second: u32, by: &str) -> Entry<T> {
     Entry::Stopped {
         at: at(second),
         by: by.to_owned(),
+    }
+}
+
+/// `by`'s erasure of the words sealed under `keys`.
+pub fn erased<T>(second: u32, by: &str, keys: &[KeyName]) -> Entry<T> {
+    Entry::Erased {
+        at: at(second),
+        keys: keys.iter().cloned().collect(),
+        erasure: Erasure::Asked {
+            by: Actor::new(by).expect("an actor"),
+        },
     }
 }
 

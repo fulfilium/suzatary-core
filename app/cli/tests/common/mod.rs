@@ -4889,20 +4889,53 @@ pub fn a_plan_store(root: &std::path::Path) -> PathBuf {
     dir
 }
 
-pub fn erasing(base: &str, id: &str, turns: &[usize]) -> serde_json::Value {
+/// The words of the turns `turns` erased as a tab erases them: one `Erased` line over the first
+/// keys of their lines' slots, which the box takes and then deletes the keys of.
+pub fn erased(base: &str, id: &str, turns: &[usize]) -> prodrome_data::event::Hash {
     let read = reading(base, id, &[]);
     let rows = read["turns"].as_array().expect("turns");
-    let lines: Vec<serde_json::Value> = turns
+    let named: Vec<String> = turns
         .iter()
         .map(|turn| {
             let at = rows
                 .iter()
                 .position(|row| row["index"] == *turn)
                 .unwrap_or_else(|| panic!("no turn {turn} drawn"));
-            read["lines"][at].clone()
+            read["lines"][at].as_str().expect("a line").to_owned()
         })
         .collect();
-    serde_json::json!({ "lines": lines })
+    erasure_of(base, id, |name| named.iter().any(|line| line == name))
+}
+
+/// The words of every line of the conversation erased, as a tab erases them.
+pub fn erased_whole(base: &str, id: &str) -> prodrome_data::event::Hash {
+    erasure_of(base, id, |_| true)
+}
+
+fn erasure_of(base: &str, id: &str, wanted: impl Fn(&str) -> bool) -> prodrome_data::event::Hash {
+    use suzatary_conversations::secretary::store::Entry;
+    use suzatary_memory::secretary::erasure::Erasure;
+    use suzatary_memory::secretary::locked_text::KeyName;
+    let mut answer = get(&format!("{base}/api/stores/lines/skeleton"));
+    let skeleton = body_json(&mut answer);
+    let keys = skeleton["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .filter(|n| n["header"]["conversation"] == id && n["header"]["step"]["step"] != "resealed")
+        .filter(|n| wanted(n["hash"].as_str().expect("a name")))
+        .flat_map(|n| n["header"]["keys"].as_array().expect("keys").iter())
+        .map(|key| KeyName::new(key.as_str().expect("a key name")).expect("a key name"))
+        .collect();
+    line_written(
+        base,
+        id,
+        &Entry::Erased {
+            at: next_instant(),
+            keys,
+            erasure: Erasure::Asked { by: poster(base) },
+        },
+    )
 }
 
 /// The asks store under `root`, begun as the box begins it, so a tab's first ask has a prodrome to

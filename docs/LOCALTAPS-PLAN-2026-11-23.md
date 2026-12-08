@@ -394,10 +394,28 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      a toast in the box's words, as the route's 409 was. The route's integration test keeps its
      laws (a closed todo and another chain's are refused, two at once, a dismissed card frees a
      slot, a dropped session builds again) and asks through the asks store.
-  5. **Erase.** An `Erased` line in the lines, sealed in the tab, and the box deletes the keys
+  5. **Erase** (built). An `Erased` line in the lines, sealed in the tab, and the box deletes the keys
      when it holds the line. Goes: `…/{id}/erase`, `Erasing`. The line, not an ask, because the
      erasure is a fact about a conversation's words and the device deletes its keys when it
      holds that fact (LOCALWRITES §4.3).
+
+     Revised by the code (5): the tab names lines and the core names their keys. The page sends
+     the lines it drew for the turn (`Sealing::Erase`), and the core reads each line's slot keys
+     from the skeleton it holds, which is what an `Erased` line names (a reseal gives the key of
+     the slot it seals again). The lines' rule takes an `Erased` line from a tab when it is the
+     poster's own (`Erasure::Asked`, never the box's `Forgot`) and names some keys, each the
+     first key of a slot of its conversation (`Transcript::slots`, which `transcript::erase`
+     reads too). The box acts when it holds the line, whether the post adopted it or found it
+     held: it stops the conversation's round, sweeps the dead keys, takes the summaries and
+     the upload index that read them. The sweep reads the lines and removes what they call dead,
+     so a post repeated, or made again after a crash between the line and the sweep, finds
+     nothing left; the tab repeats a post until the box answers it, and the startup sweep
+     covers a box that does not hear it again. The route's `{"whole": true}` goes with its body:
+     no page ever sent it, and a tab may name every line. The route's `Tap` witness and the
+     lines' door ask the same of a device (a trusted key signs, from a peer `web.act_as` names).
+     The tab draws the turn erased as its own line folds, and the line that lands in the rows
+     is the erasure the device's purge reads, as for an erasure the box wrote. `CLIENT_MIN` is
+     25.
   6. **The pending reading replaces the intents.** The reading of §2.5 over the tab's replicas
      draws every pending write, including the seal, topic, rename and answer asks the in-memory
      set still carries after (2) to (5). Goes: `intents.ts`, `intentsync.ts`, `asks.ts`. These

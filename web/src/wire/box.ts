@@ -13,7 +13,7 @@ export const ACT_HEADER = "X-Suzatary-Act"
 
 // The write contract this build keeps: a page reloads when the box's `gate::CLIENT_MIN` passes this number.
 export const CLIENT_HEADER = "X-Suzatary-Client"
-export const CLIENT = 24
+export const CLIENT = 25
 
 // A box that has moved past this build's contract: it performed nothing, and the page offers the new build (`newbuild`).
 export const OUTDATED = 426

@@ -111,8 +111,6 @@ export namespace intentsync {
           return valued(a.at, secret)
             .then(value => storesync.tap(a.at.proposal, asks.taking(a.answer, value), time.moment()))
             .then(() => (a.answer.type === "Fix" ? performed(a) : undefined))
-        case "Erase":
-          return asks.send(a)
       }
     }
     const answer = await (asks.boxed(a) ? answeredBy(a).then(said => said ?? TAKEN, answerOf(a, sealed)) : delivered(a).then(() => TAKEN, answerOf(a, sealed)))
