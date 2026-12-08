@@ -708,7 +708,7 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    take's size (the fall of the take is 170) and each is 1.4 to 1.8 times its standard error, so they are
    consistent with it, and not proved apart from it. **Neither target is met:** the stream answers in a median 1.45 s, not
    under 1 s, and the first draw is a median 2.84 s, over 2.5 s in 15 of 18 loads. (The scene's later test, the
-   rehearsal's, failed in three of the six runs of the old build with `the rehearsal compiled nothing: the page was
+   rehearsal's, failed in two of the six runs of the old build with `the rehearsal compiled nothing: the page was
    handed a views module an earlier page compiled and ran`; it runs after the loads above and does not touch them.)
    **In Rust, natively:** a test that is not committed: 13,000 generated lines in 300 conversations and 6,000 keys, a snapshot of 2.28 MB, then
    `snapshot::from_snapshot` (the decode) and `HeldReplica::load` (the load, `Outlines::hold` and `naming`
