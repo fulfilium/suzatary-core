@@ -234,14 +234,6 @@ const NOTE: DocCodec<AttachmentId, Attachment> = DocCodec {
     },
 };
 
-/// A file sent as base64 text, which is how a JSON upload carries it.
-pub fn decoded(text: &str) -> Result<Vec<u8>, AttachmentError> {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD
-        .decode(text.trim())
-        .map_err(|_| AttachmentError::Unreadable)
-}
-
 #[cfg(test)]
 mod tests {
     use suzatary_testkit::world::vault::FakeVault;

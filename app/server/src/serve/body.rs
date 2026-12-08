@@ -11,10 +11,15 @@ pub(crate) trait Body: Sized + Send + 'static {
     const CAP: usize;
 
     /// The body as the wire spells it: a JSON object whose every field it names, refusing any
-    /// other.
+    /// other, unless the type's own `read` takes it otherwise.
     type Wire: DeserializeOwned;
 
     fn parse(wire: Self::Wire, state: &State) -> Result<Self, Refusal>;
+
+    /// What a request's record keeps of its target: all of it, unless the target names the body.
+    fn recorded(target: &str) -> String {
+        target.to_owned()
+    }
 
     /// Read, cap and parse the request's body; a [`Refusal::bad_request`] for any fault.
     fn read(
@@ -29,6 +34,36 @@ pub(crate) trait Body: Sized + Send + 'static {
                 .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
             Self::parse(wire, state)
         }
+    }
+}
+
+/// A file's bytes, read whole: the body of a put.
+pub(crate) struct Bytes(pub(crate) Vec<u8>);
+
+impl Body for Bytes {
+    const CAP: usize = suzatary_held::file_read::MAX_PDF;
+
+    /// The bytes themselves, which are no JSON.
+    type Wire = Vec<u8>;
+
+    fn parse(bytes: Vec<u8>, _: &State) -> Result<Self, Refusal> {
+        Ok(Self(bytes))
+    }
+
+    /// A file is named by its hash in the path and may be named in the query: a pushed record
+    /// holds neither, since a hash recomputed from a guessed file would test a secret it carried.
+    fn recorded(target: &str) -> String {
+        let path = target.split('?').next().unwrap_or_default();
+        path.rsplit_once('/')
+            .map_or(path, |(directory, _)| directory)
+            .to_owned()
+    }
+
+    async fn read(body: axum::body::Body, state: &State) -> Result<Self, Refusal> {
+        let bytes = axum::body::to_bytes(body, Self::CAP)
+            .await
+            .map_err(|_| Refusal::too_large(NotAnObject::Over(Self::CAP).said()))?;
+        Self::parse(bytes.into(), state)
     }
 }
 

@@ -8,7 +8,6 @@ use prodrome_data::event::Hash;
 use suzatary_api::wire::BlockRender;
 use suzatary_api::wire::RecordPayload;
 use suzatary_api::wire::Uploaded;
-use suzatary_api::wire::Uploading;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_held::attachment::{Attachment, AttachmentId};
@@ -17,7 +16,7 @@ use suzatary_io_local::attachments::{Stored, UploadError};
 use suzatary_topics::secretary::readings;
 use suzatary_topics::wire::topics as wire;
 
-use super::body::Body;
+use super::body::Bytes;
 use super::call::Call;
 use super::guard::{Reader, Writer};
 use super::params::{Asked, Params};
@@ -35,24 +34,21 @@ pub(crate) struct Block {
     sha: String,
 }
 
-pub(crate) struct Upload {
-    bytes: Vec<u8>,
-    name: String,
+/// `PUT /api/uploads/<sha256>`: the name the bytes are kept under, and where.
+pub(crate) struct Put {
+    id: AttachmentId,
     keep: Keep,
 }
 
 enum Keep {
     /// Held back if it names an identity number.
     OnTheBox,
-    /// In the owner's Drive.
-    Private,
+    /// In the owner's Drive, under the name the file was picked with (blank for none).
+    Private { name: String },
 }
 
 /// Upload bytes, served so they never read as a page.
 pub(crate) struct Served(Attachment, Vec<u8>);
-
-/// The largest PDF as base64, plus JSON room.
-const MAX_UPLOAD_BYTES: usize = suzatary_held::file_read::MAX_PDF / 3 * 4 + 65_536;
 
 /// The `conversation` segment.
 pub(crate) fn conversation_named(asked: &Asked) -> Result<ConversationId, Refusal> {
@@ -125,23 +121,15 @@ impl Params for AttachmentId {
     }
 }
 
-impl Body for Upload {
-    const CAP: usize = MAX_UPLOAD_BYTES;
-
-    type Wire = Uploading;
-
-    fn parse(uploading: Uploading, _: &State) -> Result<Self, Refusal> {
-        if uploading.file.is_empty() {
-            return Err(Refusal::bad_request("file: base64 text is required"));
-        }
+impl Params for Put {
+    fn parse(asked: &Asked, chain: &Chained) -> Result<Self, Refusal> {
         Ok(Self {
-            bytes: suzatary_io_local::attachments::decoded(&uploading.file)
-                .map_err(|failed| Refusal::bad_request(format!("file: {failed}")))?,
-            name: uploading.name,
-            keep: if uploading.private {
-                Keep::Private
-            } else {
-                Keep::OnTheBox
+            id: AttachmentId::parse(asked, chain)?,
+            keep: match asked.query("private") {
+                None => Keep::OnTheBox,
+                Some(name) => Keep::Private {
+                    name: name.to_owned(),
+                },
             },
         })
     }
@@ -252,12 +240,18 @@ pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>,
         .map_err(|refused| Refusal::unprocessable(refused.to_string()))
 }
 
-/// `POST …/attachments`.
-pub(crate) fn upload(call: &Call<Writer, (), Upload>) -> Result<Json<Uploaded>, Refusal> {
+/// `PUT /api/uploads/<sha256>`: the bytes kept once under the name they hash to.
+pub(crate) fn put(call: &Call<Writer, Put, Bytes>) -> Result<Json<Uploaded>, Refusal> {
     let uploads = uploads(&call.state)?;
-    let Upload { bytes, name, keep } = &call.body;
+    let Put { id, keep } = &call.params;
+    let Bytes(bytes) = &call.body;
+    if AttachmentId::of(bytes) != *id {
+        return Err(Refusal::bad_request(format!(
+            "these bytes are not {id}, the name in the path"
+        )));
+    }
     let kept = match keep {
-        Keep::Private => uploads
+        Keep::Private { name } => uploads
             .store
             .keep_private(bytes, name, uploads.vault.as_ref()),
         Keep::OnTheBox => uploads.store.put(bytes),

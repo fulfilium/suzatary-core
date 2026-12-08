@@ -18,6 +18,7 @@ pub enum Kind {
     Sync,
     Act,
     Endorse,
+    Put,
     Core,
     Reset,
     Press,
@@ -43,13 +44,14 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 10] = [
+    const OWN: [Kind; 11] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::Keep,
         Kind::Sync,
         Kind::Act,
         Kind::Endorse,
+        Kind::Put,
         Kind::Core,
         Kind::Reset,
         Kind::Press,
@@ -70,7 +72,7 @@ impl Kind {
     pub const fn verdicts(self) -> Verdicts {
         match self {
             Kind::Framework(k) => k.verdicts(),
-            Kind::NewKey | Kind::Act | Kind::Endorse => kept(Performs, Owing::Answer),
+            Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put => kept(Performs, Owing::Answer),
             Kind::Screenshots => kept(Performs, Owing::Nothing),
             Kind::AgainWindow | Kind::Keep | Kind::Sync | Kind::Core | Kind::Reset => {
                 gone(Performs)
@@ -99,6 +101,7 @@ impl Kind {
             Case::Application(AppEffect::Sync) => Kind::Sync,
             Case::Application(AppEffect::Act { .. }) => Kind::Act,
             Case::Application(AppEffect::Endorse { .. }) => Kind::Endorse,
+            Case::Application(AppEffect::Put { .. }) => Kind::Put,
             Case::Application(AppEffect::Core { .. }) => Kind::Core,
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
             Case::Application(AppEffect::Press { .. }) => Kind::Press,
@@ -171,13 +174,14 @@ mod tests {
                 "NewKey",
                 "Offer",
                 "Post",
+                "Put",
                 "Screenshots",
                 "Toast"
             ]
         );
         assert_eq!(
             named(|x| x.owing == Owing::Answer),
-            ["Act", "Endorse", "NewKey", "Post"]
+            ["Act", "Endorse", "NewKey", "Post", "Put"]
         );
         assert_eq!(named(|x| x.leaving == Verdict::Waits), Vec::<String>::new());
     }

@@ -128,6 +128,8 @@ pub enum AppEffect<A> {
     },
     /// This device's signature of the registration of `key` for `actor`.
     Endorse { ask: A, actor: String, key: String },
+    /// A file's bytes put at `/api/uploads/<id>`, answered once with the box's `Uploaded`.
+    Put { ask: A, upload: Upload },
     /// A question for the core in the tab's worker, answered once as [`Input::Answered`].
     Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
@@ -157,6 +159,10 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 actor,
                 key,
             },
+            AppEffect::Put { ask, upload } => AppEffect::Put {
+                ask: f(ask),
+                upload,
+            },
             AppEffect::Core { ask, question } => AppEffect::Core {
                 ask: f(ask),
                 question,
@@ -166,6 +172,26 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             AppEffect::Press { key } => AppEffect::Press { key },
         }
     }
+}
+
+/// A file as the page holds it, named by what its bytes hash to, for the host to put.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub(crate) struct Upload {
+    #[ts(type = "string")]
+    pub(crate) id: suzatary_held::attachment::AttachmentId,
+    /// The bytes, as the pick gave them.
+    pub(crate) base64: String,
+    pub(crate) keep: Keeping,
+}
+
+/// Where the box keeps an upload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum Keeping {
+    /// On the box, unless it names an identity number.
+    OnTheBox,
+    /// In the owner's Drive, under the name the file was picked with.
+    Private { name: String },
 }
 
 /// A question the core in the tab's worker answers (`web/src/stores/questions.ts`).
@@ -380,8 +406,6 @@ pub enum Body {
     Empty {},
     /// `POST /api/devices/ask`.
     Device(suzatary_api::wire::DeviceAsked),
-    /// `POST /api/secretary/conversations` and `…/title`.
-    Upload(suzatary_api::wire::Uploading),
     /// `POST /api/<chain>/author`: an event the box prints.
     Author(suzatary_api::wire::Authoring),
 }

@@ -3797,23 +3797,34 @@ pub fn request_named(
     at: &str,
     key: &prodrome_data::sign::PublicKey,
 ) -> prodrome_data::event::Hash {
-    named_with(url, body, at, NONCE, key)
+    let bytes = serde_json::to_vec(body).expect("JSON prints");
+    named_with("POST", url, &bytes, at, key)
+}
+
+/// The name of the request [`put_bytes`] sends.
+#[must_use]
+pub fn put_named(
+    url: &str,
+    bytes: &[u8],
+    at: &str,
+    key: &prodrome_data::sign::PublicKey,
+) -> prodrome_data::event::Hash {
+    named_with("PUT", url, bytes, at, key)
 }
 
 fn named_with(
+    method: &str,
     url: &str,
-    body: &serde_json::Value,
+    bytes: &[u8],
     at: &str,
-    nonce: &str,
     key: &prodrome_data::sign::PublicKey,
 ) -> prodrome_data::event::Hash {
-    let bytes = serde_json::to_vec(body).expect("JSON prints");
     suzatary_signatures::signatures::request_name(
-        "POST",
+        method,
         &target_of(url),
         at,
-        nonce,
-        &suzatary_signatures::signatures::body_digest(&bytes),
+        NONCE,
+        &suzatary_signatures::signatures::body_digest(bytes),
         key.as_str(),
     )
 }
@@ -3841,6 +3852,7 @@ fn sent_signed(
     nonce: &str,
 ) -> ureq::http::Response<ureq::Body> {
     sent_bytes_signed(
+        "POST",
         url,
         &serde_json::to_vec(body).expect("JSON prints"),
         key,
@@ -4104,29 +4116,41 @@ fn until_answered(
 /// route's guard and door see of a write before its body is read.
 #[must_use]
 pub fn act_bytes(url: &str, bytes: &[u8]) -> ureq::http::Response<ureq::Body> {
-    sent_bytes_signed(url, bytes, &phone(), STAMPED, NONCE)
+    sent_bytes_signed("POST", url, bytes, &phone(), STAMPED, NONCE)
+}
+
+/// `bytes` put as the owner's [`phone`] signs a request, drawing `nonce`: two puts of one file are
+/// one request under one nonce and two under two.
+#[must_use]
+pub fn put_bytes(url: &str, bytes: &[u8], nonce: &str) -> ureq::http::Response<ureq::Body> {
+    sent_bytes_signed("PUT", url, bytes, &phone(), STAMPED, nonce)
 }
 
 fn sent_bytes_signed(
+    method: &str,
     url: &str,
     bytes: &[u8],
     key: &prodrome_dag::sign::Secret,
     at: &str,
     nonce: &str,
 ) -> ureq::http::Response<ureq::Body> {
-    suzatary_cli::commands::call::Signed::of("POST", &target_of(url), bytes, key, at, nonce)
+    let (builder, content_type) = if method == "PUT" {
+        (agent().put(url), "application/octet-stream")
+    } else {
+        (agent().post(url), "application/json")
+    };
+    suzatary_cli::commands::call::Signed::of(method, &target_of(url), bytes, key, at, nonce)
         .headers
         .into_iter()
         .fold(
-            agent()
-                .post(url)
+            builder
                 .header("x-suzatary-act", "1")
                 .header(
                     suzatary_signatures::signatures::CLIENT_HEADER,
                     suzatary_signatures::signatures::CLIENT_MIN.to_string(),
                 )
                 .header("sec-fetch-site", "same-origin")
-                .header("content-type", "application/json"),
+                .header("content-type", content_type),
             |request, (name, value)| request.header(name, value),
         )
         .send(bytes)
