@@ -206,7 +206,6 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
     assert!(trust.proves(&before), "what it signed before still reads");
 }
 
-/// The reveal of a mail's value, a read only a trusted device's signature asks for.
 fn revealing() -> String {
     let (body, _) = performed_body("held/reveal");
     format!(

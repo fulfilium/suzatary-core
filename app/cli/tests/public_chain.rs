@@ -51,7 +51,6 @@ fn device(root: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
-/// The box's clock now, as a device stamps a request.
 fn stamped() -> String {
     chrono::Utc::now()
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
@@ -65,7 +64,6 @@ fn act(base: &str, path: &str, body: &serde_json::Value, key: &Secret) -> (u16, 
     (status, common::body_json(&mut answer))
 }
 
-/// A signed read of `path` as `key`.
 fn reveal(base: &str, path: &str, key: &Secret) -> (u16, serde_json::Value) {
     let now = stamped();
     let mut answer = common::get_signed_at(&format!("{base}{path}"), key, &now);

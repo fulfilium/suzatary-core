@@ -51,7 +51,6 @@ fn serving(tag: &str, login: &str, acts: bool) -> common::Running {
         .start()
 }
 
-/// `url` asking for what `body` names: a handle, and the conversation that read its file.
 fn revealing(url: &str, body: &serde_json::Value) -> String {
     let escaped = |text: &str| -> String {
         text.bytes()
