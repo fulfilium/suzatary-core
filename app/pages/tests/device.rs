@@ -16,6 +16,32 @@ fn model_with(signing: &serde_json::Value, earlier: &[&str]) -> Model {
     on(signing, earlier, &serde_json::json!({ "type": "Browser" }))
 }
 
+fn held(ask: Hold, body: &serde_json::Value) -> Msg {
+    Msg::Host(Box::new(Input::Held {
+        ask,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(body),
+            },
+        },
+        behind: None,
+    }))
+}
+
+fn device_held(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value) -> Msg {
+    held(
+        Hold::Device,
+        &serde_json::json!({
+            "persist": { "type": "Granted" },
+            "usage": { "bytes": 0.0, "count": 0 },
+            "budget": 1.0,
+            "signing": signing,
+            "portal": portal,
+            "earlier": earlier
+        }),
+    )
+}
+
 fn on(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value) -> Model {
     let (mut model, _) = Settings::init(Flags {
         at: Section::Top,
@@ -29,28 +55,9 @@ fn on(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value)
             clock: None,
         },
     });
-    let held = |ask, body: serde_json::Value| {
-        Msg::Host(Box::new(Input::Held {
-            ask,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(&body),
-                },
-            },
-            behind: None,
-        }))
-    };
     let overview = serde_json::json!({ "groups": [], "ask": "default", "offers": [] });
-    let device = serde_json::json!({
-        "persist": { "type": "Granted" },
-        "usage": { "bytes": 0.0, "count": 0 },
-        "budget": 1.0,
-        "signing": signing,
-        "portal": portal,
-        "earlier": earlier
-    });
-    Settings::update(&mut model, held(Hold::Overview, overview));
-    Settings::update(&mut model, held(Hold::Device, device));
+    Settings::update(&mut model, held(Hold::Overview, &overview));
+    Settings::update(&mut model, device_held(signing, earlier, portal));
     model
 }
 
@@ -176,4 +183,92 @@ fn the_screenshot_switch_is_drawn_by_the_shell_and_asks_the_shell_for_the_other_
             vec![Effect::Other(AppEffect::Screenshots { to: then })]
         );
     }
+}
+
+/// An ask to trust this device is drawn from the act at once and stands until the chain's reading
+/// says the key is trusted, whatever the box answered; an answer that never came offers the same
+/// ask again, and a refusal puts the typed code back.
+#[test]
+fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
+    use suzatary_pages::runtime::Effect;
+    use suzatary_pages::settings::{Act, Ask};
+    let key = "ab".repeat(32);
+    let untrusted = serde_json::json!({ "type": "Keyed", "key": key, "standing": "untrusted" });
+    let trusted = serde_json::json!({ "type": "Keyed", "key": key, "standing": "trusted" });
+    let answered = |act: &Act, answer| {
+        Msg::Host(Box::new(Input::Answered {
+            ask: Ask::Run(act.clone()),
+            answer,
+        }))
+    };
+    let lost = || Answer::Refused {
+        status: 0,
+        words: "no answer".to_owned(),
+    };
+    let pair = Act::Pair {
+        code: "BCDF-GHJK".to_owned(),
+    };
+
+    let mut m = model(&untrusted);
+    Settings::update(&mut m, Msg::Run(pair.clone()));
+    assert_eq!(classed(&m, "settingsasked"), ["Trusting this device…"]);
+    assert!(classed(&m, "act-paircode").is_empty());
+    Settings::update(
+        &mut m,
+        answered(
+            &pair,
+            Answer::Done {
+                body: Text::printed(&serde_json::json!({})),
+            },
+        ),
+    );
+    assert_eq!(classed(&m, "settingsasked"), ["Trusting this device…"]);
+    Settings::update(
+        &mut m,
+        device_held(&trusted, &[], &serde_json::json!({ "type": "Browser" })),
+    );
+    assert!(classed(&m, "settingsasked").is_empty());
+    assert!(classed(&m, "act-pair").is_empty());
+
+    let mut m = model(&untrusted);
+    Settings::update(&mut m, Msg::Run(pair.clone()));
+    Settings::update(&mut m, answered(&pair, lost()));
+    assert_eq!(classed(&m, "act-askagain"), ["Ask again"]);
+    let again = Settings::update(&mut m, Msg::Run(pair.clone()));
+    assert!(matches!(&again[..], [Effect::Post { ask: Ask::Run(a), .. }] if *a == pair));
+    Settings::update(
+        &mut m,
+        device_held(&trusted, &[], &serde_json::json!({ "type": "Browser" })),
+    );
+    assert!(classed(&m, "act-askagain").is_empty());
+
+    let mut m = model(&untrusted);
+    Settings::update(&mut m, Msg::Run(pair.clone()));
+    let said = Settings::update(
+        &mut m,
+        answered(
+            &pair,
+            Answer::Refused {
+                status: 403,
+                words: "That code is wrong. 4 tries left.".to_owned(),
+            },
+        ),
+    );
+    assert_eq!(
+        said,
+        vec![Effect::Toast {
+            words: "That code is wrong. 4 tries left.".to_owned()
+        }]
+    );
+    assert!(classed(&m, "settingsasked").is_empty());
+    assert_eq!(classed(&m, "act-paircode").len(), 1);
+
+    let ask = Act::AskTrust { key };
+    let mut m = model(&untrusted);
+    Settings::update(&mut m, Msg::Run(ask));
+    assert_eq!(
+        classed(&m, "settingsasked"),
+        ["Waiting for a trusted device to tap the card in the Inbox."]
+    );
+    assert!(classed(&m, "act-asktrust").is_empty());
 }
