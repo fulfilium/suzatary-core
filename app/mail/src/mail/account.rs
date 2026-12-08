@@ -151,6 +151,11 @@ impl MailAccount {
         }
     }
 
+    /// Every leaf the syncer lands mail in: the inbox leaves, then the kept ones.
+    pub fn declared_folders(&self) -> impl Iterator<Item = &String> {
+        self.inbox_folders().iter().chain(self.kept_folders())
+    }
+
     /// Narrower than [`MailAccount::query`], which would put years of sent mail in the queue.
     #[must_use]
     pub fn inbox_query(&self) -> String {

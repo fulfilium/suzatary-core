@@ -12,7 +12,9 @@ use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::puller::Unpulled;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_os::present::Present as _;
-use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
+use suzatary_plugin::imap::{
+    Endpoint, Fence, Fenced, Opens, Reach, Reading, Session, SessionError, Trust,
+};
 use suzatary_plugin::{Ask, Credential, Effects, MailSource, Pulled};
 use suzatary_services::plugin::{self, Admitted, Grant, Places};
 
@@ -85,10 +87,11 @@ pub fn ask(
     cursor: Option<&[u8]>,
 ) -> Result<Pulled, String> {
     let (source, effects) = mailboxes.load(&plugged.plugin)?;
-    let opens = Arc::new(Servers {
+    let servers = Servers {
         user: account.email.to_string(),
-    });
-    let run = source.pull(&effects, opens, ask, cursor);
+    };
+    let fence = Fence::of(ask, account.declared_folders());
+    let run = source.pull(&effects, Arc::new(Fenced::new(servers, fence)), ask, cursor);
     for said in &run.said {
         eprintln!("plugin {} said: {said}", plugged.plugin);
     }

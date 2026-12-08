@@ -112,7 +112,7 @@ interface imap {
     }
 
     resource session {
-        /// Every folder the server holds.
+        /// Every folder the account declares that the server holds.
         list-folders: func() -> result<list<folder>, string>;
         /// Open a folder read-only.
         examine: func(folder: string) -> result<selected, string>;

@@ -10,6 +10,7 @@
 //! - A [`Marking`] adds the routine pull's one write, `\Seen`, and only built-in code makes one.
 
 mod endpoint;
+mod fenced;
 mod marking;
 mod reading;
 pub mod scripted;
@@ -17,6 +18,7 @@ mod session;
 mod session_error;
 
 pub use endpoint::{Connected, Endpoint, Reach, TlsStream, Trust};
+pub use fenced::{Fence, Fenced};
 pub use marking::Marking;
 pub use reading::{Heard, Opens, Reading};
 pub use session::{Field, Peek, Peeked, Session};

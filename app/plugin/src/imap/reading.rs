@@ -22,6 +22,32 @@ pub trait Reading: Send {
     fn received(&self) -> &Received;
 }
 
+impl<T: Reading + ?Sized> Reading for Box<T> {
+    fn list(&mut self) -> Result<Vec<Listed>, SessionError> {
+        (**self).list()
+    }
+
+    fn examine(&mut self, folder: &str) -> Result<Selected, SessionError> {
+        (**self).examine(folder)
+    }
+
+    fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, SessionError> {
+        (**self).search(criteria)
+    }
+
+    fn fetch_peek(&mut self, uids: &[u32]) -> Result<Vec<Peeked>, SessionError> {
+        (**self).fetch_peek(uids)
+    }
+
+    fn idle(&mut self, renew_after: Duration) -> Result<Wake, SessionError> {
+        (**self).idle(renew_after)
+    }
+
+    fn received(&self) -> &Received {
+        (**self).received()
+    }
+}
+
 /// A session that records what it reads, for the provenance law.
 pub trait Heard {
     /// Every literal this session has read.
