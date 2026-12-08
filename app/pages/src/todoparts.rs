@@ -18,12 +18,11 @@ pub enum Verb {
     Confirm,
 }
 
-/// How an act reaches the chain: an event the tab spells, or one the box prints.
+/// The event an act spells in the tab: a lifecycle event, or the confirmation of a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Spelled {
-    Here(Lifecycle),
-    /// The box prints it (`POST …/author`).
-    ByTheBox,
+    Lifecycle(Lifecycle),
+    Confirm,
 }
 
 impl Verb {
@@ -65,11 +64,11 @@ impl Verb {
     #[must_use]
     pub(crate) const fn spelled(self) -> Spelled {
         match self {
-            Verb::Done => Spelled::Here(Lifecycle::Completed),
-            Verb::Tend => Spelled::Here(Lifecycle::Tended),
-            Verb::Cancel => Spelled::Here(Lifecycle::Cancelled),
-            Verb::Reopen => Spelled::Here(Lifecycle::Reopened),
-            Verb::Confirm => Spelled::ByTheBox,
+            Verb::Done => Spelled::Lifecycle(Lifecycle::Completed),
+            Verb::Tend => Spelled::Lifecycle(Lifecycle::Tended),
+            Verb::Cancel => Spelled::Lifecycle(Lifecycle::Cancelled),
+            Verb::Reopen => Spelled::Lifecycle(Lifecycle::Reopened),
+            Verb::Confirm => Spelled::Confirm,
         }
     }
 
@@ -320,28 +319,33 @@ pub(crate) fn begin<A>(
     note: String,
     ask: impl Fn(Phase) -> A,
 ) -> Effect<A> {
-    let printed = |body| crate::authoring::author(ask(Phase::Printed), chain, body);
+    use crate::runtime::{Act, Revision};
+    let act = |act| {
+        Effect::Other(AppEffect::Act {
+            ask: ask(Phase::Sealed(Seal::Event)),
+            act,
+            secret: crate::runtime::Secret::None,
+        })
+    };
+    let revise = |how| {
+        act(Act::Revise {
+            chain: chain.to_owned(),
+            todo: todo.to_owned(),
+            how,
+        })
+    };
     match acting {
         Acting::Verb(verb) => match verb.spelled() {
-            Spelled::Here(kind) => Effect::Other(AppEffect::Act {
-                ask: ask(Phase::Sealed(Seal::Event)),
-                act: crate::runtime::Act::Lifecycle {
-                    chain: chain.to_owned(),
-                    todo: todo.to_owned(),
-                    kind,
-                    note,
-                },
-                secret: crate::runtime::Secret::None,
+            Spelled::Lifecycle(kind) => act(Act::Lifecycle {
+                chain: chain.to_owned(),
+                todo: todo.to_owned(),
+                kind,
+                note,
             }),
-            Spelled::ByTheBox => printed(suzatary_api::wire::Authoring::Confirm(
-                suzatary_api::wire::ConfirmTodo {
-                    todo: todo.to_owned(),
-                    note,
-                },
-            )),
+            Spelled::Confirm => revise(Revision::Confirm { note }),
         },
-        Acting::Undo => printed(suzatary_api::wire::Authoring::Undo(todo.to_owned())),
-        Acting::Redo => printed(suzatary_api::wire::Authoring::Redo(todo.to_owned())),
+        Acting::Undo => revise(Revision::Undo),
+        Acting::Redo => revise(Revision::Redo),
     }
 }
 

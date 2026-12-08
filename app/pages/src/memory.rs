@@ -55,6 +55,7 @@ impl Act {
             | runtime::Act::Build { .. }
             | runtime::Act::Seal { .. }
             | runtime::Act::Lifecycle { .. }
+            | runtime::Act::Revise { .. }
             | runtime::Act::Topic { .. } => None,
         }
     }

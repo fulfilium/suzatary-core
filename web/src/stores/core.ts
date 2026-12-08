@@ -29,7 +29,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type stores from "./stores";
-import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -108,6 +108,10 @@ export interface Todos {
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
   /** `thirty::Thirty` of todo `id` at `at`, linked through `chains`. */
   thirty: (id: string, at: string, untrusted: string, chains: Chains) => string;
+  /** The events that revise todo `id` from what the replica holds of it, as the box spells them. */
+  confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
+  undo: (id: string, at: string, actor: string, untrusted: string) => string;
+  redo: (id: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -507,6 +511,19 @@ export function termJson(core: Core, literal: string): SpecNode {
 /** Todo `id`'s thirty days at `at`, to the millisecond, linked through `chains`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], id: string, at: string): text.Text<Thirty> =>
   text.said(todos.thirty(id, at, JSON.stringify(untrusted), chains));
+
+/** The event `how` revises todo `id` by, spelled by the core from what the replica holds of it. */
+export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, actor: string, untrusted: readonly string[]): string => {
+  const trusting = JSON.stringify(untrusted)
+  switch (how.type) {
+    case "Confirm":
+      return todos.confirm(id, at, actor, trusting, how.note)
+    case "Undo":
+      return todos.undo(id, at, actor, trusting)
+    case "Redo":
+      return todos.redo(id, at, actor, trusting)
+  }
+}
 
 /** The box's own `GET …/fold`, from these objects. */
 export function listOf(todos: Todos, at: string | null, untrusted: readonly string[], chain: string, others: Chains): FoldPayload {
