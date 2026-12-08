@@ -641,15 +641,18 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      is a proposal of the box, which no tab may write, so the object that replaces the request
      is an ask on a store the box alone holds, as a build is: `Ask::Replace { handle }`
      in the asks store, performed by the executor. A request is not kept: the ask is the
-     object, its name tells one tap from the next, and the box answers it. The ask is
-     performed once because the card is filed with the ask's own instant as the card's `since`,
-     and `Fold::held` finds a card filed at or after that instant, open or answered, so a run
-     that died between the card and its answer files no second card. The settings page's
-     `Act::Replace` becomes an act the tab seals (as `Build`), and the route, its handler and
-     `Question::Replace` go. `CLIENT_MIN` is raised. *Law:* an ask for a secret this
-     deployment does not store is answered `Declined` in the route's old words, and a repeat
-     of one performed ask files no second card (the executor's script and the ask rule's
-     cases, which already hold the laws for every kind).
+     object, its name tells one tap from the next, and the box answers it. The card is the
+     ask's effect: an open card for the secret stands for the ask, so the executor answers it
+     `Found` and files nothing, as a build does, and `Fold::held` already files one card per
+     need. The ask's own instant cannot be the card's `since`: it is the device's claim, and a
+     wrong clock would find an old answered card or miss the new one. A run that dies between
+     the card and its answer, with the owner tapping the card before the next run, files a
+     second card; the owner can dismiss it, as the old route could be tapped twice. The
+     settings page's `Act::Replace` becomes an act the tab seals (as `Build`), the page no longer
+     reads the overview again at the answer (the card comes by the inbox's replica), and the
+     route, its handler and `Question::Replace` go. `CLIENT_MIN` is raised. The three door tests
+     that used the route as a signed write name the reveal instead. *Law:* the ask rule's
+     cases take a `Replace`, as they take every kind.
   2. **Reveal is a signed GET.** `GET /api/held/reveal?handle=…&conversation=…`, answered under
      a signature by a trusted device, as the box's `Trusted` proof already asks of a PUT. The
      reveal is a read that must not be kept, so it is the one GET that is claimed and recorded
