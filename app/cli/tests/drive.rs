@@ -508,9 +508,11 @@ fn a_tapped_document_s_number_reveals_and_sends_from_its_conversation() {
     assert_eq!(common::status(&tapped), 200);
     common::settled(base, &id);
 
-    let mut revealed = common::act_signed(
-        &format!("{base}/api/held/reveal"),
-        &serde_json::json!({ "handle": Handle::Value(place).print(), "conversation": id }),
+    let mut revealed = common::get_signed(
+        &format!(
+            "{base}/api/held/reveal?handle={}&conversation={id}",
+            Handle::Value(place).print()
+        ),
         &common::phone(),
     );
     assert_eq!(common::status(&revealed), 200);

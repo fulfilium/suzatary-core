@@ -158,7 +158,7 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
             line.path
         );
         assert!(
-            ["read", "actor", "write", "act", "tap"].contains(&line.guard),
+            ["read", "actor", "write", "act", "device"].contains(&line.guard),
             "{} {} names no guard",
             line.method,
             line.path
@@ -207,7 +207,7 @@ fn every_listed_route_answers_behind_its_guard() {
                 let answer = ask(line.method, &format!("{base}{path}"), false);
                 assert_ne!(answer.status, 403, "{shown} is a read and refused a viewer");
             }
-        } else if line.guard == "actor" {
+        } else if ["actor", "device"].contains(&line.guard) {
             for (who, base) in [
                 ("the local shell", &servers.local),
                 ("a viewer who may not write", &servers.reader),
