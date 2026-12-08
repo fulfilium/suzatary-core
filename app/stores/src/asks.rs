@@ -10,11 +10,13 @@ mod answer;
 mod ask;
 mod reading;
 mod rule;
+mod secret_handle;
 
 pub use answer::Answer;
 pub use ask::Ask;
 pub use reading::{Due, Effect, Held, Standing, due, latest, read, refusals, signers, waits};
 pub use rule::AskRule;
+pub use secret_handle::SecretHandle;
 
 use crate::stores::Kind;
 use prodrome_data::event::{Actor, Hash};
@@ -64,6 +66,7 @@ const SIGNATURES: &[Constructor] = &[
         &["ask", "at", "actor", "platform", "token"],
     ),
     ("AskedBuild", &["ask", "at", "actor", "todo"]),
+    ("AskedReplace", &["ask", "at", "actor", "handle"]),
     ("AnsweredDone", &["ask", "at", "actor"]),
     ("AnsweredFound", &["ask", "at", "actor"]),
     ("AnsweredDeclined", &["ask", "at", "actor", "reason"]),

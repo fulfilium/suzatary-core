@@ -13,7 +13,7 @@ import app from "../app/app"
 export namespace acts {
   // What the box performs, which it answers in the asks store; a push token is the shell's, no page's.
   export type Boxed =
-    | Extract<Act, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Build" }>
+    | Extract<Act, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Build" | "Replace" }>
     | { readonly type: "Register"; readonly platform: "android" | "ios"; readonly token: string }
 
   // The tap object an answer is, with the value typed for it sealed to the key the box keeps for the card.
@@ -56,6 +56,7 @@ export namespace acts {
       case "Retract":
       case "CancelWatch":
       case "Build":
+      case "Replace":
         return storesync.ask(a, time.moment())
     }
   }

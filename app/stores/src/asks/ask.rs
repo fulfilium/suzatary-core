@@ -1,5 +1,6 @@
 //! What a tab asks of the box: an effect on a store the box alone holds.
 
+use super::SecretHandle;
 use prodrome_data::event::Hash;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal as _};
 use prodrome_data::literal::{ProdromeError, Value};
@@ -14,6 +15,7 @@ const RETRACT: Constructor = ("AskedRetract", &["node"]);
 const CANCEL_WATCH: Constructor = ("AskedCancelWatch", &["watch"]);
 const REGISTER: Constructor = ("AskedRegister", &["platform", "token"]);
 const BUILD: Constructor = ("AskedBuild", &["todo"]);
+const REPLACE: Constructor = ("AskedReplace", &["handle"]);
 
 /// The effects a tab may ask of the box. A kind is added by a constructor of its own, never by a
 /// field on one stored.
@@ -34,6 +36,8 @@ pub enum Ask {
     /// File the card whose tap fires a coding session for a todo. The card carries the ask's
     /// name, so asking once files one card.
     Build { todo: TodoRef },
+    /// File the card asking for a new value of a stored secret.
+    Replace { handle: SecretHandle },
 }
 
 impl Ask {
@@ -46,6 +50,7 @@ impl Ask {
                 (REGISTER, vec![platform.to_value(), token.to_value()])
             }
             Ask::Build { todo } => (BUILD, vec![todo.to_value()]),
+            Ask::Replace { handle } => (REPLACE, vec![handle.to_value()]),
         }
     }
 
@@ -61,6 +66,7 @@ impl Ask {
                     .map(|token| Ask::Register { platform, token })
             }),
             "AskedBuild" => fields.get("todo").map(|todo| Ask::Build { todo }),
+            "AskedReplace" => fields.get("handle").map(|handle| Ask::Replace { handle }),
             _ => return None,
         })
     }

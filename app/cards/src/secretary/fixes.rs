@@ -114,15 +114,15 @@ pub fn replace(name: &Settable, at: Datetime) -> Owed {
     .since(at)
 }
 
-/// Every waiting replace card of the box's: the card is the request, owed until answered.
-#[must_use]
-pub fn replacing(settables: &Settables, inbox: &inbox::Fold) -> Owed {
+/// The name and the instant of every replace card of the box's that is still open: the card is
+/// the request, owed until answered.
+fn open_replaces(inbox: &inbox::Fold) -> impl Iterator<Item = (&str, Datetime)> {
     inbox
         .objects()
         .filter(|object| object.asked.proposer == Proposer::Box && object.reading.open())
         .filter_map(|object| match &object.asked.proposal {
             Proposal::Act(Act::Secret { name, why }) if why == REPLACING => {
-                Some(replace(&Settable::mint(settables, name).ok()?, object.at))
+                Some((name.as_str(), object.at))
             }
             Proposal::Act(_)
             | Proposal::Email(_)
@@ -131,7 +131,20 @@ pub fn replacing(settables: &Settables, inbox: &inbox::Fold) -> Owed {
             | Proposal::Remember { .. }
             | Proposal::Decide(_) => None,
         })
+}
+
+/// Every waiting replace card of the box's.
+#[must_use]
+pub fn replacing(settables: &Settables, inbox: &inbox::Fold) -> Owed {
+    open_replaces(inbox)
+        .filter_map(|(name, at)| Some(replace(&Settable::mint(settables, name).ok()?, at)))
         .fold(Owed::default(), Owed::join)
+}
+
+/// Whether a card asking for a new value of `name` is open.
+#[must_use]
+pub fn is_replacing(name: &Settable, inbox: &inbox::Fold) -> bool {
+    open_replaces(inbox).any(|(open, _)| open == name.name())
 }
 
 #[must_use]

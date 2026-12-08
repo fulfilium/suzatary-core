@@ -129,8 +129,6 @@ pub(crate) enum Question<'a> {
     Thread(&'a str),
     Watches,
     Overview,
-    /// A POST filing the card that asks for a new value of a stored secret, by its handle.
-    Replace(&'a str),
     /// A POST asking the box to trust this device, by a card for a trusted device to tap or by
     /// the code from the box.
     Device,
@@ -174,7 +172,6 @@ impl Question<'_> {
             Question::Thread(id) => format!("/api/mail/thread/{}?limit={THREAD}", component(id)),
             Question::Watches => "/api/mail/watches".to_owned(),
             Question::Overview => "/api/overview".to_owned(),
-            Question::Replace(handle) => format!("/api/secretary/replace/{}", component(handle)),
             Question::Device => "/api/devices/ask".to_owned(),
             Question::Memory => "/api/secretary/memory".to_owned(),
             Question::Record => "/api/secretary/record".to_owned(),
