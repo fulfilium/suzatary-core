@@ -490,6 +490,36 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 6: the replica's machines sans-IO, and the hosts made generic
 
+- **The cut (2026-12-08): three pull requests, each merging whole.**
+  1. *This repository: the hosts made generic, what is left of it.* The frameworksplit (#154) and the
+     earlier stages had done most of the TypeScript half, so this pull request is the rest: the
+     cut of `time.ts`'s `ms` (decided 2026-12-06) with its dead reader and its test-only twin. What the
+     half already holds is listed under "Made generic" below.
+  2. *The Prodrome (`fulfilium/prodrome`): the pull machine.* One sans-IO machine in
+     `prodrome-store` beside `replica::pulling`, generic over a store's schema, with the lane
+     scheduler and the pieces' division of a pull. Its laws (the pull equals a whole pull over any
+     division, 20,000 cases) and the recorded version-14 store as the stored-format fixture are
+     there. It is launched from this cut as a separate pull request and is not built here.
+  3. *This repository: the machine adopted.* The revision of the Prodrome moves, `replicasync.ts`,
+     `linesync.ts`, `pieces.ts` and `content.ts`'s lane scheduler become the host's effects over
+     the machine, and the stage's scenes (`bigstore`, `lazylines`, `written`, `wipe`, `silence`,
+     `revalidate`) run on it. This is the high-risk pull request and carries nearly all of the
+     lines the stage removes. It waits for 2.
+  The order is 1 and 2 in either order, then 3.
+- **Made generic (found at the start of this stage):** the painter, `drain.ts`, `host.ts` and the
+  run and deliver modules are Prosopon's (`web/src/prosopon`, from the flake input) and name no
+  Suzatary concept; each effect's verdict is generated (`VERDICTS`); `shell.ts` reads `site.ts`'s
+  manifest; `http.ts` takes its headers, its status rules and its signing from the application's
+  `Dialect`; `ui.ts`, the address's event and the caches take `site.manifest.name`
+  (`web/test/names.test.ts` pins the stored names). The keys and databases that still spell
+  `suzatary` (`wipe.ts`, `lease.ts`, `ownerzone.ts`, `pushtoken.ts`, the two databases) are this
+  application's own device policies and stay.
+- **Measured, pull request 1:** 77 lines removed and 43 added over `app/` and `web/`, of which the
+  tests are 39 and 14 (`time.ms` and `time.parse`, their cases, and `format.dayOf`, which nothing
+  called; one Rust export, `fold_until`, over the Prodrome's `parse_iso`). The stage's other
+  figures stand: about 900 lines removed and 700 of Rust, almost all in pull requests 2 and 3.
+- **Stages left:** this one (pull requests 2 and 3), then stage 7, the split.
+
 - **Moved to Rust, in the Prodrome:** one pull machine for every store, `replicasync.ts`'s and
   `linesync.ts`'s (the copy of §3.2 goes), with `pieces.ts` and `content.ts`'s lane scheduler:
   events in (`Piece`, `Landed`, `Restored`, `Timer`), effects out (`Ask`, `Append`, `Compact`,
