@@ -384,21 +384,36 @@ impl Outlines {
                 self.held.insert(parsed.name().clone(), parsed);
                 continue;
             };
-            self.conversations
-                .entry(node.conversation.clone())
-                .or_default()
-                .lines
-                .insert(node.name.clone());
+            // Each of these looks first, since a line's conversation and parent are mostly held
+            // already and an owned key made for a lookup that hits is a copy for nothing.
+            let lines = match self.conversations.get_mut(&node.conversation) {
+                Some(conversation) => &mut conversation.lines,
+                None => {
+                    &mut self
+                        .conversations
+                        .entry(node.conversation.clone())
+                        .or_default()
+                        .lines
+                }
+            };
+            lines.insert(node.name.clone());
             for parent in &node.parents {
-                self.children
-                    .entry(parent.clone())
-                    .or_default()
-                    .insert(node.name.clone());
+                match self.children.get_mut(parent) {
+                    Some(children) => {
+                        children.insert(node.name.clone());
+                    }
+                    None => {
+                        self.children
+                            .insert(parent.clone(), BTreeSet::from([node.name.clone()]));
+                    }
+                }
                 touched.add(|| (parent.clone(), node.conversation.clone()));
             }
             touched.add(|| (node.name.clone(), node.conversation.clone()));
             touched.extend(|| self.resting_on(&node.name));
-            moved.insert(node.conversation.clone());
+            if !moved.contains(&node.conversation) {
+                moved.insert(node.conversation.clone());
+            }
             self.held.insert(node.name.clone(), parsed);
         }
         self.restand(touched);
