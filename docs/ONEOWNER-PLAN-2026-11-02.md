@@ -5,7 +5,8 @@ text form is spelled when asked for and `Outlines::hold` copies a key only on a 
 by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a median 1.3 s from asked, not under
 1 s, and the first draw is a median 2.4 s, under 2.5 s in 10 of 18 loads. The core module, measured at 34ddff0,
 cannot reach 1 s on the present design and its cut is not made. The next causes are the names' `Hash` from hex
-(a change to the Prodrome), the replacement's rekey and children sets, and the stream's two device reads, §5
+(a change to the Prodrome), the replacement's `Outlines::hold` (110 ms; a cut of its children sets and of `naming`
+took 38 ± 38 ms of the take, under the spread, and is not kept) and the stream's two device reads, §5
 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
@@ -650,6 +651,45 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    Prodrome, a change outside this repository. (2) The replacement, 120 to 191 before the change: the rekey (median 65; the clone and union of
    the landed row's keys, and `rekey`) is not split further here, and `hold` makes a `BTreeSet` of children for each
    parent, a 640-byte node for one child in a chain of lines (about 8 MB for 13,000, by the node's size), which a one-child case in place of the set would drop. (3) `Parsed::named`'s checks of the conversation id and the instant, 91.
+
+   *Measured at b340689, the replacement* (master at `b340689` against this branch's cut; the same scene at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`, six runs of three warm loads of each build, the builds alternating with the
+   order of each pair swapped from the fourth run on, the wasm as `build-web.sh` ships it, a 4-core cloud
+   container with nothing else running; the marks are `performance.mark` calls in a separate build of master,
+   removed again). **Where the replacement goes** (six loads, milliseconds, median and range): `Outlines::hold`
+   110 (99 to 198); the keys made for the rekey 1 (1 to 51); `rekey` 4 (3 to 9); `naming`, which the take's
+   `touched.extend` runs after the rekey, 34 (9 to 61; three loads at 57 to 61 and three at 9 to 15); the
+   copy of the nodes `came` 1; the swap of the rows and the husks 1. The decode before it, `from_snapshot`, is
+   325 (225 to 490). The paragraph above counted the rekey at 65; the rekey is 4, and the rest of that
+   figure is `naming`. **The cut** was two commits, not kept: (1) `naming` copied the conversation id of
+   every line that names a key (13,000 copies) and a set dropped all but one for each conversation (300); it
+   collected the ids by reference and copied each once. (2) `Outlines::hold` made a `BTreeSet<Hash>` for each
+   parent, a 640-byte node for the one child most parents have, and copied the child's name into it; a
+   `Children` index held one child as the shared `Parsed` and many as a set of shared `Parsed` found by name
+   (an `Rc` copy, no name copied), and the three readers of it read lines from it, not names looked up in
+   `held`. A native release run over 13,000 generated lines in 300 conversations with 6,000 keys (nine runs
+   of `HeldReplica::load` with a counting allocator, not committed): 112,664 allocations and 21.7 MB before,
+   61,596 and 10.2 MB after; 56 to 98 ms (median 82) before and 49 to 70 (median 52) after, and with the
+   step clocks in, 60 to 83 (median 65) before, so the native gain is 13 to 30 ms. The laws over `hold`
+   (`frontier` and `line_replica` at 20,000 cases, `sequence` at 20,000) passed on it. **Whole scene, 18 loads
+   of each build, before then after:** the take mean 582 (median 534, 410 to 813, sd 121) and 545 (median 519,
+   411 to 794, sd 104), a fall of 38 ± 38 ms (one standard error of the difference), lower in four of six
+   runs by the median; the stream answered, from asked, 1688 (1497 to 2013) and 1784 (1311 to 3196), higher
+   after by 96 ± 100; the first draw 2874 (2501 to 3206) and 2980 (2495 to 4554), higher after by 106 ± 119.
+   **The gain is under the spread and the cut is not kept:** one standard error of the take's fall is the
+   fall, and the answer and the draw did not move. The scene's first draw here is 2.9 s, not the 2.4 s of the
+   paragraph above, on a container that was not the same one; the two builds ran in this one, so the
+   difference between them stands and the level does not compare. **The next causes, with their figures.**
+   (1) `Outlines::hold`, 110, is the largest step left in the replacement, and the 61,596 allocations that
+   remain, 4.7 for a line, are copies of a name into the collections that key by it (`held`, a conversation's
+   lines and heads, the parent's entry of `children`): a `Hash` owns its 64-byte text, so each copy is an
+   allocation. They go only where a name is shared and not copied, which is a change to the Prodrome's `Hash`
+   (the same change as the names' `Hash` from 32 bytes), or an index of `Outlines` by position in place of
+   by name, which is a rewrite of its readers and is not made here. (2) `naming`, 34 median with a spread of
+   9 to 61, is a scan of every line for a key: a lookup per line, which a key's index to its lines would end.
+   (3) The decode before the replacement, 325, is the larger and is the names' `Hash` and `Parsed::named`
+   of the paragraph above.
+
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
