@@ -1,4 +1,4 @@
-/** prodrome-core as WebAssembly in this tab, so the tab and the box have one evaluator; `loadCore()` is the only effect. */
+/** prodrome-core as WebAssembly in this tab, so the tab and the box have one evaluator; `compile` and `instantiate` are the only effects. */
 
 import type {
   BlockCopied,
@@ -20,7 +20,6 @@ import type {
   SpecNode,
   VerifiedPayload,
 } from "../wire/generated/wire";
-import once from "../algebra/once";
 import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
@@ -435,25 +434,24 @@ export class CoreError extends Error {}
 
 
 interface Glue extends Core {
-  default: (init: { module_or_path: Response }) => Promise<unknown>;
+  default: (init: { module_or_path: WebAssembly.Module }) => Promise<unknown>;
 }
 
-/** Lazy; a failed load is not kept, so a retry retries. */
-export const loadCore: () => Promise<Core> = once.of(async (): Promise<Core> => {
+/** The module, compiled while it downloads. The tab compiles it once, in the worker, which hands the module to the page. */
+export const compile = (): Promise<WebAssembly.Module> => WebAssembly.compileStreaming(fetch(new URL("./prodrome_bg.wasm", import.meta.url).href));
+
+/** A core of its own over a compiled module: the glue's import runs beside the wait for the module. */
+export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<Core> => {
   try {
-    // The glue and the module in one round trip; the glue compiles the module while it downloads.
-    const [glue, response] = await Promise.all([
-      import("./prodrome.js") as Promise<unknown> as Promise<Glue>,
-      fetch(new URL("./prodrome_bg.wasm", import.meta.url).href),
-    ]);
-    await glue.default({ module_or_path: response });
+    const [glue, compiled] = await Promise.all([import("./prodrome.js") as Promise<unknown> as Promise<Glue>, module]);
+    await glue.default({ module_or_path: compiled });
     return glue;
   } catch (error: unknown) {
     // Loaded only on a failure, so the worker's bundle, which reads no page, evaluates none of the page's modules.
     void import("../app/beacon").then((b) => b.default.tell("core", error));
     throw new CoreError(`the core could not be loaded: ${String(error)}`);
   }
-}).get;
+};
 
 
 function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {

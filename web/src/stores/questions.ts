@@ -200,7 +200,8 @@ export namespace questions {
     | { readonly type: "Gone" }
     | { readonly type: "Stale" }
     | { readonly type: "Unloaded"; readonly why: string }
-  export type Out = Answered | { readonly said: Said }
+  // `module`: the core's compiled module, once, for the tab to make its own core from (`remote.core`).
+  export type Out = Answered | { readonly said: Said } | { readonly module: lo.Settled<WebAssembly.Module> }
 
   // Resolves once the lane may run; an answer awaits it after waiting on a store.
   export type Turn = () => Promise<void>

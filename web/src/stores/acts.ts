@@ -6,7 +6,8 @@ import type storeset from "./storeset"
 import storesync from "./storesync"
 import { appendAct, reviseAct, writeAct } from "./sync"
 import { cardKey } from "../wire/api"
-import { lifecycleEvent, loadCore } from "./core"
+import { lifecycleEvent } from "./core"
+import remote from "./remote"
 import time from "../app/time"
 import app from "../app/app"
 
@@ -42,7 +43,7 @@ export namespace acts {
       case "Update":
         return void (await writeAct(a))
       case "Lifecycle":
-        return appendAct(lifecycleEvent(await loadCore(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
+        return appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
       case "Revise":
         return reviseAct(a.todo, a.how)
       case "Topic":
