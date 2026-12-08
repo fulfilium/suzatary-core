@@ -142,7 +142,7 @@ async function fetchFold(chain: string): Promise<FoldPayload> {
 }
 
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
-export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, fetchFold, time.now)
+export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, folds.untilOf, fetchFold, time.now)
 
 /**
  * `event` sealed by the worker as this tab's act onto the open chain, kept, and handed over behind the answer; the fold
