@@ -78,7 +78,7 @@ impl Plugged {
 ///
 /// # Errors
 /// The table could not be loaded, or the run failed, in the host's words.
-pub(crate) fn ask(
+pub fn ask(
     mailboxes: &dyn Mailboxes,
     (account, plugged): (&MailAccount, &ByPlugin),
     ask: &Ask,
