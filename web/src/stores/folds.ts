@@ -4,7 +4,6 @@
 
 import type { FoldPayload } from "../wire/generated/wire"
 import type heads from "../prodrome/heads"
-import time from "../app/time"
 import loaded from "../pages/loaded"
 
 export namespace folds {
@@ -18,12 +17,15 @@ export namespace folds {
   // `suzatary_api::fold_key`, once the views module has loaded.
   export const keyOf: Key = known => loaded.views().fold_key(JSON.stringify([...known]))
 
+  // The instant, in epoch milliseconds, a fold's next change names: `suzatary_api::fold_key::until_ms`, once the views module has loaded.
+  export type Until = (at: string) => number
+
+  export const untilOf: Until = at => loaded.views().fold_until(at)
+
   // `until` is the instant the fold next moves, `null` for never.
   type Kept = { readonly key: string; readonly until: number | null; readonly payload: Promise<FoldPayload> }
 
   const fits = (k: Kept, key: string | undefined, now: number): boolean => key !== undefined && k.key === key && (k.until === null || now < k.until)
-
-  const until = (p: FoldPayload): number | null => (p.next === null ? null : time.ms(p.next.at))
 
   export type Cache = {
     readonly of: (chain: string) => Promise<FoldPayload>
@@ -33,14 +35,14 @@ export namespace folds {
     readonly put: (chain: string, known: Known, payload: FoldPayload) => void
   }
 
-  export const cache = (known: () => Known, key: Key, ask: (chain: string) => Promise<FoldPayload>, now: () => number): Cache => {
+  export const cache = (known: () => Known, key: Key, until: Until, ask: (chain: string) => Promise<FoldPayload>, now: () => number): Cache => {
     const kept = new Map<string, Kept>()
     const keep = (chain: string, key: string | undefined, payload: Promise<FoldPayload>): void => {
       if (key === undefined) return
       // Its instant is known once it lands; until then it is the ask on its way, which any reader of the same key shares.
       kept.set(chain, { key, until: null, payload })
       void payload.then(
-        p => kept.get(chain)?.payload === payload && kept.set(chain, { key, until: until(p), payload }),
+        p => kept.get(chain)?.payload === payload && kept.set(chain, { key, until: p.next === null ? null : until(p.next.at), payload }),
         () => kept.get(chain)?.payload === payload && kept.delete(chain),
       )
     }

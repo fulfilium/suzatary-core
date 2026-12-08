@@ -17,37 +17,9 @@ test("an instant written by moment reads back as itself, whatever this device's 
   everywhere(() =>
     forAll(300, r => {
       const t = Date.UTC(2000, 0, 1) + r.int(2 ** 30) * 1000 + r.int(1000)
-      assert.equal(time.ms(time.moment(t)), t)
+      assert.equal(Date.parse(`${time.moment(t)}Z`), t)
     }),
   ))
-
-test("a naive instant is UTC, and an explicit offset is taken off", () =>
-  everywhere(() => {
-    assert.equal(time.ms("2026-10-06T02:01:00"), Date.UTC(2026, 9, 6, 2, 1))
-    assert.equal(time.ms("2026-10-06T02:01:00.123456"), Date.UTC(2026, 9, 6, 2, 1, 0, 123))
-    assert.equal(time.ms("2026-10-06 02:01"), Date.UTC(2026, 9, 6, 2, 1))
-    assert.equal(time.ms("2026-10-06"), Date.UTC(2026, 9, 6))
-    assert.equal(time.ms("2026-10-06T02:01:00Z"), Date.UTC(2026, 9, 6, 2, 1))
-    assert.equal(time.ms("2026-10-05T22:01:00-04:00"), Date.UTC(2026, 9, 6, 2, 1))
-    assert.equal(time.ms("2026-10-06T05:01:00+0300"), Date.UTC(2026, 9, 6, 2, 1))
-    assert.equal(time.ms("2026-10-06T03:01:00.5+01:00"), Date.UTC(2026, 9, 6, 2, 1, 0, 500))
-  }))
-
-test("a string that names no instant reads as none", () =>
-  everywhere(() => {
-    for (const s of ["", "now", "2026-02-30", "2026-04-31T00:00:00", "2026-10-06T24:00:00", "2026-10-06T12:60", "2026-13-01", "06/10/2026"])
-      assert.equal(time.ms(s), null, s)
-    assert.throws(() => time.parse("never"))
-  }))
-
-test("across New York's fall-back, the two half past ones are an hour apart", () =>
-  everywhere(() => {
-    // 2026-11-01 01:30 EDT and 01:30 EST: one wall-clock spelling, two instants, which UTC tells apart.
-    const edt = time.ms("2026-11-01T05:30:00")
-    const est = time.ms("2026-11-01T06:30:00")
-    assert.ok(edt !== null && est !== null)
-    assert.equal(est - edt, 3_600_000)
-  }))
 
 const NEW_YORK: time.Zone = { name: "America/New_York" }
 

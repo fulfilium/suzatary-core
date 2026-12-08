@@ -64,7 +64,7 @@ test("between two observed changes the drawn list is the same bytes whatever the
   assert.ok(first.next !== null, "the fixture's prices move")
   const cache = table.of<string>(table.lru(4096))
   const before = drawn(first, cache)
-  const [from, to] = [time.parse(T0) * 1000, time.parse(first.next.at) * 1000]
+  const [from, to] = [Date.parse(`${T0}Z`), Date.parse(`${first.next.at}Z`)]
   forAll(40, r => {
     const at = time.moment(from + r.int(to - from))
     const then = folded(at)

@@ -77,7 +77,7 @@ const channel = async (c: Core, check: (r: remote.Remote) => Promise<void>): Pro
   }
 }
 
-const instant = (n: number): string => time.moment((time.parse("2026-08-20T00:00:00") + n * 3600) * 1000).slice(0, 19)
+const instant = (n: number): string => time.moment(Date.parse("2026-08-20T00:00:00Z") + n * 3600 * 1000).slice(0, 19)
 
 test("law: an answer by message is the in-thread core's answer, as the box's chains grow and the tab reads more of them", () =>
   channel(core, r => {
@@ -124,7 +124,7 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
       assert.deepEqual(todoNodes(tree), members.map(m => [m, direct(m)]).sort())
       linkSet.free()
       const id = rg.pick(todos)
-      const ms = time.ms(at) ?? 0
+      const ms = Date.parse(`${at}Z`)
       const t: Todos = new core.Todos(objectsOf(life))
       assert.deepEqual(JSON.parse(new TextDecoder().decode((await r.ask({ type: "Thirty", chain: "life", id, ms }, "Page")).bytes)), JSON.parse(new TextDecoder().decode(thirtyOf(t, set, chain.untrusted, id, time.moment(ms)).bytes)))
       t.free()

@@ -35,7 +35,7 @@ const sample = (links: readonly { hash: string; literal: string }[], untrusted: 
     t.free()
   }
 }
-const SECOND = time.parse("2026-09-02T12:00:00") * 1000
+const SECOND = Date.parse("2026-09-02T12:00:00Z")
 
 const nowOf = (t: Thirty): { readonly t: number; readonly v: number } | null =>
   t.type === "Drawn" && t.span.type === "Sampled" ? t.span.drawn.now : null
