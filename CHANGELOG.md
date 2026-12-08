@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.393] - 2026-12-08
+
+### Fixed
+- A table of a `plugins:` bundle that holds grants now works on a real deployment. The secret store is told each grant's name beside the table's credentials, so `mail move-grants`, a sync's read of a grant and a Settings sign-in's keep are no longer refused as undeclared. A fetched bundle is read in `<link>/<bundle>`, where the plugins flake puts it, so `plugin admit` finds its `plugin.toml`.
+
 ## [2.1.392] - 2026-12-08
 
 ### Changed
