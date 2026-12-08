@@ -1,13 +1,12 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at dd8cfdf, the stream's reads: two
-changes were tried and not kept, so the figures stand as at 1c57408. The stream answers a median 1.5 to 1.7 s from
-asked, not under 1 s, and the first draw is 2.6 to 2.9 s, not under 2.5 s, in a slower container. Measured at
-34ddff0, the core module: a module that holds only what the stream's first answer needs saves 60 ± 13 ms of
-the compile at 0.67 cores (94 ± 11 for a floor no page can use), and with the lines' restore, about 190 ms,
-the answer stays near 1.3 s, so 1 s cannot be reached through the module on the present design; the cut
-(a second module, about 70 files, 0.82 MB more shipped) is not made. The next causes are the take and the
-stream's two device reads, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 843cc94, the lines' take: a node's
+text form is spelled when asked for and `Outlines::hold` copies a key only on a miss, which cuts the take's mean
+by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a median 1.3 s from asked, not under
+1 s, and the first draw is a median 2.4 s, under 2.5 s in 10 of 18 loads. The core module, measured at 34ddff0,
+cannot reach 1 s on the present design and its cut is not made. The next causes are the names' `Hash` from hex
+(a change to the Prodrome), the replacement's rekey and children sets, and the stream's two device reads, §5
+item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -609,6 +608,48 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    grows from 200 to about 290. **Neither target is met, and the cut is not worth its cost:** about 70 files
    and 0.82 MB shipped for 60 ms of an answer that stays near 1.3 s. The next causes are the take and the
    stream's two reads of the device, above; none of them is in the module.
+
+   *Measured at 843cc94, the lines' take* (master at `843cc94` against this branch; the same scene at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`, six runs of three warm loads for each build, the two builds alternating
+   with the order of each pair swapped from the fourth run on, the wasm as `build-web.sh` ships it, a 4-core
+   cloud container with nothing else running; `performance.mark` calls and a clock in separate builds, removed
+   again). Milliseconds, from the mark `lines restore read`. **Where the take goes** (master with the marks,
+   three loads, then six with sums of a clock over the steps): the snapshot's postcard read 15, 81, 7; the
+   decode of the nodes (`of_given`) 393, 510, 308; the replacement (`HeldReplica::load`) 191, 120, 181. In the
+   decode, medians over six loads: the names and the parents' names (`Hash` from hex, through `Interned`) 68
+   (25 to 199), the keys' names 56 (13 to 169), `Parsed::named` 91 (20 to 156), the header's text 7 and the
+   node's text form 6. In the replacement: `Outlines::hold` 105 (86 to 238), of which `restand` 23, the rekey
+   65 (11 to 72), the copy of the nodes `came` 1, the swap of the rows 0. A sum is wall time under the cap,
+   and the cap's pauses of 33 ms land in whatever step is running: in four of six loads one step holds an extra
+   80 to 150 ms and it is not always the same step, so the order of the steps is a reading and no one figure is
+   exact. No one step holds more than a third of the take, and the largest, the names, is the
+   `Hash::new` of 13,000 hex texts, which needs the Prodrome's `Hash` from 32 bytes (`Hash::of_digest` is
+   `doc(hidden)`; the core does not call it).
+   **The change** is two commits. (1) `Parsed` kept each node twice, as parts and as the text the box serves
+   (name and parents as hex, keys as text, the header); a snapshot read made both for every node, and nothing
+   on the warm path reads the text. `Parsed` keeps the parts and the print's length and spells the text the
+   first time `given()` is called; the snapshot prints from the parts, so it spells none. The stored form is
+   the same bytes, so no snapshot is read again and none is made again; the test in `snapshot.rs` pins that the
+   spelled text is the text the node was parsed from. (2) `Outlines::hold` made an owned conversation id and
+   parent name for every line to look them up with, and dropped them when the lookup hit; it looks first now.
+   A native release run over 13,000 generated lines (nine runs, the minimum) makes 170,233 allocations in
+   `from_snapshot`, where it made 248,234, and 84,901 in `HeldReplica::load`, where it made 110,638; `from_snapshot`
+   took 43 to 63 ms (median of nine 53) and takes 41 to 50 in two runs of three, a gain the native clock does not
+   resolve either. **Whole scene, 18 loads of each
+   build, before then after:** the take median 601 (318 to 982, mean 579, sd 165) and 466 (304 to 704, mean
+   457, sd 106), a fall of 122 ± 46 ms of the mean (one standard error of the difference), lower in six of six
+   runs (the medians of a run: 600, 603, 637, 615, 523, 425 and 534, 420, 501, 413, 488, 344); the stream
+   answered, from asked, 1570 (1013 to 2494) and 1317 (1011 to 1725), lower in five of six runs; the first draw
+   2956 (1915 to 4550) and 2406 (1986 to 3102), lower in five of six runs, and under 2.5 s in 5 of 18 loads
+   before and 10 of 18 after. The take's fall is what the change makes; the answer's and the draw's fall are
+   larger than the take's (the answer 198 ± 97, the draw 469 ± 177) and are not credited to it, since a 120 ms
+   cut of one step does not make a 470 ms cut of the draw, and the spread of one run, 0.5 to 1 s, is wider
+   than the take. **Neither target is met:** the stream answers in 1.3 s, not under 1 s, and the first draw
+   median is 2.4 s, under 2.5 s but over it in 8 of 18 loads. **The next causes, with their figures.** (1) The
+   names: the `Hash` of each node and parent, about 70 of the 466, needs a public `Hash` from 32 bytes in the
+   Prodrome, a change outside this repository. (2) The replacement, 120 to 191 before the change: the rekey (median 65; the clone and union of
+   the landed row's keys, and `rekey`) is not split further here, and `hold` makes a `BTreeSet` of children for each
+   parent, a 640-byte node for one child in a chain of lines (about 8 MB for 13,000, by the node's size), which a one-child case in place of the set would drop. (3) `Parsed::named`'s checks of the conversation id and the instant, 91.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
