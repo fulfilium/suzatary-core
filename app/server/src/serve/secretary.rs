@@ -133,6 +133,15 @@ impl Params for Put {
             },
         })
     }
+
+    /// A file is named by its hash in the path and may be named in the query: a pushed record
+    /// holds neither.
+    fn recorded(target: &str) -> String {
+        let path = target.split('?').next().unwrap_or_default();
+        path.rsplit_once('/')
+            .map_or(path, |(directory, _)| directory)
+            .to_owned()
+    }
 }
 
 impl IntoResponse for Served {

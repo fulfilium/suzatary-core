@@ -10,6 +10,12 @@ use super::Chained;
 /// A route's typed parameters.
 pub(crate) trait Params: Sized + Send + 'static {
     fn parse(asked: &Asked, chain: &Chained) -> Result<Self, Refusal>;
+
+    /// What a request's record keeps of its target: all of it, unless the target names what a
+    /// pushed record must not hold, since a name recomputed from a guess would test a secret.
+    fn recorded(target: &str) -> String {
+        target.to_owned()
+    }
 }
 
 impl Params for () {
