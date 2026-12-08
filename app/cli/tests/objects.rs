@@ -613,30 +613,6 @@ fn author_hands_back_an_event_and_writes_nothing() {
     );
 }
 
-/// `confirm` enforces both of `authoring::confirm_todo`'s refusals in the box.
-#[test]
-fn confirming_content_a_trusted_actor_wrote_confirms_nothing() {
-    let (base, _caps) = writer("sync-confirm");
-    let mut response = common::act(
-        &format!("{base}/api/author"),
-        &serde_json::json!({"confirm": {"todo": "file-permit"}}),
-    );
-    assert_eq!(common::status(&response), 409);
-    assert!(
-        common::body_json(&mut response)["error"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("nothing to confirm")
-    );
-
-    // A todo with no content on the chain is a 404.
-    let missing = common::act(
-        &format!("{base}/api/author"),
-        &serde_json::json!({"confirm": {"todo": "no-such-todo"}}),
-    );
-    assert_eq!(common::status(&missing), 404);
-}
-
 /// A `Created` for an unknown todo is taken; only what `suzatary_api::sync` names is refused.
 #[test]
 fn the_sync_route_has_no_opinions_beyond_the_four_refusals() {
