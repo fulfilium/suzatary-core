@@ -2,9 +2,12 @@
 
 Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at dd8cfdf, the stream's reads: two
 changes were tried and not kept, so the figures stand as at 1c57408. The stream answers a median 1.5 to 1.7 s from
-asked, not under 1 s, and the first draw is 2.6 to 2.9 s, not under 2.5 s, in a slower container. The next causes are
-the core's compile, about 500 ms of a module of 7 MB, and the lines' restore after the take, about 190 ms of two
-device reads one after the other, §5 item 3). Stages 6 to 9
+asked, not under 1 s, and the first draw is 2.6 to 2.9 s, not under 2.5 s, in a slower container. Measured at
+34ddff0, the core module: a module that holds only what the stream's first answer needs saves 60 ± 13 ms of
+the compile at 0.67 cores (94 ± 11 for a floor no page can use), and with the lines' restore, about 190 ms,
+the answer stays near 1.3 s, so 1 s cannot be reached through the module on the present design; the cut
+(a second module, about 70 files, 0.82 MB more shipped) is not made. The next causes are the take and the
+stream's two device reads, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -535,6 +538,77 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    at 695, 190 of the aside's read and the own lines' row, each about 90 under the cap and the second begun when
    the first has ended; both need only the log's read, and the aside's read begun with the log's read broke
    `chains.test.ts` (seed 14), so a read of the row alone begun with the aside's is the step to try.
+
+   *Measured at 34ddff0, the core module* (master after core #156; no code kept. The module is
+   `suzatary-wasm` built with the `wasm-release` profile with symbols kept, then `wasm-bindgen` 0.2.127 and the
+   flake's `wasm-opt -Os`: 6,987,523 bytes, against 6,975,830 for `.#suzatary-wasm`. Sizes by `twiggy` on a
+   named copy. A smaller module is the same build with the exports of other classes removed before `wasm-opt`,
+   which drops what they alone reach. Loads: Chrome for Testing 158, one new browser per load, the module and
+   the glue served by Brotli from loopback, `WebAssembly.compileStreaming` in a worker, then the glue's `init`
+   with the compiled module, a cgroup of 0.67 cores as `SUZATARY_E2E_BROWSER_CPU=0.67` sets it, a 4-core cloud
+   container whose background build was paused, the builds alternating in each round.) **What the module is.**
+   Of the 6.99 MB, `twiggy` puts 6.25 MB in function bodies and 0.75 MB in data. The largest crates by bodies
+   are `core` 1.38 MB and `alloc` 0.74 MB (the generics that the other crates instantiate), the `wasm-bindgen`
+   shims 1.04 MB, then `suzatary_lines` 0.28, `prodrome_term` 0.26, `suzatary_wasm` 0.24, `prodrome_data` 0.21,
+   `prodrome_dag` 0.19, `regex_automata` 0.17, `suzatary_store` 0.17, `suzatary_inbox` 0.14 and `prodrome_fpl`
+   0.13. **What the stream's first answer needs.** The worker builds every class at its start (`storeset.ts`,
+   `questions.ts`), but the first answer reads `Lines` (the restore, `chosen`, `stream`), `Memberships`,
+   `TopicAliases`, `TopicReading`, `Blocks`, `Fetches` and `Asks`. The table gives the module that holds only
+   what the exports of those classes reach, and a floor that keeps only the calls the restore and the stream
+   make (14 `Lines` methods, 7 each of `Memberships` and `TopicAliases`, 2 of `TopicReading`); the floor
+   cannot serve the page, so it is a lower bound.
+
+   | Module | Exports | Bytes | Brotli | Compile and instantiate, 0.67 cores, ms |
+   |---|---|---|---|---|
+   | the present module | 378 | 6,987,523 | 1,681,525 | 200 ± 8 (median 198, 119 to 287; 60 loads) |
+   | the seven classes whole | 193 | 4,903,704 | 1,238,342 | 140 ± 10 (median 118, 100 to 193; 60) |
+   | the same without 8 `Lines` methods of other readings (`window`, `search`, `talks`, `listing`, `list`, `conversation`, `seal`, `whole_of`) | 180 | 4,352,475 | 1,114,839 | 140 ± 16 (median 127, 94 to 185; 20) |
+   | the floor | 48 | 3,564,351 | 956,705 | 106 ± 8 (median 99, 31 to 188; 60) |
+   | the other classes and functions, left over | 188 | 4,949,045 | 1,262,375 | 147 ± 15 (median 148, 107 to 187; 20) |
+
+   The figures are means with the 95% half-width of the mean; the instantiate step is 1 to 2 of each. The loads
+   of a small build fall in two groups (the seven classes: 34 at 100 to 139, 26 at 160 to 199; the floor: 52
+   under 120, 8 over 160), probably because the cap's period is 100 ms and a compile of about 70 ms of CPU
+   either fits in one or waits for the next; this was not checked. The present module's loads are mostly one
+   group, 180 to 219. The spread of one build (sd 30 to 38) is under the differences, which the 60 loads
+   resolve: **the seven classes save 60 ± 13 ms and the floor 94 ± 11 ms** of the 200. With the four cores
+   open the same loads are 73 ± 6, 51 ± 4 and 39 ± 3 (10 loads each), so the cap makes the compile 2.7 times
+   as long. **The largest parts the seven classes do not reach** (the crates' bodies in the present module
+   against those in the floor): `core` and `alloc` 1.24 MB between them (generics; the floor still holds
+   0.88), the shims 0.76, `suzatary_wasm` 0.18, `prodrome_term` 0.15, `prodrome_dag` 0.13, `prodrome_fpl` 0.13
+   (the evaluator; 1 KB in the floor), `suzatary_store` 0.10, `prodrome_data` 0.09, `suzatary_topics` 0.08,
+   `prodrome_store` 0.06 and `suzatary_signatures` 0.05, the last two none in the floor. By export, what leaves
+   the present module with a class: `Todos` 0.49 MB, the free functions 0.24, `Session`, `Readings`, `Telling`
+   and the other readers 0.20, `Proposals` 0.19, `Chains` and `Chain` 0.18, `Asks` 0.14. What the first answer
+   does reach and does not need as such: the regex crates, 0.40 MB, which stay in the floor, and the 8 `Lines`
+   methods, 0.55 MB. **Most of the size is shared:** the floor is 51% of the module, and the seven classes
+   are 70%.
+   **What the figures leave out.** In the scene the module arrives at about 700 from the script, 490 after the
+   glue; this harness, which has no service worker, no box and no page in the cap, takes 200 for the compile
+   and the instantiate, and the gap is not explained here. If the scene's whole 490 grew with the module like
+   this harness's 200, the seven classes would save 147 and the floor 230; the question's wait of 310 is the
+   most any cut can take.
+   **(a) A module that holds only what the stream's first answer needs saves 60 ± 13 ms (the seven classes) to
+   94 ± 11 (the floor, which no page can use) in the harness; 147 to 230 is the most the scene could take, if
+   it all scaled, and 310 the most any cut could.** **(b) With the lines' restore, about 190, the answer cannot
+   reach 1 s.** The answer is 1.5 to 1.7 s from asked (1.6 at `1c57408` and at `5974ea0`). 60 + 190 leaves
+   1.35 s, 94 + 190 leaves 1.32 s, 230 + 190 leaves 1.18 s, and a module that costs nothing, 310 + 190,
+   leaves 1.1 s from 1.6 s (1.0 s from the best 1.5, which is not under). After the measured saving 350 ms
+   more is needed, and what is left is outside the module: the take 430, the content's read 200, `chosen` 94,
+   `stream` 90 and the blocks' read 110, device reads and CPU on a capped device. **The cut that this implies,
+   not made:** a second wasm module (a new crate beside `app/wasm`, a second `wasmModule` in `flake.nix`, a
+   unit in `context.toml`, `build-web.sh`) that holds `Lines`, `Memberships`, `TopicAliases`, `TopicReading`,
+   `Blocks`, `Fetches` and `Asks`. A class cannot be split between modules, since its state is in one module's
+   memory, so the 8 methods cannot leave `Lines` and only the 60 ms is available. `Fetches` serves the inbox
+   too and would be in both. Ten files of `app/wasm/src` name the seven classes (`asks`, `bars`, `fetches`,
+   `lib`, `line_rows`, `memo`, `object_rows`, `seal`, `secretary`, `topics`; `secretary.rs`, 800 lines, also
+   holds `Proposals` and is split); 20 files of `web/src` name them by a word search, six name `loadCore`, which
+   would load two modules, and 36 files of `web/test` and `web/e2e` load the glue: about 70 files. The two
+   modules ship 2.50 MB in all, 0.82 MB (49%) more than the 1.68 MB, since the shared code is in both; the
+   second module's compile, 147 ± 15 ms at the cap, is CPU in the same cap as the restore, so the compile work
+   grows from 200 to about 290. **Neither target is met, and the cut is not worth its cost:** about 70 files
+   and 0.82 MB shipped for 60 ms of an answer that stays near 1.3 s. The next causes are the take and the
+   stream's two reads of the device, above; none of them is in the module.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
