@@ -54,7 +54,14 @@ impl Held<'_> {
         }
         let lines: String = keys
             .iter()
-            .flat_map(|key| [key.function.as_str(), " ", key.argument.as_str(), "\n"])
+            .flat_map(|key| {
+                [
+                    key.function.to_hex(),
+                    " ".to_owned(),
+                    key.argument.to_hex(),
+                    "\n".to_owned(),
+                ]
+            })
             .collect();
         suzatary_os::durable::replace(
             &self.file(slot),

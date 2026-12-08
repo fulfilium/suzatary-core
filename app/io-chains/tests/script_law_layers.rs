@@ -105,7 +105,7 @@ impl<E: Store> Layers<E> {
             .filter(|name| !held.contains(*name))
             .filter_map(|name| {
                 let object = replica.dag.get(name)?;
-                Some((name.clone(), canonical_envelope(object)))
+                Some((*name, canonical_envelope(object)))
             })
             .collect();
         if store.accept(&prints).is_err() {
@@ -137,7 +137,7 @@ impl<E: Store> Layers<E> {
             fresh.graph().map_err(broken)?,
         );
         let names = |graph: &suzatary_store::store::Graph<E>| -> BTreeSet<Hash> {
-            graph.dag().objects().keys().cloned().collect()
+            graph.dag().objects().keys().copied().collect()
         };
         if names(&kept_graph) != names(&fresh_graph) || kept_graph.heads() != fresh_graph.heads() {
             return Err(broken(format!(
@@ -146,7 +146,7 @@ impl<E: Store> Layers<E> {
             )));
         }
         let now = registers(&fresh).map_err(broken)?;
-        let mirrored: BTreeSet<Hash> = replica.dag.objects().keys().cloned().collect();
+        let mirrored: BTreeSet<Hash> = replica.dag.objects().keys().copied().collect();
         if names(&fresh_graph) == mirrored
             && let Some(difference) = now.differs(&Registers::of(&replica.folded))
         {
@@ -180,7 +180,7 @@ impl<E: Store> Layers<E> {
                 .iter()
                 .map(|(_, object)| canonical_envelope(object))
                 .collect();
-            let names: BTreeSet<Hash> = graph.dag().objects().keys().cloned().collect();
+            let names: BTreeSet<Hash> = graph.dag().objects().keys().copied().collect();
             wholes.push((who, names, graph.heads().clone(), prints));
         }
         for (box_, whole, heads, _) in &wholes {
@@ -204,7 +204,7 @@ impl<E: Store> Layers<E> {
                 let read = replica.read();
                 let reads: BTreeSet<Hash> = read
                     .nodes()
-                    .map(|node| suzatary_store::replica::held::Node::name(node).clone())
+                    .map(|node| *suzatary_store::replica::held::Node::name(node))
                     .collect();
                 if !read.behind(heads) && reads != *whole {
                     return Err(broken(format!(

@@ -202,7 +202,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             "instance": root.join("instance.toml").display().to_string(),
             "login": login,
             "writes": login == WRITER_LOGIN,
-            "tip": tip.as_ref().map_or("", Hash::as_str),
+            "tip": tip.as_ref().map_or_else(String::new, |name| name.to_hex()),
             "open": open,
             "done": done,
             "unconfirmed": CAST.todos.agents.id,
@@ -1549,11 +1549,11 @@ fn appended_at<E: prodrome_data::schema::Schema>(
     let memory: MemoryStore<E> = MemoryStore::at(schema);
     let prints: std::collections::BTreeMap<Hash, Vec<u8>> = held
         .iter()
-        .map(|(name, object)| (name.clone(), canonical_envelope(object).into_bytes()))
+        .map(|(name, object)| (*name, canonical_envelope(object).into_bytes()))
         .collect();
     // The store on disk is the copy's keeper of record: a husk it holds is taken as one.
     memory.receive(
-        prints.keys().cloned().collect(),
+        prints.keys().copied().collect(),
         &|name| prints.get(name).cloned(),
         prodrome_data::husk::Sender::Keeper,
     )?;
@@ -1566,7 +1566,7 @@ fn appended_at<E: prodrome_data::schema::Schema>(
         .objects()
         .iter()
         .filter(|(name, _)| !prints.contains_key(*name))
-        .map(|(name, object)| (name.clone(), canonical_envelope(object)))
+        .map(|(name, object)| (*name, canonical_envelope(object)))
         .collect();
     store.accept(&new)?;
     Ok(())

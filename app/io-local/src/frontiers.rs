@@ -19,7 +19,7 @@ pub fn open(root: PathBuf) -> Frontiers {
         OnDisk {
             sets: Docs::new(
                 "frontiers",
-                move |kept: &Kept| directory(&root, &kept.store).join(kept.token.as_str()),
+                move |kept: &Kept| directory(&root, &kept.store).join(kept.token.to_hex()),
                 &SETS,
             ),
             rings: Docs::new(
@@ -86,10 +86,10 @@ fn directory(root: &std::path::Path, store: &str) -> PathBuf {
     root.join(store.replace('/', "-"))
 }
 
-fn one_per_line<'a>(names: impl Iterator<Item = &'a str>) -> Vec<u8> {
+fn one_per_line(names: impl Iterator<Item = String>) -> Vec<u8> {
     let mut text = String::new();
     for name in names {
-        text.push_str(name);
+        text.push_str(&name);
         text.push('\n');
     }
     text.into_bytes()
@@ -104,7 +104,7 @@ fn lines<T>(bytes: Vec<u8>, parse: impl Fn(&str) -> Result<T, String>) -> Result
 }
 
 const SETS: DocCodec<Kept, BTreeSet<Hash>> = DocCodec {
-    print: |_, tips| Ok(one_per_line(tips.iter().map(Hash::as_str))),
+    print: |_, tips| Ok(one_per_line(tips.iter().map(|tip| tip.to_hex()))),
     // A file whose tips are not what its name is the token of is no record of that frontier.
     parse: |kept, bytes| {
         let tips: BTreeSet<Hash> = lines(bytes, |line| {
@@ -117,7 +117,12 @@ const SETS: DocCodec<Kept, BTreeSet<Hash>> = DocCodec {
 };
 
 const RINGS: DocCodec<String, Vec<Token>> = DocCodec {
-    print: |_, ring| Ok(one_per_line(ring.iter().map(Token::as_str))),
+    print: |_, ring| {
+        Ok(one_per_line(
+            ring.iter()
+                .map(prodrome_store::store::frontier::Token::to_hex),
+        ))
+    },
     parse: |_, bytes| {
         lines(bytes, |line| {
             Token::parse(line).map_err(|failed| failed.to_string())
@@ -140,7 +145,7 @@ mod tests {
     fn a_token_is_the_name_the_box_s_files_carry() {
         let tips: BTreeSet<Hash> = [Hash::new("a".repeat(64)).expect("a name")].into();
         assert_eq!(
-            Token::of(&tips).as_str(),
+            Token::of(&tips).to_hex(),
             "44c2336fedab8ff6a85c74c2b94165377b0981f526adb9487895ca6314165e86"
         );
     }
@@ -153,14 +158,14 @@ mod tests {
         let genesis: Envelope<MembershipEvent> =
             Envelope::Genesis(mk_genesis("topics", &"0".repeat(32)).expect("a genesis"));
         let name = seal_hash(&genesis);
-        let dag: Dag<MembershipEvent> = [(name.clone(), genesis)].into_iter().collect();
+        let dag: Dag<MembershipEvent> = [(name, genesis)].into_iter().collect();
         let token = open(dir.path().to_path_buf())
             .answer("store/topics", &Since::Nothing, &dag)
             .expect("answered")
             .record(1)
             .expect("recorded")
             .token;
-        assert_eq!(token, Token::of(&[name.clone()].into()));
+        assert_eq!(token, Token::of(&[name].into()));
         let since = Since::Frontier(token.clone());
         // What the answer reached, by name: a reach borrows the answer it is read from.
         let reached = |frontiers: Frontiers| match frontiers
@@ -174,7 +179,7 @@ mod tests {
         };
         assert_eq!(reached(open(dir.path().to_path_buf())), "everything");
         std::fs::write(
-            dir.path().join("store-topics").join(token.as_str()),
+            dir.path().join("store-topics").join(token.to_hex()),
             format!("{}\n", "b".repeat(64)),
         )
         .expect("rewritten");

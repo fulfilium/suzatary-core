@@ -85,7 +85,7 @@ impl Device {
             .dag
             .objects()
             .keys()
-            .cloned()
+            .copied()
             .collect()
     }
 
@@ -139,7 +139,7 @@ impl Device {
             .collect();
         self.store
             .receive(
-                signed.keys().cloned().collect(),
+                signed.keys().copied().collect(),
                 &|name| signed.get(name).map(|print| print.clone().into_bytes()),
                 prodrome_data::husk::Sender::Stranger,
             )
@@ -164,7 +164,7 @@ impl Device {
             .collect();
         self.store
             .receive(
-                prints.keys().cloned().collect(),
+                prints.keys().copied().collect(),
                 &|name| prints.get(name).cloned(),
                 prodrome_data::husk::Sender::Stranger,
             )
@@ -203,7 +203,7 @@ impl TheBox {
             .objects()
             .expect("reads")
             .iter()
-            .map(|(name, object)| (name.clone(), canonical_envelope(object)))
+            .map(|(name, object)| (*name, canonical_envelope(object)))
             .collect()
     }
 
@@ -348,8 +348,8 @@ impl Tab {
             .answer(KEY, &Since::Frontier(token), &dag)
             .expect("reads");
         let reached: BTreeSet<prodrome_data::event::Hash> = match lacking.reached() {
-            Reached::Everything => dag.objects().keys().cloned().collect(),
-            Reached::Known(reached) => reached.iter().cloned().collect(),
+            Reached::Everything => dag.objects().keys().copied().collect(),
+            Reached::Known(reached) => reached.iter().copied().collect(),
             Reached::Unknown => {
                 return Err(TestCaseError::fail("the answer's frontier is recorded"));
             }

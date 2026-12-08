@@ -25,7 +25,7 @@ impl<M> IndexedTree<M> {
                 beneath.push(at);
                 stack.push((child, beneath));
             }
-            paths.entry(node.name().clone()).or_insert(path);
+            paths.entry(*node.name()).or_insert(path);
         }
         Self { tree, paths }
     }
@@ -59,10 +59,10 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(at, name)| Leaf {
-                name: name.clone(),
+                name: *name,
                 parents: at
                     .checked_sub(1)
-                    .map(|before| names[before].clone())
+                    .map(|before| names[before])
                     .into_iter()
                     .collect(),
                 bytes: 1,

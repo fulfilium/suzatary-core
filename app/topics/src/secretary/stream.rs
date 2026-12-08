@@ -163,8 +163,8 @@ pub fn every(
         let mut lines = BTreeMap::new();
         for name in objects {
             match opened.get(name) {
-                Some(entry) => lines.insert(name.clone(), entry.clone()),
-                None => return Held::Lacking(name.clone()),
+                Some(entry) => lines.insert(*name, entry.clone()),
+                None => return Held::Lacking(*name),
             };
         }
         Held::Opened(lines)

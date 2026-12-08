@@ -314,7 +314,7 @@ fn attempt(
     clock: &dyn Clock,
 ) -> Result<Compacted, Refusal> {
     let model = compact.model().clone();
-    let node = node.clone();
+    let node = *node;
     if !budget.admits(Spent::call(ask.bytes())) {
         return Ok(Compacted::Unfit {
             object: memories.hold()?.unfit(&node, model, 0, clock.now())?,
@@ -328,7 +328,7 @@ fn attempt(
         if let Some(hold) = budget.hold(&spent(history)?, Spent::call(sent), instant_of(now)) {
             return Err(Refusal::conflict(hold.to_string()));
         }
-        let asked = digest_event::asked(node.clone(), now, compactor(), sent)
+        let asked = digest_event::asked(node, now, compactor(), sent)
             .map_err(|refused| Refusal::internal(refused.to_string()))?;
         history.append(asked)?;
         Ok(())
@@ -462,7 +462,7 @@ impl<'c> Paced<'c> {
             chosen
                 .into_iter()
                 .map(|(node, compact, ask, over)| {
-                    taken.insert(node.clone());
+                    taken.insert(node);
                     Claim {
                         node,
                         compact,
@@ -586,7 +586,7 @@ impl std::fmt::Display for Waiting {
             None => write!(f, "{} summaries wait", self.nodes)?,
         }
         if !self.unfit.is_empty() {
-            let named: Vec<&str> = self.unfit.iter().map(short).collect();
+            let named: Vec<String> = self.unfit.iter().map(short).collect();
             write!(
                 f,
                 "; no model of the ladder found a line of {NODE_BYTES} bytes for {} ({}), so \
@@ -631,6 +631,6 @@ pub fn waiting(digests: &Digests<'_>, now: Datetime) -> Result<Option<Waiting>, 
 
 /// A node's name as a line names it: its first twelve characters.
 #[must_use]
-pub fn short(node: &Hash) -> &str {
-    &node.as_str()[..12]
+pub fn short(node: &Hash) -> String {
+    node.to_hex()[..12].to_owned()
 }

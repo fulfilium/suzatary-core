@@ -174,7 +174,7 @@ impl GenesisPrefix {
 
     #[must_use]
     pub fn whole(genesis: &Hash) -> Self {
-        Self(genesis.as_str().to_owned())
+        Self(genesis.to_hex())
     }
 
     #[must_use]
@@ -191,7 +191,7 @@ impl GenesisPrefix {
     pub fn among<'a>(&self, held: impl IntoIterator<Item = &'a Hash>) -> Found<'a> {
         let mut named: Vec<&Hash> = held
             .into_iter()
-            .filter(|genesis| genesis.as_str().starts_with(&self.0))
+            .filter(|genesis| genesis.to_hex().starts_with(&self.0))
             .collect();
         named.sort();
         named.dedup();
@@ -849,11 +849,11 @@ mod tests {
             hash("a"),
             Hash::new(format!("{}b", "a".repeat(63))).expect("hex"),
         );
-        let held = [a.clone(), b.clone(), hash("c")];
+        let held = [a, b, hash("c")];
         let prefix = |text: &str| GenesisPrefix::new(text).expect("a prefix");
-        assert_eq!(prefix(a.as_str()).among(&held), Found::One(&a));
+        assert_eq!(prefix(&a.to_hex()).among(&held), Found::One(&a));
         assert_eq!(
-            prefix(b.as_str()).shortened().as_str().len(),
+            prefix(&b.to_hex()).shortened().as_str().len(),
             GenesisPrefix::SHORT
         );
         assert_eq!(prefix("cccccccc").among(&held), Found::One(&held[2]));

@@ -23,7 +23,7 @@ impl<E: Schema> Graph<E> {
     /// The graph of `objects`, given in the linearisation's order; its heads are derived from them.
     #[must_use]
     pub fn of(objects: Vec<(Hash, Envelope<E>)>) -> Self {
-        let order: Vec<Hash> = objects.iter().map(|(name, _)| name.clone()).collect();
+        let order: Vec<Hash> = objects.iter().map(|(name, _)| *name).collect();
         Self::ordered(Arc::new(objects.into_iter().collect()), order)
     }
 
@@ -40,7 +40,7 @@ impl<E: Schema> Graph<E> {
     }
 
     fn ordered(dag: Arc<Dag<E>>, order: Vec<Hash>) -> Self {
-        let names = Arc::new(order.iter().map(|name| name.as_str().to_owned()).collect());
+        let names = Arc::new(order.iter().map(|name| name.to_hex()).collect());
         Self {
             heads: dag.tips(),
             geneses: dag.geneses(),

@@ -2047,7 +2047,7 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
         secretary::WRITES_AS,
     ) {
         Ok(names) => Performed::Done(Done::Applied {
-            objects: names.iter().map(|name| name.as_str().to_owned()).collect(),
+            objects: names.iter().map(|name| name.to_hex()).collect(),
             chain: changeset.chain().to_owned(),
         }),
         Err(changes::Unapplied::Refused(refusal)) => Performed::Tried(Tried::NotSent {
@@ -2214,7 +2214,7 @@ pub fn record(
             .summaries(suzatary_digest::secretary::digest_view::VIEW_BYTES)
             .into_iter()
             .map(|(part, line)| suzatary_api::wire::RecordSummary {
-                node: part.node.as_str().to_owned(),
+                node: part.node.to_hex(),
                 handle: part.handle(),
                 lines: u32::try_from(part.span.len()).unwrap_or(u32::MAX),
                 text: line.as_str().to_owned(),

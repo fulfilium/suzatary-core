@@ -205,7 +205,7 @@ impl Sim {
                 Act::Record(answer) => answer.clone(),
             };
             self.asks
-                .append(AskEvent::answered(held.name.clone(), answer, now()))
+                .append(AskEvent::answered(held.name, answer, now()))
                 .expect("an answer is appended");
         }
         false

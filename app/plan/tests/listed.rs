@@ -218,7 +218,7 @@ fn authored(id: &str, actor: &str, (price, _, waits): &Task, by: Writing<'_>) ->
         .map(|(store, task)| match by.spelling {
             Spelling::Local => format!("todo:{}/t{task}", by.names[*store]),
             Spelling::Genesis(n) => {
-                format!("todo:+{}/t{task}", &by.homes[*store].as_str()[..n])
+                format!("todo:+{}/t{task}", &by.homes[*store].to_hex()[..n])
             }
         })
         .chain(["Ada".to_owned()])
@@ -282,29 +282,25 @@ fn objects(generated: &Stores, store: usize, names: &[&str]) -> Vec<(Hash, Envel
     }
     let begun = first(generated, store);
     let home = seal_hash(&begun);
-    let mut objects: Vec<(Hash, Envelope)> = vec![(home.clone(), begun)];
+    let mut objects: Vec<(Hash, Envelope)> = vec![(home, begun)];
     let shape = generated.shapes[origin(generated, store)];
     // A change rests on its todo's heads; a legacy object on the last one.
     let mut heads: BTreeMap<String, Vec<Hash>> = BTreeMap::new();
     let put = |event: TodoEvent, deps: Vec<Hash>, objects: &mut Vec<(Hash, Envelope)>| {
         let envelope = match shape {
             Shape::Genesis => {
-                Envelope::Change(mk_change(home.clone(), deps, stored(event)).expect("a change"))
+                Envelope::Change(mk_change(home, deps, stored(event)).expect("a change"))
             }
             Shape::Legacy => mk_sealed(deps.into_iter().next(), stored(event)),
         };
         let name = seal_hash(&envelope);
-        objects.push((name.clone(), envelope));
+        objects.push((name, envelope));
         name
     };
     let deps =
         |heads: &BTreeMap<String, Vec<Hash>>, id: &str, objects: &[(Hash, Envelope)]| match shape {
             Shape::Genesis => heads.get(id).cloned().unwrap_or_default(),
-            Shape::Legacy => objects
-                .last()
-                .map(|(name, _)| name.clone())
-                .into_iter()
-                .collect(),
+            Shape::Legacy => objects.last().map(|(name, _)| *name).into_iter().collect(),
         };
     for event in events {
         let id = event.todo().as_str().to_owned();
@@ -787,7 +783,7 @@ fn counted(
 fn spelled(generated: &Stores, here: usize, (there, task): (usize, usize)) -> String {
     match generated.spelled[here] {
         Spelling::Local => format!("todo:{}/t{task}", STORES[there]),
-        Spelling::Genesis(n) => format!("todo:+{}/t{task}", &home(generated, there).as_str()[..n]),
+        Spelling::Genesis(n) => format!("todo:+{}/t{task}", &home(generated, there).to_hex()[..n]),
     }
 }
 
@@ -809,7 +805,7 @@ fn named(generated: &Stores, reference: &Reference) -> (usize, String) {
             (0..STORES.len())
                 .find(|store| {
                     home(generated, *store)
-                        .as_str()
+                        .to_hex()
                         .starts_with(global.genesis.as_str())
                 })
                 .expect("a store"),

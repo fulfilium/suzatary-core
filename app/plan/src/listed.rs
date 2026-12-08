@@ -111,7 +111,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
         match read {
             Ok((records, entries, folded, untrusted, home)) => {
                 if let Some(home) = &home {
-                    holding = holding.with(store.chain.clone(), home.clone(), store.kept);
+                    holding = holding.with(store.chain.clone(), *home, store.kept);
                 }
                 read_stores.push((place, store, records, entries, folded, untrusted, home));
             }
@@ -127,7 +127,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
                     .into_iter()
                     .filter_map(move |(entry, record)| {
                         // A row is a record's, so its store holds a prodrome: a genesis or a root.
-                        let prodrome = entry.genesis.clone().or_else(|| home.clone())?;
+                        let prodrome = entry.genesis.or(*home)?;
                         let confirmed = folded
                             .prodromes()
                             .get(&entry.genesis)

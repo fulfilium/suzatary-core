@@ -57,12 +57,8 @@ impl From<Option<crate::authoring::Reversal>> for Reverses {
         use crate::authoring::Reversal;
         match reversal {
             None => Self::Nothing,
-            Some(Reversal::Undo { of }) => Self::Undo {
-                of: of.as_str().to_owned(),
-            },
-            Some(Reversal::Redo { of }) => Self::Redo {
-                of: of.as_str().to_owned(),
-            },
+            Some(Reversal::Undo { of }) => Self::Undo { of: of.to_hex() },
+            Some(Reversal::Redo { of }) => Self::Redo { of: of.to_hex() },
         }
     }
 }

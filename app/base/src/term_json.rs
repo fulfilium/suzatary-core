@@ -52,10 +52,7 @@ fn call_object(definition: &Hash, args: &[Argument<Term>]) -> Map<String, Value>
         })
         .collect();
     Map::from_iter([
-        (
-            "definition".to_owned(),
-            Value::String(definition.as_str().to_owned()),
-        ),
+        ("definition".to_owned(), Value::String(definition.to_hex())),
         ("args".to_owned(), Value::Array(args)),
     ])
 }

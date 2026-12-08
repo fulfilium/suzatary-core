@@ -93,7 +93,7 @@ impl Asking {
         );
         Ok(Self {
             record: Requested {
-                name: name.as_str().to_owned(),
+                name: name.to_hex(),
                 method: request.method.to_owned(),
                 target: request.target.to_owned(),
                 at: at.to_owned(),

@@ -103,13 +103,13 @@ impl Door {
         let genesis: Envelope<InboxEvent> =
             Envelope::Genesis(mk_genesis("inbox", &"0".repeat(32)).expect("a genesis"));
         let begun = seal_hash(&genesis);
-        let mut held: Dag<InboxEvent> = [(begun.clone(), genesis)].into_iter().collect();
+        let mut held: Dag<InboxEvent> = [(begun, genesis)].into_iter().collect();
         let mut filed = |card: Card| {
             let asked = asking(card);
             let proposal = ProposalId::of(&asked, at(0));
             let change = Envelope::Change(
                 mk_change(
-                    begun.clone(),
+                    begun,
                     Vec::new(),
                     InboxEvent {
                         proposal: proposal.clone(),
@@ -121,7 +121,7 @@ impl Door {
                 .expect("a change"),
             );
             let name = seal_hash(&change);
-            held.extend([(name.clone(), change)]);
+            held.extend([(name, change)]);
             (proposal, name)
         };
         let sends = filed(Card::Sends);
@@ -146,8 +146,8 @@ impl Door {
         let (proposal, asking) = self.card(card);
         Envelope::Change(
             mk_change(
-                self.begun.clone(),
-                vec![asking.clone()],
+                self.begun,
+                vec![*asking],
                 InboxEvent {
                     proposal: proposal.clone(),
                     at: at(second),
@@ -281,7 +281,7 @@ fn the_door_takes_the_owners_tap_and_nothing_else() {
     let unheld = ProposalId::new("pf0f0").expect("an id");
     let tap = Envelope::Change(
         mk_change(
-            door.begun.clone(),
+            door.begun,
             Vec::new(),
             InboxEvent {
                 proposal: unheld,

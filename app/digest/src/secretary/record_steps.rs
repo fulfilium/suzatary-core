@@ -160,7 +160,7 @@ pub(crate) fn split(
         .iter()
         .filter_map(|&node| {
             let part = Part {
-                node: node.name().clone(),
+                node: *node.name(),
                 span: node.span(),
             };
             digest_view::shown_node(&log, part, node, shows)
@@ -206,10 +206,10 @@ fn prefix<M: Measure>(lines: &[&Node<M>]) -> Option<Tree<M>> {
         .iter()
         .enumerate()
         .map(|(at, node)| Leaf {
-            name: node.name().clone(),
+            name: *node.name(),
             parents: at
                 .checked_sub(1)
-                .map(|before| lines[before].name().clone())
+                .map(|before| *lines[before].name())
                 .into_iter()
                 .collect(),
             bytes: u32::try_from(node.bytes()).unwrap_or(u32::MAX),

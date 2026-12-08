@@ -351,7 +351,7 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
             question, how, by, ..
         } => (
             LineShape::Again {
-                question: question.clone(),
+                question: *question,
                 how: *how,
                 by: by.clone(),
             },

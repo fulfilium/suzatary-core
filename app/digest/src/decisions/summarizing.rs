@@ -56,7 +56,7 @@ pub fn summarize(
         let Some((node, rest)) = waiting.split_first() else {
             return Ok(wrote);
         };
-        let node = node.clone();
+        let node = *node;
         let Some(span) = log.span(&node) else {
             return Err(Refusal::internal(format!(
                 "node {node} is pending and its children do not read"
@@ -74,7 +74,7 @@ pub fn summarize(
                 }
             }
             Outcome::Unfit { .. } => {
-                unfit.insert(node.clone());
+                unfit.insert(node);
                 Step::Unfit { node }
             }
         };

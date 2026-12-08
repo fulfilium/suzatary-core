@@ -62,7 +62,7 @@ fn held(stores: &[(usize, Kept)]) -> Held {
 
 fn by_genesis(target: usize, len: usize) -> Reference {
     Reference::Global(GlobalTodo {
-        genesis: GenesisPrefix::new(&genesis(target).as_str()[..len]).expect("a prefix"),
+        genesis: GenesisPrefix::new(&genesis(target).to_hex()[..len]).expect("a prefix"),
         id: id(),
     })
 }
@@ -73,7 +73,7 @@ fn expected(stores: &[(usize, Kept)], written_in: Audience, prefix: &str) -> Wai
     let mut started: Vec<usize> = stores
         .iter()
         .map(|(g, _)| *g)
-        .filter(|g| genesis(*g).as_str().starts_with(prefix))
+        .filter(|g| genesis(*g).to_hex().starts_with(prefix))
         .collect();
     started.sort_by_key(|g| genesis(*g));
     started.dedup();
@@ -83,10 +83,7 @@ fn expected(stores: &[(usize, Kept)], written_in: Audience, prefix: &str) -> Wai
         ([one], _) | (_, [one]) => *one,
         (several, _) => {
             return Wait::Missing(Missing::Ambiguous {
-                geneses: several
-                    .iter()
-                    .map(|g| genesis(*g).as_str().to_owned())
-                    .collect(),
+                geneses: several.iter().map(|g| genesis(*g).to_hex()).collect(),
             });
         }
     };
@@ -129,7 +126,7 @@ proptest! {
     ) {
         let held = held(&stores);
         let whole = genesis(target);
-        let prefix = &whole.as_str()[..len];
+        let prefix = &whole.to_hex()[..len];
         prop_assert_eq!(
             blocker(written_in, &by_genesis(target, len), &held),
             expected(&stores, written_in, prefix)

@@ -919,8 +919,8 @@ impl Reversal {
     #[must_use]
     pub fn note(&self) -> String {
         match self {
-            Self::Undo { of } => format!("{}{}", Self::UNDO, of.as_str()),
-            Self::Redo { of } => format!("{}{}", Self::REDO, of.as_str()),
+            Self::Undo { of } => format!("{}{}", Self::UNDO, of),
+            Self::Redo { of } => format!("{}{}", Self::REDO, of),
         }
     }
 
@@ -1096,11 +1096,7 @@ pub fn undo(
     actor: &str,
     untrusted: &Untrusted,
 ) -> Result<TodoEvent, Refusal> {
-    let hash = stream
-        .last()
-        .ok_or_else(|| nothing_to_undo(todo))?
-        .0
-        .clone();
+    let hash = stream.last().ok_or_else(|| nothing_to_undo(todo))?.0;
     let inverse = inverse_of_last(stream, todo, at, actor, untrusted)?;
     Ok(with_note(inverse, Reversal::Undo { of: hash }.note()))
 }
@@ -1117,7 +1113,7 @@ pub fn redo(
     if stream.len() < 2 {
         return Err(not_an_undo(todo));
     }
-    let hash = stream[stream.len() - 1].0.clone();
+    let hash = stream[stream.len() - 1].0;
     let candidate = inverse_of_last(stream, todo, at, actor, untrusted)
         .map_err(|_refused| not_an_undo(todo))?;
     let (_, before_last) = &stream[stream.len() - 2];

@@ -155,7 +155,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
     let name = seal_hash(&genesis);
     events
         .adopt_objects(
-            &BTreeMap::from([(name.clone(), canonical_envelope(&genesis))]),
+            &BTreeMap::from([(name, canonical_envelope(&genesis))]),
             &name,
             prodrome_data::husk::Sender::Stranger,
         )
@@ -1268,7 +1268,7 @@ fn shipped<E: suzatary_stores::stores::Store>(store: &InMemory<E>) -> Vec<Shippe
         .expect("an in-memory store reads")
         .into_iter()
         .map(|(hash, object)| Shipped {
-            hash: hash.as_str().to_owned(),
+            hash: hash.to_hex(),
             text: prodrome_data::event::canonical_envelope(&object),
         })
         .collect()
@@ -1386,7 +1386,7 @@ fn life(bundle: &Bundle) -> (Read, ShippedChain) {
         .expect("the chain reads")
         .into_iter()
         .map(|(hash, object)| Shipped {
-            hash: hash.as_str().to_owned(),
+            hash: hash.to_hex(),
             text: prodrome_data::event::canonical_envelope(&object),
         })
         .collect();

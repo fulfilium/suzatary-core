@@ -134,7 +134,7 @@ pub fn land_and_read(tab: &mut HeldReplica, lines: &InMemory, seq: u64) {
     let prints: Vec<_> = names
         .iter()
         .zip(lines.lines.literals(&names).expect("reads"))
-        .filter_map(|(name, literal)| Some((name.clone(), literal?.into_bytes())))
+        .filter_map(|(name, literal)| Some((*name, literal?.into_bytes())))
         .collect();
     tab.lines.hold(prints, &[]);
 }
@@ -202,12 +202,7 @@ fn literals_and_keys(posted: &[OwnLine]) -> (Vec<String>, BTreeMap<String, Vec<S
     let literals = posted.iter().flat_map(signed_objects).collect();
     let keys = posted
         .iter()
-        .map(|own| {
-            (
-                own.name().as_str().to_owned(),
-                own.keys().into_values().collect(),
-            )
-        })
+        .map(|own| (own.name().to_hex(), own.keys().into_values().collect()))
         .collect();
     (literals, keys)
 }
@@ -264,7 +259,7 @@ pub fn handed_with_keys(
                 },
                 None => Answer::Taken,
             };
-            (own.name().clone(), answer)
+            (*own.name(), answer)
         })
         .collect();
     (answers, slot_keys)

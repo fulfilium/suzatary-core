@@ -189,7 +189,7 @@ impl<T: Serialize + JsonSchema> Template<T> {
 
     fn keyed(&self, state: &str) -> Key {
         Key {
-            function: self.function().clone(),
+            function: *self.function(),
             argument: named(state),
         }
     }
@@ -234,7 +234,7 @@ impl Called {
 /// A key as both tables print one: the function's name, a space, the argument's.
 #[must_use]
 pub fn printed(key: &Key) -> String {
-    format!("{} {}", key.function.as_str(), key.argument.as_str())
+    format!("{} {}", key.function, key.argument)
 }
 
 /// A text named by its bytes, as a memo node is.

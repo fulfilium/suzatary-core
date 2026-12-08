@@ -165,7 +165,7 @@ pub fn shown(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Result<Optio
         })
         .map(|(name, record)| {
             Ok(Candidate {
-                object: name.as_str().to_owned(),
+                object: name.to_hex(),
                 kind: record.payload.kind.as_str().to_owned(),
                 authored_by: record.actor.as_str().to_owned(),
                 body: record.payload.body.as_str().to_owned(),
@@ -191,12 +191,12 @@ pub fn shown(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Result<Optio
                     note,
                     ..
                 } => Some(Event {
-                    object: name.as_str().to_owned(),
+                    object: name.to_hex(),
                     kind,
                     actor,
                     at,
                     note,
-                    changed: changed.remove(name.as_str()).unwrap_or_default(),
+                    changed: changed.remove(&name.to_hex()).unwrap_or_default(),
                 }),
                 Holds::Envelope { .. } => None,
             },

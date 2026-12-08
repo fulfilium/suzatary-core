@@ -530,7 +530,7 @@ fn a_line_handed_over_many_times_at_once_is_taken_once() {
             let has = |list: &str| {
                 receipt[list]
                     .as_array()
-                    .is_some_and(|names| names.iter().any(|n| n == sealed.name.as_str()))
+                    .is_some_and(|names| names.iter().any(|n| *n == sealed.name.to_hex()))
             };
             ["adopted", "already"]
                 .into_iter()

@@ -8,7 +8,7 @@ use prodrome_data::event::Hash;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use suzatary_store::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
+use suzatary_store::replica::form::{self, DeltaForm, Name, RowForm, hash};
 use suzatary_store::replica::held::{Node, Said};
 use suzatary_store::replica::objects::{NoKeys, Printed};
 use suzatary_store::replica::pulling::{Delta, Pulling};
@@ -50,7 +50,7 @@ impl<H: Header> Skeletal<H> {
             .map(|p| Hash::new(p.clone()).map_err(|_| NotAnAnswer(p)))
             .collect::<Result<_, _>>()?;
         Ok(Skeletal {
-            prodrome: parts.header.genesis().then(|| name.clone()),
+            prodrome: parts.header.genesis().then_some(name),
             name,
             rests_on,
             size: parts.size,
@@ -289,9 +289,9 @@ fn row_of<H: Header>(form: RowFormOf) -> Result<Row<Skeletal<H>, NoKeys>, String
 
 fn node_form<H: Header>(node: &Skeletal<H>) -> NodeForm {
     NodeForm {
-        name: bytes(node.name.as_str()),
-        rests_on: node.rests_on.iter().map(|p| bytes(p.as_str())).collect(),
-        prodrome: node.prodrome.as_ref().map(|p| bytes(p.as_str())),
+        name: node.name.to_digest(),
+        rests_on: node.rests_on.iter().map(|p| p.to_digest()).collect(),
+        prodrome: node.prodrome.as_ref().map(|p| p.to_digest()),
         size: node.size,
         header: serde_json::to_string(&node.header)
             .unwrap_or_else(|_| unreachable!("a header prints as JSON")),
@@ -300,9 +300,9 @@ fn node_form<H: Header>(node: &Skeletal<H>) -> NodeForm {
 
 fn node_of<H: Header>(form: &NodeForm) -> Result<Skeletal<H>, String> {
     Ok(Skeletal {
-        name: hash(&form.name)?,
-        rests_on: form.rests_on.iter().map(hash).collect::<Result<_, _>>()?,
-        prodrome: form.prodrome.as_ref().map(hash).transpose()?,
+        name: hash(&form.name),
+        rests_on: form.rests_on.iter().map(hash).collect(),
+        prodrome: form.prodrome.as_ref().map(hash),
         size: form.size,
         header: serde_json::from_str(&form.header).map_err(|e| e.to_string())?,
     })

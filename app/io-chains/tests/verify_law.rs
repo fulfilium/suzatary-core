@@ -61,12 +61,12 @@ fn on_its_own(said: Responded) -> InboxEvent {
 fn with_below(
     mut objects: Vec<(Hash, Envelope<InboxEvent>)>,
 ) -> (Vec<(Hash, Envelope<InboxEvent>)>, Hash) {
-    let genesis = objects[0].0.clone();
+    let genesis = objects[0].0;
     let mut change = |deps: Vec<Hash>, said| {
         let object =
-            Envelope::Change(mk_change(genesis.clone(), deps, on_its_own(said)).expect("a change"));
+            Envelope::Change(mk_change(genesis, deps, on_its_own(said)).expect("a change"));
         let name = seal_hash(&object);
-        objects.push((name.clone(), object));
+        objects.push((name, object));
         name
     };
     let sent = change(
@@ -93,7 +93,7 @@ fn on_disk(prints: &[(Hash, Vec<u8>)]) -> (suzatary_testkit::TempDir, Objects<In
     let objects = dir.path().join("inbox/objects");
     std::fs::create_dir_all(&objects).expect("a directory");
     for (name, print) in prints {
-        std::fs::write(objects.join(format!("{}.py", name.as_str())), print).expect("written");
+        std::fs::write(objects.join(format!("{}.py", name.to_hex())), print).expect("written");
     }
     let store = Objects::open(dir.path().join("inbox"));
     (dir, store)
@@ -105,7 +105,7 @@ fn read_as_prints(prints: &[(Hash, Vec<u8>)]) -> Vec<String> {
         &InboxVocabulary,
         prints
             .iter()
-            .map(|(name, print)| (name.clone(), Ok(print.clone()))),
+            .map(|(name, print)| (*name, Ok(print.clone()))),
         prodrome_data::husk::Sender::Keeper,
     );
     findings_of(&dag, &Untrusted::none())
@@ -132,7 +132,7 @@ proptest! {
         };
         let mut prints: Vec<(Hash, Vec<u8>)> = objects
             .iter()
-            .map(|(name, object)| (name.clone(), canonical_envelope(object).into_bytes()))
+            .map(|(name, object)| (*name, canonical_envelope(object).into_bytes()))
             .collect();
         let rested_on: BTreeSet<Hash> = objects.iter().flat_map(|(_, object)| parents_of(object)).collect();
         match &fault {
@@ -150,14 +150,14 @@ proptest! {
         let memory = InMemory::<InboxEvent, Faulty>::faulty();
         let given: Vec<(Hash, String)> = prints
             .iter()
-            .map(|(name, print)| (name.clone(), String::from_utf8(print.clone()).expect("text")))
+            .map(|(name, print)| (*name, String::from_utf8(print.clone()).expect("text")))
             .collect();
         match fault {
             Fault::None | Fault::Below => {
                 memory.accept(&given).expect("taken");
                 prop_assert_eq!(memory.verify(), found.clone());
                 if let Some(below) = below {
-                    prop_assert!(found.iter().any(|finding| finding.contains(below.as_str())), "{found:?}");
+                    prop_assert!(found.iter().any(|finding| finding.contains(&below.to_hex())), "{found:?}");
                 }
             }
             Fault::Missing(_) | Fault::Broken(_) => {

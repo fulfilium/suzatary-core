@@ -149,7 +149,7 @@ impl Device {
     /// purge: every dead key let go, and the compaction after it, which sweeps every row whose
     /// record it no longer keeps.
     fn pull(&mut self, held: &InMemory) {
-        let have: BTreeSet<Hash> = self.lines.names().cloned().collect();
+        let have: BTreeSet<Hash> = self.lines.names().copied().collect();
         let add = prints(held)
             .into_iter()
             .filter(|(name, _)| !have.contains(name))

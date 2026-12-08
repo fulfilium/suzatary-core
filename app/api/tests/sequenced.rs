@@ -31,7 +31,7 @@ fn renamed(lines: &InMemory) {
     let genesis = objects
         .iter()
         .find(|(_, object)| matches!(object, Envelope::Genesis(_)))
-        .map(|(name, _)| name.clone())
+        .map(|(name, _)| *name)
         .expect("a genesis");
     let mut posted = Vec::new();
     for n in 0..RENAMED {
@@ -43,7 +43,7 @@ fn renamed(lines: &InMemory) {
                     *line.conversation() == id && matches!(line.shape(), LineShape::Opened { .. })
                 })
             })
-            .map(|(name, _)| name.clone())
+            .map(|(name, _)| *name)
             .expect("an opening");
         let (line, keys) = LineEvent::write(
             id,
@@ -62,8 +62,7 @@ fn renamed(lines: &InMemory) {
         for key in &keys {
             lines.keys.set(&key.name(), key).expect("kept");
         }
-        let change =
-            Envelope::Change(mk_change(genesis.clone(), vec![opening], line).expect("a change"));
+        let change = Envelope::Change(mk_change(genesis, vec![opening], line).expect("a change"));
         posted.push((seal_hash(&change), canonical_envelope(&change)));
     }
     lines.lines.accept(&posted).expect("taken");
@@ -218,11 +217,11 @@ fn written(steps: &[Step]) -> InMemory {
                 let genesis = objects
                     .iter()
                     .find(|(_, object)| matches!(object, Envelope::Genesis(_)))
-                    .map(|(name, _)| name.clone())
+                    .map(|(name, _)| *name)
                     .expect("a genesis");
                 let mut parents: Vec<Hash> = rests_on
                     .iter()
-                    .map(|i| held[i.index(held.len())].clone())
+                    .map(|i| *held[i.index(held.len())])
                     .collect();
                 // A tab writes over lines it holds as heads: none of them is beneath another.
                 let dag: prodrome_dag::dag::Dag<LineEvent> = objects.iter().cloned().collect();
@@ -269,7 +268,7 @@ proptest::proptest! {
         let id = crate::known_pull::id(0);
         let read = transcript::read(lines.conversations(), &id).expect("reads");
         let the_box: Vec<(usize, Hash)> = (0..read.stored().turns.len())
-            .map(|turn| (turn, read.lines()[read.line_of(turn).expect("a line")].name.clone()))
+            .map(|turn| (turn, read.lines()[read.line_of(turn).expect("a line")].name))
             .collect();
         let nodes: Vec<Parsed> = lines
             .lines
@@ -289,7 +288,7 @@ proptest::proptest! {
             .expect("an outline")
             .rounds()
             .iter()
-            .flat_map(|round| round.turns.iter().cloned())
+            .flat_map(|round| round.turns.iter().copied())
             .collect();
         proptest::prop_assert_eq!(&the_tab, &the_box);
         let window = |turns: &[(usize, Hash)]| -> Vec<Hash> {
@@ -297,7 +296,7 @@ proptest::proptest! {
                 .iter()
                 .zip(subset.iter().cycle())
                 .filter(|(_, fetched)| **fetched)
-                .map(|((_, name), _)| name.clone())
+                .map(|((_, name), _)| *name)
                 .collect()
         };
         proptest::prop_assert_eq!(window(&the_tab), window(&the_box));

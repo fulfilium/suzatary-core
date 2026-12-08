@@ -169,12 +169,7 @@ impl Writer {
                     .objects()
                     .expect("reads")
                     .iter()
-                    .map(|(name, object)| {
-                        (
-                            name.clone(),
-                            prodrome_data::event::canonical_envelope(object),
-                        )
-                    })
+                    .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
                     .collect();
                 other.accept(&held).expect("copied");
                 let theirs = self.line(*conversation, &said);
@@ -186,12 +181,7 @@ impl Writer {
                     .objects()
                     .expect("reads")
                     .iter()
-                    .map(|(name, object)| {
-                        (
-                            name.clone(),
-                            prodrome_data::event::canonical_envelope(object),
-                        )
-                    })
+                    .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
                     .collect();
                 self.lines.lines.accept(&forked).expect("joined");
             }
@@ -237,7 +227,7 @@ impl Writer {
 fn rests_on(object: &Envelope<LineEvent>) -> Vec<Hash> {
     let mut on = parents_of(object);
     if let Envelope::Change(change) = object {
-        on.push(change.genesis.clone());
+        on.push(change.genesis);
     }
     on
 }
@@ -253,7 +243,7 @@ fn since_of(
     let recorded = frontiers
         .answer("store/lines", &Since::Nothing, &dag)
         .expect("answered")
-        .record_with(held.iter().cloned())
+        .record_with(held.iter().copied())
         .expect("recorded");
     Since::Frontier(recorded.token)
 }
@@ -281,7 +271,7 @@ proptest! {
         let first = store.lines.lines.objects().expect("reads");
         // A replica holds a down-set: a prefix of the store's order.
         let mut held: BTreeSet<Hash> =
-            first.iter().take(held_first).map(|(name, _)| name.clone()).collect();
+            first.iter().take(held_first).map(|(name, _)| *name).collect();
         let mut since = since_of(&ledgers.frontiers, &first, &held);
         let whole = routes::store_objects_since(&store.lines.lines, &since, books, now(), Cut::Whole).expect("the whole");
         prop_assert_eq!(whole.rest, 0);
@@ -306,7 +296,7 @@ proptest! {
             for object in &piece.objects.objects {
                 let name = Hash::new(object.hash.clone()).expect("a name");
                 for on in rests_on(by_name[&name]) {
-                    prop_assert!(held.contains(&on), "{} came before {} it rests on", object.hash, on.as_str());
+                    prop_assert!(held.contains(&on), "{} came before {} it rests on", object.hash, on.to_hex());
                 }
             }
             prop_assert_eq!(piece.objects.frontier.count, held.len(), "the frontier is what the replica holds");
@@ -455,7 +445,7 @@ fn landed_by_pieces(
     let mut replica = suzatary_lines::secretary::held_replica::HeldReplica::default();
     loop {
         let since = match replica.rows().holding().replica().frontier().digest() {
-            Some(digest) => Since::Frontier(Token::parse(digest.as_str()).expect("a digest")),
+            Some(digest) => Since::Frontier(Token::parse(&digest.to_hex()).expect("a digest")),
             None => Since::Nothing,
         };
         let piece = skeleton_at(
@@ -477,10 +467,10 @@ fn landed_by_pieces(
         if rest == 0 || each {
             let _ = replica.land();
             let read = replica.rows().landed().replica().read();
-            let names: BTreeSet<Hash> = read.nodes().map(|node| node.name().clone()).collect();
+            let names: BTreeSet<Hash> = read.nodes().map(|node| *node.name()).collect();
             let parents = read
                 .nodes()
-                .map(|node| (node.name().clone(), node.rests_on().to_vec()))
+                .map(|node| (*node.name(), node.rests_on().to_vec()))
                 .collect();
             let open: Vec<ConversationId> = replica
                 .outlines()
@@ -538,7 +528,7 @@ proptest! {
         let read = |replica: &suzatary_lines::secretary::held_replica::HeldReplica| {
             let row = replica.rows().landed();
             let read = row.replica().read();
-            let names: BTreeSet<Hash> = read.nodes().map(|node| node.name().clone()).collect();
+            let names: BTreeSet<Hash> = read.nodes().map(|node| *node.name()).collect();
             let keys: BTreeSet<String> = row.keys().iter().map(|(name, _)| name.as_str().to_owned()).collect();
             (names, keys, read.heads())
         };
@@ -591,7 +581,7 @@ proptest! {
     let books = ledgers.books();
         let first = store.lines.lines.objects().expect("reads");
         let mut held: BTreeSet<Hash> =
-            first.iter().take(held_first).map(|(name, _)| name.clone()).collect();
+            first.iter().take(held_first).map(|(name, _)| *name).collect();
         let since = since_of(&ledgers.frontiers, &first, &held);
         let mut since_now = since.clone();
         let mut nodes: Vec<suzatary_lines::wire::lines::SkeletonNode> = Vec::new();
@@ -603,7 +593,7 @@ proptest! {
             for node in &piece.nodes {
                 for parent in &node.parents {
                     let parent = Hash::new(parent.clone()).expect("a name");
-                    prop_assert!(held.contains(&parent), "{} came before {} it rests on", node.hash, parent.as_str());
+                    prop_assert!(held.contains(&parent), "{} came before {} it rests on", node.hash, parent.to_hex());
                 }
                 prop_assert!(held.insert(Hash::new(node.hash.clone()).expect("a name")), "{} sent again", node.hash);
             }
@@ -659,7 +649,7 @@ proptest! {
                 }
             }
             literals.insert(node.hash.clone(), print);
-            let mut parents: Vec<String> = rests_on(by_name[&name]).iter().map(|h| h.as_str().to_owned()).collect();
+            let mut parents: Vec<String> = rests_on(by_name[&name]).iter().map(|h| h.to_hex()).collect();
             parents.sort();
             parents.dedup();
             prop_assert_eq!(&node.parents, &parents);
@@ -698,7 +688,7 @@ fn a_content_answer_never_changes() {
     let objects = store.lines.lines.objects().expect("reads");
     let asked = objects
         .iter()
-        .map(|(name, _)| name.as_str())
+        .map(|(name, _)| name.to_hex())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>()
@@ -739,7 +729,7 @@ fn another_store_s_hash_is_refused_as_an_unknown_one_is() {
         words: 7,
     });
     let elsewhere = theirs.lines.lines.tips().expect("reads");
-    let elsewhere = elsewhere.first().expect("a head").as_str().to_owned();
+    let elsewhere = elsewhere.first().expect("a head").to_hex();
     let nowhere = "0".repeat(64);
     let refused = |hash: &str| {
         let hashes = suzatary_api::query::Hashes::parse(Some(hash)).expect("a set");
@@ -765,7 +755,7 @@ fn the_content_bound_holds() {
         });
     }
     let objects = store.lines.lines.objects().expect("reads");
-    let mut names: Vec<&str> = objects.iter().map(|(name, _)| name.as_str()).collect();
+    let mut names: Vec<String> = objects.iter().map(|(name, _)| name.to_hex()).collect();
     names.sort_unstable();
     let total: usize = objects
         .iter()
@@ -795,7 +785,7 @@ fn the_content_bound_holds() {
             prodrome_data::event::canonical_envelope(object).len() > routes::MOST_CONTENT_BYTES
         })
         .expect("the large line");
-    let alone = suzatary_api::query::Hashes::parse(Some(large.as_str())).expect("a set");
+    let alone = suzatary_api::query::Hashes::parse(Some(&large.to_hex())).expect("a set");
     assert_eq!(
         routes::content(&store.lines.lines, &alone)
             .expect("one object is answered")
@@ -803,7 +793,7 @@ fn the_content_bound_holds() {
             .len(),
         1
     );
-    let mut two = [large.as_str(), names[0]];
+    let mut two = [large.to_hex(), names[0].clone()];
     two.sort_unstable();
     let two = suzatary_api::query::Hashes::parse(Some(&two.join(","))).expect("a set");
     assert_eq!(
@@ -998,7 +988,7 @@ proptest! {
                     .iter()
                     .zip(store.lines.lines.literals(&names).expect("reads"))
                     .map(|(name, literal)| {
-                        let (hash, literal) = (name.as_str().to_owned(), literal.expect("held"));
+                        let (hash, literal) = (name.to_hex(), literal.expect("held"));
                         (hash.clone(), Content::Literal { hash, literal })
                     })
                     .collect()
@@ -1011,7 +1001,7 @@ proptest! {
         prop_assert_eq!(read(&mut husked), read(&mut whole));
         prop_assert_eq!(husked.bare(), whole.bare());
         let husks = |replica: &suzatary_lines::secretary::held_replica::HeldReplica| {
-            replica.kept().husks.keys().cloned().collect::<BTreeSet<_>>()
+            replica.kept().husks.keys().copied().collect::<BTreeSet<_>>()
         };
         prop_assert_eq!(husks(&husked), husks(&whole));
     }
@@ -1054,7 +1044,7 @@ fn the_prune_census_counts_the_dead_lines_and_writes_nothing() {
     store.apply(&Write::Erased { conversation: 0 });
     let before = store.lines.lines.objects().expect("reads");
     let graph = store.lines.lines.graph().expect("reads");
-    let names: Vec<Hash> = before.iter().map(|(name, _)| name.clone()).collect();
+    let names: Vec<Hash> = before.iter().map(|(name, _)| *name).collect();
     let husked =
         suzatary_lines::secretary::husks::husks(store.lines.conversations(), &graph, &names)
             .expect("husks");
@@ -1077,7 +1067,7 @@ fn the_prune_census_counts_the_dead_lines_and_writes_nothing() {
         }
     }
     let census = prune::census(store.lines.conversations(), 0).expect("a census");
-    assert_eq!(census.dead, husked.keys().cloned().collect::<BTreeSet<_>>());
+    assert_eq!(census.dead, husked.keys().copied().collect::<BTreeSet<_>>());
     assert!(
         census.retired.objects == 0 && census.husks < census.dead_bytes,
         "{census:?}"
@@ -1097,7 +1087,7 @@ fn pulled_again(
 ) -> suzatary_lines::secretary::held_replica::HeldReplica {
     loop {
         let since = match replica.rows().holding().replica().frontier().digest() {
-            Some(digest) => Since::Frontier(Token::parse(digest.as_str()).expect("a digest")),
+            Some(digest) => Since::Frontier(Token::parse(&digest.to_hex()).expect("a digest")),
             None => Since::Nothing,
         };
         let piece = skeleton_at(
@@ -1264,9 +1254,9 @@ proptest! {
         let whole = hashes(&Since::Nothing);
         let objects = store.lines.lines.objects().expect("reads");
         // A replica holds a down-set: a prefix of the store's order.
-        let held: BTreeSet<Hash> = objects.iter().take(held_first).map(|(name, _)| name.clone()).collect();
+        let held: BTreeSet<Hash> = objects.iter().take(held_first).map(|(name, _)| *name).collect();
         let since = since_of(&ledgers.frontiers, &objects, &held);
-        let less: Vec<String> = whole.into_iter().filter(|hash| !held.iter().any(|name| name.as_str() == hash)).collect();
+        let less: Vec<String> = whole.into_iter().filter(|hash| !held.iter().any(|name| name.to_hex() == *hash)).collect();
         prop_assert_eq!(hashes(&since), less);
     }
 }
@@ -1297,7 +1287,7 @@ proptest! {
             prop_assert_eq!(tab.queued(), boxed.queued());
             prop_assert_eq!(tab.state(), boxed.state());
 
-            let last = boxed.lines().last().expect("a line").name.as_str().to_owned();
+            let last = boxed.lines().last().expect("a line").name.to_hex();
             let mut window = replica_of(
                 &store,
                 |sizes| {

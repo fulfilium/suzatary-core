@@ -50,7 +50,7 @@ impl Drawing {
         match ask {
             Ask::Forget { fact } => Some(Drawing::Forget { fact: fact.0 }),
             Ask::Retract { node } => Some(Drawing::Retract {
-                node: node.as_str().to_owned(),
+                node: node.to_hex(),
             }),
             Ask::CancelWatch { watch } => Some(Drawing::CancelWatch {
                 watch: watch.as_str().to_owned(),
@@ -139,7 +139,7 @@ impl Asks {
             .filter_map(|held| {
                 Some(Drawn {
                     act: Drawing::of(&held.ask)?,
-                    asking: held.name.as_str().to_owned(),
+                    asking: held.name.to_hex(),
                     standing: match &held.standing {
                         Standing::Waiting => Said::Waiting,
                         Standing::Answered(Answer::Done) => Said::Done,

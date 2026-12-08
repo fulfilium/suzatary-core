@@ -153,7 +153,7 @@ impl Writer<'_> {
     ) -> Result<OwnLine, NotSealed> {
         let (line, keys) =
             LineEvent::edited(conversation, self.actor.clone(), held, entry, self.entropy)?;
-        self.own(line, &keys, vec![again.name().clone()])
+        self.own(line, &keys, vec![*again.name()])
     }
 
     /// `entry` opening a conversation of its own: its id, and the line.
@@ -168,7 +168,7 @@ impl Writer<'_> {
         keys: &[suzatary_memory::secretary::locked_text::TextKey],
         deps: Vec<Hash>,
     ) -> Result<OwnLine, NotSealed> {
-        let change = prodrome_data::change::mk_change(self.genesis.clone(), deps, line)
+        let change = prodrome_data::change::mk_change(self.genesis, deps, line)
             .map_err(|e| NotSealed::Change(e.to_string()))?;
         Ok(
             OwnLine::sealed(&Envelope::Change(change), keys).unwrap_or_else(|_| {
@@ -442,7 +442,7 @@ impl HeldReplica {
                     .any(|round| round.turns.iter().any(|(_, line)| line == question))
             });
         let gone = self.holds(question) && !in_a_round;
-        (own.edits() && !gone).then(|| question.clone())
+        (own.edits() && !gone).then_some(*question)
     }
 
     /// The topics this device began that the box refused: each conversation whose opening is one
@@ -487,7 +487,7 @@ impl HeldReplica {
                         ..
                     }
             );
-            if self.acted.insert(name.clone()) || behind {
+            if self.acted.insert(*name) || behind {
                 touched.extend(
                     own.node
                         .conversation()
@@ -496,7 +496,7 @@ impl HeldReplica {
             }
             if behind {
                 raised.push((
-                    name.clone(),
+                    *name,
                     Answer::Refused {
                         kind: Refusal::Final,
                         reason: LET_GO.to_owned(),
@@ -535,7 +535,7 @@ impl HeldReplica {
             .replica()
             .read()
             .word()
-            .and_then(|word| word.geneses.first().cloned())
+            .and_then(|word| word.geneses.first().copied())
             .ok_or(NotSealed::Unpulled)?;
         let writer = Writer {
             genesis,
@@ -599,11 +599,11 @@ impl HeldReplica {
                     .1,
             ],
         };
-        let name = lines[0].name().clone();
+        let name = *lines[0].name();
         self.lines.hold(
             lines
                 .iter()
-                .map(|own| (own.name().clone(), own.print().as_bytes().to_vec()))
+                .map(|own| (*own.name(), own.print().as_bytes().to_vec()))
                 .collect(),
             &[],
         );
@@ -618,7 +618,7 @@ impl HeldReplica {
     fn slots_of(&self, named: &[Hash]) -> Result<BTreeSet<KeyName>, NotSealed> {
         let mut slots = BTreeSet::new();
         for name in named {
-            let unseen = || NotSealed::Unseen(name.clone());
+            let unseen = || NotSealed::Unseen(*name);
             let Some(NodeHeader::Line { keys, step, .. }) =
                 self.outlines.node(name).map(|node| &node.header)
             else {
@@ -711,10 +711,7 @@ impl HeldReplica {
         let mut beneath: BTreeSet<Hash> = BTreeSet::new();
         let mut pending: Vec<Hash> = Vec::new();
         for name in seen {
-            let node = self
-                .outlines
-                .node(name)
-                .ok_or_else(|| NotSealed::Unseen(name.clone()))?;
+            let node = self.outlines.node(name).ok_or(NotSealed::Unseen(*name))?;
             pending.extend(
                 node.parents
                     .iter()
@@ -722,7 +719,7 @@ impl HeldReplica {
             );
         }
         while let Some(name) = pending.pop() {
-            if beneath.insert(name.clone())
+            if beneath.insert(name)
                 && let Some(node) = self.outlines.node(&name)
             {
                 pending.extend(
@@ -735,7 +732,7 @@ impl HeldReplica {
         let heads: BTreeSet<Hash> = seen
             .iter()
             .filter(|name| !beneath.contains(*name))
-            .cloned()
+            .copied()
             .collect();
         Ok(heads.into_iter().collect())
     }
@@ -771,7 +768,7 @@ impl HeldReplica {
             None => Err(NotSealed::Unknown(conversation.clone())),
             Some(Frontier::Open(_)) => Err(NotSealed::Unclosed(conversation.clone())),
             Some(Frontier::Closed { heads, lines }) => Ok((
-                heads.iter().cloned().collect(),
+                heads.iter().copied().collect(),
                 u32::try_from(lines).unwrap_or(u32::MAX),
             )),
         }
@@ -784,12 +781,7 @@ impl HeldReplica {
         let prints: Vec<(Hash, Vec<u8>)> = owned
             .iter()
             .filter(|own| matches!(own.node, OwnLine::Line { .. }))
-            .map(|own| {
-                (
-                    own.node.name().clone(),
-                    own.node.print().as_bytes().to_vec(),
-                )
-            })
+            .map(|own| (*own.node.name(), own.node.print().as_bytes().to_vec()))
             .collect();
         self.lines.hold(prints, &[]);
         self.own.apply(owned);
@@ -881,7 +873,7 @@ impl HeldReplica {
             refused: going
                 .into_iter()
                 .filter(|name| !self.holds(name))
-                .cloned()
+                .copied()
                 .collect(),
         }
     }
@@ -979,7 +971,7 @@ impl HeldReplica {
             })
             .collect();
         for husked in &husked {
-            self.kept.husks.insert(husked.name.clone(), husked.clone());
+            self.kept.husks.insert(husked.name, husked.clone());
         }
         Took {
             frame: LineFrame { delta, husked },
@@ -993,7 +985,7 @@ impl HeldReplica {
     pub fn bare(&self) -> BTreeSet<Hash> {
         let holding = self.kept.rows.holding();
         let ring = holding.keys().clone().union(&self.own_keys(holding.keys()));
-        let pending: BTreeSet<Hash> = self.pending().iter().map(|n| n.name().clone()).collect();
+        let pending: BTreeSet<Hash> = self.pending().iter().map(|n| *n.name()).collect();
         self.lines
             .bare(|key| ring.holds(key))
             .into_iter()
@@ -1065,7 +1057,7 @@ impl HeldReplica {
         let husked = given
             .into_iter()
             .map(|(name, text)| {
-                let shown = name.as_str().to_owned();
+                let shown = name.to_hex();
                 let node = self
                     .outlines
                     .node(&name)
@@ -1139,12 +1131,12 @@ impl HeldReplica {
         self.lines.hold_husks(
             husks
                 .iter()
-                .map(|h| (h.name.clone(), h.parents.clone(), h.husk.clone()))
+                .map(|h| (h.name, h.parents.clone(), h.husk.clone()))
                 .collect(),
         );
         self.kept
             .husks
-            .extend(husks.into_iter().map(|h| (h.name.clone(), h)));
+            .extend(husks.into_iter().map(|h| (h.name, h)));
     }
 
     fn took(&mut self, step: impl FnOnce(&mut LinePulling) -> LineDelta) -> Took {
@@ -1213,7 +1205,7 @@ impl HeldReplica {
             .outlines
             .names()
             .filter(|name| !reading.holds(name) && !own.contains_key(name))
-            .cloned()
+            .copied()
             .collect();
         // An own line the reading no longer stands on (refused, or resting on a refusal) is let go
         // of the prints too, which every transcript reads: its record still holds its words.
@@ -1223,7 +1215,7 @@ impl HeldReplica {
             .map(|line| line.node.name())
             .filter(|name| !reading.holds(name) && !own.contains_key(name))
             .filter(|name| self.lines.holds(name))
-            .cloned()
+            .copied()
             .collect();
         if !fallen.is_empty() {
             self.lines.hold(Vec::new(), &fallen);

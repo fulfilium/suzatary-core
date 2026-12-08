@@ -15,7 +15,7 @@ use super::*;
 
 fn replica<E: crate::object_rows::Opened>(objects: impl Iterator<Item = Object>) -> Replica<E> {
     let objects: Vec<_> = objects
-        .map(|o| serde_json::json!({ "hash": o.name().as_str(), "text": o.literal() }))
+        .map(|o| serde_json::json!({ "hash": o.name().to_hex(), "text": o.literal() }))
         .collect();
     Replica::at(
         E::vocabulary(),
@@ -46,7 +46,7 @@ fn law<E: crate::object_rows::Opened + prodrome_wasm_exports::Json>(
     );
     let read = |r: &Replica<E>| prodrome_wasm_exports::readings(r, None, "[]").expect("readings");
     assert_eq!(read(&with), read(&without), "{at}: the registers");
-    let signed = |name: &serde_json::Value| signatures.iter().any(|o| o.name().as_str() == name);
+    let signed = |name: &serde_json::Value| signatures.iter().any(|o| *name == o.name().to_hex());
     let changes = a["tips"]
         .as_array()
         .expect("tips")
@@ -108,7 +108,7 @@ fn sign<E: crate::object_rows::Opened>(s: &mut Store<E>, key: &Secret) {
         .replica
         .unsigned::<E>(&schema)
         .into_iter()
-        .map(|o| o.name().clone())
+        .map(|o| *o.name())
         .collect();
     for name in unsigned {
         let print = canonical_envelope::<E>(&Envelope::Signed(key.sign(&name)));
@@ -124,11 +124,11 @@ fn refuse<E: crate::object_rows::Opened>(s: &mut Store<E>, r: &mut Rng) -> usize
         .unsent()
         .into_iter()
         .filter(|o| !o.literal().starts_with("Genesis("))
-        .map(|o| o.name().clone())
+        .map(|o| *o.name())
         .collect();
     if let Some(name) = own.get(usize::try_from(r.int(own.len().max(1) as u64)).unwrap_or(0)) {
         let refused = [(
-            name.clone(),
+            *name,
             Answer::Refused {
                 kind: Refusal::Final,
                 reason: "refused".to_owned(),

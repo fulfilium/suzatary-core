@@ -141,7 +141,7 @@ mod tests {
             .expect("read")
             .iter()
             .map(|(name, envelope)| {
-                serde_json::json!({ "hash": name.as_str(), "text": canonical_envelope(envelope) })
+                serde_json::json!({ "hash": name.to_hex(), "text": canonical_envelope(envelope) })
             })
             .collect();
         let tab = Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads");

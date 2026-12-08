@@ -84,7 +84,7 @@ fn names<E: Schema>(store: &MemoryStore<E>) -> BTreeSet<String> {
     held.dag
         .objects()
         .keys()
-        .map(|name| name.as_str().to_owned())
+        .map(|name| name.to_hex())
         .collect()
 }
 
@@ -590,7 +590,7 @@ fn posted<E: Schema<Vocabulary: Default>>(
         })
         .collect();
     from.receive(
-        signed.keys().cloned().collect(),
+        signed.keys().copied().collect(),
         &|name| signed.get(name).cloned(),
         prodrome_data::husk::Sender::Stranger,
     )
@@ -619,10 +619,10 @@ fn posted<E: Schema<Vocabulary: Default>>(
         .outcome
         .taken
         .iter()
-        .map(|(name, print)| (name.clone(), print.clone().into_bytes()))
+        .map(|(name, print)| (*name, print.clone().into_bytes()))
         .collect();
     to.receive(
-        prints.keys().cloned().collect(),
+        prints.keys().copied().collect(),
         &|name| prints.get(name).cloned(),
         prodrome_data::husk::Sender::Stranger,
     )
@@ -660,13 +660,13 @@ impl Door {
             } else {
                 prodrome_tags::membership::removed::<Topics>(target, topic, at, actor.clone())
             };
-            Envelope::Change(mk_change(begun.clone(), deps, event).expect("a change"))
+            Envelope::Change(mk_change(begun, deps, event).expect("a change"))
         };
         let mine = change(&ada, Vec::new(), true);
         let unheld = prodrome_data::event::Hash::new("f".repeat(64)).expect("a name");
         let theirs = change(&Actor::new("triage").expect("an actor"), Vec::new(), true);
         Self {
-            held: [(begun.clone(), genesis)].into_iter().collect(),
+            held: [(begun, genesis)].into_iter().collect(),
             child: change(&ada, vec![seal_hash(&mine)], false),
             orphan: change(&ada, vec![unheld], true),
             on_theirs: change(&ada, vec![seal_hash(&theirs)], false),
@@ -765,12 +765,7 @@ fn the_box_door_takes_only_the_posters_changes() {
         ],
         &TRUSTING,
     );
-    let names: Vec<_> = both
-        .outcome
-        .taken
-        .iter()
-        .map(|(name, _)| name.clone())
-        .collect();
+    let names: Vec<_> = both.outcome.taken.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         names,
         vec![
@@ -848,18 +843,13 @@ fn a_stores_own_rule_refuses_what_the_shared_rule_takes() {
         &door.ada,
         &TRUSTING,
     );
-    let taken: BTreeSet<_> = ruled
-        .outcome
-        .taken
-        .iter()
-        .map(|(name, _)| name.clone())
-        .collect();
+    let taken: BTreeSet<_> = ruled.outcome.taken.iter().map(|(name, _)| *name).collect();
     assert_eq!(taken, [seal_hash(mine), seal_hash(&signature(mine))].into());
     let refused: Vec<_> = ruled
         .outcome
         .refused
         .iter()
-        .map(|r| (r.name.clone(), r.reason.clone()))
+        .map(|r| (r.name, r.reason.clone()))
         .collect();
     assert!(refused.contains(&(
         Some(seal_hash(child)),
@@ -1043,7 +1033,7 @@ fn law_writes_made_before_trust_are_taken_after_it() {
     assert!(first.recorded.is_empty());
     tab.answered(first.outcome.refused.iter().filter_map(|r| {
         Some((
-            r.name.clone()?,
+            r.name?,
             Answer::Refused {
                 kind: Refusal::Trust,
                 reason: r.reason.said(),

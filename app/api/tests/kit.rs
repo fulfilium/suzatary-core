@@ -210,7 +210,7 @@ pub fn claim<T>(second: u32, covers: &Hash) -> Entry<T> {
     Entry::Began {
         at: at(second),
         covers: vec![Covered {
-            line: covers.clone(),
+            line: *covers,
             taint: Taint::Clean,
         }],
         run: RunId::of([3; 16]),
@@ -240,7 +240,7 @@ pub fn erased<T>(second: u32, by: &str, keys: &[KeyName]) -> Entry<T> {
 pub fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
     Entry::Again {
         at: at(second),
-        question: question.clone(),
+        question: *question,
         how,
         by: "device0".to_owned(),
     }
