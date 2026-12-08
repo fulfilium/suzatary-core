@@ -1,2 +1,0 @@
-### Changed
-- A file picked in the secretary's composer is kept on the device and drawn at once, without waiting for the box. The device builds the file's attachment from its bytes, puts the bytes when it can, and always before it hands over the line that names them, so the box never meets a line for a file it does not hold. A file the box withholds (a PDF naming an identity number) is still offered for the private keep, now as soon as the device has put it. Pages may now draw images from `blob:` addresses, which the device makes from its own bytes.
