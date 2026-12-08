@@ -1,10 +1,10 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 1c57408, the stream's wait: the
-stream no longer waits for the inbox's restore. It answers a median 1.6 s from asked (2.1 s before) and the first
-draw is 2.9 s (3.7 s before) in a slower container, so neither target is met. The next causes are the core's load
-before the stream is answerable, about 310 ms, and the two device reads in the stream's own path, 200 and 110 ms,
-§5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at dd8cfdf, the stream's reads: two
+changes were tried and not kept, so the figures stand as at 1c57408. The stream answers a median 1.5 to 1.7 s from
+asked, not under 1 s, and the first draw is 2.6 to 2.9 s, not under 2.5 s, in a slower container. The next causes are
+the core's compile, about 500 ms of a module of 7 MB, and the lines' restore after the take, about 190 ms of two
+device reads one after the other, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -510,6 +510,31 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    and the blocks, 110; the blocks' keys are known once `stream` has read, so only a copy of the last stream's
    keys, begun with the content's read, can overlap them. (3) The lines' take, 430, and the stream's two wasm
    reads, `chosen` 94 and `stream` 90, which are CPU on a capped device.
+
+   *Measured at dd8cfdf, the stream's reads* (master at `dd8cfdf`; the same scene at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`, builds alternating, a 4-core cloud container, so compare the pairs and not the
+   earlier medians; `performance.mark` calls in separate builds, removed again). Medians in milliseconds with the
+   range of the loads. **Where the time goes** (marks, from the stream's first mark in the worker, one load; the
+   others agree within 100): the restore ends at 695, `chosen` 96 later, the content's read about 300 under the
+   cap, `stream` 100, and the blocks' read 90 (90 blocks; no join, since every drawn block is held). The question
+   arrives about 310 before the first mark, and the core's load is that wait: the worker's script starts at 110
+   from the worker's creation, the glue is in at 210, and the module of 7 MB is compiled and instantiated at 700.
+   The stream needs the whole module, since one module holds the lines, the topics and the blocks. **Tried and not
+   kept.** (1) The blocks' read begun with the content's read. The keys are the `memo` names of the words, known
+   only after `stream` has read, and the device keeps no copy of the last stream's keys (a copy is a stored
+   format). The nearest read that needs no keys is the 90 rows last used, by the `used` index: it took 1100 and
+   ended after the blocks were needed, and the answer was 1903 (1323 to 2417) against 1707 (1213 to 2592), two
+   pairs of three loads, the first draw 2997 (2360 to 3695) against 2703 (2189 to 3774). (2) The module compiled
+   in parallel with the glue (`WebAssembly.compileStreaming`, the glue given the module): the compile still ends
+   about 500 after the script starts, and over three pairs of three loads the answer was 1690 (1417 to 2892)
+   against 1503 (1301 to 2409), the first draw 2879 (2170 to 4194) against 2563 (2275 to 3894). Neither gains; the
+   spread of one set, about 1 s, is wider than any gain that a 90 or 100 ms step could show. **Neither target is
+   met.** **The next causes, with their figures.** (1) The core's compile, about 500 from the script's start, of which
+   the question waits 310: a smaller module for the stream's first answer, which `measuremodulesize`
+   says to measure before it is cut. (2) The lines' restore after its take: the take ends at 502 and the restore
+   at 695, 190 of the aside's read and the own lines' row, each about 90 under the cap and the second begun when
+   the first has ended; both need only the log's read, and the aside's read begun with the log's read broke
+   `chains.test.ts` (seed 14), so a read of the row alone begun with the aside's is the step to try.
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage
