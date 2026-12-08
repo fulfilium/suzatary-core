@@ -656,6 +656,13 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      untrusted key, a replay, a conversation that never read the file, a handle of another
      place) are cases of the existing reveal test.
 
+  **Stage 8 is done.** Pull 2's code said three things the cut did not. (a) The reveal's guard
+  is `Guard::Signed`, which asks no CSRF triple: a GET has no body to type, only a device key
+  signs it, and a cross-site page holds none. (b) The ETag layer would have tagged the value's
+  bytes, and a tag of a value tests a guess, so the answer is marked `Untagged` and the layer
+  leaves it. (c) `Tap::of` has no production caller left and stays for the tests that build a
+  `Tap`; pruning it is the next cleanup.
+
   The plan said `requests/` keeps only pairing and reveal. The code records every signed
   request, and an upload is one: its signature is its authority, and a put sent twice is
   answered from its record. Dropping that record would be a second door, so it stays.
