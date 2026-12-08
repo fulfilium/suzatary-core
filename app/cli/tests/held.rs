@@ -51,6 +51,25 @@ fn serving(tag: &str, login: &str, acts: bool) -> common::Running {
         .start()
 }
 
+fn revealing(url: &str, body: &serde_json::Value) -> String {
+    let escaped = |text: &str| -> String {
+        text.bytes()
+            .map(|byte| match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+                    char::from(byte).to_string()
+                }
+                other => format!("%{other:02X}"),
+            })
+            .collect()
+    };
+    let named = |field: &str| body[field].as_str().map(escaped);
+    let handle = named("handle").unwrap_or_default();
+    match named("conversation") {
+        Some(conversation) => format!("{url}?handle={handle}&conversation={conversation}"),
+        None => format!("{url}?handle={handle}"),
+    }
+}
+
 fn answered(response: ureq::http::Response<ureq::Body>) -> (u16, String) {
     let status = common::status(&response);
     let mut response = response;
@@ -85,13 +104,21 @@ fn a_trusted_device_reveals_the_value_once_and_the_box_keeps_none_of_it() {
     let url = format!("{}/api/held/reveal", running.base);
     let body = serde_json::json!({ "handle": handle(MESSAGE, 0) });
 
-    let (status, first) = answered(common::act_signed(&url, &body, &common::phone()));
+    let response = common::get_signed(&revealing(&url, &body), &common::phone());
+    assert!(
+        response.headers().get("etag").is_none(),
+        "no tag may stand for the value"
+    );
+    let (status, first) = answered(response);
     assert_eq!(status, 200, "{first}");
     let shown: serde_json::Value = serde_json::from_str(&first).expect("JSON");
     assert_eq!(shown, serde_json::json!({ "type": "Shown", "value": SSN }));
 
     // The same request again is a replay: the box answers what it kept, which is not the value.
-    let (status, text) = answered(common::act_signed(&url, &body, &common::phone()));
+    let (status, text) = answered(common::get_signed(
+        &revealing(&url, &body),
+        &common::phone(),
+    ));
     assert_eq!((status, text), (200, not_kept(&first)));
 
     let port = running.port();
@@ -101,7 +128,10 @@ fn a_trusted_device_reveals_the_value_once_and_the_box_keeps_none_of_it() {
     }
 
     let gone = serde_json::json!({ "handle": handle(MESSAGE, 1) });
-    let (status, text) = answered(common::act(&url, &gone));
+    let (status, text) = answered(common::get_signed(
+        &revealing(&url, &gone),
+        &common::phone(),
+    ));
     assert_eq!((status, text.as_str()), (200, r#"{"type":"Gone"}"#));
 }
 
@@ -111,21 +141,24 @@ fn an_untrusted_device_a_viewer_and_a_malformed_handle_are_refused() {
     let url = format!("{}/api/held/reveal", running.base);
     let body = serde_json::json!({ "handle": handle(MESSAGE, 0) });
     let stranger = prodrome_dag::sign::Secret::new(&"7".repeat(64)).expect("a seed");
-    let (status, text) = answered(common::act_signed(&url, &body, &stranger));
+    let (status, text) = answered(common::get_signed(&revealing(&url, &body), &stranger));
     assert_eq!(status, 403, "{text}");
     assert!(!text.contains(SSN), "{text}");
-    let (status, text) = answered(common::act_unsigned(&url, &body));
+    let (status, text) = answered(common::get(&revealing(&url, &body)));
     assert_ne!(status, 200, "{text}");
     assert!(!text.contains(SSN), "{text}");
-    let (status, _) = answered(common::act(
-        &url,
-        &serde_json::json!({ "handle": "held:not base64.0" }),
+    let (status, _) = answered(common::get_signed(
+        &revealing(&url, &serde_json::json!({ "handle": "held:not base64.0" })),
+        &common::phone(),
     ));
     assert_eq!(status, 400);
 
     let viewing = serving("held-viewer", "bo@example.com", false);
     let url = format!("{}/api/held/reveal", viewing.base);
-    let (status, text) = answered(common::act(&url, &body));
+    let (status, text) = answered(common::get_signed(
+        &revealing(&url, &body),
+        &common::phone(),
+    ));
     assert_eq!(status, 403, "{text}");
     assert!(!text.contains(SSN), "{text}");
 }
@@ -394,11 +427,14 @@ fn a_trusted_device_opens_a_held_file_its_conversation_read_and_the_box_keeps_no
     let file = asking(&Handle::File(attached(W2_MESSAGE)), Some(&id));
 
     let stranger = prodrome_dag::sign::Secret::new(&"7".repeat(64)).expect("a seed");
-    let (status, text) = answered(common::act_signed(&url, &file, &stranger));
+    let (status, text) = answered(common::get_signed(&revealing(&url, &file), &stranger));
     assert_eq!(status, 403, "{text}");
     assert!(!text.contains(&encoded), "{text}");
 
-    let (status, first) = answered(common::act_signed(&url, &file, &common::phone()));
+    let (status, first) = answered(common::get_signed(
+        &revealing(&url, &file),
+        &common::phone(),
+    ));
     assert_eq!(status, 200, "{first}");
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&first).expect("JSON"),
@@ -406,14 +442,16 @@ fn a_trusted_device_opens_a_held_file_its_conversation_read_and_the_box_keeps_no
             "type": "File", "name": "w2.pdf", "media": "application/pdf", "bytes": encoded,
         })
     );
-    let (status, text) = answered(common::act_signed(&url, &file, &common::phone()));
+    let (status, text) = answered(common::get_signed(
+        &revealing(&url, &file),
+        &common::phone(),
+    ));
     assert_eq!((status, text), (200, not_kept(&first)));
 
     let in_layer =
         Handle::Value(Place::new(Holder::File(attached(W2_MESSAGE)), 0).expect("a place"));
-    let (status, text) = answered(common::act_signed(
-        &url,
-        &asking(&in_layer, Some(&id)),
+    let (status, text) = answered(common::get_signed(
+        &revealing(&url, &asking(&in_layer, Some(&id))),
         &common::phone(),
     ));
     assert_eq!(status, 200, "{text}");
@@ -446,7 +484,10 @@ fn a_trusted_device_opens_a_held_file_its_conversation_read_and_the_box_keeps_no
         ),
         (asking(&Handle::File(attached(W2_MESSAGE)), None), 400),
     ] {
-        let (got, text) = answered(common::act_signed(&url, &body, &common::phone()));
+        let (got, text) = answered(common::get_signed(
+            &revealing(&url, &body),
+            &common::phone(),
+        ));
         assert_eq!(got, status, "{body}: {text}");
         assert!(!text.contains(&encoded), "{text}");
     }

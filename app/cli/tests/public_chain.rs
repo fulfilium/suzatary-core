@@ -51,11 +51,22 @@ fn device(root: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
-fn act(base: &str, path: &str, body: &serde_json::Value, key: &Secret) -> (u16, serde_json::Value) {
-    let now = chrono::Utc::now()
+fn stamped() -> String {
+    chrono::Utc::now()
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string();
+        .to_string()
+}
+
+fn act(base: &str, path: &str, body: &serde_json::Value, key: &Secret) -> (u16, serde_json::Value) {
+    let now = stamped();
     let mut answer = common::act_signed_at(&format!("{base}{path}"), body, key, &now);
+    let status = common::status(&answer);
+    (status, common::body_json(&mut answer))
+}
+
+fn reveal(base: &str, path: &str, key: &Secret) -> (u16, serde_json::Value) {
+    let now = stamped();
+    let mut answer = common::get_signed_at(&format!("{base}{path}"), key, &now);
     let status = common::status(&answer);
     (status, common::body_json(&mut answer))
 }
@@ -151,9 +162,8 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     assert_eq!(listed(&root, &new), keyed("trusted"));
     untouched("the trust card's tap");
 
-    let dismiss = "/api/held/reveal";
-    let reason = serde_json::json!({"handle": "held:bm90aGluZw.0"});
-    let (status, refused) = act(&base, dismiss, &reason, &stranger);
+    let asked = "/api/held/reveal?handle=held:bm90aGluZw.0";
+    let (status, refused) = reveal(&base, asked, &stranger);
     assert_eq!(status, 403, "{refused}");
     let why = refused["error"].as_str().unwrap_or_default();
     assert!(why.contains("which is not trusted"), "{why}");
@@ -161,7 +171,7 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
     device(&root, &["revoke", phone.public().as_str()]);
     untouched("device revoke");
     assert_eq!(listed(&root, &phone), keyed("revoked"));
-    let (status, wiped) = act(&base, dismiss, &reason, &phone);
+    let (status, wiped) = reveal(&base, asked, &phone);
     assert_eq!(status, 410, "{wiped}");
     let why = wiped["error"].as_str().unwrap_or_default();
     assert!(why.contains("revoked") && why.contains("deletes"), "{why}");

@@ -206,16 +206,24 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
     assert!(trust.proves(&before), "what it signed before still reads");
 }
 
-/// A route the box performs for a device is held to the same door: a revoked phone, an unsigned
-/// request, a body changed after signing and an untrusted key are refused before any work.
+fn revealing() -> String {
+    let (body, _) = performed_body("held/reveal");
+    format!(
+        "/api/held/reveal?handle={}",
+        body["handle"].as_str().expect("a handle")
+    )
+}
+
+/// A signed read the box performs for a device is held to the same door: a revoked phone, an
+/// unsigned request and an untrusted key are refused before any work, and the record keeps the
+/// path without the handle.
 #[test]
 fn a_box_route_is_held_to_the_key_that_asked() {
     let phone = phone();
     let live = signing("signatures-requests").start();
-    let accept = "/api/held/reveal";
-    let (body, _) = performed_body("held/reveal");
+    let accept = revealing();
 
-    let passed = live.post_as("a trusted phone", accept, &body, &phone);
+    let passed = live.get_as("a trusted phone", &accept, &phone);
     assert_ne!(
         passed.status, 403,
         "a trusted phone passes the door: {}",
@@ -223,25 +231,24 @@ fn a_box_route_is_held_to_the_key_that_asked() {
     );
     let recorded = live
         .requests
-        .get(&common::request_named(
+        .get(&common::get_named(
             &format!("{}{accept}", live.base),
-            &body,
             common::STAMPED,
             &phone.public(),
         ))
         .expect("the record reads")
         .expect("kept");
     assert_eq!(recorded.key, phone.public().as_str());
-    assert_eq!(recorded.target, accept);
+    assert_eq!(recorded.target, "/api/held/reveal");
     assert_eq!(recorded.actor, "ada");
     assert!(recorded.verifies());
 
-    live.post_unsigned("unsigned", accept, &body)
+    live.get("unsigned", &accept)
         .expect(403, &[("/error", has("no signature"))]);
-    live.post_as("an untrusted key", accept, &body, &seed('3'))
+    live.get_as("an untrusted key", &accept, &seed('3'))
         .expect(403, &[("/error", has("not trusted"))]);
     revoke(&live, &phone);
-    live.post_as("a revoked key", accept, &body, &phone)
+    live.get_as("a revoked key", &accept, &phone)
         .expect(410, &[("/error", has("revoked"))]);
 }
 
@@ -463,17 +470,18 @@ fn replaying(tag: &str) -> (Live, Arc<common::SecretRecorder>) {
     replaying_with(tag, replaying_model())
 }
 
-/// `body` sent to `path` by the phone: the answer, which is not a replay.
-fn fresh(live: &Live, path: &str, body: &Value) -> Reply {
-    live.post_as(path, path, body, &phone())
-        .without_header("x-suzatary-replayed") // a fresh request is performed
-}
-
-/// `body` sent to `path` again: answered from the record, marked as a replay, with the first
-/// answer's status and its digest in place of its body.
-fn replayed(live: &Live, path: &str, body: &Value, first: &Reply) {
+/// A REQUEST IS PERFORMED ONCE: a signed read sent again with the same name is answered from its
+/// record, marked as a replay, with the same status and a digest in place of the body.
+#[test]
+fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
     use sha2::Digest as _;
-    live.post_as(path, path, body, &phone())
+    let (live, _) = replaying("signatures-replay");
+    let path = revealing();
+    let first = live
+        .get_as(&path, &path, &phone())
+        .without_header("x-suzatary-replayed") // a fresh request is performed
+        .expect(200, &[]);
+    live.get_as(&path, &path, &phone())
         .with_header("x-suzatary-replayed", "1")
         .expect(
             first.status,
@@ -485,27 +493,6 @@ fn replayed(live: &Live, path: &str, body: &Value, first: &Reply) {
                 ),
             ],
         );
-}
-
-/// `fresh` answered `ok`, then `replayed`; the first body.
-fn twice(live: &Live, path: &str, body: &Value, ok: u16) -> Value {
-    let first = fresh(live, path, body).expect(ok, &[]);
-    replayed(live, path, body, &first);
-    first.body
-}
-
-/// A REQUEST IS PERFORMED ONCE: each route sent again with the same name is answered from its
-/// record, marked as a replay, with the same status and a digest in place of the body, and its
-/// effect is not repeated.
-#[test]
-fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
-    let (live, _) = replaying("signatures-replay");
-    twice(
-        &live,
-        "/api/held/reveal",
-        &performed_body("held/reveal").0,
-        200,
-    );
 }
 
 /// The same line handed over many times AT ONCE is taken once: each copy's receipt adopts it or
@@ -586,6 +573,23 @@ impl Sent {
                 body,
                 common::STAMPED,
                 &key.public(),
+            ),
+        ));
+        answer
+    }
+
+    /// A signed read of `path`, as the owner's phone signs it.
+    fn get(&mut self, live: &Live, path: &str) -> Reply {
+        self.digests
+            .push(suzatary_signatures::signatures::body_digest(b""));
+        let answer = live.get_as(path, path, &phone());
+        self.requests.push((
+            path.to_owned(),
+            answer.status,
+            common::get_named(
+                &format!("{}{path}", live.base),
+                common::STAMPED,
+                &phone().public(),
             ),
         ));
         answer
@@ -704,11 +708,12 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     let _ = common::say(base, &remembered, "remember both");
     common::settled(base, &remembered);
     let mut listed = 0;
+    let handle = revealing().replace("/api/held/reveal?handle=", "");
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         if line.starts_with('#')
             || words.len() != 4
-            || !["POST", "PUT"].contains(&words[0])
+            || !["GET", "POST", "PUT"].contains(&words[0])
             || words[3] == "-"
         {
             continue;
@@ -732,6 +737,8 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
                 suzatary_held::attachment::AttachmentId::of(&file).as_str(),
             );
             sent.put(&live, &at, &file)
+        } else if words[0] == "GET" {
+            sent.get(&live, &revealing())
         } else {
             let (body, key) = performed_body(route);
             sent.send(&live, &path, &body, &key)
@@ -766,7 +773,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     }
     provenance_only(
         &common::requests_dir(live.port()),
-        &[SECRET, MARKER, KEPT, GONE, common::NONCE],
+        &[SECRET, MARKER, KEPT, GONE, common::NONCE, &handle],
         &sent.digests,
     );
     common::never_stored(&live.fakes.root, SECRET);
@@ -781,9 +788,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
 fn a_request_outside_the_window_or_unstamped_is_refused() {
     let phone = phone();
     let live = signing("signatures-window").start();
-    let path = "/api/held/reveal";
-    let url = format!("{}{path}", live.base);
-    let body = json!({ "handle": "held:YQ.0", "conversation": null });
+    let url = format!("{}/api/held/reveal?handle=held:YQ.0", live.base);
     // Whole seconds: a minute and a half past ten minutes is outside, as is one second past.
     for at in [
         "2026-09-02T12:11:00.000Z",
@@ -791,7 +796,7 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
         "2026-09-02T12:10:01.000Z",
         "2026-09-02T14:10:30.000+02:00",
     ] {
-        let mut late = common::act_signed_at(&url, &body, &phone, at);
+        let mut late = common::get_signed_at(&url, &phone, at);
         assert_eq!(common::status(&late), 403, "{at}");
         text(
             at,
@@ -802,22 +807,14 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
         );
     }
     // Inside the window, read in UTC whatever the offset.
-    let inside = common::act_signed_at(&url, &body, &phone, "2026-09-02T14:10:00.000+02:00");
+    let inside = common::get_signed_at(&url, &phone, "2026-09-02T14:10:00.000+02:00");
     assert_eq!(common::status(&inside), 200);
 
-    let bytes = serde_json::to_vec(&body).expect("JSON prints");
-    let name = common::request_named(&url, &body, common::STAMPED, &phone.public());
+    let name = common::get_named(&url, common::STAMPED, &phone.public());
     let signed = phone.sign(&name);
     let send = |at: Option<&str>, nonce: Option<&str>| {
         let mut request = common::agent()
-            .post(&url)
-            .header("x-suzatary-act", "1")
-            .header(
-                suzatary_signatures::signatures::CLIENT_HEADER,
-                suzatary_signatures::signatures::CLIENT_MIN.to_string(),
-            )
-            .header("sec-fetch-site", "same-origin")
-            .header("content-type", "application/json")
+            .get(&url)
             .header("x-suzatary-key", signed.key.as_str())
             .header("x-suzatary-signature", signed.signature.as_str());
         if let Some(at) = at {
@@ -826,7 +823,7 @@ fn a_request_outside_the_window_or_unstamped_is_refused() {
         if let Some(nonce) = nonce {
             request = request.header("x-suzatary-nonce", nonce);
         }
-        common::status(&request.send(&bytes[..]).expect("the request completes"))
+        common::status(&request.call().expect("the request completes"))
     };
     assert_eq!(send(None, Some(common::NONCE)), 403, "unstamped");
     assert_eq!(send(Some(common::STAMPED), None), 403, "no nonce");
@@ -854,13 +851,8 @@ fn revoked(live: &Live, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
 /// `key` asks the box to keep a push token from its node, which a trusted write records.
 fn registered(live: &Live, key: &Secret, token: &str) {
     // Any trusted write records the node its key asks from.
-    live.post_as(
-        token,
-        "/api/held/reveal",
-        &json!({ "handle": "held:YQ.0", "conversation": null }),
-        key,
-    )
-    .expect(200, &[]);
+    live.get_as(token, "/api/held/reveal?handle=held:YQ.0", key)
+        .expect(200, &[]);
     let ask = suzatary_stores::asks::Ask::Register {
         platform: suzatary_signatures::devices::Platform::Android,
         token: suzatary_signatures::devices::PushToken::new(token).expect("a token"),

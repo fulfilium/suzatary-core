@@ -1,42 +1,4 @@
-use suzatary_signatures::signatures::{ActHeaders, Seat, Tap};
-
-fn triple() -> ActHeaders<'static> {
-    ActHeaders {
-        act: Some("1"),
-        client: Some(suzatary_signatures::signatures::CLIENT),
-        content_type: Some("application/json"),
-        site: Some("same-origin"),
-    }
-}
-
-#[test]
-fn a_trusted_request_mints_a_tap_naming_its_actor() {
-    let tap = Tap::of(
-        &suzatary_stores::stores::scene("ada"),
-        &triple(),
-        Seat::Device,
-    )
-    .expect("a tap");
-    assert_eq!(tap.who().as_str(), "ada");
-}
-
-#[test]
-fn a_write_without_the_apps_own_header_gets_no_tap() {
-    let refused = Tap::of(
-        &suzatary_stores::stores::scene("ada"),
-        &ActHeaders {
-            act: None,
-            ..triple()
-        },
-        Seat::Device,
-    )
-    .expect_err("no header, no tap");
-    assert!(
-        refused
-            .message()
-            .contains(suzatary_signatures::signatures::ACT_HEADER)
-    );
-}
+use suzatary_signatures::signatures::Tap;
 
 /// The tap's rule holds on a standing proposal, and its recorded response discharges it: a
 /// second outcome and the rule after a restart record nothing.
@@ -87,12 +49,7 @@ fn a_tap_performs_once_and_its_response_discharges_the_rule() {
     };
     assert!(rule.holds(&standing(&store)));
 
-    let tap = Tap::of(
-        &suzatary_stores::stores::scene("ada"),
-        &triple(),
-        Seat::Device,
-    )
-    .expect("a tap");
+    let tap = Tap::of_stored(prodrome_data::event::Actor::new("ada").expect("an actor"));
     let sent = || {
         Performed::Done(Done::Sent {
             recipients: vec!["a@b.test".to_owned()],

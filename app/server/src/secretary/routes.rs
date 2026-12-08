@@ -2704,19 +2704,9 @@ mod tests {
         ));
     }
 
-    /// The tap's own [`Tap`], minted as the gate mints it.
+    /// The tap's own [`Tap`], as the executor holds it.
     fn tapped() -> Tap {
-        Tap::of(
-            &suzatary_stores::stores::scene("ada"),
-            &suzatary_signatures::signatures::ActHeaders {
-                act: Some("1"),
-                client: Some(suzatary_signatures::signatures::CLIENT),
-                content_type: Some("application/json"),
-                site: Some("same-origin"),
-            },
-            suzatary_signatures::signatures::Seat::Device,
-        )
-        .expect("a tap")
+        Tap::of_stored(prodrome_data::event::Actor::new("ada").expect("an actor"))
     }
 
     fn value() -> TapAnswer {

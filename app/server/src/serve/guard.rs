@@ -7,7 +7,6 @@ use prodrome_data::sign::PublicKey;
 use suzatary_base::capability::Login;
 use suzatary_base::refusal::Refusal;
 use suzatary_signatures::signatures::Admitted;
-use suzatary_signatures::signatures::Tap;
 use suzatary_signatures::signatures::{ActHeaders, check_csrf};
 use suzatary_signatures::signatures::{
     Asking, Keeper, Keeping, Possessed, Proven, Trusted, Unadmitted, Unproven,
@@ -28,8 +27,9 @@ pub enum Guard {
     Write,
     /// The same check, the actor handed to the work.
     Act,
-    /// The same check, as a [`Tap`]: the owner asked for this one proposal.
-    Tap,
+    /// A peer mapped to an actor, whose request a trusted device signed. No triple: only a device
+    /// key signs, and a cross-site page holds none.
+    Signed,
 }
 
 impl Guard {
@@ -40,7 +40,7 @@ impl Guard {
             Guard::Actor => "actor",
             Guard::Write => "write",
             Guard::Act => "act",
-            Guard::Tap => "tap",
+            Guard::Signed => "device",
         }
     }
 
@@ -55,10 +55,11 @@ impl Guard {
         match self {
             Guard::Read => Ok(()),
             Guard::Actor => actor_of(&state.deployment, admitted).map(|_| ()),
-            Guard::Write | Guard::Act | Guard::Tap => {
+            Guard::Write | Guard::Act => {
                 writer_of(&state.deployment, admitted)?;
                 check_csrf(headers)
             }
+            Guard::Signed => writer_of(&state.deployment, admitted).map(|_| ()),
         }
     }
 }
@@ -209,17 +210,15 @@ impl Guarded for Actor {
     }
 }
 
-impl Guarded for Tap {
-    const GUARD: Guard = Guard::Tap;
+/// A request a trusted device signed, from a peer mapped to an actor.
+pub(crate) struct Signed;
+
+impl Guarded for Signed {
+    const GUARD: Guard = Guard::Signed;
     type Proof = Trusted;
 
-    fn check(
-        _: &State,
-        admitted: &Admitted,
-        headers: &ActHeaders<'_>,
-        proof: &Trusted,
-    ) -> Result<Self, Refusal> {
-        Tap::of(proof, headers, signatures::Seat::of(admitted))
+    fn check(_: &State, _: &Admitted, _: &ActHeaders<'_>, _: &Trusted) -> Result<Self, Refusal> {
+        Ok(Signed)
     }
 }
 

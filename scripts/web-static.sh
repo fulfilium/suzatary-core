@@ -178,3 +178,10 @@ if [[ -n "$bound" ]]; then
 fi
 
 echo "==> every spec's page-side write carries the app's own headers"
+
+# No page awaits an act: a POST answers only where the page hands over objects, and the reveal is a read.
+if grep -rnE --binary-files=text '\bhttp\.act\(' web/src; then
+  echo "web-static.sh: a page awaits http.act; a write is an object the tab keeps, a read is a GET" >&2
+  exit 1
+fi
+echo "==> no page awaits http.act"

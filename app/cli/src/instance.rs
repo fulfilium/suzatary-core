@@ -79,8 +79,8 @@ impl<'a> Adopted<'a> {
     }
 }
 
-/// Chain names the server's own routes would shadow: a catch-all and two parameter routes.
-pub const RESERVED: &[&str] = &["act", "briefings", "todo"];
+/// Chain names the server's own routes would shadow: two parameter routes.
+pub const RESERVED: &[&str] = &["briefings", "todo"];
 
 /// Everything the binary learned from the file.
 #[derive(Debug, Clone)]

@@ -29,7 +29,7 @@ pub struct Route {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     Get,
-    /// A write, or a read too large for a query string.
+    /// A write.
     Post,
     /// A write of a file's bytes under the name they hash to.
     Put,
@@ -174,7 +174,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
         Scope::Box => state.keeping(),
         Scope::Chain | Scope::Named => super::Chained::keeping([&chain]),
     };
-    let mut traced = Traced::of::<B>(<W::Proof as Proof>::ASKS, &parts);
+    let mut traced = Traced::of::<P>(<W::Proof as Proof>::ASKS, &parts);
     let (body, proof) =
         super::asked::asked::<W::Proof>(&state, &admitted, trusting, &parts, body, B::CAP)
             .await
@@ -188,7 +188,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
             traced.named(proven.record().name.as_str());
             // The record is read only under the claim, and a performance keeps its record before
             // it releases the claim, so no two copies of a request can both find none.
-            let claimed = super::asked::Performing::claim::<B>(&state, proven)
+            let claimed = super::asked::Performing::claim::<P>(&state, proven)
                 .map_err(|refusal| traced.refused("claim", refusal))?;
             if let Some(answer) = super::asked::answered(&state, &claimed)
                 .await
@@ -238,14 +238,14 @@ struct Traced {
 }
 
 impl Traced {
-    fn of<B: Body>(asks: Asks, parts: &axum::http::request::Parts) -> Self {
+    fn of<P: Params>(asks: Asks, parts: &axum::http::request::Parts) -> Self {
         let on = asks != Asks::Nothing
             && tracing::enabled!(target: "suzatary::requests", tracing::Level::DEBUG);
         Self {
             on,
             method: parts.method.clone(),
             target: if on {
-                B::recorded(parts.uri.path())
+                P::recorded(parts.uri.path())
             } else {
                 String::new()
             },

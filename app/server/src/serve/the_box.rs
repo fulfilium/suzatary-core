@@ -1,9 +1,7 @@
 //! The box's own routes, no chain's.
 
 use axum::Json;
-use axum::extract::Request;
 use axum::http::StatusCode;
-use axum::response::Response;
 use suzatary_api::clienterror::{MAX_BODY_BYTES, Report, Sent};
 use suzatary_api::{routes, wire};
 use suzatary_base::refusal::Refusal;
@@ -12,7 +10,6 @@ use super::body::Body;
 use super::call::Call;
 use super::guard::{Mapped, Reader, Reporter};
 use super::params::{Asked, Params};
-use super::reply::refused;
 use super::{Chained, State};
 
 /// The day a path names, `YYYY-MM-DD`.
@@ -140,12 +137,4 @@ pub(crate) fn releases(
 pub(crate) fn client_errors(call: &Call<Reporter, (), Report>) -> StatusCode {
     tracing::warn!("{}", call.body.line(&call.guard.0));
     StatusCode::NO_CONTENT
-}
-
-/// A GET under `/api/act/` is 405, or the frontend's index would answer it.
-pub(crate) async fn act_read(request: Request) -> Response {
-    refused(&Refusal::method_not_allowed(format!(
-        "{} is POST-only; a read is one of /api/chain, /api/fold, /api/todo/<id>",
-        request.uri().path()
-    )))
 }

@@ -1,21 +1,22 @@
-//! `POST /api/held/reveal`: one held value (`suzatary_held::held_value`), a number or a file, for
-//! the owner's tap.
+//! `GET /api/held/reveal`: one held value (`suzatary_held::held_value`), a number or a file, for
+//! the owner's tap, asked under a trusted device's signature.
 //!
 //! The answer carries the value or the file once. The box keeps only `{"type":"NotKept"}` for a
-//! replay of the request, and nothing logs, stores or pushes the value.
+//! replay of the request, and nothing logs, stores, tags or pushes the value.
 
 use axum::Json;
-use suzatary_api::wire::{self, RevealPayload};
+use suzatary_api::wire::RevealPayload;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::Refusal;
 use suzatary_held::held_value::{Handle, Holder, Holders, Place};
 use suzatary_secretary::secretary::opening::Opening;
 use suzatary_secretary::secretary::read_holders::ReadHolders;
-use suzatary_signatures::signatures::Tap;
 
-use super::State;
-use super::body::{Body, MAX_ACT_BYTES};
+use super::Chained;
 use super::call::Call;
+use super::guard::Signed;
+use super::params::{Asked, Params};
+use super::reply::Untagged;
 
 /// What a reveal names.
 pub(crate) enum Revealing {
@@ -30,15 +31,14 @@ pub(crate) enum Revealing {
     },
 }
 
-impl Body for Revealing {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = wire::Revealing;
-
-    fn parse(revealing: wire::Revealing, _: &State) -> Result<Self, Refusal> {
-        let handle = Handle::parse(&revealing.handle)
-            .map_err(|refused| Refusal::bad_request(refused.to_string()))?;
-        match (handle, revealing.conversation) {
+impl Params for Revealing {
+    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
+        let handle = asked
+            .query("handle")
+            .ok_or_else(|| Refusal::bad_request("a reveal names its handle"))?;
+        let handle =
+            Handle::parse(handle).map_err(|refused| Refusal::bad_request(refused.to_string()))?;
+        match (handle, asked.query("conversation")) {
             (Handle::Value(place), _) if matches!(place.holder(), Holder::Message(_)) => {
                 Ok(Self::InMail(place))
             }
@@ -52,16 +52,23 @@ impl Body for Revealing {
             )),
         }
     }
+
+    /// A handle names a mail or a file, so a pushed record keeps the path alone.
+    fn recorded(target: &str) -> String {
+        target.split('?').next().unwrap_or_default().to_owned()
+    }
 }
 
-/// `POST /api/held/reveal`: the value or file a handle names, read again from what holds it.
-pub(crate) fn reveal(call: &Call<Tap, (), Revealing>) -> Result<Json<RevealPayload>, Refusal> {
-    revealed(call).map(Json)
+/// The value or file a handle names, read again from what holds it.
+pub(crate) fn reveal(
+    call: &Call<Signed, Revealing, ()>,
+) -> Result<Untagged<Json<RevealPayload>>, Refusal> {
+    revealed(call).map(|payload| Untagged(Json(payload)))
 }
 
-fn revealed(call: &Call<Tap, (), Revealing>) -> Result<RevealPayload, Refusal> {
+fn revealed(call: &Call<Signed, Revealing, ()>) -> Result<RevealPayload, Refusal> {
     let caps = &call.state.first.caps.secretary;
-    let (handle, read) = match &call.body {
+    let (handle, read) = match &call.params {
         Revealing::InMail(place) => (Handle::Value(place.clone()), ReadHolders::default()),
         Revealing::Read {
             handle,

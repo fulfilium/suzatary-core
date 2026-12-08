@@ -3831,6 +3831,16 @@ pub fn request_named(
     named_with("POST", url, &bytes, at, key)
 }
 
+/// The name of the request [`get_signed`] sends.
+#[must_use]
+pub fn get_named(
+    url: &str,
+    at: &str,
+    key: &prodrome_dag::sign::PublicKey,
+) -> prodrome_data::event::Hash {
+    named_with("GET", url, b"", at, key)
+}
+
 /// The name of the request [`put_bytes`] sends.
 #[must_use]
 pub fn put_named(
@@ -4188,7 +4198,15 @@ fn sent_bytes_signed(
 }
 
 pub fn get_signed(url: &str, key: &prodrome_dag::sign::Secret) -> ureq::http::Response<ureq::Body> {
-    suzatary_cli::commands::call::Signed::of("GET", &target_of(url), b"", key, STAMPED, NONCE)
+    get_signed_at(url, key, STAMPED)
+}
+
+pub fn get_signed_at(
+    url: &str,
+    key: &prodrome_dag::sign::Secret,
+    at: &str,
+) -> ureq::http::Response<ureq::Body> {
+    suzatary_cli::commands::call::Signed::of("GET", &target_of(url), b"", key, at, NONCE)
         .headers
         .into_iter()
         .fold(agent().get(url), |request, (name, value)| {

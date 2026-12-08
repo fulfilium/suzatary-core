@@ -371,18 +371,9 @@ proptest! {
 
 /// The owner's tap on a summary.
 fn tap() -> suzatary_signatures::signatures::Tap {
-    use suzatary_signatures::signatures::ActHeaders;
-    suzatary_signatures::signatures::Tap::of(
-        &suzatary_stores::stores::scene("ada"),
-        &ActHeaders {
-            act: Some("1"),
-            content_type: Some("application/json"),
-            site: Some("same-origin"),
-            client: Some(suzatary_signatures::signatures::CLIENT),
-        },
-        suzatary_signatures::signatures::Seat::Device,
+    suzatary_signatures::signatures::Tap::of_stored(
+        prodrome_data::event::Actor::new("ada").expect("an actor"),
     )
-    .expect("the owner's tap")
 }
 
 /// A summary the owner retracted is shown in no later call: one round is told summaries, the
