@@ -514,6 +514,23 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   device pair` fails on it until the file (`pairing/<instance>.json` under the box's state
   directory) is removed. It holds only a dead code.
 
+  Revised by the code (2): the page keeps the ask as a state of its own, `Pairing::Asked`, since
+  an answer that the box took must not end it: only the chain's reading of this key ends it. The
+  state holds the ask (`Trust::Code` or `Trust::Key`) and whether an answer is awaited or lost.
+  The plan has "a lost answer is asked again" as the page's act. A lost answer (status 0) offers
+  "Ask again" with the same code or key and does not post by itself, since an unbounded retry
+  loop on an offline phone costs more than a tap. The reading that ends the ask is the one the
+  page already has, `Signing::Keyed { standing }` (the core's `standing` over `KeyAdded`, read
+  again when the replica moves), so no second copy of "this device is trusted" exists. The old
+  toast "This device is trusted." is gone: it spoke from the answer. An answer of `Done` to a
+  code asks the exchange to pull at once, so the chain says the key sooner. The card ask draws
+  "Waiting for a trusted device to tap the card in the Inbox." from its act and ends on the same
+  reading. A card the owner dismisses is not read by the page: the ask stands until the person
+  leaves Settings, and `Ask to trust this device` is offered again on the next visit.
+
+  **Stage 6 is done.** An untrusted device posts its one request, draws what it asked from its
+  own act, and learns it is trusted from the chain it pulls.
+
 ## 8. The laws to generate
 
 Each over generated sequences of taps and outcomes, run at 20,000 cases once before the stage is

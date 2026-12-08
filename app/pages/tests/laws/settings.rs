@@ -41,6 +41,8 @@ fn device() -> impl Strategy<Value = Value> {
         json!(null),
         json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
             "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}, "portal": {"type": "Browser"}, "earlier": []}),
+        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
+            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "trusted"}, "portal": {"type": "Browser"}, "earlier": []}),
         json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6,
             "signing": {"type": "Unreadable", "e": "it does not read"}, "portal": {"type": "Shell", "screenshots": "blocked"}, "earlier": ["topics", "chain/life"]}),
     ])
@@ -81,19 +83,26 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
         .prop_map(settings::Msg::Screenshots),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
         settings_act().prop_map(settings::Msg::Run),
-        (settings_act(), any::<bool>()).prop_map(move |(ask, done)| host(Input::Answered {
-            ask: settings::Ask::Run(ask),
-            answer: if done {
-                Answer::Done {
-                    body: Text::printed(&json!({"id": "setup-1"})),
+        (
+            settings_act(),
+            prop::sample::select(vec![Some(200u16), Some(403), None])
+        )
+            .prop_map(move |(ask, status)| host(Input::Answered {
+                ask: settings::Ask::Run(ask),
+                answer: match status {
+                    Some(200) => Answer::Done {
+                        body: Text::printed(&json!({"id": "setup-1"})),
+                    },
+                    Some(status) => Answer::Refused {
+                        status,
+                        words: "no".to_owned()
+                    },
+                    None => Answer::Refused {
+                        status: 0,
+                        words: "no answer".to_owned()
+                    },
                 }
-            } else {
-                Answer::Refused {
-                    status: 403,
-                    words: "no".to_owned(),
-                }
-            }
-        })),
+            })),
         Just(settings::Msg::Pairing(settings::Pairing::Closed)),
         prop::sample::select(vec!["", "BCDF"])
             .prop_map(|c| settings::Msg::Pairing(settings::Pairing::Open { code: c.to_owned() })),

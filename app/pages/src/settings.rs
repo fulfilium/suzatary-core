@@ -186,7 +186,65 @@ pub(crate) type Input = runtime::Input<Hold, Ask>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pairing {
     Closed,
-    Open { code: String },
+    Open {
+        code: String,
+    },
+    /// An ask that trusts this device went to the box. It stands until the chain reads this key as
+    /// trusted, whatever the box answered.
+    Asked {
+        trust: Trust,
+        reply: Reply,
+    },
+}
+
+/// The two ways to ask the box to trust this device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trust {
+    Code(String),
+    Key(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reply {
+    /// No answer yet, or the box took the ask and the chain has not shown it.
+    Awaited,
+    /// No answer came. The same ask may be posted again.
+    Lost,
+}
+
+impl Trust {
+    fn of(act: &Act) -> Option<Trust> {
+        match act {
+            Act::Pair { code } => Some(Trust::Code(code.clone())),
+            Act::AskTrust { key } => Some(Trust::Key(key.clone())),
+            Act::Begin { .. } | Act::Renew | Act::Replace { .. } => None,
+        }
+    }
+
+    fn act(&self) -> Act {
+        match self {
+            Trust::Code(code) => Act::Pair { code: code.clone() },
+            Trust::Key(key) => Act::AskTrust { key: key.clone() },
+        }
+    }
+}
+
+impl Pairing {
+    fn lost(&mut self) {
+        if let Pairing::Asked { reply, .. } = self {
+            *reply = Reply::Lost;
+        }
+    }
+
+    /// The box refused the ask: the form is as the person left it.
+    fn refused(&mut self) {
+        if let Pairing::Asked { trust, .. } = self {
+            *self = match trust {
+                Trust::Code(code) => Pairing::Open { code: code.clone() },
+                Trust::Key(_) => Pairing::Closed,
+            };
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -285,6 +343,9 @@ impl Program for Settings {
                         }
                         Hold::Device => {
                             m.device = read(reading);
+                            if m.trusted() {
+                                m.pairing = Pairing::Closed;
+                            }
                             arrived(m)
                         }
                         // A card the box files changes which line asks for what.
@@ -332,12 +393,18 @@ impl Program for Settings {
                     effects
                 }
             },
-            Msg::Run(act) => m
-                .running
-                .insert(act.clone())
-                .then(|| act.effect())
-                .into_iter()
-                .collect(),
+            Msg::Run(act) => {
+                if !m.running.insert(act.clone()) {
+                    return Vec::new();
+                }
+                if let Some(trust) = Trust::of(&act) {
+                    m.pairing = Pairing::Asked {
+                        trust,
+                        reply: Reply::Awaited,
+                    };
+                }
+                vec![act.effect()]
+            }
             Msg::Pairing(p) => {
                 m.pairing = p;
                 Vec::new()
@@ -456,15 +523,28 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
     ] }
 }
 
-/// A refusal is said in its words, a conversation begun is gone to, a trust is said, and the
-/// overview is asked again after the acts that move it.
+/// A refusal is said in its words, a conversation begun is gone to, and the overview is asked
+/// again after the acts that move it. An ask to trust this device that got no answer is left
+/// standing to be asked again; one the box took waits for the chain to say the key is trusted.
 fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
     match answer {
+        Answer::Refused { status: 0, .. } if matches!(act, Act::Pair { .. } | Act::AskTrust { .. }) => {
+            m.pairing.lost();
+            Vec::new()
+        }
         Answer::Refused { words, .. } => {
             let said = Effect::Toast { words };
             match act {
-                Act::AskTrust { .. } | Act::Renew | Act::Replace { .. } => vec![said, again()],
-                Act::Begin { .. } | Act::Pair { .. } => vec![said],
+                Act::AskTrust { .. } => {
+                    m.pairing.refused();
+                    vec![said, again()]
+                }
+                Act::Pair { .. } => {
+                    m.pairing.refused();
+                    vec![said]
+                }
+                Act::Renew | Act::Replace { .. } => vec![said, again()],
+                Act::Begin { .. } => vec![said],
             }
         }
         Answer::Done { body } => match act {
@@ -474,16 +554,12 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 },
                 Err(words) => Effect::Toast { words },
             }],
-            Act::Pair { .. } => {
+            Act::Pair { .. } => vec![Effect::Other(AppEffect::Sync)],
+            Act::AskTrust { .. } => vec![again()],
+            Act::Renew => {
                 m.pairing = Pairing::Closed;
-                vec![
-                    Effect::Toast {
-                        words: "This device is trusted.".to_owned(),
-                    },
-                    again(),
-                ]
+                vec![again()]
             }
-            Act::AskTrust { .. } | Act::Renew => vec![again()],
             Act::Replace { .. } => vec![
                 Effect::Toast {
                     words: "Type the new value in the card on this line; the old one stays until you store it.".to_owned(),
@@ -657,6 +733,22 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
 }
 
 impl Model {
+    /// Whether the chain this device reads trusts its key.
+    fn trusted(&self) -> bool {
+        matches!(
+            self.device,
+            Reading::Val {
+                v: Some(Device {
+                    signing: Signing::Keyed {
+                        standing: KeyStanding::Trusted,
+                        ..
+                    },
+                    ..
+                })
+            }
+        )
+    }
+
     /// Each line's open grant beside its open link, kept by the grant.
     fn pair(&mut self) {
         let Reading::Val { v } = &self.overview.reading else {
@@ -960,7 +1052,6 @@ fn code(code: String) -> Msg {
 }
 
 fn pairing(m: &Model) -> Node<Msg> {
-    let sending = m.running.iter().any(|a| matches!(a, Act::Pair { .. }));
     match &m.pairing {
         Pairing::Closed => {
             view! { Div "pairing" [leading("act act-pair", "Enter the code from the box", code(String::new()), false)] }
@@ -968,10 +1059,44 @@ fn pairing(m: &Model) -> Node<Msg> {
         Pairing::Open { code: typed } => view! { Div "pairing" [
             para("settingsmeta", "At the box, run suzatary device pair, then type the code it prints. It works once, for 10 minutes."),
             view! { Input "paircode" {Type => "text", Value => typed, Autocomplete => "off", Autocapitalize => "characters", Spellcheck => "false", Placeholder => "BCDF-GHJK", AriaLabel => "The code from the box", Data("field") => FIRST_CONTROL} @input(code) },
-            button("act act-paircode", "Trust this device", Msg::Run(Act::Pair { code: typed.clone() }), typed.trim().is_empty() || sending),
+            button("act act-paircode", "Trust this device", Msg::Run(Act::Pair { code: typed.clone() }), typed.trim().is_empty()),
             button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed), false),
         ] },
+        Pairing::Asked { trust, reply } => {
+            let line = match (trust, reply) {
+                (Trust::Code(_), Reply::Awaited) => para_wait("Trusting this device…"),
+                (Trust::Key(_), Reply::Awaited) => {
+                    para_wait("Waiting for a trusted device to tap the card in the Inbox.")
+                }
+                (Trust::Code(_) | Trust::Key(_), Reply::Lost) => para(
+                    "settingsmeta settingsasked",
+                    "No answer came from the box, which may have taken the ask. Asking again is safe.",
+                ),
+            };
+            let again = matches!(reply, Reply::Lost).then(|| {
+                button(
+                    "act act-askagain",
+                    "Ask again",
+                    Msg::Run(trust.act()),
+                    false,
+                )
+            });
+            // A card and a code are two ways to one trust: the code stays on offer beside a card's ask.
+            let code = matches!(trust, Trust::Key(_)).then(|| {
+                leading(
+                    "act act-pair",
+                    "Enter the code from the box",
+                    code(String::new()),
+                    false,
+                )
+            });
+            view! { Div "pairing" [line, again, code] }
+        }
     }
+}
+
+fn para_wait(words: &str) -> Node<Msg> {
+    view! { P "settingsmeta settingsasked" [crate::chrome::inline_wait(), words] }
 }
 
 /// A button that is the first control of the device section, so a link to it can focus it.
@@ -1016,7 +1141,14 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             );
             (
                 key.as_str(),
-                vec![pairing(m), ask, renew("Use a new key on this device")],
+                [
+                    Some(pairing(m)),
+                    (!matches!(m.pairing, Pairing::Asked { .. })).then_some(ask),
+                    Some(renew("Use a new key on this device")),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
             )
         }
         Signing::Keyed {
