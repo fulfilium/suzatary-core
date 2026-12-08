@@ -4361,7 +4361,7 @@ pub fn microsoft_tables(oauth: ScriptedOauth) -> suzatary_io_mail::tables::Table
         r#"
         [[plugins]]
         name = "microsoft"
-        from = "data:plugins/microsoft"
+        from = "data:plugins/microsoftmail"
         component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
         schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
         origins = ["https://graph.example.test"]
