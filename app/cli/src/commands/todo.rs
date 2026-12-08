@@ -80,7 +80,7 @@ pub enum Act {
         #[arg(long)]
         body: String,
         /// Why this priority, in one sentence.
-        #[arg(long)]
+        #[arg(long, value_parser = non_blank)]
         rationale: String,
         /// `todo`, which takes a category, or `ekaTodo`, which sets its own.
         #[arg(long, default_value = "todo")]
@@ -111,7 +111,7 @@ pub enum Act {
         /// The todo.
         id: String,
         /// A new reason. REQUIRED whenever the price moves.
-        #[arg(long)]
+        #[arg(long, value_parser = non_blank)]
         rationale: Option<String>,
         /// A new price, in at most one spelling.
         #[command(flatten)]
@@ -150,6 +150,16 @@ pub enum Act {
     Undo(UndoRedo),
     /// Redo the event an undo just undid (`authoring::redo`).
     Redo(UndoRedo),
+}
+
+/// A rationale is the only record of why a number is what it is, so a blank one is refused where
+/// the flag is read.
+fn non_blank(text: &str) -> Result<String, String> {
+    if text.trim().is_empty() {
+        Err("a rationale says why, in a sentence, and cannot be blank".to_owned())
+    } else {
+        Ok(text.to_owned())
+    }
 }
 
 #[derive(Debug, clap::Args)]
