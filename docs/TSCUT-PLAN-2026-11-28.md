@@ -1,6 +1,6 @@
 # The TypeScript cut: what stays, what moves into Rust, what is the framework's (2026-11-28)
 
-Status: open. Roadmap `frameworksplit`. This note is a measure and a plan, with no code. Section 6
+Status: stages 6 and 7 are done. Roadmap `frameworksplit`. This note is a measure and a plan, with no code. Section 6
 gives the stages, and each stage is one pull request. It was written from the code of 2.1.295
 (`8b93883`), and every figure below is measured on that tree unless it says "estimated". Up to
 2.1.297 (`f265923`), `web/src` changed in two files: `view/toast.ts` grew from 101 lines to 120
@@ -490,22 +490,26 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 6: the replica's machines sans-IO, and the hosts made generic
 
-- **The cut (2026-12-08): three pull requests, each merging whole.**
-  1. *This repository: the hosts made generic, what is left of it.* The frameworksplit (#154) and the
-     earlier stages had done most of the TypeScript half, so this pull request is the rest: the
-     cut of `time.ts`'s `ms` (decided 2026-12-06) with its dead reader and its test-only twin. What the
-     half already holds is listed under "Made generic" below.
-  2. *The Prodrome (`fulfilium/prodrome`): the pull machine.* One sans-IO machine in
-     `prodrome-store` beside `replica::pulling`, generic over a store's schema, with the lane
-     scheduler and the pieces' division of a pull. Its laws (the pull equals a whole pull over any
-     division, 20,000 cases) and the recorded version-14 store as the stored-format fixture are
-     there. It is launched from this cut as a separate pull request and is not built here.
-  3. *This repository: the machine adopted.* The revision of the Prodrome moves, `replicasync.ts`,
-     `linesync.ts`, `pieces.ts` and `content.ts`'s lane scheduler become the host's effects over
-     the machine, and the stage's scenes (`bigstore`, `lazylines`, `written`, `wipe`, `silence`,
-     `revalidate`) run on it. This is the high-risk pull request and carries nearly all of the
-     lines the stage removes. It waits for 2.
-  The order is 1 and 2 in either order, then 3.
+- **Done (2026-12-01 to 2026-12-08), in three pull requests:**
+  1. *Core #6, "one pull machine for every store, with no IO".* `app/store/src/replica/pull.rs`
+     is the pull machine, with the stores' one difference (`Shape`) as data. Its law, that a pull
+     reaches a whole pull's heads over any division into pieces, ran at 20,000 cases (21.3 s in
+     release; 512 are committed). `web/test/stored14.test.ts` runs the machine over a recorded
+     version-14 device, so no version 15 was made. `web/src/prodrome/replicasync.ts` is the host
+     that reports events and performs effects, and `linesync.ts` and `pieces.ts` ran on it.
+  2. *Core #27, "the content fetch as a machine, and `prodrome/` as the device host".* This one
+     finished the stage. `app/store/src/replica/fetch.rs` is the content fetch, and
+     `app/store/tests/fetch.rs` holds its laws (20,000 cases once, 2.2 s; 512 committed).
+     `content.ts` performs its effects: the TypeScript lane scheduler went (153 lines removed and
+     131 added, from 323 to 301). `web/src/prodrome/` names no type of this application, and
+     `web/src/stores/` holds the application's replica. Across `web/src`: 375 lines added and
+     332 removed, with the move counted as renames.
+  3. *Core #162.* The last item, `time.ms`, is cut, and `fold_until` reads an instant through
+     the Prodrome's `parse_iso`: 77 lines removed and 43 added over `app/` and `web/`, of which
+     the tests are 39 and 14.
+  An earlier version of this note cut the stage into three pull requests, the second a new pull
+  machine in the Prodrome. That cut was wrong: the machine existed since #6 and was adopted by
+  #27.
 - **Made generic (found at the start of this stage):** the painter, `drain.ts`, `host.ts` and the
   run and deliver modules are Prosopon's (`web/src/prosopon`, from the flake input) and name no
   Suzatary concept; each effect's verdict is generated (`VERDICTS`); `shell.ts` reads `site.ts`'s
@@ -514,17 +518,12 @@ what it adds. Every figure is estimated from §3.
   (`web/test/names.test.ts` pins the stored names). The keys and databases that still spell
   `suzatary` (`wipe.ts`, `lease.ts`, `ownerzone.ts`, `pushtoken.ts`, the two databases) are this
   application's own device policies and stay.
-- **Measured, pull request 1:** 77 lines removed and 43 added over `app/` and `web/`, of which the
-  tests are 39 and 14 (`time.ms` and `time.parse`, their cases, and `format.dayOf`, which nothing
-  called; one Rust export, `fold_until`, over the Prodrome's `parse_iso`). The stage's other
-  figures stand: about 900 lines removed and 700 of Rust, almost all in pull requests 2 and 3.
-- **Stages left:** this one (pull requests 2 and 3), then stage 7, the split.
-
-- **Moved to Rust, in the Prodrome:** one pull machine for every store, `replicasync.ts`'s and
+- **Moved to Rust:** one pull machine for every store, `replicasync.ts`'s and
   `linesync.ts`'s (the copy of §3.2 goes), with `pieces.ts` and `content.ts`'s lane scheduler:
   events in (`Piece`, `Landed`, `Restored`, `Timer`), effects out (`Ask`, `Append`, `Compact`,
-  `Wait`). It is generic over a store's schema, so it joins `prodrome-store` beside
-  `replica::pulling` and names no Suzatary type (AGENTS.md rule 11).
+  `Wait`). It is generic over a store's schema and names no Suzatary type (AGENTS.md rule 11). It sits in
+  `app/store` ("suzatary-store"), which is the store for any schema; its move to the Prodrome is
+  not scheduled (§6, stage 7).
 - **Made generic in TypeScript:** the painter takes its block door as a handler, so `rich.ts` and
   `/api/` leave it; each effect's verdict while hidden or leaving is declared on the effect in
   Rust and generated, so `drain.ts`'s two tables go; `program.ts` splits into the framework's host
@@ -532,7 +531,7 @@ what it adds. Every figure is estimated from §3.
   takes its headers and its status rules from the app; `ui.ts`, the address's event and the
   caches take their prefix from the app, whose value stays `suzatary` so no stored key moves; the
   framework's contract is generated by `viewtree`'s own ts-rs, not by `app/pages`'s boundary test.
-- **Lines removed:** about 900. **Rust:** about 700, most of it in the Prodrome.
+- **Lines removed:** about 900. **Rust:** about 700.
 - **Risk:** the highest of the plan. A cold sync's time (`bigstore`, todo `coldsyncslow`), a
   refusal never retried (`phonereplica`), and the stored format: the machine writes the same
   IndexedDB keys and bytes as today, so no version 15 is made.
@@ -546,6 +545,9 @@ what it adds. Every figure is estimated from §3.
 
 ### Stage 7: the split
 
+- **Done (core #154, 2026-12-08):** Prosopon is taken by revision, `2e6607365acde3cf31930fcf804f2a56d98de22b`,
+  the same sha in `app/Cargo.toml` and `flake.nix`. This repository holds no byte of the framework.
+
 The framework's repository takes, with their tests and laws:
 
 - `app/viewtree` (with `dom.rs`, its laws, and its own ts-rs export) and `app/tiles`;
@@ -558,8 +560,9 @@ The framework's repository takes, with their tests and laws:
 - the painter's laws in a browser (`web/e2e/painter.test.ts`), and the example app.
 
 Suzatary takes it by revision, the same sha in `app/Cargo.toml` and `flake.nix`, as it takes the
-Prodrome. The Prodrome's device host (`prodrome/`, about 2,500 lines) moves to the Prodrome in a
-pull request of its own, after or beside the split; neither waits on the other.
+Prodrome. The Prodrome's device host (`prodrome/`, about 2,500 lines) and `app/store` would move to the
+Prodrome repository in a pull request of its own. **Not scheduled**: it is not part of stage 6 or
+7, it is not on the roadmap, and no consumer is held up by it today.
 
 ### What stays this application's
 
@@ -582,7 +585,7 @@ About 7,800 lines: what class (a) holds beyond §5's modules and no stage delete
 | Dead or second copies | 2,434 | 0 |
 | **`web/src` in all** | **19,703** | **about 12,700** |
 
-After the split and the Prodrome's move, Suzatary's own `web/src` is about 7,800 lines. Of it,
+If the device host later moves to the Prodrome (not scheduled), Suzatary's own `web/src` is about 7,800 lines. Of it,
 the parts most worth a later look are the Typst editor and view (about 1,000 lines, with their
 algebra) and `main.ts`'s wiring (381), which a host of the desk's subscriptions could shrink.
 
