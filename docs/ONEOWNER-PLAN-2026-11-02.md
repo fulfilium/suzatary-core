@@ -7,9 +7,12 @@ by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a m
 cannot reach 1 s on the present design and its cut is not made. The names' `Hash` is now 32 bytes (Prodrome
 62d9f5e): in the browser the take falls by 170 ± 40 ms (612 to 442 over 18 loads of each build), the stream answers
 a median 1.45 s from asked (1.70 before) and the first draw is a median 2.84 s (3.08 before), under 2.5 s in 3 of 18
-loads. Neither target is met. The next causes are the decode's per-line strings and key names (123,055
-allocations), a one-child index for `Outlines::hold` (its allocations fall by 58 % and its time by less than the
-spread, so it is not kept) and the stream's two device reads, §5 item 3). Stages 6 to 9
+loads. The content's read by name (the stream's 61 names no longer scan the store's 17,396 keys) holds the stream's
+content 257 ± 70 ms sooner; the stream answers a median 1.31 s from asked and the first draw is a median 2.40 s, under
+2.5 s in 12 of 18 loads. Neither target is met. The next causes are the wait for the worker's `ready` before the stream's
+mark (0.29 to 0.50 s), the lines' restore (0.60 s, the take 0.40 of it), the decode's per-line strings and key names
+(123,055 allocations) and a one-child index for `Outlines::hold` (its allocations fall by 58 % and its time by less than
+the spread, so it is not kept), §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -738,6 +741,49 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    draw, 2.84 s, are still far from 1 s and 2.5 s. The lines' restore ends a median 0.71 s after the stream is
    asked (`lines restored`), the take 0.44 s of it; what the rest of the answer waits on, after the restore, is
    the next mark to take.
+
+   *Measured at the content's read by name* (master at `0ded80e` against master with that one change). **The marks
+   (taken, then removed):** the scene's marks in milliseconds from the worker's mark `stream asked`, with temporary
+   marks in `stored` (`web/src/prodrome/content.ts`), in `dressing` and where the answer is posted, three warm loads of
+   each of three runs. After `lines restored` (500 to 700), the core's scope of the stream (`lines First scoped`)
+   takes 100 to 115; the content's read (`content First read`) takes 205 to 308 and **its time is one call**: in
+   `stored`, `getAllKeys` over the range the 61 names span returns 17,396 keys and takes 180 to 215 (a `count` of
+   the same range took 100 to 200 in the load and 41 to 79 alone, so the cost is the browser's walk of the range,
+   not the keys' transfer), then the reads by name, which the 61 names of 17,396 rows allow (`present` 61 of 17,396),
+   take 8 to 13; `content First held` follows by 5 to 85; `streamOf` (`stream drawn`) by 20 to 100; the dressing's
+   `blocks.get`, its join and the post of the answer by 2 to 190 in all. So the largest step after the restore is the
+   content's key scan, and it is inside `web/`. **A second finding, not cut:** the worker's mark `stream asked` is
+   set 285 to 500 ms (six loads) after the page's question reaches the worker, the question waiting on `ready` in
+   `worker.ts` (`loadCore` and the stores `questions.serve` makes); the scene's answer is measured from the question,
+   so this wait is in the answer's 1.4 s, and the plan's 0.74 s "after the restore, with no mark" is partly before the
+   mark, not after the restore. **The cut:** `stored` chooses its read by the lane, in one match: the lane `First` (the stream's
+   and a conversation's lines) reads each name by name and scans no range; `Behind` (the whole store) keeps the keys
+   and rows of the range in one read; `Ahead` (the prefetch), which wants the names present and no rows, keeps its
+   scan of the keys. The choice from the keys' count, which needed the scan, is gone. Read by name in a throwaway scene on the same store (17,629 rows, rates 1 and 0.67, one run
+   each): 64 names took 3 to 4 ms, 1,024 took 110 to 170 ms, 4,096 took 470 to 510 ms, 13,000 took 1.59 to 1.60 s and
+   17,000 took 1.80 to 2.01 s, where a scan of the range's keys and rows took 1.11 to 1.40 s. So a read of most of the
+   store is slower by name, by 0.2 to 0.4 s at 13,000 names and 0.6 to 0.7 s at all of them, and a sparse read is cut
+   by the whole of the scan; that is why `Behind`, which a search waits on, keeps its range read, and the cost is not
+   taken on. The break-even is at names of about 0.65 of the rows.
+   **In the browser:** the `bigstore` scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, the web as `build-web.sh` ships it
+   from each tree and the debug fixture server, three warm loads a run; six runs of each build, the builds
+   alternating, the old build first in the first three pairs and second in the last three, on a 4-core cloud
+   container with nothing else running. Eighteen loads of each build, milliseconds, before then after, mean with the
+   standard deviation and median: **the content held** (`content First held`, from the stream's mark) 1,041 (207),
+   median 1,003, and 784 (212), median 717, a fall of 257 ± 70 (one standard error of the difference), lower in six
+   of six runs by the median; **the take** 411 (90), median 406, and 403 (104), median 399, a fall of 8 ± 32, as it
+   should be, the change not touching it; **the stream's answer** 1,574 (359), median 1,509, and 1,410 (348),
+   median 1,312, a fall of 164 ± 118, lower in five of six runs; **the first draw** 2,743 (505), median 2,642, and
+   2,496 (491), median 2,402, a fall of 246 ± 166, lower in five of six runs and under 2.5 s in 7 of 18 loads before
+   and 12 of 18 after. The content's fall is what the change makes, 3.7 times its error; the answer's and the draw's
+   falls are 1.4 and 1.5 times theirs and about the content's size (257), so they are consistent with it and not
+   proved apart from it, as at the Prodrome's `Hash` of 32 bytes. **Neither target is met:** the stream answers in a
+   median 1.31 s, not under 1 s, and the first draw is a median 2.40 s, under 2.5 s in 12 of 18 loads, not in all.
+   **The next causes**, from the marks above, of the answer's median 1.31 s: (1) the wait for `ready` before the
+   stream's mark, 0.29 to 0.50 s, which is not marked inside (the core's fetch and compile, and the stores
+   `questions.serve` makes); (2) the lines' restore, 0.60 s from the mark, the take 0.40 of it, a Prodrome decode and
+   a stored format; (3) the core's scope of the stream, 0.11 s, and `streamOf`, 0.09 s. The next mark to take is the
+   wait for `ready`, split into `loadCore` and `questions.serve`.
 
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
