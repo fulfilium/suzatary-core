@@ -438,16 +438,6 @@ pub struct Pairing {
     pub code: String,
 }
 
-/// `POST /api/held/reveal`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Revealing {
-    /// As the placeholder prints it (`held:…`).
-    pub handle: String,
-    /// Must have read a file the handle names; `null` on a mail page.
-    pub conversation: Option<String>,
-}
-
 /// A replay of the request is answered [`RevealPayload::NotKept`], never the value.
 #[derive(Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
@@ -954,7 +944,6 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<WrittenName>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
-    visit.visit::<Revealing>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
     visit.visit::<SkeletonScope>();
@@ -1094,7 +1083,6 @@ mod tests {
         reads::<PostedObjects>(&serde_json::json!({"objects": ["Created(...)"]}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
-        reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));
         reads::<crate::clienterror::Sent>(&serde_json::json!({"kind": "error", "message": "m"}));
     }
 

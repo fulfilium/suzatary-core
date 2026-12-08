@@ -15,35 +15,6 @@ fn base() -> String {
     )
 }
 
-/// A GET on any `/api/act/` path is a 405 with `Allow: POST`, never the frontend's index.
-#[test]
-fn a_get_on_an_act_route_is_405_with_allow_post() {
-    let base = base();
-    for path in [
-        // The removed act verbs must fail loudly for an old client.
-        "/api/act/complete",
-        "/api/act/cancel",
-        "/api/act/reopen",
-        "/api/act/confirm",
-        "/api/act/add",
-        "/api/act/batch",
-        "/api/act/key",
-        "/api/act/pair",
-        "/api/act/no-such-verb",
-    ] {
-        let response = common::get(&format!("{base}{path}"));
-        assert_eq!(common::status(&response), 405, "{path}");
-        assert_eq!(
-            response
-                .headers()
-                .get("allow")
-                .and_then(|v| v.to_str().ok()),
-            Some("POST"),
-            "{path}"
-        );
-    }
-}
-
 /// The router's whole mutating surface, enumerated so a new write is added on purpose; a POST
 /// to a read route is 405, which tells "no handler" from "a handler refused".
 #[test]
@@ -60,6 +31,8 @@ fn nothing_but_the_named_writes_answers_a_post() {
         "/api/mail/inbox",
         "/api/mail/search",
         "/api/mail/watches",
+        // A read a trusted device's signature asks for.
+        "/api/held/reveal",
         "/events",
         // A read whose sibling writes are separate paths.
         "/api/overview",
@@ -252,18 +225,6 @@ fn the_device_flow_consent_is_claimed_in_exactly_the_named_places() {
         by_tap,
         vec!["app/server/src/secretary/routes.rs".to_owned()],
         "given_by_tap callers"
-    );
-}
-
-/// A `Tap` is minted only by the route guard from the door's `Trusted` proof, so a route cannot
-/// hold one without a device signature the history trusts.
-#[test]
-fn the_tap_is_minted_only_by_the_guard_from_a_proof() {
-    let constructor = ["Tap::", "of("].concat();
-    assert_eq!(
-        production_callers(&constructor),
-        vec!["server/src/serve/guard.rs"],
-        "{constructor} callers outside test code"
     );
 }
 

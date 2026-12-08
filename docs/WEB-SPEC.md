@@ -44,7 +44,7 @@ fourth:
    asks for an answer block by its sha, a reading page by todo id and a
    briefing by date.
 3. **The generated decoders** (`web/src/wire/generated/payload.ts`), through
-   `http.get`, `http.act` or `d.json`: the only way wire bytes, and the wasm's
+   `http.get` or `d.json`: the only way wire bytes, and the wasm's
    answers, become a typed value.
 
 ## 3. The laws no test checks

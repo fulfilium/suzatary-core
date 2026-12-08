@@ -61,6 +61,21 @@ pub(crate) async fn kept(request: Request, next: Next) -> Response {
     response
 }
 
+/// An answer whose bytes no tag may stand for, since a tag of a value is a guess's test.
+/// [`super::validated::revalidated`] leaves it untagged.
+pub(crate) struct Untagged<T>(pub T);
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NoTag;
+
+impl<T: IntoResponse> IntoResponse for Untagged<T> {
+    fn into_response(self) -> Response {
+        let mut response = self.0.into_response();
+        response.extensions_mut().insert(NoTag);
+        response
+    }
+}
+
 /// A refusal on the wire: one body shape, the server's own sentence.
 pub(crate) fn refused(refusal: &Refusal) -> Response {
     let mut response = (

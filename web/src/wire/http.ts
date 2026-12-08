@@ -311,12 +311,8 @@ export namespace http {
     console.debug(`request POST ${path} name=${t.name} at=${t.at} status=${status} ${stages}`)
   }
 
-  // `bound` is how long, in ms, an act waits for its answer; a caller that sets one asks the box what happened instead of waiting forever.
-  export const act = <A>(path: string, body: unknown, decoder: d.Decoder<A>, bound?: number): Promise<A> =>
-    inflight.held(acting(path, actRequest(body), bound, "Page")).then(t => decoded(path, decoder, JSON.parse(t)))
-
   // A post the browser still delivers once the page is gone (`keepalive`), within its 64 KiB for such requests: a larger
-  // one goes as `act` does, and what it carried is posted again at the next load.
+  // one goes as `acted` does, and what it carried is posted again at the next load.
   // Bounded like a read, so nothing waits on it for ever: an unanswered post goes with the next sync.
   export const handOver = <A>(path: string, body: unknown, decoder: d.Decoder<A>): Promise<A> =>
     inflight.held(acting(path, actRequest(body), wait.MS, "Outlives")).then(t => decoded(path, decoder, JSON.parse(t)))

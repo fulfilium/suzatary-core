@@ -49,7 +49,11 @@ pub(crate) async fn revalidated(request: Request, next: Next) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.starts_with("application/json"));
-    if !get || response.status() != StatusCode::OK || !json {
+    if !get
+        || response.status() != StatusCode::OK
+        || !json
+        || response.extensions().get::<super::reply::NoTag>().is_some()
+    {
         return response;
     }
     let (mut parts, body) = response.into_parts();

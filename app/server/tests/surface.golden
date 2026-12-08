@@ -4,7 +4,6 @@
 # asks, under a deployment that signs: signed, a device key the history trusts for the
 # actor signed the request; possession, the key the request asks for signed it; -, nothing.
 GET /api/about read -
-GET /api/act/{*verb} read -
 GET /api/briefings read -
 GET /api/briefings/{date} read -
 GET /api/calendar/{date} read -
@@ -13,7 +12,7 @@ POST /api/client-errors write -
 GET /api/content read -
 POST /api/devices/ask act possession
 GET /api/fold read -
-POST /api/held/reveal tap signed
+GET /api/held/reveal device signed
 GET /api/mail/inbox read -
 GET /api/mail/message/{id} read -
 GET /api/mail/search read -

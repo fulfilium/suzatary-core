@@ -34,9 +34,7 @@ pub fn table() -> Vec<Route> {
         Route::post("/api/client-errors", Scope::Box, the_box::client_errors),
         // Only the tap on its card, from a trusted device, trusts the asking device.
         Route::post("/api/devices/ask", Scope::Box, devices::ask),
-        Route::post("/api/held/reveal", Scope::Box, held::reveal),
-        // A GET under /api/act/ is 405 here, or the catch-all would answer the index.
-        Route::special("/api/act/{*verb}", Scope::Box, get(the_box::act_read)),
+        Route::get("/api/held/reveal", Scope::Box, held::reveal),
         Route::get("/api/overview", Scope::Box, settings::overview),
         // A GET with no CSRF triple: the one-use state, taken only for the tapping actor, admits it.
         Route::get(
