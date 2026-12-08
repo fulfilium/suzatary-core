@@ -549,9 +549,10 @@ pub struct MePayload {
     pub zone: String,
 }
 
-/// `POST /api/author`: the authoring without the append.
+/// What a write spells: the todo it is about, its event, and for a subtodo the revision of its
+/// parent, which a replica seals after the event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-pub struct AuthoredPayload {
+pub struct Spelled {
     pub todo: String,
     pub event: String,
     pub revision: Option<String>,
@@ -914,7 +915,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<AboutPayload>();
     visit.visit::<PortalPayload>();
     visit.visit::<ReleasesPayload>();
-    visit.visit::<AuthoredPayload>();
+    visit.visit::<Spelled>();
     visit.visit::<MemoryPayload>();
     visit.visit::<RecordPayload>();
     visit.visit::<InboxProposalsPayload>();

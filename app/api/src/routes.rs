@@ -7,7 +7,6 @@ use prodrome_data::schema::Schema;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
 use std::collections::BTreeMap;
 use suzatary_base::escape::Escaped;
-use suzatary_base::zone::Moment;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
 use suzatary_release::release::{Plan, Reading, Released, binding};
@@ -25,7 +24,7 @@ use prodrome_data::policy::Untrusted;
 use prodrome_fpl::observe::Observation;
 use prodrome_term::fpl;
 use prodrome_todo::event;
-use suzatary_record::record::{ChainEvent, Sides, TodoEvent};
+use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::believed::{Believed, ChainSides as _, records};
 
 use crate::query;
@@ -54,11 +53,9 @@ use suzatary_record::record;
 use suzatary_signatures::signatures;
 use suzatary_store::receipt;
 use suzatary_store::wire::store::SinceRead;
-use suzatary_todo::authoring::Door;
 use suzatary_todo::render::Render;
-use suzatary_todo::waits::Waits;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
-use suzatary_todo::{authoring, reading, view};
+use suzatary_todo::{reading, view};
 use suzatary_topics::secretary::readings;
 
 /// Every head, sorted, with none of them picked.
@@ -1844,204 +1841,29 @@ pub fn author(
     chain: &ChainPolicy,
     request: &wire::Authoring,
     actor: &Actor,
-) -> Answered<wire::AuthoredPayload> {
+) -> Answered<wire::Spelled> {
     let sides = store.sides()?;
-    let nodes = &sides.0;
     let at = clock.now();
-    let (todo, event) = match request {
+    let known: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
+    let writing = crate::authored::Writing {
+        chain: chain.name.as_str(),
+        untrusted: &chain.untrusted,
+        categories: &known,
+        zone: deployment.zone,
+    };
+    let written = match request {
         wire::Authoring::Add(new) => {
-            let (todo, event, revision) = add(deployment, chain, &sides, new, at, actor, typeset)?;
-            return Ok(wire::AuthoredPayload {
-                todo,
-                event: event::canonical(&event),
-                revision: revision.as_ref().map(event::canonical),
-            });
+            crate::authored::add(&sides, new, at, actor.as_str(), writing, typeset)?
         }
         wire::Authoring::Update(update) => {
-            let wire::UpdateTodo { todo, patch, note } = &**update;
-            let id = todo_id(todo)?.to_owned();
-            let Some(before) = suzatary_todo::todos::current(nodes, at, &id) else {
-                return Err(Refusal::not_found(format!(
-                    "no todo with id {} on the chain",
-                    shown(&id)
-                )));
-            };
-            capped_patch(patch)?;
-            let known: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
-            let event = authoring::update_todo(
-                &before,
-                patch,
-                Moment {
-                    at,
-                    zone: deployment.zone,
-                },
-                actor.as_str(),
-                Door {
-                    categories: &known,
-                    waits: &Waits::of(chain.name.as_str(), &sides, at, &chain.untrusted)?,
-                },
-                note,
-                typeset,
-            )?;
-            (id, event)
+            crate::authored::update(&sides, update, at, actor.as_str(), writing, typeset)?
         }
     };
-    Ok(wire::AuthoredPayload {
-        todo,
-        event: event::canonical(&event),
-        revision: None,
-    })
-}
-
-/// A new todo through the one authoring path, under an id no event has mentioned.
-fn add(
-    deployment: &Deployment,
-    chain: &ChainPolicy,
-    sides: &Sides,
-    new: &wire::NewTodo,
-    at: Datetime,
-    actor: &Actor,
-    typeset: &dyn suzatary_base::capability::Typeset,
-) -> Result<(String, TodoEvent, Option<TodoEvent>), Refusal> {
-    let mut fields = new.fields.clone();
-    capped("body", &fields.body, MAX_BODY_CHARS)?;
-    capped("rationale", &fields.rationale, MAX_RATIONALE_CHARS)?;
-    capped("detail", &fields.detail, MAX_DETAIL_CHARS)?;
-    capped("waiting_on", &fields.waiting_on, MAX_WAITING_ON_CHARS)?;
-    let known: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
-    // The app always files a todo somewhere; "" is a category only a kind that sets its own has.
-    if !known.contains(&fields.category.as_str()) {
-        let mut sorted = known.clone();
-        sorted.sort_unstable();
-        return Err(Refusal::bad_request(format!(
-            "category must be one of {sorted:?}, got {}",
-            shown(&fields.category)
-        )));
-    }
-    if fields.rationale.trim().is_empty() {
-        APP_RATIONALE.clone_into(&mut fields.rationale);
-    }
-    let taken: std::collections::BTreeSet<String> = sides
-        .0
-        .iter()
-        .filter_map(|node| node.event())
-        .map(|e| e.todo().as_str().to_owned())
-        .collect();
-    let todo = match &new.id {
-        None => authoring::fresh_id(&authoring::slug(&fields.body)?, &taken)?,
-        Some(named) => {
-            let named = todo_id(named)?.to_owned();
-            if taken.contains(&named) {
-                return Err(Refusal::conflict(format!(
-                    "todo {} already exists — the chain has mentioned it before",
-                    shown(&named)
-                )));
-            }
-            named
-        }
-    };
-    let waits = &Waits::of(chain.name.as_str(), sides, at, &chain.untrusted)?;
-    let new_todo = authoring::NewTodo {
-        todo: todo.clone(),
-        fields,
-        source: None,
-        subtodos: Vec::new(),
-    };
-    let Some(parent) = &new.parent else {
-        let now = Moment {
-            at,
-            zone: deployment.zone,
-        };
-        let event = authoring::build_todo(
-            &new_todo,
-            now,
-            actor.as_str(),
-            Door {
-                categories: &known,
-                waits,
-            },
-            typeset,
-        )?;
-        return Ok((todo, event, None));
-    };
-    let Some(record) = suzatary_todo::todos::current(&sides.0, at, todo_id(parent)?) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain to be a parent",
-            shown(parent)
-        )));
-    };
-    let believed =
-        Believed::of(sides, at, &chain.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
-    let (event, revision) = authoring::build_subtodo(
-        &new_todo,
-        &record,
-        &believed.stores(),
-        Moment {
-            at,
-            zone: deployment.zone,
-        },
-        actor.as_str(),
-        Door {
-            categories: &known,
-            waits,
-        },
-        typeset,
-    )?;
-    Ok((todo, event, Some(revision)))
-}
-
-/// Why this priority when the optional line is blank: where the number came from.
-pub(crate) const APP_RATIONALE: &str = "Set by hand in the app.";
-/// An action line, not a document.
-pub const MAX_BODY_CHARS: usize = 2000;
-/// A sentence.
-pub(crate) const MAX_RATIONALE_CHARS: usize = 500;
-/// A screen and a half, generously.
-pub(crate) const MAX_DETAIL_CHARS: usize = 8000;
-/// A sentence.
-pub(crate) const MAX_WAITING_ON_CHARS: usize = 500;
-/// A checklist that long is a mistake, not a todo.
-pub(crate) const MAX_SUBTODOS: usize = 200;
-
-/// A change's prose within the caps a new todo's has.
-fn capped_patch(patch: &suzatary_record::todo::TodoPatch) -> Result<(), Refusal> {
-    for (name, text, cap) in [
-        ("body", &patch.body, MAX_BODY_CHARS),
-        ("detail", &patch.detail, MAX_DETAIL_CHARS),
-        ("detail_append", &patch.detail_append, MAX_DETAIL_CHARS),
-        ("rationale", &patch.rationale, MAX_RATIONALE_CHARS),
-        ("waiting_on", &patch.waiting_on, MAX_WAITING_ON_CHARS),
-    ] {
-        if let Some(text) = text.set() {
-            capped(name, text, cap)?;
-        }
-    }
-    if let Some(subtodos) = patch.subtodos.set() {
-        if subtodos.len() > MAX_SUBTODOS {
-            return Err(Refusal::bad_request(format!(
-                "subtodos is capped at {MAX_SUBTODOS} lines, got {}",
-                subtodos.len()
-            )));
-        }
-        for sub in subtodos {
-            capped("subtodos[].body", &sub.body, MAX_BODY_CHARS)?;
-        }
-    }
-    Ok(())
-}
-
-fn capped(name: &str, text: &str, cap: usize) -> Result<(), Refusal> {
-    let count = text.chars().count();
-    if count > cap {
-        return Err(Refusal::bad_request(format!(
-            "{name} is capped at {cap} characters, got {count}"
-        )));
-    }
-    Ok(())
+    Ok(written.spelled())
 }
 
 /// A todo id off the wire, checked before it touches a path: `..` is a perfectly good string.
-fn todo_id(value: &str) -> Result<&str, Refusal> {
+pub(crate) fn todo_id(value: &str) -> Result<&str, Refusal> {
     static TODO_ID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"\A[a-z0-9_-]+\z").expect("a literal pattern")
     });

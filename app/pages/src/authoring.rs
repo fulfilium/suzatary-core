@@ -1,7 +1,7 @@
 //! The one path every edit of a todo takes: the box prints the event (`POST /api/<chain>/author`),
 //! and the page seals it onto the chain's replica.
 
-use suzatary_api::wire::{AuthoredPayload, Authoring};
+use suzatary_api::wire::{Authoring, Spelled};
 
 use crate::places::Question;
 use crate::runtime::{Act, AppEffect, Body, Effect, Secret};
@@ -32,7 +32,7 @@ pub(crate) fn sealed<A>(
     answer: Answer,
     ask: impl Fn(&str, Seal) -> A,
 ) -> Result<Sealed<A>, String> {
-    let printed: AuthoredPayload = answered(answer)?;
+    let printed: Spelled = answered(answer)?;
     let todo = printed.todo;
     let seals = std::iter::once((Seal::Event, printed.event))
         .chain(printed.revision.map(|r| (Seal::Parent, r)))

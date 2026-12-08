@@ -285,7 +285,7 @@ pub(crate) fn take_objects(
 /// `POST …/author`: the authoring without the append; the write's decision, so the write's guard.
 pub(crate) fn author(
     call: &Call<Actor, (), wire::Authoring>,
-) -> Result<Json<wire::AuthoredPayload>, Refusal> {
+) -> Result<Json<wire::Spelled>, Refusal> {
     let named = call
         .chain
         .policy
