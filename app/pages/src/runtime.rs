@@ -577,6 +577,10 @@ pub(crate) enum Act {
     Build {
         todo: String,
     },
+    /// A stored secret, by its handle, for which the box files the card asking for a new value.
+    Replace {
+        handle: String,
+    },
     /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
     Lifecycle {
         chain: String,

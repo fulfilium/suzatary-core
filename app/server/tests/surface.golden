@@ -34,7 +34,6 @@ GET /api/secretary/conversations/{conversation}/proposals/{index}/key read -
 GET /api/secretary/conversations/{conversation}/stream read -
 GET /api/secretary/memory read -
 GET /api/secretary/record read -
-POST /api/secretary/replace/{handle} write signed
 GET /api/skeleton read -
 GET /api/stores/events read -
 GET /api/stores/inbox/skeleton read -

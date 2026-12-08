@@ -35,7 +35,7 @@ static TRUSTING: std::sync::LazyLock<suzatary_signatures::signatures::Trusting> 
         .expect("reads")
     });
 
-fn asks() -> [Ask; 5] {
+fn asks() -> [Ask; 6] {
     [
         Ask::Forget { fact: FactId(3) },
         Ask::Retract {
@@ -50,6 +50,9 @@ fn asks() -> [Ask; 5] {
         },
         Ask::Build {
             todo: "todo:life/reply".parse().expect("a ref"),
+        },
+        Ask::Replace {
+            handle: suzatary_stores::asks::SecretHandle::new("0123456789abcdef").expect("a handle"),
         },
     ]
 }

@@ -5,7 +5,7 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_memory::secretary::memory::FactId;
 use suzatary_signatures::devices::PushToken;
-use suzatary_stores::asks::{Answer, Ask, AskEvent, Standing, latest, read, waits};
+use suzatary_stores::asks::{Answer, Ask, AskEvent, SecretHandle, Standing, latest, read, waits};
 use suzatary_triage::mail::watch::WatchId;
 use wasm_bindgen::prelude::*;
 
@@ -33,6 +33,9 @@ enum Spelled {
     Build {
         todo: String,
     },
+    Replace {
+        handle: String,
+    },
 }
 
 /// An ask a page draws, as the web spells it: a push token is the shell's, no page's.
@@ -58,7 +61,7 @@ impl Drawing {
             Ask::Build { todo } => Some(Drawing::Build {
                 todo: todo.to_string(),
             }),
-            Ask::Register { .. } => None,
+            Ask::Register { .. } | Ask::Replace { .. } => None,
         }
     }
 }
@@ -90,6 +93,9 @@ fn ask_of(ask: &str) -> Result<Ask, JsError> {
         },
         Spelled::Build { todo } => Ask::Build {
             todo: todo.parse().map_err(|e| refused(format!("todo: {e}")))?,
+        },
+        Spelled::Replace { handle } => Ask::Replace {
+            handle: SecretHandle::new(&handle).map_err(|e| refused(format!("handle: {e}")))?,
         },
     })
 }

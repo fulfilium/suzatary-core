@@ -168,7 +168,13 @@ impl Act {
                     code: code.clone(),
                 })),
             ),
-            Act::Replace { handle } => post(Question::Replace(handle), Body::Empty {}),
+            Act::Replace { handle } => Effect::Other(AppEffect::Act {
+                act: runtime::Act::Replace {
+                    handle: handle.clone(),
+                },
+                ask: Ask::Run(self.clone()),
+                secret: runtime::Secret::None,
+            }),
         }
     }
 }
@@ -560,12 +566,9 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 m.pairing = Pairing::Closed;
                 vec![again()]
             }
-            Act::Replace { .. } => vec![
-                Effect::Toast {
-                    words: "Type the new value in the card on this line; the old one stays until you store it.".to_owned(),
-                },
-                again(),
-            ],
+            Act::Replace { .. } => vec![Effect::Toast {
+                words: "The card for the new value comes to this line; the old one stays until you store it.".to_owned(),
+            }],
         },
     }
 }

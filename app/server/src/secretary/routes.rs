@@ -65,6 +65,7 @@ use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures;
 use suzatary_signatures::signatures::{Endorsement, Enrolling, Enrolment, Tap};
 use suzatary_store::store::Prodrome;
+use suzatary_stores::asks::SecretHandle;
 use suzatary_topics::secretary::readings::{self, Draw, Dress, Window};
 use suzatary_topics::secretary::tap_drawn::Here;
 use suzatary_topics::secretary::{build, filed};
@@ -313,11 +314,11 @@ fn begun(caps: &Server<'_>, title: &str, first: Option<&Plain>) -> Result<Conver
     Ok(id)
 }
 
-/// File the box's Secret card for a new value of `handle`'s secret, unless one already asks.
-pub fn replace(caps: &Server<'_>, cards: &Cards<'_>, handle: &str) -> Result<(), Refusal> {
-    let name = cards
+/// The stored secret `handle` names, if a Secret card may ask for it.
+pub fn replaceable(cards: &Cards<'_>, handle: &SecretHandle) -> Result<Settable, Refusal> {
+    cards
         .settables
-        .by_handle(handle)
+        .by_handle(handle.as_str())
         .filter(|name| {
             cards
                 .settables
@@ -327,9 +328,14 @@ pub fn replace(caps: &Server<'_>, cards: &Cards<'_>, handle: &str) -> Result<(),
         .ok_or_else(|| {
             Refusal::not_found(format!(
                 "no secret this deployment stores is named {}",
-                suzatary_base::refusal::shown(handle)
+                suzatary_base::refusal::shown(handle.as_str())
             ))
-        })?;
+        })
+}
+
+/// File the box's Secret card for a new value of `handle`'s secret, unless one already asks.
+pub fn replace(caps: &Server<'_>, cards: &Cards<'_>, handle: &SecretHandle) -> Result<(), Refusal> {
+    let name = replaceable(cards, handle)?;
     let at = caps.secretary.clock.now();
     suzatary_cards::secretary::fixes::replace(&name, at)
         .holding()
