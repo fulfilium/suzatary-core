@@ -9,8 +9,7 @@ cannot reach 1 s on the present design and its cut is not made. The names' `Hash
 a median 1.45 s from asked (1.70 before) and the first draw is a median 2.84 s (3.08 before), under 2.5 s in 3 of 18
 loads. The content's read by name (the stream's 61 names no longer scan the store's 17,396 keys) holds the stream's
 content 257 ± 70 ms sooner; the stream answers a median 1.31 s from asked and the first draw is a median 2.40 s, under
-2.5 s in 12 of 18 loads. Neither target is met. The next causes are the wait for the worker's `ready` before the stream's
-mark (0.29 to 0.50 s), the lines' restore (0.60 s, the take 0.40 of it), the decode's per-line strings and key names
+2.5 s in 12 of 18 loads. Neither target is met at that host. The wait for the worker's `ready` is the core's compile (0.32 to 0.42 s of 500 to 690 ms from the worker's start) and the stream waits on it 0.09 to 0.19 s, not 0.29 to 0.50; starting the worker as the loader names the build is not kept (the answer falls 56 ± 81 ms, the first draw rises 172 ± 132 ms). On another host master's medians are 0.93 s and 1.81 s, so the targets are not claimed. The next causes are the page's own compile of the same module, the module's size, the lines' restore (0.60 s, the take 0.40 of it), the decode's per-line strings and key names
 (123,055 allocations) and a one-child index for `Outlines::hold` (its allocations fall by 58 % and its time by less than
 the spread, so it is not kept), §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
@@ -784,6 +783,38 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    `questions.serve` makes); (2) the lines' restore, 0.60 s from the mark, the take 0.40 of it, a Prodrome decode and
    a stored format; (3) the core's scope of the stream, 0.11 s, and `streamOf`, 0.09 s. The next mark to take is the
    wait for `ready`, split into `loadCore` and `questions.serve`.
+
+   *Measured at the `ready` wait* (master at `67db7e1`, the same scene, on another host than the paragraphs above). **The marks (taken, then removed):** the
+   worker's marks from its start, in `worker.ts`, in `loadCore` and in `questions.serve`, and the page's marks where
+   it makes the worker and posts the stream; three warm loads. From the worker's start to the core's load: the
+   module's response headers 8 to 105 ms, the glue's import 98 to 186 ms (beside the headers), then the compile and
+   instantiate of the 8 MB module 319 to 418 ms, ending 500 to 690 ms after the start. `questions.serve` makes its
+   stores in 3 ms, and the stream is asked 3 to 5 ms after that. **A correction to the finding above:** the 0.29 to
+   0.50 s matches a count from the worker's first message, which is not the stream's question: the page asks `Events`,
+   `Shown` and others 80 to 100 ms after it makes the worker, and posts the stream 317 to 506 ms after it makes the
+   worker, when the page's own work ahead of the question is done. So the stream waits on `ready` 94 to 187 ms, of the
+   core's 500 to 690 ms; the largest step is the module's compile (0.32 to 0.42 s), and `serve`'s stores are no part of
+   the wait. **The cut:** the loader (`boot.ts`) started the worker as it names the build, before `app.js` is fetched,
+   and the app took it at its first question (as `primed` hands over the first read), keeping what the worker said
+   before then. **In the browser:** the `bigstore` scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, six runs of each build,
+   three warm loads a run, the builds alternating, the old build first in the first three pairs and second in the last
+   three. Eighteen loads of each, before then after, milliseconds, mean (standard deviation) and median: **the
+   stream's answer** 1,022 (226), median 931, and 966 (260), median 905, a fall of 56 ± 81 (one standard error of the
+   difference), lower in three of six runs by the median; **the first draw** 1,921 (318), median 1,811, and 2,093
+   (462), median 1,998, a rise of 172 ± 132, under 2.5 s in 17 of 18 loads before and 14 of 18 after. The answer's
+   fall is under its spread and the draw is slower. The new build was slower in the three pairs where the old ran first
+   (first draw medians 2.68, 2.77, 2.21 s against 1.88, 2.11, 1.80 s) and level in the three where it ran first (1.81,
+   1.91, 1.60 s against 1.78, 1.77, 1.81 s), so the order matters and no run shows a gain. A likely reason, not
+   measured: with the browser held to 0.67 of a core, the worker's compile ahead of the page's own start takes the
+   page's time. **The cut is not kept.** On this host master's medians
+   are 0.93 s for the answer (under 1 s in 12 of 18 loads) and 1.81 s for the first draw; they were 1.31 s and 2.40 s
+   on the host of the paragraphs above, so the host's speed moves them by more than any cut here, and this paragraph
+   does not say the targets are met. **The next causes:** (1) the page compiles a second copy of the same 8 MB module
+   on its main thread (`loadCore` in `pages/local.ts` and `typst/page.ts`, begun at about 0.9 s on the page's clock,
+   while the worker's compile ends); a `WebAssembly.Module` can be handed to the worker, so one compile serves both;
+   its cost is not measured; (2) the worker's own compile of the module, 0.32 to 0.42 s, which falls with the module's
+   size (`measuremodulesize`); (3) the lines' restore and the core's scope, as above. The next mark to take is the
+   page's `loadCore` on its main thread.
 
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
