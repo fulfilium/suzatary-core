@@ -1,5 +1,5 @@
 //! The lines' own rule for what a tab posts to them: a tab writes a rename, an opening, a setup,
-//! a person's turn, a stop and an `Again`, each sealed as the box seals it, under the current
+//! a person's turn, a stop, an `Again` and an erasure of words, each sealed as the box seals it, under the current
 //! redaction rules, by the actor its signer proves, and each opening under its own conversation's
 //! id.
 //!
@@ -35,6 +35,7 @@ use prodrome_data::literal::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
+use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::{KeyName, TextKey};
 use suzatary_memory::secretary::words::{Gone, Words};
 use suzatary_signatures::signatures::Seat;
@@ -263,6 +264,7 @@ impl Admission for LinesRule {
             .or_else(|| sealed(line, keys, post.world).err())
             .or_else(|| said(change, keys, post).err())
             .or_else(|| stops(change, held).err())
+            .or_else(|| erases(change, held).err())
             .or_else(|| again(change, post).err())
             .or_else(|| room(change, post).err())
     }
@@ -359,7 +361,7 @@ fn begins(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
                 )))
             }
         }
-        LineShape::Stopped { .. } | LineShape::Again { .. } => {
+        LineShape::Stopped { .. } | LineShape::Again { .. } | LineShape::Erased { .. } => {
             if held.conversations.contains(conversation) {
                 Ok(())
             } else {
@@ -379,7 +381,6 @@ fn begins(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
         | LineShape::Kept { .. }
         | LineShape::Scoped { .. }
         | LineShape::Coding { .. }
-        | LineShape::Erased { .. }
         | LineShape::Resealed { .. }
         | LineShape::Began { .. } => Err(Inadmissible::finally(format!(
             "the box alone writes a {} line",
@@ -434,7 +435,22 @@ fn stamped(
             Namer::Person { .. } | Namer::Job { .. } => Err(someone_else()),
         },
         LineShape::Stopped { by } | LineShape::Again { by, .. } if by.as_str() == poster => Ok(()),
-        LineShape::Stopped { .. } | LineShape::Again { .. } => Err(someone_else()),
+        LineShape::Erased {
+            erasure: Erasure::Asked { by },
+            ..
+        } if by.as_str() == poster => Ok(()),
+        LineShape::Stopped { .. }
+        | LineShape::Again { .. }
+        | LineShape::Erased {
+            erasure: Erasure::Asked { .. },
+            ..
+        } => Err(someone_else()),
+        LineShape::Erased {
+            erasure: Erasure::Forgot { .. },
+            ..
+        } => Err(Inadmissible::finally(
+            "a fact forgotten erases its copies, and the box alone writes that",
+        )),
         LineShape::Said { by, .. } => {
             let signed = |seat| *by == Some(Stamp::Actor(Speaker::at(poster, seat)));
             if post
@@ -461,7 +477,6 @@ fn stamped(
         | LineShape::Kept { .. }
         | LineShape::Scoped { .. }
         | LineShape::Coding { .. }
-        | LineShape::Erased { .. }
         | LineShape::Resealed { .. }
         | LineShape::Began { .. } => Ok(()),
     }
@@ -663,6 +678,26 @@ fn stops(change: &Change<LineEvent>, held: &Held<'_>) -> Result<(), Inadmissible
             && is_turn(&written.entry)
     });
     if waiting { Ok(()) } else { Err(nothing()) }
+}
+
+/// Whether an erasure names words the conversation holds: some, each a slot by the key it was first
+/// sealed under, since an erasure of a reseal's own key alone would leave the slot's first seal open on
+/// a device that never held that key.
+fn erases(change: &Change<LineEvent>, held: &Held<'_>) -> Result<(), Inadmissible> {
+    let LineShape::Erased { keys, .. } = change.event.shape() else {
+        return Ok(());
+    };
+    let slots = held
+        .transcript(change.event.conversation())
+        .ok_or_else(|| Inadmissible::finally("no conversation to erase words of"))?;
+    let slots = slots.slots();
+    if !keys.is_empty() && keys.iter().all(|key| slots.contains(key)) {
+        Ok(())
+    } else {
+        Err(Inadmissible::finally(
+            "an erasure names the words of a conversation it is in, each by the first key of its slot",
+        ))
+    }
 }
 
 /// Whether a line that asks again does so of a conversation as the tab read it: a regenerate's

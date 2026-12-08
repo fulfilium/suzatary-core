@@ -103,6 +103,44 @@ fn the_tab_s_own_line_is_the_line_the_box_serves() {
     assert_reads_alike(&boxed, &box_keys, print, slot_keys.of(&name));
 }
 
+/// A tab erases words it wrote: its `Erased` line names the slot by the key the tab drew, the box's
+/// rule takes it as it takes the tab's other lines, and the words read as erased from then on.
+#[test]
+fn a_tab_erases_the_words_it_wrote() {
+    let lines = opened_box();
+    let first = skeleton(&lines);
+    let mut tab =
+        HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(first.clone())).expect("the tab pulled");
+    let ada = suzatary_testkit::world::ada();
+    let (renamed, rename) = sealed(
+        &mut tab,
+        Sealing::Rename {
+            conversation: DEFAULT.clone(),
+            title: Title::new("The zephyr filing").expect("a title"),
+        },
+        1,
+        &fixed(9),
+    );
+    let (erased, _) = sealed(
+        &mut tab,
+        Sealing::Erase {
+            conversation: DEFAULT.clone(),
+            lines: suzatary_conversations::nonempty::NonEmpty::new(rename, Vec::new()),
+        },
+        2,
+        &fixed(10),
+    );
+    let _ = handed_over(&lines, &renamed[0].node, &ada);
+    let read = conversations::read(lines.conversations(), &DEFAULT).expect("read");
+    assert!(read.title.get().is_some(), "the words read before");
+    let _ = handed_over(&lines, &erased[0].node, &ada);
+    let read = conversations::read(lines.conversations(), &DEFAULT).expect("read");
+    assert!(
+        read.title.get().is_none(),
+        "and are erased once the box holds the line"
+    );
+}
+
 /// What `keys` open: each slot under its key, any other gone.
 fn opens(
     keys: &[suzatary_memory::secretary::locked_text::TextKey],
