@@ -29,8 +29,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<settings::Flags>();
     d.visit::<settings::Device>();
     d.visit::<suzatary_pages::inbox::Flags>();
-    d.visit::<runtime::Outcome>();
-    d.visit::<suzatary_pages::intents::Intents>();
+    d.visit::<suzatary_pages::pending::Asks>();
     d.visit::<suzatary_pages::waiting::InboxRead>();
     d.visit::<suzatary_pages::secretary::Flags>();
     d.visit::<suzatary_pages::secretary::Streamed>();

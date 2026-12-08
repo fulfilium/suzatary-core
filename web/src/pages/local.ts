@@ -13,8 +13,6 @@ import onscreen, { store } from "../app/store"
 import { loadCore } from "../stores/core"
 import signer from "../stores/signer"
 import storesync from "../stores/storesync"
-import intentsync from "../stores/intentsync"
-import intents from "../stores/intents"
 import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
@@ -129,12 +127,8 @@ export namespace local {
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
 
-  const held = async (): Promise<text.Text<Answer<"Intents">>> => {
-    const t = intentsync.held()
-    const core = await loadCore()
-    return text.said(core.local_intents(JSON.stringify([...t.asked].map(([key, v]) => ({ act: v.act, answer: v.answer, retracted: !intents.isIn(t, key) })))))
-  }
-  const asking = reading.againOn(asked.question(held), intentsync.watch)
+  // The asks of the box, each as its latest asking stands in the asks store; read again when the replicas move.
+  const asking = reading.againOn(asked.question(async (): Promise<text.Text<Answer<"Asks">>> => text.said(await storesync.asks())), storesync.watch)
 
   // One per conversation for the tab's life: what the box holds, and the other words a conflict sets beside it.
   const boxes = new Map<string, { readonly draft: drafts.Draft; box: draftbox.T }>()
@@ -218,7 +212,7 @@ export namespace local {
     Window: l => reading.againOn(fromFirst(l), heard => storesync.watchConversation(l.id, heard)),
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
-    Intents: () => asking,
+    Asks: () => asking,
     Draft: l => printed(draftOf(l.id)),
     Ui: l => printed(page(l.key)),
     Scroll: (_, box) => {

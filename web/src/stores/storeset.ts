@@ -19,7 +19,7 @@ import lo from "../algebra/lo"
 import once from "../algebra/once"
 import type rendered from "../app/rendered"
 import storereads from "../wire/storereads"
-import type { Act, Sealing } from "../wire/generated/pages"
+import type { Sealing } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import d from "../wire/decoder"
 import time from "../app/time"
@@ -37,8 +37,8 @@ export namespace storeset {
 
   export type Scope = "Inbox" | "Stream" | "All"
 
-  // A line this tab seals: a page's, or a rename, which the shell asks.
-  export type Line = Sealing | Extract<Act, { readonly type: "Rename" }>
+  // A line this tab seals, as a page asks it.
+  export type Line = Sealing
   // What a seal tells the page of it: its name, and its conversation, a new one's the id of its opening line.
   export type Told = Pick<Sealed, "name" | "conversation">
   // What the owner asked of a card by tapping it, as the core's `TapAnswer` spells it.
@@ -53,11 +53,6 @@ export namespace storeset {
   // The stream reads the lines and the topics, never the inbox or the asks, so it does not wait for their restore.
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Stream", "All"]
-
-  // What the asks store holds of an ask: no answer rests on it yet, or the box's.
-  export type Standing =
-    | { readonly type: "Waiting" | "Done" | "Found" | "Conflict" }
-    | { readonly type: "Declined"; readonly reason: string }
 
   // A topic write and the names of the objects its events made, kept while the box has not taken them.
   type Kept = { readonly write: topics.Write; readonly at: string; readonly actor: string; readonly names: readonly string[] }
@@ -90,11 +85,11 @@ export namespace storeset {
     // The owner's `tap` of the proposal `proposal`, sealed over the heads of its register as the tab holds them, signed,
     // kept and read at once, handed over behind the answer. The card's outcome is the box's, never this tab's.
     readonly tap: (proposal: string, tap: Tap, at: string, actor: string) => Promise<void>
-    // The ask `ask` (an `asks.Ask` as JSON) sealed as `actor`'s, signed and kept, handed over behind the answer: the name
-    // it holds in the asks store.
-    readonly ask: (ask: string, at: string, actor: string) => Promise<string>
-    // Where the ask named `name` stands in this tab's asks store.
-    readonly standing: (name: string) => Standing
+    // The ask `ask` (a page's `Act` of the box, as JSON) sealed as `actor`'s, signed and kept, handed over behind the
+    // answer; none where the latest asking of the same ask still waits for the box.
+    readonly ask: (ask: string, at: string, actor: string) => Promise<void>
+    // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
+    readonly asked: () => Promise<string>
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
@@ -125,8 +120,6 @@ export namespace storeset {
   const NOUNS: { readonly [N in topics.Store]: string } = { topics: "topic", "topic-aliases": "topic's new name" }
   const TAP = "tap"
   const ASK = "ask"
-  const Spelled = d.json(d.obj<{ name: string; event: string }>({ name: d.str, event: d.str }))
-  const Standing = d.json(d.sum<Standing, "type">("type", { Waiting: {}, Done: {}, Found: {}, Conflict: {}, Declined: { reason: d.str } }))
   const listed = <const L extends readonly topics.Store[]>(names: L): L => names
   const WRITTEN = listed(["topics", "topic-aliases"])
   // Every topic store is in the list: a name left out fails to compile here.
@@ -440,21 +433,21 @@ export namespace storeset {
     }
 
     // The ask, signed and kept in one move of the asks' turn; the box performs it once and answers it, and the answer is
-    // read from the store. Handed over behind the answer.
-    const ask = async (text: string, at: string, actor: string): Promise<string> => {
+    // read from the store. Handed over behind the answer. An ask whose latest asking waits is kept already, so the same
+    // tap twice, or a page loaded again before the box answered, asks once.
+    const ask = async (text: string, at: string, actor: string): Promise<void> => {
       await asks.sync.sync.restored.get()
-      const spelled = Spelled(core.ask_event(text, at, actor))
-      if (spelled.type === "Error") throw new CoreError(`an ask: unexpected shape (${spelled.e})`)
-      const signed = await asks.sync.exclusive(() => writes.own("asks", asks.store, [spelled.v.event], frame => asks.sync.kept(frame)))
+      const signed = await asks.sync.exclusive(async () =>
+        asks.store.waits(text) ? null : writes.own("asks", asks.store, [core.ask_event(text, at, actor)], frame => asks.sync.kept(frame)),
+      )
+      if (signed === null) return
       if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${ASK} was kept unsigned (${signed.why}); the next sync signs it.` })
       void writes.handOver("asks").catch(failed("asks"))
-      return spelled.v.name
     }
 
-    const standing = (name: string): Standing => {
-      const said = Standing(asks.store.standing(name))
-      if (said.type === "Error") throw new CoreError(`an ask's standing: unexpected shape (${said.e})`)
-      return said.v
+    const asked = async (): Promise<string> => {
+      await asks.sync.sync.restored.get()
+      return asks.store.asked()
     }
 
     // The acts kept on the device, a write it could not keep said as a keep's is, and heard at once in this tab.
@@ -480,7 +473,7 @@ export namespace storeset {
       seal,
       tap,
       ask,
-      standing,
+      asked,
       acted,
       owed: async () => {
         await Promise.all([...WRITTEN.map(name => topicStores[name].sync.sync.restored.get()), asks.sync.sync.restored.get()])

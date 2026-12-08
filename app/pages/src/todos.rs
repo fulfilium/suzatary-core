@@ -31,7 +31,7 @@ use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
     self, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening, Local,
-    Opens, Outcome, Placed, PlacedWorth, Register, Said,
+    Opens, Placed, PlacedWorth, Register,
 };
 use crate::settings::Section;
 use crate::todoparts::{
@@ -1504,20 +1504,7 @@ impl Model {
     /// A seal of an added todo, said once: its event's answer ends the sheet's add when it is
     /// still that todo's, and any refusal is said, a parent's revision's too.
     fn taken(&mut self, todo: &str, seal: Seal, answer: Answer) -> Vec<Fx> {
-        let refused = match answered::<Outcome>(answer) {
-            Ok(
-                Outcome::Answered {
-                    answer: Said::Taken,
-                    ..
-                }
-                | Outcome::Already,
-            ) => None,
-            Ok(Outcome::Answered {
-                answer: Said::Refused { e } | Said::Lost { e },
-                ..
-            })
-            | Err(e) => Some(e),
-        };
+        let refused = answered::<runtime::Kept>(answer).err();
         let said = match std::mem::replace(&mut self.adding, Adding::Typing) {
             Adding::Sealing { todo: t, said } if seal == Seal::Event && t == todo => Some(said),
             other => {

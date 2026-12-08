@@ -31,7 +31,7 @@ use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::runtime::{
-    self, Act, AppEffect, Context, Listening, Local, Outcome, Reach, Said, Secret, TopicWrite,
+    self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, TopicWrite,
 };
 use crate::slices::Slices;
 use crate::zone::{self, recent};
@@ -286,7 +286,6 @@ fn wrote(write: TopicWrite, follows: Wrote) -> Vec<Effect> {
         ask: Ask::Topic(follows),
         act: Act::Topic { write },
         secret: Secret::None,
-        told: runtime::Told::Held,
     })]
 }
 
@@ -717,11 +716,8 @@ fn drawn(m: &mut Model) -> Vec<Effect> {
 }
 
 fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
-    match answered::<Outcome>(a) {
-        Ok(Outcome::Answered {
-            answer: Said::Taken,
-            ..
-        }) => match &w.renamed {
+    match answered::<Kept>(a) {
+        Ok(Kept {}) => match &w.renamed {
             Some((from, to)) => {
                 let chosen = filter(
                     m.chosen
@@ -735,11 +731,6 @@ fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
             }
             None => Vec::new(),
         },
-        Ok(Outcome::Answered {
-            answer: Said::Refused { e } | Said::Lost { e },
-            ..
-        }) => vec![Effect::Toast { words: e }],
-        Ok(Outcome::Already) => Vec::new(),
         Err(words) => vec![Effect::Toast { words }],
     }
 }

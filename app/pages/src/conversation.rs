@@ -24,15 +24,15 @@ use viewtree::{Key, Node, Program, view};
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
+use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, inline_wait, link, mark, prose};
 use crate::composer::{self, Composer};
-use crate::intents::Intents;
 use crate::named::{Known, Names};
 use crate::part::Who;
+use crate::pending::{Asks, Heard, Pending};
 use crate::places::Place;
 use crate::refused;
 use crate::runtime::{
-    self, Act, AppEffect, Context, Listening, Local, Outcome, Reach, Said, Secret, Window,
+    self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, Window,
 };
 use crate::slices::Slices;
 use crate::zone;
@@ -70,14 +70,14 @@ pub enum Hold {
     /// A streaming block's render, by its sha.
     Block(String),
     Card(card::Key),
-    Intents,
+    Asks,
     Titles,
     Subject(String),
     Draft,
     Scroll,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Intents, Titles, Subject, Draft, Scroll);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Scroll);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -274,7 +274,7 @@ pub struct Model {
     pill: bool,
     composer: Composer,
     cards: Cards,
-    intents: Intents,
+    asks: Heard,
     known: Known,
     erasing: Option<usize>,
     renaming: Option<String>,
@@ -446,7 +446,7 @@ impl Program for Conversation {
             pill: false,
             composer,
             cards: Cards::default(),
-            intents: Intents::default(),
+            asks: Heard::default(),
             known: Known::default(),
             erasing: None,
             renaming: None,
@@ -519,7 +519,7 @@ impl Program for Conversation {
                     prosopon::component(&m.id)
                 ),
             ),
-            watch(Hold::Intents, Local::Intents),
+            watch(Hold::Asks, Local::Asks),
             watch(Hold::Scroll, Local::Scroll),
             watch(Hold::Draft, m.composer.watching()),
         ]
@@ -589,15 +589,9 @@ impl Program for Conversation {
                     fact: suzatary_memory::secretary::memory::FactId(fact),
                 },
                 secret: Secret::None,
-                told: runtime::Told::Held,
             })],
             Msg::Rename => {
-                let stored = m
-                    .intents
-                    .renamed(&m.id)
-                    .map(str::to_owned)
-                    .or_else(|| payload(m).map(|p| p.title.clone()))
-                    .unwrap_or_default();
+                let stored = payload(m).map(|p| p.title.clone()).unwrap_or_default();
                 m.renaming = Some(stored);
                 vec![Effect::Focus {
                     field: "rename".to_owned(),
@@ -668,16 +662,16 @@ fn composed(m: &mut Model, outs: Vec<composer::Out>) -> Vec<Effect> {
 
 fn rename(m: &mut Model, title: String) -> Effect {
     m.renaming = Some(title.clone());
-    Effect::Other(AppEffect::Act {
+    Effect::Other(AppEffect::Core {
         ask: Ask::Rename {
             title: title.clone(),
         },
-        act: Act::Rename {
-            conversation: m.id.clone(),
-            title,
+        question: runtime::Core::Line {
+            line: runtime::Sealing::Rename {
+                conversation: m.id.clone(),
+                title,
+            },
         },
-        secret: Secret::None,
-        told: runtime::Told::Answered,
     })
 }
 
@@ -839,12 +833,12 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             Vec::new()
         }
         Input::Held {
-            ask: Hold::Intents,
+            ask: Hold::Asks,
             reading,
             ..
         } => {
-            if let Reading::Val { v } = read(reading) {
-                m.intents = v;
+            if let Reading::Val { v } = read::<Asks>(reading) {
+                m.asks.hear(v);
             }
             Vec::new()
         }
@@ -1146,31 +1140,13 @@ fn seen(m: &mut Model) -> Vec<Effect> {
 }
 
 fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
-    // A line sealed in the tab is answered with what it sealed, an act with how the box took it.
+    // A line sealed in the tab is answered with what it sealed, an act with the replica keeping it.
     let sealed = || answered::<runtime::Sealed>(a.clone()).err();
-    let said = answered::<Outcome>(a.clone());
-    let refused = match &said {
-        Ok(Outcome::Answered {
-            answer: Said::Refused { e } | Said::Lost { e },
-            ..
-        })
-        | Err(e) => Some(e.clone()),
-        Ok(
-            Outcome::Answered {
-                answer: Said::Taken,
-                ..
-            }
-            | Outcome::Already,
-        ) => None,
-    };
     let refused = match &ask {
-        Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase => sealed(),
-        Ask::Acted
-        | Ask::Rename { .. }
-        | Ask::Forget(_)
-        | Ask::Card(_)
-        | Ask::Composer(_)
-        | Ask::Slice => refused,
+        Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase | Ask::Rename { .. } => sealed(),
+        Ask::Acted | Ask::Forget(_) | Ask::Card(_) | Ask::Composer(_) | Ask::Slice => {
+            answered::<Kept>(a.clone()).err()
+        }
     };
     match ask {
         Ask::Said(spoken) => answered_said(m, *spoken, refused),
@@ -1220,13 +1196,10 @@ fn not_here(lines: u32, why: &str) -> String {
 }
 
 fn title(m: &Model) -> String {
-    match (m.intents.renamed(&m.id), &m.held) {
-        (Some(t), _) => t.to_owned(),
-        (None, Held::Loaded { grouped, .. }) => chats::named(&grouped.payload.title).to_owned(),
-        (None, Held::Failed(_)) => "Conversation".to_owned(),
-        (None, Held::Loading | Held::NotHere(..) | Held::Unheard | Held::Refused(_)) => {
-            String::new()
-        }
+    match &m.held {
+        Held::Loaded { grouped, .. } => chats::named(&grouped.payload.title).to_owned(),
+        Held::Failed(_) => "Conversation".to_owned(),
+        Held::Loading | Held::NotHere(..) | Held::Unheard | Held::Refused(_) => String::new(),
     }
 }
 
@@ -1243,7 +1216,7 @@ fn head(m: &Model) -> Node<Msg> {
     let model = payload(m)
         .map(|p| p.model.clone())
         .filter(|named| !named.is_empty());
-    let waiting = m.intents.renamed(&m.id).is_none() && matches!(m.held, Held::Loading);
+    let waiting = matches!(m.held, Held::Loading);
     let heading = match &m.renaming {
         Some(typed) => {
             view! { Input "renamefield" {Type => "text", Maxlength => "80", Value => typed, AriaLabel => "Conversation name", Data("field") => "rename"} @input(Msg::Renamed) @keydown(rename_key) }
@@ -1586,10 +1559,22 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
             mark(Mark::Diamond),
             view! { Span "receiptstate" [format!("merged into fact {}", into.0)] },
         ]),
-        Receipt::Standing { .. } | Receipt::Unread { .. } if writes(m) => Some(vec![
-            mark(Mark::Diamond),
-            view! { Button "act forget" {Type => "button"} @click(Msg::Forget(fact)) ["Forget"] },
-        ]),
+        Receipt::Standing { .. } | Receipt::Unread { .. } if writes(m) => {
+            let idle = || view! { Button "act forget" {Type => "button"} @click(Msg::Forget(fact)) ["Forget"] };
+            let asked = Act::Forget {
+                fact: suzatary_memory::secretary::memory::FactId(fact),
+            };
+            Some(vec![
+                mark(Mark::Diamond),
+                match m.asks.about(&asked) {
+                    Pending::Waiting => view! { Span "memorydoing" [inline_wait(), "Forgetting…"] },
+                    Pending::Refused { e } => {
+                        view! { Span "memorydoing" [para("problem", e), idle()] }
+                    }
+                    Pending::Quiet => idle(),
+                },
+            ])
+        }
         Receipt::Standing { .. } | Receipt::Unread { .. } => None,
     };
     view! { P "receipt" {Data("fact") => fact.to_string(), Data("state") => state} [link("", Place::Memory, "Remembered"), ": ", words, tail] }
@@ -1645,7 +1630,6 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
                 row,
                 placed: Placed::Conversation,
                 reach: &m.context.reach,
-                intents: &m.intents,
                 offsets: &m.context.offsets,
                 names,
                 opened: false,

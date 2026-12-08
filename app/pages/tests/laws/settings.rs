@@ -171,7 +171,6 @@ fn a_card_tap_answered_asks_the_overview_again() {
                 },
                 yes: false,
             },
-            signed: "standing:0:".to_owned(),
         }),
         answer: Answer::Done {
             body: Text::printed(
@@ -188,7 +187,7 @@ fn a_card_tap_answered_asks_the_overview_again() {
     );
 }
 
-/// A fix's tap answered goes on as its link says: a path the box serves outside the app (Google's
+/// A tap kept goes on as its link says: a path the box serves outside the app (Google's
 /// consent) is a document load, never a route of the app, and a place of the app is a route.
 #[test]
 fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
@@ -204,12 +203,9 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
                     index: 0,
                 },
                 then: card::Then { after, yes: true },
-                signed: "failed:1:".to_owned(),
             }),
             answer: Answer::Done {
-                body: Text::printed(
-                    &json!({"type": "Answered", "answer": {"type": "Taken"}, "held": true}),
-                ),
+                body: Text::printed(&json!({})),
             },
         })))
         .1
@@ -272,7 +268,6 @@ fn scene_input(one: &Value) -> settings::Msg {
                 },
                 yes: true,
             },
-            signed: "standing:0:".to_owned(),
         }),
         answer: Answer::Done {
             body: Text::printed(&one["answer"]["body"]),
@@ -280,7 +275,6 @@ fn scene_input(one: &Value) -> settings::Msg {
     };
     let input = match label {
         "overview" => held(settings::Hold::Overview),
-        "intents" => held(settings::Hold::Intents),
         "card:0" => held(settings::Hold::Card(card(0))),
         "card:1" => held(settings::Hold::Card(card(1))),
         "card:2" => held(settings::Hold::Card(card(2))),

@@ -13,13 +13,12 @@ use viewtree::Attr::{
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::card::unanswered;
 use crate::chrome::{self, Chrome, Masthead, Shape, inline_wait, mark};
-use crate::intents::{Intents, Shown};
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
+use crate::pending::{Asks, Heard, Pending};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{
-    self, AppEffect, Context, Effect, Gate, Input, Listening, Local, Outcome, Said, Secret, Told,
+    self, AppEffect, Context, Effect, Gate, Input, Kept, Listening, Local, Secret,
 };
 use crate::zone::when;
 use prosopon::{Held, Slot, answered, hold, read, watch};
@@ -38,10 +37,10 @@ pub struct Flags {
 pub enum Hold {
     First,
     Watches,
-    Intents,
+    Asks,
 }
 
-viewtree::kinded!(Hold: First, Watches, Intents);
+viewtree::kinded!(Hold: First, Watches, Asks);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -80,7 +79,7 @@ pub struct Model {
     watches: Held<Vec<MailWatch>>,
     after: Vec<MailRow>,
     more: More,
-    intents: Intents,
+    asks: Heard,
 }
 
 #[derive(Debug, Clone)]
@@ -149,7 +148,7 @@ impl Program for Mail {
             watches: Held::loading(),
             after: Vec::new(),
             more: More::Open,
-            intents: Intents::default(),
+            asks: Heard::default(),
         };
         (model, Vec::new())
     }
@@ -158,7 +157,7 @@ impl Program for Mail {
         [
             hold(Hold::First, first(&m.flags)),
             hold(Hold::Watches, Question::Watches.path()),
-            watch(Hold::Intents, Local::Intents),
+            watch(Hold::Asks, Local::Asks),
         ]
         .into_iter()
         .collect()
@@ -193,12 +192,10 @@ impl Program for Mail {
                     path: question(&m.flags, &before).path(),
                 }]
             }
-            // A second tap of a cancel the tab already asked is one ask: the intents answer it `Already`.
             Msg::Cancel(id) => vec![Effect::Other(AppEffect::Act {
                 act: runtime::Act::CancelWatch { watch: id.clone() },
                 ask: Ask::Cancel { id },
                 secret: Secret::None,
-                told: Told::Held,
             })],
             Msg::Retry => vec![
                 Effect::Again {
@@ -298,26 +295,25 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             Err(e) => m.more = More::Failed(e),
         },
         Input::Held {
-            ask: Hold::Intents,
+            ask: Hold::Asks,
             reading,
             ..
         } => {
-            if let Reading::Val { v } = read(reading) {
-                m.intents = v;
+            if let Reading::Val { v } = read::<Asks>(reading) {
+                // A watch the box has closed since this page saw it waiting leaves the list it read.
+                if !m.asks.hear(v).is_empty() {
+                    keeps.push(Effect::Again {
+                        path: Question::Watches.path(),
+                    });
+                }
             }
         }
         Input::Answered {
             ask: Ask::Cancel { .. },
             answer,
         } => {
-            return match answered::<Outcome>(answer) {
-                Ok(Outcome::Answered {
-                    answer: Said::Taken,
-                    ..
-                }) => vec![Effect::Again {
-                    path: Question::Watches.path(),
-                }],
-                Ok(Outcome::Already | Outcome::Answered { .. }) => Vec::new(),
+            return match answered::<Kept>(answer) {
+                Ok(Kept {}) => Vec::new(),
                 Err(words) => vec![Effect::Toast { words }],
             };
         }
@@ -349,15 +345,10 @@ fn cancel(m: &Model, w: &MailWatch) -> Node<Msg> {
     let asked = runtime::Act::CancelWatch {
         watch: w.id.clone(),
     };
-    match m.intents.about(|i| *i == asked, |_| false) {
-        Shown::Pending | Shown::Taken => {
-            view! { Span "watchdoing" [inline_wait(), "Cancelling…"] }
-        }
-        Shown::Refused { e } => view! { Span "watchdoing" [para("problem", e), idle()] },
-        Shown::Unanswered { e } => {
-            view! { Span "watchdoing" [para("problem", unanswered(&e)), idle()] }
-        }
-        Shown::Absent => idle(),
+    match m.asks.about(&asked) {
+        Pending::Waiting => view! { Span "watchdoing" [inline_wait(), "Cancelling…"] },
+        Pending::Refused { e } => view! { Span "watchdoing" [para("problem", e), idle()] },
+        Pending::Quiet => idle(),
     }
 }
 
