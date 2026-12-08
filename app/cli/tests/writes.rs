@@ -146,6 +146,7 @@ fn every_answer_carries_the_policy_and_no_api_answer_is_stored() {
     for directive in [
         "default-src 'self'",
         "script-src 'self' 'wasm-unsafe-eval';",
+        "img-src 'self' blob:;",
         "style-src-attr 'unsafe-inline';",
         "object-src 'none'",
         "base-uri 'none'",

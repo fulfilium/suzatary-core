@@ -12,6 +12,7 @@ import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, w
 import onscreen, { store } from "../app/store"
 import { loadCore } from "../stores/core"
 import signer from "../stores/signer"
+import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
@@ -183,6 +184,9 @@ export namespace local {
   )
 
   // What this tab wrote that the box has not taken, as the worker last read it.
+  // The files this device holds for the box, read again whenever a row moves.
+  const filesHeld = reading.againOn(asked.question(() => uploads.files()), uploads.watch)
+
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
@@ -214,6 +218,7 @@ export namespace local {
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
     Asks: () => asking,
     Draft: l => printed(draftOf(l.id)),
+    Uploads: () => printed(filesHeld),
     Ui: l => printed(page(l.key)),
     Scroll: (_, box) => {
       const watched = scroll.of(box)

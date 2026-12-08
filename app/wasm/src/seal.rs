@@ -377,8 +377,9 @@ impl Lines {
             .collect()
     }
 
-    /// `[[{hash, literal, keys}]]`: the own writes the box may take, in posts it takes whole,
-    /// each line beside its signatures, `keys` each slot's key in hex in slot order.
+    /// `[[{hash, literal, keys, uploads}]]`: the own writes the box may take, in posts it takes whole,
+    /// each line beside its signatures, `keys` each slot's key in hex in slot order, `uploads` the
+    /// files it names by id.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
             &self
@@ -588,7 +589,7 @@ fn posted(own: &OwnLine) -> serde_json::Value {
         },
         OwnLine::Signature { .. } => Vec::new(),
     };
-    serde_json::json!({ "hash": own.name().to_hex(), "literal": own.print(), "keys": in_order })
+    serde_json::json!({ "hash": own.name().to_hex(), "literal": own.print(), "keys": in_order, "uploads": own.uploads() })
 }
 
 /// What one post of a tab's writes may carry: the route's count, and its body's bytes less room

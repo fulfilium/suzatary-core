@@ -74,10 +74,11 @@ pub enum Hold {
     Titles,
     Subject(String),
     Draft,
+    Uploads,
     Scroll,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Scroll);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -528,6 +529,7 @@ impl Program for Conversation {
         .chain(cards)
         .chain(slices)
         .chain(Known::listening(&mentioned(m), Hold::Titles, Hold::Subject))
+        .chain([watch(Hold::Uploads, Local::Uploads)])
         .collect()
     }
 
@@ -867,6 +869,14 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             taken_back(m)
         }
         Input::Held {
+            ask: Hold::Uploads,
+            reading,
+            ..
+        } => {
+            m.composer.on_device(reading);
+            Vec::new()
+        }
+        Input::Held {
             ask: Hold::Scroll,
             reading,
             ..
@@ -1178,7 +1188,7 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
             carded(m, outs)
         }
         Ask::Composer(c) => {
-            let outs = m.composer.answered(c, a);
+            let outs = m.composer.answered(&c, a);
             composed(m, outs)
         }
         Ask::Slice => {

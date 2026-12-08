@@ -489,9 +489,10 @@ These are the choices stage 1a makes beyond the sketch above:
 Each stage is one or more pull requests, gated in full. Each core stage deletes the built-in
 code it replaces. Every mail stage keeps continuity in the same way:
 
-1. **Compare before the switch.** At the box's terminal, `plugin-check --live --compare
-   <the account's maildir>` must show the same message set, by canonical hash, over the
-   routine window.
+1. **Compare before the switch.** At the box's terminal, `suzatary plugin compare --account
+   <address> --instance <file>`, run on an instance that already holds the account's table and
+   `sync = "plugin"`, must exit 0, which means the same message set, by canonical hash, in each
+   declared folder over the routine window.
 2. **Switch in one deploy.** One deploy moves the code pin and the account's table together. A
    rollback is a deploy of the earlier rev, with the earlier table.
 3. **Duplicates are harmless.** The first pull after the switch starts from an empty cursor. The
@@ -708,6 +709,10 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       `from = "plugins:<commit>"` gains the bundle's name, `plugins:<commit>#<bundle>`. A test
       on a scratch directory holds that the three grants are under the new names with the same
       values, that the token file is unchanged, and that a second run writes nothing.
+    - **b5, done: `suzatary plugin compare`.** The compare that step 1 of every mail stage asks for
+      exists. It runs the account's table on the routine ask with no cursor and holds the answer
+      beside the account's maildir leaves, printing counts and folder names only. The switch of the
+      three Microsoft accounts (`msswitch`) no longer waits on it.
   - **c. The deletions.** `Sync::MsImap`, `Authority`, `Sender::Microsoft`, `Slot`,
     `app/google/src/microsoft.rs`, the read half of `app/io-mail/src/graph.rs`, the Microsoft
     half of `older.rs`, `junk.rs`, `dial.rs`, the token store's file, the `MS_IMAP` template

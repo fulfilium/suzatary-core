@@ -5,6 +5,7 @@
 mod admit;
 pub mod bundled;
 pub mod check;
+pub mod compare;
 pub mod mailboxes;
 
 use std::path::{Path, PathBuf};
@@ -51,6 +52,10 @@ enum Command {
     /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
     /// its admission record; reads no instance file, store or secret store.
     Check(CheckArgs),
+    /// Run an account's mailbox table on the routine ask and print, for each declared folder,
+    /// how many messages the answer and the account's maildir share and hold alone, by canonical
+    /// hash; exits non-zero when they differ. Lands and keeps nothing.
+    Compare(CompareArgs),
     /// Print, one a line, each bundle of the public plugins repository the instance names, as
     /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
     Fetches,
@@ -86,6 +91,13 @@ pub struct AdmitArgs {
 }
 
 #[derive(Debug, ClapArgs)]
+pub struct CompareArgs {
+    /// The account's address, as the instance file names it.
+    #[arg(long)]
+    account: String,
+}
+
+#[derive(Debug, ClapArgs)]
 pub struct CheckArgs {
     /// The bundle's directory: `plugin.toml`, its component, its schema and `tapes/`.
     bundle: PathBuf,
@@ -104,6 +116,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     match &args.command {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
+        Command::Compare(args) => compare::compare(path, &args.account),
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
     }

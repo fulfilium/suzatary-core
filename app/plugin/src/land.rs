@@ -227,6 +227,11 @@ impl Older {
 }
 
 impl<'m> Batch<'m> {
+    /// Each message with the leaf it lands in, for a reader that lands nothing.
+    pub fn leaves(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        (self.messages.iter()).map(|(leaf, _, raw)| (*leaf, raw.as_slice()))
+    }
+
     /// No message, for a mailbox whose puller wrote its own files and wants them indexed and
     /// tagged.
     #[must_use]

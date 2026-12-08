@@ -604,9 +604,27 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      route and keep their own copy of this function's body: they differ in what they accept (an id
      the caller names, a blank rationale refused, a category left blank for a kind that sets its
      own), so moving them onto it is a change of the verbs, and the next stage.
-  4. **The exchange puts first.** The device keeps an upload's bytes in its content store and draws
-     the thumbnail at once; the exchange puts the bytes before it hands over the line that names
-     them. Waits on the exchange files being free.
+  4. **The exchange puts first.** The device keeps an upload's bytes and draws the thumbnail at
+     once; the exchange puts the bytes before it hands over the line that names them. The page no
+     longer waits for a put's answer.
+
+     The code said five things the plan did not. (a) The hand-over is `web/src/stores/written.ts`,
+     one engine for every store, not `replicasync.ts` or `linesync.ts`, so the put is a hook of a
+     store's entry (`Entry.ready`) that only the lines' entry sets. (b) The core says which files a
+     line names: only it can open the line's locked words, so `unsent()` gives each line's `uploads`
+     beside its keys. (c) The content store sweeps every row no store keeps (`content.keepOnly`), so
+     bytes there would be swept as foreign; the bytes live in a store of their own,
+     `uploads`, keyed by hash, one row for each file the box does not hold yet. A row is deleted
+     when the box answers `Kept`, so no row stands for a file the box has. (d) The device learns
+     `Uploaded::Sensitive` from the put's answer, and the put no longer waits for the line: the
+     host puts a pick as soon as the device keeps it, so the person is offered the private keep
+     while still choosing, and the exchange puts any row still owed before it posts a line naming
+     it. The row's standing (`Owed` or `Withheld`) is read by the composer as a source,
+     `Local::Uploads`; the keep-private button is the one write that still answers, since only the
+     box knows the private copy's path, which the turn's attachment must name. A line that reaches
+     the exchange naming a withheld file is refused for good in the words of the withholding, and
+     the composer takes its words and files back. (e) A thumbnail from the device's own bytes needs
+     `img-src blob:` in the page's policy; no other source of images is opened.
 
 ## 8. The laws to generate
 

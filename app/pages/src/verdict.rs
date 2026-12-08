@@ -19,6 +19,8 @@ pub enum Kind {
     Act,
     Endorse,
     Put,
+    Hold,
+    LetGo,
     Core,
     Reset,
     Press,
@@ -44,7 +46,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 11] = [
+    const OWN: [Kind; 13] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::Keep,
@@ -52,6 +54,8 @@ impl Kind {
         Kind::Act,
         Kind::Endorse,
         Kind::Put,
+        Kind::Hold,
+        Kind::LetGo,
         Kind::Core,
         Kind::Reset,
         Kind::Press,
@@ -73,7 +77,7 @@ impl Kind {
         match self {
             Kind::Framework(k) => k.verdicts(),
             Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put => kept(Performs, Owing::Answer),
-            Kind::Screenshots => kept(Performs, Owing::Nothing),
+            Kind::Screenshots | Kind::Hold | Kind::LetGo => kept(Performs, Owing::Nothing),
             Kind::AgainWindow | Kind::Keep | Kind::Sync | Kind::Core | Kind::Reset => {
                 gone(Performs)
             }
@@ -102,6 +106,8 @@ impl Kind {
             Case::Application(AppEffect::Act { .. }) => Kind::Act,
             Case::Application(AppEffect::Endorse { .. }) => Kind::Endorse,
             Case::Application(AppEffect::Put { .. }) => Kind::Put,
+            Case::Application(AppEffect::Hold { .. }) => Kind::Hold,
+            Case::Application(AppEffect::LetGo { .. }) => Kind::LetGo,
             Case::Application(AppEffect::Core { .. }) => Kind::Core,
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
             Case::Application(AppEffect::Press { .. }) => Kind::Press,
@@ -171,6 +177,8 @@ mod tests {
             [
                 "Act",
                 "Endorse",
+                "Hold",
+                "LetGo",
                 "NewKey",
                 "Offer",
                 "Post",

@@ -443,19 +443,32 @@ pub(crate) fn outcome() -> impl Strategy<Value = Answer> {
     ])
 }
 
+/// A one-line PDF as a pick gives it, and the name the box would keep it under.
+const PICKED: &str = "JVBERi0xLjQK";
+pub(crate) const PICKED_ID: &str =
+    "e5c62df5dab5c87b6a015ef3d43597074d1eec433b15f51aec63b8582d0e4ab4";
+
+pub(crate) fn picked_id() -> suzatary_held::attachment::AttachmentId {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(PICKED)
+        .expect("a pick reads");
+    suzatary_held::attachment::AttachmentId::of(&bytes)
+}
+
 pub(crate) fn composer_ev() -> impl Strategy<Value = composer::Ev> {
     prop_oneof![
         prop::sample::select(vec!["", "hello", "  "])
             .prop_map(|t| composer::Ev::Typed(t.to_owned())),
         Just(composer::Ev::Picked(vec![viewtree::Picked {
             media: "application/pdf".to_owned(),
-            base64: "JVBE".to_owned(),
+            base64: PICKED.to_owned(),
             name: "w2.pdf".to_owned()
         }])),
         Just(composer::Ev::Detached("todo:life/renewcard".to_owned())),
         Just(composer::Ev::Unfiled("a1".to_owned())),
-        (1u32..3).prop_map(composer::Ev::KeepPrivate),
-        (1u32..3).prop_map(composer::Ev::Drop),
+        Just(composer::Ev::KeepPrivate(PICKED_ID.to_owned())),
+        Just(composer::Ev::Drop(PICKED_ID.to_owned())),
         Just(composer::Ev::KeepMine),
         Just(composer::Ev::Take("other".to_owned())),
         Just(composer::Ev::Cancel),
