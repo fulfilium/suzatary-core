@@ -322,15 +322,7 @@ pub struct ThreadPayload {
     pub messages: Vec<MailPage>,
 }
 
-/// By its one key, so a body naming two or none is refused at the parse.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum Authoring {
-    Add(Box<NewTodo>),
-    Update(Box<UpdateTodo>),
-}
-
-/// `POST /api/author` `{"add": …}`.
+/// A new todo as a person typed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct NewTodo {
@@ -369,7 +361,7 @@ fn through_serde<T: serde::de::DeserializeOwned>(
     })
 }
 
-/// `POST /api/author` `{"update": …}`.
+/// A change to a todo as a person typed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateTodo {
@@ -959,7 +951,6 @@ fn answers(visit: &mut impl TypeVisitor) {
 
 /// What a tab sends, decoded by the box or by the core in the tab.
 fn bodies(visit: &mut impl TypeVisitor) {
-    visit.visit::<Authoring>();
     visit.visit::<WrittenName>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
@@ -1101,11 +1092,6 @@ mod tests {
             );
         }
         reads::<PostedObjects>(&serde_json::json!({"objects": ["Created(...)"]}));
-        reads::<Authoring>(&serde_json::json!({"update": {"todo": "t", "body": "b", "note": "n"}}));
-        reads::<Authoring>(&serde_json::json!({"add": {
-            "body": "b", "category": "home", "rationale": "r",
-            "priority": {"how": "flat", "percent": 75},
-        }}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));

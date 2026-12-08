@@ -5,7 +5,6 @@
 # actor signed the request; possession, the key the request asks for signed it; -, nothing.
 GET /api/about read -
 GET /api/act/{*verb} read -
-POST /api/author act signed
 GET /api/briefings read -
 GET /api/briefings/{date} read -
 GET /api/calendar/{date} read -
@@ -48,7 +47,6 @@ GET /api/todo/{id} read -
 GET /api/tree read -
 PUT /api/uploads/{id} write signed
 GET /api/waiting read -
-POST /api/{chain}/author act signed
 GET /api/{chain}/chain read -
 GET /api/{chain}/content read -
 GET /api/{chain}/events read -

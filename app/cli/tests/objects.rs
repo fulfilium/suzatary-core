@@ -564,55 +564,6 @@ fn me_names_the_actor_or_says_this_login_cannot_seal() {
     assert!(viewer["actor"].is_null(), "a viewer may not seal: {viewer}");
 }
 
-#[test]
-fn author_hands_back_an_event_and_writes_nothing() {
-    let (base, caps) = writer("sync-author");
-    let before = events(&caps).len();
-    let heads = caps.chain.tips().expect("derives");
-    let mut response = common::act(
-        &format!("{base}/api/author"),
-        &serde_json::json!({"add": {
-            "body": "Renew the lease",
-            "category": "home",
-            "priority": {"how": "flat", "percent": 35},
-            "rationale": "The landlord wants notice.",
-        }}),
-    );
-    assert_eq!(
-        common::status(&response),
-        200,
-        "{:?}",
-        common::body_json(&mut response)
-    );
-    let body = common::body_json(&mut response);
-    assert_eq!(body["todo"], "renewthelease");
-    let print = body["event"].as_str().expect("a print").to_owned();
-    assert_eq!(events(&caps).len(), before);
-    assert_eq!(caps.chain.tips().expect("derives"), heads);
-
-    let event: suzatary_record::record::TodoEvent = prodrome_data::event::parse_event(
-        &suzatary_record::record::TodoVocabulary::default(),
-        &print,
-    )
-    .expect("the core printed it");
-    assert_eq!(event.actor().as_str(), "ada");
-    // Prose is escaped, which is why the box authors rather than the browser.
-    let object = common::written(&caps.chain, event);
-    assert_eq!(common::status(&post(&base, &[&object])), 200);
-    assert_eq!(events(&caps).len(), before + 1);
-
-    let mut fold = common::get(&format!("{base}/api/fold"));
-    let rows = common::body_json(&mut fold);
-    assert!(
-        rows["entries"]
-            .as_array()
-            .expect("entries")
-            .iter()
-            .any(|row| row["todo"] == "renewthelease"),
-        "the todo the box authored and the phone sealed is on the chain"
-    );
-}
-
 /// A `Created` for an unknown todo is taken; only what `suzatary_api::sync` names is refused.
 #[test]
 fn the_sync_route_has_no_opinions_beyond_the_four_refusals() {

@@ -1833,36 +1833,6 @@ pub fn me(
     }
 }
 
-/// `POST /api/author`: build an event and append nothing; the replica seals it.
-pub fn author(
-    store: &dyn Prodrome<ChainEvent>,
-    clock: &dyn Clock,
-    typeset: &dyn Render,
-    deployment: &Deployment,
-    chain: &ChainPolicy,
-    request: &wire::Authoring,
-    actor: &Actor,
-) -> Answered<wire::Spelled> {
-    let sides = store.sides()?;
-    let at = clock.now();
-    let known: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
-    let writing = crate::authored::Writing {
-        chain: chain.name.as_str(),
-        untrusted: &chain.untrusted,
-        categories: &known,
-        zone: deployment.zone,
-    };
-    let written = match request {
-        wire::Authoring::Add(new) => {
-            crate::authored::add(&sides, new, at, actor.as_str(), writing, typeset)?
-        }
-        wire::Authoring::Update(update) => {
-            crate::authored::update(&sides, update, at, actor.as_str(), writing, typeset)?
-        }
-    };
-    Ok(written.spelled())
-}
-
 /// A todo id off the wire, checked before it touches a path: `..` is a perfectly good string.
 pub(crate) fn todo_id(value: &str) -> Result<&str, Refusal> {
     static TODO_ID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
