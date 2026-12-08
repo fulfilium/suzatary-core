@@ -21,12 +21,17 @@ use suzatary_api::routes;
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::Held;
 
+use prodrome_data::event::canonical;
 use prodrome_data::instant::{Instant, datetime_of};
+use prodrome_data::policy::Untrusted;
 use prodrome_fpl::breaks::linked_series_knots;
 use prodrome_term::fpl::mk_ref;
 use prodrome_term::term::Term;
 use prodrome_wasm_exports::wire::History;
+use prodrome_wasm_exports::wire::parse_instant;
+use suzatary_base::capability::Datetime;
 use suzatary_base::thirty::{self, Thirty};
+use suzatary_todo::authoring;
 
 use crate::unrendered::Unrendered;
 use crate::{Chains, Todos, printed, refused};
@@ -82,6 +87,72 @@ impl Todos {
             span: thirty::span(window, before.into_iter().chain(knots(f.now, to))),
         })
     }
+}
+
+/// The events that revise a todo from what the replica holds of it: the functions the box calls
+/// (`suzatary_todo::authoring`), over the same nodes, so the tab and the box print the same event.
+/// `at` is the caller's claim, which nothing clamps.
+#[wasm_bindgen]
+impl Todos {
+    /// The latest provisional record of todo `id`, re-appended as `actor`'s own.
+    pub fn confirm(
+        &self,
+        id: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+        note: &str,
+    ) -> Result<String, JsError> {
+        let (at, untrusted) = revising(at, untrusted)?;
+        let (_, (nodes, _)) = self.0.read().map_err(refused)?;
+        let before = suzatary_todo::todos::current(nodes, at, id).ok_or_else(|| {
+            refused(format!(
+                "the chain holds no content for todo {}",
+                suzatary_base::refusal::shown(id)
+            ))
+        })?;
+        let event = authoring::confirm_todo(&before, at, actor, &untrusted, note)
+            .map_err(|e| refused(e.to_string()))?;
+        Ok(canonical(&event))
+    }
+
+    /// The inverse of the last event of todo `id`.
+    pub fn undo(
+        &self,
+        id: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        let (at, untrusted) = revising(at, untrusted)?;
+        let (_, (nodes, _)) = self.0.read().map_err(refused)?;
+        let stream = suzatary_todo::view::stream_of(nodes, id);
+        let event = authoring::undo(&stream, id, at, actor, &untrusted)
+            .map_err(|e| refused(e.to_string()))?;
+        Ok(canonical(&event))
+    }
+
+    /// The last undone event of todo `id`, again.
+    pub fn redo(
+        &self,
+        id: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        let (at, untrusted) = revising(at, untrusted)?;
+        let (_, (nodes, _)) = self.0.read().map_err(refused)?;
+        let stream = suzatary_todo::view::stream_of(nodes, id);
+        let event = authoring::redo(&stream, id, at, actor, &untrusted)
+            .map_err(|e| refused(e.to_string()))?;
+        Ok(canonical(&event))
+    }
+}
+
+fn revising(at: &str, untrusted: &str) -> Result<(Datetime, Untrusted), JsError> {
+    let at = parse_instant("at", at).map_err(refused)?;
+    let at = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+    Ok((at, parse_untrusted(untrusted).map_err(refused)?))
 }
 
 /// A fold's parts, before they are printed.
