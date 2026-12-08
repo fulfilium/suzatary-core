@@ -12,6 +12,18 @@ use serde_json::{Value, json};
 
 const MAIL: &str = "mail:a1b2c3d4e5f6";
 
+/// The first bytes of a JPEG, which is all the sniff reads.
+const JPEG: [u8; 4] = [0xFF, 0xD8, 0xFF, 0xE0];
+
+/// Where `bytes` are put, and kept private in the Drive under `private` where it is named.
+fn uploads_path(bytes: &[u8], private: Option<&str>) -> String {
+    let id = suzatary_held::attachment::AttachmentId::of(bytes);
+    match private {
+        None => format!("/api/uploads/{id}"),
+        Some(name) => format!("/api/uploads/{id}?private={name}"),
+    }
+}
+
 fn says(text: &str) -> String {
     json!({ "say": text }).to_string()
 }
@@ -1265,22 +1277,26 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
     let base = &live.base;
     // FF D8 FF E0 starts a JPEG, which is all the sniff reads. A photo has no name, and is kept
     // on the box.
-    let kept = live
-        .post(
-            "keep",
-            "/api/secretary/attachments",
-            &json!({"file": "/9j/4A=="}),
-        )
-        .expect(
-            200,
-            &[
-                ("/kind", is("kept")),
-                ("/file/media_type", is("image/jpeg")),
-                ("/file/name", is("")),
-                ("/file/private", is("")),
-            ],
-        );
+    let kept = live.put("keep", &uploads_path(&JPEG, None), &JPEG).expect(
+        200,
+        &[
+            ("/kind", is("kept")),
+            ("/file/media_type", is("image/jpeg")),
+            ("/file/name", is("")),
+            ("/file/private", is("")),
+        ],
+    );
     let id = kept.body["file"]["id"].as_str().expect("an id").to_owned();
+    // The same bytes put by a second request are the one file, answered as before.
+    let again = live
+        .put_drawing(
+            "again",
+            &uploads_path(&JPEG, None),
+            &JPEG,
+            "fedcba9876543210fedcba9876543210",
+        )
+        .expect(200, &[]);
+    assert_eq!(again.body, kept.body);
     let mut served = common::get(&format!("{base}/api/secretary/attachments/{id}"));
     assert_eq!(common::status(&served), 200);
     assert_eq!(
@@ -1311,18 +1327,10 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
 /// only a note on the box, which a turn names and the file route will not serve.
 #[test]
 fn a_pdf_naming_an_ssn_is_held_then_kept_privately_in_the_drive() {
-    use base64::Engine as _;
     let live = World::ada("private").model(script()).start();
     let base = &live.base;
     let w2 = common::pdf_saying("SSN 123-45-6789 wages 70000");
-    let file = base64::engine::general_purpose::STANDARD.encode(&w2);
-    let upload = |step, private: Option<bool>| {
-        let mut body = json!({ "file": file, "name": "w2.pdf" });
-        if let Some(private) = private {
-            body["private"] = json!(private);
-        }
-        live.post(step, "/api/secretary/attachments", &body)
-    };
+    let upload = |step, private: Option<&str>| live.put(step, &uploads_path(&w2, private), &w2);
 
     upload("held", None).expect(
         200,
@@ -1337,7 +1345,7 @@ fn a_pdf_naming_an_ssn_is_held_then_kept_privately_in_the_drive() {
         "nothing kept yet"
     );
 
-    let kept = upload("kept", Some(true)).expect(200, &[("/kind", is("kept"))]);
+    let kept = upload("kept", Some("w2.pdf")).expect(200, &[("/kind", is("kept"))]);
     let id = kept.body["file"]["id"].as_str().expect("an id").to_owned();
     let drive_name = format!("{} w2.pdf", &id[..8]);
     let private = format!("/my-files/Suzatary/Private/{drive_name}");
@@ -1391,11 +1399,12 @@ thread_local! {
 }
 
 fn uploaded(live: &Live, bytes: &[u8], name: &str, private: bool) -> Value {
-    use base64::Engine as _;
-    let file = base64::engine::general_purpose::STANDARD.encode(bytes);
-    let body = json!({ "file": file, "name": name, "private": private });
     let answered = live
-        .post("upload", "/api/secretary/attachments", &body)
+        .put(
+            "upload",
+            &uploads_path(bytes, private.then_some(name)),
+            bytes,
+        )
         .expect(200, &[])
         .body;
     if let Some(id) = answered["file"]["id"].as_str() {
@@ -1676,13 +1685,28 @@ fn upload_read_opens_a_file_a_turn_sent_and_no_other() {
 fn what_is_not_a_stored_photo_is_refused() {
     let live = world("notaphoto", script()).start();
     let base = &live.base;
-    // "<svg/>" in base64.
-    live.post(
-        "svg",
-        "/api/secretary/attachments",
-        &json!({"file": "PHN2Zy8+"}),
+    live.put("svg", &uploads_path(b"<svg/>", None), b"<svg/>")
+        .expect(400, &[]);
+    // Bytes under another's name are refused, and nothing is kept under either.
+    let other = [0xFF, 0xD8, 0xFF, 0xE1];
+    live.put("another name", &uploads_path(&JPEG, None), &other)
+        .expect(400, &[("/error", has("these bytes are not"))]);
+    live.get(
+        "neither",
+        &format!(
+            "/api/secretary/attachments/{}",
+            suzatary_held::attachment::AttachmentId::of(&other)
+        ),
     )
-    .expect(400, &[]);
+    .expect(404, &[]);
+    live.get(
+        "nor",
+        &format!(
+            "/api/secretary/attachments/{}",
+            suzatary_held::attachment::AttachmentId::of(&JPEG)
+        ),
+    )
+    .expect(404, &[]);
 
     let conversation = common::opened(base, "No photo");
     let nobody_stored = suzatary_held::attachment::Attachment::accept(&[0xFF, 0xD8, 0xFF, 0xE0, 7])

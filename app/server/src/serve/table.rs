@@ -94,7 +94,7 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             secretary::block,
         ),
-        Route::post("/api/secretary/attachments", Scope::Box, secretary::upload),
+        Route::put("/api/uploads/{id}", Scope::Box, secretary::put),
         Route::get(
             "/api/secretary/attachments/{id}",
             Scope::Box,

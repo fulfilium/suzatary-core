@@ -28,7 +28,6 @@ GET /api/overview read -
 GET /api/portal read -
 GET /api/presence actor -
 GET /api/releases read -
-POST /api/secretary/attachments write signed
 GET /api/secretary/attachments/{id} read -
 GET /api/secretary/conversations/{conversation}/blocks/{sha} read -
 GET /api/secretary/conversations/{conversation}/drawn read -
@@ -47,6 +46,7 @@ POST /api/stores/{store}/objects act -
 GET /api/tip read -
 GET /api/todo/{id} read -
 GET /api/tree read -
+PUT /api/uploads/{id} write signed
 GET /api/waiting read -
 POST /api/{chain}/author act signed
 GET /api/{chain}/chain read -

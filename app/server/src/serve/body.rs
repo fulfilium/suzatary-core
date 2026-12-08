@@ -11,7 +11,7 @@ pub(crate) trait Body: Sized + Send + 'static {
     const CAP: usize;
 
     /// The body as the wire spells it: a JSON object whose every field it names, refusing any
-    /// other.
+    /// other, unless the type's own `read` takes it otherwise.
     type Wire: DeserializeOwned;
 
     fn parse(wire: Self::Wire, state: &State) -> Result<Self, Refusal>;
@@ -29,6 +29,27 @@ pub(crate) trait Body: Sized + Send + 'static {
                 .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
             Self::parse(wire, state)
         }
+    }
+}
+
+/// A file's bytes, read whole: the body of a put.
+pub(crate) struct Bytes(pub(crate) Vec<u8>);
+
+impl Body for Bytes {
+    const CAP: usize = suzatary_held::file_read::MAX_PDF;
+
+    /// The bytes themselves, which are no JSON.
+    type Wire = Vec<u8>;
+
+    fn parse(bytes: Vec<u8>, _: &State) -> Result<Self, Refusal> {
+        Ok(Self(bytes))
+    }
+
+    async fn read(body: axum::body::Body, state: &State) -> Result<Self, Refusal> {
+        let bytes = axum::body::to_bytes(body, Self::CAP)
+            .await
+            .map_err(|_| Refusal::too_large(NotAnObject::Over(Self::CAP).said()))?;
+        Self::parse(bytes.into(), state)
     }
 }
 
