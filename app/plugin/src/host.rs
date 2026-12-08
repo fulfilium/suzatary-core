@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use prodrome_declared::{Declaration, Refusal};
 use suzatary_health::health::plugin::Said;
-use suzatary_services::plugin::Allowed;
+use suzatary_services::plugin::{Allowed, Reads};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store, Trap};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
@@ -322,10 +322,14 @@ impl Source {
     }
 }
 
-/// The names a call lends a plugin: its links, then its grants.
+/// The names a call lends a plugin: its links, then the grants that read. A grant that only sends
+/// is the host's, for a submission.
 pub(crate) fn lent(allowed: &Allowed) -> Vec<String> {
     let links = allowed.credentials().map(ToString::to_string);
-    let grants = allowed.grants().map(|grant| grant.name().to_string());
+    let grants = allowed
+        .grants()
+        .filter(|grant| grant.purpose().admits::<Reads>())
+        .map(|grant| grant.name().to_string());
     links.chain(grants).collect()
 }
 
@@ -410,5 +414,32 @@ impl Fresh {
             },
             call.mail,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use suzatary_grant::Flow;
+    use suzatary_health::health::plugin::Server;
+    use suzatary_services::plugin::Places;
+
+    use super::*;
+
+    /// A table with a read grant and a send-only grant lends a pull the read grant alone.
+    #[test]
+    fn a_pull_is_lent_the_grants_that_read_and_not_the_one_that_sends() {
+        let server = "imap.example.test:993";
+        let grant = |allowed: Allowed, name: &str, purpose: &str| {
+            let places = Places::Server(Server::parse(server).expect("a server"));
+            allowed
+                .with_grant(name, Flow::Password, &[purpose.to_owned()], &[], places)
+                .expect("a grant")
+        };
+        let allowed = Allowed::new("mailbox", &[])
+            .and_then(|allowed| allowed.with_server(server))
+            .expect("a manifest");
+        let allowed = grant(allowed, "PLUGIN_MAILBOX_IMAP", "read");
+        let allowed = grant(allowed, "PLUGIN_MAILBOX_SMTP", "send");
+        assert_eq!(lent(&allowed), ["PLUGIN_MAILBOX_IMAP"]);
     }
 }
