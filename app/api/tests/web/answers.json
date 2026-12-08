@@ -39,16 +39,6 @@
       "maps": []
     }
   ],
-  "AuthoredPayload": [
-    {
-      "value": {
-        "event": "Created(...)",
-        "revision": null,
-        "todo": "email-harrow"
-      },
-      "maps": []
-    }
-  ],
   "BlockRender": [
     {
       "value": {
@@ -5687,6 +5677,16 @@
           "keys"
         ]
       ]
+    }
+  ],
+  "Spelled": [
+    {
+      "value": {
+        "event": "Created(...)",
+        "revision": null,
+        "todo": "email-harrow"
+      },
+      "maps": []
     }
   ],
   "StoreFrame": [

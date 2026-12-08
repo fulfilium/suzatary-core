@@ -1,5 +1,5 @@
 //! An act's note lands on the event and, when non-empty, appends one `Turn::Act` and wakes the
-//! secretary once the box adopts it through `POST /api/objects`; `/api/author` appends nothing.
+//! secretary once the box adopts it through `POST /api/objects`; spelling an event appends nothing.
 
 use crate::common;
 use common::ada;
@@ -9,6 +9,7 @@ use std::sync::Arc;
 use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::model;
 use suzatary_lines::secretary::conversations;
+use suzatary_record::record::TodoEvent;
 
 fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
@@ -32,36 +33,22 @@ fn heard_the_model(base: &str) -> serde_json::Value {
     })
 }
 
-fn authored_update(base: &str, update: &serde_json::Value) -> (String, String) {
-    let mut authored = common::act(
-        &format!("{base}/api/author"),
-        &serde_json::json!({ "update": update }),
-    );
-    assert_eq!(common::status(&authored), 200);
-    let print = common::body_json(&mut authored)["event"]
-        .as_str()
-        .expect("an event print")
-        .to_owned();
-    match prodrome_data::event::parse_event(
-        &suzatary_record::record::TodoVocabulary::default(),
-        &print,
-    )
-    .expect("the core printed it")
-    {
-        suzatary_record::record::TodoEvent::Authored(record) => {
+fn authored_update(fakes: &Fakes, update: &serde_json::Value) -> (TodoEvent, String) {
+    let update: suzatary_api::wire::UpdateTodo =
+        serde_json::from_value(update.clone()).expect("an update");
+    let written = common::spelled(fakes, |sides, at, writing, typeset| {
+        suzatary_api::authored::update(sides, &update, at, "ada", writing, typeset)
+    });
+    match written.event {
+        TodoEvent::Authored(ref record) => {
             let note = record.payload.note.clone();
-            (print, note)
+            (written.event, note)
         }
         other => panic!("update builds an Authored event, got {other:?}"),
     }
 }
 
-fn post_authored(base: &str, fakes: &Fakes, print: &str) {
-    let event = prodrome_data::event::parse_event(
-        &suzatary_record::record::TodoVocabulary::default(),
-        print,
-    )
-    .expect("the core printed it");
+fn post_authored(base: &str, fakes: &Fakes, event: TodoEvent) {
     let object = common::written(&fakes.chain, event);
     let posted = common::act(
         &format!("{base}/api/objects"),
@@ -81,8 +68,8 @@ fn none_opened(base: &str, why: &str) {
     );
 }
 
-/// A note on an update lands on the event; authoring it notes nothing, and the box's adoption of
-/// the posted event notes it and wakes the secretary.
+/// A note on an update lands on the event, and the box's adoption of the posted event notes it and
+/// wakes the secretary.
 #[test]
 fn a_note_on_update_lands_on_the_event_and_wakes_the_secretary() {
     let (base, fakes) = writing(
@@ -90,8 +77,8 @@ fn a_note_on_update_lands_on_the_event_and_wakes_the_secretary() {
         [r#"{"say": "Understood, I'll leave it as is otherwise."}"#],
     );
 
-    let (print, note) = authored_update(
-        &base,
+    let (event, note) = authored_update(
+        &fakes,
         &serde_json::json!({
             "todo": "file-permit",
             "body": "File the *permit* renewal, revised",
@@ -99,9 +86,8 @@ fn a_note_on_update_lands_on_the_event_and_wakes_the_secretary() {
         }),
     );
     assert_eq!(note, "the meeting moved to October");
-    none_opened(&base, "an event built and never posted is noted nowhere");
 
-    post_authored(&base, &fakes, &print);
+    post_authored(&base, &fakes, event);
     let heard = heard_the_model(&base);
     let turns = heard["turns"].as_array().expect("turns");
     let act_at = turns
@@ -173,12 +159,12 @@ fn a_sealed_completed_event_with_a_note_wakes_the_secretary_on_adoption() {
 fn an_act_with_no_note_appends_nothing_to_the_conversation() {
     let (base, fakes) = writing("acts-blank-note", Vec::new());
 
-    let (print, note) = authored_update(
-        &base,
+    let (event, note) = authored_update(
+        &fakes,
         &serde_json::json!({"todo": "file-permit", "body": "File the *permit* renewal, revised"}),
     );
     assert_eq!(note, "");
-    post_authored(&base, &fakes, &print);
+    post_authored(&base, &fakes, event);
     let completed = prodrome_todo::event::mk_completed::<suzatary_record::record::Record>(
         "file-permit",
         common::now(),
@@ -228,11 +214,11 @@ fn remember_after_a_note_on(
         ],
     );
     prepare(&fakes);
-    let (print, _) = authored_update(
-        &base,
+    let (event, _) = authored_update(
+        &fakes,
         &serde_json::json!({"todo": todo, "body": "Revised by the owner", "note": "paid at the counter"}),
     );
-    post_authored(&base, &fakes, &print);
+    post_authored(&base, &fakes, event);
     let heard = answered(&base, "Noted.");
     let turns = heard["turns"].as_array().expect("turns");
     let act = turns

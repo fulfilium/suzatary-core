@@ -1,7 +1,7 @@
 //! A chain's routes: its skeleton and content, its folds, one todo, and who is reading it.
 
 use axum::Json;
-use prodrome_data::event::{Actor, TodoId};
+use prodrome_data::event::TodoId;
 use suzatary_api::routes;
 use suzatary_api::{query, wire};
 use suzatary_base::capability::Datetime;
@@ -12,7 +12,7 @@ use suzatary_lines::secretary::act_lines;
 use suzatary_lines::secretary::act_lines::ActLine;
 use suzatary_signatures::signatures::Seat;
 
-use super::body::{Body, MAX_ACT_BYTES};
+use super::body::Body;
 use super::call::Call;
 use super::guard::{Poster, Reader};
 use super::params::{Asked, Params};
@@ -147,16 +147,6 @@ impl Body for Literals {
     }
 }
 
-impl Body for wire::Authoring {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = Self;
-
-    fn parse(asked: Self, _: &State) -> Result<Self, Refusal> {
-        Ok(asked)
-    }
-}
-
 /// `GET …/chain`: every object, with the policy it is read under.
 pub(crate) fn chain(call: &Call<Reader, (), ()>) -> Result<Json<wire::ChainPayload>, Refusal> {
     routes::chain(call.chain.caps.secretary.chain, &call.chain.policy).map(Json)
@@ -280,28 +270,6 @@ pub(crate) fn take_objects(
         );
     }
     Ok(Json(receipt))
-}
-
-/// `POST …/author`: the authoring without the append; the write's decision, so the write's guard.
-pub(crate) fn author(
-    call: &Call<Actor, (), wire::Authoring>,
-) -> Result<Json<wire::AuthoredPayload>, Refusal> {
-    let named = call
-        .chain
-        .policy
-        .named(&call.guard)
-        .map_err(|unnamed| Refusal::forbidden(unnamed.to_string()))?;
-    let secretary = &call.chain.caps.secretary;
-    routes::author(
-        secretary.chain,
-        secretary.clock,
-        secretary.render,
-        &call.state.deployment,
-        &call.chain.policy,
-        &call.body,
-        &named,
-    )
-    .map(Json)
 }
 
 /// Append acts to the default conversation, each stamped by what `read` holds of the todo it

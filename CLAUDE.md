@@ -431,8 +431,8 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 - **The server is `app/`, in Rust** (`suzatary serve`, axum, default
   127.0.0.1:8787; the unit binds the tailnet via `scripts/serve-web.sh`).
   - Reads are GETs. The ONE chain write is `POST /api/objects`, a replica
-    handing over its objects. `POST /api/author` builds an
-    event and appends nothing;
+    handing over its objects; its rule compiles each record's markup in the
+    closed world, since a tab holds no compiler.
     `app/cli/tests/writes.rs` pins that nothing else answers a POST.
   - A tab is a trusted actor exactly when the local Tailscale daemon names its
     peer as a login in `web.act_as` (the actor is that mapping's value, never a
@@ -441,8 +441,9 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
     header), `Content-Type: application/json`, and not labelled cross-site by
     the browser.
   - `authoring::confirm_todo`, `build_todo` and `update_todo` are one function
-    each, reached by the CLI, the routes and the agent's verbs: callers differ
-    only in the ACTOR. A `parent` makes the new todo a subtodo in ONE act.
+    each, reached by the CLI, the tab's worker (through `authored::add` and
+    `update`) and the agent's verbs: callers differ only in the ACTOR. A
+    `parent` makes the new todo a subtodo in ONE act.
   - It does everything semantic and authors NO HTML (plain text, JSON and
     Typst); every HTML string it sends is typst's, unaltered.
   - **The deployment is `instance.toml`**, read only by the binary and checked

@@ -8,7 +8,7 @@ use suzatary_todo::wire::todo::EntryState;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use suzatary_api::wire::{Authoring, BriefingsPayload, NewTodo};
+use suzatary_api::wire::{BriefingsPayload, NewTodo};
 use suzatary_base::opaque::{self, Opaque};
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
@@ -22,7 +22,6 @@ use viewtree::Attr::{
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::authoring::{author, sealed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, pie};
 use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Unsent, Unsents};
@@ -30,13 +29,13 @@ use crate::needs::{Needs, Raise};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
-    self, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening, Local,
-    Opens, Placed, PlacedWorth, Register,
+    self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
+    Listening, Local, Opens, Placed, PlacedWorth, Register,
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, conflicts, finish,
-    headline, is_open, kind, mark as value_mark, said, title, worded,
+    Acting, Standing, Verb, applicable, begin, conflicts, finish, headline, is_open, kind,
+    mark as value_mark, said, title, worded,
 };
 use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
@@ -107,21 +106,16 @@ pub enum Ask {
         n: u32,
     },
     Added,
-    Sealed {
-        todo: String,
-        seal: Seal,
-    },
     Line {
         todo: String,
         acting: Acting,
-        phase: Phase,
     },
     Undo {
         todo: String,
     },
 }
 
-viewtree::kinded!(Ask: Reading, Tree, Added, Sealed, Line, Undo);
+viewtree::kinded!(Ask: Reading, Tree, Added, Line, Undo);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -614,13 +608,11 @@ struct Sheet {
     said: Option<(About, String)>,
 }
 
-/// Where the sheet's last todo stands: none asked, asked of the box to print, or printed and
-/// being sealed, with what is said once it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Whether the sheet's last todo is asked of the tab and not yet kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Adding {
     Typing,
-    Printing,
-    Sealing { todo: String, said: String },
+    Writing,
 }
 
 impl Sheet {
@@ -1250,12 +1242,15 @@ impl Model {
                     parent: s.parent.as_ref().map(|p| p.todo.clone()),
                 };
                 self.sheet.said = None;
-                self.adding = Adding::Printing;
-                vec![author(
-                    Ask::Added,
-                    &self.chain,
-                    Authoring::Add(Box::new(todo)),
-                )]
+                self.adding = Adding::Writing;
+                vec![Effect::Other(AppEffect::Act {
+                    ask: Ask::Added,
+                    act: Act::Add {
+                        chain: self.chain.clone(),
+                        todo: Box::new(todo),
+                    },
+                    secret: runtime::Secret::None,
+                })]
             }
         }
     }
@@ -1264,13 +1259,16 @@ impl Model {
         if !self.writes() || !self.running.insert((todo.to_owned(), acting)) {
             return Vec::new();
         }
-        vec![begin(&self.chain, todo, acting, String::new(), |phase| {
+        vec![begin(
+            &self.chain,
+            todo,
+            acting,
+            String::new(),
             Ask::Line {
                 todo: todo.to_owned(),
                 acting,
-                phase,
-            }
-        })]
+            },
+        )]
     }
 
     fn heard(&mut self, input: Input<Hold, Ask, Listen>) -> Vec<Fx> {
@@ -1456,39 +1454,25 @@ impl Model {
         match ask {
             Ask::Reading { at } => self.read_at(&at, answer),
             Ask::Tree { n } => self.tree(n, answer),
-            Ask::Added => match sealed(&self.chain, answer, |todo, seal| Ask::Sealed {
-                todo: todo.to_owned(),
-                seal,
-            }) {
-                Ok((todo, seals)) => {
-                    let mut out = self.printed(&todo);
-                    out.extend(seals);
-                    out
-                }
+            Ask::Added => match answered::<Added>(answer) {
+                Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {
                     self.adding = Adding::Typing;
                     self.sheet.said = Some((About::Whole, words.clone()));
                     vec![Effect::Toast { words }]
                 }
             },
-            Ask::Sealed { todo, seal } => self.taken(&todo, seal, answer),
-            Ask::Line {
-                todo,
-                acting,
-                phase,
-            } => self.lined(todo, acting, phase, answer),
+            Ask::Line { todo, acting } => self.lined(todo, acting, answer),
             Ask::Undo { todo } => self.act(&todo, Acting::Undo),
         }
     }
 
-    /// The sheet goes down now, not once the seals are taken: the page may be left before then.
-    fn printed(&mut self, todo: &str) -> Vec<Fx> {
-        self.adding = Adding::Sealing {
-            todo: todo.to_owned(),
-            said: match &self.sheet.parent {
-                Some(p) => format!("added {todo} under {}", p.todo),
-                None => format!("added {todo}"),
-            },
+    /// The tab holds the todo: the sheet goes down and says so.
+    fn added(&mut self, todo: &str) -> Vec<Fx> {
+        self.adding = Adding::Typing;
+        let said = match &self.sheet.parent {
+            Some(p) => format!("added {todo} under {}", p.todo),
+            None => format!("added {todo}"),
         };
         let category = self.sheet.category.clone();
         self.sheet.open_on(String::new());
@@ -1496,49 +1480,17 @@ impl Model {
         let mut out = vec![
             self.keep(Kept::Category, json!(category)),
             self.keep(Kept::Draft, Value::Null),
+            Effect::Toast { words: said },
         ];
         out.extend(self.lower());
         out
     }
 
-    /// A seal of an added todo, said once: its event's answer ends the sheet's add when it is
-    /// still that todo's, and any refusal is said, a parent's revision's too.
-    fn taken(&mut self, todo: &str, seal: Seal, answer: Answer) -> Vec<Fx> {
-        let refused = answered::<runtime::Kept>(answer).err();
-        let said = match std::mem::replace(&mut self.adding, Adding::Typing) {
-            Adding::Sealing { todo: t, said } if seal == Seal::Event && t == todo => Some(said),
-            other => {
-                self.adding = other;
-                None
-            }
-        };
-        refused
-            .or(said)
-            .map(|words| Effect::Toast { words })
-            .into_iter()
-            .collect()
-    }
-
-    fn lined(&mut self, todo: String, acting: Acting, phase: Phase, answer: Answer) -> Vec<Fx> {
-        let ask = |phase| Ask::Line {
-            todo: todo.clone(),
-            acting,
-            phase,
-        };
-        match came(&self.chain, phase, answer, ask) {
-            Came::Seals(seals) => seals,
-            Came::Already => {
-                self.running.remove(&(todo, acting));
-                Vec::new()
-            }
-            Came::Taken => {
-                self.running.remove(&(todo.clone(), acting));
-                said(acting, Ask::Undo { todo })
-            }
-            Came::Refused(words) => {
-                self.running.remove(&(todo, acting));
-                vec![Effect::Toast { words }]
-            }
+    fn lined(&mut self, todo: String, acting: Acting, answer: Answer) -> Vec<Fx> {
+        self.running.remove(&(todo.clone(), acting));
+        match answered::<runtime::Kept>(answer) {
+            Ok(runtime::Kept {}) => said(acting, Ask::Undo { todo }),
+            Err(words) => vec![Effect::Toast { words }],
         }
     }
 

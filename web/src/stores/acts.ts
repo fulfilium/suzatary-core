@@ -4,7 +4,7 @@
 import type { Act, Answering } from "../wire/generated/pages"
 import type storeset from "./storeset"
 import storesync from "./storesync"
-import { appendAct, reviseAct } from "./sync"
+import { appendAct, reviseAct, writeAct } from "./sync"
 import { cardKey } from "../wire/api"
 import { lifecycleEvent, loadCore } from "./core"
 import time from "../app/time"
@@ -34,11 +34,13 @@ export namespace acts {
     }
   }
 
-  // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
-  export const keep = async (a: Act, secret: string | undefined): Promise<void> => {
+  // The todo a new one is; every other act has no answer beyond its being kept.
+  const perform = async (a: Act, secret: string | undefined): Promise<string | void> => {
     switch (a.type) {
-      case "Seal":
-        return appendAct(a.event)
+      case "Add":
+        return writeAct(a)
+      case "Update":
+        return void (await writeAct(a))
       case "Lifecycle":
         return appendAct(lifecycleEvent(await loadCore(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
       case "Revise":
@@ -56,6 +58,12 @@ export namespace acts {
       case "Build":
         return storesync.ask(a, time.moment())
     }
+  }
+
+  // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
+  export const keep = async (a: Act, secret: string | undefined): Promise<{ readonly todo?: string }> => {
+    const todo = await perform(a, secret)
+    return todo === undefined ? {} : { todo }
   }
 }
 export default acts

@@ -13,8 +13,8 @@ import type {
   SkeletonScope,
   SpecNode,
 } from "../wire/generated/wire"
-import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Standing, Todos, Window, Withheld } from "./core"
+import type { Act, Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
   barOf,
@@ -36,6 +36,7 @@ import {
   orderIn,
   policyOf,
   revisionOf,
+  spelledOf,
   unsentIn,
   searchOf,
   streamOf,
@@ -63,6 +64,9 @@ import payload from "../wire/generated/payload"
 import primed from "../app/primed"
 
 export namespace questions {
+  export type Writing = Extract<Act, { readonly type: "Add" | "Update" }>
+  export type Written = { readonly todo: string; readonly listed: Listed }
+
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
   export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean }
@@ -106,6 +110,8 @@ export namespace questions {
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
     // The event `how` revises a todo by, spelled by the core from the replica, then sealed as `Act` seals it.
     Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Listed }
+    // The core spells a todo's events from the replica, and the first then a subtodo's parent revision are sealed as `Act` seals.
+    Write: { q: { readonly chain: string; readonly write: Writing; readonly setting: Setting; readonly at: string; readonly actor: string }; a: Written }
     // What the tab wrote that the box has not taken.
     Unsent: { q: { readonly chain: string }; a: UnsentRead }
     // What the tab wrote handed over, then the chain pulled, and the others served after it; whether its pull ended whole.
@@ -384,6 +390,15 @@ export namespace questions {
             const untrusted = heldUnder(c)
             if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to revise")
             return acted(q.chain, revisionOf(todosOf(c), q.how, q.todo, q.at, q.actor, untrusted), q.actor, q.at)
+          })
+        case "Write":
+          return chains.readable(q.chain).then(async c => {
+            const untrusted = heldUnder(c)
+            if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to write")
+            const spelled = spelledOf(todosOf(c), q.write, q.setting, q.at, q.actor, untrusted)
+            const first = await acted(q.chain, spelled.event, q.actor, q.at)
+            const listed = spelled.revision === null ? first : await acted(q.chain, spelled.revision, q.actor, q.at)
+            return { todo: spelled.todo, listed }
           })
         case "Unsent":
           return chains.ready(q.chain).then(c => unsentIn(c.store))

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use prodrome_json::FromJson;
-use suzatary_api::wire::{Authoring, TodoPayload, UpdateTodo};
+use suzatary_api::wire::{TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Span, Thirty as Sampled};
@@ -24,7 +24,6 @@ use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
-use crate::authoring::author;
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Unsents};
@@ -34,8 +33,8 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
 };
 use crate::todoparts::{
-    Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
-    mark as value_mark, markup, said, worded,
+    Acting, Standing, Verb, applicable, begin, chips, conflicts, is_open, mark as value_mark,
+    markup, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
@@ -77,27 +76,16 @@ pub enum Write {
     Tick { line: usize },
 }
 
-impl Ask {
-    /// The ask a write's answer comes back as, at its phase.
-    fn of(phase: Phase, write: Write) -> Ask {
-        match phase {
-            Phase::Printed => Ask::Printed { write },
-            Phase::Sealed(seal) => Ask::Sealed { write, seal },
-        }
-    }
-}
-
 /// What the page asks once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Printed { write: Write },
-    Sealed { write: Write, seal: Seal },
+    Written { write: Write },
     Undo,
     Built,
     Thirty,
 }
 
-viewtree::kinded!(Ask: Printed, Sealed, Undo, Built, Thirty);
+viewtree::kinded!(Ask: Written, Undo, Built, Thirty);
 
 /// Whether the box's page is owed a fetch: a write to this todo, this tab's answered or one the
 /// replica shows unsent, that the page drawn may not hold. Settled by a fetch once the replica
@@ -387,11 +375,18 @@ impl Model {
         self.writes() && self.running.insert(w)
     }
 
-    fn print(&mut self, w: Write, body: Authoring) -> Vec<Fx> {
+    fn write(&mut self, w: Write, update: UpdateTodo) -> Vec<Fx> {
         if !self.begin(w) {
             return Vec::new();
         }
-        vec![author(Ask::Printed { write: w }, &self.chain, body)]
+        vec![Effect::Other(AppEffect::Act {
+            ask: Ask::Written { write: w },
+            act: Act::Update {
+                chain: self.chain.clone(),
+                update: Box::new(update),
+            },
+            secret: Secret::None,
+        })]
     }
 
     fn run(&mut self, acting: Acting) -> Vec<Fx> {
@@ -400,19 +395,23 @@ impl Model {
             return Vec::new();
         }
         let note = self.note.trim().to_owned();
-        vec![begin(&self.chain, &self.id, acting, note, |phase| {
-            Ask::of(phase, write)
-        })]
+        vec![begin(
+            &self.chain,
+            &self.id,
+            acting,
+            note,
+            Ask::Written { write },
+        )]
     }
 
     fn update_todo(&mut self, w: Write, patch: TodoPatch, note: String) -> Vec<Fx> {
-        self.print(
+        self.write(
             w,
-            Authoring::Update(Box::new(UpdateTodo {
+            UpdateTodo {
                 todo: self.id.clone(),
                 patch,
                 note,
-            })),
+            },
         )
     }
 
@@ -648,20 +647,10 @@ impl Model {
                 }
             },
             Ask::Undo => self.run(Acting::Undo),
-            Ask::Printed { write } => self.came(Phase::Printed, write, answer),
-            Ask::Sealed { write, seal } => self.came(Phase::Sealed(seal), write, answer),
-        }
-    }
-
-    fn came(&mut self, phase: Phase, write: Write, answer: Answer) -> Vec<Fx> {
-        match came(&self.chain, phase, answer, |phase| Ask::of(phase, write)) {
-            Came::Seals(seals) => seals,
-            Came::Already => {
-                self.running.remove(&write);
-                Vec::new()
-            }
-            Came::Taken => self.done(write),
-            Came::Refused(words) => self.refused(write, words),
+            Ask::Written { write } => match answered::<Kept>(answer) {
+                Ok(Kept {}) => self.done(write),
+                Err(words) => self.refused(write, words),
+            },
         }
     }
 
@@ -1608,10 +1597,7 @@ mod tests {
         };
         let msg = match heard {
             Heard::Answer => Msg::Host(Box::new(Input::Answered {
-                ask: Ask::Sealed {
-                    write: Write::Save,
-                    seal: Seal::Event,
-                },
+                ask: Ask::Written { write: Write::Save },
                 answer: Answer::Done {
                     body: Text::printed(
                         &serde_json::json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false}),

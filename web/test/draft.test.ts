@@ -45,15 +45,15 @@ test("a post's receipt is guarded like every other payload", () => {
 
 test("the authoring's answer is an event print and the todo it is about", () => {
   assert.equal(
-    d.is(payload.AuthoredPayload)({ todo: "renewthelease", event: "Authored(todo='renewthelease', …)", revision: null }),
+    d.is(payload.Spelled)({ todo: "renewthelease", event: "Authored(todo='renewthelease', …)", revision: null }),
     true,
   );
   assert.equal(
-    d.is(payload.AuthoredPayload)({ todo: "boardingpass", event: "Authored(todo='boardingpass', …)", revision: "Authored(…)" }),
+    d.is(payload.Spelled)({ todo: "boardingpass", event: "Authored(todo='boardingpass', …)", revision: "Authored(…)" }),
     true,
     "a subtodo carries its parent's revision",
   );
-  assert.equal(d.is(payload.AuthoredPayload)({ todo: "renewthelease", revision: null }), false, "an answer with no event authored nothing");
-  assert.equal(d.is(payload.AuthoredPayload)({ event: "Authored(…)", revision: null }), false);
-  assert.equal(d.is(payload.AuthoredPayload)({ todo: "renewthelease", event: "Authored(…)" }), false, "revision is null, never absent");
+  assert.equal(d.is(payload.Spelled)({ todo: "renewthelease", revision: null }), false, "an answer with no event authored nothing");
+  assert.equal(d.is(payload.Spelled)({ event: "Authored(…)", revision: null }), false);
+  assert.equal(d.is(payload.Spelled)({ todo: "renewthelease", event: "Authored(…)" }), false, "revision is null, never absent");
 });

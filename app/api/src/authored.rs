@@ -1,0 +1,232 @@
+//! A todo written from the fields a person typed, spelled by the one function a tab's worker and
+//! the box's tests both run. Nothing here appends; the caller seals what it spelled.
+
+use prodrome_data::event::canonical;
+use prodrome_data::policy::Untrusted;
+use suzatary_base::capability::{Datetime, Typeset};
+use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::zone::{Moment, Zone};
+use suzatary_record::record::{Sides, TodoEvent};
+use suzatary_signatures::believed::Believed;
+use suzatary_todo::authoring::{self, Door};
+use suzatary_todo::waits::Waits;
+
+use crate::routes::todo_id;
+use crate::wire::{NewTodo, Spelled, UpdateTodo};
+
+/// What a write is judged against besides the chain's own events.
+#[derive(Clone, Copy)]
+pub struct Writing<'a> {
+    pub chain: &'a str,
+    pub untrusted: &'a Untrusted,
+    pub categories: &'a [&'a str],
+    pub zone: Zone,
+}
+
+/// A write's events: the todo's own and, for a subtodo, its parent's revision, sealed after it.
+#[derive(Debug, Clone)]
+pub struct Written {
+    pub todo: String,
+    pub event: TodoEvent,
+    pub revision: Option<TodoEvent>,
+}
+
+impl Written {
+    /// The events as they print.
+    #[must_use]
+    pub fn spelled(&self) -> Spelled {
+        Spelled {
+            todo: self.todo.clone(),
+            event: canonical(&self.event),
+            revision: self.revision.as_ref().map(canonical),
+        }
+    }
+}
+
+/// Why this priority when the optional line is blank: where the number came from.
+pub(crate) const APP_RATIONALE: &str = "Set by hand in the app.";
+/// An action line, not a document.
+pub(crate) const MAX_BODY_CHARS: usize = 2000;
+/// A sentence.
+pub(crate) const MAX_RATIONALE_CHARS: usize = 500;
+/// A screen and a half, generously.
+pub(crate) const MAX_DETAIL_CHARS: usize = 8000;
+/// A sentence.
+pub(crate) const MAX_WAITING_ON_CHARS: usize = 500;
+/// A checklist that long is a mistake, not a todo.
+pub(crate) const MAX_SUBTODOS: usize = 200;
+
+/// A new todo through the one authoring path, under an id no event has mentioned.
+///
+/// # Errors
+/// The fields or the parent are refused, in the words a person reads.
+pub fn add(
+    sides: &Sides,
+    new: &NewTodo,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+    typeset: &dyn Typeset,
+) -> Result<Written, Refusal> {
+    let mut fields = new.fields.clone();
+    capped("body", &fields.body, MAX_BODY_CHARS)?;
+    capped("rationale", &fields.rationale, MAX_RATIONALE_CHARS)?;
+    capped("detail", &fields.detail, MAX_DETAIL_CHARS)?;
+    capped("waiting_on", &fields.waiting_on, MAX_WAITING_ON_CHARS)?;
+    // The app always files a todo somewhere; "" is a category only a kind that sets its own has.
+    if !writing.categories.contains(&fields.category.as_str()) {
+        let mut sorted = writing.categories.to_vec();
+        sorted.sort_unstable();
+        return Err(Refusal::bad_request(format!(
+            "category must be one of {sorted:?}, got {}",
+            shown(&fields.category)
+        )));
+    }
+    if fields.rationale.trim().is_empty() {
+        APP_RATIONALE.clone_into(&mut fields.rationale);
+    }
+    let taken: std::collections::BTreeSet<String> = sides
+        .0
+        .iter()
+        .filter_map(|node| node.event())
+        .map(|e| e.todo().as_str().to_owned())
+        .collect();
+    let todo = match &new.id {
+        None => authoring::fresh_id(&authoring::slug(&fields.body)?, &taken)?,
+        Some(named) => {
+            let named = todo_id(named)?.to_owned();
+            if taken.contains(&named) {
+                return Err(Refusal::conflict(format!(
+                    "todo {} already exists — the chain has mentioned it before",
+                    shown(&named)
+                )));
+            }
+            named
+        }
+    };
+    let waits = &Waits::of(writing.chain, sides, at, writing.untrusted)?;
+    let door = Door {
+        categories: writing.categories,
+        waits,
+    };
+    let now = Moment {
+        at,
+        zone: writing.zone,
+    };
+    let new_todo = authoring::NewTodo {
+        todo: todo.clone(),
+        fields,
+        source: None,
+        subtodos: Vec::new(),
+    };
+    let Some(parent) = &new.parent else {
+        let event = authoring::build_todo(&new_todo, now, actor, door, typeset)?;
+        return Ok(Written {
+            todo,
+            event,
+            revision: None,
+        });
+    };
+    let Some(record) = suzatary_todo::todos::current(&sides.0, at, todo_id(parent)?) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain to be a parent",
+            shown(parent)
+        )));
+    };
+    let believed =
+        Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
+    let (event, revision) = authoring::build_subtodo(
+        &new_todo,
+        &record,
+        &believed.stores(),
+        now,
+        actor,
+        door,
+        typeset,
+    )?;
+    Ok(Written {
+        todo,
+        event,
+        revision: Some(revision),
+    })
+}
+
+/// A change to one todo, from a record it already has.
+///
+/// # Errors
+/// The todo is not on the chain, or the change is refused, in the words a person reads.
+pub fn update(
+    sides: &Sides,
+    request: &UpdateTodo,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+    typeset: &dyn Typeset,
+) -> Result<Written, Refusal> {
+    let UpdateTodo { todo, patch, note } = request;
+    let id = todo_id(todo)?.to_owned();
+    let Some(before) = suzatary_todo::todos::current(&sides.0, at, &id) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(&id)
+        )));
+    };
+    capped_patch(patch)?;
+    let event = authoring::update_todo(
+        &before,
+        patch,
+        Moment {
+            at,
+            zone: writing.zone,
+        },
+        actor,
+        Door {
+            categories: writing.categories,
+            waits: &Waits::of(writing.chain, sides, at, writing.untrusted)?,
+        },
+        note,
+        typeset,
+    )?;
+    Ok(Written {
+        todo: id,
+        event,
+        revision: None,
+    })
+}
+
+/// A change's prose within the caps a new todo's has.
+fn capped_patch(patch: &suzatary_record::todo::TodoPatch) -> Result<(), Refusal> {
+    for (name, text, cap) in [
+        ("body", &patch.body, MAX_BODY_CHARS),
+        ("detail", &patch.detail, MAX_DETAIL_CHARS),
+        ("detail_append", &patch.detail_append, MAX_DETAIL_CHARS),
+        ("rationale", &patch.rationale, MAX_RATIONALE_CHARS),
+        ("waiting_on", &patch.waiting_on, MAX_WAITING_ON_CHARS),
+    ] {
+        if let Some(text) = text.set() {
+            capped(name, text, cap)?;
+        }
+    }
+    if let Some(subtodos) = patch.subtodos.set() {
+        if subtodos.len() > MAX_SUBTODOS {
+            return Err(Refusal::bad_request(format!(
+                "subtodos is capped at {MAX_SUBTODOS} lines, got {}",
+                subtodos.len()
+            )));
+        }
+        for sub in subtodos {
+            capped("subtodos[].body", &sub.body, MAX_BODY_CHARS)?;
+        }
+    }
+    Ok(())
+}
+
+fn capped(name: &str, text: &str, cap: usize) -> Result<(), Refusal> {
+    let count = text.chars().count();
+    if count > cap {
+        return Err(Refusal::bad_request(format!(
+            "{name} is capped at {cap} characters, got {count}"
+        )));
+    }
+    Ok(())
+}

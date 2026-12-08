@@ -7,7 +7,6 @@
 
 pub mod about;
 pub mod answer;
-pub mod authoring;
 pub mod briefing;
 pub mod briefings;
 pub mod calendar;

@@ -20,8 +20,7 @@ fn typst_msg() -> impl Strategy<Value = typstlist::Msg> {
         Just(host(Input::Answered {
             ask: Ask::Act {
                 todo: "a".to_owned(),
-                acting: suzatary_pages::todoparts::Acting::Verb(Verb::Done),
-                phase: suzatary_pages::todoparts::Phase::Sealed(Seal::Event)
+                acting: suzatary_pages::todoparts::Acting::Verb(Verb::Done)
             },
             answer: Answer::Done {
                 body: Text::printed(

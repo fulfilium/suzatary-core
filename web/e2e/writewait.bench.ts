@@ -73,8 +73,6 @@ const results: Timed[] = [
   // What every page pull costs with nothing new: the floor under each "then the page pulls" below.
   await timed("pull: lines skeleton, nothing new", async () => (await fetch(`${BASE}/api/stores/lines/skeleton?since=${linesSince}`)).status),
   await timed("pull: inbox objects, whole", async () => (await fetch(`${BASE}/api/stores/inbox/objects`)).status),
-  await timed("author a todo (/api/life/author)", async (n) =>
-    (await post(device, "/api/life/author", { add: { body: `Measured todo ${n} ${Date.now()}`, rationale: "", category: "home", priority: { how: "flat", percent: 80 } } })).status),
   await timed("ask to trust a new key (/api/devices/ask)", async () => {
     const asker = await keyed()
     return (await post(asker, "/api/devices/ask", { key: asker.public })).status

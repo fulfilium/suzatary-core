@@ -53,7 +53,8 @@ impl Act {
             runtime::Act::Answer { .. }
             | runtime::Act::CancelWatch { .. }
             | runtime::Act::Build { .. }
-            | runtime::Act::Seal { .. }
+            | runtime::Act::Add { .. }
+            | runtime::Act::Update { .. }
             | runtime::Act::Lifecycle { .. }
             | runtime::Act::Revise { .. }
             | runtime::Act::Topic { .. } => None,

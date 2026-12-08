@@ -185,6 +185,36 @@ pub fn written(
     acted(&tab(store), event)
 }
 
+/// What the tab's core spells for `write` over the chain as `fakes` holds it, written by `ada`:
+/// the function the worker runs.
+pub fn spelled(
+    fakes: &Fakes,
+    write: impl FnOnce(
+        &suzatary_record::record::Sides,
+        suzatary_base::capability::Datetime,
+        suzatary_api::authored::Writing<'_>,
+        &dyn suzatary_base::capability::Typeset,
+    ) -> Result<suzatary_api::authored::Written, suzatary_base::refusal::Refusal>,
+) -> suzatary_api::authored::Written {
+    use suzatary_base::capability::Clock as _;
+    use suzatary_signatures::believed::ChainSides as _;
+    let deployment = ada_deployment();
+    let categories: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
+    let chain = chain();
+    write(
+        &fakes.chain.sides().expect("the chain reads"),
+        fakes.clock.now(),
+        suzatary_api::authored::Writing {
+            chain: chain.name.as_str(),
+            untrusted: &chain.untrusted,
+            categories: &categories,
+            zone: deployment.zone,
+        },
+        &fakes.render,
+    )
+    .expect("the fields are written")
+}
+
 /// What a scene did, held against `tests/pins/<name>.pin`; `SUZATARY_UPDATE_PINS=1` rewrites
 /// the pin, and a change to one is a change to what a conversation stores or a model is sent.
 pub fn pinned(name: &str, got: &str) {

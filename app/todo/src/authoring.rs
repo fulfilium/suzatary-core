@@ -479,7 +479,7 @@ fn already_deferred(term: &Term) -> Option<&Term> {
 /// `mk_authored` again so a change cannot make a record the constructor would refuse. Prose is
 /// escaped as on the way in.
 ///
-/// `note` is the write's own why (`Record.note`); only `POST /api/author` passes a person's.
+/// `note` is the write's own why (`Record.note`); only a person's edit in the app passes one.
 pub fn update_todo(
     before: &Authored,
     edit: &TodoPatch,

@@ -14,6 +14,7 @@ import type {
   SearchPayload,
   SkeletonNode,
   SkeletonScope,
+  Spelled,
   StreamPayload,
   TopicsPayload,
   SpecNode,
@@ -29,7 +30,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type stores from "./stores";
-import type { GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { Act, GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -112,6 +113,9 @@ export interface Todos {
   confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
   undo: (id: string, at: string, actor: string, untrusted: string) => string;
   redo: (id: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a new todo (a `NewTodo`) or of a change (an `UpdateTodo`). */
+  add: (add: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -523,6 +527,25 @@ export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, 
     case "Redo":
       return todos.redo(id, at, actor, trusting)
   }
+}
+
+export interface Setting {
+  readonly chain: string
+  readonly categories: readonly string[]
+  readonly zone: string
+}
+
+export const spelledOf = (
+  todos: Todos,
+  write: Extract<Act, { readonly type: "Add" | "Update" }>,
+  setting: Setting,
+  at: string,
+  actor: string,
+  untrusted: readonly string[],
+): Spelled => {
+  const [trusting, where] = [JSON.stringify(untrusted), JSON.stringify(setting)]
+  const spelled = write.type === "Add" ? todos.add(JSON.stringify(write.todo), where, at, actor, trusting) : todos.update(JSON.stringify(write.update), where, at, actor, trusting)
+  return checked("spell", spelled, payload.Spelled)
 }
 
 /** The box's own `GET …/fold`, from these objects. */

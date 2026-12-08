@@ -2074,7 +2074,7 @@ fn the_answers_vector_holds_every_answer() {
             },
         ],
     }]);
-    samples.add([api::AuthoredPayload {
+    samples.add([api::Spelled {
         todo: CAST.todos.agents.id.to_owned(),
         event: "Created(...)".to_owned(),
         revision: None,
@@ -2759,7 +2759,7 @@ fn pages_read_what_serde_printed(samples: &BTreeMap<String, Vec<Sample>>) {
         suzatary_topics::wire::topics::SearchPayload,
         suzatary_topics::wire::topics::StreamPayload,
         suzatary_topics::wire::topics::TopicsPayload,
-        api::AuthoredPayload,
+        api::Spelled,
         api::BriefingPayload,
         api::BriefingsPayload,
         api::CalendarPayload,

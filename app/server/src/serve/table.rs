@@ -21,8 +21,6 @@ pub fn table() -> Vec<Route> {
         Route::get("/skeleton", Scope::Chain, chain::skeleton),
         Route::get("/content", Scope::Chain, chain::content),
         Route::post("/objects", Scope::Chain, chain::take_objects),
-        // Appends nothing: the answer is an event's print, which the phone seals.
-        Route::post("/author", Scope::Chain, chain::author),
         Route::special("/events", Scope::Box, get(stream::events)),
         Route::special("/events", Scope::Named, get(stream::events)),
         Route::get("/api/briefings", Scope::Box, the_box::briefings),

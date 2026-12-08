@@ -13,10 +13,12 @@ use prodrome_data::event::{
 use prodrome_data::policy::Untrusted;
 use prodrome_data::schema::Schema as _;
 use prodrome_data::sign::PublicKey;
+use suzatary_base::capability::Typeset;
 use suzatary_lines::parts::part;
 use suzatary_record::record::{ChainEvent, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::signatures::{Trust, Trusting, Unproven};
 use suzatary_store::admission::Admission;
+use suzatary_todo::authoring;
 
 /// What the server holds: its objects by name, as `Prodrome::objects` answers them.
 #[derive(Debug, Clone, Default)]
@@ -25,7 +27,6 @@ pub struct Objects {
 }
 
 impl Objects {
-    /// The store's read.
     #[must_use]
     pub fn of(objects: &[(Hash, Envelope)]) -> Objects {
         Objects {
@@ -36,37 +37,31 @@ impl Objects {
         }
     }
 
-    /// Does the set hold this name?
     #[must_use]
     pub fn holds(&self, name: &Hash) -> bool {
         self.by_name.contains_key(name)
     }
 
-    /// How many.
     #[must_use]
     pub fn len(&self) -> usize {
         self.by_name.len()
     }
 
-    /// Is it empty?
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.by_name.is_empty()
     }
 
-    /// Every name, in hash order.
     #[must_use]
     pub fn names(&self) -> Vec<Hash> {
         self.by_name.keys().copied().collect()
     }
 
-    /// One object.
     #[must_use]
     pub fn get(&self, name: &Hash) -> Option<&Envelope> {
         self.by_name.get(name)
     }
 
-    /// Take one object in.
     pub fn insert(&mut self, name: Hash, envelope: Envelope) {
         self.by_name.insert(name, envelope);
     }
@@ -111,6 +106,8 @@ pub enum Reason {
     SealedDecision,
     /// Under a root, an object its signatures do not prove.
     Unproven(Unproven),
+    /// A record whose markup the closed world does not admit, in its words.
+    Markup(String),
     /// A genesis, a key object or an epoch, which only the box writes.
     BoxOnly,
     /// A `Defined`, which no program of this application writes yet: after the first, a program
@@ -156,6 +153,7 @@ impl Reason {
             | Reason::Unproven(Unproven::Forged | Unproven::Revoked { .. })
             | Reason::BoxOnly
             | Reason::Definition
+            | Reason::Markup(_)
             | Reason::NotAChange(_)
             | Reason::Unaccompanied
             | Reason::Reported(_) => suzatary_signatures::wire::signatures::RefusalKind::Final,
@@ -193,6 +191,7 @@ impl Reason {
                 "prodromes, keys and epochs are the box's to begin and write".to_owned()
             }
             Reason::Definition => "a chain takes no definition yet".to_owned(),
+            Reason::Markup(why) => why.clone(),
             Reason::NotAChange(kind) => format!("this store takes only changes, not a {kind}"),
             Reason::Unaccompanied => {
                 "a signature is taken only with the change it signs".to_owned()
@@ -234,7 +233,6 @@ fn short(name: &Hash) -> String {
 pub struct Refused {
     /// `None` where the bytes were no object.
     pub name: Option<Hash>,
-    /// Which refusal.
     pub reason: Reason,
 }
 
@@ -249,9 +247,10 @@ pub struct Outcome {
     pub refused: Vec<Refused>,
 }
 
-/// What a post does, with no I/O: what the objects place, held to their signatures under the
-/// chain's `root`, and refused where the chain's check under its `policy` would report them
-/// ([`Dag::verify`]).
+/// What a post does, with no I/O but the compile of its markup: what the objects place, held to
+/// their signatures under the chain's `root`, and refused where the chain's check under its
+/// `policy` would report them ([`Dag::verify`]). A tab holds no compiler, so a record's markup is
+/// compiled here.
 #[must_use]
 pub fn receive(
     held: &Objects,
@@ -259,8 +258,9 @@ pub fn receive(
     writer: &Actor,
     root: &PublicKey,
     policy: &Untrusted,
+    typeset: &dyn Typeset,
 ) -> Outcome {
-    let placed = part("placed", || placed(held, posted, writer));
+    let placed = part("placed", || placed(held, posted, writer, typeset));
     let (taken, unproven) = part("proven", || {
         proven(held, placed.taken, &placed.taking, writer, root, policy)
     });
@@ -274,7 +274,7 @@ pub fn receive(
 /// What a post's objects would place; nothing it places is proven yet, so only [`receive`]
 /// answers with it.
 #[must_use]
-fn placed(held: &Objects, posted: &[String], writer: &Actor) -> Placed {
+fn placed(held: &Objects, posted: &[String], writer: &Actor, typeset: &dyn Typeset) -> Placed {
     let mut candidates: Vec<(Hash, String, Envelope)> = Vec::new();
     let mut refused: Vec<Refused> = Vec::new();
     let mut already: Vec<Hash> = Vec::new();
@@ -311,6 +311,15 @@ fn placed(held: &Objects, posted: &[String], writer: &Actor) -> Placed {
                     refused.push(Refused {
                         name: Some(name),
                         reason: Reason::Definition,
+                    });
+                    continue;
+                }
+                if let Some(TodoEvent::Authored(record)) = todo_event(&envelope)
+                    && let Err(refusal) = markup_admitted(record, typeset)
+                {
+                    refused.push(Refused {
+                        name: Some(name),
+                        reason: Reason::Markup(refusal.message().to_owned()),
                     });
                     continue;
                 }
@@ -358,6 +367,18 @@ fn placed(held: &Objects, posted: &[String], writer: &Actor) -> Placed {
         already,
         refused,
     }
+}
+
+/// A record's body and detail through the one door every writer's markup comes to.
+fn markup_admitted(
+    record: &suzatary_record::record::Authored,
+    typeset: &dyn Typeset,
+) -> Result<(), suzatary_base::refusal::Refusal> {
+    authoring::admitted("body", record.payload.body.as_str(), typeset)?;
+    if !record.payload.detail.as_str().trim().is_empty() {
+        authoring::admitted("detail", record.payload.detail.as_str(), typeset)?;
+    }
+    Ok(())
 }
 
 /// What a post's objects would place ([`placed`]), before their signatures are read.
@@ -1046,6 +1067,7 @@ mod tests {
     use suzatary_record::record::TodoEvent;
 
     use super::*;
+    use suzatary_base::capability::Parses;
 
     fn actor(name: &str) -> Actor {
         Actor::new(name).expect("a roster name")
@@ -1132,7 +1154,7 @@ mod tests {
             "not a literal at all".to_owned(),
             String::new(),
         ];
-        let outcome = placed(&held, &posted, &actor("ada"));
+        let outcome = placed(&held, &posted, &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty());
         assert_eq!(outcome.refused.len(), 3);
         for refused in &outcome.refused {
@@ -1150,7 +1172,7 @@ mod tests {
         );
         let canonical = canonical_envelope(&object);
         let spaced = format!("{canonical} ");
-        let outcome = placed(&Objects::default(), &[spaced], &actor("ada"));
+        let outcome = placed(&Objects::default(), &[spaced], &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty(), "{outcome:?}");
         assert_eq!(outcome.refused.len(), 1);
     }
@@ -1165,7 +1187,12 @@ mod tests {
         let mut held = Objects::default();
         held.insert(seal_hash(&theirs), theirs.clone());
 
-        let outcome = placed(&held, &[canonical_envelope(&theirs)], &actor("ada"));
+        let outcome = placed(
+            &held,
+            &[canonical_envelope(&theirs)],
+            &actor("ada"),
+            &Parses,
+        );
         assert_eq!(outcome.already, vec![seal_hash(&theirs)]);
         assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
         assert!(outcome.taken.is_empty());
@@ -1183,7 +1210,7 @@ mod tests {
             mk_created("beta", at(1), "triage", "", "").expect("valid"),
         );
         let posted = vec![canonical_envelope(&mine), canonical_envelope(&theirs)];
-        let outcome = placed(&Objects::default(), &posted, &actor("ada"));
+        let outcome = placed(&Objects::default(), &posted, &actor("ada"), &Parses);
         assert_eq!(outcome.taken.len(), 1);
         assert_eq!(outcome.taken[0].0, seal_hash(&mine));
         assert_eq!(
@@ -1210,7 +1237,12 @@ mod tests {
         held.insert(seal_hash(&second), second.clone());
         let woven: Envelope =
             mk_woven(vec![seal_hash(&other), seal_hash(&second)], None).expect("two");
-        let outcome = placed(&held, &[canonical_envelope(&woven)], &actor("someone-else"));
+        let outcome = placed(
+            &held,
+            &[canonical_envelope(&woven)],
+            &actor("someone-else"),
+            &Parses,
+        );
         assert_eq!(outcome.taken.len(), 1, "{outcome:?}");
         assert!(outcome.refused.is_empty());
     }
@@ -1262,7 +1294,7 @@ mod tests {
             canonical_envelope(&sealed_decision_completed),
             canonical_envelope(&sealed_todo_completed),
         ];
-        let outcome = placed(&held, &posted, &actor("ada"));
+        let outcome = placed(&held, &posted, &actor("ada"), &Parses);
 
         assert_eq!(outcome.taken.len(), 1, "{outcome:?}");
         assert_eq!(outcome.taken[0].0, seal_hash(&sealed_todo_completed));
@@ -1284,7 +1316,7 @@ mod tests {
     fn an_object_resting_on_nothing_anyone_holds_is_refused_with_its_descendants() {
         let orphaned = branch(None, "alpha", 3);
         let posted: Vec<String> = orphaned[1..].iter().map(canonical_envelope).collect();
-        let outcome = placed(&Objects::default(), &posted, &actor("ada"));
+        let outcome = placed(&Objects::default(), &posted, &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty());
         assert_eq!(outcome.refused.len(), 2);
         assert!(
@@ -1303,7 +1335,7 @@ mod tests {
         let chain = branch(None, "alpha", 4);
         let mut posted: Vec<String> = chain.iter().map(canonical_envelope).collect();
         posted.reverse();
-        let outcome = placed(&Objects::default(), &posted, &actor("ada"));
+        let outcome = placed(&Objects::default(), &posted, &actor("ada"), &Parses);
         assert_eq!(outcome.taken.len(), 4);
         let order: Vec<Hash> = outcome.taken.iter().map(|(name, _)| *name).collect();
         let expected: Vec<Hash> = chain.iter().map(seal_hash).collect();
@@ -1316,9 +1348,9 @@ mod tests {
         let chain = branch(None, "alpha", 2);
         let posted: Vec<String> = chain.iter().map(canonical_envelope).collect();
         let mut held = Objects::default();
-        let first = placed(&held, &posted, &actor("ada"));
+        let first = placed(&held, &posted, &actor("ada"), &Parses);
         apply(&mut held, &first.taken);
-        let again = placed(&held, &posted, &actor("ada"));
+        let again = placed(&held, &posted, &actor("ada"), &Parses);
         assert!(again.taken.is_empty());
         assert_eq!(again.already.len(), 2);
         assert_eq!(held.len(), 2);
@@ -1342,9 +1374,15 @@ mod tests {
             &held,
             &[canonical_envelope(&shared[0]), canonical_envelope(&mine)],
             &actor("ada"),
+            &Parses,
         );
         apply(&mut held, &first.taken);
-        let outcome = placed(&held, &[canonical_envelope(&theirs)], &actor("ada"));
+        let outcome = placed(
+            &held,
+            &[canonical_envelope(&theirs)],
+            &actor("ada"),
+            &Parses,
+        );
         assert_eq!(outcome.taken.len(), 1);
         apply(&mut held, &outcome.taken);
         assert_eq!(held.len(), 3, "the post, and nothing the box wrote");
@@ -1408,6 +1446,7 @@ mod tests {
             &held,
             &[theirs.clone(), fresh.clone(), mine.clone()],
             &actor("ada"),
+            &Parses,
         );
         let taken: Vec<&String> = outcome.taken.iter().map(|(_, print)| print).collect();
         assert_eq!(taken, vec![&fresh, &mine], "{outcome:?}");
@@ -1420,7 +1459,7 @@ mod tests {
         ));
 
         // `gamma` had no writes, so its change has no deps: only its genesis says where it lives.
-        let outcome = placed(&Objects::default(), &[fresh], &actor("ada"));
+        let outcome = placed(&Objects::default(), &[fresh], &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty());
         assert_eq!(
             outcome.refused[0].reason,
@@ -1509,6 +1548,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
         assert_eq!(outcome.taken.len(), 2);
@@ -1526,6 +1566,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert_eq!(
             reasons(&outcome),
@@ -1542,7 +1583,7 @@ mod tests {
         );
         // Before signatures the same post is taken: the law begins with the root.
         assert!(
-            placed(&held, std::slice::from_ref(&change), &actor("ada"))
+            placed(&held, std::slice::from_ref(&change), &actor("ada"), &Parses)
                 .refused
                 .is_empty()
         );
@@ -1558,6 +1599,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert!(outcome.taken.is_empty(), "{outcome:?}");
         assert_eq!(
@@ -1582,6 +1624,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert!(outcome.taken.is_empty());
         assert!(matches!(
@@ -1604,7 +1647,8 @@ mod tests {
                 &posted,
                 &actor("ada"),
                 &root.public(),
-                &Untrusted::none()
+                &Untrusted::none(),
+                &Parses,
             )
             .taken
             .is_empty()
@@ -1625,6 +1669,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
         assert_eq!(outcome.taken.len(), 2);
@@ -1642,6 +1687,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         apply(&mut held, &first.taken);
         let kept = name_of(&signature);
@@ -1665,6 +1711,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert!(outcome.taken.is_empty());
         assert!(matches!(
@@ -1700,6 +1747,7 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert_eq!(
             reasons(&outcome),
@@ -1740,8 +1788,66 @@ mod tests {
             &actor("ada"),
             &root.public(),
             &Untrusted::none(),
+            &Parses,
         );
         assert_eq!(reasons(&outcome), vec![Reason::Definition]);
+    }
+
+    /// Each refused field is named, and a blank detail is no markup.
+    #[test]
+    fn a_record_whose_markup_the_closed_world_refuses_is_refused_naming_its_field() {
+        let base = branch(None, "alpha", 2);
+        let mut held = Objects::default();
+        for object in &base {
+            held.insert(seal_hash(object), object.clone());
+        }
+        let record = |body: &str, detail: &str| {
+            wrote(
+                &replica_of(&base),
+                suzatary_record::record::mk_authored(
+                    "alpha",
+                    at(5),
+                    "ada",
+                    "todo",
+                    at(1),
+                    suzatary_record::record::MarkupSource::from_chain(body),
+                    prodrome_term::fpl::mk_flat(0.7).expect("a term"),
+                    Vec::new(),
+                    "home",
+                    "",
+                    suzatary_record::record::MarkupSource::from_chain(detail),
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    "",
+                )
+                .expect("a record"),
+            )
+        };
+        for (body, detail, refused) in [
+            ("Water #[", "", Some("body is typst markup")),
+            ("Water", "Water // later", Some("detail is typst markup")),
+            ("Water the *garden*", "- one\n- two", None),
+            ("Water", "  ", None),
+        ] {
+            let outcome = placed(&held, &[record(body, detail)], &actor("ada"), &Parses);
+            match (refused, outcome.refused.as_slice()) {
+                (None, []) => assert_eq!(outcome.taken.len(), 1, "{body:?} {detail:?}"),
+                (
+                    Some(said),
+                    [
+                        Refused {
+                            reason: Reason::Markup(why),
+                            ..
+                        },
+                    ],
+                ) => {
+                    assert!(why.starts_with(said), "{body:?} {detail:?}: {why}");
+                    assert!(outcome.taken.is_empty());
+                }
+                (_, other) => panic!("{body:?} {detail:?}: {other:?}"),
+            }
+        }
     }
 
     #[test]
@@ -1765,7 +1871,7 @@ mod tests {
             ),
         ];
         let printed: Vec<String> = posted.iter().map(canonical_envelope).collect();
-        let placed = placed(&held, &printed, &actor("ada"));
+        let placed = placed(&held, &printed, &actor("ada"), &Parses);
         assert!(placed.taken.is_empty(), "{placed:?}");
         assert_eq!(
             placed
@@ -1833,16 +1939,16 @@ mod tests {
                 .map(|index| canonical_envelope(&objects[*index]))
                 .collect();
             // Twice, every time: a replay must be free.
-            let outcome = placed(&held, &posted, &writer);
+            let outcome = placed(&held, &posted, &writer, &Parses);
             apply(&mut held, &outcome.taken);
-            let replay = placed(&held, &posted, &writer);
+            let replay = placed(&held, &posted, &writer, &Parses);
             apply(&mut held, &replay.taken);
             cut += size;
         }
         // The exchange repeats until it takes nothing: convergence is the fixpoint.
         let all: Vec<String> = objects.iter().map(canonical_envelope).collect();
         loop {
-            let outcome = placed(&held, &all, &writer);
+            let outcome = placed(&held, &all, &writer, &Parses);
             if outcome.taken.is_empty() {
                 break;
             }
@@ -1871,7 +1977,7 @@ mod tests {
             held.insert(seal_hash(object), object.clone());
         }
         for posted in posts {
-            let outcome = placed(&held, posted, &actor("ada"));
+            let outcome = placed(&held, posted, &actor("ada"), &Parses);
             assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
             apply(&mut held, &outcome.taken);
         }
@@ -1937,7 +2043,7 @@ mod tests {
             let mut box_side = base.clone();
             for object in &left { box_side.insert(seal_hash(object), object.clone()); }
             let posted: Vec<String> = right.iter().map(canonical_envelope).collect();
-            let outcome = placed(&box_side, &posted, &actor("ada"));
+            let outcome = placed(&box_side, &posted, &actor("ada"), &Parses);
             prop_assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
             apply(&mut box_side, &outcome.taken);
 

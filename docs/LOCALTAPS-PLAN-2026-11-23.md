@@ -584,6 +584,26 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      `CLIENT_MIN` is raised. *Law:* a todo authored in the tab and by the box from the same fields
      prints the same event. The page learns a new todo's id from the answer today; it will spell
      the id itself from the ids the replica holds.
+
+     The code said six more things. (a) One function, `authored::add` and `update` in `suzatary-api`,
+     spells a write from the replica's nodes, and the route's body moved into it unchanged; the
+     worker calls it through `Todos.add` and `Todos.update`, which take the page's `Setting` (the
+     chain, the deployment's categories, the owner's zone) because the worker holds none of them.
+     (b) The tab holds no compiler, so it passes a record's markup through typst's parser alone and
+     the box's admission rule (`sync::receive`, which now takes the typeset) compiles it in the
+     closed world before it takes the record, whoever posted it; the refusal keeps the words the
+     route used (`body is typst markup, and this is not markup this box renders: …`). A person sees
+     only a parse error at once, and a compile error once the box has refused the object. The
+     module grew by 98 KB of brotli, which is the parser and the zone database. (c) The core's
+     output is named for what it is, `Spelled`, where the route's answer was `AuthoredPayload`: the
+     todo, its event and the revision of a subtodo's parent. (d) The page learns a new todo's id
+     from the act's answer (`Added`), which the core spelled from every id the replica holds,
+     cancelled ones too; a chosen `id` still conflicts if the chain ever mentioned it. (e) With no
+     printed step left, a page's act is one ask answered once: `Phase`, `Seal` and `Came` and the
+     printed step of the list page's sheet go. (f) `suzatary todo add` and `update` never used the
+     route and keep their own copy of this function's body: they differ in what they accept (an id
+     the caller names, a blank rationale refused, a category left blank for a kind that sets its
+     own), so moving them onto it is a change of the verbs, and the next stage.
   4. **The exchange puts first.** The device keeps an upload's bytes and draws the thumbnail at
      once; the exchange puts the bytes before it hands over the line that names them. The page no
      longer waits for a put's answer.
