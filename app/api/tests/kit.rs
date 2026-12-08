@@ -42,30 +42,44 @@ pub fn fixed(byte: u8) -> Given {
     Given([byte; 32])
 }
 
-/// What the box's rule reads beside a post, from a device, of a box that keeps no uploads: its
-/// clock reads 09:`minute`:00 on the day of the laws. With `root_is_operator`, a signature by the
-/// root key sits at the operator's seat and every other at a device's.
+/// The smallest PNG: one transparent pixel.
+pub const PNG: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+    0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+    0x42, 0x60, 0x82,
+];
+
+/// What the box's rule reads beside a post, from a device: its clock reads 09:`minute`:00 on the
+/// day of the laws, and it keeps the one file `holds`, if any. With `root_is_operator`, a signature
+/// by the root key sits at the operator's seat and every other at a device's.
 pub struct Clocked {
     pub minute: u32,
     pub root_is_operator: bool,
+    pub holds: Option<&'static [u8]>,
 }
 
 /// The box's clock a minute into the day.
 pub const ON_A_DEVICE: Clocked = Clocked {
     minute: 1,
     root_is_operator: false,
+    holds: None,
 };
 
-/// The box's clock once it has moved past every line the laws date ahead.
+/// The box's clock once it has moved past every line the laws date ahead, and a put has delivered
+/// [`PNG`].
 pub const MOVED: Clocked = Clocked {
     minute: 20,
     root_is_operator: false,
+    holds: Some(PNG),
 };
 
 /// The box's seats by key.
 pub const BY_KEY: Clocked = Clocked {
     minute: 1,
     root_is_operator: true,
+    holds: None,
 };
 
 impl suzatary_lines::secretary::lines_rule::World for Clocked {
@@ -88,9 +102,13 @@ impl suzatary_lines::secretary::lines_rule::World for Clocked {
 
     fn upload(
         &self,
-        _: &suzatary_held::attachment::AttachmentId,
+        id: &suzatary_held::attachment::AttachmentId,
     ) -> Result<Option<suzatary_lines::secretary::lines_rule::Upload>, String> {
-        Ok(None)
+        Ok(self
+            .holds
+            .filter(|bytes| suzatary_held::attachment::AttachmentId::of(bytes) == *id)
+            .and_then(|bytes| suzatary_held::attachment::Attachment::accept(bytes).ok())
+            .map(suzatary_lines::secretary::lines_rule::Upload::Here))
     }
 }
 
@@ -135,6 +153,16 @@ pub fn titled<T>(second: u32, by: &str, title: &str) -> Entry<T> {
 /// The device's question, stamped as its poster.
 pub fn question<T: From<Spoken>>(second: u32, text: &str) -> Entry<T> {
     question_at(at(second), text)
+}
+
+/// A person's turn that is only [`PNG`], the file as a put keeps it.
+pub fn pictured<T: From<Spoken>>(second: u32) -> Entry<T> {
+    let photo = suzatary_held::attachment::Attachment::accept(PNG).expect("a photo");
+    Entry::Said {
+        at: at(second),
+        turn: Spoken::person(String::new(), Vec::new(), vec![photo]).into(),
+        by: Some(Stamp::Actor(Speaker::device("device0"))),
+    }
 }
 
 /// [`question`] at any instant.

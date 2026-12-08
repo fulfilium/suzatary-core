@@ -12,7 +12,7 @@
 //! - a slot sealed under a key a held line names, or another slot of the same post names;
 //! - any shape the box alone writes;
 //! - a person's turn not stamped as its poster where the post came from, naming an upload the
-//!   box does not hold, or past a full queue;
+//!   box does not hold (for now: posted again once a put delivers it), or past a full queue;
 //! - a stop of a conversation with nothing being answered;
 //! - an erasure naming anyone but its poster, a fact forgotten, no words, or a key that is no slot of
 //!   the conversation by its first key;
@@ -43,7 +43,7 @@ use suzatary_memory::secretary::words::Words;
 use crate::door::{Door, Posted, Seal, stored};
 use crate::kit::{
     BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, erased, fixed, gmail_setup, minute,
-    opened, person, question, question_at, stopped, titled, topic, unstamped,
+    opened, person, pictured, question, question_at, stopped, titled, topic, unstamped,
 };
 use crate::verdict::{Said, Want, expect};
 
@@ -420,32 +420,22 @@ fn a_tab_s_line_carried_from_elsewhere_is_refused() {
     }
 }
 
-/// A tab's question stamped as its poster is taken; one naming an upload the box does not hold is
-/// refused for good.
+/// A tab's question stamped as its poster is taken; one naming an upload the box does not hold yet
+/// is posted again later, and taken once a put has delivered the file.
 #[test]
-fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_is_refused() {
-    let door = Door::new();
+fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_yet_waits_for_it() {
+    let mut door = Door::new();
     let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
     door.judges("a question", &asked, Want::Taken);
 
-    let photo = suzatary_held::attachment::Attachment::accept(PNG).expect("a photo");
-    let pictured = door.seal(
-        &Entry::Said {
-            at: at(21),
-            turn: Turn::Person {
-                text: String::new(),
-                references: Vec::new(),
-                attachments: vec![photo],
-            },
-            by: Some(Stamp::Actor(Speaker::device("device0"))),
-        },
-        Seal::default(),
-    );
+    let pictured = door.seal(&pictured(21), Seal::default());
     door.judges(
         "an upload the box lacks",
         &pictured,
-        Want::Final("no upload"),
+        Want::Later("no upload"),
     );
+    door.world = &MOVED;
+    door.judges("the upload put", &pictured, Want::Taken);
 }
 
 /// A stop is taken only where something beneath it is being answered.
@@ -588,15 +578,6 @@ fn an_again_that_makes_a_question_owed_asks_the_queue() {
         door.judges(&format!("beside {owed} owed"), &regenerate, want);
     }
 }
-
-/// The smallest PNG: one transparent pixel.
-const PNG: &[u8] = &[
-    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-    0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-    0x42, 0x60, 0x82,
-];
 
 /// A seat is proven by a signature the trust admits, never by one merely posted: a device's
 /// question stamped at the operator's seat, beside a worthless signature naming the root key, is
@@ -987,6 +968,10 @@ enum Wrote {
     Ahead {
         on: usize,
     },
+    /// A turn that is only a file the box holds once a put has delivered it.
+    Pictured {
+        on: usize,
+    },
     /// A question resting on a line no one holds.
     Orphan,
     /// An opening of the topic the store already holds, in one of two forms.
@@ -1012,6 +997,7 @@ fn wrote() -> impl proptest::strategy::Strategy<Value = Wrote> {
         2 => any::<bool>().prop_map(|form| Wrote::Open { form }),
         2 => any::<usize>().prop_map(|on| Wrote::AskTopic { on }),
         1 => any::<usize>().prop_map(|on| Wrote::Ahead { on }),
+        1 => any::<usize>().prop_map(|on| Wrote::Pictured { on }),
         1 => Just(Wrote::Orphan),
         1 => any::<bool>().prop_map(|form| Wrote::Reopen { form }),
         1 => Just(Wrote::SetUp),
@@ -1075,6 +1061,10 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
                 &question_at(minute(11), "ahead"),
                 Seal::default().on(&[&pick(&default, on)]),
             ),
+            Wrote::Pictured { on } => door.seal(
+                &pictured(second),
+                Seal::default().on(&[&pick(&default, on)]),
+            ),
             Wrote::Orphan => door.seal(
                 &question(second, "on nothing held"),
                 Seal::default().on(&[&Hash::new("f".repeat(64)).expect("a name")]),
@@ -1097,7 +1087,7 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
         let name = line.name();
         match wrote {
             Wrote::Open { .. } | Wrote::AskTopic { .. } => topic_lines.push(name),
-            Wrote::Ask { .. } | Wrote::Ahead { .. } => {
+            Wrote::Ask { .. } | Wrote::Ahead { .. } | Wrote::Pictured { .. } => {
                 questions.push(name.clone());
                 default.push(name);
             }
@@ -1231,10 +1221,11 @@ proptest::proptest! {
 
     /// THE POST LAWS, over generated posts of siblings and chains, openings of one id and of an id
     /// the store holds, setups, stops, edits and regenerates, renames and questions under a shared
-    /// key and under a held line's, lines dated ahead (taken once the box's clock moves) and lines
-    /// resting on nothing held: (i) a post takes exactly what its lines posted one by one in the
-    /// box's order take; (ii) however they are cut into posts and the posts ordered, the store
-    /// keeps its invariants. (iii), a writer's own chain taken the same however it is split, is
+    /// key and under a held line's, lines dated ahead (taken once the box's clock moves), turns
+    /// naming a file (taken once it is put) and lines resting on nothing held: (i) a post takes
+    /// exactly what its lines posted one by one in the box's order take; (ii) however they are cut
+    /// into posts and the posts ordered, the store keeps its invariants. (iii), a writer's own
+    /// chain taken the same however it is split, is
     /// [`the_lines_taken_do_not_depend_on_how_they_are_posted`]: over these siblings it does not
     /// hold, since of two conflicting lines the one judged first is taken.
     #[test]

@@ -585,10 +585,27 @@ impl Sent {
         ));
         answer
     }
+
+    /// A put of `bytes`, as the owner's phone signs it.
+    fn put(&mut self, live: &Live, path: &str, bytes: &[u8]) -> Reply {
+        self.digests
+            .push(suzatary_signatures::signatures::body_digest(bytes));
+        let answer = live.put(path, path, bytes);
+        self.requests.push((
+            path.to_owned(),
+            answer.status,
+            common::put_named(
+                &format!("{}{path}", live.base),
+                bytes,
+                common::STAMPED,
+                &common::phone().public(),
+            ),
+        ));
+        answer
+    }
 }
 
 fn performed_body(route: &str) -> (Value, Secret) {
-    use base64::Engine as _;
     let body = match route
         .trim_start_matches("/api/")
         .trim_start_matches("{chain}/")
@@ -604,13 +621,6 @@ fn performed_body(route: &str) -> (Value, Secret) {
             "body": MARKER, "category": "home",
             "priority": { "how": "flat", "percent": 75 }, "rationale": SECRET,
         }}),
-        "secretary/attachments" => {
-            let jpeg = [&[0xFF, 0xD8, 0xFF, 0xE0][..], SECRET.as_bytes()].concat();
-            json!({
-                "file": base64::engine::general_purpose::STANDARD.encode(jpeg),
-                "name": MARKER,
-            })
-        }
         // The rest read no body, and each request still signs the bytes it carries.
         _ => json!({ "said": MARKER }),
     };
@@ -691,7 +701,11 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     let mut listed = 0;
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
-        if line.starts_with('#') || words.len() != 4 || words[0] != "POST" || words[3] == "-" {
+        if line.starts_with('#')
+            || words.len() != 4
+            || !["POST", "PUT"].contains(&words[0])
+            || words[3] == "-"
+        {
             continue;
         }
         listed += 1;
@@ -705,8 +719,18 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
             .replace("{node}", &"0".repeat(64))
             .replace("{store}", "topics")
             .replace("{template}", "google");
-        let (body, key) = performed_body(route);
-        let answer = sent.send(&live, &path, &body, &key);
+        let answer = if words[0] == "PUT" {
+            // A photo whose bytes carry a secret, put under the name they hash to.
+            let file = [&[0xFF, 0xD8, 0xFF, 0xE0][..], SECRET.as_bytes()].concat();
+            let at = route.replace(
+                "{id}",
+                suzatary_held::attachment::AttachmentId::of(&file).as_str(),
+            );
+            sent.put(&live, &at, &file)
+        } else {
+            let (body, key) = performed_body(route);
+            sent.send(&live, &path, &body, &key)
+        };
         // A body the route cannot read is refused before it performs, and leaves no record; every
         // body here is one it reads, so each route performs (its own 404 or 409 included).
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
@@ -725,7 +749,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         let named = |nonce: &str| {
             suzatary_signatures::signatures::request_name(
                 &record.method,
-                &record.target,
+                path,
                 &record.at,
                 nonce,
                 digest,

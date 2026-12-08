@@ -3,7 +3,7 @@
 use axum::Router;
 use axum::extract::{FromRequestParts, Query, RawPathParams, Request, State as AxumState};
 use axum::response::Response;
-use axum::routing::{MethodRouter, get, post};
+use axum::routing::{MethodRouter, get, post, put};
 use suzatary_base::refusal::Refusal;
 
 use super::State;
@@ -31,6 +31,8 @@ pub enum Method {
     Get,
     /// A write, or a read too large for a query string.
     Post,
+    /// A write of a file's bytes under the name they hash to.
+    Put,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +63,14 @@ impl Route {
         run: Run<W, P, B, O>,
     ) -> Self {
         Self::adapted(Method::Post, path, scope, run)
+    }
+
+    pub(crate) fn put<W: Guarded, P: Params, B: Body, O: Outcome>(
+        path: &'static str,
+        scope: Scope,
+        run: Run<W, P, B, O>,
+    ) -> Self {
+        Self::adapted(Method::Put, path, scope, run)
     }
 
     /// A read the adapter cannot express (a stream, a refusal of a whole prefix), handed
@@ -97,6 +107,7 @@ impl Route {
             handler: match method {
                 Method::Get => get(handler),
                 Method::Post => post(handler),
+                Method::Put => put(handler),
             },
         }
     }
@@ -119,6 +130,7 @@ impl Route {
         let method = match self.method {
             Method::Get => "GET",
             Method::Post => "POST",
+            Method::Put => "PUT",
         };
         self.paths()
             .into_iter()
@@ -162,7 +174,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
         Scope::Box => state.keeping(),
         Scope::Chain | Scope::Named => super::Chained::keeping([&chain]),
     };
-    let mut traced = Traced::of(<W::Proof as Proof>::ASKS, &parts);
+    let mut traced = Traced::of::<B>(<W::Proof as Proof>::ASKS, &parts);
     let (body, proof) =
         super::asked::asked::<W::Proof>(&state, &admitted, trusting, &parts, body, B::CAP)
             .await
@@ -176,7 +188,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
             traced.named(proven.record().name.as_str());
             // The record is read only under the claim, and a performance keeps its record before
             // it releases the claim, so no two copies of a request can both find none.
-            let claimed = super::asked::Performing::claim(&state, proven)
+            let claimed = super::asked::Performing::claim::<B>(&state, proven)
                 .map_err(|refusal| traced.refused("claim", refusal))?;
             if let Some(answer) = super::asked::answered(&state, &claimed)
                 .await
@@ -217,6 +229,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
 /// Never its nonce or body.
 struct Traced {
     on: bool,
+    method: axum::http::Method,
     target: String,
     at: String,
     name: String,
@@ -225,13 +238,14 @@ struct Traced {
 }
 
 impl Traced {
-    fn of(asks: Asks, parts: &axum::http::request::Parts) -> Self {
+    fn of<B: Body>(asks: Asks, parts: &axum::http::request::Parts) -> Self {
         let on = asks != Asks::Nothing
             && tracing::enabled!(target: "suzatary::requests", tracing::Level::DEBUG);
         Self {
             on,
+            method: parts.method.clone(),
             target: if on {
-                parts.uri.path().to_owned()
+                B::recorded(parts.uri.path())
             } else {
                 String::new()
             },
@@ -268,7 +282,8 @@ impl Traced {
         if self.on {
             tracing::debug!(
                 target: "suzatary::requests",
-                "POST {} name={} at={} status={status} {how} total={}ms stages={:?}",
+                "{} {} name={} at={} status={status} {how} total={}ms stages={:?}",
+                self.method,
                 self.target,
                 self.name,
                 self.at,

@@ -17,6 +17,7 @@ const DEFAULT_LIMIT: u64 = 10 * 1024 * 1024;
 pub enum Method {
     Get,
     Post,
+    Put,
 }
 
 /// One request. Its `Debug` prints its origin alone: a path, a query or a header can be a
@@ -269,6 +270,7 @@ impl Http for Ureq {
         let answered = match req.method {
             Method::Get => configured(self.agent.get(&req.url), &req).call(),
             Method::Post => configured(self.agent.post(&req.url), &req).send(&req.body[..]),
+            Method::Put => configured(self.agent.put(&req.url), &req).send(&req.body[..]),
         };
         let mut response = answered.map_err(|failed| failure(&failed))?;
         let headers = response
