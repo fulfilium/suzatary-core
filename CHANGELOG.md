@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.395] - 2026-12-08
+
+### Fixed
+- A table that declares a read grant and a send-only grant can now be read. A pull is lent the grants that read, so the mail plugin no longer refuses with "expected the one grant to read"; the send grant stays the host's, for submission.
+
+## [2.1.394] - 2026-12-08
+
+### Changed
+- `suzatary todo add` and `todo update` now write through the function the app's worker runs, so they take its limits on text length, and a todo may be added with no category on any kind (it files under "other"). A blank `--rationale` is still refused at the flag.
+- Asking to replace a stored secret in Settings is now an ask the device writes and the box answers, as a build is: the box files the card to type the new value in, and `POST /api/secretary/replace/<handle>` is gone. The page no longer waits for the box to file the card, and says that the card comes to the line. A page older than this release is told to reload.
+
 ## [2.1.393] - 2026-12-08
 
 ### Fixed
