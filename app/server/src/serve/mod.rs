@@ -969,7 +969,7 @@ pub fn app(state: State, dist: &std::path::Path) -> Gated {
 
 /// Every page's CSP; inline `style` is for typst's layout and reaches no other origin.
 pub const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
-    style-src-attr 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
+    img-src 'self' blob:; style-src-attr 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
     form-action 'none'; frame-ancestors 'none'";
 
 /// Everything serve does before it listens, each step timed (`Started`); none folds the

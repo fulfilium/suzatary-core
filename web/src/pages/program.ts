@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Upload, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
@@ -26,6 +26,7 @@ import rendered from "../app/rendered"
 import door from "./door"
 import signer from "../stores/signer"
 import acts from "../stores/acts"
+import uploads from "../stores/uploads"
 import vouch from "../stores/vouch"
 import storesync from "../stores/storesync"
 import chains, { resetReplica } from "../stores/sync"
@@ -147,8 +148,6 @@ export namespace program {
     }
   }
 
-  // Where a file is put, named by its hash, and kept private in the owner's Drive where it is named.
-  const uploadPath = (u: Upload): string => `/api/uploads/${u.id}${u.keep.type === "Private" ? `?private=${encodeURIComponent(u.keep.name)}` : ""}`
   const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), c => c.charCodeAt(0))
 
   type Args = {
@@ -208,7 +207,15 @@ export namespace program {
       return void settled(acts.keep(e.act, secret.value).then(() => text.printed({}))).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
-    Put: (e, at) => void settled(http.put(uploadPath(e.upload), bytesOf(e.upload.base64))).then(answered(at, e.ask)),
+    // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
+    // exchange puts it before the line that names it.
+    Hold: e =>
+      void uploads.hold(e.id, bytesOf(e.base64)).then(
+        () => uploads.ready([e.id]).catch(() => {}),
+        () => toast("This device could not keep that file: remove it and pick it again."),
+      ),
+    LetGo: e => void uploads.release(e.id).catch(() => {}),
+    Put: (e, at) => void settled(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
     Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
     Leave: e => address.leave(e.href),
     Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),

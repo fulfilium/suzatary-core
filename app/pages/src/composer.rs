@@ -3,12 +3,11 @@
 
 use crate::part::Mark;
 use prodrome_json::FromJson;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serialize;
 use suzatary_api::wire::Uploaded;
 use suzatary_base::reference::Reference;
-use suzatary_held::attachment::AttachmentId;
+use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
 use ts_rs::TS;
 use viewtree::Attr::{
@@ -20,35 +19,39 @@ use viewtree::{Key, Node, Picked, view};
 use crate::chats::readonly;
 use crate::chrome::mark;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Keeping, Keys, Local, Reach, Register, Upload};
+use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
 use prosopon::{answered, read};
 use viewtree::Answer;
 
 /// The most files one turn holds, as the box takes it.
 const MAX_FILES: usize = suzatary_lines::secretary::lines_rule::MAX_ATTACHMENTS_PER_TURN;
 
-/// A file the box held back until the owner says to keep it private in their Drive.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Withheld {
+/// A file the device holds for the box (`Local::Uploads`): `preview` draws it before the box has it.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[ts(rename = "OnDevice")]
+pub(crate) struct OnDevice {
+    #[ts(type = "string")]
     id: AttachmentId,
-    base64: String,
-    name: String,
-    why: String,
-    folder: String,
+    /// An address the browser draws the bytes from.
+    preview: String,
+    standing: Holding,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Held {
-    Asking(Withheld),
-    Keeping(Withheld),
+/// Where a file the device holds stands with the box.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[serde(tag = "type")]
+pub(crate) enum Holding {
+    /// Not put yet: the exchange puts it before the line naming it.
+    Owed,
+    /// The box would not keep it: it names an identity number. The owner's Drive or nowhere, on their say.
+    Withheld { why: String, folder: String },
 }
 
-impl Held {
-    fn w(&self) -> &Withheld {
-        match self {
-            Held::Asking(w) | Held::Keeping(w) => w,
-        }
-    }
+/// `Local::Uploads`.
+#[derive(Debug, Clone, FromJson, TS)]
+#[ts(rename = "UploadsRead")]
+pub struct Uploads {
+    pub(crate) files: Vec<OnDevice>,
 }
 
 /// What a Send asks: a question, or the question the person chose to edit, asked again.
@@ -77,12 +80,9 @@ pub(crate) struct Sent {
     pub(crate) mode: Mode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Asking {
-    /// Each by the number its file was picked with.
-    Upload(u32),
-    Keep(u32),
-}
+/// The box asked to keep a file private in the owner's Drive.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Asking(pub AttachmentId);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ev {
@@ -90,8 +90,8 @@ pub enum Ev {
     Picked(Vec<Picked>),
     Detached(String),
     Unfiled(String),
-    KeepPrivate(u32),
-    Drop(u32),
+    KeepPrivate(String),
+    Drop(String),
     KeepMine,
     Take(String),
     Cancel,
@@ -120,9 +120,12 @@ pub(crate) fn effects<A>(
             Out::Keep(register, value) => {
                 effects.push(Effect::Other(AppEffect::Keep { register, value }));
             }
-            Out::Put(a, upload) => effects.push(Effect::Other(AppEffect::Put {
-                ask: ask(a),
-                upload,
+            Out::Hold { id, base64 } => effects.push(Effect::Other(AppEffect::Hold { id, base64 })),
+            Out::LetGo(id) => effects.push(Effect::Other(AppEffect::LetGo { id })),
+            Out::Put { asking, name } => effects.push(Effect::Other(AppEffect::Put {
+                id: asking.0.clone(),
+                ask: ask(asking),
+                name,
             })),
             Out::Focus => effects.push(Effect::Focus {
                 field: "compose".to_owned(),
@@ -139,7 +142,18 @@ pub(crate) fn effects<A>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Out {
     Keep(Register, serde_json::Value),
-    Put(Asking, Upload),
+    /// The file's bytes kept on the device until the box has them.
+    Hold {
+        id: AttachmentId,
+        base64: String,
+    },
+    /// The device lets go of a file nothing will name.
+    LetGo(AttachmentId),
+    /// The file kept private in the owner's Drive, under `name`.
+    Put {
+        asking: Asking,
+        name: String,
+    },
     Focus,
     Send(Sent),
     Stop,
@@ -153,13 +167,13 @@ pub(crate) struct Composer {
     text: String,
     references: Vec<String>,
     files: Vec<AttachmentRow>,
-    /// The upload's answer for each file, by its id ([`Sent::attachments`]).
+    /// Each file as a turn holds it, by its id ([`Sent::attachments`]), built on the device from its bytes.
     kept: BTreeMap<String, serde_json::Value>,
     mode: Mode,
-    picks: u32,
-    uploading: Vec<(u32, Picked, AttachmentId)>,
-    /// By the number each was picked with, so an answer reaches only its own file.
-    held: BTreeMap<u32, Held>,
+    /// The files the device holds for the box, as it last read them.
+    device: Vec<OnDevice>,
+    /// The withheld files the owner asked the box to keep private, until it answers.
+    keeping: BTreeSet<String>,
     others: Vec<String>,
     /// A question sent and not sealed yet: its words stay in the box until the tab has kept its
     /// line, so a page closed in between loses nothing ([`Composer::sealed`]).
@@ -201,9 +215,8 @@ impl Composer {
             files: Vec::new(),
             kept: BTreeMap::new(),
             mode: Mode::Asking,
-            picks: 0,
-            uploading: Vec::new(),
-            held: BTreeMap::new(),
+            device: Vec::new(),
+            keeping: BTreeSet::new(),
             others: Vec::new(),
             sealing: None,
             drafted: Drafted::Unread,
@@ -216,6 +229,28 @@ impl Composer {
         Local::Draft {
             id: self.draft.clone(),
         }
+    }
+
+    /// The device's files, as it last read them.
+    pub(crate) fn on_device(&mut self, r: viewtree::kit::Reading<Answer>) {
+        if let viewtree::kit::Reading::Val { v } = read::<Uploads>(r) {
+            self.device = v.files;
+        }
+    }
+
+    /// Each file in the box that the box would not keep, with why and the folder it may be kept in.
+    fn withheld(&self) -> Vec<(&AttachmentRow, &str, &str)> {
+        self.files
+            .iter()
+            .filter_map(|f| {
+                self.device.iter().find_map(|d| match &d.standing {
+                    Holding::Withheld { why, folder } if d.id.as_str() == f.id => {
+                        Some((f, why.as_str(), folder.as_str()))
+                    }
+                    Holding::Withheld { .. } | Holding::Owed => None,
+                })
+            })
+            .collect()
     }
 
     #[must_use]
@@ -338,6 +373,7 @@ impl Composer {
                 self.references.clear();
                 self.files.clear();
                 self.kept.clear();
+                self.keeping.clear();
                 self.mode = Mode::Asking;
                 vec![self.keep("Settled")]
             }
@@ -366,28 +402,12 @@ impl Composer {
             Ev::Typed(text) => self.typed(text),
             Ev::Picked(files) => {
                 // The box refuses a turn past `MAX_FILES`, so no more are taken here.
-                let room = MAX_FILES
-                    .saturating_sub(self.files.len() + self.uploading.len() + self.held.len());
+                let room = MAX_FILES.saturating_sub(self.files.len());
                 let over = files.len() > room;
                 let mut out: Vec<Out> = files
                     .into_iter()
                     .take(room)
-                    .map(|f| match named(&f.base64) {
-                        None => Out::Toast("That file could not be read.".to_owned()),
-                        Some(id) => {
-                            self.picks += 1;
-                            let put = Out::Put(
-                                Asking::Upload(self.picks),
-                                Upload {
-                                    id: id.clone(),
-                                    base64: f.base64.clone(),
-                                    keep: Keeping::OnTheBox,
-                                },
-                            );
-                            self.uploading.push((self.picks, f, id));
-                            put
-                        }
-                    })
+                    .flat_map(|f| self.pick(f))
                     .collect();
                 if over {
                     out.push(Out::Toast(format!(
@@ -400,32 +420,22 @@ impl Composer {
                 self.references.retain(|x| *x != r);
                 Vec::new()
             }
-            Ev::Unfiled(id) => {
-                self.files.retain(|f| f.id != id);
-                self.kept.remove(&id);
-                Vec::new()
-            }
-            Ev::KeepPrivate(id) => match self.held.get_mut(&id) {
-                Some(h @ Held::Asking(_)) => {
-                    let w = h.w().clone();
-                    let out = Out::Put(
-                        Asking::Keep(id),
-                        Upload {
-                            id: w.id.clone(),
-                            base64: w.base64.clone(),
-                            keep: Keeping::Private {
-                                name: w.name.clone(),
-                            },
-                        },
-                    );
-                    *h = Held::Keeping(w);
-                    vec![out]
+            Ev::Unfiled(id) | Ev::Drop(id) => self.unfile(&id),
+            Ev::KeepPrivate(id) => {
+                let name = self
+                    .withheld()
+                    .into_iter()
+                    .find(|(f, ..)| f.id == id)
+                    .map(|(f, ..)| f.name.clone());
+                match (name, id.parse::<AttachmentId>()) {
+                    (Some(name), Ok(hash)) if self.keeping.insert(id.clone()) => {
+                        vec![Out::Put {
+                            asking: Asking(hash),
+                            name,
+                        }]
+                    }
+                    _ => Vec::new(),
                 }
-                Some(Held::Keeping(_)) | None => Vec::new(),
-            },
-            Ev::Drop(id) => {
-                self.held.remove(&id);
-                Vec::new()
             }
             Ev::KeepMine => {
                 self.others.clear();
@@ -436,21 +446,62 @@ impl Composer {
                 self.text = text;
                 vec![self.keep("Settled")]
             }
-            Ev::Cancel => self.emptied(),
+            Ev::Cancel => self.cancelled(),
             Ev::Send => self.send(),
-            Ev::Stop if self.editing() => self.emptied(),
+            Ev::Stop if self.editing() => self.cancelled(),
             Ev::Stop => vec![Out::Stop],
             Ev::Up => vec![Out::Up],
         }
     }
 
-    /// The chips go with the question, not the box, and so do the files held back or on their way.
+    /// A file picked: built into the attachment a turn holds, kept on the device, and shown at once. The device
+    /// puts its bytes before it hands over the line naming it, so nothing waits on the box.
+    fn pick(&mut self, f: Picked) -> Vec<Out> {
+        match attached(&f) {
+            Err(why) => vec![Out::Toast(why)],
+            Ok((hash, row, attachment)) => {
+                if self.files.iter().any(|x| x.id == row.id) {
+                    return Vec::new();
+                }
+                self.kept.insert(row.id.clone(), attachment);
+                self.files.push(row);
+                vec![Out::Hold {
+                    id: hash,
+                    base64: f.base64,
+                }]
+            }
+        }
+    }
+
+    /// A file taken off the question; the device lets go of its bytes where this box picked it. A file of a
+    /// question being edited was kept by its own line, which may still need the bytes.
+    fn unfile(&mut self, id: &str) -> Vec<Out> {
+        self.files.retain(|f| f.id != id);
+        self.keeping.remove(id);
+        self.released(id)
+    }
+
+    fn released(&mut self, id: &str) -> Vec<Out> {
+        match (self.kept.remove(id), id.parse::<AttachmentId>()) {
+            (Some(_), Ok(hash)) => vec![Out::LetGo(hash)],
+            (Some(_), Err(_)) | (None, _) => Vec::new(),
+        }
+    }
+
+    /// The question given up: the files picked for it go with it, and the device lets go of their bytes.
+    fn cancelled(&mut self) -> Vec<Out> {
+        let picked: Vec<String> = self.kept.keys().cloned().collect();
+        let mut out: Vec<Out> = picked.iter().flat_map(|id| self.released(id)).collect();
+        out.extend(self.emptied());
+        out
+    }
+
+    /// The chips go with the question, not the box, and so do its files.
     fn emptied(&mut self) -> Vec<Out> {
         self.references.clear();
         self.files.clear();
         self.kept.clear();
-        self.uploading.clear();
-        self.held.clear();
+        self.keeping.clear();
         self.mode = Mode::Asking;
         self.typed(String::new())
     }
@@ -459,10 +510,7 @@ impl Composer {
         if self.text.trim().is_empty() && self.files.is_empty() || self.sealing.is_some() {
             return Vec::new();
         }
-        if !self.uploading.is_empty() {
-            return vec![Out::Toast("A file is still uploading.".to_owned())];
-        }
-        if !self.held.is_empty() {
+        if !self.withheld().is_empty() {
             return vec![Out::Toast("Answer the file above first.".to_owned())];
         }
         let sent = Sent {
@@ -481,63 +529,28 @@ impl Composer {
         vec![Out::Send(sent)]
     }
 
-    pub(crate) fn answered(&mut self, ask: Asking, a: Answer) -> Vec<Out> {
-        match ask {
-            Asking::Upload(id) => {
-                let picked = self
-                    .uploading
-                    .iter()
-                    .position(|(u, ..)| *u == id)
-                    .map(|at| self.uploading.remove(at));
-                // A pick no longer on its way went with a cancelled question: nothing of it stays.
-                let Some((_, picked, hash)) = picked else {
-                    return Vec::new();
-                };
-                match answered::<Uploaded>(a) {
-                    // The box keeps a file's bytes, not its name: the turn names it as it was picked.
-                    Ok(Uploaded::Kept { file, attachment }) => self.filed(
-                        AttachmentRow {
-                            name: picked.name,
-                            ..file
-                        },
-                        &attachment,
-                    ),
-                    Ok(Uploaded::Sensitive { why, folder }) => {
-                        self.held.insert(
-                            id,
-                            Held::Asking(Withheld {
-                                id: hash,
-                                base64: picked.base64,
-                                name: picked.name,
-                                why,
-                                folder,
-                            }),
-                        );
-                        Vec::new()
-                    }
-                    Err(e) => vec![Out::Toast(e)],
-                }
-            }
-            // A file dropped, or whose question was cancelled, is no longer held: it attaches nothing.
-            Asking::Keep(id) => match (self.held.remove(&id), answered::<Uploaded>(a)) {
-                (Some(_), Ok(Uploaded::Kept { file, attachment })) => self.filed(file, &attachment),
-                (None, _) | (Some(_), Ok(Uploaded::Sensitive { .. })) => Vec::new(),
-                (Some(Held::Asking(w) | Held::Keeping(w)), Err(e)) => {
-                    self.held.insert(id, Held::Asking(w));
-                    vec![Out::Toast(e)]
-                }
-            },
+    /// The box's answer to keeping `ask`'s file private: the file as the turn now holds it.
+    pub(crate) fn answered(&mut self, ask: &Asking, a: Answer) -> Vec<Out> {
+        let id = ask.0.to_string();
+        // A file dropped meanwhile is no longer asked for.
+        if !self.keeping.remove(&id) {
+            return Vec::new();
         }
-    }
-
-    fn filed(&mut self, file: AttachmentRow, attachment: &impl Serialize) -> Vec<Out> {
-        if !self.files.iter().any(|f| f.id == file.id) {
-            if let Ok(attachment) = serde_json::to_value(attachment) {
-                self.kept.insert(file.id.clone(), attachment);
+        match answered::<Uploaded>(a) {
+            Ok(Uploaded::Kept { file, attachment }) => {
+                if let (Some(at), Ok(attachment)) = (
+                    self.files.iter().position(|f| f.id == id),
+                    serde_json::to_value(&attachment),
+                ) {
+                    self.files[at] = file;
+                    self.kept.insert(id, attachment);
+                }
+                Vec::new()
             }
-            self.files.push(file);
+            // The box keeps a file private only where asked, and withholds nothing it is asked to keep.
+            Ok(Uploaded::Sensitive { why, .. }) => vec![Out::Toast(why)],
+            Err(e) => vec![Out::Toast(e)],
         }
-        Vec::new()
     }
 }
 
@@ -545,18 +558,31 @@ const fn focus() -> Out {
     Out::Focus
 }
 
-/// The name a pick's bytes are put under, where its base64 reads.
-fn named(base64: &str) -> Option<AttachmentId> {
+/// A pick as the box would keep it, built from its bytes: its hash, its row and the attachment a turn holds.
+fn attached(f: &Picked) -> Result<(AttachmentId, AttachmentRow, serde_json::Value), String> {
     use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD
-        .decode(base64.trim())
-        .ok()
-        .map(|bytes| AttachmentId::of(&bytes))
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(f.base64.trim())
+        .map_err(|_| "That file could not be read.".to_owned())?;
+    let attachment = Attachment::accept(&bytes)
+        .and_then(|a| a.named(&f.name))
+        .map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(&attachment).map_err(|e| e.to_string())?;
+    Ok((
+        attachment.id.clone(),
+        AttachmentRow::from(&attachment),
+        value,
+    ))
 }
 
 /// A photo as itself, a PDF by its name, a private file by its name and where it is kept.
 #[must_use]
 pub(crate) fn attachment<M>(f: &AttachmentRow) -> Node<M> {
+    previewed(f, None)
+}
+
+/// [`attachment`], a photo drawn from `preview` where the device holds its bytes and the box does not yet.
+fn previewed<M>(f: &AttachmentRow, preview: Option<&str>) -> Node<M> {
     let chip = |icon: Mark, name: &str, title: String| {
         view! { Span "filechip" {Title => title} [mark(icon), view! { Span "filename" [name] }] }
     };
@@ -575,7 +601,8 @@ pub(crate) fn attachment<M>(f: &AttachmentRow) -> Node<M> {
         let name = if f.name.is_empty() { "PDF" } else { &f.name };
         chip(Mark::Doc, name, name.to_owned())
     } else {
-        view! { Img "turnphoto" {viewtree::Attr::Src => Place::Attachment(&f.id).href(), viewtree::Attr::Alt => "photo", viewtree::Attr::Loading => "lazy"} }
+        let src = preview.map_or_else(|| Place::Attachment(&f.id).href(), str::to_owned);
+        view! { Img "turnphoto" {viewtree::Attr::Src => src, viewtree::Attr::Alt => "photo", viewtree::Attr::Loading => "lazy"} }
     }
 }
 
@@ -614,25 +641,29 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
     }
     let quiet = c.text.trim().is_empty() && c.files.is_empty();
     let held: Vec<Node<Ev>> = c
-        .held
-        .iter()
-        .map(|(&n, h)| {
-            let w = h.w();
-            let name = if w.name.is_empty() { "This photo".to_owned() } else { w.name.clone() };
+        .withheld()
+        .into_iter()
+        .map(|(f, why, folder)| {
+            let name = if f.name.is_empty() { "This photo" } else { f.name.as_str() };
             view! { Div "composeheld" [
-                view! { P [format!("{name}: {}.", w.why)] },
-                view! { P [format!("Keep it in your Drive at {}? The secretary reads its text with those numbers blacked out, and reading it again or sending it asks you first.", w.folder)] },
+                view! { P [format!("{name}: {why}.")] },
+                view! { P [format!("Keep it in your Drive at {folder}? The secretary reads its text with those numbers blacked out, and reading it again or sending it asks you first.")] },
                 view! { Div "composeheldacts" [
-                    view! { Button "composeheldkeep" {Type => "button", Disabled => matches!(h, Held::Keeping(_))} @click(Ev::KeepPrivate(n)) ["Keep it private"] },
-                    view! { Button "composeheldrop" {Type => "button"} @click(Ev::Drop(n)) ["Don't send it"] },
+                    view! { Button "composeheldkeep" {Type => "button", Disabled => c.keeping.contains(&f.id)} @click(Ev::KeepPrivate(f.id.clone())) ["Keep it private"] },
+                    view! { Button "composeheldrop" {Type => "button"} @click(Ev::Drop(f.id.clone())) ["Don't send it"] },
                 ] },
             ] }
         })
         .collect();
+    let withheld = c.withheld();
     let thumbs: Vec<Node<Ev>> = c
         .files
         .iter()
-        .map(|f| view! { Span "composethumb" [attachment(f), view! { Button "chipdrop" {Type => "button", Title => "Remove"} @click(Ev::Unfiled(f.id.clone())) ["×"] }] })
+        .filter(|f| !withheld.iter().any(|(w, ..)| w.id == f.id))
+        .map(|f| {
+            let preview = c.device.iter().find(|d| d.id.as_str() == f.id).map(|d| d.preview.as_str());
+            view! { Span "composethumb" [previewed(f, preview), view! { Button "chipdrop" {Type => "button", Title => "Remove"} @click(Ev::Unfiled(f.id.clone())) ["×"] }] }
+        })
         .collect();
     let chips: Vec<Node<Ev>> = c
         .references
@@ -669,7 +700,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         ] },
         elsewhere,
         view! { Div "composechips" [chips] },
-        view! { Div "composethumbs" [held, thumbs, (!c.uploading.is_empty()).then(|| view! { Span "composethumb pending" ["…"] })] },
+        view! { Div "composethumbs" [held, thumbs] },
         view! { Div {Class => if quiet { "composefield unsaid" } else { "composefield" }} [
             view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
                 mark(Mark::Clip),
