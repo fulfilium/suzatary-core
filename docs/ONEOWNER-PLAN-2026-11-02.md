@@ -693,8 +693,8 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
 
    *Measured at the Prodrome's `Hash` of 32 bytes* (master at `d7fab66` against this plan's first pull request,
    the Prodrome at `62d9f5e`; a native release run, not the browser: the web build's wasm is built by Nix from the
-   workspace, and `pages` does not build against the committed lock until Prosopon moves to the same Prodrome, so
-   the take, the stream's answer and the first draw are **not measured** here). The run is a test that is not
+   workspace and the scene needs a Chromium run against it, which was not run for this change, so the take, the
+   stream's answer and the first draw are **not measured** here). The run is a test that is not
    committed: 13,000 generated lines in 300 conversations and 6,000 keys, a snapshot of 2.28 MB, then
    `snapshot::from_snapshot` (the decode) and `HeldReplica::load` (the load, `Outlines::hold` and `naming`
    in it), with a counting allocator. Six runs of each build, each the median of nine loads, three pairs with
@@ -718,8 +718,8 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    hold in place. (2) The load, 31.1 ms, has no allocation left to cut that a sample names but the tree nodes
    (`held`, a conversation's lines, `children`). The key index for `naming` is not made: the allocation sample
    names `naming` in no cause of the load, and a mark for its time (34 ms median at #166, in the browser) has not
-   been taken since. (3) The browser's figures, once Prosopon builds against the
-   Prodrome: the take, the stream's answer and the first draw, with the builds alternating.
+   been taken since. (3) The browser's figures, from a run of the scene on the new
+   build: the take, the stream's answer and the first draw, with the builds alternating.
 
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
