@@ -17,7 +17,10 @@ use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, Quoted, SyncStat
 use suzatary_services::plugin::{Admitted, Grant, Manifest, Reads, Unadmitted};
 
 use super::scripted::{Log, Mailbox, Scripted};
-use super::{Endpoint, Field, Marking, Peek, Peeked, Reach, Session, SessionError, Trust};
+use super::{
+    Endpoint, Fence, Fenced, Field, Marking, Peek, Peeked, Reach, Reading as _, Session,
+    SessionError, Trust,
+};
 use crate::{Credential, Pin};
 
 /// Self-signed, `CA:TRUE`, IP SAN 127.0.0.1: the shape of the Proton Bridge's certificate.
@@ -487,4 +490,27 @@ fn a_session_signs_in_with_the_credential_its_grant_gives() {
         unset.err()
     );
     assert!(log.lock().expect("the log").is_empty());
+}
+
+/// A server that lists a declared folder and an undeclared one shows the plugin the declared one
+/// alone, and refuses to examine the other whatever the plugin asks.
+#[test]
+fn a_fenced_session_lists_and_examines_only_the_declared_folders() {
+    let fence = Fence::Declared(BTreeSet::from(["INBOX".to_owned()]));
+    let mut session = Fenced::new(signed_in(&Log::default()), fence);
+    let listed: Vec<String> = session
+        .list()
+        .expect("a list")
+        .into_iter()
+        .map(|folder| folder.name)
+        .collect();
+    assert_eq!(listed, ["INBOX"]);
+    session.examine("INBOX").expect("a declared folder");
+    let refused = session
+        .examine("Junk Email")
+        .expect_err("an undeclared folder");
+    assert!(
+        matches!(refused, SessionError::Refused { ref what, .. } if what == "EXAMINE Junk Email"),
+        "{refused:?}"
+    );
 }

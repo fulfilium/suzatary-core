@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.397] - 2026-12-08
+
+### Fixed
+- A mailbox plugin account now syncs. A plugin is shown, and may examine, only the folders its account declares, so a server that holds more (Archive, Drafts, Deleted Items) no longer makes the lander refuse every pull with "names a leaf that the account does not declare". The junk sweep still reads the server's junk folder.
+
+## [2.1.396] - 2026-12-08
+
+### Changed
+- A page opened from its saved copy of the conversations reads the prints of its first stream about 250 ms sooner, measured with the browser held to 0.67 of a core: each print is read by its name and no scan of the saved prints' keys comes first. What is saved is the same.
+
 ## [2.1.395] - 2026-12-08
 
 ### Fixed
