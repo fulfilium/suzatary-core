@@ -98,7 +98,7 @@ fn plan(outlines: &Outlines, budget: usize) -> Vec<String> {
     outlines
         .plan(budget)
         .into_iter()
-        .map(|h| h.as_str().to_owned())
+        .map(|h| h.to_hex())
         .collect()
 }
 

@@ -270,11 +270,11 @@ impl Stores {
                     salts.salt().expect("a salt"),
                 );
                 self.summaries.set(&text.name(), &text).expect("kept");
-                let asked = digest_event::asked(node.clone(), at(second), compactor(), 4_096)
-                    .expect("a call");
+                let asked =
+                    digest_event::asked(node, at(second), compactor(), 4_096).expect("a call");
                 self.digests.append(asked).expect("appended");
                 let summary = digest_event::summarized(
-                    node.clone(),
+                    node,
                     at(second),
                     compactor(),
                     &text,

@@ -100,7 +100,7 @@ fn store() -> impl Strategy<Value = Vec<(usize, Act, usize)>> {
 fn objects(acts: &[(usize, Act, usize)]) -> Vec<(Hash, Envelope<ChainEvent>)> {
     let mut made: Vec<(Hash, Envelope<ChainEvent>)> = Vec::new();
     for (minute, (todo, act, pick)) in (0u32..).zip(acts) {
-        let parent = (!made.is_empty()).then(|| made[pick % made.len()].0.clone());
+        let parent = (!made.is_empty()).then(|| made[pick % made.len()].0);
         let object = mk_sealed(parent, stored(event(TODOS[*todo], act, minute)));
         let name = seal_hash(&object);
         if made.iter().all(|(held, _)| *held != name) {
@@ -123,7 +123,7 @@ fn device(
         .iter()
         .map(|(name, _)| name)
         .filter(|name| !named.contains(name))
-        .map(|name| name.as_str().to_owned())
+        .map(|name| name.to_hex())
         .collect();
     let nodes: Vec<Parts<ChainHeader>> = objects
         .iter()
@@ -160,7 +160,7 @@ fn device(
         .iter()
         .zip(held.iter().cycle())
         .filter(|(_, held)| **held)
-        .map(|((name, object), _)| (name.clone(), canonical_envelope(object)));
+        .map(|((name, object), _)| (*name, canonical_envelope(object)));
     prints.hold(literals, &BTreeSet::new());
     (skeleton, prints)
 }
@@ -172,7 +172,7 @@ fn priced(literals: &[(&Hash, &str)]) -> Vec<(String, Option<f64>)> {
         .iter()
         .map(|(name, literal)| {
             (
-                (*name).clone(),
+                *(*name),
                 parse_envelope::<ChainEvent>(&chain_vocabulary(), literal)
                     .expect("a print the box made"),
             )

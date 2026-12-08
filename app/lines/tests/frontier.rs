@@ -137,9 +137,9 @@ proptest! {
                 let id = ConversationId::new(of).expect("an id");
                 let kept = outlines.frontier(&id).map(|frontier| match frontier {
                     Frontier::Closed { heads, lines: count } => {
-                        Ok((heads.iter().map(|h| h.as_str().to_owned()).collect::<BTreeSet<_>>(), count))
+                        Ok((heads.iter().map(|h| h.to_hex()).collect::<BTreeSet<_>>(), count))
                     }
-                    Frontier::Open(lacking) => Err(lacking.iter().map(|h| h.as_str().to_owned()).collect::<BTreeSet<_>>()),
+                    Frontier::Open(lacking) => Err(lacking.iter().map(|h| h.to_hex()).collect::<BTreeSet<_>>()),
                 });
                 let count = held.iter().filter(|n| **n < LINES && lines[**n].of == of).count();
                 let read = afresh(&lines, &held, of).map(|frontier| frontier.map(|heads| (heads, count)));

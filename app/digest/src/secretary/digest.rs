@@ -167,10 +167,10 @@ impl Shape {
                 let (leaf, erased) = &leaf_of[name];
                 let measure = Label::of(line, taints[name]);
                 Some(Leaf {
-                    name: leaf.clone(),
+                    name: *leaf,
                     parents: at
                         .checked_sub(1)
-                        .map(|before| leaf_of[&order[before]].0.clone())
+                        .map(|before| leaf_of[&order[before]].0)
                         .into_iter()
                         .collect(),
                     // The words as the view prints them, never the sealed print, so a locked
@@ -190,7 +190,7 @@ impl Shape {
             renamed: leaf_of
                 .into_iter()
                 .filter(|(line, (leaf, _))| leaf != *line)
-                .map(|(line, (leaf, _))| (leaf, line.clone()))
+                .map(|(line, (leaf, _))| (leaf, *line))
                 .collect(),
         })
     }
@@ -261,7 +261,7 @@ pub fn under_kept(
                             .iter()
                             .filter(|stamp| matches!(stamp.event.body(), Said::Summarized { .. }))
                             .filter(|summary| retraction.descends(summary))
-                            .map(|summary| summary.name.clone()),
+                            .map(|summary| summary.name),
                     );
                 }
                 let registers: One<'_, Whole<DigestEvent>> =
@@ -272,35 +272,33 @@ pub fn under_kept(
                     .into_iter()
                     .filter_map(|stamp| {
                         Some(Candidate {
-                            object: stamp.name.clone(),
+                            object: stamp.name,
                             said: written(&stamp.event, words)?,
                         })
                     })
                     .collect();
-                candidates.sort_by(|one, two| one.object.cmp(&two.object));
+                candidates.sort_by_key(|one| one.object);
                 let read = Arc::new(NodeSaid {
                     candidates,
                     retracted: gone,
                 });
-                kept.0.insert(node.clone(), (name, Arc::clone(&read)));
+                kept.0.insert(*node, (name, Arc::clone(&read)));
                 read
             }
         };
-        retracted.extend(read.retracted.iter().cloned());
-        said.entry(node.clone())
+        retracted.extend(read.retracted.iter().copied());
+        said.entry(*node)
             .or_default()
             .extend(read.candidates.iter().cloned());
-        seen.insert(node.clone());
+        seen.insert(*node);
     }
     kept.0.retain(|node, _| seen.contains(node));
     let named = history
         .iter()
         .filter_map(|object| match object.event()?.body() {
-            Said::Summarized { text, .. } => Some((
-                object.name().clone(),
-                object.event()?.key().clone(),
-                text.clone(),
-            )),
+            Said::Summarized { text, .. } => {
+                Some((*object.name(), *object.event()?.key(), text.clone()))
+            }
             Said::Unfit { .. } | Said::Asked { .. } | Said::Retracted => None,
         })
         .collect();
@@ -309,7 +307,7 @@ pub fn under_kept(
     let over_retracted = over_retracted(history, &retracted);
     let standings = shape.tree.as_ref().map_or_else(BTreeMap::new, |tree| {
         said.keys()
-            .filter_map(|node| Some((node.clone(), standing(tree, &said, &over_retracted, node)?)))
+            .filter_map(|node| Some((*node, standing(tree, &said, &over_retracted, node)?)))
             .collect()
     });
     Digest {
@@ -332,10 +330,7 @@ fn unfit(history: &[Node<DigestEvent>]) -> BTreeMap<Hash, BTreeSet<ModelName>> {
             && let Said::Unfit { model, limit, .. } = event.body()
             && usize::try_from(*limit).unwrap_or(usize::MAX) >= NODE_BYTES
         {
-            unfit
-                .entry(event.key().clone())
-                .or_default()
-                .insert(model.clone());
+            unfit.entry(*event.key()).or_default().insert(model.clone());
         }
     }
     unfit
@@ -373,9 +368,9 @@ fn written_over(
         .iter()
         .map(|child| {
             Some(if child.is_leaf() {
-                child.name().clone()
+                *child.name()
             } else {
-                said.get(child.name())?.first()?.object.clone()
+                said.get(child.name())?.first()?.object
             })
         })
         .collect()
@@ -394,7 +389,7 @@ fn over_retracted(history: &[Node<DigestEvent>], retracted: &BTreeSet<Hash>) -> 
     overs
         .keys()
         .filter(|summary| stale(summary, &overs, retracted, &mut known))
-        .map(|summary| (*summary).clone())
+        .map(|summary| *(*summary))
         .collect()
 }
 
@@ -424,7 +419,7 @@ pub fn attempts(history: &[Node<DigestEvent>]) -> Vec<(Hash, Datetime, Spent)> {
         .filter_map(|object| {
             let event = object.event()?;
             let sent = event.body().sent()?;
-            Some((object.name().clone(), event.at(), Spent::call(sent)))
+            Some((*object.name(), event.at(), Spent::call(sent)))
         })
         .collect()
 }
@@ -458,7 +453,7 @@ fn leaves_of<'l>(
             .filter_map(|key| Hash::new(key.as_str()).ok())
             .collect();
         let leaf = if keys.is_empty() {
-            (identity.clone(), false)
+            (*identity, false)
         } else {
             let renamed =
                 prodrome_memo::name(b"erased line", std::iter::once(identity).chain(&keys));
@@ -562,12 +557,12 @@ fn line_order<'l>(
             let mut seen = BTreeSet::new();
             let mut found = Vec::new();
             while let Some(parent) = pending.pop() {
-                if !seen.insert(parent.clone()) {
+                if !seen.insert(parent) {
                     continue;
                 }
                 match (stamps.get(&parent), reseals.get(&parent)) {
                     (Some(line), _) => found.push(line),
-                    (None, Some(beneath)) => pending.extend(beneath.iter().cloned()),
+                    (None, Some(beneath)) => pending.extend(beneath.iter().copied()),
                     (None, None) => {}
                 }
             }
@@ -578,7 +573,7 @@ fn line_order<'l>(
         .collect();
     let line: BTreeMap<&Stamp<Datetime, &Hash>, &Hash> =
         stamps.iter().map(|(&name, stamp)| (stamp, name)).collect();
-    let order = topo::linear(&parents).map_err(|stuck| Cycle(stuck.name.clone()))?;
+    let order = topo::linear(&parents).map_err(|stuck| Cycle(*stuck.name))?;
     Ok(order
         .into_iter()
         .filter_map(|stamp| line.get(stamp).copied())
@@ -770,7 +765,7 @@ impl Digest {
                         .map(|candidate| &candidate.object),
                 )
                 .chain(self.attempts.iter().map(|(object, _, _)| object))
-                .map(Hash::as_str),
+                .map(|name| name.to_hex()),
         )
     }
 

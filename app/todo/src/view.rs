@@ -43,11 +43,8 @@ pub fn provisional_content(entry: &Entry) -> bool {
 #[must_use]
 pub fn link(name: &Hash, envelope: &Envelope) -> wire::Link {
     wire::Link {
-        hash: name.as_str().to_owned(),
-        parents: parents_of(envelope)
-            .iter()
-            .map(|p| p.as_str().to_owned())
-            .collect(),
+        hash: name.to_hex(),
+        parents: parents_of(envelope).iter().map(|p| p.to_hex()).collect(),
         literal: prodrome_data::event::canonical_envelope(envelope),
         holds: match todo_event(envelope) {
             None => wire::Holds::Envelope {
@@ -142,7 +139,7 @@ pub fn stream_of(nodes: &[Node], todo: &str) -> Vec<(Hash, TodoEvent)> {
         for (before, _, _) in &mut waiting {
             before.remove(name);
         }
-        out.push((name.clone(), event.clone()));
+        out.push((*name, event.clone()));
     }
     out
 }
@@ -324,7 +321,7 @@ pub fn recurs(term: &Term, todo: &str, now: fpl::Instant) -> bool {
 /// the legacy chain, which the chain set keys by the chain's home.
 #[must_use]
 pub fn home_of(entry: &Entry, home: Option<&Hash>) -> Genesis {
-    entry.genesis.clone().or_else(|| home.cloned())
+    entry.genesis.or_else(|| home.copied())
 }
 
 /// The loop the row is on at its instant, named from `home` ([`home_of`]).
@@ -381,7 +378,7 @@ pub fn entry<R: Render + ?Sized>(
             .map(|(kind, names)| {
                 (
                     kind.as_str().to_owned(),
-                    names.iter().map(|n| n.as_str().to_owned()).collect(),
+                    names.iter().map(|n| n.to_hex()).collect(),
                 )
             })
             .collect(),
@@ -394,11 +391,7 @@ pub fn entry<R: Render + ?Sized>(
         } else {
             Vec::new()
         },
-        stream: entry
-            .stream
-            .iter()
-            .map(|name| name.as_str().to_owned())
-            .collect(),
+        stream: entry.stream.iter().map(|name| name.to_hex()).collect(),
     }
 }
 
@@ -609,7 +602,7 @@ pub fn diffs(
         else {
             continue;
         };
-        out.insert(name.as_str().to_owned(), authored_diff(previous, record));
+        out.insert(name.to_hex(), authored_diff(previous, record));
         previous = Some(record);
     }
     out
@@ -803,7 +796,7 @@ fn urgency(left: &Standing, right: &Standing) -> Ordering {
 pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
     objects
         .iter()
-        .map(|(name, envelope)| (name.clone(), envelope))
+        .map(|(name, envelope)| (*name, envelope))
         .collect()
 }
 
@@ -906,17 +899,11 @@ mod tests {
         let mut changed = record("permit", "ada");
         changed.payload.body = MarkupSource::from_chain("File the permit today");
         changed.at = at(2);
-        let other = mk_sealed(
-            Some(base.clone()),
-            stored(TodoEvent::Authored(Box::new(changed))),
-        );
+        let other = mk_sealed(Some(base), stored(TodoEvent::Authored(Box::new(changed))));
         let mut again = record("permit", "ada");
         again.payload.body = MarkupSource::from_chain("File the permit tomorrow");
         again.at = at(2);
-        let another = mk_sealed(
-            Some(base.clone()),
-            stored(TodoEvent::Authored(Box::new(again))),
-        );
+        let another = mk_sealed(Some(base), stored(TodoEvent::Authored(Box::new(again))));
         let done = mk_sealed(
             Some(base),
             stored(mk_completed("permit", at(3), "ada", "").expect("an event")),

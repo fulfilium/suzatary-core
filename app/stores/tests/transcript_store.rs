@@ -460,7 +460,7 @@ fn digest_taint(lines: &[(&str, Plain)]) -> suzatary_conversations::secretary::t
     let (held, opens) = sealed_over(&chained(lines));
     let opened: std::collections::BTreeMap<prodrome_data::event::Hash, Entry> = held
         .iter()
-        .map(|(name, line, _)| (name.clone(), line.entry(&opens)))
+        .map(|(name, line, _)| (*name, line.entry(&opens)))
         .collect();
     let placed: Vec<suzatary_digest::secretary::digest::Placed<'_>> = held
         .iter()
@@ -505,7 +505,7 @@ fn sealed_over(
             &entropy,
         )
         .expect("a line");
-        let parents: Vec<Hash> = over.iter().map(|&at| held[at].0.clone()).collect();
+        let parents: Vec<Hash> = over.iter().map(|&at| held[at].0).collect();
         let name = Hash::new(format!("{:064x}", held.len() + 1)).expect("a name");
         keys.extend(sealed);
         held.push((name, line, parents));
@@ -541,7 +541,7 @@ fn a_tab_s_turn_reads_tainted_until_every_claim_judged_it_clean() {
             Entry::Began {
                 at: at(second),
                 covers: vec![Covered {
-                    line: question.clone(),
+                    line: question,
                     taint,
                 }],
                 run: RunId::of([u8::try_from(second).expect("a byte"); 16]),
@@ -670,8 +670,7 @@ fn a_dep_beneath_another_dep_reads_as_if_it_were_not_there() {
     assert_eq!(redundant.owed(), alone.owed());
     assert_eq!(redundant.queued(), alone.queued());
     assert_eq!(redundant.state(), alone.state());
-    let names =
-        |read: &Transcript| -> Vec<_> { read.lines().iter().map(|w| w.name.clone()).collect() };
+    let names = |read: &Transcript| -> Vec<_> { read.lines().iter().map(|w| w.name).collect() };
     assert_eq!(names(&redundant), names(&alone), "one causal order");
     for line in 0..redundant.lines().len() {
         assert_eq!(redundant.beneath(line), alone.beneath(line));

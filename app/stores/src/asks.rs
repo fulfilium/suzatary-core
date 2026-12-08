@@ -102,7 +102,7 @@ impl AskEvent {
             constructor,
             values,
         ));
-        Hash::new(hex::encode(Sha256::digest(print.as_bytes()))).expect("a SHA-256 is a name")
+        Hash::of_digest(Sha256::digest(print.as_bytes()).into())
     }
 
     #[must_use]
@@ -122,7 +122,7 @@ impl AskEvent {
 impl From<RefusalEvent<Kind>> for AskEvent {
     fn from(refusal: RefusalEvent<Kind>) -> Self {
         Self {
-            key: refusal.key().clone(),
+            key: *refusal.key(),
             at: refusal.at(),
             actor: refusal.actor().clone(),
             said: Said::Refused(refusal.body().clone()),
@@ -162,13 +162,8 @@ impl Schema for AskEvent {
     fn to_value(&self) -> Value {
         let (constructor, values) = match &self.said {
             Said::Refused(refused) => {
-                return RefusalEvent::of(
-                    self.key.clone(),
-                    self.at,
-                    self.actor.clone(),
-                    refused.clone(),
-                )
-                .to_value();
+                return RefusalEvent::of(self.key, self.at, self.actor.clone(), refused.clone())
+                    .to_value();
             }
             Said::Asked(ask) => ask.body(),
             Said::Answered(answer) => answer.body(),

@@ -91,7 +91,7 @@ impl<'a> Seal<'a> {
     }
 
     pub fn on(mut self, deps: &[&Hash]) -> Self {
-        self.rest = Rest::On(deps.iter().map(|dep| (*dep).clone()).collect());
+        self.rest = Rest::On(deps.iter().map(|dep| *(*dep)).collect());
         self
     }
 
@@ -126,7 +126,7 @@ pub struct Door {
 
 /// `line` as the store holds it: a change over `deps`, beside its name.
 pub fn stored(genesis: &Hash, line: LineEvent, deps: Vec<Hash>) -> (Hash, Envelope<LineEvent>) {
-    let change = Envelope::Change(mk_change(genesis.clone(), deps, line).expect("a change"));
+    let change = Envelope::Change(mk_change(*genesis, deps, line).expect("a change"));
     (seal_hash(&change), change)
 }
 
@@ -152,9 +152,7 @@ impl Door {
         .expect("a line");
         let default = stored(&genesis, default, Vec::new());
         Self {
-            history: [(genesis.clone(), begun), default.clone()]
-                .into_iter()
-                .collect(),
+            history: [(genesis, begun), default.clone()].into_iter().collect(),
             genesis,
             lines: vec![default],
             entropy,
@@ -164,7 +162,7 @@ impl Door {
 
     /// The name of `default`'s opening.
     pub fn default_opening(&self) -> Hash {
-        self.lines[0].0.clone()
+        self.lines[0].0
     }
 
     /// `line` as a tab seals it: a line of `default` rests on its opening, as a tab's line rests
@@ -181,7 +179,7 @@ impl Door {
             }
             Rest::Heads => Vec::new(),
         };
-        let change = mk_change(self.genesis.clone(), deps, line).expect("a change");
+        let change = mk_change(self.genesis, deps, line).expect("a change");
         Posted {
             change: Envelope::Change(change),
             keys,
@@ -216,9 +214,9 @@ impl Door {
         let held = stored(
             &self.genesis,
             line,
-            deps.iter().map(|dep| (*dep).clone()).collect(),
+            deps.iter().map(|dep| *(*dep)).collect(),
         );
-        let name = held.0.clone();
+        let name = held.0;
         self.history.extend([held.clone()]);
         self.lines.push(held);
         name
@@ -243,7 +241,7 @@ impl Door {
             .collect();
         let keys: BTreeMap<String, Vec<String>> = posted
             .iter()
-            .map(|p| (p.name().as_str().to_owned(), p.hex()))
+            .map(|p| (p.name().to_hex(), p.hex()))
             .collect();
         let keys = SlotKeys::parse(&keys).expect("the keys parse");
         suzatary_api::sync::receive_changes::<LinesRule>(
@@ -263,9 +261,9 @@ impl Door {
         for (name, print) in &received.outcome.taken {
             let envelope: Envelope<LineEvent> =
                 prodrome_data::event::parse_envelope(&LineVocabulary, print).expect("parses");
-            self.history.extend([(name.clone(), envelope.clone())]);
+            self.history.extend([(*name, envelope.clone())]);
             if matches!(envelope, Envelope::Change(_)) {
-                self.lines.push((name.clone(), envelope));
+                self.lines.push((*name, envelope));
             }
         }
     }

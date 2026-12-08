@@ -128,9 +128,7 @@ fn record(state: &State, name: &Hash, answer: Answer, at: Datetime) -> Result<()
         .iter()
         .any(|held| held.name == *name && held.standing == Standing::Waiting);
     if waits {
-        state
-            .asks
-            .append(AskEvent::answered(name.clone(), answer, at))?;
+        state.asks.append(AskEvent::answered(*name, answer, at))?;
     }
     Ok(())
 }

@@ -282,7 +282,7 @@ fn a_chain_s_objects_are_asked_for_by_hash() {
         .iter()
         .map(|(hash, literal)| {
             (
-                hash.as_str().to_owned(),
+                hash.to_hex(),
                 String::from_utf8(literal.clone()).expect("a literal"),
             )
         })
@@ -422,7 +422,7 @@ fn added(
             common::actor(actor),
         );
     prodrome_data::event::Envelope::Change(
-        prodrome_data::change::mk_change(genesis.clone(), deps, event).expect("a change"),
+        prodrome_data::change::mk_change(*genesis, deps, event).expect("a change"),
     )
 }
 
@@ -511,7 +511,7 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
     text(
         "the one record",
         &refusals[0],
-        [has(name.as_str()), has("store='topics'")],
+        [has(&name.to_hex()), has("store='topics'")],
     );
 }
 
@@ -597,7 +597,7 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     let entropy = Counting(std::sync::atomic::AtomicU8::new(7));
     let change = |line: LineEvent| {
         prodrome_data::event::Envelope::Change(
-            prodrome_data::change::mk_change(genesis.clone(), Vec::new(), line).expect("a change"),
+            prodrome_data::change::mk_change(genesis, Vec::new(), line).expect("a change"),
         )
     };
     let (open, open_keys) = LineEvent::begin(
@@ -629,9 +629,8 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     let hex = |keys: &[suzatary_memory::secretary::locked_text::TextKey]| -> Vec<String> {
         keys.iter().map(|key| hex::encode(key.bytes())).collect()
     };
-    let name = |o: &prodrome_data::event::Envelope<LineEvent>| {
-        prodrome_data::event::seal_hash(o).as_str().to_owned()
-    };
+    let name =
+        |o: &prodrome_data::event::Envelope<LineEvent>| prodrome_data::event::seal_hash(o).to_hex();
     let posted = json!({
         "objects": signed_by(&open, &common::phone()).into_iter()
             .chain(signed_by(&forged, &common::phone())).collect::<Vec<_>>(),
@@ -696,7 +695,7 @@ fn a_key_beside_anything_but_a_posted_line_is_refused() {
         .expect("parses"),
     );
     let mut body = posted.body.clone();
-    body["keys"][signature_name.as_str()] = json!([hex::encode([0x5a_u8; 32])]);
+    body["keys"][signature_name.to_hex()] = json!([hex::encode([0x5a_u8; 32])]);
     live.post(
         "a key beside a signature",
         "/api/stores/lines/objects",

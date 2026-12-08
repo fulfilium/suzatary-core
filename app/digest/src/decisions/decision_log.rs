@@ -91,8 +91,8 @@ impl DecisionLog {
             let name = prodrome_memo::name(b"decision", decision.written());
             let line = format!("{id}: {}", decision.statement().title());
             leaves.push(Leaf {
-                name: name.clone(),
-                parents: before.replace(name.clone()).into_iter().collect(),
+                name,
+                parents: before.replace(name).into_iter().collect(),
                 bytes: u32::try_from(line.len()).unwrap_or(u32::MAX),
                 measure: (),
             });
@@ -163,7 +163,7 @@ fn inner_nodes<M>(tree: &Tree<M>) -> Vec<Hash> {
     let mut stack = vec![tree.root()];
     while let Some(node) = stack.pop() {
         if !node.is_leaf() {
-            found.push(node.name().clone());
+            found.push(*node.name());
             stack.extend(node.children());
         }
     }

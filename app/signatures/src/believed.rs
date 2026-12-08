@@ -204,7 +204,7 @@ impl Preview {
         } else {
             let begun = Envelope::Genesis(mk_genesis("preview", &"0".repeat(32))?);
             let name = seal_hash(&begun);
-            self.objects.push((name.clone(), begun));
+            self.objects.push((name, begun));
             name
         };
         let prodrome = dag.key(&genesis);
@@ -235,7 +235,7 @@ impl Preview {
             .map(|event| {
                 let object = mk_sealed(prev.take(), stored(event.clone()));
                 let name = seal_hash(&object);
-                prev = Some(name.clone());
+                prev = Some(name);
                 (name, object)
             })
             .collect();

@@ -293,7 +293,7 @@ impl Lines {
         Ok(Sealed {
             delta: records(&owned)?,
             moved: said(&moved)?,
-            name: name.as_str().to_owned(),
+            name: name.to_hex(),
             conversation,
         }
         .into())
@@ -314,7 +314,7 @@ impl Lines {
         let released = self.0.releasable(&told_refused);
         json(&serde_json::json!({
             "free": released.prints,
-            "refused": released.refused.iter().map(Hash::as_str).collect::<Vec<_>>(),
+            "refused": released.refused.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
         }))
     }
 
@@ -369,7 +369,7 @@ impl Lines {
             .into_iter()
             .map(|(own, _)| {
                 serde_json::json!({
-                    "hash": own.name().as_str(),
+                    "hash": own.name().to_hex(),
                     "literal": own.print(),
                     "line": matches!(own, OwnLine::Line { .. }),
                 })
@@ -398,7 +398,7 @@ impl Lines {
                 .0
                 .unsigned()
                 .iter()
-                .map(|own| own.name().as_str())
+                .map(|own| own.name().to_hex())
                 .collect::<Vec<_>>(),
         )
     }
@@ -459,7 +459,7 @@ impl Lines {
                 .iter()
                 .map(|(own, kind, reason)| {
                     serde_json::json!({
-                        "hash": own.name().as_str(),
+                        "hash": own.name().to_hex(),
                         "kind": kind,
                         "reason": reason,
                         "literal": own.print(),
@@ -482,7 +482,7 @@ impl Lines {
                 .iter()
                 .map(|(own, reason)| {
                     serde_json::json!({
-                        "hash": own.name().as_str(),
+                        "hash": own.name().to_hex(),
                         "reason": reason,
                         "literal": own.print(),
                         "words": own.words().map(|words| words.quoted().to_owned()),
@@ -589,7 +589,7 @@ fn posted(own: &OwnLine) -> serde_json::Value {
         },
         OwnLine::Signature { .. } => Vec::new(),
     };
-    serde_json::json!({ "hash": own.name().as_str(), "literal": own.print(), "keys": in_order, "uploads": own.uploads() })
+    serde_json::json!({ "hash": own.name().to_hex(), "literal": own.print(), "keys": in_order, "uploads": own.uploads() })
 }
 
 /// What one post of a tab's writes may carry: the route's count, and its body's bytes less room

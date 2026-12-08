@@ -190,7 +190,7 @@ mod tests {
         assert!(!conflict.performs());
         assert_eq!(conflict.answers().len(), 3);
         assert_eq!(
-            conflict.shown().map(|shown| shown.name.as_str().to_owned()),
+            conflict.shown().map(|shown| shown.name.to_hex()),
             Some("a".repeat(64))
         );
         assert!(conflict.to_string().starts_with("conflict[NotSent"));

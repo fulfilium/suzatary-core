@@ -144,12 +144,12 @@ impl Box_ {
     /// One set has one digest while the box keeps its state, as the box's own digest does.
     fn digest(&mut self, have: &BTreeSet<usize>) -> Hash {
         if let Some((d, _)) = self.named.iter().find(|(_, set)| *set == have) {
-            return d.clone();
+            return *d;
         }
         self.next += 1;
         // Above every node's name, so no digest is a node's.
         let digest = name(1_000_000 + self.next);
-        self.named.insert(digest.clone(), have.clone());
+        self.named.insert(digest, have.clone());
         digest
     }
 
@@ -821,7 +821,7 @@ impl World {
             let tab = &mut self.tabs[t];
             let epoch = row.replica().epoch();
             tab.unlanded
-                .extend(row.replica().nodes().map(|n| (n.name.clone(), epoch)));
+                .extend(row.replica().nodes().map(|n| (n.name, epoch)));
             if let Some(word) = row.replica().spoken() {
                 tab.answered_heads.clone_from(&word.heads);
             }

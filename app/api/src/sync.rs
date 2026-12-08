@@ -31,7 +31,7 @@ impl Objects {
         Objects {
             by_name: objects
                 .iter()
-                .map(|(name, envelope)| (name.clone(), envelope.clone()))
+                .map(|(name, envelope)| (*name, envelope.clone()))
                 .collect(),
         }
     }
@@ -57,7 +57,7 @@ impl Objects {
     /// Every name, in hash order.
     #[must_use]
     pub fn names(&self) -> Vec<Hash> {
-        self.by_name.keys().cloned().collect()
+        self.by_name.keys().copied().collect()
     }
 
     /// One object.
@@ -226,7 +226,7 @@ impl Reason {
 }
 
 fn short(name: &Hash) -> String {
-    suzatary_base::spelling::shorten(name.as_str(), 12).to_owned()
+    suzatary_base::spelling::shorten(&name.to_hex(), 12).to_owned()
 }
 
 /// One literal the server would not take, and why.
@@ -387,7 +387,7 @@ fn settled<E>(
                 .iter()
                 .all(|parent| holds(parent) || taking.contains_key(parent));
             if ready {
-                if taking.insert(name.clone(), envelope).is_none() {
+                if taking.insert(name, envelope).is_none() {
                     taken.push((name, canonical));
                 }
                 moved = true;
@@ -406,7 +406,7 @@ fn settled<E>(
             let missing = rests_on(&envelope)
                 .into_iter()
                 .find(|parent| !holds(parent) && !taking.contains_key(parent))
-                .unwrap_or_else(|| name.clone());
+                .unwrap_or(name);
             Refused {
                 name: Some(name),
                 reason: Reason::MissingParent(missing),
@@ -561,7 +561,7 @@ impl<A: Admission> Door<'_, A> {
                         .find(|parent| {
                             !names.contains_key(*parent) && !judged.taking.contains(*parent)
                         })
-                        .map(|parent| Reason::NotYetHeld(parent.clone()))
+                        .map(|parent| Reason::NotYetHeld(*parent))
                 })
                 .or_else(|| proof(name, parsed, writer, trusting).map(Reason::Unproven))
                 .or_else(|| reported.get(name).cloned().map(Reason::Reported))
@@ -579,10 +579,8 @@ impl<A: Admission> Door<'_, A> {
                 refuse(&mut judged.refused, &mut judged.kinds, name, reason);
             } else {
                 part("take", || A::take(&mut ruled, name, change));
-                judged.taking.insert(name.clone());
-                judged
-                    .taken
-                    .push((name.clone(), self.read.prints[name].clone()));
+                judged.taking.insert(*name);
+                judged.taken.push((*name, self.read.prints[name].clone()));
                 // Each admitted signature of it goes with it.
                 for (signature, envelope) in parsed {
                     if let E::Signed(signed) = envelope
@@ -591,7 +589,7 @@ impl<A: Admission> Door<'_, A> {
                     {
                         judged
                             .taken
-                            .push((signature.clone(), self.read.prints[signature].clone()));
+                            .push((*signature, self.read.prints[signature].clone()));
                     }
                 }
             }
@@ -657,8 +655,7 @@ fn unaccompanied<E: prodrome_data::schema::Schema>(
             } else if names.contains_key(&signed.object) {
                 Some(Reason::Unaccompanied)
             } else {
-                resting(vec![signed.object.clone()], kinds)
-                    .or_else(|| Some(Reason::NotYetHeld(signed.object.clone())))
+                resting(vec![signed.object], kinds).or(Some(Reason::NotYetHeld(signed.object)))
             };
             if let Some(reason) = reason {
                 refuse(refused, kinds, name, reason);
@@ -696,7 +693,7 @@ where
             Err(reason) => read.refused.push(Refused { name: None, reason }),
             Ok((name, _, _)) if names.contains_key(&name) => read.already.push(name),
             Ok((name, canonical, envelope)) => {
-                read.prints.insert(name.clone(), canonical);
+                read.prints.insert(name, canonical);
                 read.parsed.insert(name, envelope);
             }
         }
@@ -733,9 +730,9 @@ fn refuse(
     name: &Hash,
     reason: Reason,
 ) {
-    kinds.insert(name.clone(), reason.kind());
+    kinds.insert(*name, reason.kind());
     refused.push(Refused {
-        name: Some(name.clone()),
+        name: Some(*name),
         reason,
     });
 }
@@ -857,7 +854,7 @@ fn recorded<E: prodrome_data::schema::Schema>(
             let event = parsed.get(name)?.event()?;
             proof(name, parsed, event.actor(), trusting)
                 .is_none()
-                .then(|| (name.clone(), grounds, reason.clone()))
+                .then(|| (*name, grounds, reason.clone()))
         })
         .collect()
 }
@@ -875,7 +872,7 @@ fn proven(
         .by_name
         .iter()
         .chain(taking)
-        .map(|(name, object)| (name.clone(), object.clone()))
+        .map(|(name, object)| (*name, object.clone()))
         .collect();
     let trust = Trust::of(
         &union,
@@ -939,20 +936,17 @@ fn found<E: prodrome_data::schema::Schema>(
     );
     let mut closed: Dag<E> = beneath
         .into_iter()
-        .filter_map(|name| Some((name.clone(), history.get(&name)?.clone())))
+        .filter_map(|name| Some((name, history.get(&name)?.clone())))
         .collect();
     closed.extend(
         taken
             .iter()
-            .map(|(name, object)| ((*name).clone(), (*object).clone())),
+            .map(|(name, object)| (*(*name), (*object).clone())),
     );
     let mut found: BTreeMap<Hash, Vec<String>> = BTreeMap::new();
     for finding in suzatary_signatures::signatures::findings_of(&closed, policy) {
         if let Some(name) = about(&finding).filter(|name| taken.contains_key(name)) {
-            found
-                .entry(name.clone())
-                .or_default()
-                .push(finding.to_string());
+            found.entry(*name).or_default().push(finding.to_string());
         }
     }
     found
@@ -983,7 +977,10 @@ fn about(finding: &prodrome_dag::dag::Finding) -> Option<&Hash> {
         | F::Quarantined(_)
         | F::Unignored(_)
         | F::StaleHeads { .. }
-        | F::Uncanonical(_) => None,
+        | F::Uncanonical(_)
+        | F::Manifest(_)
+        | F::Unlisted(_)
+        | F::Unheld(_) => None,
     }
 }
 
@@ -1014,7 +1011,7 @@ fn unasserted(
 /// An object's parents and the genesis a change names, which verify-on-receive walks to.
 fn rests_on<E>(envelope: &prodrome_data::event::Envelope<E>) -> Vec<Hash> {
     let mut names = parents_of(envelope);
-    names.extend(envelope.genesis().cloned());
+    names.extend(envelope.genesis().copied());
     names
 }
 
@@ -1059,7 +1056,7 @@ mod tests {
     }
 
     fn sealed(prev: Option<&Hash>, event: TodoEvent) -> Envelope {
-        mk_sealed(prev.cloned(), suzatary_record::record::stored(event))
+        mk_sealed(prev.copied(), suzatary_record::record::stored(event))
     }
 
     fn heads(set: &Objects) -> BTreeSet<Hash> {
@@ -1081,7 +1078,7 @@ mod tests {
             .iter()
             .map(|name| {
                 let envelope = by_name[name].clone();
-                (name.clone(), envelope)
+                (*name, envelope)
             })
             .collect()
     }
@@ -1091,7 +1088,7 @@ mod tests {
             let envelope = parse_envelope(&suzatary_record::record::chain_vocabulary(), literal)
                 .expect("we printed it");
             assert_eq!(&seal_hash(&envelope), name);
-            held.insert(name.clone(), envelope);
+            held.insert(*name, envelope);
         }
     }
 
@@ -1112,7 +1109,7 @@ mod tests {
 
     fn branch(from: Option<&Hash>, todo: &str, count: u32) -> Vec<Envelope> {
         let mut out: Vec<Envelope> = Vec::new();
-        let mut prev = from.cloned();
+        let mut prev = from.copied();
         for n in 0..count {
             let event = if n == 0 {
                 mk_created(todo, at(n + 1), "ada", "", "").expect("valid")
@@ -1308,7 +1305,7 @@ mod tests {
         posted.reverse();
         let outcome = placed(&Objects::default(), &posted, &actor("ada"));
         assert_eq!(outcome.taken.len(), 4);
-        let order: Vec<Hash> = outcome.taken.iter().map(|(name, _)| name.clone()).collect();
+        let order: Vec<Hash> = outcome.taken.iter().map(|(name, _)| *name).collect();
         let expected: Vec<Hash> = chain.iter().map(seal_hash).collect();
         assert_eq!(order, expected);
     }
@@ -1441,7 +1438,7 @@ mod tests {
 
     fn rooted(held: &mut Objects, root: &prodrome_dag::sign::Secret, object: Envelope) -> Hash {
         let name = seal_hash(&object);
-        held.insert(name.clone(), object);
+        held.insert(name, object);
         let signed = Envelope::Signed(root.sign(&name));
         held.insert(seal_hash(&signed), signed);
         name
@@ -1596,7 +1593,7 @@ mod tests {
             &mut held,
             &phone,
             Envelope::KeyAdded(prodrome_data::sign::KeyAdded {
-                genesis: genesis.clone(),
+                genesis,
                 actor: actor("ada"),
                 key: stranger.public(),
             }),
@@ -1617,7 +1614,7 @@ mod tests {
             &mut held,
             &root,
             Envelope::KeyAdded(prodrome_data::sign::KeyAdded {
-                genesis: genesis.clone(),
+                genesis,
                 actor: actor("ada"),
                 key: stranger.public(),
             }),
@@ -1653,7 +1650,7 @@ mod tests {
             &root,
             Envelope::KeyRevoked(
                 prodrome_data::sign::mk_key_revoked(
-                    genesis.clone(),
+                    genesis,
                     vec![kept],
                     actor("ada"),
                     phone.public(),
@@ -1753,19 +1750,18 @@ mod tests {
         let begun = Envelope::Genesis(genesis);
         let named = seal_hash(&begun);
         let mut held = Objects::default();
-        held.insert(named.clone(), begun);
+        held.insert(named, begun);
         let posted = [
             Envelope::Genesis(
                 prodrome_data::genesis::mk_genesis("chain", &"8".repeat(32)).expect("one"),
             ),
             Envelope::KeyAdded(prodrome_data::sign::KeyAdded {
-                genesis: named.clone(),
+                genesis: named,
                 actor: actor("ada"),
                 key: seed('3').public(),
             }),
             Envelope::Snapshot(
-                prodrome_data::snapshot::mk_snapshot(named.clone(), vec![named], None)
-                    .expect("an epoch"),
+                prodrome_data::snapshot::mk_snapshot(named, vec![named], None).expect("an epoch"),
             ),
         ];
         let printed: Vec<String> = posted.iter().map(canonical_envelope).collect();
@@ -1792,7 +1788,7 @@ mod tests {
                 let prev = if n == 0 {
                     None
                 } else {
-                    choices.get(n).map(|pick| names[pick % names.len()].clone())
+                    choices.get(n).map(|pick| names[pick % names.len()])
                 };
                 let todo = format!("todo{}", n % 3);
                 let event = if n % 2 == 0 {
@@ -1935,7 +1931,7 @@ mod tests {
                 for object in &shared { set.insert(seal_hash(object), object.clone()); }
                 set
             };
-            let tip = heads(&base).iter().next().cloned();
+            let tip = heads(&base).iter().next().copied();
             let left = branch(tip.as_ref(), "left", mine);
             let right = branch(tip.as_ref(), "right", theirs);
             let mut box_side = base.clone();

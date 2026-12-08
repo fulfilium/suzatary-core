@@ -33,7 +33,7 @@ const LINES: usize = 10;
 const KEYS: u8 = 4;
 
 fn name(seed: u8) -> Hash {
-    Hash::new(hex::encode(Sha256::digest([seed]))).expect("a name")
+    Hash::of_digest(Sha256::digest([seed]).into())
 }
 
 fn key(seed: u8) -> (KeyName, String) {
@@ -55,7 +55,7 @@ fn genesis_of(i: usize) -> u8 {
 /// before it in the same prodrome, parents first.
 fn universe() -> Vec<Parsed> {
     let genesis = |seed: u8| SkeletonNode {
-        hash: name(seed).as_str().to_owned(),
+        hash: name(seed).to_hex(),
         parents: Vec::new(),
         size: 1,
         header: NodeHeader::Structure {
@@ -64,14 +64,14 @@ fn universe() -> Vec<Parsed> {
     };
     let mut nodes = vec![genesis(0), genesis(1)];
     for i in 0..LINES {
-        let mut parents = vec![name(genesis_of(i)).as_str().to_owned()];
+        let mut parents = vec![name(genesis_of(i)).to_hex()];
         if i > 0 && genesis_of(i - 1) == genesis_of(i) {
-            parents.push(name(line_seed(i - 1)).as_str().to_owned());
+            parents.push(name(line_seed(i - 1)).to_hex());
         }
         parents.sort();
         let seed = line_seed(i);
         nodes.push(SkeletonNode {
-            hash: name(seed).as_str().to_owned(),
+            hash: name(seed).to_hex(),
             parents,
             size: 10,
             header: NodeHeader::Line {
@@ -103,7 +103,7 @@ fn heads(nodes: &[Parsed]) -> BTreeSet<Hash> {
     let named: BTreeSet<&Hash> = nodes.iter().flat_map(Node::rests_on).collect();
     nodes
         .iter()
-        .map(|n| n.name().clone())
+        .map(|n| *n.name())
         .filter(|n| !named.contains(n))
         .collect()
 }
@@ -144,14 +144,14 @@ impl Answer {
         let said = self.said();
         SkeletonPayload {
             heads: Heads::These {
-                heads: said.heads.iter().map(|h| h.as_str().to_owned()).collect(),
+                heads: said.heads.iter().map(|h| h.to_hex()).collect(),
             },
-            geneses: said.geneses.iter().map(|h| h.as_str().to_owned()).collect(),
+            geneses: said.geneses.iter().map(|h| h.to_hex()).collect(),
             epoch: said.epoch,
             nodes: said.nodes.iter().map(|n| n.given().clone()).collect(),
             since: said.since,
             frontier: wire::Frontier {
-                digest: said.digest.as_str().to_owned(),
+                digest: said.digest.to_hex(),
                 count: self.held,
             },
             keys: std::collections::BTreeMap::new(),

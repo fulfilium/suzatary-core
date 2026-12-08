@@ -158,7 +158,7 @@ fn husked(instance: &Instance, was: &Path) -> anyhow::Result<()> {
             .unwrap_or_default();
         committed.push((Hash::new(name)?, std::fs::read(&file)?));
     }
-    let now = |name: &Hash| std::fs::read(objects.join(format!("{}.py", name.as_str()))).ok();
+    let now = |name: &Hash| std::fs::read(objects.join(format!("{}.py", name.to_hex()))).ok();
     let findings = first_read::first("husked lines", || {
         prune::admitted(stores.conversations(), &committed, now)
     })

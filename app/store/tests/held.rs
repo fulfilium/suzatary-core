@@ -96,7 +96,7 @@ proptest! {
             std::cmp::Ordering::Greater => prop_assert_eq!(&joined, &a),
             std::cmp::Ordering::Equal => {
                 prop_assert_eq!(joined.frontier(), &a.frontier().clone().later(b.frontier().clone()));
-                let names: std::collections::BTreeSet<Hash> = a.nodes().chain(b.nodes()).map(|n| n.name.clone()).collect();
+                let names: std::collections::BTreeSet<Hash> = a.nodes().chain(b.nodes()).map(|n| n.name).collect();
                 prop_assert_eq!(joined.nodes().count(), names.len());
             }
         }
@@ -126,7 +126,7 @@ fn heads(nodes: &[Bare]) -> BTreeSet<Hash> {
     let under: BTreeSet<&Hash> = nodes.iter().flat_map(|n| &n.rests_on).collect();
     nodes
         .iter()
-        .map(|n| n.name.clone())
+        .map(|n| n.name)
         .filter(|n| !under.contains(n))
         .collect()
 }

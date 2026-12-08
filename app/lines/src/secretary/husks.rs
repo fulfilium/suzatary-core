@@ -67,7 +67,7 @@ pub fn husked(
             if line.keys().any(|key| sent.contains_key(key.as_str())) {
                 return None;
             }
-            Some((name.clone(), prodrome_data::husk::Husk::of(line)?.print()))
+            Some((*name, prodrome_data::husk::Husk::of(line)?.print()))
         })
         .collect()
 }
@@ -98,7 +98,7 @@ pub fn dead(
                 continue 'lines;
             }
         }
-        dead.insert(name.clone());
+        dead.insert(*name);
     }
     Ok(dead)
 }

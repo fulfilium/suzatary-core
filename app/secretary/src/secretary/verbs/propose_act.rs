@@ -136,7 +136,7 @@ impl Verb for ProposeAct {
             Act::Device(enrolment) => Some(("key", enrolment.key.as_str().to_owned())),
             Act::Connect { connection } => Some(("connection", connection.called())),
             Act::CalendarEvent { event, .. } => Some(("event", event.sentence())),
-            Act::Retract { node } => Some(("node", node.as_str().to_owned())),
+            Act::Retract { node } => Some(("node", node.to_hex())),
             // The box's own, never this verb's.
             Act::Consent { .. }
             | Act::SignIn { .. }

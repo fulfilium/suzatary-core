@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/955b7440d463f2551ab98245aa81264cfa75130e";
+    prodrome.url = "github:fulfilium/prodrome/62d9f5e7e79bcd3b5c9619484555fcac1a80e728";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -20,7 +20,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/2e6607365acde3cf31930fcf804f2a56d98de22b";
+    prosopon.url = "github:fulfilium/prosopon/f7b6fb98a4836422e1b993c64d0b61679a69781e";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -562,10 +562,13 @@
         };
         # THE FRAMEWORK'S TYPESCRIPT, from its input: the two contract files (`viewtree.ts`, `prosopon.ts`) that `pages.ts`
         # imports, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
-        suzatary-framework-ts = prosopon.packages.${system}.prosopon-example-ts;
+        suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
           mkdir -p $out
           cp -r ${prosopon}/web/src/prosopon/. $out
+          # The slides' door, which parses markup its own typesetter draws; no page of ours imports it, and the one door for
+          # markup here is `web/src/rich.ts`.
+          rm $out/typeset.ts
         '';
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";

@@ -145,19 +145,14 @@ impl Chain {
             }
             Write::Beneath { .. } => Envelope::Change(
                 mk_change(
-                    self.first.clone(),
-                    vec![self.alpha.clone(), self.first.clone()],
+                    self.first,
+                    vec![self.alpha, self.first],
                     stored(event("alpha")),
                 )
                 .expect("a change"),
             ),
             Write::Across { .. } => Envelope::Change(
-                mk_change(
-                    self.first.clone(),
-                    vec![self.beta.clone()],
-                    stored(event("alpha")),
-                )
-                .expect("a change"),
+                mk_change(self.first, vec![self.beta], stored(event("alpha"))).expect("a change"),
             ),
         };
         let name = seal_hash(&change);
@@ -267,7 +262,7 @@ proptest! {
                 let more: Vec<(Hash, Envelope)> = posted.iter().map(|print| parsed(print)).collect();
                 let held = findings(&chain.held, &more);
                 prop_assert!(
-                    held.difference(&after).any(|finding| finding.contains(name.as_str())),
+                    held.difference(&after).any(|finding| finding.contains(&name.to_hex())),
                     "refused as {:?}, and the check reports nothing of it once held", said
                 );
             }

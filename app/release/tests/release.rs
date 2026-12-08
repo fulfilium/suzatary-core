@@ -190,7 +190,7 @@ proptest! {
         let mut shuffled = objects.clone();
         // A deterministic permutation from the seed.
         shuffled.sort_by_key(|(h, _)| {
-            let mut x = seed ^ u64::from_str_radix(&h.as_str()[48..], 16).unwrap_or(0);
+            let mut x = seed ^ u64::from_str_radix(&h.to_hex()[48..], 16).unwrap_or(0);
             x ^= x << 13; x ^= x >> 7; x ^= x << 17;
             x
         });
@@ -324,7 +324,7 @@ fn completing_two_one_after_two_one_two_is_two_one_three() {
 fn a_plan_names_its_store_by_genesis() {
     let text = format!(
         "genesis = \"{}\"\nbase = 1\n\n[[release]]\ntodo = \"two\"\nmajor = 2\nminor = 0\n",
-        genesis().as_str()
+        genesis()
     );
     let plan = Plan::parse(&text).expect("a plan");
     assert_eq!(plan.genesis(), &genesis());

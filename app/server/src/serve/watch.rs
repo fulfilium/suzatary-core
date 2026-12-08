@@ -34,8 +34,8 @@ pub(crate) fn warm_now(caps: &'static Server<'static>, chain: &ChainPolicy) {
                 for finding in caps.secretary.render.findings() {
                     tracing::warn!(
                         "the rendered table holds two values for {} at {}: never chosen, compiled again",
-                        finding.key.function.as_str(),
-                        finding.key.argument.as_str()
+                        finding.key.function.to_hex(),
+                        finding.key.argument.to_hex()
                     );
                 }
             }
@@ -137,6 +137,6 @@ fn heads(caps: &'static Server<'static>) -> Result<Vec<String>, StoreError> {
         .chain
         .tips()?
         .iter()
-        .map(|hash| hash.as_str().to_owned())
+        .map(|hash| hash.to_hex())
         .collect())
 }

@@ -39,7 +39,7 @@ fn the_chain_payload_is_what_a_browser_can_verify() {
             prodrome_data::event::parse_envelope(&chain_vocabulary(), literal)
                 .expect("the literal parses back");
         assert_eq!(
-            seal_hash(&envelope).as_str(),
+            seal_hash(&envelope).to_hex(),
             link["hash"].as_str().expect("a hash"),
         );
         assert!(link.get("prev").is_none(), "{link}");

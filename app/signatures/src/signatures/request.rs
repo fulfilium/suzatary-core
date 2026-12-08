@@ -110,7 +110,7 @@ mod tests {
             "two asks drawn apart differ by their nonces"
         );
         assert_eq!(
-            name.as_str(),
+            name.to_hex(),
             "e6998a65333b75210595be2aed16bbcd715904c094b8a05199c1e515ad096a88"
         );
         assert!(is_nonce(NONCE));

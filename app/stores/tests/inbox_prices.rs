@@ -245,7 +245,7 @@ struct Legacy(Vec<(Hash, Envelope<ChainEvent>)>);
 
 impl Legacy {
     fn push(&mut self, event: TodoEvent) {
-        let object = mk_sealed(self.0.last().map(|(name, _)| name.clone()), stored(event));
+        let object = mk_sealed(self.0.last().map(|(name, _)| *name), stored(event));
         self.0.push((seal_hash(&object), object));
     }
 }

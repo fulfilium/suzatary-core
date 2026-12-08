@@ -208,7 +208,7 @@ impl<N: Node> Held<N> {
                 .iter()
                 .filter_map(Node::prodrome)
                 .filter(|genesis| !word.geneses.contains(*genesis))
-                .cloned()
+                .copied()
                 .collect(),
         };
         let lost = forgotten(&self.nodes, &gone);
@@ -258,7 +258,7 @@ impl<'h, N: Node> Reading<'h, N> {
         self.nodes()
             .map(Node::name)
             .filter(|name| !named.contains(name))
-            .cloned()
+            .copied()
             .collect()
     }
 
@@ -348,7 +348,7 @@ fn forgotten<N: Node>(nodes: &[N], gone: &BTreeSet<Hash>) -> BTreeSet<Hash> {
         .map(Node::name)
         .collect();
     while let Some(name) = left.pop() {
-        if lost.insert(name.clone()) {
+        if lost.insert(*name) {
             left.extend(children.get(name).into_iter().flatten());
         }
     }

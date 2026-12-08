@@ -22,10 +22,10 @@ pub fn parts<E, H>(
     structure: impl FnOnce(&'static str) -> H,
 ) -> Parts<H> {
     Parts {
-        hash: name.as_str().to_owned(),
+        hash: name.to_hex(),
         parents: parents_of(envelope)
             .iter()
-            .map(|parent| parent.as_str().to_owned())
+            .map(|parent| parent.to_hex())
             .collect(),
         size,
         header: match envelope.event() {

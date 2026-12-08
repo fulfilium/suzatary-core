@@ -187,7 +187,7 @@ impl Rounds {
     /// conversation's reading opens them.
     #[must_use]
     pub fn reads<'h>(&self, lines: impl IntoIterator<Item = &'h Hash>) -> BTreeSet<Hash> {
-        let mut objects: BTreeSet<Hash> = lines.into_iter().cloned().collect();
+        let mut objects: BTreeSet<Hash> = lines.into_iter().copied().collect();
         let own: Vec<&KeyName> = objects
             .iter()
             .flat_map(|line| self.keys.get(line).into_iter().flatten())
@@ -205,7 +205,7 @@ impl Rounds {
             .chain(&sealed)
             .flat_map(|key| self.erasures.get(*key).into_iter().flatten())
             .collect();
-        objects.extend(reseals.into_iter().chain(erasures).cloned());
+        objects.extend(reseals.into_iter().chain(erasures).copied());
         objects
     }
 }
@@ -284,7 +284,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
                 );
             }
             Step::Proposed => proposed.push(Proposed {
-                line: line.name.clone(),
+                line: *line.name,
                 after_turn: turns.len(),
             }),
             Step::Coding { proposal } if *proposal >= proposed.len() => {
@@ -295,17 +295,11 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
             }
             Step::Titled => title = line.name,
             Step::Resealed { of, .. } => {
-                reseals
-                    .entry(of.clone())
-                    .or_default()
-                    .insert(line.name.clone());
+                reseals.entry(of.clone()).or_default().insert(*line.name);
             }
             Step::Erased { keys } => {
                 for key in keys {
-                    erasures
-                        .entry(key.clone())
-                        .or_default()
-                        .insert(line.name.clone());
+                    erasures.entry(key.clone()).or_default().insert(*line.name);
                 }
             }
             Step::Opened { .. } | Step::Still | Step::Coding { .. } | Step::Began { .. } => {}
@@ -314,20 +308,20 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
     let keys = lines
         .iter()
         .filter(|line| !line.keys.is_empty())
-        .map(|line| (line.name.clone(), line.keys.to_vec()))
+        .map(|line| (*line.name, line.keys.to_vec()))
         .collect();
     Ok(Rounds {
         live: live(&turns, &aside),
-        opening: opening.clone(),
+        opening: *opening,
         opened,
         kind,
-        title: title.clone(),
+        title: *title,
         said: turns.iter().map(|(at, _, _)| *at).collect(),
         proposals: proposed,
         wordless: turns
             .iter()
             .filter(|(_, step, _)| step.says_nothing())
-            .map(|(_, _, line)| (*line).clone())
+            .map(|(_, _, line)| *(*line))
             .collect(),
         keys,
         reseals,
@@ -346,12 +340,12 @@ fn live(turns: &[(Datetime, &Step, &Hash)], aside: &BTreeSet<usize>) -> Vec<Roun
     for (count, (turn, &(at, step, line))) in live.enumerate() {
         match rounds.last_mut() {
             Some(round) if count > 0 && (*step == Step::Answers || *step == Step::Works) => {
-                round.turns.push((turn, line.clone()));
+                round.turns.push((turn, *line));
                 round.voices = round.voices.and(Voices::of(step));
             }
             Some(_) | None => rounds.push(Round {
                 opening: Opening { turn, at },
-                turns: vec![(turn, line.clone())],
+                turns: vec![(turn, *line)],
                 voices: Voices::of(step),
             }),
         }

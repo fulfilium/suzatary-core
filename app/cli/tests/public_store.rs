@@ -727,7 +727,7 @@ fn a_public_store_takes_a_name_by_a_held_genesis_that_begins_with_digits() {
                 )
                 .expect("a genesis"),
             );
-            let hash = seal_hash(&genesis).as_str().to_owned();
+            let hash = seal_hash(&genesis).to_hex();
             (genesis, hash)
         })
         .find(|(_, hash)| {
@@ -778,7 +778,7 @@ fn a_public_store_takes_no_name_while_a_chain_of_the_deployment_does_not_read() 
     );
     std::fs::write(
         root.join("events-home/objects")
-            .join(format!("{}.py", seal_hash(&second).as_str())),
+            .join(format!("{}.py", seal_hash(&second).to_hex())),
         canonical_envelope(&second),
     )
     .expect("a second genesis");

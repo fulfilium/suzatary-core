@@ -165,14 +165,14 @@ impl Boxed {
             read.sending(run)
                 .into_iter()
                 .filter(|(_, said)| matches!(said.turn, Turn::Person { .. }))
-                .map(|(turn, _)| names[turn].clone())
+                .map(|(turn, _)| *names[turn])
                 .collect()
         };
         for line in covered(run) {
             let asked_again = (0..read.lines().len())
                 .filter(|&at| matches!(&read.lines()[at].entry, Entry::Again { question, .. } if *question == line) && active(&read, at))
                 .count();
-            let runs = self.calls.entry((line.clone(), asked_again)).or_default();
+            let runs = self.calls.entry((line, asked_again)).or_default();
             runs.insert(run.clone());
             proptest::prop_assert!(
                 runs.len() <= 2,
@@ -196,7 +196,7 @@ impl Boxed {
         self.begun
             .iter()
             .flat_map(|run| read.sending(run))
-            .map(|(turn, _)| names[turn].clone())
+            .map(|(turn, _)| *names[turn])
             .collect()
     }
 }
@@ -227,12 +227,7 @@ fn active(read: &Transcript, at: usize) -> bool {
         } => {
             let parents: Vec<Vec<Hash>> = lines
                 .iter()
-                .map(|line| {
-                    line.rests_on
-                        .iter()
-                        .map(|&p| lines[p].name.clone())
-                        .collect()
-                })
+                .map(|line| line.rests_on.iter().map(|&p| lines[p].name).collect())
                 .collect();
             let held: Vec<(&Hash, &LineEvent, &[Hash])> = lines
                 .iter()
@@ -323,8 +318,8 @@ fn a_question(tab: &mut HeldReplica, k: usize) -> Option<(Hash, Vec<Hash>)> {
         .collect();
     (!questions.is_empty()).then(|| {
         (
-            names[questions[questions.len() - 1 - k % questions.len()]].clone(),
-            names.into_iter().cloned().collect(),
+            *names[questions[questions.len() - 1 - k % questions.len()]],
+            names.into_iter().copied().collect(),
         )
     })
 }
@@ -386,8 +381,7 @@ fn reusing(the_box: &Boxed, craft: Craft, n: u32) -> Option<(OwnLine, Actor)> {
         Craft::Question | Craft::Stop | Craft::Act => LineEvent::write,
     };
     let (line, keys) = write(DEFAULT.clone(), actor.clone(), held, &entry, &entropy).ok()?;
-    let change =
-        prodrome_data::change::mk_change(genesis, vec![lines[at].name.clone()], line).ok()?;
+    let change = prodrome_data::change::mk_change(genesis, vec![lines[at].name], line).ok()?;
     Some((
         OwnLine::sealed(&Envelope::Change(change), &keys).ok()?,
         actor,
@@ -477,7 +471,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                 .live()
                 .into_iter()
                 .filter(|(turn, _)| !owed.contains(turn))
-                .map(|(turn, _)| before.turn_lines()[turn].clone())
+                .map(|(turn, _)| *before.turn_lines()[turn])
                 .collect()
         };
         // A stop in the post ends the claim first only where the `Again` rests on it.
@@ -485,10 +479,10 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
             let mut found = BTreeSet::new();
             let mut next: Vec<Hash> = own.rests_on().to_vec();
             while let Some(name) = next.pop() {
-                if found.insert(name.clone())
+                if found.insert(name)
                     && let Some(parent) = posted.iter().find(|p| *p.name() == name)
                 {
-                    next.extend(parent.rests_on().iter().cloned());
+                    next.extend(parent.rests_on().iter().copied());
                 }
             }
             found
@@ -498,7 +492,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
             .stored()
             .live()
             .into_iter()
-            .map(|(turn, _)| before.turn_lines()[turn].clone())
+            .map(|(turn, _)| *before.turn_lines()[turn])
             .collect();
         // The edits' `Again` lines the box took in an earlier post: their questions arrive split.
         let split = took.edits.clone();
@@ -509,8 +503,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
             if again && *answer == Answer::Taken {
                 took.agains += 1;
                 if !regenerates.contains(own.name()) {
-                    took.edits
-                        .insert(own.name().clone(), own.drawn_on().clone());
+                    took.edits.insert(*own.name(), *own.drawn_on());
                 }
             }
             let stopped = beneath(own)
@@ -536,7 +529,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
             {
                 let covered = !stopped && working.contains(question);
                 let moved = live_before.contains(question) && moved_on(&before, question, again);
-                took.split.push((own.name().clone(), answer.clone()));
+                took.split.push((*own.name(), answer.clone()));
                 if covered || moved {
                     proptest::prop_assert!(
                         matches!(
@@ -591,7 +584,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
             .stored()
             .live()
             .into_iter()
-            .map(|(turn, _)| after.turn_lines()[turn].clone())
+            .map(|(turn, _)| *after.turn_lines()[turn])
             .collect();
         proptest::prop_assert!(
             asks_again || live_before.is_subset(&live_after),
@@ -671,7 +664,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                 if let Ok((owned, name, _)) = tabs[t].seal(
                     Sealing::Again {
                         conversation: DEFAULT.clone(),
-                        question: asked.clone(),
+                        question: asked,
                         how,
                         seen,
                     },
@@ -680,20 +673,20 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                     &entropy,
                 ) {
                     if regenerate {
-                        regenerates.insert(name.clone());
+                        regenerates.insert(name);
                     }
                     edits.extend(
                         owned
                             .iter()
                             .filter(|own| own.node.rests_on().contains(&name))
-                            .map(|own| own.node.name().clone()),
+                            .map(|own| *own.node.name()),
                     );
                     // Its ruling is drawn on the question it asks again.
                     let rulings = tabs[t].rulings(&DEFAULT);
                     let drawn = rulings
                         .iter()
                         .find(|(own, _)| *own.name() == name)
-                        .map(|(own, _)| own.drawn_on().clone());
+                        .map(|(own, _)| *own.drawn_on());
                     proptest::prop_assert_eq!(drawn, Some(asked));
                 }
             }
@@ -718,9 +711,9 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                 let own_edit = matches!(craft, Craft::Edited);
                 if own_edit {
                     // By its kind it is the edit's own question, sent by the edit's writer.
-                    edits.insert(crafted.name().clone());
+                    edits.insert(*crafted.name());
                 }
-                let edit = crafted.rests_on()[0].clone();
+                let edit = crafted.rests_on()[0];
                 let live_before = question_live(&the_box.read(), &edit);
                 let answers = post_lines(
                     &mut the_box,
@@ -1081,7 +1074,7 @@ fn edit_of(tab: &mut HeldReplica, asked: Hash, seen: Vec<Hash>, second: u32, byt
     owned
         .iter()
         .find(|own| own.node.rests_on().contains(&again))
-        .map(|own| own.node.name().clone())
+        .map(|own| *own.node.name())
         .expect("the edit's own question")
 }
 
@@ -1136,7 +1129,7 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
     .expect("claims");
     assert_eq!(claimed, transcript::Claimed::Began);
     // The page drew the question as the tab sealed it, and the person edits it.
-    let edited = edit_of(&mut tab, asked.clone(), vec![asked.clone()], 3, 41);
+    let edited = edit_of(&mut tab, asked, vec![asked], 3, 41);
     let _ = tab.answered(first);
     let answers = hand_over(&lines, &mut tab, &ada);
     assert!(!tab.holds(&asked), "the question's row has not landed");

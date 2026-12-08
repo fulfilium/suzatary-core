@@ -440,13 +440,13 @@ fn migrate_scrub_destroys_the_key_of_a_reseal_kept_without_its_parent() {
         let graph = whole.lines.graph().expect("reads");
         graph
             .objects()
-            .filter_map(|(name, object)| Some((name.clone(), object.event()?.clone())))
+            .filter_map(|(name, object)| Some((*name, object.event()?.clone())))
             .filter(|(_, line)| matches!(line.shape(), LineShape::Resealed { .. }))
             .collect()
     };
     assert_eq!(reseals.len(), 3, "placed, parents first");
     let objects = instance.secretary.line_store().join("objects");
-    std::fs::remove_file(objects.join(format!("{}.py", reseals[0].0.as_str())))
+    std::fs::remove_file(objects.join(format!("{}.py", reseals[0].0.to_hex())))
         .expect("the parent's rename undone");
     let heads = instance.secretary.line_store().join(".heads");
     if heads.exists() {
@@ -480,7 +480,7 @@ fn migrate_scrub_destroys_the_key_of_a_reseal_kept_without_its_parent() {
     let seals = no_key_opens_a_seal_of(&instance, &slot);
     assert!(
         objects
-            .join(format!("{}.py", reseals[1].0.as_str()))
+            .join(format!("{}.py", reseals[1].0.to_hex()))
             .exists(),
         "the waiting reseal is still on disk"
     );
@@ -706,7 +706,7 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
         let graph = whole.lines.graph().expect("reads");
         graph
             .objects()
-            .filter_map(|(name, object)| Some((name.clone(), object.event()?.clone())))
+            .filter_map(|(name, object)| Some((*name, object.event()?.clone())))
             .find_map(|(name, line)| {
                 let LineShape::Resealed { of, .. } = line.shape() else {
                     return None;
@@ -727,7 +727,7 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
         let graph = stores.conversations().lines.graph().expect("reads");
         graph
             .objects()
-            .filter_map(|(name, object)| Some((name.clone(), object.event()?.clone())))
+            .filter_map(|(name, object)| Some((*name, object.event()?.clone())))
             .filter(|(_, line)| {
                 !matches!(line.shape(), LineShape::Resealed { .. })
                     && !line.keys().any(|key| key == &slot)
@@ -736,7 +736,7 @@ fn migrate_scrub_erasing_a_slot_whose_reseal_waits_empties_every_holder() {
             .expect("a line after the slot's")
             .0
     };
-    let file = objects.join(format!("{}.py", between.as_str()));
+    let file = objects.join(format!("{}.py", between.to_hex()));
     let bytes = std::fs::read(&file).expect("the line");
     // Gone, not garbled: a file that does not parse stops every write, an erasure's too.
     std::fs::remove_file(&file).expect("gone");

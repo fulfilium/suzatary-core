@@ -111,23 +111,19 @@ fn the_frozen_proposal_store_reads_as_pinned() {
         .iter()
         .filter_map(|node| {
             let event = node.event()?;
-            matches!(event.said, Said::Asked(_)).then(|| {
-                (
-                    event.proposal.as_str().to_owned(),
-                    node.name().as_str().to_owned(),
-                )
-            })
+            matches!(event.said, Said::Asked(_))
+                .then(|| (event.proposal.as_str().to_owned(), node.name().to_hex()))
         })
         .collect();
     let registers: serde_json::Map<String, serde_json::Value> = fold
         .objects()
         .map(|object| {
             let id = object.id.as_str();
-            let state: Vec<&str> = object
+            let state: Vec<String> = object
                 .reading
                 .answers()
                 .into_iter()
-                .map(|answer| answer.name.as_str())
+                .map(|answer| answer.name.to_hex())
                 .collect();
             (
                 id.to_owned(),

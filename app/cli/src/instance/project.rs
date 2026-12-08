@@ -33,13 +33,13 @@ pub fn beside(store: &Path) -> anyhow::Result<Option<Plan>> {
     let plan = Plan::parse(&text).with_context(|| path.display().to_string())?;
     let genesis = store
         .join("objects")
-        .join(format!("{}.py", plan.genesis().as_str()));
+        .join(format!("{}.py", plan.genesis().to_hex()));
     let held = std::fs::read_to_string(&genesis).is_ok_and(|object| object.starts_with("Genesis("));
     if !held {
         bail!(
             "{} names the genesis {}, which the store beside it does not hold",
             path.display(),
-            plan.genesis().as_str()
+            plan.genesis().to_hex()
         );
     }
     Ok(Some(plan))
