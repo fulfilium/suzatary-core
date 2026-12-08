@@ -531,6 +531,41 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   **Stage 6 is done.** An untrusted device posts its one request, draws what it asked from its
   own act, and learns it is trusted from the chain it pulls.
 
+- **Stage 7, authoring and uploads.** The stage deletes `POST /api/{chain}/author` and
+  `POST /api/secretary/attachments` (LOCALWRITES §5.7 and §7 item 7). Four pull requests, each
+  merging whole and each deleting the route or variant it replaces.
+
+  The code says three things the first plan did not. (a) The tab's exchange (`replicasync.ts`,
+  `linesync.ts`) is another change's ground while this stage is written, so the put cannot yet ride
+  the exchange: the page still waits for a put's answer, as it waits for an upload today, and the
+  exchange puts the bytes first only in pull 4. (b) `Authoring` has five variants, and the route
+  stays until the last one moves, so each pull shrinks the enum. (c) A put is no JSON body, so the
+  write guard's CSRF check, which asks for `application/json`, also takes
+  `application/octet-stream`: a cross-site page can send neither without a preflight this server
+  never answers.
+
+  1. **Uploads by hash.** `PUT /api/uploads/<sha256>` stores the bytes once and refuses bytes whose
+     hash differs (400); `?private=<name>` keeps them in the owner's Drive instead, and the
+     withheld answer is the old `Uploaded::Sensitive`. The page names the hash from the bytes
+     (`AttachmentId::of`) and asks its worker to put them (`Core::Upload`). The lines' rule refuses a
+     line naming an upload the box does not hold with `RefusalKind::Trust` (posted again later)
+     instead of a final refusal. `POST /api/secretary/attachments` and `Uploading` go. `CLIENT_MIN`
+     is 27. *Laws:* a put stores bytes once and refuses a wrong hash; the lines' rule asks for the
+     upload again later, never finally.
+  2. **Confirm, undo and redo in the worker.** Each reads the todo's stream and its trust set and
+     calls `confirm_todo`, `undo` or `redo`, the functions the box calls, compiled into the worker.
+     The three variants of `Authoring` go. *Law:* the tab and the box print the same event from the
+     same stream and instant.
+  3. **Add and update in the worker.** `build_todo` and `update_todo`, with the term from a price,
+     run in the worker; the markup's closed-world check moves to the chain's admission rule, and the
+     row draws the source until the box renders it (as an unconfirmed todo's source is drawn).
+     `POST /api/{chain}/author`, `Authoring`, `AuthoredPayload` and `Question::Author` go. `CLIENT_MIN`
+     is raised. *Law:* a todo authored in the tab and by the box from the same fields prints the
+     same event.
+  4. **The exchange puts first.** The device keeps an upload's bytes in its content store and draws
+     the thumbnail at once; the exchange puts the bytes before it hands over the line that names them.
+     Waits on the exchange files being free.
+
 ## 8. The laws to generate
 
 Each over generated sequences of taps and outcomes, run at 20,000 cases once before the stage is
