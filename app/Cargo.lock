@@ -4784,7 +4784,6 @@ dependencies = [
 name = "suzatary-io-local"
 version = "0.0.0"
 dependencies = [
- "base64 0.22.1",
  "chrono",
  "hex",
  "prodrome-dag",
