@@ -5,7 +5,7 @@
  */
 
 import type { FoldPayload, Order } from "../wire/generated/wire"
-import type { UnsentRead } from "../wire/generated/pages"
+import type { Revision, UnsentRead } from "../wire/generated/pages"
 import primed from "../app/primed"
 import lease from "../app/lease"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
@@ -153,6 +153,15 @@ export async function appendAct(event: string): Promise<void> {
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const chain = app.now().chain
   const listed = await ask({ type: "Act", chain, event, at: time.moment(), actor }, "Page")
+  if (listed.type === "Read") await showFold(listed, chain)
+}
+
+/** The core spells how `how` revises todo `todo` from what this tab holds of it, and the worker seals it as `appendAct` does. */
+export async function reviseAct(todo: string, how: Revision): Promise<void> {
+  const actor = app.actor(app.now())
+  if (actor === null) throw new Error("this device only reads, so it acts on nothing")
+  const chain = app.now().chain
+  const listed = await ask({ type: "Revise", chain, todo, how, at: time.moment(), actor }, "Page")
   if (listed.type === "Read") await showFold(listed, chain)
 }
 

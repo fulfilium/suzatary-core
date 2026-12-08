@@ -1885,30 +1885,6 @@ pub fn author(
             )?;
             (id, event)
         }
-        wire::Authoring::Confirm(wire::ConfirmTodo { todo, note }) => {
-            let id = todo_id(todo)?.to_owned();
-            let Some(before) = suzatary_todo::todos::current(nodes, at, &id) else {
-                return Err(Refusal::not_found(format!(
-                    "the chain holds no content for todo {}",
-                    shown(&id)
-                )));
-            };
-            let event =
-                authoring::confirm_todo(&before, at, actor.as_str(), &chain.untrusted, note)?;
-            (id, event)
-        }
-        wire::Authoring::Undo(todo) => {
-            let id = todo_id(todo)?.to_owned();
-            let stream = view::stream_of(nodes, &id);
-            let event = authoring::undo(&stream, &id, at, actor.as_str(), &chain.untrusted)?;
-            (id, event)
-        }
-        wire::Authoring::Redo(todo) => {
-            let id = todo_id(todo)?.to_owned();
-            let stream = view::stream_of(nodes, &id);
-            let event = authoring::redo(&stream, &id, at, actor.as_str(), &chain.untrusted)?;
-            (id, event)
-        }
     };
     Ok(wire::AuthoredPayload {
         todo,

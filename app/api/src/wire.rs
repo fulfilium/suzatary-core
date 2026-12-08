@@ -328,9 +328,6 @@ pub struct ThreadPayload {
 pub enum Authoring {
     Add(Box<NewTodo>),
     Update(Box<UpdateTodo>),
-    Confirm(ConfirmTodo),
-    Undo(String),
-    Redo(String),
 }
 
 /// `POST /api/author` `{"add": …}`.
@@ -360,17 +357,6 @@ pub struct UpdateTodo {
     #[serde(flatten)]
     #[ts(flatten)]
     pub patch: todo::TodoPatch,
-    /// `""` for none.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub note: String,
-}
-
-/// `POST /api/author` `{"confirm": …}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct ConfirmTodo {
-    pub todo: String,
     /// `""` for none.
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
@@ -1109,7 +1095,6 @@ mod tests {
         }
         reads::<PostedObjects>(&serde_json::json!({"objects": ["Created(...)"]}));
         reads::<Authoring>(&serde_json::json!({"update": {"todo": "t", "body": "b", "note": "n"}}));
-        reads::<Authoring>(&serde_json::json!({"confirm": {"todo": "t"}}));
         reads::<Authoring>(&serde_json::json!({"add": {
             "body": "b", "category": "home", "rationale": "r",
             "priority": {"how": "flat", "percent": 75},

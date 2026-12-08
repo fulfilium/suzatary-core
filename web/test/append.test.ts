@@ -6,7 +6,7 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Named } from "../src/stores/core"
+import type { Core, Named, Todos } from "../src/stores/core"
 import { appendTo, lifecycleEvent, objectsOf, verifyObjects } from "../src/stores/core"
 import cast from "./cast"
 import { forAll, type Rng } from "./gen"
@@ -70,6 +70,28 @@ test("an act is a Change over its todo's heads in this replica, named by the sha
   assert.ok(deps.length > 0 && deps.every(dep => writes.includes(dep)), "it rests on writes to its own todo, never on the box's head")
   const verdict = verifyObjects(core, [...base, object])
   assert.deepEqual(verdict.found, { type: "Reached" })
+})
+
+test("the core spells an undo, a redo and a refused confirmation from what the replica holds of the todo", () => {
+  const todo = cast.world.todos.urgent.id
+  const done = writing(base, append => append(lifecycleEvent(core, "Completed", todo, "2026-09-10T12:00:00", actor)))
+  const spelled = <T>(held: readonly Named[], ask: (t: Todos) => T): T => {
+    const t = new core.Todos(objectsOf(held))
+    try {
+      return ask(t)
+    } finally {
+      t.free()
+    }
+  }
+  const undone = spelled([...base, ...done], t => t.undo(todo, "2026-09-10T13:00:00", actor, "[]"))
+  assert.match(undone, /Reopened/, "the inverse of the last event, a completion")
+  const held = [...base, ...done, ...writing([...base, ...done], append => append(undone))]
+  assert.match(
+    spelled(held, t => t.redo(todo, "2026-09-10T14:00:00", actor, "[]")),
+    /Completed/,
+    "the undone event, again",
+  )
+  assert.throws(() => spelled(held, t => t.confirm(todo, "2026-09-10T15:00:00", actor, "[]", "")), /nothing to confirm/)
 })
 
 test("a twin of a held event writes nothing and answers the held name", () => {

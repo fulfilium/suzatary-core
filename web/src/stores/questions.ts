@@ -13,7 +13,7 @@ import type {
   SkeletonScope,
   SpecNode,
 } from "../wire/generated/wire"
-import type { Basis, Dressed, Offset, Placed, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Standing, Todos, Window, Withheld } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
@@ -35,6 +35,7 @@ import {
   listingOf,
   orderIn,
   policyOf,
+  revisionOf,
   unsentIn,
   searchOf,
   streamOf,
@@ -103,6 +104,8 @@ export namespace questions {
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
+    // The event `how` revises a todo by, spelled by the core from the replica, then sealed as `Act` seals it.
+    Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Listed }
     // What the tab wrote that the box has not taken.
     Unsent: { q: { readonly chain: string }; a: UnsentRead }
     // What the tab wrote handed over, then the chain pulled, and the others served after it; whether its pull ended whole.
@@ -223,6 +226,14 @@ export namespace questions {
       todos.set(c.name, { version: c.store.version(), t })
       return t
     }
+    // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's next
+    // move, never that nothing was recorded.
+    const acted = (chain: string, event: string, actor: string, at: string): Promise<Listed> =>
+      chains.act(chain, event, actor).then(c =>
+        allReadable()
+          .then(() => listed(c, at))
+          .catch((): Listed => ({ type: "Unheld" })),
+      )
     // Who a chain does not believe, as the box last said for its rows; a chain it has not said that of is read nowhere,
     // never as one that believes everyone.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
@@ -367,13 +378,13 @@ export namespace questions {
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Act":
-          // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's
-          // next move, never that nothing was recorded.
-          return chains.act(q.chain, q.event, q.actor).then(c =>
-            allReadable()
-              .then(() => listed(c, q.at))
-              .catch((): Listed => ({ type: "Unheld" })),
-          )
+          return acted(q.chain, q.event, q.actor, q.at)
+        case "Revise":
+          return chains.readable(q.chain).then(c => {
+            const untrusted = heldUnder(c)
+            if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to revise")
+            return acted(q.chain, revisionOf(todosOf(c), q.how, q.todo, q.at, q.actor, untrusted), q.actor, q.at)
+          })
         case "Unsent":
           return chains.ready(q.chain).then(c => unsentIn(c.store))
         case "Exchange":

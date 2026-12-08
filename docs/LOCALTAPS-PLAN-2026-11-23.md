@@ -531,6 +531,51 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
   **Stage 6 is done.** An untrusted device posts its one request, draws what it asked from its
   own act, and learns it is trusted from the chain it pulls.
 
+- **Stage 7, authoring and uploads.** The stage deletes `POST /api/{chain}/author` and
+  `POST /api/secretary/attachments` (LOCALWRITES §5.7 and §7 item 7). Four pull requests, each
+  merging whole and each deleting the route or variant it replaces.
+
+  The code says four things the first plan did not. (a) The tab's exchange (`replicasync.ts`,
+  `linesync.ts`) is another change's ground while this stage is written, so the put cannot yet ride
+  the exchange: the page still waits for a put's answer, as it waits for an upload today, and the
+  exchange puts the bytes first only in pull 4. (b) `Authoring` has five variants, and the route
+  stays until the last one moves, so each pull shrinks the enum. (c) A put is no JSON body, so the
+  write guard's CSRF check, which asks for `application/json`, also takes
+  `application/octet-stream` (a cross-site page can send neither without a preflight this server
+  never answers), and the request's signature is over the body's bytes, which the page's signer
+  (`web/src/wire/box.ts`) reads as text today. (d) A line naming an upload the box does not hold yet
+  is refused with `RefusalKind::Later`, not `Trust`: the store's `Ruling::Later` is "taken once what
+  it waits for arrives", and `Trust` is for a signature the box cannot yet prove.
+
+  The pulls are in this order because a new kind of effect (a binary put) needs a new case in the
+  page host's effect switch, which another change is editing, while confirm, undo and redo ride the
+  acts the tab already keeps (`Act`, in `web/src/stores/acts.ts`).
+
+  1. **Confirm, undo and redo in the worker.** The worker reads the todo's stream from its replica
+     and calls `authoring::confirm_todo`, `undo` and `redo`, the functions the box called, from the
+     one wasm module (`Todos.confirm`, `undo`, `redo`). The page keeps the act as `Act::Revise` and
+     the worker seals what it spelled. The three variants of `Authoring` and `ConfirmTodo` go, and
+     with them the route's confirm test (the two refusals are `authoring.rs`'s own tests). The
+     route stays for add and update. *Law:* the one function. A tab and the box cannot print
+     different events from one stream, since the box no longer has a copy.
+  2. **Uploads by hash.** `PUT /api/uploads/<sha256>` stores the bytes once and refuses bytes
+     whose hash differs (400); `?private=<name>` keeps them in the owner's Drive instead, and the
+     withheld answer is the old `Uploaded::Sensitive`. The page names the hash from the bytes and
+     the host puts them. The lines' rule refuses a line naming an unheld upload with
+     `RefusalKind::Later`. `POST /api/secretary/attachments` and `Uploading` go, and `CLIENT_MIN`
+     is raised. *Laws:* a put stores bytes once and refuses a wrong hash; a line naming an unheld
+     upload is asked again later, never held back for good.
+  3. **Add and update in the worker.** `build_todo` and `update_todo`, with the term from a price,
+     run in the worker; the markup's closed-world check moves to the chain's admission rule, and the
+     row draws the source until the box renders it (as an unconfirmed todo's source is drawn).
+     `POST /api/{chain}/author`, `Authoring`, `AuthoredPayload` and `Question::Author` go.
+     `CLIENT_MIN` is raised. *Law:* a todo authored in the tab and by the box from the same fields
+     prints the same event. The page learns a new todo's id from the answer today; it will spell
+     the id itself from the ids the replica holds.
+  4. **The exchange puts first.** The device keeps an upload's bytes in its content store and draws
+     the thumbnail at once; the exchange puts the bytes before it hands over the line that names
+     them. Waits on the exchange files being free.
+
 ## 8. The laws to generate
 
 Each over generated sequences of taps and outcomes, run at 20,000 cases once before the stage is

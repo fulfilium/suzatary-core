@@ -562,10 +562,28 @@ pub(crate) enum Act {
         kind: Lifecycle,
         note: String,
     },
+    /// A todo's last event confirmed, undone or redone: spelled by the tab's core from what the
+    /// chain's replica holds of it, and sealed onto that replica.
+    Revise {
+        chain: String,
+        todo: String,
+        how: Revision,
+    },
     /// Sealed into the tab's replica of the topic store.
     Topic {
         write: TopicWrite,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub(crate) enum Revision {
+    /// Take the latest unconfirmed record as this login's own.
+    Confirm {
+        note: String,
+    },
+    Undo,
+    Redo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
