@@ -626,6 +626,51 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      the composer takes its words and files back. (e) A thumbnail from the device's own bytes needs
      `img-src blob:` in the page's policy; no other source of images is opened.
 
+- **Stage 8, the RPC write routes deleted.** What answers a POST is the objects routes (each
+  chain, each tab-written store), the untrusted device's route and the client-errors beacon;
+  the upload is a PUT; the reveal is a signed GET. Two pull requests, each merging whole and
+  each deleting the route it replaces. Stage 8 is done when the second lands.
+
+  What still stands, by grep on master: `POST /api/secretary/replace/{handle}` and `POST
+  /api/held/reveal` in `table.rs`; `http.act` once (the reveal); `Guard::Tap` and `Body for
+  Revealing`, which only the reveal uses; `GET /api/act/{*verb}`, a 405 for verbs removed
+  stages ago; and `writes.rs`' test of it. `intents.ts`, `intentsync.ts` and `asks.ts` went in
+  stage 5.
+
+  1. **Replace is an ask.** The route files the box's Secret card for a stored secret. The card
+     is a proposal of the box, which no tab may write, so the object that replaces the request
+     is an ask on a store the box alone holds, as a build is: `Ask::Replace { handle }`
+     in the asks store, performed by the executor. A request is not kept: the ask is the
+     object, its name tells one tap from the next, and the box answers it. The ask is
+     performed once because the card is filed with the ask's own instant as the card's `since`,
+     and `Fold::held` finds a card filed at or after that instant, open or answered, so a run
+     that died between the card and its answer files no second card. The settings page's
+     `Act::Replace` becomes an act the tab seals (as `Build`), and the route, its handler and
+     `Question::Replace` go. `CLIENT_MIN` is raised. *Law:* an ask for a secret this
+     deployment does not store is answered `Declined` in the route's old words, and a repeat
+     of one performed ask files no second card (the executor's script and the ask rule's
+     cases, which already hold the laws for every kind).
+  2. **Reveal is a signed GET.** `GET /api/held/reveal?handle=…&conversation=…`, answered under
+     a signature by a trusted device, as the box's `Trusted` proof already asks of a PUT. The
+     reveal is a read that must not be kept, so it is the one GET that is claimed and recorded
+     as a signed request is: a replay of it is answered `NotKept`, as today. The target the
+     record keeps loses its query, since a handle names a mail or a file. That rule is the
+     request's params', not its body's, so `Body::recorded` moves to `Params` and the upload's
+     hash segment is dropped there. `Guard::Tap`, `Body for Revealing` and `Method::Post` for
+     it go, the page reads with `http.get` (kept `Never`), `http.act` goes, and
+     `web-static.sh` fails on a page that awaits one. `GET /api/act/{*verb}` and its test go,
+     with `Refusal::method_not_allowed` if nothing else asks for it. `writes.rs` lists the POST
+     routes and nothing else answers one; `surface.golden` follows. `CLIENT_MIN` is raised.
+     *Laws:* the reveal's refusals (unsigned, a key the history does not trust, a replay, a
+     conversation that never read the file, a handle of another place) are cases of the
+     existing reveal test, not a test beside it.
+
+  The plan said the `requests/` record keeps only pairing and reveal. The code keeps the
+  record of every signed request, and the upload is one: a put's signature is its authority
+  (a stranger's put would fill the disk), and a put sent twice is answered from its record.
+  Dropping the record would be a second door for a signed write, so it stays, and the record
+  keeps pairing, reveal and uploads.
+
 ## 8. The laws to generate
 
 Each over generated sequences of taps and outcomes, run at 20,000 cases once before the stage is
