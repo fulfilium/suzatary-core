@@ -121,7 +121,7 @@ fn answers(object: &Object) -> Vec<Hash> {
         .reading
         .answers()
         .into_iter()
-        .map(|answer| answer.name.clone())
+        .map(|answer| answer.name)
         .collect()
 }
 

@@ -60,7 +60,7 @@ pub fn records_of(nodes: &[Node]) -> BTreeMap<prodrome_data::event::Hash, &Autho
     nodes
         .iter()
         .filter_map(|node| match node.event() {
-            Some(TodoEvent::Authored(record)) => Some((node.name().clone(), record.as_ref())),
+            Some(TodoEvent::Authored(record)) => Some((*node.name(), record.as_ref())),
             _ => None,
         })
         .collect()

@@ -38,7 +38,7 @@ fn name(text: &str) -> ChainName {
 fn legacy(events: Vec<TodoEvent>) -> Objects {
     let mut objects: Objects = Vec::new();
     for event in events {
-        let object = mk_sealed(objects.last().map(|(name, _)| name.clone()), stored(event));
+        let object = mk_sealed(objects.last().map(|(name, _)| *name), stored(event));
         objects.push((seal_hash(&object), object));
     }
     objects
@@ -114,7 +114,7 @@ fn every_chain_is_a_member_by_its_name() {
     );
     let genesis = genesis.expect("begun");
     assert_eq!(
-        through(&set, genesis.as_str(), "alpha"),
+        through(&set, &genesis.to_hex(), "alpha"),
         Some(0.6),
         "a member by its genesis too"
     );
@@ -125,7 +125,7 @@ fn every_chain_is_a_member_by_its_name() {
 fn each_chain_reads_under_its_own_policy() {
     let mut life = legacy(vec![priced("permit", 0.3, 1)]);
     let claimed = mk_sealed(
-        Some(life[0].0.clone()),
+        Some(life[0].0),
         stored(
             mk_spec_revised("permit", at(2), "triage", mk_flat(0.1).expect("a flat"), "")
                 .expect("an event"),

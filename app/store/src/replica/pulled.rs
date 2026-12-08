@@ -15,7 +15,7 @@ pub enum Since {
 impl Since {
     #[must_use]
     pub fn of(digest: Option<&Hash>) -> Self {
-        digest.map_or(Since::Nothing, |d| Since::Named(d.clone()))
+        digest.map_or(Since::Nothing, |d| Since::Named(*d))
     }
 }
 

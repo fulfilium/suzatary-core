@@ -417,7 +417,7 @@ fn answer(stream: &[Stamp<InboxEvent>], stamp: &Stamp<InboxEvent>) -> Option<Ans
         Responded::Withdrawn(withdrawal) => Responded::Withdrawn(withdrawal.clone()),
     };
     Some(Answer {
-        name: stamp.name.clone(),
+        name: stamp.name,
         at: stamp.event.at,
         response,
     })
@@ -480,7 +480,7 @@ fn unanswered_taps(stream: &[Stamp<InboxEvent>], registers: &InboxRegisters<'_>)
         })
         .filter_map(|tap| match &tap.event.said {
             Said::Tapped(answer) => Some(TapHeld {
-                name: tap.name.clone(),
+                name: tap.name,
                 at: tap.event.at,
                 actor: tap.event.actor.clone(),
                 answer: answer.clone(),
@@ -521,7 +521,7 @@ impl Fold {
     pub fn of_chain(events: &[InboxEvent]) -> Self {
         let mut objects: Vec<(Hash, Envelope<InboxEvent>)> = Vec::new();
         for event in events {
-            let object = mk_sealed(objects.last().map(|(name, _)| name.clone()), event.clone());
+            let object = mk_sealed(objects.last().map(|(name, _)| *name), event.clone());
             objects.push((seal_hash(&object), object));
         }
         let nodes = Dag::from_iter(objects).nodes().expect("a chain");

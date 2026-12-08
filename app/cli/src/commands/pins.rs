@@ -91,7 +91,7 @@ fn write(path: &Path, pins: &BTreeMap<ChainName, Pin>) -> anyhow::Result<()> {
             (
                 chain,
                 Spelled {
-                    heads: pin.heads.map(|head| head.as_str().to_owned()),
+                    heads: pin.heads.map(|head| head.to_hex()),
                     priced: pin.priced,
                 },
             )
@@ -285,7 +285,7 @@ fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Fi
         heads
             .iter()
             .filter(|head| !names.contains(head))
-            .cloned()
+            .copied()
             .map(Finding::HeadUnread),
     );
     if let Some(pin) = pin {
@@ -294,7 +294,7 @@ fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Fi
                 .as_slice()
                 .iter()
                 .filter(|head| !names.contains(head))
-                .cloned()
+                .copied()
                 .map(Finding::PinLost),
         );
     }

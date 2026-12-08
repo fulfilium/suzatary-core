@@ -82,7 +82,7 @@ fn site(
         .dag
         .objects()
         .iter()
-        .map(|(name, envelope)| (name.clone(), envelope))
+        .map(|(name, envelope)| (*name, envelope))
         .collect();
     let mut todos: Vec<(&TodoId, Shown)> = Vec::new();
     for entry in &entries {

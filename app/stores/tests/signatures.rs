@@ -233,7 +233,7 @@ fn history_beneath_the_epoch_predates_signatures_and_nothing_after_it_does() {
     let again: BTreeSet<Hash> = epoch(&store, &root())
         .expect("again")
         .iter()
-        .map(|epoch| epoch.name().clone())
+        .map(|epoch| *epoch.name())
         .collect();
     assert_eq!(again, first, "the same epoch, none new");
     assert_eq!(
@@ -294,7 +294,7 @@ proptest! {
                 Signer::Stranger => { sign(&store, stranger.sign(&name)).expect("signed"); }
                 Signer::Forger => {
                     let other = Hash::new("a".repeat(64)).expect("a name");
-                    held(&store, &Envelope::Signed(Signed { object: name.clone(), ..member.sign(&other) }));
+                    held(&store, &Envelope::Signed(Signed { object: name, ..member.sign(&other) }));
                 }
             }
             written.push((name, *signer));
@@ -744,7 +744,7 @@ fn a_signed_line_held_as_its_husk_is_vouched_for_and_not_proven() {
         let prints = [
             (seal_hash(&genesis), canonical_envelope(&genesis)),
             (seal_hash(&registered), canonical_envelope(&registered)),
-            (name.clone(), line),
+            (name, line),
             (seal_hash(&signature), canonical_envelope(&signature)),
         ];
         Dag::<LineEvent>::from_prints(

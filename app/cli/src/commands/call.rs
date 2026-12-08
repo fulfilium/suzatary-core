@@ -73,7 +73,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         }
     };
     println!("{}", String::from_utf8_lossy(&answer.body));
-    eprintln!("request: {}", answer.request.as_str());
+    eprintln!("request: {}", answer.request.to_hex());
     Ok(())
 }
 
@@ -220,7 +220,7 @@ impl Operator {
         > = prodrome_data::event::Envelope::Signed(self.key.sign(name));
         let posted = serde_json::json!({
             "objects": [own.print(), prodrome_data::event::canonical_envelope(&signature)],
-            "keys": { name.as_str(): own.keys().into_values().collect::<Vec<_>>() },
+            "keys": { name.to_hex(): own.keys().into_values().collect::<Vec<_>>() },
         });
         let answered = self.request(
             route::Method::Post,
@@ -229,7 +229,7 @@ impl Operator {
         )?;
         let receipt: suzatary_lines::wire::lines::ReceiptPayload =
             serde_json::from_slice(&answered.body).context("the lines' receipt")?;
-        if let Some(refused) = receipt.refused.iter().find(|r| r.hash == name.as_str()) {
+        if let Some(refused) = receipt.refused.iter().find(|r| r.hash == name.to_hex()) {
             bail!("the box refused the line: {}", refused.reason);
         }
         Ok(())

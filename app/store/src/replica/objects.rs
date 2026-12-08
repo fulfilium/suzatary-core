@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use crate::replica::form::{self, DeltaForm, Name, RowForm, bytes, hash};
+use crate::replica::form::{self, DeltaForm, Name, RowForm, hash};
 use crate::replica::frontier::Frontier;
 use crate::replica::held::{Node, Said};
 use crate::replica::pulling::{Delta, Lands, Pulling};
@@ -30,13 +30,12 @@ impl Object {
     /// A print that does not parse rests on nothing, so the reading leaves it out (SPEC law 44).
     #[must_use]
     pub fn read<E: Schema>(schema: &E::Vocabulary, literal: String) -> Self {
-        let name = Hash::new(hex::encode(Sha256::digest(literal.as_bytes())))
-            .unwrap_or_else(|_| unreachable!("a SHA-256 in lowercase hex is a name"));
+        let name = Hash::of_digest(Sha256::digest(literal.as_bytes()).into());
         let (rests_on, prodrome) = match parse_envelope::<E>(schema, &literal) {
             Ok(envelope) => {
                 let prodrome = match &envelope {
-                    Envelope::Genesis(_) => Some(name.clone()),
-                    other => other.genesis().cloned(),
+                    Envelope::Genesis(_) => Some(name),
+                    other => other.genesis().copied(),
                 };
                 (parents_of(&envelope), prodrome)
             }
@@ -189,11 +188,10 @@ impl<N: Node> Objects<N> {
         let asked = self.rows.holding();
         let heard = Heard {
             generation: asked.generation(),
-            frontier: asked.replica().frontier().answered(
-                said.since,
-                said.digest.clone(),
-                said.count,
-            ),
+            frontier: asked
+                .replica()
+                .frontier()
+                .answered(said.since, said.digest, said.count),
             policy,
         };
         let delta = self.rows.piece(said, NoKeys, fetched_at);
@@ -447,14 +445,8 @@ impl<N: Printed> snapshot::Held for Objects<N> {
                 given.landings,
                 row_of(given.pending)?,
             ),
-            own: Writes::of(
-                &given
-                    .own
-                    .into_iter()
-                    .map(own_of)
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-            heard: given.heard.map(heard_of).transpose()?,
+            own: Writes::of(&given.own.into_iter().map(own_of).collect::<Vec<_>>()),
+            heard: given.heard.map(heard_of),
         })
     }
 }
@@ -483,15 +475,9 @@ pub fn unframe<N: Printed>(bytes: &[u8]) -> Result<Move<N>, NotASnapshot> {
         MoveForm::Rows(d) => Move::Rows(delta(d)?),
         MoveForm::Piece(d, heard) => Move::Piece {
             delta: delta(d)?,
-            heard: heard_of(heard).map_err(NotASnapshot::Refused)?,
+            heard: heard_of(heard),
         },
-        MoveForm::Own(owned) => Move::Own(
-            owned
-                .into_iter()
-                .map(own_of)
-                .collect::<Result<_, _>>()
-                .map_err(NotASnapshot::Refused)?,
-        ),
+        MoveForm::Own(owned) => Move::Own(owned.into_iter().map(own_of).collect()),
     };
     Ok(m)
 }
@@ -499,7 +485,7 @@ pub fn unframe<N: Printed>(bytes: &[u8]) -> Result<Move<N>, NotASnapshot> {
 fn heard_form(heard: &Heard) -> HeardForm {
     let (era, count, digest) = match &heard.frontier {
         Frontier::Nothing => (0, 0, [0; 32]),
-        Frontier::Named { era, count, digest } => (*era, *count, bytes(digest.as_str())),
+        Frontier::Named { era, count, digest } => (*era, *count, digest.to_digest()),
     };
     HeardForm {
         generation: heard.generation,
@@ -512,19 +498,19 @@ fn heard_form(heard: &Heard) -> HeardForm {
 }
 
 /// A frontier named by an answer is never `Nothing`, so a print names one.
-fn heard_of(form: HeardForm) -> Result<Heard, String> {
-    Ok(Heard {
+fn heard_of(form: HeardForm) -> Heard {
+    Heard {
         generation: form.generation,
         frontier: Frontier::Named {
             era: form.era,
             count: form.count,
-            digest: hash(&form.digest)?,
+            digest: hash(&form.digest),
         },
         policy: Policy {
             untrusted: form.untrusted.into_iter().collect(),
             root: form.root,
         },
-    })
+    }
 }
 
 fn row_form<N: Printed>(row: &Row<N, NoKeys>) -> RowFormOf<N> {
@@ -545,26 +531,26 @@ impl Printed for Object {
     }
 
     fn of_form(form: ObjectForm) -> Result<Self, String> {
-        object_of(form)
+        Ok(object_of(form))
     }
 }
 
 fn object_form(o: &Object) -> ObjectForm {
     ObjectForm {
-        name: bytes(o.name.as_str()),
-        rests_on: o.rests_on.iter().map(|p| bytes(p.as_str())).collect(),
-        prodrome: o.prodrome.as_ref().map(|p| bytes(p.as_str())),
+        name: o.name.to_digest(),
+        rests_on: o.rests_on.iter().map(|p| p.to_digest()).collect(),
+        prodrome: o.prodrome.as_ref().map(|p| p.to_digest()),
         literal: o.literal.clone(),
     }
 }
 
-fn object_of(form: ObjectForm) -> Result<Object, String> {
-    Ok(Object {
-        name: hash(&form.name)?,
-        rests_on: form.rests_on.iter().map(hash).collect::<Result<_, _>>()?,
-        prodrome: form.prodrome.as_ref().map(hash).transpose()?,
+fn object_of(form: ObjectForm) -> Object {
+    Object {
+        name: hash(&form.name),
+        rests_on: form.rests_on.iter().map(hash).collect(),
+        prodrome: form.prodrome.as_ref().map(hash),
         literal: form.literal,
-    })
+    }
 }
 
 fn own_form(own: &Own<Object>) -> OwnForm {
@@ -574,9 +560,9 @@ fn own_form(own: &Own<Object>) -> OwnForm {
     }
 }
 
-fn own_of(form: OwnForm) -> Result<Own<Object>, String> {
-    Ok(Own {
-        node: object_of(form.object)?,
+fn own_of(form: OwnForm) -> Own<Object> {
+    Own {
+        node: object_of(form.object),
         answer: form.answer,
-    })
+    }
 }

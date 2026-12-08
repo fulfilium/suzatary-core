@@ -141,12 +141,7 @@ fn order(read: &Transcript) -> Order {
     let lines = read.lines();
     let parents: Vec<Vec<_>> = lines
         .iter()
-        .map(|line| {
-            line.rests_on
-                .iter()
-                .map(|&at| lines[at].name.clone())
-                .collect()
-        })
+        .map(|line| line.rests_on.iter().map(|&at| lines[at].name).collect())
         .collect();
     let nodes: Vec<_> = lines
         .iter()

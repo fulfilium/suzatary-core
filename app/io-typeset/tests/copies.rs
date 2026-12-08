@@ -76,7 +76,7 @@ fn older() -> Hash {
 
 fn key(function: &Hash, block: &str) -> Key {
     Key {
-        function: function.clone(),
+        function: *function,
         argument: ANSWER
             .key_of(&Renderable::of(block))
             .expect("prints")

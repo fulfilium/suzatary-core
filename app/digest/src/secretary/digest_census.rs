@@ -161,7 +161,7 @@ impl std::fmt::Display for Census {
             line(f, &|at, on| at == group && on == level)?;
         }
         if !self.unfit.is_empty() {
-            let named: Vec<&str> = self.unfit.iter().map(short).collect();
+            let named: Vec<String> = self.unfit.iter().map(short).collect();
             writeln!(f, "unfit for every model: {}", named.join(", "))?;
         }
         Ok(())

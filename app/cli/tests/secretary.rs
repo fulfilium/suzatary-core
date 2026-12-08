@@ -158,7 +158,7 @@ fn a_question_asked_twice_is_asked_once() {
     assert!(
         again["already"]
             .as_array()
-            .is_some_and(|already| already.iter().any(|n| n == first.name.as_str())),
+            .is_some_and(|already| already.iter().any(|n| *n == first.name.to_hex())),
         "the same bytes are that line: {again}"
     );
     assert_eq!(common::settled(base, &id)["total"], 2);

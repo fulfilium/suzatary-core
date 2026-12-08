@@ -185,12 +185,7 @@ fn two_answers_apart_are_a_conflict_of_two() {
         .objects()
         .expect("reads")
         .iter()
-        .map(|(name, object)| {
-            (
-                name.clone(),
-                prodrome_data::event::canonical_envelope(object),
-            )
-        })
+        .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
         .collect();
     two.accept(&asking).expect("takes the asking");
     let sent = Done::Sent {
@@ -246,12 +241,7 @@ fn a_withdrawal_and_a_no_apart_settle_as_the_no() {
         .objects()
         .expect("reads")
         .iter()
-        .map(|(name, object)| {
-            (
-                name.clone(),
-                prodrome_data::event::canonical_envelope(object),
-            )
-        })
+        .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
         .collect();
     two.accept(&asking).expect("takes the asking");
     withdraw(&one, &id, &assistant, at(1), Withdrawal::Superseded).expect("withdrawn here");

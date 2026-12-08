@@ -238,7 +238,7 @@ impl Parsed {
     }
 
     fn spell(&self) -> wire::SkeletonNode {
-        let text = |hashes: &[Hash]| hashes.iter().map(|h| h.as_str().to_owned()).collect();
+        let text = |hashes: &[Hash]| hashes.iter().map(|h| h.to_hex()).collect();
         let (hash, parents, header) = match &self.0.read {
             Read::Structure(name, parents, kind) => (
                 name,
@@ -259,7 +259,7 @@ impl Parsed {
             ),
         };
         wire::SkeletonNode {
-            hash: hash.as_str().to_owned(),
+            hash: hash.to_hex(),
             parents: text(parents),
             size: self.0.size,
             header,
@@ -368,9 +368,9 @@ impl Outlines {
                             self.children.remove(parent);
                         }
                     }
-                    touched.add(|| (parent.clone(), node.conversation.clone()));
+                    touched.add(|| (*parent, node.conversation.clone()));
                 }
-                touched.add(|| (name.clone(), node.conversation.clone()));
+                touched.add(|| (*name, node.conversation.clone()));
                 moved.insert(node.conversation.clone());
             }
             touched.extend(|| self.resting_on(name));
@@ -381,7 +381,7 @@ impl Outlines {
             }
             let Some(node) = parsed.line() else {
                 touched.extend(|| self.resting_on(parsed.name()));
-                self.held.insert(parsed.name().clone(), parsed);
+                self.held.insert(*parsed.name(), parsed);
                 continue;
             };
             // Each of these looks first, since a line's conversation and parent are mostly held
@@ -396,25 +396,24 @@ impl Outlines {
                         .lines
                 }
             };
-            lines.insert(node.name.clone());
+            lines.insert(node.name);
             for parent in &node.parents {
                 match self.children.get_mut(parent) {
                     Some(children) => {
-                        children.insert(node.name.clone());
+                        children.insert(node.name);
                     }
                     None => {
-                        self.children
-                            .insert(parent.clone(), BTreeSet::from([node.name.clone()]));
+                        self.children.insert(*parent, BTreeSet::from([node.name]));
                     }
                 }
-                touched.add(|| (parent.clone(), node.conversation.clone()));
+                touched.add(|| (*parent, node.conversation.clone()));
             }
-            touched.add(|| (node.name.clone(), node.conversation.clone()));
+            touched.add(|| (node.name, node.conversation.clone()));
             touched.extend(|| self.resting_on(&node.name));
             if !moved.contains(&node.conversation) {
                 moved.insert(node.conversation.clone());
             }
-            self.held.insert(node.name.clone(), parsed);
+            self.held.insert(node.name, parsed);
         }
         self.restand(touched);
         for id in &moved {
@@ -435,7 +434,7 @@ impl Outlines {
             .into_iter()
             .flatten()
             .filter_map(|child| line_in(&self.held, child))
-            .map(|child| (name.clone(), child.conversation.clone()))
+            .map(|child| (*name, child.conversation.clone()))
             .collect()
     }
 
@@ -482,13 +481,13 @@ impl Outlines {
                             })
                         });
                         if !rested_on {
-                            conversation.heads.insert(node.name.clone());
+                            conversation.heads.insert(node.name);
                         }
                         conversation.lacking.extend(
                             node.parents
                                 .iter()
                                 .filter(|parent| !held.contains_key(*parent))
-                                .cloned(),
+                                .copied(),
                         );
                     }
                 }
@@ -598,7 +597,7 @@ impl Outlines {
             })
             .collect();
         newest.sort_by(|(a, x), (b, y)| y.cmp(x).then_with(|| a.cmp(b)));
-        let mut kept = BTreeSet::new();
+        let mut kept: BTreeSet<&Hash> = BTreeSet::new();
         let mut out = Vec::new();
         let mut bytes = 0;
         for (id, _) in newest {
@@ -671,7 +670,7 @@ fn line_in<'h>(held: &'h BTreeMap<Hash, Parsed>, name: &Hash) -> Option<&'h Node
 /// `name` in `set` exactly when `is`.
 fn place(set: &mut BTreeSet<Hash>, name: &Hash, is: bool) {
     if is {
-        set.insert(name.clone());
+        set.insert(*name);
     } else {
         set.remove(name);
     }

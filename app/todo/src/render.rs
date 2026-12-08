@@ -76,7 +76,7 @@ impl<T: Typeset> Remembered<T> {
 impl<T: Typeset> Typeset for Remembered<T> {
     fn closed(&self, source: &str) -> Result<String, Rejected> {
         let key = prodrome_memo::Key {
-            function: CLOSED.clone(),
+            function: *CLOSED,
             argument: named(source),
         };
         if let Some(known) = self.answers.kept(&key) {

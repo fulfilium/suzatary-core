@@ -17,7 +17,7 @@ impl prodrome_data::literal::codec::Literal for Carried {
     fn to_value(&self) -> prodrome_data::literal::Value {
         match self {
             Carried::Written => None::<Hash>.to_value(),
-            Carried::From(object) => Some(object.clone()).to_value(),
+            Carried::From(object) => Some(*object).to_value(),
         }
     }
 

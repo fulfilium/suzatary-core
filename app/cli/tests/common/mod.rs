@@ -136,7 +136,7 @@ pub fn begun(store: &EventStore) {
     store
         .adopt_objects(
             &std::collections::BTreeMap::from([(
-                name.clone(),
+                name,
                 prodrome_data::event::canonical_envelope(&genesis),
             )]),
             &name,
@@ -156,16 +156,11 @@ pub fn tab(
         .objects()
         .expect("the box's objects read")
         .iter()
-        .map(|(name, object)| {
-            (
-                name.clone(),
-                prodrome_data::event::canonical_envelope(object),
-            )
-        })
+        .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
         .collect();
     let tab = prodrome_store::store::MemoryStore::default();
     tab.receive(
-        prints.keys().cloned().collect(),
+        prints.keys().copied().collect(),
         &|name| prints.get(name).map(|print| print.clone().into_bytes()),
         prodrome_data::husk::Sender::Stranger,
     )
@@ -2090,12 +2085,12 @@ pub fn say_with(
     attachments: Vec<suzatary_held::attachment::Attachment>,
 ) -> prodrome_data::event::Hash {
     let posted = sealed(base, id, &question(base, text, references, attachments));
-    let name = posted.name.clone();
+    let name = posted.name;
     let receipt = post_lines(base, &posted.body);
     assert!(
         receipt["adopted"]
             .as_array()
-            .is_some_and(|adopted| adopted.iter().any(|n| n == name.as_str())),
+            .is_some_and(|adopted| adopted.iter().any(|n| *n == name.to_hex())),
         "the box took the line: {receipt}"
     );
     name
@@ -2167,7 +2162,7 @@ pub fn sealed(base: &str, id: &str, entry: &suzatary_lines::secretary::spoken::P
             prodrome_data::event::canonical_envelope(&change),
             prodrome_data::event::canonical_envelope(&signature),
         ],
-        "keys": { name.as_str(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
+        "keys": { name.to_hex(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
     });
     Sealed { name, body }
 }
@@ -2181,7 +2176,7 @@ pub fn refused_line(base: &str, sealed: &Sealed) -> String {
     let receipt = post_lines(base, &sealed.body);
     receipt["refused"]
         .as_array()
-        .and_then(|refused| refused.iter().find(|r| r["hash"] == sealed.name.as_str()))
+        .and_then(|refused| refused.iter().find(|r| r["hash"] == sealed.name.to_hex()))
         .and_then(|r| r["reason"].as_str())
         .unwrap_or_else(|| panic!("the box refused {}: {receipt}", sealed.name))
         .to_owned()
@@ -2208,7 +2203,7 @@ pub fn again_line(
 ) -> suzatary_lines::secretary::spoken::Plain {
     suzatary_conversations::secretary::store::Entry::Again {
         at: next_instant(),
-        question: question.clone(),
+        question: *question,
         how,
         by: poster(base).as_str().to_owned(),
     }
@@ -2314,14 +2309,14 @@ fn handed(
             prodrome_data::event::canonical_envelope(&change),
             prodrome_data::event::canonical_envelope(&signature),
         ],
-        "keys": { name.as_str(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
+        "keys": { name.to_hex(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
     });
     let mut taken = act(&format!("{base}/api/stores/lines/objects"), &posted);
     let receipt = body_json(&mut taken);
     assert!(
         receipt["adopted"]
             .as_array()
-            .is_some_and(|adopted| adopted.iter().any(|n| n == name.as_str())),
+            .is_some_and(|adopted| adopted.iter().any(|n| *n == name.to_hex())),
         "the box took the line: {receipt}"
     );
     name
@@ -3675,7 +3670,7 @@ pub fn box_asked_named(
     )
     .expect("an instant");
     let event = AskEvent::asked(ask, at, actor("ada"));
-    let name = event.key().as_str().to_owned();
+    let name = event.key().to_hex();
     let change = prodrome_data::event::Envelope::Change(
         prodrome_data::change::mk_change(genesis, Vec::new(), event).expect("a change"),
     );

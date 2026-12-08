@@ -397,7 +397,7 @@ fn confirm(
     println!(
         "{}",
         serde_json::json!({
-            "tip": digest.as_str(),
+            "tip": digest.to_hex(),
             "todo": id,
             "confirmed_from": from,
             "actor": actor,
@@ -645,7 +645,7 @@ fn appended(
         println!(
             "{}",
             serde_json::json!({
-                "tip": digest.as_str(),
+                "tip": digest.to_hex(),
                 "todo": todo,
                 "actor": actor,
                 "block": block,
@@ -668,7 +668,7 @@ fn show(
         .dag
         .objects()
         .iter()
-        .map(|(name, envelope)| (name.clone(), envelope))
+        .map(|(name, envelope)| (*name, envelope))
         .collect();
     let home = suzatary_signatures::chain_set::home(held.dag).unwrap_or(None);
     let entries = set.entries(name).context("folding the chain")?;
@@ -682,7 +682,6 @@ fn show(
     };
     let prodrome = entry
         .genesis
-        .clone()
         .or(home)
         .context("a store that holds a todo holds its prodrome")?;
     let reading = super::todos::reading_of(&set, stores, name, id);
@@ -779,7 +778,7 @@ fn lifecycle(
     println!(
         "{}",
         serde_json::json!({
-            "tip": digest.as_str(),
+            "tip": digest.to_hex(),
             "todo": id,
             "action": kind,
             "actor": actor,
@@ -820,7 +819,7 @@ fn undo_redo(
     if stream.is_empty() {
         bail!("unknown todo id {id:?} — no event in the chain mentions it");
     }
-    let reversed = stream.last().map(|(hash, _)| hash.as_str().to_owned());
+    let reversed = stream.last().map(|(hash, _)| hash.to_hex());
     let event = match turn {
         Turn::Undo => authoring::undo(&stream, id, now, actor, &chain.policy.untrusted),
         Turn::Redo => authoring::redo(&stream, id, now, actor, &chain.policy.untrusted),
@@ -831,7 +830,7 @@ fn undo_redo(
     println!(
         "{}",
         serde_json::json!({
-            "tip": digest.as_str(),
+            "tip": digest.to_hex(),
             "todo": id,
             "action": turn.as_str(),
             "actor": actor,

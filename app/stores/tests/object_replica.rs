@@ -90,17 +90,17 @@ fn said(all: &[Object], held: usize, epoch: u64, digest: u8) -> Said<Object> {
     let named: BTreeSet<&Hash> = nodes.iter().flat_map(Node::rests_on).collect();
     let heads = nodes
         .iter()
-        .map(|n| n.name().clone())
+        .map(|n| *n.name())
         .filter(|n| !named.contains(n))
         .collect();
-    let geneses = all[..1].iter().map(|n| n.name().clone()).collect();
+    let geneses = all[..1].iter().map(|n| *n.name()).collect();
     Said {
         heads,
         geneses,
         epoch,
         nodes,
         since: SinceRead::Known,
-        digest: Hash::new(hex::encode([digest; 32])).expect("a name"),
+        digest: Hash::of_digest([digest; 32]),
         count: u64::try_from(held).expect("small"),
     }
 }
@@ -166,8 +166,8 @@ fn step(replica: &mut Objects, all: &[Object], op: &Op) -> Move {
         Op::Land => replica.land(),
         Op::StartOver => replica.start_over(),
         Op::Write(i) => replica.write(vec![all[*i].clone()]),
-        Op::Answer(i, a) => replica.answered([(all[*i].name().clone(), answer(*a))]),
-        Op::LetGo(i) => replica.let_go(&BTreeSet::from([all[*i].name().clone()])),
+        Op::Answer(i, a) => replica.answered([(*all[*i].name(), answer(*a))]),
+        Op::LetGo(i) => replica.let_go(&BTreeSet::from([*all[*i].name()])),
     }
 }
 
@@ -240,7 +240,7 @@ proptest! {
         prop_assert_eq!(&left, &right);
         prop_assert_eq!(&joined, &left);
         prop_assert_eq!(left.policy(), right.policy());
-        let standing: BTreeSet<Hash> = left.standing().iter().map(|o| o.name().clone()).collect();
+        let standing: BTreeSet<Hash> = left.standing().iter().map(|o| *o.name()).collect();
         let reading = left.rows().landed().replica().read();
         for own in left.untaken() {
             prop_assert!(!matches!(own.answer, Answer::Taken | Answer::LetGo));
@@ -262,7 +262,7 @@ proptest! {
 fn law_what_a_replica_wrote_stands_until_the_box_answers() {
     let all = universe(1);
     let (genesis, added) = (all[0].clone(), all[1].clone());
-    assert_eq!(added.rests_on(), [genesis.name().clone()]);
+    assert_eq!(added.rests_on(), [*genesis.name()]);
     let count = |objects: Vec<&Object>| objects.len();
 
     let mut replica = Objects::default();
@@ -282,21 +282,21 @@ fn law_what_a_replica_wrote_stands_until_the_box_answers() {
     );
     assert_eq!(count(replica.standing()), 2);
 
-    replica.answered([(genesis.name().clone(), answer(1))]);
+    replica.answered([(*genesis.name(), answer(1))]);
     assert_eq!(
         count(replica.unsent()),
         2,
         "a refusal until trusted is posted again"
     );
-    replica.answered([(genesis.name().clone(), answer(2))]);
+    replica.answered([(*genesis.name(), answer(2))]);
     assert!(replica.unsent().is_empty(), "the second rests on the first");
     assert!(replica.standing().is_empty());
-    replica.answered([(genesis.name().clone(), answer(1))]);
+    replica.answered([(*genesis.name(), answer(1))]);
     assert!(replica.standing().is_empty(), "an answer only climbs");
 
     let mut taken = Objects::default();
     taken.write(vec![genesis.clone()]);
-    taken.answered([(genesis.name().clone(), Answer::Taken)]);
+    taken.answered([(*genesis.name(), Answer::Taken)]);
     assert!(taken.unsent().is_empty());
     assert_eq!(count(taken.standing()), 1);
     assert!(matches!(
@@ -338,14 +338,14 @@ fn served(store: &[Object], sent: Vec<Object>, epoch: u64) -> Said<Object> {
     Said {
         heads: store
             .iter()
-            .map(|n| n.name().clone())
+            .map(|n| *n.name())
             .filter(|n| !named.contains(n))
             .collect(),
-        geneses: store[..1].iter().map(|n| n.name().clone()).collect(),
+        geneses: store[..1].iter().map(|n| *n.name()).collect(),
         epoch,
         nodes: sent,
         since: SinceRead::Known,
-        digest: Hash::new(hex::encode([u8::try_from(epoch).expect("small"); 32])).expect("a name"),
+        digest: Hash::of_digest([u8::try_from(epoch).expect("small"); 32]),
         count: 0,
     }
 }
@@ -360,7 +360,7 @@ fn lacked(store: &[Object], held: &Objects) -> Vec<Object> {
         if let Some(o) = store.iter().find(|o| o.name() == &name)
             && under.insert(name)
         {
-            left.extend(o.rests_on().iter().cloned());
+            left.extend(o.rests_on().iter().copied());
         }
     }
     store
@@ -463,8 +463,8 @@ proptest! {
             }
             prop_assert_eq!(could_have_sent(&device, &before, &after), Ok(()), "after {:?}", steps);
         }
-        let landed: BTreeSet<Hash> = device.rows().landed().replica().nodes().map(|o| o.name().clone()).collect();
-        let whole: BTreeSet<Hash> = after.iter().map(|o| o.name().clone()).collect();
+        let landed: BTreeSet<Hash> = device.rows().landed().replica().nodes().map(|o| *o.name()).collect();
+        let whole: BTreeSet<Hash> = after.iter().map(|o| *o.name()).collect();
         prop_assert_eq!(landed, whole, "after {:?}", steps);
     }
 }
@@ -560,7 +560,7 @@ proptest! {
             .iter()
             .zip(&refusing)
             .filter(|(_, r)| **r)
-            .map(|(o, _)| o.name().clone())
+            .map(|(o, _)| *o.name())
             .collect();
 
         let asks: MemoryStore<suzatary_stores::asks::AskEvent> = MemoryStore::default();
@@ -568,7 +568,7 @@ proptest! {
         let at = Datetime::new(2026, 11, 3, 11, 0, 0, 0).expect("an instant");
         let refuse = |name: &Hash, store: Kind| {
             asks.append(suzatary_stores::asks::AskEvent::from(suzatary_store::receipt::refused(
-                name.clone(),
+                *name,
                 at,
                 suzatary_stores::asks::keeper(),
                 (store, suzatary_store::receipt::Grounds::Final),
@@ -600,15 +600,15 @@ proptest! {
         let gone = resting_on(&own, &f);
         let never = landed(own.iter().filter(|o| !gone.contains(o.name())).cloned().collect());
 
-        let names = |r: &Objects| -> BTreeSet<Hash> { r.standing().iter().map(|o| o.name().clone()).collect() };
+        let names = |r: &Objects| -> BTreeSet<Hash> { r.standing().iter().map(|o| *o.name()).collect() };
         prop_assert_eq!(names(&refused), names(&never));
         let joined: BTreeSet<Hash> = all[..held]
             .iter()
             .chain(own.iter().filter(|o| !gone.contains(o.name())))
-            .map(|o| o.name().clone())
+            .map(|o| *o.name())
             .collect();
         prop_assert_eq!(names(&refused), joined, "the landed row stands whole beside every write not taken back");
-        let told: BTreeSet<Hash> = refused.refusals().iter().map(|(o, _, _)| o.name().clone()).collect();
-        prop_assert_eq!(told, gone.iter().map(|n| (*n).clone()).collect::<BTreeSet<Hash>>(), "every write taken back is said, F and what rests on it");
+        let told: BTreeSet<Hash> = refused.refusals().iter().map(|(o, _, _)| *o.name()).collect();
+        prop_assert_eq!(told, gone.iter().map(|n| *(*n)).collect::<BTreeSet<Hash>>(), "every write taken back is said, F and what rests on it");
     }
 }

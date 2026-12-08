@@ -59,7 +59,7 @@ pub(crate) fn heads(
         StoreName::TopicAliases => caps.secretary.topics.aliases.tips()?,
         StoreName::Asks => asks.tips()?,
     };
-    let mut heads: Vec<String> = tips.iter().map(|h| h.as_str().to_owned()).collect();
+    let mut heads: Vec<String> = tips.iter().map(|h| h.to_hex()).collect();
     heads.sort();
     Ok(heads)
 }
@@ -337,14 +337,14 @@ fn woken(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
     use prodrome_data::schema::Schema as _;
     let mut conversations = std::collections::BTreeSet::new();
     for (name, line) in lines_of(posted) {
-        if !receipt.adopted.iter().any(|n| n == name.as_str()) {
+        if !receipt.adopted.iter().any(|n| *n == name.to_hex()) {
             continue;
         }
         if let suzatary_lines::secretary::line_shape::LineShape::Stopped { .. } = line.shape() {
             super::conversation_worker::Workers::stopped(
                 std::sync::Arc::new(state.clone()),
                 line.conversation(),
-                name.clone(),
+                name,
                 line.actor().clone(),
             );
         }
@@ -368,7 +368,7 @@ fn erased(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
             .adopted
             .iter()
             .chain(&receipt.already)
-            .any(|n| n == name.as_str())
+            .any(|n| *n == name.to_hex())
     };
     let mut erasures = lines_of(posted)
         .filter(|(name, line)| held(name) && matches!(line.shape(), LineShape::Erased { .. }))

@@ -35,7 +35,7 @@ pub fn opened<'l>(
             };
             lines
                 .into_iter()
-                .map(|(name, line)| (name.clone(), line.entry(&read)))
+                .map(|(name, line)| (*name, line.entry(&read)))
                 .collect::<Vec<_>>()
         })
         .collect()

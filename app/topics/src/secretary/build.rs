@@ -61,7 +61,7 @@ pub fn record<'b>(believed: &'b Believed, todo: &TodoRef) -> Result<&'b Authored
 /// by it, and a later ask for the same todo files a card of its own, since its name differs.
 #[must_use]
 pub fn frame(todo: &TodoRef, ask: &Hash) -> String {
-    format!("Build {todo}, asked as {}.", ask.as_str())
+    format!("Build {todo}, asked as {ask}.")
 }
 
 /// The task `todo`'s card carries: a fixed frame around the text the chain holds, as typst

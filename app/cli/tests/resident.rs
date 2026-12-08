@@ -199,7 +199,7 @@ fn question(
             prodrome_data::event::canonical_envelope(&change),
             prodrome_data::event::canonical_envelope(&signature),
         ],
-        "keys": { name.as_str(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
+        "keys": { name.to_hex(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
     })
 }
 

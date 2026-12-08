@@ -41,7 +41,7 @@ fn at(minute: u32) -> prodrome_data::literal::Datetime {
 }
 
 fn sealed(prev: Option<&Hash>, event: suzatary_record::record::TodoEvent) -> Envelope {
-    mk_sealed(prev.cloned(), stored(event))
+    mk_sealed(prev.copied(), stored(event))
 }
 
 fn signature(object: &Envelope) -> Envelope {
@@ -52,7 +52,7 @@ fn landed(objects: &[&Envelope]) -> serde_json::Value {
     objects
         .iter()
         .flat_map(|object| [seal_hash(object), seal_hash(&signature(object))])
-        .map(|name| name.as_str().to_owned())
+        .map(prodrome_data::event::Hash::to_hex)
         .collect()
 }
 
@@ -209,7 +209,7 @@ fn a_sealed_act_from_a_phone_lands_on_the_chain() {
         body["heads"]
             .as_array()
             .expect("a set")
-            .contains(&serde_json::json!(seal_hash(&signature(&object)).as_str())),
+            .contains(&serde_json::json!(seal_hash(&signature(&object)).to_hex())),
         "{body}"
     );
     assert_eq!(events(&caps).len(), before + 1);
@@ -232,7 +232,7 @@ fn a_change_a_phone_appended_lands_through_adoption() {
     let held = caps.chain.objects().expect("reads");
     let prints: std::collections::BTreeMap<Hash, String> = held
         .iter()
-        .map(|(name, envelope)| (name.clone(), canonical_envelope(envelope)))
+        .map(|(name, envelope)| (*name, canonical_envelope(envelope)))
         .collect();
     let tab: MemoryStore<suzatary_record::record::TodoEvent> = MemoryStore::default();
     tab.receive(
@@ -255,7 +255,7 @@ fn a_change_a_phone_appended_lands_through_adoption() {
     let body = common::body_json(&mut response);
     assert_eq!(
         body["adopted"],
-        serde_json::json!([name.as_str(), seal_hash(&signed).as_str()]),
+        serde_json::json!([name.to_hex(), seal_hash(&signed).to_hex()]),
         "{body}"
     );
     assert_eq!(body["refused"], serde_json::json!([]));
@@ -331,7 +331,7 @@ fn an_object_naming_another_actor_is_refused() {
     let body = common::body_json(&mut response);
     assert_eq!(body["adopted"], serde_json::json!([]));
     let refused = &body["refused"][0];
-    assert_eq!(refused["hash"], seal_hash(&forged).as_str());
+    assert_eq!(refused["hash"], seal_hash(&forged).to_hex());
     assert!(
         refused["reason"]
             .as_str()
@@ -387,8 +387,8 @@ fn a_post_in_reverse_order_still_lands_parents_first() {
         "parents first, whatever order they arrived in"
     );
     let heads = body["heads"].as_array().expect("a set");
-    assert!(heads.contains(&serde_json::json!(seal_hash(&signature(&second)).as_str())));
-    assert!(!heads.contains(&serde_json::json!(seal_hash(&first).as_str())));
+    assert!(heads.contains(&serde_json::json!(seal_hash(&signature(&second)).to_hex())));
+    assert!(!heads.contains(&serde_json::json!(seal_hash(&first).to_hex())));
     assert_eq!(caps.chain.verify(), Vec::<String>::new());
 }
 
@@ -410,7 +410,7 @@ fn divergence_leaves_both_heads_and_the_box_writes_nothing() {
     let body = common::body_json(&mut response);
     let heads = body["heads"].as_array().expect("a set");
     for name in [&mine, &theirs].map(|object| seal_hash(&signature(object))) {
-        assert!(heads.contains(&serde_json::json!(name.as_str())), "{body}");
+        assert!(heads.contains(&serde_json::json!(name.to_hex())), "{body}");
     }
     assert_eq!(
         caps.chain.objects().expect("reads").len(),
@@ -461,7 +461,7 @@ fn the_skeleton_since_answers_only_what_the_caller_lacks() {
         .tips()
         .expect("derives")
         .iter()
-        .map(|head| head.as_str().to_owned())
+        .map(|head| head.to_hex())
         .collect();
 
     let mut all = common::get(&format!("{base}/api/skeleton"));
@@ -495,7 +495,7 @@ fn the_skeleton_since_answers_only_what_the_caller_lacks() {
         2,
         "the object and its signature"
     );
-    assert_eq!(missing["nodes"][0]["hash"], seal_hash(&object).as_str());
+    assert_eq!(missing["nodes"][0]["hash"], seal_hash(&object).to_hex());
 
     let stranger = "e".repeat(64);
     let mut unknown = common::get(&format!("{base}/api/skeleton?since={stranger}"));

@@ -42,7 +42,7 @@ pub struct Census {
 /// The census of the lines, an object past `large` bytes counted as large.
 pub fn census(conversations: Conversations<'_>, large: usize) -> Result<Census, Refusal> {
     let graph = conversations.lines.graph()?;
-    let names: Vec<_> = graph.objects().map(|(name, _)| name.clone()).collect();
+    let names: Vec<_> = graph.objects().map(|(name, _)| *name).collect();
     let sizes = conversations.lines.sizes(&names)?;
     let husks = crate::secretary::husks::husks(conversations, &graph, &names)?;
     let mut dead = crate::secretary::husks::dead(conversations, &graph, &names)?;
@@ -96,7 +96,7 @@ pub fn admitted(
     use crate::secretary::line_event::{LineEvent, LineVocabulary};
     use prodrome_data::husk::HuskObject;
     let graph = conversations.lines.graph()?;
-    let names: Vec<Hash> = was.iter().map(|(name, _)| name.clone()).collect();
+    let names: Vec<Hash> = was.iter().map(|(name, _)| *name).collect();
     let dead = crate::secretary::husks::dead(conversations, &graph, &names)?;
     Ok(was
         .iter()
@@ -122,12 +122,7 @@ pub fn admitted(
                     }
                 || !dead.contains(name)
         })
-        .map(|(name, _)| {
-            format!(
-                "{}: not the husk of the commit's whole, or of a dead line",
-                name.as_str()
-            )
-        })
+        .map(|(name, _)| format!("{name}: not the husk of the commit's whole, or of a dead line"))
         .collect())
 }
 
@@ -143,12 +138,12 @@ pub fn stray(conversations: Conversations<'_>) -> Result<Vec<String>, Refusal> {
                 .event()
                 .is_some_and(|line| line.keys().next().is_some() && !line.holds_sealed())
         })
-        .map(|(name, _)| name.clone())
+        .map(|(name, _)| *name)
         .collect();
     let dead = crate::secretary::husks::dead(conversations, &graph, &husks)?;
     Ok(husks
         .iter()
         .filter(|name| !dead.contains(*name))
-        .map(|name| format!("{} is a husk of a line a key may still open", name.as_str()))
+        .map(|name| format!("{name} is a husk of a line a key may still open"))
         .collect())
 }

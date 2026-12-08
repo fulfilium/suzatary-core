@@ -56,7 +56,7 @@ fn stamps(the: &Stores) -> BTreeMap<Hash, (ConversationId, Datetime)> {
         .into_iter()
         .filter_map(|(name, object)| {
             let line = object.event()?;
-            Some((name.clone(), (line.conversation().clone(), line.at())))
+            Some((name, (line.conversation().clone(), line.at())))
         })
         .collect()
 }
@@ -80,8 +80,8 @@ proptest! {
         say(&the, &mut held, conversation, minute);
         let after = order(&the.read());
         let stamps = stamps(&the);
-        let new = after.iter().find(|line| !before.contains(line)).expect("one new line").clone();
-        let kept: Vec<Hash> = after.iter().filter(|line| **line != new).cloned().collect();
+        let new = *after.iter().find(|line| !before.contains(line)).expect("one new line");
+        let kept: Vec<Hash> = after.iter().filter(|line| **line != new).copied().collect();
         prop_assert_eq!(&kept, &before, "the held lines keep their order");
         let (own, instant) = &stamps[&new];
         let after_every_other = stamps
@@ -159,7 +159,7 @@ fn a_summary_of_a_span_no_longer_in_the_tree_reads_as_nothing() {
     let gone: Vec<Hash> = nodes(&before)
         .into_iter()
         .filter(|node| before.summary(node.name()).is_some() && read.node(node.name()).is_none())
-        .map(|node| node.name().clone())
+        .map(|node| *node.name())
         .collect();
     assert!(
         !gone.is_empty(),

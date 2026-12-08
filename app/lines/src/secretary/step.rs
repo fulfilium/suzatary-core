@@ -151,11 +151,11 @@ impl Step {
             | LineShape::Kept { .. }
             | LineShape::Scoped { .. } => Step::Still,
             LineShape::Again { question, how, .. } => Step::Again {
-                question: question.clone(),
+                question: *question,
                 how: *how,
             },
             LineShape::Began { covers, run } => Step::Began {
-                covers: covers.iter().map(|covered| covered.line.clone()).collect(),
+                covers: covers.iter().map(|covered| covered.line).collect(),
                 run: run.clone(),
             },
         }
@@ -168,7 +168,7 @@ mod name {
     use serde::{Deserialize as _, Deserializer, Serializer};
 
     pub(super) fn serialize<S: Serializer>(name: &Hash, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(name.as_str())
+        to.collect_str(name)
     }
 
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Hash, D::Error> {
@@ -182,7 +182,7 @@ mod names {
     use serde::{Deserialize as _, Deserializer, Serializer};
 
     pub(super) fn serialize<S: Serializer>(names: &[Hash], to: S) -> Result<S::Ok, S::Error> {
-        to.collect_seq(names.iter().map(Hash::as_str))
+        to.collect_seq(names.iter().map(|name| name.to_hex()))
     }
 
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Hash>, D::Error> {

@@ -71,7 +71,7 @@ fn held(name: &Hash, stream: &[Stamp<AskEvent>]) -> Option<Held> {
         Some(_) => Standing::Conflict,
     };
     Some(Held {
-        name: name.clone(),
+        name: *name,
         ask: ask.clone(),
         at: event.at(),
         actor: event.actor().clone(),
@@ -162,7 +162,7 @@ pub fn refusals<'a>(
     }
     let mut said: BTreeMap<Hash, (Grounds, String)> = BTreeMap::new();
     for (request, refused) in named.into_values() {
-        said.entry(request.clone())
+        said.entry(*request)
             .and_modify(|(_, reason)| {
                 reason.push_str("; ");
                 reason.push_str(&refused.reason);

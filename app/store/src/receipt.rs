@@ -164,7 +164,7 @@ where
     let mut said: BTreeMap<Hash, (Grounds, String)> = BTreeMap::new();
     for event in named.into_values() {
         let body = event.body();
-        said.entry(event.key().clone())
+        said.entry(*event.key())
             .and_modify(|(_, reason)| {
                 reason.push_str("; ");
                 reason.push_str(&body.reason);
@@ -206,7 +206,7 @@ mod tests {
             (Grounds::Outdated, "Outdated("),
         ] {
             let event = refused(
-                request.clone(),
+                request,
                 at,
                 actor.clone(),
                 ("lines".to_owned(), grounds),
@@ -220,7 +220,7 @@ mod tests {
             let genesis = Hash::new("b".repeat(64)).expect("a name");
             let change =
                 prodrome_data::change::mk_change(genesis, Vec::new(), back).expect("a change");
-            let objects = [(request.clone(), Envelope::Change(change))];
+            let objects = [(request, Envelope::Change(change))];
             let said = refusals(objects.iter().map(|(n, o)| (n, o)), &"lines".to_owned());
             assert_eq!(
                 said.get(&request),

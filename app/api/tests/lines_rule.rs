@@ -406,7 +406,7 @@ fn a_tab_s_line_carried_from_elsewhere_is_refused() {
             None => LineEvent::begin(ada(), entry, &door.entropy),
         }
         .expect("a line");
-        door.change(line.carried_from(elsewhere.clone()), keys)
+        door.change(line.carried_from(elsewhere), keys)
     };
     for (step, posted) in [
         ("an opening", carried(&opened(20), None)),
@@ -918,7 +918,7 @@ fn a_conversation_is_opened_once() {
 #[test]
 fn sibling_questions_never_pass_the_queue() {
     let (door, _) = written_in_a_row(15, &[]);
-    let head = door.lines.last().expect("a held line").0.clone();
+    let head = door.lines.last().expect("a held line").0;
     let siblings: Vec<Posted> = (0..20)
         .map(|k| {
             door.seal(
@@ -1023,18 +1023,13 @@ fn wrote() -> impl proptest::strategy::Strategy<Value = Wrote> {
 /// alike.
 fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
     let (door, asked, answered) = law_store(owed);
-    let mut default: Vec<Hash> = door.lines.iter().map(|(name, _)| name.clone()).collect();
-    let mut questions: Vec<Hash> = door
-        .lines
-        .iter()
-        .skip(1)
-        .map(|(name, _)| name.clone())
-        .collect();
+    let mut default: Vec<Hash> = door.lines.iter().map(|(name, _)| *name).collect();
+    let mut questions: Vec<Hash> = door.lines.iter().skip(1).map(|(name, _)| *name).collect();
     let mut topic_lines: Vec<Hash> = Vec::new();
     let mut lines = Vec::new();
     for (k, wrote) in script.iter().enumerate() {
         let second = 30 + u32::try_from(k).expect("few lines");
-        let pick = |from: &[Hash], at: usize| from[at % from.len()].clone();
+        let pick = |from: &[Hash], at: usize| from[at % from.len()];
         let line = match *wrote {
             Wrote::Ask { on, key } => {
                 let on = Seal::default().on(&[&pick(&default, on)]);
@@ -1098,7 +1093,7 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
         match wrote {
             Wrote::Open { .. } | Wrote::AskTopic { .. } => topic_lines.push(name),
             Wrote::Ask { .. } | Wrote::Ahead { .. } => {
-                questions.push(name.clone());
+                questions.push(name);
                 default.push(name);
             }
             Wrote::Stop { .. }
@@ -1170,7 +1165,7 @@ fn canonical_order(lines: &[Posted]) -> Vec<usize> {
     while done.len() < lines.len() {
         let next = (0..lines.len())
             .filter(|k| !done.contains(k) && parents(*k).iter().all(|p| done.contains(p)))
-            .min_by_key(|k| names[*k].clone())
+            .min_by_key(|k| names[*k])
             .expect("a dag");
         done.push(next);
     }
@@ -1279,7 +1274,7 @@ fn renamed(conversation: &ConversationId, n: u8, genesis: &Hash, deps: Vec<Hash>
     )
     .expect("a line");
     Posted {
-        change: Envelope::Change(mk_change(genesis.clone(), deps, line).expect("a change")),
+        change: Envelope::Change(mk_change(*genesis, deps, line).expect("a change")),
         keys,
     }
 }
@@ -1318,12 +1313,12 @@ fn deep() -> (Door, ConversationId, [Hash; 4]) {
 fn the_door_refuses_each_finding_of_one_change_in_the_check_s_words() {
     let (mut door, other, [opening, first, second, garden]) = deep();
     let default = ConversationId::new("default").expect("a slug");
-    let genesis = door.genesis.clone();
+    let genesis = door.genesis;
     // A second prodrome in the store, with a line of its own.
     let elsewhere: Envelope<LineEvent> =
         Envelope::Genesis(mk_genesis("lines", &"1".repeat(32)).expect("a genesis"));
     let elsewhere_name = seal_hash(&elsewhere);
-    door.history.extend([(elsewhere_name.clone(), elsewhere)]);
+    door.history.extend([(elsewhere_name, elsewhere)]);
     let (line, _) = LineEvent::older(
         default.clone(),
         Actor::new("assistant").expect("an actor"),
@@ -1338,16 +1333,11 @@ fn the_door_refuses_each_finding_of_one_change_in_the_check_s_words() {
     let before = findings(&door.history);
     assert_eq!(before, Vec::<String>::new(), "the store reports nothing");
 
-    let redundant = renamed(&default, 0, &genesis, vec![second.clone(), first.clone()]);
-    let foreign = renamed(&other, 1, &genesis, vec![garden.clone(), opening.clone()]);
-    let stranger = renamed(&default, 2, &second, vec![second.clone()]);
-    let crossing = renamed(
-        &default,
-        3,
-        &genesis,
-        vec![second.clone(), theirs.0.clone()],
-    );
-    let whole = renamed(&default, 4, &genesis, vec![second.clone()]);
+    let redundant = renamed(&default, 0, &genesis, vec![second, first]);
+    let foreign = renamed(&other, 1, &genesis, vec![garden, opening]);
+    let stranger = renamed(&default, 2, &second, vec![second]);
+    let crossing = renamed(&default, 3, &genesis, vec![second, theirs.0]);
+    let whole = renamed(&default, 4, &genesis, vec![second]);
     let received = door.post(&[&redundant, &foreign, &stranger, &crossing, &whole]);
     let reported = "the store's check would report it for ever once held: ";
     for (posted, finding) in [
@@ -1406,8 +1396,8 @@ proptest::proptest! {
         let mut posted = Vec::new();
         for (n, (of_default, deps, stranger)) in drawn.into_iter().enumerate() {
             let n = u8::try_from(n).expect("few lines");
-            let deps = deps.into_iter().filter_map(|i| pool.get(i).cloned()).collect();
-            let genesis = if stranger { held[1].clone() } else { door.genesis.clone() };
+            let deps = deps.into_iter().filter_map(|i| pool.get(i).copied()).collect();
+            let genesis = if stranger { held[1] } else { door.genesis };
             let line = renamed(if of_default { &default } else { &other }, n, &genesis, deps);
             pool.push(line.name());
             posted.push(line);
@@ -1420,9 +1410,9 @@ proptest::proptest! {
             };
             let line = posted.iter().find(|line| line.name() == *name).expect("posted");
             let mut held = door.history.clone();
-            held.extend([(name.clone(), line.change.clone())]);
+            held.extend([(*name, line.change.clone())]);
             proptest::prop_assert!(
-                findings(&held).iter().any(|finding| finding.contains(name.as_str()) && !before.contains(finding)),
+                findings(&held).iter().any(|finding| finding.contains(&name.to_hex()) && !before.contains(finding)),
                 "refused as {:?}, and the check reports nothing of it once held", said
             );
         }

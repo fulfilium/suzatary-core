@@ -132,7 +132,7 @@ fn digest(
         .map(|line| {
             read.lines()[line..]
                 .iter()
-                .map(|written| written.name.clone())
+                .map(|written| written.name)
                 .collect()
         })
         .unwrap_or_default();

@@ -14,12 +14,7 @@ use suzatary_testkit::world::minutes as at;
 
 fn change(genesis: &Hash, deps: Vec<Hash>, event: TodoEvent) -> Envelope {
     Envelope::Change(
-        mk_change(
-            genesis.clone(),
-            deps,
-            suzatary_record::record::stored(event),
-        )
-        .expect("a change"),
+        mk_change(*genesis, deps, suzatary_record::record::stored(event)).expect("a change"),
     )
 }
 

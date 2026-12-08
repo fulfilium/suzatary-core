@@ -86,7 +86,7 @@ impl ReadDigests<'_> {
         let shape = parts::part("shape", || digest::Shape::over(gathered)).map_err(|cycle| {
             Refusal::internal(format!(
                 "the conversations' lines rest on {} in a cycle",
-                cycle.0.as_str()
+                cycle.0
             ))
         })?;
         let history = timed(Phase::History, || self.history.nodes())?;
@@ -132,7 +132,7 @@ impl ReadDigests<'_> {
                         prodrome_dag::policy::Policy::standing(&policy, object.name(), event),
                         prodrome_data::policy::Standing::Binds
                     ))
-                .then(|| object.name().clone())
+                .then(|| *object.name())
             })
             .collect())
     }
@@ -176,7 +176,7 @@ impl Held<'_> {
         let text = Text::new(line.clone(), self.salt()?);
         let name = text.name();
         let event = digest_event::summarized(
-            node.clone(),
+            *node,
             at,
             compactor(),
             &text,
@@ -208,7 +208,7 @@ impl Held<'_> {
         at: Datetime,
     ) -> Result<Hash, Refusal> {
         self.pending(node)?;
-        let event = digest_event::unfit(node.clone(), at, compactor(), model, shortest)
+        let event = digest_event::unfit(*node, at, compactor(), model, shortest)
             .map_err(|refused| Refusal::internal(refused.to_string()))?;
         Ok(self.digests().history.append(event)?)
     }
@@ -232,7 +232,7 @@ impl Held<'_> {
                 "node {node} shows no summary to retract"
             )));
         }
-        let event = digest_event::retracted(node.clone(), at, tap)
+        let event = digest_event::retracted(*node, at, tap)
             .map_err(|refused| Refusal::internal(refused.to_string()))?;
         let object = digests.history.append(event)?;
         self.sweep_after_write();

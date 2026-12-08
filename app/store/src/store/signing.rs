@@ -65,7 +65,7 @@ pub fn sign<E: Schema>(
 ) -> Result<Hash, StoreError> {
     let signed = Envelope::<E>::Signed(signed);
     let named = seal_hash(&signed);
-    store.accept(&[(named.clone(), canonical_envelope(&signed))])?;
+    store.accept(&[(named, canonical_envelope(&signed))])?;
     Ok(named)
 }
 

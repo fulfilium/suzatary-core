@@ -210,7 +210,7 @@ impl Door {
             Some(Ok(stores)) => stores
                 .iter()
                 .filter_map(|(_, home, _)| match home {
-                    Home::Begun(home) => Some(home.clone()),
+                    Home::Begun(home) => Some(*home),
                     Home::NotBegun | Home::Unread(_) => None,
                 })
                 .collect(),
@@ -739,7 +739,7 @@ mod tests {
     #[test]
     fn a_genesis_of_nine_digits_is_a_name() {
         let home = Hash::new(format!("123456789{}", "a".repeat(55))).expect("hex");
-        let wait = format!("todo:+{}/zzfirst", home.as_str());
+        let wait = format!("todo:+{}/zzfirst", home.to_hex());
         assert_eq!(phoned(&wait).as_deref(), Some("names a telephone number"));
         assert_eq!(phoned(&unnamed(&wait, &[home])), None);
     }
@@ -750,13 +750,13 @@ mod tests {
     #[test]
     fn what_stands_beside_a_held_genesis_is_read_as_written() {
         let home = Hash::new(format!("123456789{}", "a".repeat(55))).expect("hex");
-        let held = format!("todo:+{}/", &home.as_str()[..12]);
+        let held = format!("todo:+{}/", &home.to_hex()[..12]);
         let number = concat!("+961 ", "3 123 456");
         for (text, said) in [
             (format!("Call {number} {held}x"), true),
             (format!("{held}x then {number}"), true),
             (format!("{held}call-{}", concat!("415-867", "-5309")), true),
-            (format!("todo:+{}0/x", &home.as_str()[..9]), true),
+            (format!("todo:+{}0/x", &home.to_hex()[..9]), true),
             (format!("{held}{}", concat!("961312", "3456")), false),
         ] {
             assert_eq!(
@@ -774,9 +774,9 @@ mod tests {
         /// written, so the phone layer judges it as it always did.
         #[test]
         fn a_held_genesis_is_a_name_at_every_prefix(home in genesis(), other in genesis()) {
-            prop_assume!(home.as_str()[..8] != other.as_str()[..8]);
+            prop_assume!(home.to_hex()[..8] != other.to_hex()[..8]);
             for len in 8..=64 {
-                let prefix = GenesisPrefix::new(&home.as_str()[..len]).expect("a prefix");
+                let prefix = GenesisPrefix::new(&home.to_hex()[..len]).expect("a prefix");
                 prop_assert_eq!(prefix.among([&home]), Found::One(&home));
                 let wait = format!("todo:+{}/zzfirst", prefix.as_str());
                 prop_assert_eq!(phoned(&unnamed(&wait, std::slice::from_ref(&home))), None);

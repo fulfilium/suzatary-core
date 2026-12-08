@@ -462,7 +462,7 @@ fn objects_of(store: &Disk) -> Vec<(Hash, Envelope<LineEvent>)> {
 fn adopt(to: &Disk, from: &Disk) {
     let prints: BTreeMap<Hash, String> = objects_of(from)
         .iter()
-        .map(|(name, object)| (name.clone(), canonical_envelope(object)))
+        .map(|(name, object)| (*name, canonical_envelope(object)))
         .collect();
     for tip in from.tips().expect("tips") {
         to.adopt_objects(&prints, &tip, prodrome_data::husk::Sender::Stranger)

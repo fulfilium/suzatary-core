@@ -375,7 +375,7 @@ fn plain(
         &LineVocabulary,
         prints
             .iter()
-            .map(|(name, bytes)| (name.clone(), Ok(bytes.clone()))),
+            .map(|(name, bytes)| (*name, Ok(bytes.clone()))),
         prodrome_data::husk::Sender::Stranger,
     );
     let nodes = dag.interior().nodes().expect("a down-set reads");
@@ -446,9 +446,9 @@ proptest! {
         shuffle(&mut all_keys, &mut rng);
         let at = forged.index(all.len());
         all[at].1.push(b' ');
-        let missing = all[hole.index(all.len())].0.clone();
+        let missing = all[hole.index(all.len())].0;
         let skeleton: BTreeSet<Hash> =
-            all.iter().map(|(name, _)| name.clone()).filter(|name| *name != missing).collect();
+            all.iter().map(|(name, _)| *name).filter(|name| *name != missing).collect();
         let (mut prints_left, mut keys_left) = (all.clone(), all_keys);
         let mut holding: BTreeMap<Hash, Vec<u8>> = BTreeMap::new();
         let mut ring = KeyRing::default();
@@ -486,9 +486,9 @@ proptest! {
                     if holding.is_empty() {
                         continue;
                     }
-                    let name = holding.keys().nth(which.index(holding.len())).cloned().expect("held");
+                    let name = holding.keys().nth(which.index(holding.len())).copied().expect("held");
                     let bytes = holding.remove(&name).expect("held");
-                    prints_left.push((name.clone(), bytes));
+                    prints_left.push((name, bytes));
                     lines.hold(Vec::new(), std::slice::from_ref(&name));
                     boxed.hold(Vec::new(), &[name]);
                 }
@@ -538,7 +538,7 @@ proptest! {
         let mut lines = HeldLines::new();
         lines.keys(&given, &[]);
         lines.hold(all.clone(), &[]);
-        let skeleton: BTreeSet<Hash> = all.iter().map(|(name, _)| name.clone()).collect();
+        let skeleton: BTreeSet<Hash> = all.iter().map(|(name, _)| *name).collect();
         let before = memoised(&mut lines, &skeleton);
         let bare = lines.bare(|key| ring.holds(key));
         let husked = lines.husk(&bare);
@@ -576,12 +576,12 @@ proptest! {
             prop_assert_eq!(&Husk::<LineEvent>::read(&print).expect("reads back"), husk);
             prop_assert!(lines.husked(name));
         }
-        lines.hold(Vec::new(), &bare.iter().cloned().collect::<Vec<_>>());
+        lines.hold(Vec::new(), &bare.iter().copied().collect::<Vec<_>>());
         prop_assert!(bare.iter().all(|name| lines.holds(name)), "a drop lets no husk go");
         let kept = LineReplica {
             husks: husked
                 .into_iter()
-                .map(|(name, parents, husk)| (name.clone(), Husked { name, parents, husk }))
+                .map(|(name, parents, husk)| (name, Husked { name, parents, husk }))
                 .collect(),
             ..LineReplica::default()
         };
@@ -1041,8 +1041,7 @@ fn a_print_that_does_not_decode_leaves_out_its_round_and_draws_the_rest() {
     let ninth = transcript::read(held.conversations(), &id(0))
         .expect("read")
         .lines()[9]
-        .name
-        .clone();
+        .name;
     let forged: Vec<_> = prints(&held)
         .into_iter()
         .map(|(name, mut bytes)| {

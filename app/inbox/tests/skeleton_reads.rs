@@ -100,7 +100,7 @@ fn objects(acts: &[(u32, Act, usize)]) -> Vec<(Hash, Envelope<InboxEvent>)> {
             actor: actor.clone(),
             said,
         };
-        let object = mk_sealed(parent.map(|at| made[at].0.clone()), event);
+        let object = mk_sealed(parent.map(|at| made[at].0), event);
         let name = seal_hash(&object);
         if made.iter().all(|(held, _)| *held != name) {
             made.push((name, object));
@@ -136,7 +136,7 @@ fn device(objects: &[(Hash, Envelope<InboxEvent>)], held: &[bool]) -> Device {
         .iter()
         .map(|(name, _)| name)
         .filter(|name| !named.contains(name))
-        .map(|name| name.as_str().to_owned())
+        .map(|name| name.to_hex())
         .collect();
     let nodes: Vec<Parts<InboxHeader>> = objects
         .iter()
@@ -176,7 +176,7 @@ fn device(objects: &[(Hash, Envelope<InboxEvent>)], held: &[bool]) -> Device {
         .iter()
         .zip(held.iter().cycle())
         .filter(|(_, held)| **held)
-        .map(|((name, object), _)| (name.clone(), canonical_envelope(object)));
+        .map(|((name, object), _)| (*name, canonical_envelope(object)));
     replica.prints.hold(literals, &BTreeSet::new());
     replica
 }
@@ -187,7 +187,7 @@ fn fold(literals: &[(&Hash, &str)]) -> Fold {
         .iter()
         .map(|(name, literal)| {
             (
-                (*name).clone(),
+                *(*name),
                 prodrome_data::event::parse_envelope::<InboxEvent>(&InboxVocabulary, literal)
                     .expect("a print the box made"),
             )
@@ -222,12 +222,12 @@ proptest! {
                 prop_assert_eq!(fold(&read), whole_fold);
             }
             Standing::Fetching(lacking) => {
-                let waits: BTreeSet<&str> = lacking.iter().map(|n| suzatary_store::replica::held::Node::name(*n).as_str()).collect();
-                let unheld: BTreeSet<&str> = whole
+                let waits: BTreeSet<String> = lacking.iter().map(|n| suzatary_store::replica::held::Node::name(*n).to_hex()).collect();
+                let unheld: BTreeSet<String> = whole
                     .iter()
                     .map(|(name, _)| *name)
                     .filter(|name| !held_names.contains(name))
-                    .map(Hash::as_str)
+                    .map(|name| name.to_hex())
                     .collect();
                 prop_assert!(!waits.is_empty());
                 prop_assert_eq!(waits, unheld);

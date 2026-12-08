@@ -141,7 +141,7 @@ impl Held<'_> {
                             .get(id)
                             .into_iter()
                             .flatten()
-                            .map(|(name, change)| ((*name).clone(), (*change).clone()))
+                            .map(|(name, change)| (*(*name), (*change).clone()))
                             .collect(),
                     )
                 }),
@@ -173,7 +173,7 @@ impl Held<'_> {
                 let read = self
                     .read_with(change.event.conversation(), Some((name, change)))
                     .map(Rc::new);
-                *after = Some((name.clone(), read.clone()));
+                *after = Some((*name, read.clone()));
                 read
             }
         }
@@ -247,7 +247,7 @@ impl Admission for LinesRule {
         held.keys.extend(change.event.keys().cloned());
         held.read.borrow_mut().remove(conversation);
         *held.after.borrow_mut() = None;
-        held.taken.push((name.clone(), change.clone()));
+        held.taken.push((*name, change.clone()));
     }
 
     fn refuses(change: &Change<LineEvent>, post: &Post<'_, '_, Self>) -> Option<Inadmissible> {
@@ -747,7 +747,7 @@ fn again(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(
         let deps = lines[edit]
             .rests_on
             .iter()
-            .map(|&at| lines[at].name.clone())
+            .map(|&at| lines[at].name)
             .collect();
         (question, Rewind::Edit, deps)
     };

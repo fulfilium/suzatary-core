@@ -540,9 +540,7 @@ fn a_line_landing_between_an_ask_and_its_turn_moves_no_carry() {
             }
             let lines = self.caps.conversations.conversations();
             let read = transcript::read(lines, &id()).expect("reads");
-            let question = read.lines()[read.line_of(0).expect("round A's question")]
-                .name
-                .clone();
+            let question = read.lines()[read.line_of(0).expect("round A's question")].name;
             transcript::push(
                 lines,
                 &id(),

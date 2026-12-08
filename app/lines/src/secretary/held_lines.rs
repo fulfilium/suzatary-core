@@ -406,7 +406,7 @@ impl Folds for TheBox {
             .collect();
         let entries = lines
             .iter()
-            .map(|line| (line.object.clone(), line.entry.clone()))
+            .map(|line| (line.object, line.entry.clone()))
             .collect();
         Arc::new(Gathered {
             entries,
@@ -560,7 +560,7 @@ impl<F: Folds> Algebra<Node> for Reading<'_, F> {
                 };
                 Read {
                     open: vec![Arc::new(OpenedLine {
-                        object: leaf.object.clone(),
+                        object: leaf.object,
                         line: Arc::clone(&leaf.line),
                         parents: leaf.parents.clone(),
                         entry: crate::parts::part("open", || leaf.line.entry(&read)),
@@ -691,7 +691,7 @@ impl<F: Folds> HeldLines<F> {
             .filter(|name| !self.husks.contains(*name))
             .filter_map(|name| match self.prints.get(name) {
                 Some(Print::Line { line, parents }) => {
-                    Husk::of(&**line).map(|husk| (name.clone(), parents.clone(), husk))
+                    Husk::of(&**line).map(|husk| (*name, parents.clone(), husk))
                 }
                 Some(Print::Structure { .. } | Print::Unread(_)) | None => None,
             })
@@ -705,8 +705,8 @@ impl<F: Folds> HeldLines<F> {
         if husks.is_empty() {
             return;
         }
-        let names: Vec<Hash> = husks.iter().map(|(name, ..)| name.clone()).collect();
-        self.husks.extend(names.iter().cloned());
+        let names: Vec<Hash> = husks.iter().map(|(name, ..)| *name).collect();
+        self.husks.extend(names.iter().copied());
         let add = husks
             .into_iter()
             .map(|(name, parents, husk)| {
@@ -732,7 +732,7 @@ impl<F: Folds> HeldLines<F> {
                 Print::Line { line, .. }
                     if line.keys().next().is_some() && line.keys().all(|key| !held(key)) =>
                 {
-                    Some(name.clone())
+                    Some(*name)
                 }
                 Print::Line { .. } | Print::Structure { .. } | Print::Unread(_) => None,
             })
@@ -743,7 +743,7 @@ impl<F: Folds> HeldLines<F> {
         let drop: Vec<Hash> = drop
             .iter()
             .filter(|name| !self.husks.contains(*name))
-            .cloned()
+            .copied()
             .collect();
         self.swapped(add, &drop);
     }
@@ -773,7 +773,7 @@ impl<F: Folds> HeldLines<F> {
         for (name, print) in add {
             DECODES.with(|count| count.set(count.get() + 1));
             self.count(&print, true);
-            if let Some(was) = self.prints.insert(name.clone(), print) {
+            if let Some(was) = self.prints.insert(name, print) {
                 self.count(&was, false);
             }
             arrived.push(name);
@@ -839,12 +839,12 @@ impl<F: Folds> HeldLines<F> {
                 .leaves
                 .values()
                 .filter(|leaf| opened_with(leaf, &lost))
-                .map(|leaf| leaf.name().clone())
+                .map(|leaf| *leaf.name())
                 .collect();
             if let Built::Stale { cached } = &conversation.built
                 && !leaves.is_empty()
             {
-                opened.push(cached.clone());
+                opened.push(*cached);
             }
             opened.extend(leaves);
         }
@@ -879,7 +879,7 @@ impl<F: Folds> HeldLines<F> {
                 Some(Print::Line { .. } | Print::Structure { .. } | Print::Unread(_)) => {
                     return Held::Unread;
                 }
-                None => return Held::Lacking(name.clone()),
+                None => return Held::Lacking(*name),
             }
         }
         let leaves = leaves(&self.keys, &lines, &BTreeMap::new());
@@ -911,14 +911,14 @@ impl<F: Folds> HeldLines<F> {
             let gone: Vec<Hash> = std::iter::once(was.node.name())
                 .chain(was.node.children().map(Tree::name))
                 .filter(|name| !kept.contains(name))
-                .cloned()
+                .copied()
                 .collect();
             self.forget(gone);
         }
         Held::Opened(
             read.open
                 .iter()
-                .map(|line| (line.object.clone(), line.entry.clone()))
+                .map(|line| (line.object, line.entry.clone()))
                 .collect(),
         )
     }
@@ -929,7 +929,7 @@ impl<F: Folds> HeldLines<F> {
             if let Some(read) = self.parts.remove(part) {
                 let names: Vec<Hash> = std::iter::once(read.node.name())
                     .chain(read.node.children().map(Tree::name))
-                    .cloned()
+                    .copied()
                     .collect();
                 self.forget(names);
             }
@@ -959,7 +959,7 @@ impl<F: Folds> HeldLines<F> {
         let conversations: Vec<Arc<Node>> = ids.iter().filter_map(|id| self.built(id)).collect();
         let name = memo::name(b"store", conversations.iter().map(|node| node.name()));
         let store = Node::Store {
-            name: name.clone(),
+            name,
             conversations,
         };
         let folded = crate::parts::part("fold", || {
@@ -973,7 +973,7 @@ impl<F: Folds> HeldLines<F> {
                 &mut self.cache,
             )
         });
-        if let Some(was) = self.root.replace(name.clone()).filter(|was| *was != name) {
+        if let Some(was) = self.root.replace(name).filter(|was| *was != name) {
             self.forget([was]);
         }
         folded
@@ -1062,12 +1062,12 @@ impl<F: Folds> HeldLines<F> {
                 let mut pending: Vec<&Hash> =
                     self.children.get(name).into_iter().flatten().collect();
                 while let Some(next) = pending.pop() {
-                    if resting.insert(next.clone()) {
+                    if resting.insert(*next) {
                         pending.extend(self.children.get(next).into_iter().flatten());
                     }
                 }
                 Excluded {
-                    name: name.clone(),
+                    name: *name,
                     why,
                     resting,
                 }
@@ -1131,17 +1131,14 @@ impl<F: Folds> HeldLines<F> {
             Some(parents) => {
                 self.lacking.remove(name);
                 for parent in parents {
-                    self.children
-                        .entry(parent.clone())
-                        .or_default()
-                        .insert(name.clone());
+                    self.children.entry(*parent).or_default().insert(*name);
                     if self.prints.get(parent).and_then(Print::parents).is_none() {
-                        self.lacking.insert(parent.clone());
+                        self.lacking.insert(*parent);
                     }
                 }
             }
             None => {
-                self.lacking.insert(name.clone());
+                self.lacking.insert(*name);
             }
         }
     }
@@ -1149,7 +1146,7 @@ impl<F: Folds> HeldLines<F> {
     /// The object `name` into the history once every parent is in it, and then each object
     /// waiting on it that it completes.
     fn enter(&mut self, name: &Hash) {
-        let mut pending = vec![name.clone()];
+        let mut pending = vec![*name];
         while let Some(next) = pending.pop() {
             if self.history.contains(&next) {
                 continue;
@@ -1167,7 +1164,7 @@ impl<F: Folds> HeldLines<F> {
                 Print::Line { line, .. } => Some(Arc::clone(line)),
                 Print::Structure { .. } | Print::Unread(_) => None,
             };
-            self.history.insert(next.clone());
+            self.history.insert(next);
             if let Some(line) = line {
                 let id = line.conversation().clone();
                 for key in line.keys() {
@@ -1184,10 +1181,10 @@ impl<F: Folds> HeldLines<F> {
                         built: Built::Unbuilt,
                     })
                     .lines
-                    .insert(next.clone());
+                    .insert(next);
                 self.stale(&id);
             }
-            pending.extend(self.children.get(&next).into_iter().flatten().cloned());
+            pending.extend(self.children.get(&next).into_iter().flatten().copied());
         }
     }
 
@@ -1199,7 +1196,7 @@ impl<F: Folds> HeldLines<F> {
         self.history.clear();
         self.owners.clear();
         let was = std::mem::take(&mut self.conversations);
-        let names: Vec<Hash> = self.prints.keys().cloned().collect();
+        let names: Vec<Hash> = self.prints.keys().copied().collect();
         for name in &names {
             self.place(name);
         }
@@ -1210,7 +1207,7 @@ impl<F: Folds> HeldLines<F> {
             let cached = match conversation.built {
                 Built::Unbuilt => None,
                 Built::Stale { cached } => Some(cached),
-                Built::Fresh { node } => Some(node.name().clone()),
+                Built::Fresh { node } => Some(*node.name()),
             };
             match self.conversations.get_mut(&id) {
                 Some(now) => {
@@ -1221,7 +1218,7 @@ impl<F: Folds> HeldLines<F> {
                     conversation
                         .leaves
                         .values()
-                        .map(|leaf| leaf.name().clone())
+                        .map(|leaf| *leaf.name())
                         .chain(cached),
                 ),
             }
@@ -1234,7 +1231,7 @@ impl<F: Folds> HeldLines<F> {
             && let Built::Fresh { node } = &conversation.built
         {
             conversation.built = Built::Stale {
-                cached: node.name().clone(),
+                cached: *node.name(),
             };
         }
     }
@@ -1245,7 +1242,7 @@ impl<F: Folds> HeldLines<F> {
         let conversation = self.conversations.get_mut(id)?;
         let was = match &conversation.built {
             Built::Fresh { node } => return Some(Arc::clone(node)),
-            Built::Stale { cached } => Some(cached.clone()),
+            Built::Stale { cached } => Some(*cached),
             Built::Unbuilt => None,
         };
         let (node, leaves) = crate::parts::part("nodes", || {
@@ -1255,7 +1252,7 @@ impl<F: Folds> HeldLines<F> {
             .leaves
             .iter()
             .filter(|(line, leaf)| leaves.get(*line).is_none_or(|now| !Arc::ptr_eq(now, leaf)))
-            .map(|(_, leaf)| leaf.name().clone())
+            .map(|(_, leaf)| *leaf.name())
             .chain(was.filter(|name| name != node.name()))
             .collect();
         conversation.leaves = leaves;
@@ -1269,7 +1266,7 @@ impl<F: Folds> HeldLines<F> {
     fn forget(&mut self, names: impl IntoIterator<Item = Hash>) {
         for name in names {
             self.cache.remove(&memo::Key {
-                function: self.algebra.name.clone(),
+                function: self.algebra.name,
                 argument: name,
             });
         }
@@ -1347,7 +1344,7 @@ fn leaves(
             reseals
                 .entry(of.clone())
                 .or_default()
-                .push(((*name).clone(), Arc::clone(line)));
+                .push((*(*name), Arc::clone(line)));
         }
     }
     let order = transcript::reseals(lines.iter().map(|(name, line, _)| (*name, &***line)));
@@ -1364,7 +1361,7 @@ fn leaves(
     let status = |key: &KeyName| Slot {
         standing: match erasers.get(key) {
             Some((by, erasure)) => Standing::Erased {
-                by: (*by).clone(),
+                by: *(*by),
                 erasure: (*erasure).clone(),
             },
             None => Standing::Kept,
@@ -1397,7 +1394,7 @@ fn leaves(
                 || Arc::new(leaf(name, line, parents, slots, own)),
                 Arc::clone,
             );
-            ((*name).clone(), leaf)
+            (*(*name), leaf)
         })
         .collect()
 }
@@ -1447,7 +1444,7 @@ fn leaf(
     Node::Line {
         name: memo::name(own.as_bytes(), []),
         leaf: Leaf {
-            object: name.clone(),
+            object: *name,
             line: Arc::clone(line),
             parents: parents.to_vec(),
             slots,

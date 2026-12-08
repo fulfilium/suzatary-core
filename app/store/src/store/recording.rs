@@ -20,7 +20,7 @@ pub fn recording<T>(work: impl FnOnce() -> T) -> (T, Vec<Hash>) {
 pub fn wrote(name: &Hash) {
     WROTE.with(|wrote| {
         if let Some(names) = wrote.borrow_mut().as_mut() {
-            names.push(name.clone());
+            names.push(*name);
         }
     });
 }

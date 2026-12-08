@@ -95,7 +95,7 @@ impl TwoPhase {
                 forgotten.insert(fact, gone);
             }
             let mut written: Vec<Kept> = stream.iter().filter_map(kept).collect();
-            written.sort_by(|one, two| one.object.cmp(&two.object));
+            written.sort_by_key(|one| one.object);
             let mut written = written.into_iter();
             if let Some(least) = written.next() {
                 outranked.extend(written.map(|other| other.text));
@@ -331,7 +331,7 @@ impl Order for Held {
 
 fn kept(stamp: &Stamp<MemoryEvent>) -> Option<Kept> {
     let at = Schema::at(&*stamp.event);
-    let object = stamp.name.clone();
+    let object = stamp.name;
     match stamp.event.body() {
         Said::Remembered { text, kind, origin } => Some(Kept {
             object,

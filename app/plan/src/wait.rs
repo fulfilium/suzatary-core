@@ -143,7 +143,7 @@ pub fn by_genesis(
                 [one] => *one,
                 _ => {
                     return Err(Missing::Ambiguous {
-                        geneses: geneses.iter().map(|g| g.as_str().to_owned()).collect(),
+                        geneses: geneses.iter().map(|g| g.to_hex()).collect(),
                     });
                 }
             }
