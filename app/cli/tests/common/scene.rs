@@ -142,6 +142,17 @@ impl Live {
         Reply::of(step, &mut response)
     }
 
+    /// `bytes` put at `path` as the owner's phone, under the nonce every test device draws.
+    pub fn put(&self, step: &str, path: &str, bytes: &[u8]) -> Reply {
+        self.put_drawing(step, path, bytes, super::NONCE)
+    }
+
+    /// [`Live::put`] under a nonce of its own: a second request for the same bytes.
+    pub fn put_drawing(&self, step: &str, path: &str, bytes: &[u8], nonce: &str) -> Reply {
+        let mut response = super::put_bytes(&format!("{}{path}", self.base), bytes, nonce);
+        Reply::of(step, &mut response)
+    }
+
     pub fn get(&self, step: &str, path: &str) -> Reply {
         let mut response = super::get(&format!("{}{path}", self.base));
         Reply::of(step, &mut response)

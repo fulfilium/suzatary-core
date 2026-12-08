@@ -166,6 +166,7 @@ impl Operator {
                 method: match method {
                     route::Method::Get => Method::Get,
                     route::Method::Post => Method::Post,
+                    route::Method::Put => Method::Put,
                 },
                 url: format!("{}{target}", self.base),
                 headers,
@@ -276,9 +277,10 @@ impl Operator {
     ) -> anyhow::Result<(Hash, Vec<(String, String)>)> {
         let at = (self.wall)().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let nonce = suzatary_io_local::requests::fresh_nonce().map_err(|e| anyhow::anyhow!(e))?;
-        let method = match method {
-            route::Method::Get => "GET",
-            route::Method::Post => "POST",
+        let (method, content_type) = match method {
+            route::Method::Get => ("GET", "application/json"),
+            route::Method::Post => ("POST", "application/json"),
+            route::Method::Put => ("PUT", "application/octet-stream"),
         };
         let Signed { name, headers } = Signed::of(method, target, body, &self.key, &at, &nonce);
         let headers = headers
@@ -290,7 +292,7 @@ impl Operator {
                     suzatary_signatures::signatures::ACT_HEADER.to_owned(),
                     "1".to_owned(),
                 ),
-                ("content-type".to_owned(), "application/json".to_owned()),
+                ("content-type".to_owned(), content_type.to_owned()),
             ])
             .collect();
         Ok((name, headers))

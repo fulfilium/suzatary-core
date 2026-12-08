@@ -11,7 +11,8 @@
 //! Each line taken is held before the next is judged, so what the rule keeps for one line holds
 //! for any post, however a writer splits or orders its lines.
 //!
-//! A line resting on an unheld line waits, and one resting on a refused line is refused with it.
+//! A line resting on an unheld line, or naming an upload the box does not hold yet, waits, and one
+//! resting on a refused line is refused with it.
 //! Of two conflicting concurrent lines the first by arrival is taken, within one post the first by
 //! name.
 //!
@@ -639,12 +640,13 @@ fn room(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<()
 }
 
 /// Whether `posted` is the upload the box holds under its id: a file on the box under the name
-/// the tab gave it, a private file exactly as it was kept.
+/// the tab gave it, a private file exactly as it was kept. A file the box does not hold yet is one a
+/// put has not delivered, so the line waits for it.
 fn held_upload(posted: &Attachment, world: &dyn World) -> Result<(), Inadmissible> {
     let held = world
         .upload(&posted.id)
         .map_err(Inadmissible::finally)?
-        .ok_or_else(|| Inadmissible::finally(format!("no upload {} on the box", posted.id)))?;
+        .ok_or_else(|| Inadmissible::later(format!("no upload {} on the box yet", posted.id)))?;
     let read = match held {
         Upload::Here(attachment) => attachment.named(posted.name.as_deref().unwrap_or("")).ok(),
         Upload::Private(attachment) => Some(attachment),
