@@ -1460,7 +1460,7 @@ fn allowed(edits: &dyn Edits, allowing: Allowing<'_>) -> Result<(), Refusal> {
 /// How many device cards may wait at once.
 pub const WAITING_DEVICES: usize = 3;
 
-/// `POST /api/act/key`: a device asks to be trusted as the gate's `actor`; files one card.
+/// `POST /api/devices/ask` with a key: a device asks to be trusted as the gate's `actor`; files one card.
 pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<usize> {
     let secretary = caps.secretary;
     let stored = conversations::read_or_open_default(

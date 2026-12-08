@@ -156,15 +156,17 @@ impl Act {
                 },
             }),
             Act::AskTrust { key } => post(
-                Question::Key,
-                Body::Key(wire::KeyAsked { key: key.clone() }),
+                Question::Device,
+                Body::Device(wire::DeviceAsked::Key(wire::KeyAsked { key: key.clone() })),
             ),
             Act::Renew => Effect::Other(AppEffect::NewKey {
                 ask: Ask::Run(self.clone()),
             }),
             Act::Pair { code } => post(
-                Question::Pair,
-                Body::Pair(wire::Pairing { code: code.clone() }),
+                Question::Device,
+                Body::Device(wire::DeviceAsked::Code(wire::Pairing {
+                    code: code.clone(),
+                })),
             ),
             Act::Replace { handle } => post(Question::Replace(handle), Body::Empty {}),
         }

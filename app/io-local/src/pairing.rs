@@ -53,6 +53,13 @@ mod tests {
 
     use super::*;
 
+    /// A device key of its own for each `n`.
+    fn device(n: u8) -> prodrome_data::sign::PublicKey {
+        prodrome_dag::sign::Secret::new(&format!("{:x}", n + 1).repeat(64))
+            .expect("a seed")
+            .public()
+    }
+
     #[test]
     fn a_pairing_is_kept_private_and_holds_no_code() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -94,11 +101,11 @@ mod tests {
         };
         let (first, second) = (minted(), minted());
         assert_eq!(
-            present(&store, &first, &ada(), now).expect("read"),
+            present(&store, &first, &ada(), &device(0), now).expect("read"),
             Presented::Refused(Refused::Wrong { left: TRIES - 1 })
         );
         assert_eq!(
-            present(&store, &second, &ada(), now).expect("read"),
+            present(&store, &second, &ada(), &device(0), now).expect("read"),
             Presented::Matched
         );
     }
@@ -116,11 +123,11 @@ mod tests {
             .rewrite(&mut |_| Some(minted.clone()))
             .expect("kept");
         let answers: Vec<Presented> = std::thread::scope(|scope| {
-            let tries: Vec<_> = (0..8)
-                .map(|_| {
+            let tries: Vec<_> = (0..8_u8)
+                .map(|n| {
                     let (path, code) = (path.clone(), code.clone());
                     scope.spawn(move || {
-                        present(&Pairings::at(path), &code, &ada(), now).expect("read")
+                        present(&Pairings::at(path), &code, &ada(), &device(n), now).expect("read")
                     })
                 })
                 .collect();

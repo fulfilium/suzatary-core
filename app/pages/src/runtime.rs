@@ -378,8 +378,8 @@ pub(crate) enum ActName {
 #[serde(untagged)]
 pub enum Body {
     Empty {},
-    Key(suzatary_api::wire::KeyAsked),
-    Pair(suzatary_api::wire::Pairing),
+    /// `POST /api/devices/ask`.
+    Device(suzatary_api::wire::DeviceAsked),
     /// `POST /api/secretary/conversations` and `…/title`.
     Upload(suzatary_api::wire::Uploading),
     /// `POST /api/<chain>/author`: an event the box prints.

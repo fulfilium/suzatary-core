@@ -430,7 +430,16 @@ pub struct Uploading {
     pub private: bool,
 }
 
-/// `POST /api/act/key`: a device asking to be trusted.
+/// `POST /api/devices/ask`: a device asking to be trusted, by a card in the Inbox of a trusted
+/// device or by the code the box printed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum DeviceAsked {
+    Key(KeyAsked),
+    Code(Pairing),
+}
+
+/// The card's key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct KeyAsked {
@@ -438,7 +447,7 @@ pub struct KeyAsked {
     pub key: String,
 }
 
-/// `POST /api/act/pair`.
+/// The code the box printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Pairing {

@@ -119,7 +119,7 @@ fn a_box_that_mounts_a_public_chain_performs_a_trusted_tap() {
 
     let (status, asked) = act(
         &base,
-        "/api/act/key",
+        "/api/devices/ask",
         &serde_json::json!({ "key": new.public().as_str() }),
         &new,
     );

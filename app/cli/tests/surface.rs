@@ -174,7 +174,7 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
                 | "/api/stores/{store}/objects"
                 | "/api/client-errors",
             ) => "-",
-            (_, "/api/act/key" | "/api/act/pair") => "possession",
+            (_, "/api/devices/ask") => "possession",
             _ => "signed",
         };
         assert_eq!(line.asks, asks, "{} {}", line.method, line.path);

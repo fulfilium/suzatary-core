@@ -3,7 +3,9 @@
 use axum::routing::get;
 
 use super::route::{Route, Scope};
-use super::{card_keys, chain, google, held, mail, secretary, settings, stores, stream, the_box};
+use super::{
+    card_keys, chain, devices, google, held, mail, secretary, settings, stores, stream, the_box,
+};
 
 #[must_use]
 pub fn table() -> Vec<Route> {
@@ -33,8 +35,7 @@ pub fn table() -> Vec<Route> {
         // A per-login budget, one log line, nothing stored.
         Route::post("/api/client-errors", Scope::Box, the_box::client_errors),
         // Only the tap on its card, from a trusted device, trusts the asking device.
-        Route::post("/api/act/key", Scope::Box, the_box::key),
-        Route::post("/api/act/pair", Scope::Box, the_box::pair),
+        Route::post("/api/devices/ask", Scope::Box, devices::ask),
         Route::post("/api/held/reveal", Scope::Box, held::reveal),
         // A GET under /api/act/ is 405 here, or the catch-all would answer the index.
         Route::special("/api/act/{*verb}", Scope::Box, get(the_box::act_read)),

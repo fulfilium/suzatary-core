@@ -105,7 +105,7 @@ fn an_act_runs_once_until_it_is_answered() {
     let (_, first) = rt.step(Msg::Run(pair()));
     let (_, second) = rt.step(Msg::Run(pair()));
     assert!(
-        matches!(&first[..], [Effect::Post { ask: Ask::Run(ask), path, .. }] if *ask == pair() && path == "/api/act/pair"),
+        matches!(&first[..], [Effect::Post { ask: Ask::Run(ask), path, .. }] if *ask == pair() && path == "/api/devices/ask"),
         "{first:?}"
     );
     assert_eq!(second, Vec::new());
