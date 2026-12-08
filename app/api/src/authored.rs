@@ -32,6 +32,12 @@ pub struct Written {
 }
 
 impl Written {
+    /// The events in the order they are sealed: the todo's own, then its parent's revision.
+    #[must_use]
+    pub fn into_events(self) -> Vec<TodoEvent> {
+        std::iter::once(self.event).chain(self.revision).collect()
+    }
+
     /// The events as they print.
     #[must_use]
     pub fn spelled(&self) -> Spelled {
@@ -73,15 +79,6 @@ pub fn add(
     capped("rationale", &fields.rationale, MAX_RATIONALE_CHARS)?;
     capped("detail", &fields.detail, MAX_DETAIL_CHARS)?;
     capped("waiting_on", &fields.waiting_on, MAX_WAITING_ON_CHARS)?;
-    // The app always files a todo somewhere; "" is a category only a kind that sets its own has.
-    if !writing.categories.contains(&fields.category.as_str()) {
-        let mut sorted = writing.categories.to_vec();
-        sorted.sort_unstable();
-        return Err(Refusal::bad_request(format!(
-            "category must be one of {sorted:?}, got {}",
-            shown(&fields.category)
-        )));
-    }
     if fields.rationale.trim().is_empty() {
         APP_RATIONALE.clone_into(&mut fields.rationale);
     }

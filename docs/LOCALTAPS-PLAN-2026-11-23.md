@@ -601,9 +601,10 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      cancelled ones too; a chosen `id` still conflicts if the chain ever mentioned it. (e) With no
      printed step left, a page's act is one ask answered once: `Phase`, `Seal` and `Came` and the
      printed step of the list page's sheet go. (f) `suzatary todo add` and `update` never used the
-     route and keep their own copy of this function's body: they differ in what they accept (an id
-     the caller names, a blank rationale refused, a category left blank for a kind that sets its
-     own), so moving them onto it is a change of the verbs, and the next stage.
+     route and kept their own copy of this function's body. Stage 7 pull 4 (`authorverbs`) moved
+     them onto it: the id they name is `NewTodo.id`, a blank rationale gets the function's
+     sentence, a blank category is accepted for any kind (it files under "other"), and the verbs
+     take the function's caps.
   4. **The exchange puts first.** The device keeps an upload's bytes and draws the thumbnail at
      once; the exchange puts the bytes before it hands over the line that names them. The page no
      longer waits for a put's answer.

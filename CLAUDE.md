@@ -441,9 +441,11 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
     header), `Content-Type: application/json`, and not labelled cross-site by
     the browser.
   - `authoring::confirm_todo`, `build_todo` and `update_todo` are one function
-    each, reached by the CLI, the tab's worker (through `authored::add` and
-    `update`) and the agent's verbs: callers differ only in the ACTOR. A
-    `parent` makes the new todo a subtodo in ONE act.
+    each. `suzatary todo add` and `update` and the tab's worker write through
+    `authored::add` and `update`, one function over them, and a card of the
+    agent or the secretary reaches the same builders when the owner taps it:
+    callers differ only in the ACTOR and in the id they name. A `parent` makes
+    the new todo a subtodo in ONE act.
   - It does everything semantic and authors NO HTML (plain text, JSON and
     Typst); every HTML string it sends is typst's, unaltered.
   - **The deployment is `instance.toml`**, read only by the binary and checked

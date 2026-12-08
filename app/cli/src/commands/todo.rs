@@ -10,6 +10,8 @@ use clap::Subcommand;
 use prodrome_data::event::{Actor, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
+use suzatary_api::authored::{self, Writing};
+use suzatary_api::wire::{NewTodo, UpdateTodo};
 use suzatary_base::capability::Clock;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::todo;
@@ -26,8 +28,6 @@ use suzatary_plan::listed::Urgency;
 use suzatary_plan::wait::{Audience, Kept};
 use suzatary_signatures::chain_set::Read;
 use suzatary_store::store::Reads as _;
-use suzatary_todo::authoring::Door;
-use suzatary_todo::waits::Waits;
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -80,7 +80,7 @@ pub enum Act {
         #[arg(long)]
         body: String,
         /// Why this priority, in one sentence.
-        #[arg(long)]
+        #[arg(long, value_parser = non_blank)]
         rationale: String,
         /// `todo`, which takes a category, or `ekaTodo`, which sets its own.
         #[arg(long, default_value = "todo")]
@@ -111,7 +111,7 @@ pub enum Act {
         /// The todo.
         id: String,
         /// A new reason. REQUIRED whenever the price moves.
-        #[arg(long)]
+        #[arg(long, value_parser = non_blank)]
         rationale: Option<String>,
         /// A new price, in at most one spelling.
         #[command(flatten)]
@@ -150,6 +150,16 @@ pub enum Act {
     Undo(UndoRedo),
     /// Redo the event an undo just undid (`authoring::redo`).
     Redo(UndoRedo),
+}
+
+/// A rationale is the only record of why a number is what it is, so a blank one is refused where
+/// the flag is read.
+fn non_blank(text: &str) -> Result<String, String> {
+    if text.trim().is_empty() {
+        Err("a rationale says why, in a sentence, and cannot be blank".to_owned())
+    } else {
+        Ok(text.to_owned())
+    }
 }
 
 #[derive(Debug, clap::Args)]
@@ -464,6 +474,16 @@ fn on_the_roster(chain: &ChainDir, actor: &str) -> anyhow::Result<()> {
     bail!("actor must be one of {roster:?}, got {actor:?}")
 }
 
+/// What this deployment and chain judge a write against: the same `Writing` the tab's worker has.
+fn writing<'a>(instance: &Instance, chain: &'a ChainDir, categories: &'a [&'a str]) -> Writing<'a> {
+    Writing {
+        chain: chain.policy.name.as_str(),
+        untrusted: &chain.policy.untrusted,
+        categories,
+        zone: instance.persona.zone,
+    }
+}
+
 fn add(
     instance: &Instance,
     chain: &ChainDir,
@@ -477,21 +497,14 @@ fn add(
     let _held = store.locked().context("taking the chain's write lock")?;
     let mut preview =
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    if suzatary_todo::todos::current(&preview.sides().0, now, &new.id).is_some() {
-        bail!(
-            "todo {:?} already exists — `todo update` it, or choose another id",
-            new.id
-        );
-    }
-    let known: Vec<&str> = instance
+    let categories: Vec<&str> = instance
         .deployment
         .categories
         .keys()
         .map(String::as_str)
         .collect();
-    let todo = authoring::NewTodo {
-        todo: new.id.clone(),
-        fields: suzatary_record::todo::TodoFields {
+    let request = NewTodo {
+        fields: todo::TodoFields {
             body: new.body.clone(),
             rationale: new.rationale.clone(),
             kind: new.kind.clone(),
@@ -500,66 +513,25 @@ fn add(
             detail: new.detail.clone(),
             waiting_on: new.waiting_on.clone(),
         },
-        source: None,
-        subtodos: Vec::new(),
+        id: Some(new.id.clone()),
+        parent: new.parent.clone(),
     };
-    let refused =
-        |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
-    let waits = &Waits::of(
-        chain.policy.name.as_str(),
+    let written = authored::add(
         preview.sides(),
+        &request,
         now,
-        &chain.policy.untrusted,
+        &new.actor,
+        writing(instance, chain, &categories),
+        &suzatary_io_typeset::typeset::Closed::this_binary(),
     )
-    .map_err(refused)?;
-    let written = match &new.parent {
-        None => vec![
-            authoring::build_todo(
-                &todo,
-                suzatary_base::zone::Moment {
-                    at: now,
-                    zone: instance.persona.zone,
-                },
-                &new.actor,
-                Door {
-                    categories: &known,
-                    waits,
-                },
-                &suzatary_io_typeset::typeset::Closed::this_binary(),
-            )
-            .map_err(refused)?,
-        ],
-        Some(parent) => {
-            let Some(parent) = suzatary_todo::todos::current(&preview.sides().0, now, parent)
-            else {
-                bail!("no todo with id {parent:?} on the chain to be a parent");
-            };
-            let believed = suzatary_signatures::believed::Believed::of(
-                preview.sides(),
-                now,
-                &chain.policy.untrusted,
-            )
-            .context("folding the chain's functions")?;
-            let (child, revision) = authoring::build_subtodo(
-                &todo,
-                &parent,
-                &believed.stores(),
-                suzatary_base::zone::Moment {
-                    at: now,
-                    zone: instance.persona.zone,
-                },
-                &new.actor,
-                Door {
-                    categories: &known,
-                    waits,
-                },
-                &suzatary_io_typeset::typeset::Closed::this_binary(),
-            )
-            .map_err(refused)?;
-            vec![child, revision]
-        }
-    };
-    appended(&store, &chain.policy.untrusted, &mut preview, written, now)
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    appended(
+        &store,
+        &chain.policy.untrusted,
+        &mut preview,
+        written.into_events(),
+        now,
+    )
 }
 
 fn update(
@@ -575,34 +547,23 @@ fn update(
     let _held = store.locked().context("taking the chain's write lock")?;
     let mut preview =
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    let Some(before) = suzatary_todo::todos::current(&preview.sides().0, now, id) else {
-        bail!("no todo with id {id:?} on the chain");
-    };
-    let known: Vec<&str> = instance
+    let categories: Vec<&str> = instance
         .deployment
         .categories
         .keys()
         .map(String::as_str)
         .collect();
-    let event = authoring::update_todo(
-        &before,
-        edit,
-        suzatary_base::zone::Moment {
-            at: now,
-            zone: instance.persona.zone,
-        },
+    let request = UpdateTodo {
+        todo: id.to_owned(),
+        patch: edit.clone(),
+        note: String::new(),
+    };
+    let written = authored::update(
+        preview.sides(),
+        &request,
+        now,
         actor,
-        Door {
-            categories: &known,
-            waits: &Waits::of(
-                chain.policy.name.as_str(),
-                preview.sides(),
-                now,
-                &chain.policy.untrusted,
-            )
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?,
-        },
-        "",
+        writing(instance, chain, &categories),
         &suzatary_io_typeset::typeset::Closed::this_binary(),
     )
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
@@ -610,7 +571,7 @@ fn update(
         &store,
         &chain.policy.untrusted,
         &mut preview,
-        vec![event],
+        written.into_events(),
         now,
     )
 }
