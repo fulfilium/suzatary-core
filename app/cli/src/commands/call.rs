@@ -408,7 +408,6 @@ mod tests {
             (route::Method::Get, "/api/life/todo/lease"),
             (route::Method::Get, "/api/mail/search?q=from:a"),
             (route::Method::Post, "/api/stores/lines/objects"),
-            (route::Method::Post, "/api/secretary/conversations/c1/erase"),
         ] {
             assert!(routed(method, target).is_ok(), "{target}");
         }
@@ -416,10 +415,6 @@ mod tests {
             (route::Method::Post, "/api/waiting"),
             (route::Method::Get, "/api/todo/"),
             (route::Method::Get, "/api/secretary/send"),
-            (
-                route::Method::Post,
-                "/api/secretary/conversations/c1/erase/x",
-            ),
             (route::Method::Get, "/index.html"),
         ] {
             assert!(routed(method, target).is_err(), "{target}");

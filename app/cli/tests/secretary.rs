@@ -1572,13 +1572,7 @@ fn erasing_the_turn_that_sent_a_file_takes_it_out_of_the_index() {
         .join(format!("{lease}.json"));
     assert!(entry.exists(), "the lease's words are in the index");
 
-    let erasing = common::erasing(base, &sent_in, &[0]);
-    live.post(
-        "erase",
-        &format!("/api/secretary/conversations/{sent_in}/erase"),
-        &erasing,
-    )
-    .expect(200, &[]);
+    let _ = common::erased(base, &sent_in, &[0]);
     assert!(
         !entry.exists(),
         "erasing its turn takes its words out of the index"

@@ -212,8 +212,8 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
 fn a_box_route_is_held_to_the_key_that_asked() {
     let phone = phone();
     let live = signing("signatures-requests").start();
-    let accept = "/api/secretary/conversations/nothing/erase";
-    let body = json!({ "lines": ["a".repeat(64)] });
+    let accept = "/api/secretary/replace/nothing";
+    let body = json!({});
 
     let passed = live.post_as("a trusted phone", accept, &body, &phone);
     assert_ne!(
@@ -497,12 +497,7 @@ fn twice(live: &Live, path: &str, body: &Value, ok: u16) -> Value {
 #[test]
 fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
     let (live, _) = replaying("signatures-replay");
-    twice(
-        &live,
-        "/api/secretary/conversations/nothing/erase",
-        &json!({ "lines": ["a".repeat(64)] }),
-        404,
-    );
+    twice(&live, "/api/secretary/replace/nothing", &json!({}), 404);
 }
 
 /// The same line handed over many times AT ONCE is taken once: each copy's receipt adopts it or
@@ -616,7 +611,6 @@ fn performed_body(route: &str) -> (Value, Secret) {
                 "name": MARKER,
             })
         }
-        "secretary/conversations/{conversation}/erase" => json!({ "lines": ["a".repeat(64)] }),
         // The rest read no body, and each request still signs the bytes it carries.
         _ => json!({ "said": MARKER }),
     };
@@ -718,7 +712,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 8, "the route list was read: {listed}");
+    assert!(listed >= 7, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests

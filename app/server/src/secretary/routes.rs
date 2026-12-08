@@ -6,7 +6,7 @@
 use crate::server::Server;
 use prodrome_data::event::{Actor, Hash};
 use prodrome_data::sign::{PublicKey, Signed};
-use suzatary_api::wire::{DrawnPayload, Erasing, RecordPayload, Yes};
+use suzatary_api::wire::{DrawnPayload, RecordPayload};
 use suzatary_base::capability::{Clock, Secret};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
@@ -335,55 +335,6 @@ pub fn replace(caps: &Server<'_>, cards: &Cards<'_>, handle: &str) -> Result<(),
         .holding()
         .file(caps.secretary.conversations, caps.secretary.inbox, at)?;
     Ok(())
-}
-
-/// `POST …/<id>/erase`: erase turns, or all of it, behind the same [`Tap`] as a send.
-pub fn erase(
-    caps: &Server<'_>,
-    cards: &Cards<'_>,
-    tap: &Tap,
-    id: &ConversationId,
-    erasing: &Erasing,
-) -> Answered<wire::ConversationPayload> {
-    let read = transcript::read(caps.secretary.conversations, id)?;
-    let lines: Vec<usize> = match erasing {
-        Erasing::Whole(Yes) => (0..read.lines().len()).collect(),
-        Erasing::Lines(names) => names
-            .as_slice()
-            .iter()
-            .map(|name| {
-                read.lines()
-                    .iter()
-                    .position(|written| written.name == name.0)
-                    .ok_or_else(|| Refusal::not_found(format!("{id} has no line {}", name.0)))
-            })
-            .collect::<Result<_, _>>()?,
-    };
-    let erased = suzatary_lines::secretary::transcript::erasures(
-        read.lines()
-            .iter()
-            .map(|written| (&written.name, &written.line)),
-    );
-    let keys: std::collections::BTreeSet<_> = lines
-        .iter()
-        .flat_map(|&line| read.lines()[line].line.keys())
-        .filter(|key| !erased.contains_key(*key))
-        .cloned()
-        .collect();
-    if !keys.is_empty() {
-        transcript::erase(
-            caps.secretary.conversations,
-            id,
-            keys,
-            erasure::Erasure::Asked {
-                by: tap.who().clone(),
-            },
-            caps.secretary.clock.now(),
-        )?;
-    }
-    // The summaries that read them are copies, deleted by the memory's sweep.
-    caps.secretary.memories.sweep_after_write();
-    newest(caps, cards, id)
 }
 
 /// One conversation's newest window, dressed: what a write answers.

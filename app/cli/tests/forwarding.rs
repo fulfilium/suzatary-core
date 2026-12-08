@@ -288,11 +288,7 @@ fn read_binding_holds() {
         .iter()
         .position(|turn| turn["who"] == "verb" && turn["verb"] == "show")
         .expect("the message was shown");
-    let erased = common::act(
-        &format!("{}/api/secretary/conversations/{id}/erase", running.base),
-        &common::erasing(&running.base, id, &[shown]),
-    );
-    assert_eq!(common::status(&erased), 200);
+    let _ = common::erased(&running.base, id, &[shown]);
     let after = tap(&running.base, id);
     let row = &after["proposals"][0];
     assert_eq!(row["state"], "failed", "{row}");

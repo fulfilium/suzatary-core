@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DrawnPayload, Erasing, MePayload, MemoryPayload, Revealing, SealTo, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, Revealing, SealTo, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -24,10 +24,6 @@ const conversationPath = (id: string, rest = ""): string =>
   `/api/secretary/conversations/${encodeURIComponent(id)}${rest}`;
 const proposalPath = (id: string, index: number, verb: string): string =>
   conversationPath(id, `/proposals/${index}/${verb}`);
-
-/** The owner's tap: the words are destroyed on the box and, at their next pull, on every device. */
-export const eraseLines = (id: string, lines: readonly string[]): Promise<ConversationPayload> =>
-  http.act(conversationPath(id, "/erase"), { lines: [...lines] } satisfies Erasing, payload.ConversationPayload);
 
 /** Drawn by the box, since no replica in the tab holds the todo chains whole. */
 export const drawnProposals = (id: string, indices: readonly number[]): Promise<DrawnPayload> =>

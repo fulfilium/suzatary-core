@@ -14,6 +14,8 @@
 //! - a person's turn not stamped as its poster where the post came from, naming an upload the
 //!   box does not hold, or past a full queue;
 //! - a stop of a conversation with nothing being answered;
+//! - an erasure naming anyone but its poster, a fact forgotten, no words, or a key that is no slot of
+//!   the conversation by its first key;
 //! - an `Again` that does not rest on every live line descending from its question, asks again
 //!   of a question a running round covers, or regenerates a question with no answer yet.
 //!
@@ -40,8 +42,8 @@ use suzatary_memory::secretary::words::Words;
 
 use crate::door::{Door, Posted, Seal, stored};
 use crate::kit::{
-    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, fixed, gmail_setup, minute, opened,
-    person, question, question_at, stopped, titled, topic, unstamped,
+    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, erased, fixed, gmail_setup, minute,
+    opened, person, question, question_at, stopped, titled, topic, unstamped,
 };
 use crate::verdict::{Said, Want, expect};
 
@@ -466,6 +468,55 @@ fn a_stop_stops_only_what_is_being_answered() {
         &door.seal(&stopped(4, "bob"), on_it()),
         Want::Final("someone else"),
     );
+}
+
+/// An erasure is taken only as its poster's, naming words the conversation holds by the first key of
+/// their slot; a fact forgotten erases its copies, and the box alone writes that.
+#[test]
+fn an_erasure_is_its_poster_s_and_names_slots_the_conversation_holds() {
+    let mut door = Door::new();
+    let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
+    door.adopt(&[&asked]);
+    let key = asked.keys[0].name();
+    let on_it = || Seal::default().on(&[&asked.name()]);
+    let elsewhere = door.seal(&question(2, "Other?"), Seal::default()).keys[0].name();
+    let forgot = Entry::Erased {
+        at: at(5),
+        keys: [key.clone()].into(),
+        erasure: suzatary_memory::secretary::erasure::Erasure::Forgot {
+            fact: suzatary_memory::secretary::memory::FactId(1),
+        },
+    };
+    let cases = [
+        (
+            "an erasure of a slot",
+            erased(3, "device0", std::slice::from_ref(&key)),
+            Want::Taken,
+        ),
+        (
+            "an erasure naming someone else",
+            erased(4, "bob", std::slice::from_ref(&key)),
+            Want::Final("someone else"),
+        ),
+        (
+            "a forgotten fact's",
+            forgot,
+            Want::Final("the box alone writes"),
+        ),
+        (
+            "an erasure of nothing",
+            erased(6, "device0", &[]),
+            Want::Final("each by the first key"),
+        ),
+        (
+            "an erasure of a key no slot holds",
+            erased(7, "device0", &[elsewhere]),
+            Want::Final("each by the first key"),
+        ),
+    ];
+    for (step, entry, want) in cases {
+        door.judges(step, &door.seal(&entry, on_it()), want);
+    }
 }
 
 /// Law 11: an `Again` is taken only when it rests on every live line descending from its

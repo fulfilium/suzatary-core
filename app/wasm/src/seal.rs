@@ -14,6 +14,7 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_conversations::secretary::store::Title;
 use suzatary_lines::secretary::held_replica::{AskedAgain, Moved, NotSealed, Question, Sealing};
 use suzatary_lines::secretary::line_shape::TemplateId;
@@ -76,6 +77,11 @@ enum Asked {
     },
     Stop {
         conversation: String,
+    },
+    /// The words of the lines named, by name.
+    Erase {
+        conversation: String,
+        lines: Vec<String>,
     },
     /// The question named `question` asked again, `how`, over the lines named `seen`, those the
     /// page drew.
@@ -243,6 +249,20 @@ impl Lines {
             Asked::Stop { conversation } => Sealing::Stop {
                 conversation: ConversationId::new(conversation)
                     .map_err(|e| refused(e.to_string()))?,
+            },
+            Asked::Erase {
+                conversation,
+                lines,
+            } => Sealing::Erase {
+                conversation: ConversationId::new(conversation)
+                    .map_err(|e| refused(e.to_string()))?,
+                lines: NonEmpty::of(
+                    lines
+                        .into_iter()
+                        .map(|line| Hash::new(line).map_err(|e| refused(format!("a line: {e}"))))
+                        .collect::<Result<_, _>>()?,
+                )
+                .ok_or_else(|| refused("an erasure names a line"))?,
             },
             Asked::Again {
                 conversation,

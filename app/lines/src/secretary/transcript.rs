@@ -186,6 +186,17 @@ impl Transcript {
         &self.lines
     }
 
+    /// The key of every slot, by the key it was first sealed under: what an erasure names, since
+    /// that erases every seal of the slot.
+    #[must_use]
+    pub fn slots(&self) -> BTreeSet<&KeyName> {
+        self.lines
+            .iter()
+            .filter(|written| !matches!(written.line.shape(), LineShape::Resealed { .. }))
+            .flat_map(|written| written.line.keys())
+            .collect()
+    }
+
     /// The line of turn `turn`, by its position in [`Transcript::lines`].
     #[must_use]
     pub fn line_of(&self, turn: usize) -> Option<usize> {
@@ -1672,14 +1683,7 @@ pub fn erase(
     {
         let _held = conversations.lines.locked()?;
         let transcript = read(conversations, id)?;
-        // A slot is named by the key it was first sealed under. An erasure of a reseal's own key
-        // alone would leave the slot's first seal open on a device that never held that key.
-        let slots: std::collections::BTreeSet<&KeyName> = transcript
-            .lines()
-            .iter()
-            .filter(|written| !matches!(written.line.shape(), LineShape::Resealed { .. }))
-            .flat_map(|written| written.line.keys())
-            .collect();
+        let slots = transcript.slots();
         if keys.is_empty() || keys.iter().any(|key| !slots.contains(key)) {
             return Err(StoreError::not_appended(
                 "conversation store",
