@@ -4,10 +4,12 @@ Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 843cc
 text form is spelled when asked for and `Outlines::hold` copies a key only on a miss, which cuts the take's mean
 by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a median 1.3 s from asked, not under
 1 s, and the first draw is a median 2.4 s, under 2.5 s in 10 of 18 loads. The core module, measured at 34ddff0,
-cannot reach 1 s on the present design and its cut is not made. The next causes are the names' `Hash` from hex
-(a change to the Prodrome), the replacement's `Outlines::hold` (110 ms; a cut of its children sets and of `naming`
-took 38 ± 38 ms of the take, under the spread, and is not kept) and the stream's two device reads, §5
-item 3). Stages 6 to 9
+cannot reach 1 s on the present design and its cut is not made. The names' `Hash` is now 32 bytes (Prodrome
+62d9f5e): in the browser the take falls by 170 ± 40 ms (612 to 442 over 18 loads of each build), the stream answers
+a median 1.45 s from asked (1.70 before) and the first draw is a median 2.84 s (3.08 before), under 2.5 s in 3 of 18
+loads. Neither target is met. The next causes are the decode's per-line strings and key names (123,055
+allocations), a one-child index for `Outlines::hold` (its allocations fall by 58 % and its time by less than the
+spread, so it is not kept) and the stream's two device reads, §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -689,6 +691,53 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    9 to 61, is a scan of every line for a key: a lookup per line, which a key's index to its lines would end.
    (3) The decode before the replacement, 325, is the larger and is the names' `Hash` and `Parsed::named`
    of the paragraph above.
+
+   *Measured at the Prodrome's `Hash` of 32 bytes* (master at `a7e8f40` against master at `c1dbc2b`, the first of
+   this plan's two pull requests; the Prodrome at `955b744` and at `62d9f5e`). **In the browser:** the `bigstore`
+   scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, the web as `build-web.sh` ships it from each tree and the debug fixture
+   server of each, three warm loads a run; six runs of each build, the builds alternating, the old build first in
+   the first three pairs and second in the last three, on a 4-core cloud container with nothing else running. The
+   take is the span between the marks `lines restore read` and `lines restore taken`; the answer, from the stream
+   asked to the stream answered. Eighteen loads of each build, milliseconds, before then after, mean with the
+   standard deviation and median: **the take** 612 (133), median 594, and 442 (104), median 488, a fall of 170 ± 40
+   (one standard error of the difference), lower in six of six runs by the median; **the stream's answer** 1,678
+   (151), median 1,695, and 1,521 (343), median 1,452, a fall of 158 ± 88, lower in five of six runs; **the first
+   draw** 3,067 (303), median 3,076, and 2,908 (388), median 2,844, a fall of 159 ± 116, lower in six of six runs
+   and under 2.5 s in 0 of 18 loads before and 3 of 18 after; the lines' restore end (`lines restored`) 883 and 746.
+   The take's fall is what the change makes, well over its spread; the answer's and the draw's falls are of the
+   take's size (the fall of the take is 170) and each is 1.4 to 1.8 times its standard error, so they are
+   consistent with it, and not proved apart from it. **Neither target is met:** the stream answers in a median 1.45 s, not
+   under 1 s, and the first draw is a median 2.84 s, over 2.5 s in 15 of 18 loads. (The scene's later test, the
+   rehearsal's, failed in two of the six runs of the old build with `the rehearsal compiled nothing: the page was
+   handed a views module an earlier page compiled and ran`; it runs after the loads above and does not touch them.)
+   **In Rust, natively:** a test that is not committed: 13,000 generated lines in 300 conversations and 6,000 keys, a snapshot of 2.28 MB, then
+   `snapshot::from_snapshot` (the decode) and `HeldReplica::load` (the load, `Outlines::hold` and `naming`
+   in it), with a counting allocator. Six runs of each build, each the median of nine loads, three pairs with
+   the old build first and three with it second, on a 4-core container. **Before then after, milliseconds, mean
+   of the six medians with the standard deviation:** the decode 46.9 (5.6) and 24.6 (1.1); the load 43.3 (5.6) and
+   31.1 (4.4); the two together 90.2 and 55.7, a fall of 34.5 ± 3.7 (one standard error of the difference), lower
+   in every one of the six pairs. **Allocations:** the decode 175,079 and 123,055; the load 86,552 and 21,849.
+   The fall is what the change makes: a `Hash` of 32 bytes is copied where it was cloned (the copies counted
+   in the paragraph above), and the replica's forms make it from its 32 bytes, with no hex. The browser's take
+   falls by 170 ms where the native one falls by 35 ms; the two runs differ in the host, the allocator and the
+   core cap, and this plan does not say which of them makes the difference.
+   **The cut, not kept.** After the change the load's 21,849 allocations are a node of `BTreeSet<Hash>` for each
+   name that has children (about 13,000: one child each in a chain of lines). A `Children` index that holds one
+   child as the name itself and makes a set for the second takes the load to 9,149 allocations. The load's time
+   did not move beyond the spread: the least of 30 loads, six runs, 25.5 and 23.8 ms (1.7 lower), the median
+   29.4 and 31.7 ms (2.3 higher), and the decode, which the cut does not touch, differed between the same two
+   binaries by 5.3 ms in the median and 1.4 ms in the least. The cut is not kept. **The next causes.** (1) The
+   decode, 24.6 of 55.7 ms, is 123,055 allocations, each seventh sampled with its stack: the header form's
+   strings (the conversation, the instant's spelling, the kind) 33 %, the parents' vector 22 %, a `KeyName`
+   cloned out of `Interned` for each key of each line 18 %, the keys' vector 11 %, the form's own vector 11 %.
+   The last two and the parents are a `Vec` for each line, which a node of at most two parents and one key would
+   hold in place. (2) The load, 31.1 ms, has no allocation left to cut that a sample names but the tree nodes
+   (`held`, a conversation's lines, `children`). The key index for `naming` is not made: the allocation sample
+   names `naming` in no cause of the load, and a mark for its time (34 ms median at #166, in the browser) has not
+   been taken since. (3) The stream's answer, 1.45 s median from asked, and the first
+   draw, 2.84 s, are still far from 1 s and 2.5 s. The lines' restore ends a median 0.71 s after the stream is
+   asked (`lines restored`), the take 0.44 s of it; what the rest of the answer waits on, after the restore, is
+   the next mark to take.
 
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
