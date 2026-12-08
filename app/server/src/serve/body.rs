@@ -16,6 +16,11 @@ pub(crate) trait Body: Sized + Send + 'static {
 
     fn parse(wire: Self::Wire, state: &State) -> Result<Self, Refusal>;
 
+    /// What a request's record keeps of its target: all of it, unless the target names the body.
+    fn recorded(target: &str) -> String {
+        target.to_owned()
+    }
+
     /// Read, cap and parse the request's body; a [`Refusal::bad_request`] for any fault.
     fn read(
         body: axum::body::Body,
@@ -43,6 +48,15 @@ impl Body for Bytes {
 
     fn parse(bytes: Vec<u8>, _: &State) -> Result<Self, Refusal> {
         Ok(Self(bytes))
+    }
+
+    /// A file is named by its hash in the path and may be named in the query: a pushed record
+    /// holds neither, since a hash recomputed from a guessed file would test a secret it carried.
+    fn recorded(target: &str) -> String {
+        let path = target.split('?').next().unwrap_or_default();
+        path.rsplit_once('/')
+            .map_or(path, |(directory, _)| directory)
+            .to_owned()
     }
 
     async fn read(body: axum::body::Body, state: &State) -> Result<Self, Refusal> {

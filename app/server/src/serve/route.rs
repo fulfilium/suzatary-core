@@ -174,7 +174,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
         Scope::Box => state.keeping(),
         Scope::Chain | Scope::Named => super::Chained::keeping([&chain]),
     };
-    let mut traced = Traced::of(<W::Proof as Proof>::ASKS, &parts);
+    let mut traced = Traced::of::<B>(<W::Proof as Proof>::ASKS, &parts);
     let (body, proof) =
         super::asked::asked::<W::Proof>(&state, &admitted, trusting, &parts, body, B::CAP)
             .await
@@ -188,7 +188,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
             traced.named(proven.record().name.as_str());
             // The record is read only under the claim, and a performance keeps its record before
             // it releases the claim, so no two copies of a request can both find none.
-            let claimed = super::asked::Performing::claim(&state, proven)
+            let claimed = super::asked::Performing::claim::<B>(&state, proven)
                 .map_err(|refusal| traced.refused("claim", refusal))?;
             if let Some(answer) = super::asked::answered(&state, &claimed)
                 .await
@@ -229,7 +229,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
 /// Never its nonce or body.
 struct Traced {
     on: bool,
-    method: String,
+    method: axum::http::Method,
     target: String,
     at: String,
     name: String,
@@ -238,18 +238,14 @@ struct Traced {
 }
 
 impl Traced {
-    fn of(asks: Asks, parts: &axum::http::request::Parts) -> Self {
+    fn of<B: Body>(asks: Asks, parts: &axum::http::request::Parts) -> Self {
         let on = asks != Asks::Nothing
             && tracing::enabled!(target: "suzatary::requests", tracing::Level::DEBUG);
         Self {
             on,
-            method: if on {
-                parts.method.to_string()
-            } else {
-                String::new()
-            },
+            method: parts.method.clone(),
             target: if on {
-                parts.uri.path().to_owned()
+                B::recorded(parts.uri.path())
             } else {
                 String::new()
             },

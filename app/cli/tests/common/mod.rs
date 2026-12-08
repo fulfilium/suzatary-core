@@ -3802,23 +3802,34 @@ pub fn request_named(
     at: &str,
     key: &prodrome_data::sign::PublicKey,
 ) -> prodrome_data::event::Hash {
-    named_with(url, body, at, NONCE, key)
+    let bytes = serde_json::to_vec(body).expect("JSON prints");
+    named_with("POST", url, &bytes, at, key)
+}
+
+/// The name of the request [`put_bytes`] sends.
+#[must_use]
+pub fn put_named(
+    url: &str,
+    bytes: &[u8],
+    at: &str,
+    key: &prodrome_data::sign::PublicKey,
+) -> prodrome_data::event::Hash {
+    named_with("PUT", url, bytes, at, key)
 }
 
 fn named_with(
+    method: &str,
     url: &str,
-    body: &serde_json::Value,
+    bytes: &[u8],
     at: &str,
-    nonce: &str,
     key: &prodrome_data::sign::PublicKey,
 ) -> prodrome_data::event::Hash {
-    let bytes = serde_json::to_vec(body).expect("JSON prints");
     suzatary_signatures::signatures::request_name(
-        "POST",
+        method,
         &target_of(url),
         at,
-        nonce,
-        &suzatary_signatures::signatures::body_digest(&bytes),
+        NONCE,
+        &suzatary_signatures::signatures::body_digest(bytes),
         key.as_str(),
     )
 }
